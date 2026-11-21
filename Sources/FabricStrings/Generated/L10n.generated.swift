@@ -2197,6 +2197,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words).
     case threadsTabEmptyLine
 
+    /// Threads tab: inline weather line when the stored thread list cannot be read.
+    case threadsTabReadFailed
+
     /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
     case threadsTabPeopleYou
 
@@ -9657,6 +9660,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .threadsTabEmptyLine:
             return L10nTemplate(segments: [
                 .literal("Replies in threads you follow appear here."),
+            ])
+        case .threadsTabReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t read this conversation’s threads."),
             ])
         case .threadsTabPeopleYou:
             return L10nTemplate(segments: [
@@ -22621,6 +22628,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func threadsTabEmptyLine(resolver: L10nResolver = .main) -> String {
         resolver.render(.threadsTabEmptyLine, arguments: [])
+    }
+
+    /// Threads tab: inline weather line when the stored thread list cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabReadFailed, arguments: [])
     }
 
     /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").

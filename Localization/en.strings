@@ -2314,6 +2314,9 @@
 /* The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words). */
 "threadsTabEmptyLine" = "Replies in threads you follow appear here.";
 
+/* Threads tab: inline weather line when the stored thread list cannot be read. */
+"threadsTabReadFailed" = "Fabric couldn’t read this conversation’s threads.";
+
 /* The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you"). */
 "threadsTabPeopleYou" = "you";
 

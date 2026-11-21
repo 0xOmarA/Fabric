@@ -1642,30 +1642,36 @@ package enum DetailsPlan {
         ]
     }
 
-    /// The Shared Conversations page (3.13.11): the rows in the order shown, each opening its conversation; Show More while
-    /// the server has more; the caption while the list may be incomplete, with Try Again after the server did not answer;
-    /// a line when nothing is shared.
-    static func sharedCards(_ rows: [DetailsConversationEntry], more: Bool, caption: MutualRoomsCaption) -> [DetailsCard] {
+    /// The Shared Conversations page (3.13.11) projects what both sources can establish for this read.
+    package static func sharedCards(_ rows: [DetailsConversationEntry], server: MutualServerList, caption: MutualRoomsCaption) -> [DetailsCard] {
         var list: [DetailsRow] = rows.map { entry in
             .conversation(
                 DetailsConversationRow(name: entry.name, avatar: .roomMonogram(roomID: entry.room.rawValue, name: entry.name), command: .openConversation(entry.room)))
         }
-        if list.isEmpty {
-            list.append(.note(L10n.detailsSharedNone()))
-        }
-        if more {
+        switch server {
+        case .loading:
+            return list.isEmpty ? [] : [DetailsCard(rows: list)]
+        case .more:
             list.append(.link(title: L10n.detailsShowMore(), command: .showMore))
+        case .complete(let total) where list.isEmpty && total > 0:
+            return [DetailsCard(rows: [.note(L10n.detailsSharedOnThisMac())])]
+        case .complete, .notServed:
+            if list.isEmpty, caption == .none {
+                list.append(.note(L10n.detailsSharedNone()))
+            }
+        case .unavailable:
+            break
         }
-        var cards = [DetailsCard(rows: list)]
+        var cards = list.isEmpty ? [] : [DetailsCard(rows: list)]
         switch caption {
         case .none: break
         case .thisMacOnly: cards.append(DetailsCard(rows: [.note(L10n.detailsSharedOnThisMac())]))
         case .serverDidNotList:
-            cards.append(
-                DetailsCard(rows: [
-                    .note(L10n.detailsSharedServerFailed()), .button(title: L10n.detailsTryAgain(), command: .tryAgain),
-                ]))
+            let explanation: DetailsRow = .note(L10n.detailsSharedServerFailed())
+            let retry: [DetailsRow] = server.canRetry ? [.button(title: L10n.detailsTryAgain(), command: .tryAgain)] : []
+            cards.append(DetailsCard(rows: [explanation] + retry))
         }
         return cards
     }
+
 }

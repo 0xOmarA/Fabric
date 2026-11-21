@@ -375,5 +375,29 @@
     ],
     "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
+  },
+  {
+    "name": "ConversationDetailsHeader",
+    "owners": [
+      "Sources/FabricComponents/Details/ConversationDetailsHeader.swift"
+    ],
+    "call": "\\blayoutHeader\\s*\\(headerContent",
+    "bypass": "\\bclass\\s+ConversationDetailsHeader\\s*:"
+  },
+  {
+    "name": "DetailsSection",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsSection.swift"
+    ],
+    "call": "\\blayoutSection\\s*\\(fill:",
+    "bypass": "\\bclass\\s+DetailsSection\\s*:"
+  },
+  {
+    "name": "ProfileIdentityLines",
+    "owners": [
+      "Sources/FabricComponents/Details/ProfileIdentityLines.swift"
+    ],
+    "call": "\\bProfileIdentityLines\\.line\\(",
+    "bypass": "\\b(?:let|var)\\s+identityGap\\s*:"
   }
 ]

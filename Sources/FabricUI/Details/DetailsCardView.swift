@@ -5,155 +5,6 @@ internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStrings
 
-/// The details' geometry (DESIGN.md 3.13.2, 3.13.3, 3.13.5), one place for every number the sheet, the panel and their
-/// cards lay out by. The numbers are Slack's, measured on its channel details modal (`channel-header/039` at 2x,
-/// `channel-header/041`) and its profile pane (`gallery-2026-11/01-desktop-app/slack-product-social-profile`).
-nonisolated package enum DetailsMetrics {
-    /// The sheet's width: Slack's channel details modal.
-    package static let sheetWidth: CGFloat = 580
-    /// The sheet's tallest height.
-    package static let sheetMaxHeight: CGFloat = 640
-    /// The sheet's smallest height.
-    package static let sheetMinHeight: CGFloat = 400
-    /// What the sheet leaves of the window's height.
-    package static let sheetWindowMargin: CGFloat = 80
-    /// The sheet's title row, down to the pills: the title and the close centred 36 pt from the top.
-    package static let titleRow: CGFloat = 61
-    /// The centre of the title and the close button, from the sheet's top.
-    package static let titleCentre: CGFloat = 36
-    /// The sheet's pills row: the pills themselves.
-    package static let pillsRow: CGFloat = 28
-    /// The sheet's tab row, its hairline included: the tabs' words centred 27 pt under the pills, the underline on the
-    /// hairline.
-    package static let tabRow: CGFloat = 44
-    /// The sheet's side insets.
-    package static let sideInset: CGFloat = 28
-    /// The close and back buttons' side.
-    package static let closeSide: CGFloat = 28
-    /// The close button's centre from the sheet's trailing edge.
-    package static let closeCentreInset: CGFloat = 37
-    /// The pills' height.
-    package static let pillHeight: CGFloat = 28
-    /// The pills' corner radius.
-    package static let pillRadius: CGFloat = 4
-    /// The gap between pills.
-    package static let pillGap: CGFloat = 8
-    /// The gap between tabs: Slack's 29.5 pt from one tab's last ink to the next's first, less the tab's own padding.
-    package static let tabGap: CGFloat = 26.5
-    /// The body's first card under the hairline.
-    package static let bodyTop: CGFloat = 16
-    /// The gap between cards.
-    package static let cardGap: CGFloat = 16
-    /// The space after the last card.
-    package static let bodyFoot: CGFloat = 24
-    /// A card's corner radius.
-    package static let cardRadius: CGFloat = 9
-    /// A row's side insets inside its card.
-    package static let rowInset: CGFloat = 20
-    /// A label row's smallest height: the label's and the value's 22 pt lines with the padding, Slack's 76 pt between a
-    /// card's lines (`channel-header/039`).
-    package static let labelRowMinimum: CGFloat = 76
-    /// The line a card draws under each row and over its first, which Slack draws outside the rows' 76 pt (its card is
-    /// 1 + 76 + 1 pt for one label row, `channel-header/039`).
-    package static let cardLine: CGFloat = 1
-    /// The space above and below a row's text.
-    package static let labelRowPadding: CGFloat = 16
-    /// A line of a row's 15 pt text.
-    package static let rowLine: CGFloat = 22
-    /// Every other row's height: one 22 pt line with the padding, as Slack's Leave channel row.
-    package static let row: CGFloat = 54
-    /// A subtitle row with one line of subtitle: the title's line, an 18 pt subtitle line and the padding.
-    package static let subtitleRowOne: CGFloat = 72
-    /// The Name row's avatar.
-    package static let identityAvatar: CGFloat = 48
-    /// The title row's avatar for a group or a space.
-    package static let titleAvatar: CGFloat = 28
-    /// A member row and the Add People row.
-    package static let memberRow: CGFloat = 60
-    /// A group header of the Members tab.
-    package static let groupHeader: CGFloat = 28
-    /// A member's avatar and the Add People tile.
-    package static let memberAvatar: CGFloat = 36
-    /// A conversation row's height (Shared Conversations, Add Conversations…).
-    package static let conversationRow: CGFloat = 32
-    /// A conversation row's avatar.
-    package static let conversationAvatar: CGFloat = 20
-    /// The member row's hover ⋯ button.
-    package static let memberMore: CGFloat = 26
-    /// The profile panel's header: Slack's pane title row, with no edge under it.
-    package static let panelHeader: CGFloat = 44
-    /// The profile panel's title row.
-    package static let panelTitleRow: CGFloat = 44
-    /// The profile body's side insets.
-    package static let panelInset: CGFloat = 14
-    /// The profile photo's largest side, measured in SM61.
-    package static let photoMaximum = PersonPictureTokens.profileMaximum
-    /// What the photo leaves of the panel's width.
-    package static let photoMargin = PersonPictureTokens.profileMargin
-    /// The space above the photo, under the title row.
-    package static let photoTop: CGFloat = 10
-    /// The profile photo's corner radius (DESIGN 3.13.3).
-    package static let photoRadius = PersonPictureTokens.profileRadius
-    /// The gap between the profile's identity lines, each on a 22 pt line.
-    package static let identityGap: CGFloat = 8
-    /// The profile's overflow button's side: square, as tall as the profile's buttons.
-    package static let overflowSide: CGFloat = profileButtonHeight
-    /// The profile's buttons' height: Slack's profile pane buttons, about 29.5 pt in `people/027` at 2x and 32 pt in the
-    /// gallery's profile.
-    package static let profileButtonHeight: CGFloat = 30
-    /// The profile's buttons' corner radius: Slack's 8 pt (`people/027`: 16 px at 2x).
-    package static let profileButtonRadius: CGFloat = 8
-    /// How many buttons share the profile's row, the overflow aside: Slack's two (Message and Huddle, `people/033`; Set a
-    /// status and View as, the gallery's profile), each about 45 percent of the pane, so a lone button keeps that width.
-    package static let profileButtonShares = 2
-
-    /// The sheet's height in a window `windowHeight` tall: min(640, the window's height minus 80), at least 400.
-    package static func sheetHeight(windowHeight: CGFloat) -> CGFloat {
-        max(sheetMinHeight, min(sheetMaxHeight, windowHeight - sheetWindowMargin))
-    }
-
-    /// The sheet's fixed header height: the title row, the pills row where it shows, and the tab row where there are
-    /// tabs. Without pills the tabs sit where Slack's sit under its buttons.
-    package static func headerHeight(pills: Bool, tabs: Bool) -> CGFloat {
-        titleRow + (pills ? pillsRow : 0) + (tabs ? tabRow : 0)
-    }
-}
-
-/// The details' type (3.13.2, 3.13.3): Slack's, measured on its channel details modal and profile pane, each through
-/// `FabricFont` in Lato.
-@MainActor
-enum DetailsType {
-    /// The sheet's title: 22 pt Black, as Slack's modal titles.
-    static var title: NSFont { FabricFont.font(size: 22, weight: .black, design: .standard) }
-    /// The profile's name: 22 pt Black, as Slack's profile pane names the person (`people/030`: the x-height of
-    /// "sieun" against the 18 pt "Profile" gives 22.3 pt).
-    static var profileName: NSFont { FabricFont.font(size: 22, weight: .black, design: .standard) }
-    /// A label row's label and an action row's words: 15 pt Bold.
-    static var label: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
-    /// A row's title and a label row's value: 15 pt.
-    static var row: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
-    /// A link, a pill's words and a tab: 13 pt Bold.
-    static var link: NSFont { FabricFont.font(size: 13, weight: .bold, design: .standard) }
-    /// A profile button's words: 15 pt Bold, as Slack's profile pane's Message (`people/027`).
-    static var profileButton: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
-    /// A tab's count: 13 pt Regular.
-    static var count: NSFont { FabricFont.font(size: 13, weight: .regular, design: .standard) }
-    /// Subtitles, roles, presence and the context row: 13 pt.
-    static var meta: NSFont { FabricFont.font(size: 13, weight: .regular, design: .standard) }
-    /// A section's caption: 15 pt Black, as Slack's profile pane heads Contact information.
-    static var caption: NSFont { FabricFont.font(size: 15, weight: .black, design: .standard) }
-    /// A member's name: 15 pt Bold.
-    static var memberName: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
-    /// Add People: 15 pt Bold.
-    static var addPeople: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
-    /// A group header: 13 pt Bold.
-    static var groupHeader: NSFont { FabricFont.font(size: 13, weight: .bold, design: .standard) }
-    /// The profile panel's title: 18 pt Black, as Slack's pane titles.
-    static var panelTitle: NSFont { FabricFont.font(size: 18, weight: .black, design: .standard) }
-    /// The profile's identity lines: 15 pt.
-    static var identity: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
-}
-
 /// A read-only label for the details, optionally selectable, truncating at its tail on one line.
 @MainActor
 func detailsLabel(_ text: String, font: NSFont, lines: Int = 1, selectable: Bool = false) -> NSTextField {
@@ -238,31 +89,11 @@ extension DetailsType {
 /// let view = DetailsCardView(card: card) { command in window.perform(command) }
 /// view.frame.size.height = view.height(forWidth: 512)
 /// ```
-package final class DetailsCardView: NSView {
-    /// How a card draws: Slack's channel details card, or a section of Slack's profile pane, which draws no surface: a
-    /// hairline across the pane above it, its caption in 15 pt Black, and its rows at the pane's inset with no lines
-    /// between them.
-    package enum Style: Equatable {
-        /// A card (the details sheet, the pages).
-        case card
-        /// A section of the profile pane, its rows `inset` from the pane's edges.
-        case section(inset: CGFloat)
-    }
-
+package final class DetailsCardView: DetailsSection {
     /// The card.
     package let card: DetailsCard
-    /// How it draws.
-    package let style: Style
     /// One view per row.
     package let rowViews: [DetailsRowView]
-    /// The caption over the card.
-    private let caption: NSTextField?
-    /// The card's surface: its fill, radius and edge.
-    private let surface = NSView()
-    /// The 1 pt `hairline` edge.
-    private let edge = InsideEdgeLayer()
-    /// The separators between rows.
-    private var separators: [CALayer] = []
     /// The card's one hover, on the shared tracker (`HoverTracker`, one per container): the pressable row (a disclosure,
     /// an action, a conversation row) or the label row's trailing link a click at the pointer would reach, or none where
     /// anything else takes the click (another control in a row, another card, a sheet or a menu over it).
@@ -286,30 +117,20 @@ package final class DetailsCardView: NSView {
     ) {
         hover = HoverTracker(container: .detailsCard, clock: clock)
         self.card = card
-        self.style = style
-        rowViews = card.rows.map { DetailsRowView(row: $0, command: command) }
-        caption = card.caption.map { detailsLabel($0, font: DetailsType.caption) }
-        super.init(frame: CGRect(x: 0, y: 0, width: 512, height: 100))
+        let rowViews = card.rows.map { DetailsRowView(row: $0, command: command) }
+        self.rowViews = rowViews
+        let caption = card.caption.map { detailsLabel($0, font: DetailsType.caption) }
+        let edge = InsideEdgeLayer()
+        super.init(style: style, caption: caption, rows: rowViews.map { DetailsSection.Row($0, height: $0.height(forWidth:)) },
+                   edgeLayer: edge) { rect, radius, width, colour in
+            edge.place(in: rect, radius: radius, width: width, colour: colour)
+        }
         if case .section(let inset) = style {
-            wantsLayer = true
             rowViews.forEach {
                 $0.inset = inset
                 $0.ruled = false
             }
         }
-        surface.wantsLayer = true
-        surface.layer?.cornerRadius = DetailsMetrics.cardRadius
-        surface.layer?.cornerCurve = .continuous
-        surface.layer?.masksToBounds = true
-        surface.layer?.addSublayer(edge)
-        if let caption {
-            addSubview(caption)
-        }
-        addSubview(surface)
-        for view in rowViews {
-            surface.addSubview(view)
-        }
-        setAccessibilityElement(false)
         hover.element = { [weak self] point in self?.target(at: point) }
         hover.elementKind = { target in
             switch target {
@@ -372,79 +193,13 @@ package final class DetailsCardView: NSView {
         nil
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The caption's height and the gap under it; in a section, the 16 pt above the caption too, or 8 pt with none.
-    private var captionHeight: CGFloat {
-        switch style {
-        case .card: caption == nil ? 0 : 22
-        case .section: caption == nil ? Self.sectionPadding / 2 : Self.sectionPadding + DetailsMetrics.rowLine
-        }
-    }
-
-    /// The space a section leaves above its caption.
-    private static let sectionPadding: CGFloat = 16
-
-    /// The card's height at `width`: the caption, a card's top edge, then every row's height; a section ends 8 pt under
-    /// its last row.
-    package func height(forWidth width: CGFloat) -> CGFloat {
-        let foot: CGFloat = style == .card ? 0 : Self.sectionPadding / 2
-        return captionHeight + topEdge + rowViews.reduce(0) { $0 + $1.height(forWidth: width) } + foot
-    }
-
-    /// The card's edge over its first row, which Slack draws outside the row (`channel-header/039`); a section has none.
-    private var topEdge: CGFloat {
-        style == .card ? DetailsMetrics.cardLine : 0
-    }
-
-    /// Lays the caption, the surface and the rows out top to bottom, with a hairline between rows.
+    /// Resolves the section's roles and updates the hover after its rows are placed.
     override package func layout() {
         super.layout()
-        let width = bounds.width
-        if let caption {
-            caption.sizeToFit()
-            switch style {
-            case .card:
-                caption.frame = CGRect(x: 0, y: 0, width: width, height: caption.frame.height)
-            case .section(let inset):
-                let top = Self.sectionPadding + ((DetailsMetrics.rowLine - caption.frame.height) / 2).rounded()
-                caption.frame = CGRect(x: inset, y: top, width: max(width - 2 * inset, 0), height: caption.frame.height)
-            }
-        }
-        let foot: CGFloat = style == .card ? 0 : Self.sectionPadding / 2
-        surface.frame = CGRect(x: 0, y: captionHeight, width: width, height: max(bounds.height - captionHeight - foot, 0))
         let appearance = DesignAppearance(effectiveAppearance)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        separators.forEach { $0.removeFromSuperlayer() }
-        separators = []
-        if case .section = style {
-            layoutSection(width: width, appearance: appearance)
-            CATransaction.commit()
-            caption?.textColor = FabricColor.resolved(.nameText, in: appearance).color
-            return
-        }
-        var y: CGFloat = topEdge
-        let flippedHeight = surface.bounds.height
-        for (index, view) in rowViews.enumerated() {
-            let height = view.height(forWidth: width)
-            view.frame = CGRect(x: 0, y: flippedHeight - y - height, width: width, height: height)
-            y += height
-            if index < rowViews.count - 1 {
-                let line = CALayer()
-                line.frame = CGRect(x: 0, y: flippedHeight - y, width: width, height: 1)
-                line.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
-                surface.layer?.addSublayer(line)
-                separators.append(line)
-            }
-        }
-        surface.layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
-        edge.place(in: surface.bounds, radius: DetailsMetrics.cardRadius, width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
-        CATransaction.commit()
-        caption?.textColor = FabricColor.resolved(.metaText, in: appearance).color
+        layoutSection(fill: FabricColor.resolved(.cardBackground, in: appearance).color,
+                      rule: FabricColor.resolved(.hairline, in: appearance).color,
+                      captionInk: FabricColor.resolved(style == .card ? .metaText : .nameText, in: appearance).color)
         hover.recompute(.layout)
     }
 
@@ -469,25 +224,6 @@ package final class DetailsCardView: NSView {
             [weak self] in
             self?.hover.recompute(.scroll)
         }
-    }
-
-    /// A section's rows stacked with no lines between them and no surface, the hairline across its top.
-    private func layoutSection(width: CGFloat, appearance: DesignAppearance) {
-        var y: CGFloat = 0
-        let flippedHeight = surface.bounds.height
-        for view in rowViews {
-            let height = view.height(forWidth: width)
-            view.frame = CGRect(x: 0, y: flippedHeight - y - height, width: width, height: height)
-            y += height
-        }
-        let line = CALayer()
-        line.frame = CGRect(x: 0, y: 0, width: width, height: 1)
-        line.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
-        layer?.addSublayer(line)
-        separators.append(line)
-        surface.layer?.backgroundColor = nil
-        edge.isHidden = true
-        hover.recompute(.layout)
     }
 
     /// Colours follow the appearance.

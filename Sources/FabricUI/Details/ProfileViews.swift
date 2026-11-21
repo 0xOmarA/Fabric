@@ -6,7 +6,7 @@ internal import FabricStrings
 
 /// A profile's scrolling body (DESIGN.md 3.13.3), shared by the profile panel and the person page pushed inside the
 /// details sheet, as Slack's profile pane: the square photo, the identity block (the name in 22 pt Black with the seal,
-/// then the user ID, the presence line, the status message and the Local Time line in 15 pt on 22 pt lines 8 pt apart),
+/// then the user ID, the presence line, the status message and the Local Time line in 15 pt on 22 pt lines 4 pt apart),
 /// the row of outlined 30 pt buttons (radius 8, 15 pt Bold words), each half the row less the square overflow, then the
 /// sections, each under a hairline across the pane.
 package final class ProfileBodyView: NSView {
@@ -53,7 +53,7 @@ package final class ProfileBodyView: NSView {
         wantsLayer = true
         userID.isSelectable = true
         userID.lineBreakMode = .byTruncatingMiddle
-        clock.image = DetailsGlyphs.clock()
+        clock.image = DetailsGlyphs.clock(side: ProfileIdentityLines.clockSide)
         for view in [photo, name, userID, presence, status, clock, localTime] {
             addSubview(view)
         }
@@ -156,7 +156,6 @@ package final class ProfileBodyView: NSView {
         let textWidth = max(width - 2 * inset, 0)
         let pictureSize = PersonPictureSize.profile(availableWidth: width)
         let side = pictureSize.side
-        let line = DetailsMetrics.rowLine
         var y = DetailsMetrics.photoTop
         if apply {
             photo.pictureSize = pictureSize
@@ -169,48 +168,43 @@ package final class ProfileBodyView: NSView {
             name.frame = CGRect(x: inset, y: y, width: textWidth, height: nameHeight)
         }
         y += nameHeight
-        /// Places `label` on the next 22 pt line, `lead` points in for its glyph, and returns the line's top.
-        func place(_ label: NSTextField, lead: CGFloat = 0) -> CGFloat {
-            y += DetailsMetrics.identityGap
-            label.sizeToFit()
-            let height = label.frame.height
+        /// Places the visible label after its predecessor and returns its optional mark's frame.
+        func place(_ label: NSTextField, glyphSide: CGFloat = 0, wraps: Bool = false) -> CGRect {
+            let textHeight = wraps
+                ? label.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
+                : label.fittingSize.height
+            let line = ProfileIdentityLines.line(after: y, inset: inset, width: textWidth, textHeight: textHeight, glyphSide: glyphSide)
             if apply {
-                label.frame = CGRect(x: inset + lead, y: (y + (line - height) / 2).rounded(), width: textWidth - lead, height: height)
+                label.frame = line.text
             }
-            let top = y
-            y += line
-            return top
+            y = line.bottom
+            return line.glyph
         }
         _ = place(userID)
         presence.isHidden = presence.stringValue.isEmpty
         presenceMark.isHidden = presence.isHidden || content.presence?.mark == AvatarMark.none
         if !presence.isHidden {
-            let markWidth: CGFloat = presenceMark.isHidden ? 0 : 20
-            let top = place(presence, lead: markWidth)
-            if apply {
+            let pathInset = ProfileIdentityLines.presencePathInset
+            let side = presenceMark.isHidden ? 0 : ProfileIdentityLines.presenceSide + 2 * pathInset
+            let glyph = place(presence, glyphSide: side)
+            if apply, !presenceMark.isHidden {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                presenceMark.frame = CGRect(x: inset + 3, y: top + (line - 10) / 2, width: 10, height: 10)
-                presenceMark.path = Shapes.ellipse(CGRect(x: 1, y: 1, width: 8, height: 8))
+                presenceMark.frame = glyph
+                presenceMark.path = Shapes.ellipse(CGRect(origin: .zero, size: glyph.size).insetBy(dx: pathInset, dy: pathInset))
                 CATransaction.commit()
             }
         }
         status.isHidden = status.stringValue.isEmpty
         if !status.isHidden {
-            y += DetailsMetrics.identityGap
-            let height = status.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
-            if apply {
-                status.frame = CGRect(x: inset, y: y + max((line - height) / 2, 0).rounded(), width: textWidth, height: height)
-            }
-            y += max(height, line)
+            _ = place(status, wraps: true)
         }
         localTime.isHidden = localTime.stringValue.isEmpty
         clock.isHidden = localTime.isHidden
         if !localTime.isHidden {
-            // Slack's pane: its 18 pt clock at the inset, the words 27 pt in (`people/024`).
-            let top = place(localTime, lead: 27)
+            let glyph = place(localTime, glyphSide: ProfileIdentityLines.clockSide)
             if apply {
-                clock.frame = CGRect(x: inset, y: top + (line - 18) / 2, width: 18, height: 18)
+                clock.frame = glyph
             }
         }
         if !buttons.isEmpty {
@@ -286,7 +280,7 @@ package final class ProfileBodyView: NSView {
         case .away:
             presenceMark.fillColor = nil
             presenceMark.strokeColor = ink(.metaText).cgColor
-            presenceMark.lineWidth = 1.6
+            presenceMark.lineWidth = ProfileIdentityLines.awayStroke
         case .lastActive, .offline, nil:
             presenceMark.fillColor = nil
             presenceMark.strokeColor = nil

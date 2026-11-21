@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricJSON
@@ -27,6 +28,40 @@ struct DetailsPlanTests {
     nonisolated static let alice = try! UserId("@alice:fabric.test")
     /// The room.
     nonisolated static let room = try! RoomId("!room0:fabric.test")
+
+    /// Shared Conversations says the list is empty only when the completed read can establish it.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func sharedConversationsDistinguishWaitingPartialAndEmpty(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 400, height: 300)
+        let waiting = DetailsPlan.sharedCards([], server: .loading(total: nil), caption: .thisMacOnly)
+        let partial = DetailsPlan.sharedCards([], server: .notServed, caption: .thisMacOnly)
+        let failed = DetailsPlan.sharedCards([], server: .unavailable(.unavailable), caption: .serverDidNotList)
+        let refused = DetailsPlan.sharedCards([], server: .unavailable(.notAllowed), caption: .serverDidNotList)
+        let empty = DetailsPlan.sharedCards([], server: .complete(total: 0), caption: .none)
+        let page = try #require(DetailsPage.cards(title: L10n.detailsSharedConversations(), cards: waiting) { _ in }.cards)
+        page.frame.size = size
+
+        // Act
+        let blankBeforeDelay = page.loadingRow == nil
+        page.showLoadingRow(true)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in page })
+        let loading = try #require(page.loadingRow)
+        let visibleShapes = loading.shapes.filter { $0.frame.width > 0 }
+        page.showLoadingRow(false)
+        page.show(failed)
+
+        // Assert
+        #expect(blankBeforeDelay && waiting.isEmpty)
+        #expect(bitmap.pixelsHigh == 600)
+        #expect(visibleShapes.count == 3)
+        #expect(loading.frame.minY == 16)
+        #expect(partial.flatMap(\.rows) == [.note(L10n.detailsSharedOnThisMac())])
+        #expect(page.cards.flatMap(\.rows) == [.note(L10n.detailsSharedServerFailed()), .button(title: L10n.detailsTryAgain(), command: .tryAgain)])
+        #expect(refused.flatMap(\.rows) == [.note(L10n.detailsSharedServerFailed())])
+        #expect(empty.flatMap(\.rows) == [.note(L10n.detailsSharedNone())])
+        #expect(page.loadingRow == nil)
+    }
 
     /// A member account, or a guest one, on a server advertising `version`.
     static func account(_ access: AccountAccess = .member, version: String = "v1.11") -> AccountCapabilities {

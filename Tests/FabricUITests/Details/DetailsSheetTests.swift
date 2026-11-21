@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricStore
 import FabricStrings
@@ -264,6 +265,30 @@ struct DetailsSheetTests {
         #expect(wide.body.name.frame.minX == 14)
         #expect(narrowPhoto?.frame.width == 174)
         #expect(narrowPhoto?.layer?.sublayers?.first?.cornerRadius == 12)
+    }
+
+    /// The panel and member page use the same clock and align it with the presence text (A6).
+    @Test(arguments: [14.0, 20.0], ComponentGalleryAppearance.allCases)
+    func profilePresenceAndLocalTimeAlign(inset: Double, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let profile = ProfileBodyView(
+            content: ProfileContent(
+                context: nil, photo: .person("@mara:example.org"), name: "Mara", userID: "@mara:example.org",
+                isVerified: false, presence: .online, status: nil, localTime: ProfileLocalTime(time: "4:25 PM"), buttons: [], cards: []),
+            inset: CGFloat(inset)) { _ in }
+        let size = CGSize(width: 370, height: profile.height(forWidth: 370))
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in profile })
+        let clock = profile.subviews.compactMap { $0 as? NSImageView }.first { !$0.isHidden }
+
+        // Assert
+        #expect(bitmap.pixelsWide == 740)
+        #expect(!profile.presence.isHidden && !profile.localTime.isHidden)
+        #expect(profile.presence.frame.minX == 20 + inset)
+        #expect(profile.presence.frame.minX == profile.localTime.frame.minX)
+        #expect(profile.localTime.frame.midY - profile.presence.frame.midY == 26)
+        #expect(clock?.frame.size == CGSize(width: 12, height: 12))
     }
 
     /// The profile panel's body is as wide as its clip view through every change of the scroll view made without the

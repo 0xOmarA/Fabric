@@ -317,6 +317,8 @@ package final class DetailsCardsPageView: NSScrollView {
     package private(set) var cards: [DetailsCard]
     /// Their views.
     package private(set) var cardViews: [DetailsCardView] = []
+    /// The skeleton that follows the rows during a longer wait.
+    package private(set) var loadingRow: SkeletonView?
     /// The side insets.
     private let inset: CGFloat
     /// What the cards' controls ask.
@@ -348,6 +350,38 @@ package final class DetailsCardsPageView: NSScrollView {
         tile()
     }
 
+    /// Adds or removes the single delayed placeholder below the cards.
+    package func showLoadingRow(_ shown: Bool) {
+        guard shown != (loadingRow != nil) else {
+            return
+        }
+        if shown {
+            installLoadingRow(width: max(contentSize.width - 2 * inset, 0))
+        } else {
+            loadingRow?.removeFromSuperview()
+            loadingRow = nil
+        }
+        tile()
+    }
+
+    /// Fits the common skeleton to this page's current width.
+    private func installLoadingRow(width: CGFloat) {
+        loadingRow?.removeFromSuperview()
+        let tokens = MetricToken.skeleton.numbers
+        let left = DetailsMetrics.rowInset
+        let block = SkeletonView.transcriptBlock
+        let text = left + block + FabricMetric[.avatarToText]
+        let available = max(width - text - left, 0)
+        let bars = SkeletonView.transcriptBarWidths.prefix(DetailsMetrics.loadingBars).enumerated().map { index, length in
+            SkeletonShape.bar(origin: CGPoint(x: text, y: CGFloat(index) * (tokens[0] + tokens[1])), width: min(available, length))
+        }
+        let shapes: [SkeletonShape] = [.block(origin: CGPoint(x: left, y: 0), side: block)] + bars
+        let row = SkeletonView(shapes: shapes, surface: .card, frame: CGRect(x: 0, y: 0, width: width, height: block))
+        row.hideFromVoiceOver(because: .loading)
+        documentView?.addSubview(row)
+        loadingRow = row
+    }
+
     /// Lays the cards out at the clip view's width, top to bottom.
     override package func tile() {
         super.tile()
@@ -358,6 +392,15 @@ package final class DetailsCardsPageView: NSScrollView {
             let height = card.height(forWidth: cardWidth)
             card.frame = CGRect(x: inset, y: y, width: cardWidth, height: height)
             y += height + (index < cardViews.count - 1 ? DetailsMetrics.cardGap : 0)
+        }
+        if let loadingRow, loadingRow.frame.width != cardWidth {
+            installLoadingRow(width: cardWidth)
+        }
+        if let loadingRow {
+            let top = y + (cardViews.isEmpty ? 0 : DetailsMetrics.cardGap)
+            let height = loadingRow.shapes.map(\.frame.maxY).max() ?? 0
+            loadingRow.frame = CGRect(x: inset, y: top, width: cardWidth, height: height)
+            y = top + height
         }
         documentView?.frame = CGRect(x: 0, y: 0, width: width, height: max(y + DetailsMetrics.bodyFoot, contentSize.height))
     }

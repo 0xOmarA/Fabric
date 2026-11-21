@@ -94,7 +94,7 @@ extension MainWindowController {
         case .showMore:
             details.shared?.model?.loadMore()
         case .tryAgain:
-            details.shared?.model?.load()
+            details.shared?.model?.retry()
         case .browseConversations:
             closeDetails()
             presentSpaceExplorer(of: room)
@@ -517,7 +517,8 @@ extension MainWindowController {
             return
         }
         let model = session.surface.makeMutualRooms(with: person, capabilities: session.capabilities.current)
-        details.shared = SharedConversationsFeed(model: model, page: cards, readers: session.surface.readers, locale: parts.locale)
+        details.shared = SharedConversationsFeed(
+            model: model, page: cards, readers: session.surface.readers, locale: parts.locale, clock: parts.time.continuous)
         push(page)
     }
 
@@ -611,19 +612,27 @@ final class SharedConversationsFeed {
     private let locale: Locale
     /// The reads.
     private let tasks = ModelTasks()
+    /// The clock for the delayed skeleton.
+    private let clock: any Clock<Duration>
+    /// The pending skeleton delay.
+    private let loadingWait = ModelTasks()
+    /// Whether a local or server page is still being read.
+    private var loading = false
     /// The names read so far.
     private var names: [RoomId: String] = [:]
     /// The list last handed on.
     private var list: MutualRoomsList?
 
     /// Shows `model`'s list in `page`, naming it from `readers`; asks for the first page now.
-    init(model: MutualRoomsModel, page: DetailsCardsPageView, readers: ReaderPool, locale: Locale) {
+    init(model: MutualRoomsModel, page: DetailsCardsPageView, readers: ReaderPool, locale: Locale, clock: any Clock<Duration>) {
         self.page = page
         self.readers = readers
         self.locale = locale
+        self.clock = clock
         follower = MutualRoomsFollower(model: model) { [weak self] list in
             self?.changed(list)
         }
+        showLoading(true)
         model.load()
     }
 
@@ -635,6 +644,11 @@ final class SharedConversationsFeed {
     /// The list changed: rows the store has not named yet are named first.
     private func changed(_ list: MutualRoomsList) {
         self.list = list
+        if case .loading = list.server {
+            showLoading(true)
+        } else {
+            showLoading(false)
+        }
         let unnamed = list.rooms.map(\.room).filter { names[$0] == nil }
         guard unnamed.isEmpty else {
             name(unnamed)
@@ -662,9 +676,27 @@ final class SharedConversationsFeed {
     /// Shows `list` as the page's cards.
     private func show(_ list: MutualRoomsList) {
         let rows = list.rooms.map { DetailsConversationEntry(room: $0.room, name: names[$0.room] ?? $0.room.rawValue) }
-        let more: Bool
-        if case .more = list.server { more = true } else { more = false }
-        page?.show(DetailsPlan.sharedCards(rows, more: more, caption: list.caption))
+        page?.show(DetailsPlan.sharedCards(rows, server: list.server, caption: list.caption))
+    }
+
+    /// The skeleton belongs after the rows, and only appears if the current wait lasts 150 ms.
+    private func showLoading(_ loading: Bool) {
+        guard self.loading != loading else {
+            return
+        }
+        self.loading = loading
+        loadingWait.cancelAll()
+        guard loading else {
+            page?.showLoadingRow(false)
+            return
+        }
+        let clock = clock
+        loadingWait.spawn { [weak self] in
+            guard (try? await clock.sleep(for: .seconds(MotionToken.loadingDelay.seconds))) != nil else {
+                return
+            }
+            self?.page?.showLoadingRow(true)
+        }
     }
 
     /// The names of `rooms` from their summaries as the list formats them; the room ID for one the store has not

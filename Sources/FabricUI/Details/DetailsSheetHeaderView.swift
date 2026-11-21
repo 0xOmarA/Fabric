@@ -1,11 +1,12 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricStrings
 
-/// The details sheet's fixed header (DESIGN.md 3.13.2): the 56 pt title row (the kind's glyph or avatar, the name in
-/// 22 pt Bold, the "Not encrypted" badge, the close button), the 36 pt pills row of a group (favourite and
-/// notifications), and the 34 pt tab row whose last point is the 1 pt `hairline` across the sheet. On a pushed page the
+/// Maps conversation facts and commands to the details sheet's fixed header (DESIGN.md 3.13.2): the 61 pt title row (the kind's glyph or avatar, the name in
+/// 22 pt Bold, the "Not encrypted" badge, the close button), the 28 pt pills row of a group (favourite and
+/// notifications), and the 44 pt tab row whose last point is the 1 pt `hairline` across the sheet. On a pushed page the
 /// title row shows the back button and the page's title, and the pills and tabs give way.
-package final class DetailsSheetHeaderView: NSView {
+package final class DetailsSheetHeaderView: ConversationDetailsHeader {
     /// What the header shows.
     package enum Mode: Equatable {
         /// The sheet's own header with `selected` chosen.
@@ -21,14 +22,14 @@ package final class DetailsSheetHeaderView: NSView {
     /// A group's or space's avatar.
     private let avatar = AvatarView(side: DetailsMetrics.titleAvatar, surface: .card)
     /// The name, or the page's title.
-    package let titleLabel = detailsLabel("", font: DetailsType.title)
+    package let titleLabel: NSTextField
     /// The "Not encrypted" badge.
     private let badge = NotEncryptedBadge()
     /// The close button: C67's 28 pt plain button, `rowHover` while hovered and a step darker while pressed, the
     /// pointing hand over it.
-    package let close = ContentButton(symbol: SymbolUse(.xmark, 15, .regular), label: L10n.detailsClose())
+    package let close: ContentButton
     /// A page's back button, as the close button.
-    package let back = ContentButton(symbol: SymbolUse(.chevronLeft, 13, .semibold), label: L10n.detailsBack())
+    package let back = ContentButton(symbol: SymbolUse(.chevronLeft, DetailsHeaderTokens.backGlyph, .semibold), label: L10n.detailsBack())
     /// The favourite pill.
     package let favourite = DetailsPillButton(symbol: .star, title: nil)
     /// The notifications pill.
@@ -37,10 +38,6 @@ package final class DetailsSheetHeaderView: NSView {
     package private(set) var tabButtons: [DetailsTabButton] = []
     /// The tab group VoiceOver reads the tabs in, named "Details Sections"; the tabs are made again with the content.
     private var tabGroup: VoiceOverGroup?
-    /// The selected tab's underline.
-    private let underline = CALayer()
-    /// The hairline under the header.
-    private let hairline = CALayer()
     /// What the header's controls ask.
     private let command: @MainActor (DetailsCommand) -> Void
     /// A tab was chosen.
@@ -51,8 +48,11 @@ package final class DetailsSheetHeaderView: NSView {
         self.mode = mode
         self.command = command
         self.chose = chose
-        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.headerHeight(pills: true, tabs: true)))
-        wantsLayer = true
+        let titleLabel = detailsLabel("", font: DetailsType.title)
+        let close = ContentButton(symbol: SymbolUse(.xmark, DetailsHeaderTokens.closeGlyph, .regular), label: L10n.detailsClose())
+        self.titleLabel = titleLabel
+        self.close = close
+        super.init(title: titleLabel, close: close)
         tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yDetailsTabs(), host: self) { [weak self] in self?.tabButtons ?? [] }
         close.target = self
         close.action = #selector(closeClicked(_:))
@@ -66,9 +66,8 @@ package final class DetailsSheetHeaderView: NSView {
         for view in [glyph, avatar, titleLabel, badge, close, back, favourite, notifications] as [NSView] {
             addSubview(view)
         }
-        layer?.addSublayer(underline)
-        layer?.addSublayer(hairline)
         apply(mode)
+        frame.size.height = height
     }
 
     /// Headers are built in code only.
@@ -76,16 +75,11 @@ package final class DetailsSheetHeaderView: NSView {
         nil
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The header's height in its mode.
+    /// The header's height in its current mode.
     package var height: CGFloat {
         switch mode {
-        case .tabs(let content, _): DetailsMetrics.headerHeight(pills: content.showsPills, tabs: true)
-        case .page: DetailsMetrics.titleRow
+        case .tabs(let content, _): ConversationDetailsHeaderContent.height(hasPills: content.showsPills, hasTabs: true)
+        case .page: ConversationDetailsHeaderContent.height(hasPills: false, hasTabs: false)
         }
     }
 
@@ -101,7 +95,7 @@ package final class DetailsSheetHeaderView: NSView {
             switch content.kind {
             case .room(let isPublic):
                 // Slack's channel # is 18 pt wide and heavy; its private channel's padlock is a filled one, 15 x 18 pt.
-                glyph.image = isPublic ? FabricSymbol.image(SymbolUse(.number, 20.25, .bold)) : DetailsGlyphs.filledLock(height: 18)
+                glyph.image = isPublic ? FabricSymbol.image(SymbolUse(.number, DetailsHeaderTokens.numberGlyph, .bold)) : DetailsGlyphs.filledLock(height: DetailsHeaderTokens.lockSize)
             case .group(let face), .space(let face):
                 avatar.show(face)
             }
@@ -134,93 +128,44 @@ package final class DetailsSheetHeaderView: NSView {
         tabGroup?.gather(super.accessibilityChildren()) ?? super.accessibilityChildren()
     }
 
-    /// Places every part by 3.13.2's geometry.
+    /// Maps room facts to the title decoration, available actions and sections.
+    private var headerContent: ConversationDetailsHeaderContent {
+        guard case .tabs(let content, let selected) = mode else {
+            return ConversationDetailsHeaderContent(leading: .back(back))
+        }
+        let leading: ConversationDetailsHeaderContent.Leading
+        if case .room(let isPublic) = content.kind {
+            let size = glyph.image?.size ?? CGSize(width: DetailsHeaderTokens.lockSize, height: DetailsHeaderTokens.lockSize)
+            leading = .roomGlyph(.init(glyph, width: size.width), height: size.height, isPublic: isPublic)
+        } else {
+            leading = .avatar(avatar)
+        }
+        var pills: [ConversationDetailsHeaderContent.Item] = []
+        if content.showsPills, content.star != .absent {
+            pills.append(.init(favourite, width: favourite.fittingWidth))
+        }
+        if content.showsPills, content.notifications != nil {
+            pills.append(.init(notifications, width: notifications.fittingWidth))
+        }
+        return ConversationDetailsHeaderContent(
+            leading: leading,
+            badge: content.notEncrypted ? .init(badge, width: badge.fittingWidth) : nil,
+            pills: pills,
+            tabs: tabButtons.map { .init($0, width: $0.fittingWidth) },
+            selectedTab: tabButtons.firstIndex { $0.tab == selected })
+    }
+
+    /// Binds the header's palette to the sheet appearance.
     override package func layout() {
         super.layout()
-        let width = bounds.width
-        let inset = DetailsMetrics.sideInset
-        let centre = DetailsMetrics.titleCentre
-        close.frame = CGRect(
-            x: width - DetailsMetrics.closeCentreInset - DetailsMetrics.closeSide / 2, y: centre - DetailsMetrics.closeSide / 2,
-            width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
-        var x = inset
-        var content: DetailsSheetContent?
-        switch mode {
-        case .tabs(let shown, _):
-            content = shown
-            back.isHidden = true
-            let isRoom: Bool
-            if case .room = shown.kind { isRoom = true } else { isRoom = false }
-            glyph.isHidden = !isRoom
-            avatar.isHidden = isRoom
-            if isRoom {
-                // Slack's ink, measured at 2x (`channel-header/039`, `043`): the # from 29 to 46.5 pt and the name's
-                // first ink at 51.5 pt; the padlock from 29.5 to 44 pt and the name's ink at 50.5 pt. The symbol's image
-                // pads its ink, so both are placed by those numbers rather than by the image's width.
-                let size = glyph.image?.size ?? CGSize(width: 18, height: 18)
-                let isPublic: Bool = if case .room(true) = shown.kind { true } else { false }
-                glyph.frame = CGRect(
-                    x: x + (isPublic ? -1.5 : 1.5), y: (centre - size.height / 2 - 1).rounded(), width: size.width, height: size.height)
-                x += isPublic ? 21 : 20
-            } else {
-                avatar.frame = CGRect(x: x, y: centre - DetailsMetrics.titleAvatar / 2, width: DetailsMetrics.titleAvatar, height: DetailsMetrics.titleAvatar)
-                x = avatar.frame.maxX + 8
-            }
-            badge.isHidden = !shown.notEncrypted
-        case .page:
-            glyph.isHidden = true
-            avatar.isHidden = true
-            badge.isHidden = true
-            back.isHidden = false
-            back.frame = CGRect(x: inset - 8, y: centre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
-            x = back.frame.maxX + 6
-        }
-        titleLabel.sizeToFit()
-        let badgeWidth = badge.isHidden ? 0 : badge.fittingWidth + 8
-        let titleWidth = min(titleLabel.frame.width, close.frame.minX - 12 - x - badgeWidth)
-        titleLabel.frame = CGRect(x: x, y: (centre - titleLabel.frame.height / 2).rounded(), width: max(titleWidth, 0), height: titleLabel.frame.height)
-        if !badge.isHidden {
-            badge.frame = CGRect(x: titleLabel.frame.maxX + 8, y: centre - 10, width: badge.fittingWidth, height: 20)
-        }
-        var rowTop = DetailsMetrics.titleRow
-        let pills = content?.showsPills ?? false
-        favourite.isHidden = !pills || content?.star == .absent
-        notifications.isHidden = !pills || content?.notifications == nil
-        if pills {
-            var pillX = inset
-            let pillY = rowTop + (DetailsMetrics.pillsRow - DetailsMetrics.pillHeight) / 2
-            if !favourite.isHidden {
-                favourite.frame = CGRect(x: pillX, y: pillY, width: favourite.fittingWidth, height: DetailsMetrics.pillHeight)
-                pillX = favourite.frame.maxX + DetailsMetrics.pillGap
-            }
-            if !notifications.isHidden {
-                notifications.frame = CGRect(x: pillX, y: pillY, width: notifications.fittingWidth, height: DetailsMetrics.pillHeight)
-            }
-            rowTop += DetailsMetrics.pillsRow
-        }
         let appearance = DesignAppearance(effectiveAppearance)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        var tabX = inset
-        underline.isHidden = true
-        for button in tabButtons {
-            let size = button.fittingWidth
-            // Slack centres the tabs' words 27 pt under its buttons, the underline on the hairline.
-            button.frame = CGRect(x: tabX, y: rowTop + 27 - 11, width: size, height: 22)
-            if button.isSelected {
-                underline.isHidden = false
-                underline.frame = CGRect(x: tabX, y: bounds.height - 1 - 2, width: size, height: 2)
-            }
-            tabX += size + DetailsMetrics.tabGap
-        }
-        hairline.frame = CGRect(x: 0, y: bounds.height - 1, width: width, height: 1)
-        hairline.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
-        underline.cornerRadius = 1
-        underline.backgroundColor = FabricColor.resolved(.tabUnderline, in: appearance).color.cgColor
-        CATransaction.commit()
+        layoutHeader(headerContent, divider: FabricColor.resolved(.hairline, in: appearance).color,
+                     selection: FabricColor.resolved(.tabUnderline, in: appearance).color)
         titleLabel.textColor = FabricColor.resolved(.nameText, in: appearance).color
         glyph.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
-        favourite.symbolInk = content?.star == .on ? .favouriteStar : .bodyText
+        if case .tabs(let content, _) = mode {
+            favourite.symbolInk = content.star == .on ? .favouriteStar : .bodyText
+        }
     }
 
     /// Colours follow the appearance.

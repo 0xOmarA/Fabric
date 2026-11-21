@@ -124,3 +124,17 @@ The native mark retains the keyboard stop and spoken state.
 - L51 checks direct dimensions, spacing, radii, font sizes and colour expressions in Swift UI, text-layout and app-role source. Migrate existing values out of the counted record in `scripts/debt/component-style.tsv` when their owning component moves. Add metrics and colours to the named design tokens.
 - L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
+
+## Conversation details
+
+`ConversationDetailsHeader` arranges the title, identity, optional encryption badge, actions and
+sections. Its 61 pt title row grows by 28 pt when actions are available and by 44 pt when the section
+tabs are present. A pushed page gives the leading slot to Back and omits the action row and tabs.
+The sheet supplies localized text, gated actions and the current selection.
+
+`DetailsSection` fits the rows at the available width. Its bordered conversation card has a 9 pt
+radius and 1 pt rules. Its profile section uses a top rule and a 16 pt caption inset. The rows keep
+their own measurement and hit testing.
+
+`ProfileIdentityLines` uses a 4 pt gap between visible identity fields on the profile panel and the
+pushed person page. It centres the 8 pt presence mark and 12 pt clock in the same column.
