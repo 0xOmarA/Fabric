@@ -29,11 +29,7 @@ struct SeamResultsPageWindowTests {
         let engines = try Self.launchEngines(time: time.timeSource)
         let open = try await OpenWindow.launch(
             rooms: 1, extra: [.text(event.rawValue, in: room, body: "the observatory opens tonight", at: 1_700_000_100_000)], time: time,
-            search: engines
-        ) { scene, _ in
-            scene.parts.searchResultsPage = true
-            scene.parts.searchPanel = .ordered
-        }
+            search: engines)
         await open.waitUntilOwned()
         let messages = open.session.surface.messageSearch
         for _ in 0..<120 {
