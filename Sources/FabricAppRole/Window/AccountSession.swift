@@ -1482,7 +1482,7 @@ package final class AccountSession {
         let access = capabilities.current.tokenAccess
         standingTasks.spawn { [weak self, weak model] in
             let offer = await upgrades.offer(for: room, access: access)
-            guard let self, let model, self.standing === model, model.standing == standing, self.shownRoom == room else {
+            guard let self, let model, self.drawsInWindow, self.standing === model, model.standing == standing, self.shownRoom == room else {
                 return
             }
             if let held {

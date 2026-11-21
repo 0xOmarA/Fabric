@@ -125,13 +125,15 @@ struct GuestWindowCompositionTests {
         let ownComposerHidden = open.window.pane.standing != .composer
         open.session.open(open.rooms[1], origin: .keyboard)
         await open.scene.settle { open.window.pane.standingBar?.shown.line.isEmpty == false }
-        let removal = open.window.pane.standingBar?.shown.line
+        let removal = open.window.pane.standingBar?.shown
         await open.close()
 
         // Assert
-        #expect(ownLeave == StandingBarContent(line: access.expectations.ownLeaveLine, buttons: []))
+        let ownActions: Set<StandingBarButton> = access == .member ? [.forget] : []
+        let removalActions: Set<StandingBarButton> = access == .member ? [.forget] : [.removeFromList]
+        #expect(ownLeave == StandingBarContent(line: access.expectations.ownLeaveLine, buttons: ownActions))
         #expect(ownComposerHidden)
-        #expect(removal == "@alice:fabric.test removed you: spam")
+        #expect(removal == StandingBarContent(line: "@alice:fabric.test removed you: spam", buttons: removalActions))
     }
 
     /// A guest accepts an invite to a room whose stripped state says nothing of guests; the server refuses the join with
