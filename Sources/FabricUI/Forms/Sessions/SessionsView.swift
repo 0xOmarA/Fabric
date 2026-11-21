@@ -259,6 +259,7 @@ struct SessionsView: View {
     }
 }
 
+/// Adapts the selected Devices row to the Settings shortcut dispatcher.
 extension SessionsModel {
     /// The enabled Devices control, using the same selected row and confirmation as the pane.
     package func shortcutAction(_ shortcut: SessionSettingsShortcut, open: @escaping (URL) -> Void) -> (() -> Void)? {
