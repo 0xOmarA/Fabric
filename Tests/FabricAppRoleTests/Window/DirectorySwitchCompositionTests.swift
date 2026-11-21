@@ -119,6 +119,48 @@ struct DirectorySwitchCompositionTests {
         #expect(shownAfter == false)
     }
 
+    /// The pending request keeps its confirmed value and remains single even if its details close and reopen.
+    @Test func directoryWaitsForOneConfirmedChangeAfterReopening() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, _ in
+            scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
+            scene.transport.hold(.put, Self.path)
+        }
+        let tab = try await Self.openSettings(of: open)
+        await open.scene.settle { Self.box(in: tab) != nil }
+        let box = try #require(Self.box(in: tab))
+        let room = try #require(open.rooms.first)
+        let pendingText = FormsCopy.changingDirectoryVisibility(false)
+
+        // Act
+        box.performClick(nil)
+        await open.scene.settle { !Self.puts(open).isEmpty && Self.box(in: tab)?.isEnabled == false }
+        let firstCard = try #require(Self.card(L10n.roomAdminDirectoryTitle(), in: tab))
+        let waiting = (open.window.details.directory.confirmed, open.window.details.directory.pending, Self.words(in: firstCard))
+        open.window.closeDetails()
+        let reopened = try await Self.openSettings(of: open)
+        await open.scene.settle { Self.box(in: reopened) != nil }
+        let pendingBox = try #require(Self.box(in: reopened))
+        let pendingOn = pendingBox.isOn
+        let pendingEnabled = pendingBox.isEnabled
+        open.window.setDirectoryListing(.unlisted, tab: reopened, room: room)
+        let beforeConfirmation = Self.puts(open)
+        open.scene.transport.answer(.get, Self.path, status: 200, body: Self.unlisted)
+        open.scene.transport.answerOnce(.put, Self.path, status: 200, body: "{}")
+        await open.scene.settle { Self.box(in: reopened)?.isOn == false && Self.box(in: reopened)?.isEnabled == true }
+        let afterConfirmation = Self.puts(open)
+        let confirmed = open.window.details.directory.confirmed
+        let replacement = try #require(Self.card(L10n.roomAdminDirectoryTitle(), in: reopened))
+        let progressAfter = Self.words(in: replacement).contains(pendingText)
+        await open.close()
+
+        // Assert
+        #expect(waiting.0 == .listed && waiting.1 == .unlisted && waiting.2.contains(pendingText))
+        #expect(pendingOn && !pendingEnabled)
+        #expect(beforeConfirmation == ["private"] && afterConfirmation == ["private"])
+        #expect(confirmed == .unlisted && !progressAfter)
+    }
+
     /// The server takes the `PUT` but still answers that the room is listed: the switch shows the server's answer (on),
     /// not the change it asked for.
     @Test func theSwitchShowsTheServersAnswerNotTheChangeAskedFor() async throws {

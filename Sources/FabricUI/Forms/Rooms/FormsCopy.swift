@@ -11,6 +11,14 @@ nonisolated package enum FormsCopy {
     /// A sheet's Save Changes while another save of the room's settings still runs: the sheet keeps what was typed.
     package static let anotherSaveRuns = "Another change to this room is still being saved. Save again in a moment."
 
+    /// While the requested listing is being written and checked against the server's answer.
+    package static func changingDirectoryVisibility(_ listed: Bool) -> String {
+        listed ? "Listing this conversation…" : "Removing this conversation from the directory…"
+    }
+
+    /// The request ended but the latest listing could not be read.
+    package static let listingReadBackFailed = "Fabric couldn't confirm the latest directory visibility."
+
     /// The close ×'s label.
     package static let close = "Close"
     /// Cancel.

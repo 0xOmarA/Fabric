@@ -1,11 +1,13 @@
 internal import AppKit
 internal import FabricAPI
 internal import FabricAccount
+internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
+internal import Foundation
 internal import os
 
 /// Room Settings' "Visible in the Room Directory" switch (DESIGN 3.18.4, 3.18.11, 3.18.12; `GET` and `PUT
@@ -14,9 +16,9 @@ internal import os
 /// guest (the directory routes are not on `guest_access.md`'s list) and while the server has not answered the read
 /// (a failed read is tried again the next time the cards are drawn, at the pace of the room's own changes); without
 /// power for `m.room.canonical_alias` it shows the server's answer read-only, with the card's read-only line. The other
-/// cards never wait for the read (`readDirectoryListing`). A change
-/// shows at once and queues like any room edit (`sync.roomAdmin`, offline included); a refusal or failure puts the
-/// switch back to the server's answer and says why under the card with Try Again, which sends the change again. The
+/// cards never wait for the read (`readDirectoryListing`). The switch retains the server's last answer while the
+/// requested change is in flight. Its neutral progress caption names the requested change. A refusal or failure says
+/// why under the card and offers Try Again. While the change is in flight, the switch cannot submit another write. The
 /// switch and Try Again refuse a click that only brings Fabric forward (`FirstClick.swift`). Its handlers hold the
 /// window and the tab weakly, as every card's do.
 extension MainWindowController {
@@ -25,21 +27,28 @@ extension MainWindowController {
     /// ask the server nothing until the Settings tab is chosen (`RoomSettingsTabController.onShown`). The cards never wait for it: until the server answered, the
     /// switch is absent, and a failed read is tried again the next time the cards are drawn.
     func readDirectoryListing(of room: RoomId, into tab: RoomSettingsTabController, session: AccountSession) {
-        guard tab.isShown, !Self.isGuest(session), !details.directory.reading, details.directory.room != room || details.directory.server == nil else {
+        guard tab.isShown, !Self.isGuest(session), details.directory.reading == nil, details.directory.room != room || details.directory.confirmed == nil else {
             return
         }
-        details.directory.reading = true
+        if let request = session.surface.admin.directoryChanges.current(in: room) {
+            details.directory.room = room
+            details.directory.confirmed = request.confirmed
+            details.directory.pending = request.requested
+            return
+        }
+        let readID = UUID()
+        details.directory.reading = readID
         let admin = session.surface.admin.roomSettings
         session.ui.spawn { [weak self, weak tab, weak session] _ in
             let read = await admin.directoryVisibility(of: room)
-            guard let self, let session, self.session === session, self.details.room == room else {
+            guard let self, let session, self.session === session, self.details.room == room, self.details.directory.reading == readID else {
                 return
             }
-            self.details.directory.reading = false
+            self.details.directory.reading = nil
             switch read {
             case .success(let visibility):
                 self.details.directory.room = room
-                self.details.directory.server = visibility
+                self.details.directory.confirmed = visibility
                 if let tab {
                     self.loadRoomAdmin(into: tab, room: room, session: session)
                 }
@@ -54,15 +63,15 @@ extension MainWindowController {
         guard !Self.isGuest(session) else {
             return nil
         }
-        guard details.directory.room == room, let server = details.directory.server else {
+        guard details.directory.room == room, let server = details.directory.confirmed else {
             return nil
         }
-        let shown = details.directory.pending ?? server
-        let editable = (try? EventType("m.room.canonical_alias")).map { details.facts?.capabilities.sendState($0, stateKey: "") == .allowed } ?? false
-        let wanted: DirectoryVisibility = shown == .listed ? .unlisted : .listed
+        let pending = session.surface.admin.directoryChanges.current(in: room)
+        let editable = mayEditDirectory && pending == nil
+        let wanted: DirectoryVisibility = server == .listed ? .unlisted : .listed
         let row = SettingsRow.toggle(
             title: L10n.roomAdminDirectorySwitch(), line: L10n.roomAdminDirectoryLine(server: session.surface.account.userId.server.rawValue),
-            isOn: shown == .listed, action: editable ? #selector(RoomAdminActions.fire(_:)) : nil)
+            isOn: server == .listed, action: editable ? #selector(RoomAdminActions.fire(_:)) : nil)
         let handlers: [@MainActor () -> Void] =
             editable
             ? [{ [weak self, weak tab] in
@@ -71,7 +80,10 @@ extension MainWindowController {
                 }
             }] : []
         var footer: NSView?
-        if let problem = details.directory.problem, let retry = details.directory.retry, editable {
+        if let pending {
+            let sentence = FormKit.label(FormsCopy.changingDirectoryVisibility(pending.requested == .listed), font: FormKit.metaFont, ink: .metaText)
+            footer = AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: sentence)
+        } else if let problem = details.directory.problem, let retry = details.directory.retry, editable {
             let line = FormWeatherLine(
                 problem, buttonTitle: L10n.roomAdminTryAgain(), target: actions, action: #selector(RoomAdminActions.fire(_:)), reach: .others)
             line.button?.tag = actions.add { [weak self, weak tab] in
@@ -80,14 +92,21 @@ extension MainWindowController {
                 }
             }
             footer = line
+        } else if let problem = details.directory.problem {
+            footer = FormWeatherLine(problem)
         }
-        return adminCard(L10n.roomAdminDirectoryTitle(), rows: [row], handlers: handlers, actions: actions, readOnly: !editable, footer: footer)
+        return adminCard(L10n.roomAdminDirectoryTitle(), rows: [row], handlers: handlers, actions: actions, readOnly: !mayEditDirectory, footer: footer)
     }
 
-    /// Lists `room` in the directory or takes it out: the switch shows `wanted` at once, the change queues, and once it
-    /// ended the listing is read from the server again; a refusal or failure is said under the card.
+    /// Records one change and keeps it pending until the server confirms the outcome.
     func setDirectoryListing(_ wanted: DirectoryVisibility, tab: RoomSettingsTabController, room: RoomId) {
-        guard let session, details.room == room else {
+        guard let session, session.ui.isLive, !Self.isGuest(session), details.room == room, mayEditDirectory,
+            let confirmed = details.directory.confirmed, wanted != confirmed
+        else {
+            return
+        }
+        let changes = session.surface.admin.directoryChanges
+        guard let request = changes.begin(wanted, after: confirmed, in: room) else {
             return
         }
         details.directory.pending = wanted
@@ -95,7 +114,7 @@ extension MainWindowController {
         details.directory.retry = nil
         loadRoomAdmin(into: tab, room: room, session: session)
         let admin = session.surface.admin.roomSettings
-        // The change is recorded first, as a record the quit waits for and never cancels; following it is ordinary work.
+        // The confirmed action is recorded before Quit can stop the account. The follow reads its result separately.
         session.ui.record({ await admin.setDirectoryVisibility(wanted, of: room) }) { [weak self, weak tab, weak session] _, outcome in
             let end: CommandEnd
             switch outcome {
@@ -104,21 +123,39 @@ extension MainWindowController {
             case .failed(let failure): end = .failed(failure)
             }
             let answer = await admin.directoryVisibility(of: room)
-            guard let self, let tab, let session, self.session === session, self.details.room == room else {
+            guard changes.finish(request, in: room), !Task.isCancelled else { return }
+            guard let self, let session, self.session === session, self.details.room == room else {
                 return
             }
             self.details.directory.pending = nil
+            self.details.directory.reading = nil
+            self.details.directory.room = room
             if case .success(let visibility) = answer {
-                self.details.directory.room = room
-                self.details.directory.server = visibility
+                self.details.directory.confirmed = visibility
+            } else {
+                self.details.directory.confirmed = request.confirmed
             }
-            if case .failed(let failure) = end {
+            switch end {
+            case .failed(let failure):
                 Log.ui.notice("a directory listing change failed: \(cases: failure)")
                 self.details.directory.problem = RoomAdminCopy.failure(failure)
                 self.details.directory.retry = wanted
+            case .accepted:
+                if case .failure = answer {
+                    self.details.directory.problem = FormsCopy.listingReadBackFailed
+                }
+            case .withdrawn, .stoppedWaiting:
+                break
             }
-            self.loadRoomAdmin(into: tab, room: room, session: session)
+            if let currentTab = self.details.sheet?.settings as? RoomSettingsTabController ?? tab {
+                self.loadRoomAdmin(into: currentTab, room: room, session: session)
+            }
         }
+    }
+
+    /// Whether the selected account can publish or remove the room's directory listing.
+    private var mayEditDirectory: Bool {
+        (try? EventType("m.room.canonical_alias")).map { details.facts?.capabilities.sendState($0, stateKey: "") == .allowed } ?? false
     }
 
     /// Whether `session`'s account is a guest.
@@ -134,14 +171,52 @@ extension MainWindowController {
 struct DirectorySwitchState {
     /// The room the answer is for.
     var room: RoomId?
-    /// The server's last answer.
-    var server: DirectoryVisibility?
-    /// A change being sent, which the switch shows until it ended.
+    /// The server's last confirmed answer.
+    var confirmed: DirectoryVisibility?
+    /// The requested value while the switch's caption says the write is pending.
     var pending: DirectoryVisibility?
     /// Why the last change failed, said under the card.
     var problem: String?
     /// The change Try Again sends.
     var retry: DirectoryVisibility?
-    /// Whether a read of the listing runs.
-    var reading = false
+    /// Which listing read is still allowed to update this card.
+    var reading: UUID?
+}
+
+/// One reserved directory edit, retained beyond the life of a single Settings card.
+struct DirectoryListingEdit: Equatable {
+    /// Distinguishes the pending operation from a later edit with the same requested value.
+    let id = UUID()
+    /// The server's answer before the edit.
+    let confirmed: DirectoryVisibility
+    /// The visibility being requested.
+    let requested: DirectoryVisibility
+}
+
+/// Serialises the directory edits of an account by room without blocking other rooms.
+@MainActor
+final class DirectoryListingChanges {
+    /// The writes waiting for the server's result.
+    private var requests: [RoomId: DirectoryListingEdit] = [:]
+
+    /// Starts empty even when the account backends are constructed off the main actor.
+    nonisolated init() {}
+
+    /// The latest request while it is in flight.
+    func current(in room: RoomId) -> DirectoryListingEdit? { requests[room] }
+
+    /// Reserves this room's edit slot until its write and result read are done.
+    func begin(_ requested: DirectoryVisibility, after confirmed: DirectoryVisibility, in room: RoomId) -> DirectoryListingEdit? {
+        guard requests[room] == nil else { return nil }
+        let request = DirectoryListingEdit(confirmed: confirmed, requested: requested)
+        requests[room] = request
+        return request
+    }
+
+    /// Releases the edit slot when its own result is ready.
+    func finish(_ request: DirectoryListingEdit, in room: RoomId) -> Bool {
+        guard requests[room] == request else { return false }
+        requests[room] = nil
+        return true
+    }
 }
