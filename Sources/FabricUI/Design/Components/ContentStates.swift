@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricStrings
 
 /// A button a content state, banner or notice offers: its title and what it does.
@@ -590,47 +591,37 @@ nonisolated package enum SkeletonShape: Sendable, Hashable {
     }
 }
 
-/// How a skeleton's shapes fade down the area it fills (3.31.2).
+/// The fade requested by the loading surface.
 nonisolated package enum SkeletonFade: Sendable, Hashable, CaseIterable {
-    /// Every shape at the role's full value: the list rows, the space tiles and the cards of search and the details
-    /// sheet.
+    /// Keep every shape at the surface role's full opacity.
     case none
-    /// The transcript's rows fade toward the bottom (`states/077`): a shape's opacity falls in a straight line from 1
-    /// at the top of the area to `towardBottomFloor` at its bottom, by the shape's top edge.
+    /// Fade a transcript or thread placeholder toward its bottom.
     case towardBottom
 
-    /// The opacity at the bottom of a fading area.
-    package static let towardBottomFloor: Float = 0.25
+    /// The kit's measured floor for the transcript fade.
+    package static let towardBottomFloor = SkeletonPlaceholderFade.towardBottomFloor
 
-    /// The opacity of a shape whose top is `top` points down an area `height` tall.
-    package func opacity(top: CGFloat, height: CGFloat) -> Float {
+    /// Supplies the corresponding measured fade to the kit.
+    fileprivate var drawing: SkeletonPlaceholderFade {
         switch self {
-        case .none:
-            return 1
-        case .towardBottom:
-            guard height > 0 else {
-                return 1
-            }
-            let fraction = Float(min(max(top / height, 0), 1))
-            return 1 - (1 - Self.towardBottomFloor) * fraction
+        case .none: .none
+        case .towardBottom: .towardBottom
         }
     }
 }
 
-/// A skeleton (C38): blocks and bars from a shape list, static (no shimmer, no pulse, no animation of any kind), one
-/// accessibility element labelled "Loading" with nothing inside it exposed. Surfaces give the shapes.
-package final class SkeletonView: NSView {
-    /// The shapes, in top-left coordinates.
+/// Resolves the surface's skeleton ink and the shape tokens for the existing AppKit callers.
+package final class SkeletonView: SkeletonPlaceholderView {
+    /// The supplied layout shapes.
     package let shapes: [SkeletonShape]
-    /// The surface.
+    /// The surface under the placeholder.
     package let surface: SkeletonSurface
-    /// How the shapes fade down the view.
+    /// The optional transcript fade.
     package let fade: SkeletonFade
-    /// The display options' contrast: the surface's role takes its increased-contrast value under Increase Contrast
-    /// (`skeleton` 10 percent, `listSkeleton` 12, `railSkeleton` 24 and 16; 2.9.9).
+    /// The display options' contrast.
     package let contrast: ContrastSetting
 
-    /// A skeleton of `shapes` on `surface`.
+    /// Supplies the existing shape roles and appearance to the kit's skeleton.
     package init(
         shapes: [SkeletonShape], surface: SkeletonSurface, fade: SkeletonFade = .none, contrast: ContrastSetting = .standard, label: String = L10n.designLoading(),
         frame: CGRect
@@ -639,51 +630,18 @@ package final class SkeletonView: NSView {
         self.surface = surface
         self.fade = fade
         self.contrast = contrast
-        super.init(frame: frame)
-        wantsLayer = true
-        for shape in shapes {
-            let layer = CALayer()
-            layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "opacity": NSNull(), "backgroundColor": NSNull()]
-            self.layer?.addSublayer(layer)
-            layer.frame = shape.frame
-            layer.cornerRadius = shape.radius
-            layer.cornerCurve = .continuous
-            layer.opacity = fade.opacity(top: shape.frame.minY, height: frame.height)
+        super.init(shapes: shapes.map { SkeletonPlaceholderShape(frame: $0.frame, radius: $0.radius) }, fade: fade.drawing, label: label, frame: frame) { native in
+            FabricColor.resolved(surface.role, in: DesignAppearance(native, contrast: contrast)).color
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(label)
-        applyColours()
     }
 
-    /// Skeletons are never decoded from archives.
+    /// Skeletons are built from presentation data.
     package required init?(coder: NSCoder) {
         nil
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Re-resolves colours.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours()
-    }
-
-    /// The shape layers, in order.
-    package var shapeLayers: [CALayer] {
-        layer?.sublayers ?? []
-    }
-
-    /// Fills every shape with the surface's role in the current appearance and contrast.
-    private func applyColours() {
-        let colour = FabricColor.resolved(surface.role, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.cgColor
-        for layer in shapeLayers {
-            layer.backgroundColor = colour
-        }
-    }
+    /// The drawn shape layers, in the same order as the supplied layout.
+    package var shapeLayers: [CALayer] { placeholderLayers }
 
     /// The list pane's skeleton (3.31.2, C34's skeleton row): `count` compact rows (eight while the first sync runs) on
     /// the row pitch of `size`, each a block of the person avatar's side (20 pt at the default size, radius 5) centred

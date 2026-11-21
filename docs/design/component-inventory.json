@@ -157,5 +157,43 @@
     "call": "\\b(?:SegmentedControlView|TabStripView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*SegmentedControlView|\\w*TabStripView)\\s*[:{]",
     "callers": {}
+  },
+  {
+    "name": "ProgressArc",
+    "owners": [
+      "Sources/FabricComponents/Feedback/ProgressArcView.swift",
+      "Sources/FabricUI/Design/Components/SlackSpinner.swift"
+    ],
+    "call": "(?:\\b|(?<=return))(?:ProgressArcView|SlackSpinnerView|SlackSpinner)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*ProgressArcView|\\w*SlackSpinnerView)\\s*[:{]|fabric\\.spinner\\.turn",
+    "callers": {
+      "Sources/FabricUI/Compose/PeopleTokenField.swift": 1,
+      "Sources/FabricUI/Design/Components/SlackSpinner.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/ReportView.swift": 2,
+      "Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift": 3,
+      "Sources/FabricUI/Forms/Sessions/SessionsView.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 2,
+      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AddContactSheet.swift": 2,
+      "Sources/FabricUI/Forms/Settings/FindMeRows.swift": 1,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 2,
+      "Sources/FabricUI/Forms/Settings/PrivacyPane.swift": 2,
+      "Sources/FabricUI/Search/SearchResultRows.swift": 1
+    }
+  },
+  {
+    "name": "SkeletonPlaceholder",
+    "owners": [
+      "Sources/FabricComponents/Feedback/SkeletonPlaceholderView.swift",
+      "Sources/FabricUI/Design/Components/ContentStates.swift"
+    ],
+    "call": "(?:\\b|(?<=return))(?:SkeletonPlaceholderView|SkeletonView)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*SkeletonPlaceholderView|\\w*SkeletonView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricAppRole/Window/Inspector/ThreadListViewController.swift": 1,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 3,
+      "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
+      "Sources/FabricUI/Timeline/PinsTab/PinsTabViewController.swift": 2
+    }
   }
 ]
