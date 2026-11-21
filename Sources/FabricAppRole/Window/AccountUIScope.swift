@@ -182,7 +182,8 @@ package final class AccountUIScope {
     /// account left: nothing shows.
     @discardableResult
     package func open(
-        _ controller: NSWindowController, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}
+        _ controller: NSWindowController, as kind: AccountPresentationKind, usesDefaultPlacement: Bool = true,
+        closed: @escaping @MainActor () -> Void = {}
     ) -> AccountPresentation? {
         guard isLive else {
             refuse(kind)
@@ -195,8 +196,12 @@ package final class AccountUIScope {
             closed()
         }
         if case .onScreen = presentation {
-            screen.showWindow(controller)
-        } else if let window = controller.window {
+            if usesDefaultPlacement {
+                screen.showWindow(controller)
+            } else {
+                controller.showWindow(nil)
+            }
+        } else if usesDefaultPlacement, let window = controller.window {
             // Off screen it is placed all the same: its fields still take text, and what the system attaches to the
             // window for them (the text input bubble) opens where AppKit believes the window is.
             screen.place(window)
