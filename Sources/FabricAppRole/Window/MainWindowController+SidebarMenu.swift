@@ -40,10 +40,28 @@ extension MainWindowController {
     private func invitationMenu(of item: RoomListItem, session: AccountSession) -> NSMenu? {
         let room = item.id
         let menu = NSMenu()
+        if let decision = session.invitationDecisionContent(in: room) {
+            if decision.buttons.contains(.declineWithoutBlocking) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.declineWithoutBlockingTitle) { [weak session] in
+                    session?.declineWithoutBlocking(in: room)
+                })
+            }
+            if decision.buttons.contains(.retryBlock) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.retryBlockTitle) { [weak session] in
+                    session?.retryInvitationBlock(in: room)
+                })
+            }
+            if decision.buttons.contains(.retryDecline) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.retryDeclineTitle) { [weak session] in
+                    session?.retryInvitationDecline(in: room)
+                })
+            }
+            return menu.items.isEmpty ? nil : menu
+        }
         menu.addItem(DetailsMenuItem(title: AppCopy.declineInvite) { [weak session, weak self] in
             session?.declineInvite(room) { message in self?.session?.ui.inform(message, on: self?.window) }
         })
-        if case .invitation = item.preview, session.capabilities.current.availability(of: .ignoreUser) == .offered {
+        if case .invitation = item.preview, AccountSession.canBlockInvitation(session.capabilities.current) {
             menu.addItem(DetailsMenuItem(title: L10n.invitationBlock()) { [weak session] in session?.blockInviter(of: room) })
         }
         if session.list.displayed.filter({ $0.section == .invites && $0.standing != .knocked }).count > 1 {
