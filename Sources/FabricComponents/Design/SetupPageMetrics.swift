@@ -20,6 +20,8 @@ nonisolated package enum SetupPageMetrics {
     package static let stepLeadingInset: CGFloat = 77
     /// The least space under the column's last row.
     package static let columnMargin: CGFloat = 32
+    /// Enough room for the registration title and the first field above pinned actions.
+    package static let minimumRegistrationViewport: CGFloat = 240
     /// The least space beside the column on a page narrower than the column and these margins.
     package static let sideMargin: CGFloat = 20
     /// The gap below a field or select before an error or status line (DESIGN 3.22.2).

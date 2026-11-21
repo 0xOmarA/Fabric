@@ -12,18 +12,17 @@ struct SheetShellGalleryTests {
         // Arrange
         let width: CGFloat = switch size {
         case .compact: 420
-        case .verification: 440
+        case .verification: 560
         case .report: 460
         case .logExport: 480
         case .standard: 520
         case .wideTable: 720
         }
         let verification = size == .verification
-        let headerHeight: CGFloat = verification ? 20 : 28
-        let bodyGap: CGFloat = verification ? 14 : 20
-        let footerGap: CGFloat = verification ? 14 : 24
-        let shortHeight = 48 + headerHeight + bodyGap + 36 + footerGap + 32
-        let tallHeight = shortHeight + (verification ? 14 : 12) + 210
+        let headerHeight: CGFloat = 28
+        let bodyGap: CGFloat = verification ? 16 : 20
+        let shortHeight = 48 + headerHeight + bodyGap + 36 + 24 + 32
+        let tallHeight = shortHeight + 12 + 210
         let host = NSHostingController(rootView: Sample(size: size, state: .short))
         let native = try #require(NSAppearance(named: appearance.appearance))
         host.view.appearance = native
@@ -41,7 +40,7 @@ struct SheetShellGalleryTests {
         #expect(short.size == CGSize(width: width, height: shortHeight))
         #expect(busy.size == CGSize(width: width, height: tallHeight))
         #expect(finished.size == short.size)
-        try Self.expectPosition("heading", x: 24, top: verification ? 24 : 28, in: short)
+        try Self.expectPosition("heading", x: 24, top: 28, in: short)
         try Self.expectPosition("body", x: 24, top: 24 + headerHeight + bodyGap, in: short)
         try Self.expectPosition("confirm", x: width - 104, top: shortHeight - 56, in: short)
         try Self.expectPosition("confirm", x: width - 104, top: tallHeight - 56, in: busy)
@@ -49,18 +48,12 @@ struct SheetShellGalleryTests {
         #expect(finished.views["extra"] == nil)
         #expect(finished.views["cancel"] == nil)
         #expect(withoutActions.views["cancel"] == nil && withoutActions.views["confirm"] == nil)
-        if verification {
-            try Self.expectPosition("cancel", x: 24, top: shortHeight - 56, in: short)
-            #expect(short.views["close"] == nil)
-            #expect(busy.views["utility"] == nil)
-        } else {
-            try Self.expectPosition("close", x: width - 50, top: 24, in: short)
-            try Self.expectPosition("cancel", x: width - 176, top: shortHeight - 56, in: short)
-            try Self.expectPosition("utility", x: 24, top: tallHeight - 56, in: busy)
-            #expect(short.views["utility"] == nil)
-            #expect(withoutActions.size == CGSize(width: width, height: shortHeight - 32))
-            try Self.expectPosition("close", x: width - 50, top: 24, in: withoutActions)
-        }
+        try Self.expectPosition("close", x: width - 50, top: 24, in: short)
+        try Self.expectPosition("cancel", x: width - 176, top: shortHeight - 56, in: short)
+        try Self.expectPosition("utility", x: 24, top: tallHeight - 56, in: busy)
+        #expect(short.views["utility"] == nil)
+        #expect(withoutActions.size == CGSize(width: width, height: shortHeight - 32))
+        try Self.expectPosition("close", x: width - 50, top: 24, in: withoutActions)
     }
 
     /// The native-title sheet keeps its 260 pt minimum and trailing Close even when an export finishes.
@@ -155,9 +148,6 @@ struct SheetShellGalleryTests {
                 if state != .withoutActions {
                     if state != .finished {
                         Marker(name: "cancel").frame(width: 60, height: 32)
-                    }
-                    if size == .verification {
-                        Spacer()
                     }
                     Marker(name: "confirm").frame(width: 80, height: 32)
                 }

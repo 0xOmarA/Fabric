@@ -70,6 +70,8 @@ package final class SetupPageView: SetupPageLayoutView {
     /// pop-up or a checkbox for the focus: with it off, Tab stops only at the page's text fields and neither takes the
     /// focus.
     package var keyboardNavigation: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
+    /// The direction of the next changed title after a native page action.
+    private var nextPageDirection = SetupPageDirection.forward
     /// The app icon step 1 shows.
     private let appIcon: NSImage?
     /// The page's native controls in their shared column.
@@ -174,6 +176,10 @@ package final class SetupPageView: SetupPageLayoutView {
             }
         }
         if page.title != shown.title {
+            if shown.layout == .centred, page.layout == .centred, hostWindow?.isVisible == true {
+                animatePageChange(nextPageDirection)
+            }
+            nextPageDirection = .forward
             focusesPage = true
             scrollsToTop = true
             returnsFocus = false
@@ -189,6 +195,13 @@ package final class SetupPageView: SetupPageLayoutView {
         self.page = page
         rebuild(keepsActionFocus: shown.title == page.title)
         announceChange(from: shown)
+    }
+
+    /// Uses the sign-in transition for a changed page or an entire replacement form.
+    private func animatePageChange(_ direction: SetupPageDirection) {
+        let standard = motion == .standard
+        let token = standard ? MotionToken.standard : .quick
+        SetupPageTransition.crossfade(on: self, moving: contentColumn, direction: direction, duration: token.seconds, includeSlide: standard)
     }
 
     /// Tells VoiceOver what changed from `shown` to the page now (DESIGN.md 3.22.14, 3.23): a page with another title is
@@ -269,6 +282,7 @@ package final class SetupPageView: SetupPageLayoutView {
         targets = []
         fills = []
         arrangement = page.layout.arrangement
+        keepsFooterInView = page.footer.trailing?.action == .register
         rowWidth = fittedColumnWidth
         builtTitleWidth = fittedTitleWidth
         trailingButton = page.footer.trailing.map(primaryButton)
@@ -375,7 +389,11 @@ package final class SetupPageView: SetupPageLayoutView {
             return false
         }
         let next = order[(index + (forward ? 1 : order.count - 1)) % order.count]
-        return window.makeFirstResponder(next)
+        guard window.makeFirstResponder(next) else {
+            return false
+        }
+        reveal(next)
+        return true
     }
 
     /// Whether Tab stops at `view`: an enabled, shown, editable text field, or, when `buttons` says Keyboard Navigation is
@@ -428,10 +446,19 @@ package final class SetupPageView: SetupPageLayoutView {
         regionSelectView?.select.look = selectLook
     }
 
+    /// Records the page direction from the same native action before forwarding it to the host.
+    private func activate(_ action: SetupAction) {
+        switch action {
+        case .back, .cancel, .changeServer: nextPageDirection = .backward
+        default: nextPageDirection = .forward
+        }
+        onAction(action)
+    }
+
     /// Makes `control` perform `action`.
     func bind(_ control: NSControl, to action: SetupAction) {
         let target = ClosureButtonTarget { [weak self] in
-            self?.onAction(action)
+            self?.activate(action)
         }
         targets.append(target)
         control.target = target
@@ -454,7 +481,7 @@ package final class SetupPageView: SetupPageLayoutView {
     /// Makes `item` perform `action`.
     func bind(_ item: NSMenuItem, to action: SetupAction) {
         let target = ClosureButtonTarget { [weak self] in
-            self?.onAction(action)
+            self?.activate(action)
         }
         targets.append(target)
         item.target = target
@@ -732,47 +759,24 @@ extension SetupPageView: NSTextFieldDelegate {
     }
 }
 
-/// A static text of the page (title, body, lines, notices): a wrapping label that never takes focus.
-package final class SetupLabel: NSTextField {
-    /// A label of `text`, wrapping at word boundaries, at most `lines` lines (0: any number).
+/// The application-facing setup label and its kit-owned drawing.
+package final class SetupLabel: SetupFormLabel {
+    /// Creates a passive label of the page's attributed text.
     init(_ text: NSAttributedString, lines: Int = 0) {
-        super.init(frame: .zero)
-        isEditable = false
-        isSelectable = false
-        isBordered = false
-        drawsBackground = false
-        lineBreakMode = .byWordWrapping
-        maximumNumberOfLines = lines
-        cell?.wraps = true
-        cell?.truncatesLastVisibleLine = true
-        attributedStringValue = text
+        super.init(text: text, lines: lines)
     }
 
-    /// Labels are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
+    /// Setup labels require presentation text.
+    package required init?(coder: NSCoder) { nil }
 
-    /// Never in the key view loop.
-    override package var acceptsFirstResponder: Bool {
-        false
-    }
+    /// The ink inset in the one- or two-line setup label.
+    var textInset: CGFloat { inkInset }
 
-    /// How far the text starts in from the label's leading edge: the cell's inset and the text container's 2 pt line
-    /// fragment padding.
-    var textInset: CGFloat {
-        (cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0) + 2
-    }
+    /// The width before wrapping.
+    var fittingWidth: CGFloat { unwrappedWidth }
 
-    /// The width the label takes on one line.
-    var fittingWidth: CGFloat {
-        cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width.rounded(.up) ?? 0
-    }
-
-    /// The label's height at `width`.
-    func height(forWidth width: CGFloat) -> CGFloat {
-        cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height.rounded(.up) ?? 0
-    }
+    /// The measured height for the fitted setup column.
+    func height(forWidth width: CGFloat) -> CGFloat { height(forColumnWidth: width) }
 }
 
 extension SetupLayout {

@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricStrings
 
 /// The main window (DESIGN.md 3.3.1): full-size content under a transparent titlebar, a hidden title, the compact
@@ -114,6 +115,12 @@ package final class ShellWindow: NSWindow {
     override package func recalculateKeyViewLoop() {
         guard let content = contentView else {
             super.recalculateKeyViewLoop()
+            return
+        }
+        if let viewer = MediaViewer.showing(in: self) {
+            let stops = viewer.view.keyButtons
+            KeyViewLoop.link(stops, replacing: linkedStops.compactMap(\.view))
+            linkedStops = stops.map(WeakKeyView.init)
             return
         }
         let items = toolbar?.items.compactMap(\.view) ?? []

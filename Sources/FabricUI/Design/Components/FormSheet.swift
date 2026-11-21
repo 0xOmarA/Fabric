@@ -12,6 +12,8 @@ package struct FormSheet<Content: View, Footer: View>: View {
     private let leading: AnyView?
     /// Cancels or dismisses the current state.
     private let close: () -> Void
+    /// The name and help of the dialog's close control.
+    private let closeLabel: String
     /// The sheet content for the current state.
     private let content: Content
     /// The actions in reading order.
@@ -21,19 +23,17 @@ package struct FormSheet<Content: View, Footer: View>: View {
 
     /// Supplies the content and allowed actions to a fitted sheet.
     package init(
-        _ title: String, size: SheetShellSize = .standard, leading: AnyView? = nil, close: @escaping () -> Void,
+        _ title: String, size: SheetShellSize = .standard, leading: AnyView? = nil, closeLabel: String = "Close", close: @escaping () -> Void,
         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
     ) {
         self.title = title
         self.size = size
         self.leading = leading
+        self.closeLabel = closeLabel
         self.close = close
         self.content = content()
         self.footer = footer()
     }
-
-    /// The name and help of the dialog's close control.
-    private static var closeLabel: String { "Close" }
 
     /// The close symbol at the measured dialog size.
     private static var closeSymbol: SymbolUse { SymbolUse(.xmark, 15, .medium) }
@@ -50,8 +50,10 @@ package struct FormSheet<Content: View, Footer: View>: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(PrefsPlainButtonStyle())
-            .accessibilityLabel(Self.closeLabel)
-            .help(Self.closeLabel)
+            .accessibilityLabel(closeLabel)
+            .help(closeLabel)
+            .firstClick(size == .verification ? .others : .onlyHere)
+            .keyboardShortcut(size == .verification ? .cancelAction : nil)
         } content: {
             content
         } footer: {
