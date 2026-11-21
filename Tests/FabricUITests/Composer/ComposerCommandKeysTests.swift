@@ -1,5 +1,6 @@
 import AppKit
 import FabricRichText
+import FabricStrings
 import FabricUI
 import Testing
 
