@@ -10611,43 +10611,43 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .composerFormatBold:
             return L10nTemplate(segments: [
-                .literal("Bold ⌘B"),
+                .literal("Bold"),
             ])
         case .composerFormatItalic:
             return L10nTemplate(segments: [
-                .literal("Italic ⌘I"),
+                .literal("Italic"),
             ])
         case .composerFormatUnderline:
             return L10nTemplate(segments: [
-                .literal("Underline ⌘U"),
+                .literal("Underline"),
             ])
         case .composerFormatStrikethrough:
             return L10nTemplate(segments: [
-                .literal("Strikethrough ⇧⌘X"),
+                .literal("Strikethrough"),
             ])
         case .composerFormatLink:
             return L10nTemplate(segments: [
-                .literal("Add Link… ⇧⌘U"),
+                .literal("Add Link…"),
             ])
         case .composerFormatBulleted:
             return L10nTemplate(segments: [
-                .literal("Bulleted List ⇧⌘8"),
+                .literal("Bulleted List"),
             ])
         case .composerFormatNumbered:
             return L10nTemplate(segments: [
-                .literal("Numbered List ⇧⌘7"),
+                .literal("Numbered List"),
             ])
         case .composerFormatQuote:
             return L10nTemplate(segments: [
-                .literal("Quote ⇧⌘9"),
+                .literal("Quote"),
             ])
         case .composerFormatInlineCode:
             return L10nTemplate(segments: [
-                .literal("Inline Code ⇧⌘C"),
+                .literal("Inline Code"),
             ])
         case .composerFormatCodeBlock:
             return L10nTemplate(segments: [
-                .literal("Code Block ⌥⇧⌘C"),
+                .literal("Code Block"),
             ])
         case .composerUnknownCommandTitle:
             return L10nTemplate(segments: [

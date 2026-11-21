@@ -1,7 +1,6 @@
 package import AppKit
 internal import FabricStrings
 internal import FabricCore
-internal import FabricPresentation
 
 /// What the conversation header shows (DESIGN.md C35, 3.7): the title row's parts and the tab row.
 nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
@@ -357,9 +356,6 @@ package final class ConversationHeaderView: NSView {
     package let topic = NSTextField(labelWithString: "")
     /// The kind, name and chevron as one button that opens the details (3.7.1 item 4), drawn over them.
     package let titleButton = HeaderTitleButton()
-    /// Updates conversation keyboard hints when the local assignments change.
-    private var shortcutHints: NotificationObservation?
-
     /// The title button's `rowHover` fill, behind the kind, the name and the chevron.
     private let titleHover = NSView()
     /// The "Not encrypted" badge.
@@ -470,10 +466,18 @@ package final class ConversationHeaderView: NSView {
         nameHeading.gather(tabGroup.gather(super.accessibilityChildren()))
     }
 
+    /// Keeps the header's tooltips on the current key assignments.
+    private func updateShortcutHints() {
+        titleButton.toolTip = ShortcutCatalog.hint(for: NavigationShortcuts.details, title: L10n.headerDetailsTooltip())
+        find.toolTip = ShortcutCatalog.hint(for: WindowShortcuts.findInConversation, title: L10n.headerFind())
+    }
+
     /// An empty header.
     package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: Self.height))
         identifier = ShellIdentifier.conversationHeader
+        updateShortcutHints()
+        ShortcutBindings.shared.observe(self) { [weak self] in self?.updateShortcutHints() }
         wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -496,7 +500,6 @@ package final class ConversationHeaderView: NSView {
         topic.lineBreakMode = .byTruncatingTail
         topic.maximumNumberOfLines = 1
         topic.cell?.truncatesLastVisibleLine = true
-
         titleButton.target = self
         titleButton.action = #selector(titleClicked(_:))
         memberCount.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
@@ -513,10 +516,6 @@ package final class ConversationHeaderView: NSView {
         facepileButton.target = self
         facepileButton.action = #selector(facepileClicked(_:))
         find.image = FabricSymbol.image(SymbolUse(.magnifyingglass, 17.5))
-        refreshShortcutHints()
-        shortcutHints = NotificationObservation(center: .default, names: [ShortcutBindings.didChange], object: ShortcutBindings.shared, delivery: .duringPost) {
-            [weak self] in self?.refreshShortcutHints()
-        }
         find.setVoiceOverLabel(L10n.menuFindInConversation())
         find.action = FabricMenuAction.findInConversation.selector
         more.image = Self.verticalEllipsis()
@@ -1273,18 +1272,6 @@ package final class ConversationHeaderView: NSView {
     /// The facepile was clicked: the members open.
     @objc private func facepileClicked(_ sender: NSButton) {
         onMembers()
-    }
-
-    /// Builds header hints from the same current bindings the menu uses.
-    private func refreshShortcutHints() {
-        titleButton.toolTip = Self.shortcutHint(L10n.headerDetailsTooltip(), for: NavigationShortcuts.details)
-        find.toolTip = Self.shortcutHint(L10n.headerFind(), for: WindowShortcuts.findInConversation)
-    }
-
-    /// Appends the first configured key to a control's label.
-    private static func shortcutHint(_ label: String, for command: ShortcutCommand) -> String {
-        guard let key = ShortcutBindings.shared.keys(for: command).first else { return label }
-        return "\(label) \(key.display)"
     }
 
     /// A tab was clicked: it becomes the selected tab, and the window shows its content (`onTab`).

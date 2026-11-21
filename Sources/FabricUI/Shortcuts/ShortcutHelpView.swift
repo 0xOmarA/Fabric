@@ -1,5 +1,6 @@
 internal import FabricComponents
 internal import FabricStrings
+package import AppKit
 package import SwiftUI
 
 /// The keyboard shortcut panel, grouped by the sections in the published list.
@@ -10,6 +11,11 @@ package struct ShortcutHelpView: View {
     /// A panel observing the app's live assignments.
     package init(bindings: ShortcutBindings = .shared) {
         self.bindings = bindings
+    }
+
+    /// Makes the AppKit window's content without exposing SwiftUI to the window owner.
+    package static func controller() -> NSViewController {
+        NSHostingController(rootView: Self())
     }
 
     /// The scrolling command list.

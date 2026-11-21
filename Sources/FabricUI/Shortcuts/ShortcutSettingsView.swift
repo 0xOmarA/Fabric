@@ -21,7 +21,9 @@ package struct ShortcutSettingsView: View {
         VStack(alignment: .leading, spacing: FormSectionMetrics.breakGap) {
             TextField(L10n.shortcutsSearch(), text: $query)
                 .textFieldStyle(.roundedBorder)
+                .accessibilityLabel(L10n.shortcutsSearch())
             Button(L10n.shortcutsRestoreDefaults()) { prompt = .restore(bindings.changedCount) }
+                .accessibilityLabel(L10n.shortcutsRestoreDefaults())
                 .disabled(bindings.changedCount == 0)
             ForEach(ShortcutScope.allCases.filter { Self.group($0) == $0 }, id: \.self) { scope in
                 let commands = visibleCommands(in: scope)
@@ -34,18 +36,34 @@ package struct ShortcutSettingsView: View {
                 }
             }
         }
-        .alert(prompt?.title ?? "", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { choice in
-            switch choice {
-            case .restore:
-                Button(L10n.shortcutsRestoreConfirm(), role: .destructive) { bindings.restoreDefaults() }
-            case .move(let command, let keys, _):
-                Button(L10n.shortcutsMove()) { bindings.set(keys, for: command, movingConflicts: true) }
-            case .invalid:
-                EmptyView()
+        .sheet(isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } })) {
+            if let choice = prompt {
+                FormSheet(choice.title, size: .compact, close: { prompt = nil }) {
+                    PrefsText(choice.message, role: .prefsBody, colour: .fixed(.bodyText))
+                } footer: {
+                    Button(L10n.shortcutsCancel(), role: .cancel) { prompt = nil }
+                        .buttonStyle(PrefsButtonStyle()).fixedSize()
+                        .keyboardShortcut(.cancelAction).accessibilityLabel(L10n.shortcutsCancel())
+                    switch choice {
+                    case .restore:
+                        Button(L10n.shortcutsRestoreConfirm(), role: .destructive) {
+                            bindings.restoreDefaults()
+                            prompt = nil
+                        }
+                        .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                        .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.shortcutsRestoreConfirm())
+                    case .move(let command, let keys, _):
+                        Button(L10n.shortcutsMove()) {
+                            bindings.set(keys, for: command, movingConflicts: true)
+                            prompt = nil
+                        }
+                        .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                        .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.shortcutsMove())
+                    case .invalid:
+                        EmptyView()
+                    }
+                }
             }
-            Button(L10n.shortcutsCancel(), role: .cancel) {}
-        } message: { choice in
-            Text(choice.message)
         }
     }
 

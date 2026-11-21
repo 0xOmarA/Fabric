@@ -2879,34 +2879,34 @@
 "settingsCorrectSpellingHelp" = "When this is off, Fabric never replaces a word you typed, and your text replacements from System Settings › Keyboard aren't applied either. Misspelt words are still underlined.";
 
 /* The formatting row's Bold cell. */
-"composerFormatBold" = "Bold ⌘B";
+"composerFormatBold" = "Bold";
 
 /* The formatting row's Italic cell. */
-"composerFormatItalic" = "Italic ⌘I";
+"composerFormatItalic" = "Italic";
 
 /* The formatting row's Underline cell. */
-"composerFormatUnderline" = "Underline ⌘U";
+"composerFormatUnderline" = "Underline";
 
 /* The formatting row's Strikethrough cell. */
-"composerFormatStrikethrough" = "Strikethrough ⇧⌘X";
+"composerFormatStrikethrough" = "Strikethrough";
 
 /* The formatting row's Add Link cell. */
-"composerFormatLink" = "Add Link… ⇧⌘U";
+"composerFormatLink" = "Add Link…";
 
 /* The formatting row's Bulleted List cell. */
-"composerFormatBulleted" = "Bulleted List ⇧⌘8";
+"composerFormatBulleted" = "Bulleted List";
 
 /* The formatting row's Numbered List cell. */
-"composerFormatNumbered" = "Numbered List ⇧⌘7";
+"composerFormatNumbered" = "Numbered List";
 
 /* The formatting row's Quote cell. */
-"composerFormatQuote" = "Quote ⇧⌘9";
+"composerFormatQuote" = "Quote";
 
 /* The formatting row's Inline Code cell. */
-"composerFormatInlineCode" = "Inline Code ⇧⌘C";
+"composerFormatInlineCode" = "Inline Code";
 
 /* The formatting row's Code Block cell. */
-"composerFormatCodeBlock" = "Code Block ⌥⇧⌘C";
+"composerFormatCodeBlock" = "Code Block";
 
 /* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
 /* @args command:text */

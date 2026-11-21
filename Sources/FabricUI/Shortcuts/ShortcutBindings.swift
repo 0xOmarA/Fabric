@@ -1,5 +1,5 @@
 package import AppKit
-internal import Observation
+internal import SwiftUI
 
 /// The result of proposing a binding.
 nonisolated package enum ShortcutBindingCheck: Equatable, Sendable {
@@ -19,8 +19,6 @@ nonisolated package enum ShortcutBindingCheck: Equatable, Sendable {
 package final class ShortcutBindings {
     /// The live app's settings.
     package static let shared = ShortcutBindings(defaults: .standard)
-    /// Sent with this bindings object when its current keys change.
-    package static let didChange = Notification.Name("FabricShortcutBindingsDidChange")
     /// Local preferences key.
     private static let storageKey = "FabricShortcutBindings"
 
@@ -30,6 +28,16 @@ package final class ShortcutBindings {
     private let commands: [ShortcutCommand]
     /// The app's local defaults database, when persistence is requested.
     private let defaults: UserDefaults?
+    /// AppKit controls updating their key display.
+    @ObservationIgnored private var observers: [Observer] = []
+
+    /// One AppKit control that follows this binding table.
+    private struct Observer {
+        /// The control, for the lifetime of its callback.
+        weak var target: AnyObject?
+        /// Renders the assigned keys.
+        let update: @MainActor () -> Void
+    }
 
     /// Loads supported command choices from local settings.
     package init(defaults: UserDefaults? = nil, commands: [ShortcutCommand] = ShortcutRegistry.commands) {
@@ -37,9 +45,8 @@ package final class ShortcutBindings {
         self.commands = commands
         if let data = defaults?.data(forKey: Self.storageKey),
            let saved = try? JSONDecoder().decode([String: [MenuKeyEquivalent]].self, from: data) {
-            let known = Set(commands.map(\.id))
-            overrides = saved.filter { known.contains($0.key) }
-            if overrides.count != saved.count { persist() }
+            overrides = recover(saved)
+            if overrides != saved { persist() }
         }
     }
 
@@ -75,6 +82,16 @@ package final class ShortcutBindings {
 
     /// Checks the scope, macOS reservations and other current assignments.
     package func check(_ keys: [MenuKeyEquivalent], for command: ShortcutCommand) -> ShortcutBindingCheck {
+        let restriction = restriction(for: keys, command: command)
+        guard restriction == .available else { return restriction }
+        let conflicts = commands.filter { other in
+            other.id != command.id && command.scope.overlaps(other.scope) && self.keys(for: other).contains { keys.contains($0) }
+        }
+        return conflicts.isEmpty ? .available : .conflict(conflicts.map(\.id))
+    }
+
+    /// Checks restrictions that also apply when restoring an older app version's choices.
+    private func restriction(for keys: [MenuKeyEquivalent], command: ShortcutCommand) -> ShortcutBindingCheck {
         if keys.contains(where: { key in
             ReservedShortcuts.all.contains { $0.shortcut == key } && !command.defaultKeys.contains(key)
         }) {
@@ -83,10 +100,32 @@ package final class ShortcutBindings {
         if command.scope != .message && keys.contains(where: { $0.modifiers.isEmpty && !command.defaultKeys.contains($0) }) {
             return .modifierRequired
         }
-        let conflicts = commands.filter { other in
-            other.id != command.id && command.scope.overlaps(other.scope) && self.keys(for: other).contains { keys.contains($0) }
+        return .available
+    }
+
+    /// Preserves user choices when an update adds a conflicting default or retires a command.
+    private func recover(_ saved: [String: [MenuKeyEquivalent]]) -> [String: [MenuKeyEquivalent]] {
+        var recovered: [String: [MenuKeyEquivalent]] = [:]
+        let written = commands.sorted { $0.id < $1.id }
+        for command in written {
+            guard let keys = saved[command.id] else { continue }
+            let free = keys.filter { !isUsed($0, byOtherThan: command, in: recovered) }
+            recovered[command.id] = restriction(for: free, command: command) == .available ? free : []
         }
-        return conflicts.isEmpty ? .available : .conflict(conflicts.map(\.id))
+        for command in written where recovered[command.id] == nil {
+            let free = command.defaultKeys.filter { !isUsed($0, byOtherThan: command, in: recovered) }
+            if free != command.defaultKeys { recovered[command.id] = free }
+        }
+        return recovered
+    }
+
+    /// Whether an overlapping choice owns this key.
+    private func isUsed(
+        _ key: MenuKeyEquivalent, byOtherThan command: ShortcutCommand, in choices: [String: [MenuKeyEquivalent]]
+    ) -> Bool {
+        commands.contains { other in
+            other.id != command.id && command.scope.overlaps(other.scope) && choices[other.id]?.contains(key) == true
+        }
     }
 
     /// Applies a valid change, optionally clearing the commands named in a confirmed clash.
@@ -110,10 +149,17 @@ package final class ShortcutBindings {
         changed()
     }
 
+    /// Calls `update` after a local assignment changes for as long as `target` lives.
+    package func observe(_ target: AnyObject, update: @escaping @MainActor () -> Void) {
+        observers.removeAll { $0.target == nil || $0.target === target }
+        observers.append(Observer(target: target, update: update))
+    }
+
     /// Persists a change and refreshes existing shortcut UI.
     private func changed() {
         persist()
-        NotificationCenter.default.post(name: Self.didChange, object: self)
+        observers.removeAll { $0.target == nil }
+        observers.forEach { $0.update() }
     }
 
     /// Keeps the local override table apart from the shipped defaults.

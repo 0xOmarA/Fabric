@@ -1292,6 +1292,11 @@ struct SettingsAccountPopUp: View {
 /// The SwiftUI views of the Settings panes, for the composition: each pane's rows over its model.
 @MainActor
 package enum SettingsPaneViews {
+    /// The Mac's keyboard shortcut preferences.
+    package static func keyboardShortcuts() -> AnyView {
+        AnyView(ShortcutSettingsView())
+    }
+
     /// Appearance.
     package static func appearance(_ local: SettingsLocalModel, themes: ThemeSettingsModel) -> AnyView {
         AnyView(AppearancePane(model: local, themes: themes))
