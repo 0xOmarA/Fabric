@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricProtocol
@@ -194,7 +195,7 @@ struct UndecryptableRowTests {
         #expect(drawing.inlineAction?.action == .restoreFromRecoveryKey)
         #expect(drawing.inlineAction?.title == "Restore from Recovery Key…")
         #expect(olderLines == ["Unable to decrypt · Sent before this Mac"])
-        #expect(tall == short + TimelineRowMetrics.historyKeysAbove + TimelineRowMetrics.noticeHeight)
+        #expect(tall == short + TranscriptNoticeLayout.historyGap + TimelineRowMetrics.noticeHeight)
         #expect(TimelineRowDescription(item: newest, context: context).label.contains("Your key backup may have the keys"))
     }
 
@@ -280,10 +281,9 @@ struct UndecryptableRowTests {
         // Act
         let drawing = TimelineRowLines.drawing(for: newest, width: table, height: 200, context: context, reveal: .resting)
         let drawn = drawing.lines.filter { $0.style == .secondary && $0.text != "09:00" }
-        let layout = TimelineRowLines.historyKeysLayout(line, width: column)
+        let layout = TimelineRowLines.historyLayout(line, width: column)
         let height = TimelineRowMetrics.height(of: newest, textHeight: 0, textWidth: column, historyKeys: line)
         let bare = TimelineRowMetrics.height(of: newest, textHeight: 0, textWidth: column)
-        print("history line at \(column) pt (\(fix)): \(layout.lines.map { "“\($0)”" }.joined(separator: " / ")) + “\(fix.title)” on line \(layout.linkLine + 1)")
 
         // Assert
         #expect(drawn.map(\.text).joined(separator: " ") == line.words, "\(drawn.map(\.text))")
@@ -295,7 +295,7 @@ struct UndecryptableRowTests {
         let link = try #require(drawing.inlineAction)
         #expect(link.title == fix.title)
         #expect(link.frame.maxX <= TimelineRowMetrics.textLeading + column + 0.5, "the fix stands outside the column: \(link.frame)")
-        #expect(height == bare + TimelineRowMetrics.historyKeysAbove + CGFloat(layout.lineCount) * TimelineRowMetrics.noticeHeight)
+        #expect(height == bare + TranscriptNoticeLayout.historyGap + layout.height)
     }
 
     /// Each fix is its own control, wherever it stands (the lead's decision of 2026-11-18): the line under the newest

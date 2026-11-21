@@ -15,7 +15,11 @@ Extract one family at a time from `FabricUI`. Each family owns its local compone
 | Feedback | `FabricFeedback` | `FabricFeedbackTests` |
 | Sheets, forms and Settings | `FabricForms` | `FabricFormsTests` |
 | Message anatomy and transcript overlays | `FabricMessages` | `FabricMessagesTests` |
-| Search and shell | `FabricSearchShell` | `FabricSearchShellTests` |
+| Search and window frame | `FabricSearchShell` | `FabricSearchShellTests` |
+| Composer | `FabricComposer` | `FabricComposerTests` |
+| Details and thread panel | `FabricDetailsThread` | `FabricDetailsThreadTests` |
+| Sign-in and onboarding | `FabricSignIn` | `FabricSignInTests` |
+| Calls and media viewer | `FabricCallsViewer` | `FabricCallsViewerTests` |
 
 These are the destination targets. Today shared components and any family components already in the kit use `FabricComponentsTests`. Move each screen's local tests and fixtures when its implementation moves. Fixtures can inject data, appearance, callbacks, and controlled asynchronous results. Keep tests that assemble multiple families, exercise an account session, or require a real window under the composition gate.
 
@@ -38,6 +42,17 @@ the 24 pt edges, the 28 pt close, 10 pt between actions and 24 pt from the final
 The step stays at the leading edge and the actions go at the trailing edge. A body or refusal change
 publishes a new preferred size on the existing controller. The app supplies control policy and styled text.
 
+`AppKitConfirmationLayout` fits the C68 Delete Message confirmation from its measured question, preview and
+actions. It shares the C67 close size and distance above the actions, while keeping its 520 pt measure, 12 pt
+action gap and capped preview. Drawing, control placement and VoiceOver all read the same preview frames.
+
+## Message action preview
+
+`MessageTargetPreviewView` takes the visible sender, time and excerpt, a decorative account-bound portrait,
+and the app's typography and colour roles. Report Message and Delete use its border, measured portrait and
+66 pt excerpt cap at their own widths. The view names the complete excerpt once for VoiceOver. Report Room
+and Report Person keep the same C67 shell and name their respective target and receiving server.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
@@ -52,6 +67,12 @@ Declare every reachable state, including the precedence of combined states. A pa
 space. The whole row stack starts 12 pt after the heading or description, even when it has several children.
 The description starts 4 pt after the heading. `FormSectionBreak` takes the hairline colour between sections
 and reserves 24 pt on each side. Within a section it reserves a 24 pt gap.
+
+`LabeledFormRow` also fits editable fields in Settings and sheets. It places the control 6 pt below its label,
+an inline confirmation 6 pt below the control, then validation and help at 4 pt from the previous visible slot.
+Settings keeps a 10 pt bottom inset. A sheet gets its distance to the next row from the sheet body. The caller
+supplies the native control and manages draft state and enabled actions. The sheet adapter gives a secure field
+the same spoken name as its visible label and preserves its content type and input limit.
 
 `LabeledFormRow` takes a measured select or read-only value style, the optional visible label, the control or
 value, and optional help. A select's label sits 6 pt above the control and its help 4 pt below. Settings' identity
@@ -100,14 +121,18 @@ These are the contracts for subsequent landings. A row or shell owns its arrange
 
 | Owner | Contracts and starting points | First complete change |
 | --- | --- | --- |
-| Rows and lists | Navigation row, DM preview row, activity row, passive people row, choice/result row, and virtualized list spacing. Start with `RoomList/RoomListRowView.swift`, `Window/MentionsListViewController.swift`, `Details/DetailsMembersView.swift`. Preserve current density and scroller gutters. | Home, DM and Mentions on their measured geometry. |
+| Rows and lists | Navigation row, DM preview row, activity row, passive people row, choice/result row, and virtualized list spacing. Start with `RoomList/RoomListRowView.swift` and `Window/MentionsListViewController.swift`. Preserve current density and scroller gutters. | Home, DM and Mentions on their measured geometry. |
 | Controls and marks | Icon and text button, link, choice/switch, select, field, command model, tab/segment strip, count, unread and status marks. Start with `Design/Components/Buttons.swift`, `Marks.swift`, `FieldView.swift`, `PreferencesControls.swift`, `PreferencesControlRows.swift`. Controls owns these files even where Forms consumes them. | Prepare the measured choice mark in Preferences and Details. Notification marks require the Forms call and painter deletion in `SettingsPaneList.swift` in the same landing. |
 | Feedback | Account reminder and status, feedback line, empty/failed/blocked content, skeleton, spinner and progress. Start with `Design/Components/ContentStates.swift`, `Notices.swift`, `SlackSpinner.swift`, `Forms/Banners/`, and `Window/Health/`. Keep copy, fitting and action availability consistent within each measured placement. | Account reminder. Keep account priority and persistence with WindowHealth. |
 | Sheets, forms and Settings | Sheet and popover host, fitted body, footer, section, form row, Settings navigation and menu presenters. Start with `Forms/Rooms/FormKit.swift`, `Forms/FormHosting.swift`, `Design/Components/PreferencesRows.swift`, `Sheets.swift`, `CardPopover.swift`, `MenuCard.swift`. Forms owns edits in `FormKit.swift`. | AppKit content fitting, including in-place changes to Prompt and Add People. |
-| Message anatomy and transcript overlays | Message and editor text, header, reply context/summary, reaction, date pill, unread line and bar, viewport menu and jump controls, media/file tile and link preview. Start with `Timeline/`, `Threads/`, `Composer/`, `Media/`, and `Window/Inspector/`. Use one measured layout for the row and preserve viewport anchors through changes. | Inline and sticky date pill. |
-| Search and shell | Search field and suggestion panel, result navigation and cards, toolbar band, rail and shell card. Start with `Search/`, `Shell/`, `Window/InterfaceParts.swift` and search routing. Keep results, selection, capability checks and editor state on the shipped path when deleting earlier generations. | Move every suggestion caller onto the ordered panel. |
+| Message anatomy and transcript overlays | Message text, header, inline reply context and summary, reaction, date pill, unread line and bar, viewport menu and jump controls, message picture and file tiles, and link preview. Start with `Timeline/` and the window adapters for inline media. Use one measured layout for the row and preserve viewport anchors through changes. | Inline and sticky date pill. |
+| Search and window frame | Search field and suggestion panel, result navigation and cards, toolbar band, rail and shell card. Start with `Search/`, `Shell/`, `Window/InterfaceParts.swift` and search routing. Keep results, selection, capability checks and editor state on the shipped path when deleting earlier generations. | Move every suggestion caller onto the ordered panel. |
+| Composer | Editor and sending states, attachments pending send, mention and other suggestions, and compose controls. Start with `Composer/` and `Compose/`. | Use a shared surface and gallery states for the shipped composer. |
+| Details and thread panel | Room and profile details, member list composition, and thread panel content. Start with `Details/`, `Threads/` and `Window/Inspector/`. | Use shared rows and controls throughout the panes. |
+| Sign-in and onboarding | Sign-in, first-run flow and their status and refusal surfaces. Start with `Auth/` and `Onboarding/`. | Use shared form, action and feedback parts in the shipped flow. |
+| Calls and media viewer | Call controls and windows, the full media viewer, and app menus. Start with `Calls/`, `Media/` and `Menus/`. | Use shared controls and gallery states in the call and viewer chrome. |
 
-Shared manifest, inventory, and gallery infrastructure belong to the foundation. Rows owns the Mentions list, SearchShell owns its frame and route, and Feedback owns its footer contract. Messages owns reply summary and attachment contracts, and SearchShell edits the search card that consumes them. Settings row files remain with Forms and use the row and mark APIs.
+Shared manifest, inventory, and gallery infrastructure belong to the foundation. Rows owns the Mentions list, Search and Frame owns its frame and route, and Feedback owns its footer contract. Messages owns the inline reply summary and message picture tile. Search and Frame edits the search card that consumes message previews and owns the thread panel divider. Details and Thread owns the panel content and member list composition and uses the shared person row. Forms owns Settings row files and uses the row and mark APIs.
 
 ## Settings choice rows
 
@@ -116,6 +141,14 @@ Preferences adapter supplies the mark's 13 pt side and title gap, the label's ac
 Settings rows place single-line choices on a 26 pt pitch. Inline choices let their containing stack set the gap.
 A dependent placement indents 24 pt and disables the mark and title together while its parent is off.
 The native mark retains the keyboard stop and spoken state.
+
+## Sign-in and onboarding page layout
+
+`SetupPageLayoutView` lays out the rows supplied by the sign-in and first-run hosts. The centred page has a
+400 pt form column, a title that can extend to 600 pt, and a header centred 38 pt from the top. A first-run step
+has a 660 pt column starting 77 pt from the leading edge where it fits. Both keep 20 pt side clearance when
+space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
+overlay scroller. The host supplies the rows and owns editing, focus, and actions.
 
 ## Gallery, lint and inventory
 
@@ -126,9 +159,13 @@ The native mark retains the keyboard stop and spoken state.
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
 
 
+A view that draws its own visual surface belongs in the kit even when it has one caller. Give it typed inputs, the states it needs, and a gallery case. A screen can remain in its family module when it assembles catalogue components.
+
+A critic finding changes the visual result on purpose. Pin the corrected state in the gallery and put its finding id in the hand-in. Keep the id in the signed merge body so the keeper can verify it from develop.
+
 ## How far the kit reaches
 
-On 21 November 2026, at develop `d572ae0143`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
+On 21 November 2026, at develop `671f188567`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
 
 | Family | Catalogued component | Tokens only | By itself | Outside the catalogue |
 | --- | ---: | ---: | ---: | ---: |

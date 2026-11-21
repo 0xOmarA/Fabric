@@ -41,7 +41,7 @@ struct DeleteMessageVoiceOverTests {
         window.layoutIfNeeded()
         let card = modal.card
         let during = Self.elements(under: content)
-        let texts = (card.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+        let texts = (card.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
             .filter { $0.accessibilityRole() == .staticText }
         let frames = texts.map { window.convertFromScreen($0.accessibilityFrame()) }
         let cardFrame = card.convert(card.bounds, to: nil)

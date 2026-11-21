@@ -355,7 +355,7 @@ extension MainWindowController {
 
     /// Remove from List… on a removed or banned row where Forget is not offered: the remove alert (3.30), and only its
     /// Remove drops the room from the list and deletes its data on this Mac, with no request to the server (3.4.6).
-    private func confirmRemoveFromList(_ room: RoomId, named name: String, in session: AccountSession) {
+    func confirmRemoveFromList(_ room: RoomId, named name: String, in session: AccountSession) {
         let question = Confirmation(
             message: L10n.sidebarRemoveFromListQuestion(name: name), detail: L10n.sidebarRemoveFromListDetail(),
             confirmTitle: L10n.sidebarRemoveFromListConfirm())
@@ -506,7 +506,7 @@ extension MainWindowController {
     }
 
     /// Cancel Request on a knocked row: withdraws the request to join (a leave over the knock).
-    private func cancelRequest(_ room: RoomId, in session: AccountSession) {
+    func cancelRequest(_ room: RoomId, in session: AccountSession) {
         let actions = session.actions
         session.ui.spawn { [weak self] ui in
             do {
