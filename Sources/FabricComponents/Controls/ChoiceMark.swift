@@ -68,12 +68,16 @@ package struct ChoiceMarkPalette {
     /// The check or inside of the selected radio.
     package let ink: NSColor
 
+    /// The held Details overlay resolved using the same roles as an outlined action.
+    let pressedOverlay: (NSAppearance) -> NSColor?
+
     /// The colours of the measured mark in its host's contrast.
-    package init(on: NSColor, off: NSColor, edge: NSColor, ink: NSColor) {
+    package init(on: NSColor, off: NSColor, edge: NSColor, ink: NSColor, pressedOverlay: @escaping (NSAppearance) -> NSColor? = { _ in nil }) {
         self.on = on
         self.off = off
         self.edge = edge
         self.ink = ink
+        self.pressedOverlay = pressedOverlay
     }
 }
 
@@ -148,12 +152,23 @@ open class ChoiceMarkView: NSButton {
         Self.outline(for: variant, in: focusRingMaskBounds).fill()
     }
 
+    /// AppKit's held press invalidates the choice without changing its committed value.
+    override public func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        if variant == .details {
+            needsDisplay = true
+        }
+    }
+
     /// Room details draws directly to keep its exact outline and native press behaviour. Preferences gives the same
     /// mark to AppKit as button images, so AppKit still draws the enabled, disabled and pressed image treatments.
     override public func draw(_ dirtyRect: NSRect) {
         if variant == .details {
             effectiveAppearance.performAsCurrentDrawingAppearance {
-                Self.drawMark(variant, on: isChecked, in: focusRingMaskBounds, flipped: isFlipped, palette: palette)
+                let held = InteractionState(isEnabled: isEnabled, isPressed: cell?.isHighlighted == true).plate == .pressed
+                Self.drawMark(
+                    variant, on: isChecked, in: focusRingMaskBounds, flipped: isFlipped, palette: palette,
+                    overlay: held ? palette.pressedOverlay(effectiveAppearance) : nil)
             }
         } else {
             super.draw(dirtyRect)
@@ -197,13 +212,24 @@ open class ChoiceMarkView: NSButton {
         }
     }
 
+    /// The held step overlays the well or checked fill while its edge and tick keep their roles.
+    private static func fill(_ shape: NSBezierPath, with ink: NSColor, overlay: NSColor?) {
+        ink.setFill()
+        shape.fill()
+        if let overlay {
+            overlay.setFill()
+            shape.fill()
+        }
+    }
+
     /// Draws the measured checkbox or radio with the host's design colours.
-    private static func drawMark(_ variant: ChoiceMarkVariant, on: Bool, in rect: CGRect, flipped: Bool, palette: ChoiceMarkPalette) {
+    private static func drawMark(
+        _ variant: ChoiceMarkVariant, on: Bool, in rect: CGRect, flipped: Bool, palette: ChoiceMarkPalette, overlay: NSColor? = nil
+    ) {
         let border: CGFloat = 1
         let inset = rect.insetBy(dx: border / 2, dy: border / 2)
         if variant.kind == .checkbox && on {
-            palette.on.setFill()
-            outline(for: variant, in: rect).fill()
+            fill(outline(for: variant, in: rect), with: palette.on, overlay: overlay)
             let points = variant.check
             let tick = NSBezierPath()
             tick.move(to: point(points.start, in: rect, flipped: flipped))
@@ -218,8 +244,7 @@ open class ChoiceMarkView: NSButton {
             let fill = on ? palette.ink : palette.off
             let edge = on ? palette.on : palette.edge
             let shape = outline(for: variant, in: inset)
-            fill.setFill()
-            shape.fill()
+            Self.fill(shape, with: fill, overlay: overlay)
             edge.setStroke()
             shape.lineWidth = border
             shape.stroke()

@@ -91,6 +91,29 @@ struct ChoiceMarkTests {
         #expect(label.frame.minX == 27 && gallery.pixelsWide == 300)
     }
 
+    /// Holding the Details choice changes its 14 pt fill. Dragging off restores the same value and exact pixels.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
+    func heldDetailsChoiceShowsAVisibleStepUntilCancelled(appearance: ComponentGalleryAppearance, checked: Bool) throws {
+        // Arrange
+        let palette = ChoiceMarkPalette(on: .blue, off: .cyan, edge: .black, ink: .white) { _ in
+            NSColor.red.withAlphaComponent(0.35)
+        }
+        let choice = ChoiceMarkView(variant: .details, isOn: checked, label: "Allow replies", palette: palette)
+        let size = choice.bounds.size
+
+        // Act
+        let rest = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
+        choice.highlight(true)
+        let held = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
+        choice.highlight(false)
+        let cancelled = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice }))
+
+        // Assert
+        #expect(size == CGSize(width: 14, height: 14) && choice.isChecked == checked)
+        #expect(held.colour(x: 14, y: 5).redComponent > rest.colour(x: 14, y: 5).redComponent + 0.2)
+        #expect(Self.matches(cancelled.colour(x: 14, y: 5), rest.colour(x: 14, y: 5)))
+    }
+
     /// Allows for pixel quantization and colour-space conversion.
     private static func matches(_ pixel: NSColor, _ expected: NSColor) -> Bool {
         guard let expected = expected.usingColorSpace(.sRGB) else {
