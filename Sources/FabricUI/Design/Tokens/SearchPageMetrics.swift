@@ -36,6 +36,12 @@ nonisolated package enum SearchPageMetrics {
     static let filterDividerStroke: CGFloat = 1
     /// The rounded facet panel backing.
     static let facetRadius: CGFloat = 8
+    /// The separation between the picker and its opening chip.
+    static let facetAnchorGap: CGFloat = 4
+    /// Clear space after the fixed picker field and at the bottom of its rows.
+    static let facetRowsTop: CGFloat = 6
+    /// Padding below the last choice.
+    static let facetBottom: CGFloat = 8
     /// The held row rounds its corners inside the facet panel.
     static let facetHeldRadius: CGFloat = 4
     /// The facet's regular entry and semibold section labels.

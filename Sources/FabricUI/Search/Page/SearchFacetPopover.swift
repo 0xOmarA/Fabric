@@ -31,6 +31,12 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     package let modifier: SearchModifier
     /// The search field.
     package let field: NSTextField = AccessibleTextFieldView(frame: .zero)
+    /// The choices scroll independently beneath the fixed editor.
+    private let scroller = ListScrollView()
+    /// The full choice list measures independently of the viewport.
+    private let choices = FlippedContainerView()
+    /// The native viewport for scrolling to a choice.
+    package var choiceViewport: NSScrollView { scroller }
     /// The shared rounded frame behind the filter and its rows.
     private let plate = SearchResultPlateView(
         radius: SearchPageMetrics.facetRadius, stroke: SearchPageMetrics.chipStroke, selectedStroke: SearchPageMetrics.chipStroke
@@ -50,6 +56,8 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     var checked: (String, Bool) -> Void = { _, _ in }
     /// The results page dismisses this picker and restores its opener when Escape is pressed.
     var cancelled: () -> Void = {}
+    /// Repositions the card after a new set of choices changes its ideal height.
+    var contentChanged: () -> Void = {}
     /// Source for the suggested people.
     private weak var avatars: (any RoomAvatarImages)?
 
@@ -78,6 +86,8 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         field.delegate = self
         field.setVoiceOverLabel(field.placeholderString)
         addSubview(field)
+        scroller.show(choices)
+        addSubview(scroller)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(operation.stringValue)
@@ -102,22 +112,29 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
             header.stringValue = title
             header.textColor = FabricColor.color(.metaText)
             header.setVoiceOverRole(.staticText)
-            addSubview(header)
+            choices.addSubview(header)
             headers.append(header)
             for value in group.prefix(Self.mostRows - rows.count) {
                 let row = SearchFacetRow(value: value, checked: chosen.contains(value.value), avatars: avatars)
                 row.toggled = { [weak self] value, on in self?.checked(value, on) }
-                addSubview(row)
+                choices.addSubview(row)
                 rows.append(row)
             }
         }
-        frame.size.height = fittingHeight
+        frame.size.height = naturalHeight
+        contentChanged()
         needsLayout = true
     }
 
-    /// The height of the field, the headers and the rows.
-    private var fittingHeight: CGFloat {
-        entryTop + Self.field.height + 6 + CGFloat(headers.count) * Self.headerHeight + CGFloat(rows.count) * Self.rowHeight + 8
+    /// The full height before the page applies the space available beside its chip.
+    var naturalHeight: CGFloat { editorBottom + listHeight }
+
+    /// The sticky editor's height, including the optional operation label.
+    var editorBottom: CGFloat { entryTop + Self.field.height + SearchPageMetrics.facetRowsTop }
+
+    /// The measured document extends beyond the viewport when necessary.
+    private var listHeight: CGFloat {
+        CGFloat(headers.count) * Self.headerHeight + CGFloat(rows.count) * Self.rowHeight + SearchPageMetrics.facetBottom
     }
 
     /// More's secondary facet names stand just above their entry field.
@@ -129,18 +146,21 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     override package func layout() {
         super.layout()
         plate.frame = bounds
-        let width = bounds.width - 2 * Self.field.side
+        let width = max(bounds.width - 2 * Self.field.side, 0)
         operation.frame = CGRect(x: Self.field.side, y: Self.field.top, width: width, height: Self.headerHeight)
         field.frame = CGRect(x: Self.field.side, y: entryTop, width: width, height: Self.field.height)
-        var y: CGFloat = entryTop + Self.field.height + 6
+        scroller.frame = CGRect(x: 0, y: editorBottom, width: bounds.width, height: max(bounds.height - editorBottom, 0))
+        let listWidth = scroller.contentSize.width
+        choices.frame = CGRect(x: 0, y: 0, width: listWidth, height: listHeight)
+        var y: CGFloat = 0
         var rowIndex = 0
         let recentCount = rows.filter(\.value.recent).count
         for (index, header) in headers.enumerated() {
-            header.frame = CGRect(x: Self.row.checkbox, y: y + 6, width: bounds.width - 2 * Self.row.checkbox, height: 16)
+            header.frame = CGRect(x: Self.row.checkbox, y: y + 6, width: max(listWidth - 2 * Self.row.checkbox, 0), height: 16)
             y += Self.headerHeight
             let count = index == 0 && recentCount > 0 ? recentCount : rows.count - rowIndex
             for row in rows[rowIndex..<min(rowIndex + count, rows.count)] {
-                row.frame = CGRect(x: 0, y: y, width: bounds.width, height: Self.rowHeight)
+                row.frame = CGRect(x: 0, y: y, width: listWidth, height: Self.rowHeight)
                 y += Self.rowHeight
             }
             rowIndex += count

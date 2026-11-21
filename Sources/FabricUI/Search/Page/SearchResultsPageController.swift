@@ -261,6 +261,7 @@ package final class SearchResultsPageController: NSViewController {
         if let selected {
             reveal(selected)
         }
+        positionFacet()
         startTextLayout()
     }
 
@@ -954,6 +955,7 @@ package final class SearchResultsPageController: NSViewController {
 
     /// The page scrolled: near the end, the next page is asked for.
     private func scrolled() {
+        positionFacet()
         let visible = scroll.contentView.bounds
         if visible.maxY > document.frame.height - 400 {
             model.loadMore()
@@ -1086,10 +1088,11 @@ package final class SearchResultsPageController: NSViewController {
             model.check(modifier, value, on: on)
         }
         shown.cancelled = { [weak self] in _ = self?.dismissFacetByEscape() }
-        shown.frame.origin = CGPoint(x: chip.frame.minX, y: chip.frame.maxY + 4)
+        shown.contentChanged = { [weak self] in self?.positionFacet() }
         document.addSubview(shown)
         popover = shown
         facetOpener = chip
+        positionFacet()
         offerValues(in: shown, typed: "")
     }
 
@@ -1103,6 +1106,30 @@ package final class SearchResultsPageController: NSViewController {
             guard let self, let picker, popover === picker, sequence == facetLookupSequence else { return }
             picker.show(values, chosen: Set(model.text.values(of: picker.modifier)))
         }
+    }
+
+    /// Uses the actual visible results area and scrolls choices when neither side fits the full card.
+    private func positionFacet() {
+        guard let picker = popover, let opener = facetOpener else { return }
+        let anchor = opener.convert(opener.bounds, to: document)
+        let gap = SearchPageMetrics.facetAnchorGap
+        let visible = scroll.contentView.documentVisibleRect
+        guard !visible.isEmpty else {
+            picker.frame.origin = CGPoint(x: anchor.minX, y: anchor.maxY + gap)
+            return
+        }
+        let width = min(SearchFacetPopover.width, visible.width)
+        let leading = document.userInterfaceLayoutDirection == .rightToLeft ? anchor.maxX - width : anchor.minX
+        let x = min(max(leading, visible.minX), visible.maxX - width)
+        let spaceBelow = max(visible.maxY - anchor.maxY - gap, 0)
+        let spaceAbove = max(anchor.minY - gap - visible.minY, 0)
+        let below = picker.naturalHeight <= spaceBelow || spaceBelow >= spaceAbove
+        let available = below ? spaceBelow : spaceAbove
+        let height = min(picker.naturalHeight, available < picker.editorBottom ? visible.height : min(available, visible.height))
+        let desiredY = below ? anchor.maxY + gap : anchor.minY - gap - height
+        let y = min(max(desiredY, visible.minY), visible.maxY - height)
+        let frame = CGRect(x: x, y: y, width: width, height: height)
+        if picker.frame != frame { picker.frame = frame }
     }
 
     /// Closes the open popover.

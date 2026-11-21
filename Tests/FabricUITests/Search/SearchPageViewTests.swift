@@ -14,6 +14,39 @@ import Testing
 @MainActor
 @Suite
 struct SearchPageViewTests {
+    /// The smallest results column keeps the whole picker inside the scroller and still reaches its last choice.
+    @Test func aLongFacetFitsTheResultsViewportAndScrollsToItsLastRow() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        let results = try #require(page.view as? NSScrollView)
+        results.frame.size = CGSize(width: 420, height: 260)
+        await Self.shown(page)
+        results.layoutSubtreeIfNeeded()
+        let chip = try #require(page.chips.first { $0.role == .in })
+        page.openFacet(.conversations, under: chip)
+        let picker = try #require(page.popover)
+        await page.model.settled()
+        let values = (0..<10).map { index in
+            SearchFacetValue(value: "#room-\(index):example.org", name: "Room \(index)", mark: .room(.publicRoom), recent: index < 2)
+        }
+
+        // Act
+        picker.show(values, chosen: [])
+        picker.layoutSubtreeIfNeeded()
+        let last = try #require(picker.rows.last)
+        let body = picker.choiceViewport
+        let before = body.documentVisibleRect
+        let document = try #require(body.documentView)
+        body.contentView.scroll(to: CGPoint(x: 0, y: max(document.bounds.height - before.height, 0)))
+        body.reflectScrolledClipView(body.contentView)
+
+        // Assert
+        #expect(results.documentVisibleRect.contains(picker.frame))
+        #expect(!before.contains(last.frame))
+        #expect(body.documentVisibleRect.contains(last.frame))
+        #expect(!picker.field.frame.intersects(body.frame))
+    }
+
     /// The title and the reused In chip share the current query's subscription, including after it is cleared.
     @Test func inChipAndTitleShareTheCurrentConversationPhoto() throws {
         // Arrange
