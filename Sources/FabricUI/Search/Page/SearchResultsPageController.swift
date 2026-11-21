@@ -105,7 +105,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The quiet line after the last result when only the newest matches were ranked.
     package let rankedLine = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard), lines: 2)
     /// The empty state's title and sentence, the error's sentence.
-    package let emptyTitle = SetupFormLabel(text: NSAttributedString(), lines: 1)
+    package let emptyTitle = SetupFormLabel(text: "", font: FabricFont.font(.emptyTitle), ink: FabricColor.color(.nameText), lines: 1)
     /// The empty state's sentence.
     package let emptyHint = ContentStateView.makeLabel(.init(), lines: 3)
     /// The outline `exclamationmark.triangle` before the error's sentence.
