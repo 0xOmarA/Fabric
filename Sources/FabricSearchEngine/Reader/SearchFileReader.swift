@@ -316,6 +316,23 @@ package struct SearchFileReader: Sendable {
         return ordered + group.reversed()
     }
 
+    /// Whether the ordered search can see a literal compound part. A postings intersection avoids walking the
+    /// ordinary matches, and using the same bounds and visibility keeps the ranking rule consistent across pages.
+    private func hasCompoundPart<Store: SearchMatchStore & ~Copyable>(
+        _ plan: MatchPlan, span: KeySpan, visible: Set<RoomId>?, store: borrowing Store
+    ) throws(StoreFailure) -> Bool {
+        guard let part = plan.compoundPartProbe else { return false }
+        var remaining = span
+        let limit = visible == nil ? 1 : 64
+        while remaining.lowest <= remaining.highest && !cancelled() {
+            let batch = try store.matches(remaining.probe(part, mentions: mentions, newestFirst: true, limit: limit))
+            if batch.rows.contains(where: { visible?.contains($0.room) != false }) { return true }
+            guard batch.examined == limit, let last = batch.lastKey(newestFirst: true) else { break }
+            remaining = remaining.below(last)
+        }
+        return false
+    }
+
     /// Most Relevant: the walk with its bound, past the keys shown before and those the store refused.
     private func ranked<Store: SearchMatchStore & ~Copyable>(
         _ plan: MatchPlan, span: KeySpan, request: EngineRequest, use: UseFacts, refused: Set<SearchDocKey>, moment: Int64, store: borrowing Store
@@ -323,7 +340,8 @@ package struct SearchFileReader: Sendable {
         let earlier: RankedCursor? = if case .ranked(let cursor) = request.cursor { cursor } else { nil }
         let rankedAt = moment
         let shown = Set(earlier?.shown ?? [])
-        let ranking = RelevanceRanking(plan: plan, use: use, rankedAt: rankedAt)
+        let matchesParts = try hasCompoundPart(plan, span: span, visible: request.query.visible, store: store)
+        let ranking = RelevanceRanking(plan: plan, use: use, rankedAt: rankedAt, matchesCompoundParts: matchesParts)
         var top = TopRanked(capacity: request.pageSize)
         var remaining = span
         var batch = Self.firstBatch
