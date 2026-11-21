@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricE2EE
+import FabricProtocol
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestTime
