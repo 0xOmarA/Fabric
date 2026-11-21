@@ -28,7 +28,7 @@ An implementation edit should compile one family and link one test bundle in the
 - Add a rule in `scripts/lint/rules/L<n>.pm` and document it in section 1.7 of `docs/architecture/00-backbone.md`. Add `bad-*` and `good-*` roots under `Tests/FabricToolingTests/Fixtures/lint/L<n>/`. The fixture runner discovers both by folder name. Set the rule's `bases` to the source folders it can inspect so lint's zero-files guard also works on smaller fixture repositories.
 - For a component migration, record the owner files, entry-point pattern, and bypass pattern in `docs/design/component-inventory.json`. The test finds callers in the current source tree, so moving a file or adding a call needs no inventory edit. Remove migrated literals from `scripts/debt/component-style.tsv`.
 
-Keep the single JSON list so existing hand-ins can merge with their inventory edits intact. Run `/usr/bin/python3 scripts/lib/merge-component-inventory.py --install` once in a fresh clone. The driver merges by component name, combines independent owner and caller changes, and reports incompatible edits as Git conflicts. Admission uses the tracked driver for its merges, and the inventory tests check the merged counts against the source.
+Keep the single JSON list so existing hand-ins can merge with their inventory edits intact. Run `/usr/bin/python3 scripts/lib/merge-component-inventory.py --install` once in a fresh clone. The driver merges by component name, combines independent owner and caller changes, and reports incompatible edits as Git conflicts. Admission uses the tracked driver for its merges, and the inventory test finds live callers in the merged source.
 
 ## AppKit form layout
 
@@ -196,3 +196,48 @@ takes its side insets from the adjoining conversation's header.
 `ThreadPanelState` fits the static transcript placeholder and inline read failure below that
 heading at the transcript's margins. The first 150 ms are clear. The header keeps Close
 available and waits for the root before offering the root link or its menu.
+
+## How far the kit reaches
+
+On 21 November 2026, at develop `d572ae0143`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
+
+| Family | Catalogued component | Tokens only | By itself | Outside the catalogue |
+| --- | ---: | ---: | ---: | ---: |
+| forms | 59 | 59 | 57 | 116 |
+| search-and-frame | 8 | 27 | 31 | 58 |
+| message | 5 | 20 | 31 | 51 |
+| composer | 1 | 32 | 13 | 45 |
+| calls-and-viewer | 0 | 17 | 27 | 44 |
+| details-and-thread | 1 | 17 | 24 | 41 |
+| controls | 13 | 9 | 17 | 26 |
+| rows | 0 | 13 | 13 | 26 |
+| sign-in | 0 | 10 | 16 | 26 |
+| feedback | 8 | 8 | 6 | 14 |
+| unowned | 0 | 7 | 7 | 14 |
+| **Total** | 95 | 219 | 242 | 461 |
+
+A type counts as catalogued when its code, extensions or inherited implementation use a registered entry point and the scan finds no local drawing or visual literal in the app modules. An owner declaration counts when its type is a registered entry point. Mixed views still count as remaining work. They go under tokens only when the scan finds shared tokens and no local style literal, or under by itself otherwise. The by-itself column also includes types whose only rendering evidence is native defaults. The ranking uses the two columns outside the catalogue.
+
+```sh
+/usr/bin/python3 scripts/component-coverage.py
+/usr/bin/python3 scripts/component-coverage.py --summary
+```
+
+The full output gives the qualified name, family, category, matched evidence and source location for each declaration. It retains catalogue evidence on mixed rows so the next migration can preserve the parts already shared. The scan is lexical and follows local inheritance, type aliases and extensions. Inspect indirect composition and run the relevant gallery cases before calling a mixed surface complete. Update the module and native base lists when adding a UI module or a new framework view type.
+
+### Views with no family assignment
+
+- `FabricAppRole.HelpWindowController` · by itself · `Sources/FabricAppRole/Window/HelpWindow.swift:12`
+- `FabricAppRole.SourceWindowController` · tokens only · `Sources/FabricAppRole/Window/SourceWindow.swift:15`
+- `FabricAppRole.StatusLineController` · by itself · `Sources/FabricAppRole/Window/MainWindowController+Commands.swift:890`
+- `FabricUI.AvatarView` · by itself · `Sources/FabricUI/Design/Components/Avatar.swift:262`
+- `FabricUI.CountTileView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:606`
+- `FabricUI.ExampleMessageRow` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:801`
+- `FabricUI.FacepileView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:682`
+- `FabricUI.GalleryCellBackground` · by itself · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:511`
+- `FabricUI.GallerySheetView` · tokens only · `Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:477`
+- `FabricUI.MemberStackView` · tokens only · `Sources/FabricUI/Design/Components/Avatar.swift:543`
+- `FabricUI.PressableView` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:13`
+- `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
+- `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
+- `FabricUI.Swatch` · by itself · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:753`
