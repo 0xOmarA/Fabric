@@ -135,9 +135,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Send.
     package let sendButton = ComposerSendButton()
     /// The notice row.
-    package let noticeRow = ComposerNoticeBand(
-        kind: .validation, inset: ComposerLayout.textInset, image: FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, ComposerNoticeBand.glyphSize)),
-        font: FabricFont.font(.composerFillQuote), look: { ComposerSurfaceView.noticeLook(glyph: .warningGlyph) })
+    package let noticeRow: ComposerNoticeBand
+    /// Retries a failed draft read without leaving this composer.
+    package let draftRetry: ContentLinkButton
     /// The trust row: what the conversation says about the trust of the people in it, while it says anything.
     package let trustRow: ComposerNoticeBand
     /// The native link whose action is selected from the current trust statement.
@@ -232,6 +232,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// An empty composer surface following `formatting`, the app's formatting bar choice unless a test gives its own.
     package init(formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
         self.formatting = formatting
+        let retry = ContentLinkButton(title: L10n.designTryAgain(), font: FabricFont.font(.composerFillQuote))
+        draftRetry = retry
+        noticeRow = ComposerNoticeBand(
+            kind: .validation, inset: ComposerLayout.textInset,
+            image: FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, ComposerNoticeBand.glyphSize)),
+            font: FabricFont.font(.composerFillQuote), look: { ComposerSurfaceView.noticeLook(glyph: .warningGlyph) }, review: retry)
         let review = ContentLinkButton(title: L10n.timelineFixReviewDevices(), font: FabricFont.font(.composerFillQuote))
         let close = ComposerSymbolButton(symbol: SymbolUse(.xmark, 12), tint: .composerGlyph, label: L10n.composerTrustClose())
         trustReview = review
@@ -295,6 +301,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         pollRow.optionChosen = { [weak self] option in self?.composer?.choosePollOption(option) }
         pollRow.returnPressed = { [weak self] in self?.sendClicked(nil) }
         pollRow.escapePressed = { [weak self] in self?.composer?.cancelPoll() }
+        draftRetry.target = self
+        draftRetry.action = #selector(retryDraftRead(_:))
         trustReview.target = self
         trustReview.action = #selector(reviewTrust(_:))
         trustClose.target = self
@@ -512,7 +520,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// What Send and the Return hint follow.
     package var sendability: ComposerSendability {
-        guard let composer else {
+        guard let composer, !composer.draftSendCheckPending else {
             return ComposerSendability(text: "", chips: 0, tooLargeChips: 0, editing: false, windowIsKey: keyState == .key)
         }
         let editing: Bool
@@ -546,9 +554,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         if let refusedName, let reason {
             noticeRow.show(refusedName + ": " + reason)
-        } else if let liveNotice {
-            noticeRow.show(liveNotice.text)
+        } else {
+            noticeRow.show(liveNotice?.text ?? "", actionTitle: liveNotice?.offersDraftRetry == true ? L10n.designTryAgain() : nil)
         }
+    }
+
+    /// The notice's shared link repeats the draft lookup for this conversation.
+    @objc private func retryDraftRead(_ sender: Any?) {
+        composer?.retryDraftRead()
     }
 
     /// What the reply row answers: a rich reply's target, or the root of the thread the conversation's composer writes

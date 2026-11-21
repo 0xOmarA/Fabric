@@ -61,6 +61,8 @@ package final class ComposerController: NSObject {
     package private(set) var notice: ComposerNotice?
     /// The originating Add action waits for a one-off location reading.
     package private(set) var isReadingLocation = false
+    /// A saved draft stays protected while its previous send could already be recorded.
+    var draftSendCheckPending = false
     /// Whether the text changed since the draft was read, saved or sent: only then does letting go of the composer hand
     /// its text to the drafts (`keepDraftNow()`).
     var draftChanged = false

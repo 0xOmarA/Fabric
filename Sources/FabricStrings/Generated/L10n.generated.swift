@@ -2437,6 +2437,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it.
     case composerDraftNotSaved
 
+    /// Composer notice after the user asks to read a saved draft again.
+    case composerDraftReading
+
+    /// Composer notice with Try Again while a saved draft cannot be read.
+    case composerDraftReadUnavailable
+
+    /// Composer notice while Fabric checks the previous send before restoring a draft.
+    case composerDraftCheckingSend
+
+    /// Composer notice with Try Again when the previous send cannot be confirmed.
+    case composerDraftSendUnresolved
+
     /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
     case composerReplyNotSent
 
@@ -10032,6 +10044,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerDraftNotSaved:
             return L10nTemplate(segments: [
                 .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying."),
+            ])
+        case .composerDraftReading:
+            return L10nTemplate(segments: [
+                .literal("Reading your saved draft…"),
+            ])
+        case .composerDraftReadUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't read your saved draft on this Mac."),
+            ])
+        case .composerDraftCheckingSend:
+            return L10nTemplate(segments: [
+                .literal("Checking whether the previous draft was sent…"),
+            ])
+        case .composerDraftSendUnresolved:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't confirm whether the previous draft was sent. Your draft is still saved."),
             ])
         case .composerReplyNotSent:
             return L10nTemplate(segments: [
@@ -23355,6 +23383,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerDraftNotSaved(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerDraftNotSaved, arguments: [])
+    }
+
+    /// Composer notice after the user asks to read a saved draft again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDraftReading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDraftReading, arguments: [])
+    }
+
+    /// Composer notice with Try Again while a saved draft cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDraftReadUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDraftReadUnavailable, arguments: [])
+    }
+
+    /// Composer notice while Fabric checks the previous send before restoring a draft.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDraftCheckingSend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDraftCheckingSend, arguments: [])
+    }
+
+    /// Composer notice with Try Again when the previous send cannot be confirmed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDraftSendUnresolved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDraftSendUnresolved, arguments: [])
     }
 
     /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.

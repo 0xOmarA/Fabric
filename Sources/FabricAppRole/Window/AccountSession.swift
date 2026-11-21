@@ -1440,12 +1440,13 @@ package final class AccountSession {
     }
 
     /// Puts `text`, a notification's Reply that could not be recorded, into the shown conversation's message box.
-    package func keepUnsentReply(_ text: UserText) {
+    package func keepUnsentReply(_ text: UserText, otherwise: @escaping @MainActor () -> Void) {
         guard case .room(_, _, let composer) = shown else {
+            otherwise()
             return
         }
         tasks.spawn {
-            await composer.keepUnsentReply(text)
+            if await !composer.keepUnsentReply(text) { otherwise() }
         }
     }
 

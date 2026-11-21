@@ -2570,6 +2570,18 @@
 
 /* The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it. */
 "composerDraftNotSaved" = "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.";
+
+/* Composer notice after the user asks to read a saved draft again. */
+"composerDraftReading" = "Reading your saved draft…";
+
+/* Composer notice with Try Again while a saved draft cannot be read. */
+"composerDraftReadUnavailable" = "Fabric couldn't read your saved draft on this Mac.";
+
+/* Composer notice while Fabric checks the previous send before restoring a draft. */
+"composerDraftCheckingSend" = "Checking whether the previous draft was sent…";
+
+/* Composer notice with Try Again when the previous send cannot be confirmed. */
+"composerDraftSendUnresolved" = "Fabric couldn't confirm whether the previous draft was sent. Your draft is still saved.";
 /* The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again. */
 "composerReplyNotSent" = "Your reply from a notification wasn't sent. It's here, ready to send.";
 /* The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to). */
