@@ -15,8 +15,8 @@ package import FabricStrings
 /// ```
 package enum MainMenuBuilder {
     /// The menu bar.
-    package static func build(resolver: L10nResolver = .main) -> FabricMenuBar {
-        let bar = FabricMenuBar(resolver: resolver)
+    package static func build(resolver: L10nResolver = .main, bindings: ShortcutBindings = .shared) -> FabricMenuBar {
+        let bar = FabricMenuBar(resolver: resolver, bindings: bindings)
         for spec in MenuLayout.menus {
             let submenu = menu(spec, resolver: resolver, bar: bar)
             let item = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
@@ -32,7 +32,7 @@ package enum MainMenuBuilder {
         for entry in spec.entries {
             switch entry {
             case .item(let item):
-                menu.addItem(self.item(item, resolver: resolver))
+                menu.addItem(self.item(item, resolver: resolver, bar: bar))
             case .submenu(let inner):
                 let holder = NSMenuItem(title: resolver.render(inner.title, arguments: []), action: nil, keyEquivalent: "")
                 holder.submenu = self.menu(inner, resolver: resolver, bar: bar)
@@ -50,20 +50,25 @@ package enum MainMenuBuilder {
                 menu.addItem(.separator())
             }
         }
+        for command in ShortcutRegistry.registered where command.menu == spec.role {
+            menu.addItem(item(command.menuItem, resolver: resolver, bar: bar))
+        }
         bar.adopt(menu, as: spec.role)
         return menu
     }
 
     /// One item.
-    private static func item(_ spec: MenuItemSpec, resolver: L10nResolver) -> NSMenuItem {
+    private static func item(_ spec: MenuItemSpec, resolver: L10nResolver, bar: FabricMenuBar) -> NSMenuItem {
         let title: String =
             switch spec.title {
             case .key(let key): resolver.render(key, arguments: [])
             case .space(let space): L10n.menuSpace(number: space.rawValue, resolver: resolver)
             case .pinned(let pin): L10n.menuGoToPinned(number: pin.rawValue, resolver: resolver)
             }
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: spec.key?.key ?? "")
-        item.keyEquivalentModifierMask = spec.key?.modifiers.mask ?? []
+        let equivalent = spec.shortcutID.flatMap { bar.bindings.keys(for: $0).first { !$0.modifiers.isEmpty } }
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: equivalent?.key ?? "")
+        item.keyEquivalentModifierMask = equivalent?.modifiers.mask ?? []
+        item.representedObject = spec.shortcutID
         switch spec.action {
         case .fabric(let action, let tag):
             item.action = action.selector
@@ -75,6 +80,9 @@ package enum MainMenuBuilder {
             item.action = #selector(NSFontManager.addFontTrait(_:))
             item.tag = Int(trait.rawValue)
             item.target = NSFontManager.shared
+        case .shortcut:
+            item.target = bar
+            item.action = #selector(FabricMenuBar.performShortcut(_:))
         case .application(let selector):
             item.action = NSSelectorFromString(selector)
             item.target = NSApp
@@ -87,7 +95,7 @@ package enum MainMenuBuilder {
 /// titles each time they open (DESIGN.md 3.29: View › Show Sidebar or Hide Sidebar, Show Details or Hide Details and the
 /// space items, the Conversation menu's gated items and Tags ›, Help › Contact Server Support…).
 @MainActor
-package final class FabricMenuBar: NSObject, NSMenuDelegate {
+package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidation {
     /// The identifier of Conversation › Tags ›.
     nonisolated package static let tagsIdentifier = NSUserInterfaceItemIdentifier("fabric.menu.tags")
 
@@ -108,12 +116,48 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate {
     /// Fills Conversation › Tags › as it opens, with the shown conversation's tags; the main window sets it.
     package var fillTags: (NSMenu) -> Void = { _ in }
 
+    /// Current local assignments, shared with the key dispatcher.
+    let bindings: ShortcutBindings
+
     /// An empty bar whose titles come from `resolver`.
-    init(resolver: L10nResolver) {
+    init(resolver: L10nResolver, bindings: ShortcutBindings) {
+        self.bindings = bindings
         servicesMenu = NSMenu(title: resolver.render(.menuServices, arguments: []))
         tagsMenu = NSMenu(title: resolver.render(.menuTags, arguments: []))
         super.init()
         tagsMenu.delegate = self
+        NotificationCenter.default.addObserver(self, selector: #selector(updateShortcutKeys), name: ShortcutBindings.didChange, object: bindings)
+    }
+
+    /// Refreshes the key equivalents without replacing the observed menu or its items.
+    @objc private func updateShortcutKeys() {
+        updateShortcutKeys(in: menu)
+    }
+
+    /// Updates each command the current menu already displays.
+    private func updateShortcutKeys(in menu: NSMenu) {
+        for item in menu.items {
+            if let id = item.representedObject as? String {
+                let key = bindings.keys(for: id).first { !$0.modifiers.isEmpty }
+                item.keyEquivalent = key?.key ?? ""
+                item.keyEquivalentModifierMask = key?.modifiers.mask ?? []
+            }
+            if let submenu = item.submenu { updateShortcutKeys(in: submenu) }
+        }
+    }
+
+    /// Whether the relevant window can perform this shortcut from its menu.
+    package func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard let id = item.representedObject as? String, let window = NSApp.keyWindow as? ShellWindow,
+              !window.isComposing, !window.isUnderSheet else { return false }
+        return window.shortcuts.canPerform(id)
+    }
+
+    /// Forwards a menu press through the same availability check as its key.
+    @objc func performShortcut(_ item: NSMenuItem) {
+        guard validateMenuItem(item), let id = item.representedObject as? String,
+              let window = NSApp.keyWindow as? ShellWindow else { return }
+        window.shortcuts.perform(id)
     }
 
     /// The Window menu (`NSApp.windowsMenu`).

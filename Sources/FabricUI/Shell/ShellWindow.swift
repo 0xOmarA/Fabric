@@ -21,6 +21,9 @@ internal import FabricStrings
 /// window.keyViewRegions = { [[rail], [listPane], [card, composer.textView, composerBox]] }
 /// ```
 package final class ShellWindow: NSWindow {
+    /// Scoped commands installed by the window's action owners.
+    package let shortcuts = ShortcutDispatcher()
+
     /// Answers key equivalents before the menus do.
     package var keyEquivalents: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
     /// Takes a printable key typed while nothing that takes text has the keyboard (the room list, the timeline, the rail,
@@ -194,6 +197,7 @@ package final class ShellWindow: NSWindow {
     /// Hands F6 and ⇧F6 to `regionKeys` unless an input method is composing; every other event goes on as AppKit sends
     /// it.
     override package func sendEvent(_ event: NSEvent) {
+        if handleRegisteredShortcut(event) == .handled { return }
         if let direction = Self.regionDirection(of: event), !isComposing, regionKeys(direction) == .handled {
             return
         }
@@ -236,8 +240,21 @@ package final class ShellWindow: NSWindow {
         }
     }
 
-    /// Gives `keyEquivalents` the first answer.
+    /// Offers the event to commands owned by this window's current focus.
+    private func handleRegisteredShortcut(_ event: NSEvent) -> KeyEquivalentAnswer {
+        shortcuts.handle(
+            event, textHasFocus: firstResponder is any NSTextInputClient,
+            hasMarkedText: isComposing, windowUnderSheet: isUnderSheet)
+    }
+
+    /// Gives scoped commands the first answer before the window's older menu callbacks.
     override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if isComposing {
+            // AppKit considers the main menu next if the window declines a key equivalent.
+            firstResponder?.keyDown(with: event)
+            return true
+        }
+        if handleRegisteredShortcut(event) == .handled { return true }
         switch keyEquivalents(event) {
         case .handled: return true
         case .notHandled: return super.performKeyEquivalent(with: event)

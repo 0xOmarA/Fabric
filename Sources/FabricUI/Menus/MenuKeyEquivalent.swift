@@ -5,7 +5,7 @@ package import AppKit
 ///
 /// Every command is an `NSMenuItem` with a character key equivalent, which AppKit matches by character, so it is
 /// layout independent and shows in the menu; no `keyDown` handler intercepts keys.
-nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, CustomStringConvertible {
+nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, CustomStringConvertible {
     /// The key: a lower-case character or a function-key character.
     package let key: String
     /// The modifiers, Shift included when the key implies it.
@@ -26,6 +26,16 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, CustomStringCo
         self.init(item.keyEquivalent, MenuModifiers(item.keyEquivalentModifierMask))
     }
 
+    /// Whether an event carries this shortcut on the current keyboard layout.
+    package func matches(_ event: NSEvent) -> Bool {
+        guard MenuModifiers(event.modifierFlags) == modifiers else { return false }
+        let typed = event.characters(byApplyingModifiers: [])?.lowercased()
+        let ignoring = event.charactersIgnoringModifiers?.lowercased()
+        // Shift can turn a number into punctuation. These are the Mac number-row positions.
+        let digits: [UInt16: String] = [29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9"]
+        return typed == key || ignoring == key || digits[event.keyCode] == key
+    }
+
     /// The shortcut as menus print it, for test failures.
     package var description: String {
         let glyphs: [(MenuModifiers, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
@@ -41,7 +51,7 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, CustomStringCo
 }
 
 /// Modifier keys of a key equivalent, a `Sendable` value of AppKit's mask.
-nonisolated package struct MenuModifiers: OptionSet, Sendable, Hashable {
+nonisolated package struct MenuModifiers: OptionSet, Sendable, Hashable, Codable {
     /// The bits.
     package let rawValue: Int
     /// ⌘.

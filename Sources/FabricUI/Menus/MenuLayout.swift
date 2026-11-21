@@ -19,194 +19,189 @@ nonisolated package enum MenuLayout {
     static let application = MenuSpec(
         title: .menuFabric, role: .application,
         entries: [
-            .item(.standard(.menuAbout, "showAboutFabric:", key: nil)),
+            .item(WindowShortcuts.about.menuItem),
             .separator,
-            .item(.fabric(.menuSettings, .openSettings, MenuKeyEquivalent(",", [.command]), trace: .windowAndNavigation)),
+            .item(WindowShortcuts.settings.menuItem),
             .separator,
             .services,
             .separator,
-            .item(.standard(.menuHideFabric, "hide:", key: MenuKeyEquivalent("h", [.command]))),
-            .item(.standard(.menuHideOthers, "hideOtherApplications:", key: MenuKeyEquivalent("h", [.command, .option]))),
-            .item(.standard(.menuShowAll, "unhideAllApplications:", key: nil)),
+            .item(WindowShortcuts.hideFabric.menuItem),
+            .item(WindowShortcuts.hideOthers.menuItem),
+            .item(WindowShortcuts.showAll.menuItem),
             .separator,
-            .item(.standard(.menuQuit, "terminate:", key: MenuKeyEquivalent("q", [.command]))),
+            .item(WindowShortcuts.quit.menuItem),
         ])
 
     /// File.
     static let file = MenuSpec(
         title: .menuFile, role: .file,
         entries: [
-            .item(.fabric(.menuNewMessage, .newMessage, MenuKeyEquivalent("n", [.command]), trace: .feature("Direct messages, New Message"))),
-            .item(.fabric(.menuNewGroupOrRoom, .newGroupOrRoom, MenuKeyEquivalent("n", [.command, .shift]), trace: .feature("Room creation"))),
-            .item(.fabric(.menuCreateSpace, .createSpace, nil, trace: .feature("Managing a space's conversations"))),
-            .item(.fabric(.menuBrowsePublicRooms, .browsePublicRooms, MenuKeyEquivalent("j", [.command]), trace: .feature("Directory and aliases"))),
-            .item(.fabric(.menuOpenLink, .openLink, MenuKeyEquivalent("o", [.command]), trace: .feature("Opening a linked or searched message"))),
+            .item(WindowShortcuts.newMessage.menuItem),
+            .item(WindowShortcuts.newGroupOrRoom.menuItem),
+            .item(WindowShortcuts.createSpace.menuItem),
+            .item(WindowShortcuts.browsePublicRooms.menuItem),
+            .item(WindowShortcuts.openLink.menuItem),
             .separator,
-            .item(.standard(.menuCloseWindow, "performClose:", key: MenuKeyEquivalent("w", [.command]))),
+            .item(WindowShortcuts.closeWindow.menuItem),
         ])
 
     /// Edit.
     static let edit = MenuSpec(
         title: .menuEdit, role: .edit,
         entries: [
-            .item(.standard(.menuUndo, "undo:", key: MenuKeyEquivalent("z", [.command]))),
-            .item(.standard(.menuRedo, "redo:", key: MenuKeyEquivalent("z", [.command, .shift]))),
+            .item(WindowShortcuts.undo.menuItem),
+            .item(WindowShortcuts.redo.menuItem),
             .separator,
-            .item(.standard(.menuCut, "cut:", key: MenuKeyEquivalent("x", [.command]))),
-            .item(.standard(.menuCopy, "copy:", key: MenuKeyEquivalent("c", [.command]))),
-            .item(.standard(.menuPaste, "paste:", key: MenuKeyEquivalent("v", [.command]))),
-            .item(.standard(.menuPasteAndMatchStyle, "pasteAsPlainText:", key: MenuKeyEquivalent("v", [.command, .option, .shift]))),
-            .item(.fabric(.menuPasteAsMarkdown, .pasteAsFormattedMarkdown, nil, trace: .feature("Text, emote, notice messages"))),
-            .item(.standard(.menuDelete, "delete:", key: nil)),
-            .item(.standard(.menuSelectAll, "selectAll:", key: MenuKeyEquivalent("a", [.command]))),
+            .item(WindowShortcuts.cut.menuItem),
+            .item(WindowShortcuts.copy.menuItem),
+            .item(WindowShortcuts.paste.menuItem),
+            .item(WindowShortcuts.pasteAndMatchStyle.menuItem),
+            .item(WindowShortcuts.pasteAsMarkdown.menuItem),
+            .item(WindowShortcuts.delete.menuItem),
+            .item(WindowShortcuts.selectAll.menuItem),
             .separator,
             .submenu(
                 MenuSpec(
                     title: .menuFind, role: .find,
                     entries: [
-                        .item(.fabric(.menuSearch, .searchConversations, MenuKeyEquivalent("f", [.command]), trace: .feature("Search (local and server)"))),
+                        .item(WindowShortcuts.search.menuItem),
                         .item(
-                            .fabric(
-                                .menuFindInConversation, .findInConversation, MenuKeyEquivalent("f", [.command, .option]),
-                                trace: .feature("Search (local and server)"))),
-                        .item(.finder(.menuFindNext, .nextMatch, MenuKeyEquivalent("g", [.command]))),
-                        .item(.finder(.menuFindPrevious, .previousMatch, MenuKeyEquivalent("g", [.command, .shift]))),
-                        .item(.finder(.menuUseSelectionForFind, .setSearchString, nil)),
+                            WindowShortcuts.findInConversation.menuItem),
+                        .item(WindowShortcuts.findNext.menuItem),
+                        .item(WindowShortcuts.findPrevious.menuItem),
+                        .item(WindowShortcuts.useSelectionForFind.menuItem),
                     ])),
             .submenu(
                 MenuSpec(
                     title: .menuSpellingAndGrammar, role: .other,
                     entries: [
-                        .item(.standard(.menuShowSpelling, "showGuessPanel:", key: MenuKeyEquivalent(":", [.command]))),
-                        .item(.standard(.menuCheckDocument, "checkSpelling:", key: MenuKeyEquivalent(";", [.command]))),
+                        .item(WindowShortcuts.showSpelling.menuItem),
+                        .item(WindowShortcuts.checkDocument.menuItem),
                         .separator,
-                        .item(.standard(.menuCheckSpellingWhileTyping, "toggleContinuousSpellChecking:", key: nil)),
-                        .item(.standard(.menuCheckGrammar, "toggleGrammarChecking:", key: nil)),
-                        .item(.standard(.menuCorrectSpelling, "toggleAutomaticSpellingCorrection:", key: nil)),
+                        .item(WindowShortcuts.checkSpellingWhileTyping.menuItem),
+                        .item(WindowShortcuts.checkGrammar.menuItem),
+                        .item(WindowShortcuts.correctSpelling.menuItem),
                     ])),
             .submenu(
                 MenuSpec(
                     title: .menuSubstitutions, role: .other,
                     entries: [
-                        .item(.standard(.menuShowSubstitutions, "orderFrontSubstitutionsPanel:", key: nil)),
+                        .item(WindowShortcuts.showSubstitutions.menuItem),
                         .separator,
-                        .item(.standard(.menuSmartCopyPaste, "toggleSmartInsertDelete:", key: nil)),
-                        .item(.standard(.menuSmartQuotes, "toggleAutomaticQuoteSubstitution:", key: nil)),
-                        .item(.standard(.menuSmartDashes, "toggleAutomaticDashSubstitution:", key: nil)),
-                        .item(.standard(.menuSmartLinks, "toggleAutomaticLinkDetection:", key: nil)),
-                        .item(.standard(.menuTextReplacement, "toggleAutomaticTextReplacement:", key: nil)),
+                        .item(WindowShortcuts.smartCopyPaste.menuItem),
+                        .item(WindowShortcuts.smartQuotes.menuItem),
+                        .item(WindowShortcuts.smartDashes.menuItem),
+                        .item(WindowShortcuts.smartLinks.menuItem),
+                        .item(WindowShortcuts.textReplacement.menuItem),
                     ])),
             .submenu(
                 MenuSpec(
                     title: .menuSpeech, role: .other,
                     entries: [
-                        .item(.standard(.menuStartSpeaking, "startSpeaking:", key: nil)),
-                        .item(.standard(.menuStopSpeaking, "stopSpeaking:", key: nil)),
+                        .item(WindowShortcuts.startSpeaking.menuItem),
+                        .item(WindowShortcuts.stopSpeaking.menuItem),
                     ])),
-            .item(.standard(.menuEmojiAndSymbols, "orderFrontCharacterPalette:", key: MenuKeyEquivalent(" ", [.command, .control]))),
+            .item(WindowShortcuts.emojiAndSymbols.menuItem),
         ])
 
     /// View.
     static let view = MenuSpec(
         title: .menuView, role: .view,
         entries: [
-            .item(.fabric(.menuShowSidebar, .toggleListPane, MenuKeyEquivalent("s", [.command, .control]), trace: .windowAndNavigation)),
-            .item(.fabric(.menuShowDetails, .toggleDetails, MenuKeyEquivalent("i", [.command, .option]), trace: .windowAndNavigation)),
+            .item(WindowShortcuts.showSidebar.menuItem),
+            .item(WindowShortcuts.showDetails.menuItem),
             .separator,
-            .item(.fabric(.menuMessagesScope, .showMessagesScope, MenuKeyEquivalent("1", [.command, .control]), trace: .feature("Spaces"))),
+            .item(WindowShortcuts.messagesScope.menuItem),
         ] + SpaceSlot.allCases.map { space in
-            .item(MenuItemSpec(title: .space(space), key: MenuKeyEquivalent(String(space.key), [.command, .control]), action: .fabric(.showSpace, tag: space.rawValue), trace: .feature("Spaces")))
+            .item(WindowShortcuts.space(space).menuItem)
         } + [
-            .item(.fabric(.menuUnreadFilter, .showUnread, MenuKeyEquivalent("7", [.command, .control]), trace: .feature("Mark as Unread"))),
-            .item(.fabric(.menuPeopleFilter, .showPeople, MenuKeyEquivalent("8", [.command, .control]), trace: .feature("Direct messages, New Message"))),
-            .item(.fabric(.menuMentionsFilter, .showMentions, MenuKeyEquivalent("9", [.command, .control]), trace: .feature("Mentions list"))),
+            .item(WindowShortcuts.unreadFilter.menuItem),
+            .item(WindowShortcuts.peopleFilter.menuItem),
+            .item(WindowShortcuts.mentionsFilter.menuItem),
             .separator,
-            .item(.fabric(.menuThreads, .showThreads, nil, trace: .feature("Threads and the thread list"))),
+            .item(WindowShortcuts.threads.menuItem),
             .separator,
-            .item(.fabric(.menuShowJoinsAndLeaves, .toggleJoinsAndLeaves, nil, trace: .feature("System lines for membership changes"))),
+            .item(WindowShortcuts.showJoinsAndLeaves.menuItem),
             .separator,
-            .item(.fabric(.menuBigger, .makeTextBigger, MenuKeyEquivalent("+", [.command]), trace: .feature("Message text size"))),
-            .item(.fabric(.menuSmaller, .makeTextSmaller, MenuKeyEquivalent("-", [.command]), trace: .feature("Message text size"))),
-            .item(.fabric(.menuActualSize, .makeTextActualSize, nil, trace: .feature("Message text size"))),
+            .item(WindowShortcuts.bigger.menuItem),
+            .item(WindowShortcuts.smaller.menuItem),
+            .item(WindowShortcuts.actualSize.menuItem),
             .separator,
-            .item(.standard(.menuEnterFullScreen, "toggleFullScreen:", key: MenuKeyEquivalent("f", [.command, .control]))),
+            .item(WindowShortcuts.enterFullScreen.menuItem),
         ])
 
     /// Conversation.
     static let conversation = MenuSpec(
         title: .menuConversation, role: .conversation,
         entries: [
-            .item(.fabric(.menuReplyEllipsis, .reply, MenuKeyEquivalent("r", [.command]), trace: .feature("Rich replies of every content kind"))),
-            .item(.fabric(.menuReplyInThreadEllipsis, .replyInThread, MenuKeyEquivalent("r", [.command, .shift]), trace: .feature("Threads and the thread list"))),
-            .item(.fabric(.menuTapback, .tapback, MenuKeyEquivalent("t", [.command]), trace: .feature("Reactions, and taking one back"))),
-            .item(.fabric(.menuEditLastMessage, .editLastMessage, MenuKeyEquivalent("e", [.command]), trace: .feature("Edits and edit history"))),
+            .item(WindowShortcuts.replyEllipsis.menuItem),
+            .item(WindowShortcuts.replyInThreadEllipsis.menuItem),
+            .item(WindowShortcuts.tapback.menuItem),
+            .item(WindowShortcuts.editLastMessage.menuItem),
             .separator,
-            .item(.fabric(.menuMarkAsRead, .toggleRead, ReservedShortcuts.sharedWithTheMessageBox, trace: .feature("Mark as Unread"))),
-            .item(.fabric(.menuHideAlerts, .toggleAlerts, MenuKeyEquivalent("m", [.command, .option]), trace: .feature("Hide Alerts for any conversation"))),
-            .item(.fabric(.menuPin, .togglePin, nil, trace: .feature("Favourites and low priority"))),
-            .item(.fabric(.menuMoveToLowPriority, .toggleLowPriority, nil, trace: .feature("Move to Low Priority and back"))),
+            .item(WindowShortcuts.markAsRead.menuItem),
+            .item(WindowShortcuts.hideAlerts.menuItem),
+            .item(WindowShortcuts.pin.menuItem),
+            .item(WindowShortcuts.moveToLowPriority.menuItem),
             .tags,
-            .item(.fabric(.menuCopyConversationLink, .copyConversationLink, nil, trace: .feature("Copy Link to Conversation"))),
+            .item(WindowShortcuts.copyConversationLink.menuItem),
             .separator,
-            .item(.fabric(.menuStartVideoCall, .startVideoCall, nil, trace: .feature("Calls (voice and video)"))),
-            .item(.fabric(.menuStartVoiceCall, .startVoiceCall, nil, trace: .feature("Calls (voice and video)"))),
-            .item(.fabric(.menuShareMyScreen, .shareMyScreen, nil, trace: .feature("Share My Screen"))),
+            .item(WindowShortcuts.startVideoCall.menuItem),
+            .item(WindowShortcuts.startVoiceCall.menuItem),
+            .item(WindowShortcuts.shareMyScreen.menuItem),
             .separator,
-            .item(.fabric(.menuNextConversation, .nextConversation, MenuKeyEquivalent("\t", [.control]), trace: .windowAndNavigation)),
-            .item(.fabric(.menuPreviousConversation, .previousConversation, MenuKeyEquivalent("\t", [.control, .shift]), trace: .windowAndNavigation)),
+            .item(WindowShortcuts.nextConversation.menuItem),
+            .item(WindowShortcuts.previousConversation.menuItem),
             .item(
-                .fabric(
-                    .menuNextUnread, .nextUnreadConversation, MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option, .shift]), trace: .windowAndNavigation)),
+                WindowShortcuts.nextUnread.menuItem),
             .item(
-                .fabric(
-                    .menuPreviousUnread, .previousUnreadConversation, MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option, .shift]),
-                    trace: .windowAndNavigation)),
+                WindowShortcuts.previousUnread.menuItem),
         ] + PinnedShortcut.allCases.map { pin in
-            .item(MenuItemSpec(title: .pinned(pin), key: MenuKeyEquivalent(String(pin.rawValue), [.command]), action: .fabric(.goToPinned, tag: pin.rawValue), trace: .feature("Favourites and low priority")))
+            .item(WindowShortcuts.pinned(pin).menuItem)
         } + [
-            .item(.fabric(.menuFirstUnpinned, .goToFirstUnpinned, MenuKeyEquivalent("1", [.command, .option]), trace: .feature("Favourites and low priority"))),
+            .item(WindowShortcuts.firstUnpinned.menuItem),
             .separator,
-            .item(.fabric(.menuJumpToLatest, .jumpToLatest, MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.command]), trace: .windowAndNavigation)),
-            .item(.fabric(.menuJumpToFirstUnread, .jumpToFirstUnread, MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift]), trace: .feature("Read marker"))),
-            .item(.fabric(.menuJumpToDate, .jumpToDate, MenuKeyEquivalent("t", [.command, .shift]), trace: .feature("Jump to date"))),
+            .item(WindowShortcuts.jumpToLatest.menuItem),
+            .item(WindowShortcuts.jumpToFirstUnread.menuItem),
+            .item(WindowShortcuts.jumpToDate.menuItem),
             .separator,
-            .item(.fabric(.menuBack, .goBack, MenuKeyEquivalent("[", [.command]), trace: .windowAndNavigation)),
-            .item(.fabric(.menuForward, .goForward, MenuKeyEquivalent("]", [.command]), trace: .windowAndNavigation)),
+            .item(WindowShortcuts.back.menuItem),
+            .item(WindowShortcuts.forward.menuItem),
             .separator,
-            .item(.fabric(.menuVerify, .verifyPerson, nil, trace: .feature("Encryption, verification, recovery, devices"))),
-            .item(.fabric(.menuLeaveConversation, .leaveConversation, nil, trace: .windowAndNavigation)),
-            .item(.fabric(.menuForgetConversation, .forgetConversation, nil, trace: .feature("Forget a conversation the account left"))),
-            .item(.fabric(.menuRemoveFromList, .removeFromList, nil, trace: .feature("Forget a conversation the account left"))),
+            .item(WindowShortcuts.verify.menuItem),
+            .item(WindowShortcuts.leaveConversation.menuItem),
+            .item(WindowShortcuts.forgetConversation.menuItem),
+            .item(WindowShortcuts.removeFromList.menuItem),
         ])
 
     /// Format.
     static let format = MenuSpec(
         title: .menuFormat, role: .format,
         entries: [
-            .item(.composer(.menuBold, .toggleComposerBold, ComposerFormat.bold.keyEquivalent)),
-            .item(.composer(.menuItalic, .toggleComposerItalic, ComposerFormat.italic.keyEquivalent)),
-            .item(.composer(.menuUnderline, .toggleComposerUnderline, ComposerFormat.underline.keyEquivalent)),
-            .item(.composer(.menuStrikethrough, .toggleComposerStrikethrough, ComposerFormat.strikethrough.keyEquivalent)),
-            .item(.composer(.menuAddLink, .insertComposerLink, ComposerFormat.link.keyEquivalent)),
-            .item(.composer(.menuInlineCode, .toggleComposerInlineCode, ComposerFormat.inlineCode.keyEquivalent)),
+            .item(ComposerShortcuts.command(for: .bold).menuItem),
+            .item(ComposerShortcuts.command(for: .italic).menuItem),
+            .item(ComposerShortcuts.command(for: .underline).menuItem),
+            .item(ComposerShortcuts.command(for: .strikethrough).menuItem),
+            .item(ComposerShortcuts.command(for: .link).menuItem),
+            .item(ComposerShortcuts.command(for: .inlineCode).menuItem),
             .separator,
-            .item(.composer(.menuQuote, .toggleComposerQuote, ComposerFormat.quote.keyEquivalent)),
-            .item(.composer(.menuBulletedList, .toggleComposerBulletedList, ComposerFormat.bulletedList.keyEquivalent)),
-            .item(.composer(.menuNumberedList, .toggleComposerNumberedList, ComposerFormat.numberedList.keyEquivalent)),
-            .item(.composer(.menuCodeBlock, .toggleComposerCodeBlock, ComposerFormat.codeBlock.keyEquivalent)),
+            .item(ComposerShortcuts.command(for: .quote).menuItem),
+            .item(ComposerShortcuts.command(for: .bulletedList).menuItem),
+            .item(ComposerShortcuts.command(for: .numberedList).menuItem),
+            .item(ComposerShortcuts.command(for: .codeBlock).menuItem),
         ])
 
     /// Window.
     static let window = MenuSpec(
         title: .menuWindow, role: .window,
         entries: [
-            .item(.standard(.menuMinimize, "performMiniaturize:", key: MenuKeyEquivalent("m", [.command]))),
-            .item(.standard(.menuZoom, "performZoom:", key: nil)),
+            .item(WindowShortcuts.minimize.menuItem),
+            .item(WindowShortcuts.zoom.menuItem),
             .separator,
-            .item(.fabric(.menuFabricWindow, .showMainWindow, MenuKeyEquivalent("0", [.command]), trace: .windowAndNavigation)),
-            .item(.fabric(.menuCallWindow, .showCallWindow, nil, trace: .feature("Calls (voice and video)"))),
-            .item(.fabric(.menuAnswerCall, .answerCall, MenuKeyEquivalent("a", [.command, .control]), trace: .feature("Calls (voice and video)"))),
-            .item(.fabric(.menuDeclineCall, .declineCall, MenuKeyEquivalent("x", [.command, .control]), trace: .feature("Calls (voice and video)"))),
+            .item(WindowShortcuts.fabricWindow.menuItem),
+            .item(WindowShortcuts.callWindow.menuItem),
+            .item(WindowShortcuts.answerCall.menuItem),
+            .item(WindowShortcuts.declineCall.menuItem),
             .separator,
             .item(MenuItemSpec(title: .key(.menuBringAllToFront), key: nil, action: .application("arrangeInFront:"), trace: .platform)),
         ])
@@ -215,11 +210,11 @@ nonisolated package enum MenuLayout {
     static let help = MenuSpec(
         title: .menuHelp, role: .help,
         entries: [
-            .item(.fabric(.menuFabricHelp, .showFabricHelp, nil, trace: .windowAndNavigation)),
+            .item(WindowShortcuts.fabricHelp.menuItem),
             .separator,
-            .item(.fabric(.menuExportLogs, .exportLogs, nil, trace: .feature("Health tiers, quit sheet, export logs"))),
-            .item(.fabric(.menuReportProblem, .reportProblem, nil, trace: .feature("Health tiers, quit sheet, export logs"))),
-            .item(.fabric(.menuContactServerSupport, .contactServerSupport, nil, trace: .feature("Contact Server Support"))),
+            .item(WindowShortcuts.exportLogs.menuItem),
+            .item(WindowShortcuts.reportProblem.menuItem),
+            .item(WindowShortcuts.contactServerSupport.menuItem),
         ])
 }
 
@@ -283,25 +278,18 @@ nonisolated package struct MenuItemSpec: Sendable {
     /// The feature trace row it draws.
     package let trace: MenuTrace
 
-    /// A standard action sent along the responder chain.
-    static func standard(_ title: L10nKey, _ selector: String, key: MenuKeyEquivalent?) -> MenuItemSpec {
-        MenuItemSpec(title: .key(title), key: key, action: .responderChain(selector, tag: 0), trace: .platform)
+    /// The command identity used to update the item's current keys.
+    package let shortcutID: String?
+
+    /// A menu item produced by a command or a keyless platform item.
+    package init(title: MenuTitle, key: MenuKeyEquivalent?, action: MenuItemAction, trace: MenuTrace, shortcutID: String? = nil) {
+        self.title = title
+        self.key = key
+        self.action = action
+        self.trace = trace
+        self.shortcutID = shortcutID
     }
 
-    /// A find command: `performTextFinderAction:` with the finder action as tag.
-    static func finder(_ title: L10nKey, _ action: NSTextFinder.Action, _ key: MenuKeyEquivalent?) -> MenuItemSpec {
-        MenuItemSpec(title: .key(title), key: key, action: .responderChain("performTextFinderAction:", tag: action.rawValue), trace: .platform)
-    }
-
-    /// A Fabric action.
-    static func fabric(_ title: L10nKey, _ action: FabricMenuAction, _ key: MenuKeyEquivalent?, trace: MenuTrace) -> MenuItemSpec {
-        MenuItemSpec(title: .key(title), key: key, action: .fabric(action, tag: 0), trace: trace)
-    }
-
-    /// A composer formatting action, which the focused composer carries through the responder chain.
-    static func composer(_ title: L10nKey, _ action: FabricMenuAction, _ key: MenuKeyEquivalent?) -> MenuItemSpec {
-        MenuItemSpec(title: .key(title), key: key, action: .fabric(action, tag: 0), trace: .feature("Text, emote, notice messages"))
-    }
 }
 
 /// A menu item's title.
@@ -322,6 +310,8 @@ nonisolated package enum MenuItemAction: Sendable {
     case responderChain(String, tag: Int)
     /// The font manager's `addFontTrait:` with a trait as tag.
     case fontTrait(NSFontTraitMask)
+    /// An action registered by its owning window.
+    case shortcut(String)
     /// An action of the application object.
     case application(String)
 }

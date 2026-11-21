@@ -434,43 +434,6 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
     /// Code Block, ⌥⇧⌘C.
     case codeBlock
 
-    /// Slack's key for the format: its Format menu item's key equivalent, which reaches the box with the keyboard through
-    /// the responder chain. ⇧⌘U is also Conversation › Mark as Read and Mark as Unread: while a box has the keyboard it
-    /// adds a link, as in Slack (the box takes that one key before the menu bar does), and anywhere else it marks the
-    /// conversation.
-    package var keyEquivalent: MenuKeyEquivalent {
-        switch self {
-        case .bold: MenuKeyEquivalent("b", [.command])
-        case .italic: MenuKeyEquivalent("i", [.command])
-        case .underline: MenuKeyEquivalent("u", [.command])
-        case .strikethrough: MenuKeyEquivalent("x", [.command, .shift])
-        case .link: ReservedShortcuts.sharedWithTheMessageBox
-        case .bulletedList: MenuKeyEquivalent("8", [.command, .shift])
-        case .numberedList: MenuKeyEquivalent("7", [.command, .shift])
-        case .quote: MenuKeyEquivalent("9", [.command, .shift])
-        case .inlineCode: MenuKeyEquivalent("c", [.command, .shift])
-        case .codeBlock: MenuKeyEquivalent("c", [.command, .option, .shift])
-        }
-    }
-
-    /// The format whose key `event` is: its modifiers exactly, and its key by the character the layout gives it without
-    /// modifiers or the event's own character, or for a digit by its key's place (Shift turns a digit into a symbol on
-    /// most layouts).
-    package init?(keyEvent event: NSEvent) {
-        let held = MenuModifiers(event.modifierFlags.intersection([.command, .option, .shift, .control]))
-        let typed = event.characters(byApplyingModifiers: [])?.lowercased()
-        let ignoring = event.charactersIgnoringModifiers?.lowercased()
-        let digits: [UInt16: String] = [26: "7", 28: "8", 25: "9"]
-        let found = Self.allCases.first { format in
-            let key = format.keyEquivalent
-            return key.modifiers == held && (typed == key.key || ignoring == key.key || digits[event.keyCode] == key.key)
-        }
-        guard let found else {
-            return nil
-        }
-        self = found
-    }
-
     /// The cell's symbol size: Slack's letters (B, I, U, S) stand 14 pt tall, a size larger than its other glyphs, and its
     /// "</>" is 16 pt wide.
     package var cellSize: CGFloat {
