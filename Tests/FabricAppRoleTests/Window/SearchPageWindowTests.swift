@@ -548,6 +548,46 @@ struct SearchPageWindowTests {
         #expect(submitted.closed && submitted.query == "another query")
     }
 
+    /// A pending older edit may neither leave its actions enabled nor replace the already displayed newer answer.
+    @Test(arguments: [SearchFilterFacet.people, .conversations])
+    func aLateFacetReplyCannotReplaceChoicesForTheCurrentEdit(facet: SearchFilterFacet) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource())
+        let delay = ClockFreeLatch()
+        defer { delay.open() }
+        let source = HeldFacetSearch(first: delay, person: AppScene.alice)
+        await open.scene.settled {
+            open.window.useSearchResultsPage(source: source, today: { Date(timeIntervalSince1970: 1_700_100_000) }, calendar: Self.utc)
+        }
+        let search = try #require(open.window.search)
+        let page = search.page
+        await open.scene.settled { search.search(for: "message") }
+        let role: SearchChipRole = facet == .people ? .from : .in
+        let chip = try #require(page.chips.first { $0.role == role })
+        page.openFacet(facet, under: chip)
+        let picker = try #require(page.popover)
+        await open.scene.settle { picker.rows.map(\.value.name) == ["Initial choice"] }
+
+        // Act
+        picker.field.stringValue = "r"
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        let cleared = picker.rows.isEmpty
+        await open.scene.settle { delay.heldCount == 1 }
+        picker.field.stringValue = "river"
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        await open.scene.settle { picker.rows.map(\.value.name) == ["River plans"] }
+        delay.open()
+        await page.model.settled()
+        let displayed = picker.rows.map(\.value.name)
+        let unchangedQuery = page.model.text.text
+        await open.close()
+
+        // Assert
+        #expect(cleared)
+        #expect(displayed == ["River plans"])
+        #expect(unchangedQuery == "message")
+    }
+
     /// Puts the new page in `open`'s window over the messages its store holds and searches `query` from the field.
     static func usePage(in open: OpenWindow, query: String) async throws -> SearchResultsPageController {
         try await usePage(in: open, corpus: try corpus(of: open.rooms, messages: 40), query: query) { $0.cards.count == 30 }
@@ -613,6 +653,39 @@ struct SearchPageWindowTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         return calendar
+    }
+}
+
+/// The short facet edit answers only after the more precise answer has reached the picker.
+private struct HeldFacetSearch: SearchResultsSource {
+    /// Holds the older facet lookup.
+    let first: ClockFreeLatch
+    /// The stand-in sender used by the people picker.
+    let person: UserId
+
+    /// The results are deliberately empty, since this exercises only the facet lookup.
+    func page(_ request: SearchPageRequest) async throws(SearchPageFailure) -> SearchResultsPage {
+        SearchResultsPage(items: [])
+    }
+
+    /// This filter test has no hits to count.
+    func counts(_ request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchResultKind: SearchCount] { [:] }
+
+    /// The source offers no spelling substitutions.
+    func corrections(of term: String) async -> [String] { [] }
+
+    /// Allows the broader response to land after the narrower one.
+    func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async -> [SearchFacetValue] {
+        let name: String
+        switch typed {
+        case "r":
+            guard await first.pass() == .opened else { return [] }
+            name = "Earlier choice"
+        case "river": name = "River plans"
+        default: name = "Initial choice"
+        }
+        let mark: SearchFacetMark = facet == .people ? .person(person) : .room(.publicRoom)
+        return [SearchFacetValue(value: name, name: name, mark: mark, recent: false)]
     }
 }
 

@@ -122,6 +122,8 @@ package final class SearchResultsPageController: NSViewController {
     package private(set) var popover: SearchFacetPopover?
     /// The live control that opened the facet and receives focus after Escape.
     private weak var facetOpener: NSView?
+    /// Only the last requested text can populate the open picker.
+    private var facetLookupSequence: UInt64 = 0
     /// Whether the skeletons are due: 150 ms after loading began.
     private var skeletonsDue = false
     /// The loading whose skeleton timer runs.
@@ -1076,23 +1078,30 @@ package final class SearchResultsPageController: NSViewController {
         }
         let shown = SearchFacetPopover(facet: facet, modifier: modifier, avatars: avatars)
         shown.typed = { [weak self, weak shown] text in
-            guard let self, let shown else {
-                return
-            }
-            self.model.offer(facet, typed: text) { [weak shown, weak self] values in
-                shown?.show(values, chosen: Set(self?.model.text.values(of: modifier) ?? []))
-            }
+            guard let shown else { return }
+            self?.offerValues(in: shown, typed: text)
         }
-        shown.checked = { [weak self] value, on in
-            self?.model.check(modifier, value, on: on)
+        shown.checked = { [weak self, weak shown] value, on in
+            guard let self, let shown, popover === shown, shown.rows.contains(where: { $0.value.value == value }) else { return }
+            model.check(modifier, value, on: on)
         }
         shown.cancelled = { [weak self] in _ = self?.dismissFacetByEscape() }
         shown.frame.origin = CGPoint(x: chip.frame.minX, y: chip.frame.maxY + 4)
         document.addSubview(shown)
         popover = shown
         facetOpener = chip
-        model.offer(facet, typed: "") { [weak shown, weak self] values in
-            shown?.show(values, chosen: Set(self?.model.text.values(of: modifier) ?? []))
+        offerValues(in: shown, typed: "")
+    }
+
+    /// Clears stale actions and accepts only the latest lookup of this instance of the picker.
+    private func offerValues(in picker: SearchFacetPopover, typed: String) {
+        guard popover === picker else { return }
+        facetLookupSequence &+= 1
+        let sequence = facetLookupSequence
+        picker.show([], chosen: [])
+        model.offer(picker.facet, typed: typed) { [weak self, weak picker] values in
+            guard let self, let picker, popover === picker, sequence == facetLookupSequence else { return }
+            picker.show(values, chosen: Set(model.text.values(of: picker.modifier)))
         }
     }
 
