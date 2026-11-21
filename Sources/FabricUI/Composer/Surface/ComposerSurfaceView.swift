@@ -1030,13 +1030,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 if let focused { self?.removeChip(focused) }
             }
         case .reviewDevices:
-            guard trustRow.shown != nil, trustRow.shown?.showsPeople.isEmpty != false, reviewDevices != nil else { return nil }
+            guard trustCopy != nil, trustCopy?.showsPeople.isEmpty != false, reviewDevices != nil else { return nil }
             return { [weak self] in self?.reviewTrust(nil) }
         case .showPeople:
-            guard trustRow.shown?.showsPeople.isEmpty == false, showPeople != nil else { return nil }
+            guard trustCopy?.showsPeople.isEmpty == false, showPeople != nil else { return nil }
             return { [weak self] in self?.reviewTrust(nil) }
         case .dismissTrust:
-            return trustRow.shown?.closable == true ? { [weak self] in self?.closeTrust(nil) } : nil
+            return trustCopy?.closable == true ? { [weak self] in self?.closeTrust(nil) } : nil
         case .cancelPoll, .pollOptions, .pollDisclosed, .pollUndisclosed, .pollMultipleAnswers, .removePollChoice, .sendPoll: return nil
         }
     }

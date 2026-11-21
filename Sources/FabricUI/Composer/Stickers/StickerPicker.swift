@@ -544,7 +544,8 @@ package final class StickerPickerView: ComposerFlippedView {
 
     /// The tab menu's Manage Packs action.
     var managePacksAction: (() -> Void)? {
-        content.tabMenus ? onManagePacks : nil
+        guard content.tabMenus else { return nil }
+        return { [weak self] in self?.onManagePacks() }
     }
 
     /// The details control in encrypted rooms.

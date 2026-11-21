@@ -80,7 +80,7 @@ nonisolated package struct ReturnHint: Sendable, Equatable {
 
     /// The range of the key's name in `text`, which draws bold.
     package var keyRanges: [NSRange] {
-        guard !shownKey.isEmpty else { return nil }
+        guard !shownKey.isEmpty else { return [] }
         let range = (text as NSString).range(of: shownKey)
         return range.location == NSNotFound ? [] : [range]
     }

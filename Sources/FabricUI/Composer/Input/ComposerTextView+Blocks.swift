@@ -1,4 +1,4 @@
-package import AppKit
+internal import AppKit
 internal import FabricRichText
 internal import FabricStrings
 

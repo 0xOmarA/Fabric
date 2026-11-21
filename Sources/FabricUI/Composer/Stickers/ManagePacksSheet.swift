@@ -133,7 +133,7 @@ package final class ManagePacksViewController: NSViewController {
             finish(nil)
             return true
         case ComposerShortcuts.removeManagedPack.id:
-            guard let focused = view.window?.firstResponder as? NSButton, rows.contains(where: { $0.remove === focused }) else { return false }
+            guard let focused = FormKit.window(of: view)?.firstResponder as? NSButton, rows.contains(where: { $0.remove === focused }) else { return false }
             removePressed(focused)
             return true
         default: return false
