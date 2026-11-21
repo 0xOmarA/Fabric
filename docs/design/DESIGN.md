@@ -7413,7 +7413,7 @@ Additions of CR-W14-22:
   to `composerEdgeFocused` while its text has the focus, so all four sides read one
   colour. Top to bottom inside it: the message box's own formatting bar [C55]
   (`composerBand`, its cells and rules in Slack's order, dark `composerFormatGlyph`
-  while the text has the focus and `composerGlyphIdle` without it), shown while Aa
+  while the text has focus and `composerFormatQuietGlyph` while the actions are available without it), shown while Aa
   is on; a `ComposerTextView` with every ES 1.8.6 rule, 13 pt in, 8 pt under the bar
   (9 pt from the top without it) and 4 pt above the bottom row, growing a line at a
   time up to 40 percent of the card and then scrolling; and a 44 pt row with Aa
