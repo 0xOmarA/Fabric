@@ -29,6 +29,7 @@ extension ComposerController {
             sendPoll()
             return
         }
+        guard attachmentDraftIsSendable() else { return }
         guard model.room != nil else {
             if startingConversation {
                 // The conversation is being started: this press waits for it, as a press waits for a send in progress.

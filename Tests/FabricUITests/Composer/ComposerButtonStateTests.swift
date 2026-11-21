@@ -78,6 +78,25 @@ struct ComposerButtonStateTests {
         #expect(shapes.shown == [.pointingHand, .arrow])
     }
 
+    /// Available formatting buttons keep 3:1 contrast against the measured bars with the editor unfocused.
+    @Test func unfocusedFormattingStillReadsAsAvailable() {
+        // Arrange
+        let samples: [(DesignAppearance, UInt32)] = [
+            (.light, 0xF8F8F8), (.dark, 0x25282D), (.highContrastLight, 0xF8F8F8), (.highContrastDark, 0x25282D),
+        ]
+        let row = ComposerFormattingRow(target: nil, action: #selector(NSResponder.selectAll(_:)))
+
+        // Act
+        row.show(active: [], focused: false)
+        let ratios = samples.map { appearance, background in
+            FabricColor.resolved(.composerFormatQuietGlyph, in: appearance).contrast(with: SRGBValue(hex: background))
+        }
+
+        // Assert
+        #expect(row.cells.allSatisfy { $0.isEnabled && $0.tint == .composerFormatQuietGlyph })
+        #expect(ratios.allSatisfy { $0 >= 3 }, "\(ratios)")
+    }
+
     /// A disabled cell (Commands once the box holds text) shows no hover square and no pressed fill.
     @Test func disabledCellShowsNoHoverOrPress() throws {
         // Arrange

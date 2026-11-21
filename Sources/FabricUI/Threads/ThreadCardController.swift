@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -159,12 +160,12 @@ package final class ThreadCardController: NSViewController {
         let rows = Self.rowsHeight(of: timeline)
         let list = rows > 0 ? min(rows, room) : room
         let box = CGRect(x: 0, y: room - list, width: bounds.width, height: height)
-        if composerSurface.frame != box {
-            composerSurface.frame = box
-        }
         let frame = CGRect(x: 0, y: box.maxY + ComposerLayout.listGap, width: bounds.width, height: list)
-        if timeline.view.frame != frame {
-            timeline.view.frame = frame
+        let timelineChanged = timeline.view.frame != frame
+        ComposerGrowth.place(
+            composer: composerSurface, at: box, transcript: timeline.view, at: frame,
+            duration: composerSurface.takeGrowthDuration(motion: timeline.environment.options.options.motion))
+        if timelineChanged {
             timeline.view.needsLayout = true
             timeline.view.layoutSubtreeIfNeeded()
         }

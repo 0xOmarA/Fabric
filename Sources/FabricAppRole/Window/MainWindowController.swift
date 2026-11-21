@@ -633,6 +633,10 @@ package final class MainWindowController: NSWindowController {
             }
             self.sendFiles(files, placement: placement, unrecorded: unrecorded)
         }
+        for composerSurface in [pane.composerSurface, threadCard.composerSurface] {
+            composerSurface.attachmentLimit = { [weak self] in self?.session?.surface.media.uploadLimit }
+            composerSurface.attachmentLimitReason = { limit in AppCopy.fileNotSent(.tooLarge(limit: limit)) }
+        }
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
         }

@@ -72,7 +72,8 @@ extension MainWindowController {
                 }
             }
             self.stickerPicker = picker
-            picker.show(from: anchor, within: self.pane.view)
+            let host = composer === self.threadCard.composer ? self.threadCard.view : self.pane.view
+            picker.show(from: anchor, within: host)
             guard !set.incompleteRooms.isEmpty else {
                 return
             }

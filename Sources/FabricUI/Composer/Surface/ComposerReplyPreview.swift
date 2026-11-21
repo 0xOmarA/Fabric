@@ -21,12 +21,15 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
     package let quote: String
     /// Already loaded pixels from the original's timeline tile.
     package let thumbnail: CGImage?
+    /// The original was removed, so its preview has a removal symbol.
+    package let isRemoved: Bool
 
     /// A preview from its parts.
-    package init(sender: UserText?, quote: String, thumbnail: CGImage? = nil) {
+    package init(sender: UserText?, quote: String, thumbnail: CGImage? = nil, isRemoved: Bool = false) {
         self.sender = sender
         self.quote = quote
         self.thumbnail = thumbnail
+        self.isRemoved = isRemoved
     }
 
     /// The preview of a message the transcript does not show yet.
@@ -52,7 +55,7 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
         case .poll(let poll):
             self.init(sender: TimelineText.sender(poll.header.senderLabel), quote: Self.oneLine(L10n.previewPoll(question: poll.question)))
         case .redacted(let header):
-            self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineRedacted())
+            self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineRedacted(), isRemoved: true)
         case .awaitingDecryption(let header):
             self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineAwaitingDecryption())
         case .undecryptable(let header, let reason):

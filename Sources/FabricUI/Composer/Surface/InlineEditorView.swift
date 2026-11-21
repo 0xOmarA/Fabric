@@ -52,7 +52,7 @@ package final class InlineEditorView: ComposerFlippedView {
     /// One line of a failed save's reason.
     package static let noticeLine: CGFloat = 18
     /// The buttons' height, Slack's small button.
-    package static let buttonHeight: CGFloat = 28
+    package static let buttonHeight = ComposerTextActionMetrics.height
     /// Between Cancel and Save.
     package static let buttonSpacing: CGFloat = 8
 
@@ -93,7 +93,7 @@ package final class InlineEditorView: ComposerFlippedView {
     /// The height last reported.
     private var reportedHeight: CGFloat?
     /// The card's height the view was last sized for, which caps its growth.
-    private var cardHeight: CGFloat = 700
+    private var cardHeight = ComposerFieldMetrics.defaultCardHeight
     /// Whether the field has the keyboard focus.
     package private(set) var textFocused = false
 
@@ -331,70 +331,61 @@ package final class InlineEditorView: ComposerFlippedView {
     }
 }
 
-/// One of the edit's two buttons, Slack's small buttons (`message-actions/033`): 28 pt tall, radius 4, a 13 pt bold
-/// title 12 pt in from each side and at least 56 pt wide; Cancel outlined on the card, Save filled `primaryGreen`.
-package final class InlineEditorButton: KeyStopButton {
-    /// The two looks.
+/// Save and Cancel retain their measured C61 faces on the kit's native text button.
+package final class InlineEditorButton: ContentButtonView {
+    /// The two C61 roles.
     package enum Style: Sendable {
-        /// The card's fill with a 1 pt edge, the title in the message text's colour.
+        /// Cancel leaves the message as it was.
         case outlined
-        /// `primaryGreen` with the title in `onPrimary`.
+        /// Save submits the edit.
         case primary
     }
 
-    /// The look.
+    /// The role controls the palette and first-click policy.
     package let style: Style
-    /// The outline's colour role: Slack's lighter grey round Cancel, none round Save.
-    package var outline: ColourRole? {
-        style == .outlined ? .composerEditButtonEdge : nil
-    }
-    /// The title's font.
-    private static let font = FabricFont.font(size: 13, weight: .bold, design: .standard)
-    /// The title's inset from each side.
-    private static let padding: CGFloat = 12
-    /// The narrowest a button is, Slack's.
-    package static let minimumWidth: CGFloat = 56
+    /// The inside outline is present only on Cancel.
+    package var outline: ColourRole? { style == .outlined ? .composerEditButtonEdge : nil }
+    /// The minimum target width.
+    package static let minimumWidth = ComposerTextActionMetrics.editMinimumWidth
+    /// The hand where the button can be pressed.
+    private let pointerHand = PointerHand()
 
-    /// A button titled `title` in `style`.
+    /// Builds the native button with either the quiet edge or the primary fill.
     package init(title: String, style: Style) {
         self.style = style
-        super.init(frame: .zero)
-        self.title = title
-        isBordered = false
+        let edge = InsideEdgeLayer()
+        let font = FabricFont.font(size: ComposerTextActionMetrics.titleSize, weight: .bold, design: .standard)
+        let titleWidth = (title as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+        let width = max(titleWidth + 2 * ComposerTextActionMetrics.editPadding, Self.minimumWidth)
+        let outlined = style == .outlined
+        let metrics = ContentButtonMetrics(
+            height: ComposerTextActionMetrics.height, radius: ComposerTextActionMetrics.editRadius, padding: ComposerTextActionMetrics.editPadding,
+            outlineWidth: outlined ? ComposerFieldMetrics.edge : 0, fixedWidth: width)
+        super.init(
+            .title(title, font), metrics: metrics, edgeLayer: edge,
+            placeEdge: { bounds, metrics, colour in
+                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
+            }
+        ) { appearance, _, enabled in
+            let design = DesignAppearance(appearance)
+            let fill = FabricColor.resolved(outlined ? .composerEditFill : .primaryGreen, in: design).color
+            return ContentButtonColours(
+                fill: !outlined && !enabled ? fill.withAlphaComponent(ComposerTextActionMetrics.disabledOpacity) : fill,
+                ink: FabricColor.resolved(outlined ? .composerText : .onPrimary, in: design).color,
+                edge: outlined ? FabricColor.resolved(.composerEditButtonEdge, in: design).color : nil)
+        }
         setButtonType(.momentaryPushIn)
         setVoiceOverLabel(title)
-    }
-
-    /// Buttons are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The width that fits the title and the padding, never under Slack's minimum.
-    package var fittingWidth: CGFloat {
-        let text = (title as NSString).size(withAttributes: [.font: Self.font]).width.rounded(.up)
-        return max(text + 2 * Self.padding, Self.minimumWidth)
-    }
-
-    /// The fill or edge, then the title centred.
-    override package func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
-        let ink: NSColor
-        switch style {
-        case .outlined:
-            FabricColor.color(.composerEditFill).setFill()
-            shape.fill()
-            FabricColor.color(outline ?? .composerEditButtonEdge).setStroke()
-            shape.lineWidth = 1
-            shape.stroke()
-            ink = FabricColor.color(.composerText)
-        case .primary:
-            FabricColor.color(.primaryGreen).withAlphaComponent(isEnabled ? 1 : 0.5).setFill()
-            shape.fill()
-            ink = FabricColor.color(.onPrimary)
+        keyboardNavigation = { [weak self] in
+            guard let self else { return false }
+            return ShellWindow.keyboardNavigation(for: self)
         }
-        let title = NSAttributedString(string: self.title, attributes: [.font: Self.font, .foregroundColor: ink])
-        let size = title.size()
-        title.draw(at: CGPoint(x: ((bounds.width - size.width) / 2).rounded(), y: ((bounds.height - size.height) / 2).rounded()))
+        pointerHand.install(on: self)
     }
+
+    /// The inline editor builds its buttons in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// The measured width at the current title.
+    package var fittingWidth: CGFloat { intrinsicContentSize.width }
 }

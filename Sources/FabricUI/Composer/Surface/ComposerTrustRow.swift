@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -36,7 +37,7 @@ package final class ComposerTrustRow: ComposerBandView {
     /// An empty trust row.
     package init() {
         super.init(ruled: true)
-        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkShield, 13))
+        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkShield, ComposerFeedbackBand.glyphSide))
         glyph.contentTintColor = FabricColor.color(.metaText)
         glyph.hideFromVoiceOver()
         sentence.font = FabricFont.font(.composerFillQuote)
@@ -79,51 +80,15 @@ package final class ComposerTrustRow: ComposerBandView {
     /// How many lines the sentence takes at the row's `width`: one for the closable line about devices their owners have
     /// not verified, which truncates, else two or three.
     package func lines(forWidth width: CGFloat) -> Int {
-        if shown?.closable == true {
-            return 1
-        }
-        let height = sentenceHeight(at: textWidth(forWidth: width))
-        return height > 36 ? 3 : 2
+        ComposerFeedbackBand.trustLines(sentence, width: width, link: review, dismiss: close, compact: shown?.closable == true)
     }
 
-    /// The close control's side, as the reply row's.
-    private static let closeSize: CGFloat = 24
-
-    /// The text's leading edge: after the shield, which sits at the text's inset.
-    private static let textLeading: CGFloat = ComposerLayout.textInset + 16 + 8
-
-    /// The sentence's width in a row `width` wide: up to the link, or the trailing inset.
-    private func textWidth(forWidth width: CGFloat) -> CGFloat {
-        let link = review.isHidden ? 0 : review.intrinsicContentSize.width + 12
-        let closing = close.isHidden ? 0 : Self.closeSize + 8
-        return max(width - Self.textLeading - ComposerLayout.textInset - link - closing, 1)
-    }
-
-    /// The height the label needs at its actual text width.
-    private func sentenceHeight(at width: CGFloat) -> CGFloat {
-        sentence.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
-    }
-
-    /// Centres the sentence above the rule and aligns the trailing action with its first baseline.
+    /// Places the trust sentence and available actions on the shared feedback band.
     override package func layout() {
         super.layout()
-        let inner = bounds.height - 1
-        glyph.frame = CGRect(x: ComposerLayout.textInset, y: (inner - 16) / 2, width: 16, height: 16)
-        let width = textWidth(forWidth: bounds.width)
-        let height = sentenceHeight(at: width)
-        sentence.frame = CGRect(x: Self.textLeading, y: ((inner - height) / 2).rounded(), width: width, height: height)
-        let closing = close.isHidden ? 0 : Self.closeSize + 8
-        close.frame = CGRect(
-            x: bounds.width - ComposerLayout.textInset - Self.closeSize, y: ((inner - Self.closeSize) / 2).rounded(), width: Self.closeSize,
-            height: Self.closeSize)
-        let link = review.intrinsicContentSize
-        review.frame = CGRect(
-            x: bounds.width - ComposerLayout.textInset - closing - link.width, y: 0, width: link.width, height: link.height)
-        if !review.isHidden {
-            let baseline = sentence.frame.minY + sentence.firstBaselineOffsetFromTop
-            review.frame.origin.y = baseline - review.contentTitleBaselineFromTop
-        }
-        LayoutMirror(self).apply(to: [glyph, sentence, review, close])
+        ComposerFeedbackBand.placeTrust(
+            in: bounds, glyph: glyph, sentence: sentence, link: review, dismiss: close, linkBaseline: review.contentTitleBaselineFromTop,
+            direction: userInterfaceLayoutDirection)
     }
 }
 

@@ -189,6 +189,8 @@ nonisolated package enum HoverContainerKind: Sendable, Equatable {
     case searchResults
     /// Search's suggestions panel.
     case searchSuggestions
+    /// The sticker picker's scrolling grid.
+    case stickerPicker
 }
 
 /// The kinds of element a hover may be on, named in the trace (never what the element shows).

@@ -85,44 +85,19 @@ package final class ComposerFieldChrome {
     }
 }
 
-/// The body and edge use the same rounded layer and resolve their colours in their own appearance.
-package class ComposerFieldPlate: NSView {
-    /// The face colour in this view's appearance.
-    private let colour: (() -> NSColor)?
-
-    /// An opaque or translucent backing supplied by the current field placement.
-    package init(colour: (() -> NSColor)? = nil) {
-        self.colour = colour
-        super.init(frame: .zero)
-        wantsLayer = true
+/// The backing plate of the main field has its measured radius and no independent border.
+package final class ComposerFieldPlate: ComposerSurfacePlate {
+    /// Creates the backing plate in the caller's theme.
+    package init(colour: @escaping () -> NSColor) {
+        super.init(radius: ComposerFieldMetrics.radius) { (colour(), nil) }
     }
 
-    /// The field plate is installed in code.
+    /// Plate parts are installed in code.
     package required init?(coder: NSCoder) { nil }
-
-    /// Inner accessories use coordinates from the top-left.
-    override package var isFlipped: Bool { true }
-
-    /// The layer supplies the face and edge.
-    override package var wantsUpdateLayer: Bool { true }
-
-    /// Invalidates resolved colours when the appearance changes.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
-    /// Draws the field's backing plate.
-    override package func updateLayer() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            InteractionTreatmentLayer.placeFace(
-                on: layer, geometry: InteractionGeometry(radius: ComposerFieldMetrics.radius, continuous: true), fill: colour?())
-        }
-    }
 }
 
 /// An inside outline that leaves mouse hits and native editing to the field beneath it.
-package final class ComposerFieldEdge: ComposerFieldPlate {
+package final class ComposerFieldEdge: ComposerSurfacePlate {
     /// The latest focus input from the native editor.
     package var focus: ComposerFieldFocus = .resting {
         didSet {
@@ -136,7 +111,10 @@ package final class ComposerFieldEdge: ComposerFieldPlate {
     /// Creates a resting outline with the caller's role colours.
     package init(colour: @escaping (ComposerFieldFocus) -> NSColor) {
         self.colour = colour
-        super.init()
+        super.init(radius: ComposerFieldMetrics.radius) { (nil, nil) }
+        colours = { [weak self] in
+            (nil, self.map { $0.colour($0.focus) })
+        }
     }
 
     /// The field edge is installed in code.
@@ -144,15 +122,6 @@ package final class ComposerFieldEdge: ComposerFieldPlate {
 
     /// The outline never blocks its editor.
     override package func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    /// Resolves the inside stroke for this field and focus state.
-    override package func updateLayer() {
-        super.updateLayer()
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.borderColor = colour(focus).cgColor
-        }
-        layer?.borderWidth = ComposerFieldMetrics.edge
-    }
 }
 
 /// The halo outside the message box. It draws over the host without intercepting clicks.

@@ -256,6 +256,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerGlyph
     /// 2.6.10; used by C55: the formatting bar's glyphs while the field has the keyboard focus
     case composerFormatGlyph
+    /// An available format while the editor has no focus.
+    case composerFormatQuietGlyph
     /// 2.6.10; used by C55: the formatting bar's glyphs without the focus, Send with nothing to send, disabled tools
     case composerGlyphIdle
     /// 2.6.10; used by C55: the message box's placeholder (Slack's)
@@ -508,6 +510,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .composerBand: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0), .hex(0x1D1C1D, alpha: 0.06), .white(0))
         case .composerGlyph: ColourDefinition(.hex(0x454447), .hex(0xABABAD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .composerFormatGlyph: ColourDefinition(.hex(0x5E5E5E), .hex(0x9A9B9E), .hex(0x3F3F3F), .hex(0xC4C5C7))
+        case .composerFormatQuietGlyph: ColourDefinition(.hex(0x858487), .hex(0x7E7F83), .hex(0x68676A), .hex(0xA6A7AA))
         case .composerGlyphIdle: ColourDefinition(.hex(0xC3C2C3), .hex(0x545558), .hex(0x8A898B), .hex(0x8A8B8E))
         case .composerPlaceholder: ColourDefinition(.hex(0x616061), .hex(0x8C8D90), .hex(0x454447), .hex(0xABABAD))
         case .composerEdgeFocused: ColourDefinition(.hex(0xB6B6B7), .hex(0x7D7F83), .hex(0x1D1C1D, alpha: 0.6), .hex(0xE8E8E8, alpha: 0.6))

@@ -1,8 +1,10 @@
 package import AppKit
+package import FabricComponents
 internal import FabricCore
 package import FabricPresentation
 internal import FabricProtocol
 internal import FabricRichText
+internal import FabricRuntime
 internal import FabricStrings
 package import FabricSync
 internal import FabricTextLayout
@@ -70,20 +72,14 @@ package struct StickerPickerContent {
 /// as Slack's picker stays over the messages: where it would cross the pane's leading (or trailing) edge it is clamped
 /// to that edge with a 16 pt inset, so it extends to the other side of the button instead.
 nonisolated package enum StickerPickerPlacement {
-    /// The picker's inset from the pane's edges.
-    package static let inset: CGFloat = 16
-    /// The gap between the button and the picker.
-    package static let gap: CGFloat = 8
+    /// The horizontal margin in the containing pane.
+    package static let inset = ComposerStickerMetrics.paneInset
+    /// Separates the picker from its Add button.
+    package static let gap = ComposerStickerMetrics.anchorGap
 
-    /// The frame of a picker of `size` for a button at `anchor` in a pane at `pane` (window coordinates, y up); without
-    /// a pane, centred on the button.
+    /// Fits the picker inside the pane in the window's coordinates.
     package static func frame(size: CGSize, anchor: CGRect, pane: CGRect?) -> CGRect {
-        var x = anchor.midX - size.width / 2
-        if let pane {
-            x = min(x, pane.maxX - inset - size.width)
-            x = max(x, pane.minX + inset)
-        }
-        return CGRect(x: x, y: anchor.maxY + gap, width: size.width, height: size.height)
+        ComposerStickerPlacement.frame(size: size, anchor: anchor, pane: pane)
     }
 }
 
@@ -181,6 +177,7 @@ package final class StickerPickerController: NSViewController, NSTextFieldDelega
         isShown = true
         pickerView.layoutSubtreeIfNeeded()
         placement = (anchor.convert(anchor.bounds, to: nil), pane.map { $0.convert($0.bounds, to: nil) })
+        pickerView.availableWidth = ComposerStickerPlacement.width(StickerPickerView.width, within: placement?.pane)
         place(size: pickerView.preferredSize)
         switch presentation {
         case .onScreen:
@@ -217,6 +214,7 @@ package final class StickerPickerController: NSViewController, NSTextFieldDelega
         }
         let frame = StickerPickerPlacement.frame(size: size, anchor: placement.anchor, pane: placement.pane)
         placedFrame = frame
+        pickerView.setFrameSize(frame.size)
         if case .onScreen = presentation, isShown, let content = FormKit.window(of: pickerView)?.contentView {
             pickerView.frame = content.convert(frame, from: nil)
         }
@@ -283,11 +281,11 @@ package final class StickerPickerController: NSViewController, NSTextFieldDelega
 /// header, the grid, and a 32 pt footer, with the encryption line under it in an encrypted conversation.
 package final class StickerPickerView: ComposerFlippedView {
     /// The picker's width.
-    package static let width: CGFloat = 344
+    package static let width = ComposerStickerMetrics.width
     /// The tallest the picker is with its footer closed.
-    package static let maximumHeight: CGFloat = 420
+    package static let maximumHeight = ComposerStickerMetrics.height
     /// The tab strip's height.
-    package static let stripHeight: CGFloat = 32
+    package static let stripHeight = ComposerPackTabs.pitch
     /// A pack tab's avatar.
     package static let tabAvatar: CGFloat = 20
     /// The search band's height.
@@ -301,12 +299,14 @@ package final class StickerPickerView: ComposerFlippedView {
     /// The encryption line's height.
     package static let encryptionLineHeight: CGFloat = 28
     /// The side inset.
-    package static let inset: CGFloat = 12
+    package static let inset = ComposerPackTabs.inset
 
     /// What the picker shows.
     package private(set) var content: StickerPickerContent
     /// The tabs: Recents, then one per pack.
     package private(set) var tabs: [StickerTabButton] = []
+    /// The pack strip scrolls horizontally when there are many packs.
+    private let packTabs = ComposerPackTabs()
     /// The underline under the active tab.
     package let tabUnderline = EmojiTabUnderline()
     /// The hairline under the strip.
@@ -393,16 +393,19 @@ package final class StickerPickerView: ComposerFlippedView {
         !content.shelf.packs.isEmpty
     }
 
+    /// The width allowed by the containing composer pane.
+    package var availableWidth = ComposerStickerMetrics.width
+
     /// The picker's size: 420 pt with the footer closed, taller by the opened text.
     package var preferredSize: CGSize {
         let opened = encryptionLine.isOpen ? detailHeight + 8 : 0
         let wrapped = content.encrypted ? lineHeight - Self.encryptionLineHeight : 0
-        return CGSize(width: Self.width, height: Self.maximumHeight + opened + wrapped)
+        return CGSize(width: availableWidth, height: Self.maximumHeight + opened + wrapped)
     }
 
     /// The encryption line's height at the picker's width: one line's, or taller as its words wrap.
     package var lineHeight: CGFloat {
-        Self.encryptionLineHeight(of: L10n.stickerPickerUnencrypted(), width: Self.width)
+        Self.encryptionLineHeight(of: L10n.stickerPickerUnencrypted(), width: availableWidth)
     }
 
     /// The height of the encryption line showing `text` in a picker `width` wide: one line's 28 pt, or taller as the
@@ -417,7 +420,7 @@ package final class StickerPickerView: ComposerFlippedView {
 
     /// The opened text's height.
     private var detailHeight: CGFloat {
-        encryptionDetail.preferredMaxLayoutWidth = Self.width - 2 * Self.inset
+        encryptionDetail.preferredMaxLayoutWidth = max(availableWidth - 2 * Self.inset, 1)
         return ceil(encryptionDetail.intrinsicContentSize.height)
     }
 
@@ -453,7 +456,7 @@ package final class StickerPickerView: ComposerFlippedView {
             tab.toolTip = content.name(of: pack)
             tabs.append(tab)
         }
-        tabs.forEach(addSubview)
+        tabs.forEach(packTabs.strip.addSubview)
         if content.tabMenus {
             for tab in tabs {
                 tab.menu = tabMenu(for: tab.tag)
@@ -502,10 +505,18 @@ package final class StickerPickerView: ComposerFlippedView {
     }
 
     /// The parts.
+    /// A short viewport can still show the disclosure without pushing the grid beyond the card.
+    private let detailScroll = NSScrollView()
+    /// The full disclosure copy remains scrollable when its preferred height does not fit.
+    private let detailDocument = ComposerFlippedView()
+    /// Recomputes pointer reach when the native clip view scrolls a sticker under it.
+    private var gridScrollObservation: NotificationObservation?
+
     private func build() {
         buildTabs()
+        packTabs.strip.addSubview(tabUnderline)
+        addSubview(packTabs)
         addSubview(stripRule)
-        addSubview(tabUnderline)
         search.isBordered = false
         search.drawsBackground = false
         search.focusRingType = .none
@@ -534,6 +545,12 @@ package final class StickerPickerView: ComposerFlippedView {
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         scroll.documentView = grid
+        scroll.contentView.postsBoundsChangedNotifications = true
+        gridScrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+        ) { [weak grid] in
+            grid?.viewportDidScroll()
+        }
         addSubview(scroll)
         emptyTitle.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
         emptyTitle.textColor = FabricColor.color(.bodyText)
@@ -554,7 +571,14 @@ package final class StickerPickerView: ComposerFlippedView {
             encryptionDetail.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
             encryptionDetail.textColor = FabricColor.color(.metaText)
             encryptionDetail.isHidden = true
-            addSubview(encryptionDetail)
+            detailScroll.drawsBackground = false
+            detailScroll.scrollerStyle = .overlay
+            detailScroll.hasVerticalScroller = true
+            detailScroll.autohidesScrollers = true
+            detailScroll.documentView = detailDocument
+            detailDocument.addSubview(encryptionDetail)
+            detailScroll.isHidden = true
+            addSubview(detailScroll)
         }
         grid.onChoose = { [weak self] sticker in
             self?.onChoose(sticker)
@@ -623,7 +647,9 @@ package final class StickerPickerView: ComposerFlippedView {
             }
             headerName.stringValue = L10n.stickerPickerResults()
             headerSource.stringValue = ""
-            empty = stickers.isEmpty ? (L10n.stickerPickerNoMatch(), "") : nil
+            empty = stickers.isEmpty
+                ? (content.loading ? L10n.stickerPickerLoadingPacks() : L10n.stickerPickerNoMatch(), "")
+                : nil
         } else if !hasPacks {
             stickers = []
             headerName.stringValue = L10n.stickerPickerRecents()
@@ -696,18 +722,8 @@ package final class StickerPickerView: ComposerFlippedView {
     override package func layout() {
         super.layout()
         let width = bounds.width
-        var x = Self.inset
-        for tab in tabs {
-            tab.frame = CGRect(x: x, y: 0, width: 32, height: Self.stripHeight - 2)
-            x += 32
-        }
+        packTabs.place(in: width, tabs: tabs, active: tabs.first(where: \.isActive), underline: tabUnderline)
         stripRule.frame = CGRect(x: 0, y: Self.stripHeight - 1, width: width, height: 1)
-        if let active = tabs.first(where: \.isActive) {
-            tabUnderline.isHidden = false
-            tabUnderline.frame = CGRect(x: active.frame.minX + 4, y: Self.stripHeight - 2, width: active.frame.width - 8, height: 2)
-        } else {
-            tabUnderline.isHidden = true
-        }
         var y = Self.stripHeight + 6
         searchBox.frame = CGRect(x: Self.inset, y: y, width: width - 2 * Self.inset, height: Self.searchHeight - 12)
         search.frame = CGRect(x: 8, y: (searchBox.frame.height - 18) / 2, width: searchBox.frame.width - 16, height: 18)
@@ -722,9 +738,13 @@ package final class StickerPickerView: ComposerFlippedView {
         }
         headerSource.isHidden = headerSource.stringValue.isEmpty
         y += Self.headerHeight
-        let encryption = content.encrypted ? lineHeight + (encryptionLine.isOpen ? detailHeight + 8 : 0) : 0
-        let footerTop = bounds.height - Self.footerHeight - encryption
-        scroll.frame = CGRect(x: Self.inset - 4, y: y, width: width - 2 * Self.inset + 8, height: max(footerTop - y, 2 * StickerGridView.cell))
+        let heading = content.encrypted ? lineHeight : 0
+        let gridAndDetail = max(bounds.height - y - Self.footerHeight - heading, 0)
+        let explanation = content.encrypted && encryptionLine.isOpen
+            ? ComposerStickerPlacement.disclosureHeight(available: gridAndDetail, desired: detailHeight + ComposerStickerMetrics.anchorGap)
+            : 0
+        let footerTop = y + gridAndDetail - explanation
+        scroll.frame = CGRect(x: Self.inset - 4, y: y, width: width - 2 * Self.inset + 8, height: gridAndDetail - explanation)
         grid.layoutCells(width: scroll.contentSize.width)
         emptyTitle.frame = CGRect(x: Self.inset, y: y + 40, width: width - 2 * Self.inset, height: 18)
         emptyDetail.preferredMaxLayoutWidth = width - 4 * Self.inset
@@ -735,7 +755,11 @@ package final class StickerPickerView: ComposerFlippedView {
             let lineTop = footerTop + Self.footerHeight
             encryptionRule.frame = CGRect(x: 0, y: lineTop, width: width, height: 1)
             encryptionLine.frame = CGRect(x: Self.inset, y: lineTop + 1, width: width - 2 * Self.inset, height: lineHeight - 1)
-            encryptionDetail.frame = CGRect(x: Self.inset, y: lineTop + lineHeight, width: width - 2 * Self.inset, height: detailHeight)
+            detailScroll.isHidden = !encryptionLine.isOpen || explanation == 0
+            let detailWidth = max(width - 2 * Self.inset, 0)
+            detailScroll.frame = CGRect(x: Self.inset, y: lineTop + lineHeight, width: detailWidth, height: explanation)
+            detailDocument.frame = CGRect(x: 0, y: 0, width: detailWidth, height: detailHeight)
+            encryptionDetail.frame = detailDocument.bounds
         }
     }
 }
@@ -744,11 +768,11 @@ package final class StickerPickerView: ComposerFlippedView {
 /// square. It takes the keyboard: arrows move the selection, Return or Space chooses it, Escape closes the picker.
 package final class StickerGridView: ComposerFlippedView {
     /// A cell's side.
-    package static let cell: CGFloat = 76
+    package static let cell = ComposerStickerMetrics.cell
     /// A sticker's side inside its cell.
-    package static let sticker: CGFloat = 68
+    package static let sticker = ComposerStickerMetrics.sticker
     /// The columns.
-    package static let columns = 4
+    package static let columns = ComposerStickerMetrics.columns
 
     /// The stickers shown.
     package private(set) var stickers: [StickerChoice] = []
@@ -762,6 +786,9 @@ package final class StickerGridView: ComposerFlippedView {
     var onPreview: @MainActor (StickerChoice?) -> Void = { _ in }
     /// Called on Escape.
     var onCancel: @MainActor () -> Void = {}
+    /// Tracks hover across the visible grid, including scrolls under a stationary pointer.
+    package let hover = HoverTracker<Int>(container: .stickerPicker, clock: TimeSourceInstantClock(.system))
+
     /// The image source.
     private let images: any InlineImageSource
 
@@ -771,6 +798,9 @@ package final class StickerGridView: ComposerFlippedView {
         super.init(frame: .zero)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
+        hover.element = { [weak self] point in self?.stickerIndex(at: point) }
+        hover.elementKind = { $0 == nil ? .none : .row }
+        hover.changed = { [weak self] previous, next in self?.showHover(previous: previous, current: next) }
     }
 
     /// Views are built in code only.
@@ -786,6 +816,7 @@ package final class StickerGridView: ComposerFlippedView {
     /// Shows `stickers`, labelled `label` for VoiceOver (the pack's name); nothing is selected.
     func show(_ stickers: [StickerChoice], label: String) {
         cells.forEach { $0.release(); $0.removeFromSuperview() }
+        hover.forget()
         self.stickers = stickers
         selected = nil
         setAccessibilityLabel(label)
@@ -794,9 +825,6 @@ package final class StickerGridView: ComposerFlippedView {
             cell.tag = index
             cell.target = self
             cell.action = #selector(cellClicked(_:))
-            cell.onHover = { [weak self] hovered in
-                self?.onPreview(hovered ? sticker : self?.selectedSticker)
-            }
             addSubview(cell)
             return cell
         }
@@ -806,16 +834,51 @@ package final class StickerGridView: ComposerFlippedView {
     /// The width the cells were last laid out in.
     private var width = CGFloat(StickerGridView.columns) * StickerGridView.cell
 
-    /// Places the cells in rows of four.
+    /// The pane's width chooses the number of whole cells, without shrinking a target.
+    private var fittedColumns = ComposerStickerMetrics.columns
+
+    /// Places the cells in rows of up to four.
     func layoutCells(width: CGFloat) {
         self.width = width
-        let rows = (cells.count + Self.columns - 1) / Self.columns
+        let columns = ComposerStickerPlacement.columns(for: width)
+        fittedColumns = columns
+        let rows = (cells.count + columns - 1) / columns
         setFrameSize(CGSize(width: width, height: CGFloat(rows) * Self.cell))
-        let gap = max((width - CGFloat(Self.columns) * Self.cell) / CGFloat(Self.columns + 1), 0)
+        let gap = max((width - CGFloat(columns) * Self.cell) / CGFloat(columns + 1), 0)
         for (index, cell) in cells.enumerated() {
-            let column = CGFloat(index % Self.columns), row = CGFloat(index / Self.columns)
+            let column = CGFloat(index % columns), row = CGFloat(index / columns)
             cell.frame = CGRect(x: gap + column * (Self.cell + gap), y: row * Self.cell, width: Self.cell, height: Self.cell)
         }
+        hover.recompute(.layout)
+    }
+
+    /// One tracking area follows the visible part of the document.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        hover.install(on: self)
+    }
+
+    /// Follows changes to the clip rectangle under a stationary pointer.
+    package func viewportDidScroll() {
+        hover.recompute(.scroll)
+    }
+
+    /// Identifies the button hit by the real window after overlay and clip-view checks.
+    private func stickerIndex(at point: CGPoint) -> Int? {
+        switch windowHit(at: point) {
+        case .view(let view): return (view as? StickerCell)?.tag
+        case .nothing: return nil
+        case .outsideWindow:
+            let local = convert(point, from: nil)
+            return cells.first { $0.frame.contains(local) }?.tag
+        }
+    }
+
+    /// Updates only the old and new pointer targets. The keyboard choice remains the Return target.
+    private func showHover(previous: Int?, current: Int?) {
+        if let previous, cells.indices.contains(previous) { cells[previous].showHover(false) }
+        if let current, cells.indices.contains(current) { cells[current].showHover(true) }
+        onPreview(selectedSticker ?? current.flatMap { stickers.indices.contains($0) ? stickers[$0] : nil })
     }
 
     /// A cell was clicked: its sticker is chosen.
@@ -851,8 +914,8 @@ package final class StickerGridView: ComposerFlippedView {
         switch event.keyCode {
         case 123: moveSelection(by: -1)
         case 124: moveSelection(by: 1)
-        case 125: moveSelection(by: Self.columns)
-        case 126: moveSelection(by: -Self.columns)
+        case 125: moveSelection(by: fittedColumns)
+        case 126: moveSelection(by: -fittedColumns)
         case 36, 76, 49:
             if let sticker = selectedSticker {
                 onChoose(sticker)
@@ -878,8 +941,6 @@ package final class StickerCell: NSButton {
     package var isSelected = false {
         didSet { needsDisplay = true }
     }
-    /// Called when the pointer comes over it (true) or leaves (false).
-    var onHover: @MainActor (Bool) -> Void = { _ in }
     /// The drawn image.
     package let picture = StickerImageView()
     /// Whether the pointer is over it.
@@ -913,7 +974,6 @@ package final class StickerCell: NSButton {
         ) { image in
             view.image = image
         }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
     /// Views are built in code only.
@@ -941,61 +1001,26 @@ package final class StickerCell: NSButton {
         picture.frame = bounds.insetBy(dx: inset, dy: inset)
     }
 
-    /// The pointer came over the cell.
-    override package func mouseEntered(with event: NSEvent) {
-        hovered = true
-        onHover(true)
+    /// The cell's image does not take native clicks from the button.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
     }
 
-    /// The pointer left the cell.
-    override package func mouseExited(with event: NSEvent) {
-        hovered = false
-        onHover(false)
+    /// The containing viewport supplies the live pointer reach.
+    package func showHover(_ hovered: Bool) {
+        self.hovered = hovered
     }
 
-    /// The hovered or selected cell sits on the `rowHover` square.
+    /// The selection outline and pointer fill have independent geometry.
     override package func draw(_ dirtyRect: NSRect) {
-        guard hovered || isSelected else {
-            return
-        }
-        FabricColor.color(.rowHover).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+        ComposerEmojiCell.drawPlate(
+            in: bounds, state: InteractionState(isEnabled: isEnabled, isHovered: hovered, isPressed: isHighlighted, isFocused: isSelected),
+            hoverInk: FabricColor.color(.rowHover), pressInk: FabricColor.color(.glassFill), focusInk: FabricColor.color(.link))
     }
 }
 
-/// An image drawn to fit its bounds, its aspect kept: a sticker, a pack's avatar.
-package final class StickerImageView: NSView {
-    /// The image, nil while it loads.
-    package var image: CGImage? {
-        didSet { needsDisplay = true }
-    }
-    /// The corner radius.
-    var radius: CGFloat = 0
-
-    /// Drawn as AppKit draws.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Draws the image fitted and centred.
-    override package func draw(_ dirtyRect: NSRect) {
-        guard let image, let graphics = NSGraphicsContext.current, image.width > 0, image.height > 0 else {
-            return
-        }
-        let context = graphics.cgContext
-        let scale = min(bounds.width / CGFloat(image.width), bounds.height / CGFloat(image.height))
-        let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
-        let rect = CGRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
-        graphics.saveGraphicsState()
-        if radius > 0 {
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
-        }
-        context.translateBy(x: 0, y: bounds.height)
-        context.scaleBy(x: 1, y: -1)
-        context.draw(image, in: CGRect(x: rect.minX, y: bounds.height - rect.maxY, width: rect.width, height: rect.height))
-        graphics.restoreGraphicsState()
-    }
-}
+/// Uses the same aspect-fit view for pack icons, stickers and emoji suggestions.
+package typealias StickerImageView = ComposerPackImageView
 
 /// One tab of the strip: the clock for Recents, or a pack's 20 pt avatar (its name's first letter while it has none),
 /// labelled with the pack's name.

@@ -58,7 +58,7 @@ package final class ComposerPollChoiceField: NSTextField {
     private let focusInk: NSColor
     /// The native field editor is editing this choice.
     package var showsFocus = false {
-        didSet { needsDisplay = true }
+        didSet { refreshOutline() }
     }
 
     /// The variant keeps the same editing and accessibility behaviour as a native text field.
@@ -72,26 +72,28 @@ package final class ComposerPollChoiceField: NSTextField {
         backgroundColor = fill
         focusRingType = .none
         wantsLayer = true
+        layer?.cornerRadius = ComposerPollChoiceList.fieldRadius
+        refreshOutline()
     }
 
     /// The choice list creates fields in code.
     package required init?(coder: NSCoder) { nil }
 
-    /// Repaint the custom outline when appearance changes.
+    /// Resolves the focus colour without changing the native text drawing path.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
+        refreshOutline()
     }
 
-    /// AppKit draws the editor, and the layer adds its one-point outline.
-    override package var wantsUpdateLayer: Bool { true }
+    /// Disabled choices drop the focus outline immediately.
+    override package var isEnabled: Bool {
+        didSet { refreshOutline() }
+    }
 
     /// Only the active, enabled field gets an outline.
-    override package func updateLayer() {
-        super.updateLayer()
+    private func refreshOutline() {
         let state = InteractionState(isEnabled: isEnabled, isFocused: showsFocus)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.cornerRadius = ComposerPollChoiceList.fieldRadius
             layer?.borderColor = state.drawsFocus ? focusInk.cgColor : nil
             layer?.borderWidth = state.drawsFocus ? ComposerFieldMetrics.edge : 0
         }

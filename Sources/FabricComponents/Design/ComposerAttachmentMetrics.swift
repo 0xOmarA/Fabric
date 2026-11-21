@@ -6,4 +6,62 @@ nonisolated package enum ComposerAttachmentMetrics {
     package static let removeSide: CGFloat = 20
     /// The parts of the target above and after the chip.
     package static let removeOverlap: CGFloat = 6
+    /// The file or visual chip height.
+    package static let height: CGFloat = 60
+    /// The file chip width.
+    package static let fileWidth: CGFloat = 232
+    /// The gap between chips.
+    package static let gap: CGFloat = 8
+    /// The chip and its visual preview share this corner radius.
+    package static let radius: CGFloat = 10
+    /// The file icon tile radius.
+    package static let tileRadius: CGFloat = 6
+    /// The file icon tile size.
+    package static let tileSide: CGFloat = 36
+    /// The leading inset of the file tile.
+    package static let tileLeading: CGFloat = 13
+    /// The document symbol size.
+    package static let fileIconSide: CGFloat = 17
+    /// The space between the tile and file labels.
+    package static let labelGap: CGFloat = 12
+    /// The labels leave room at the trailing edge.
+    package static let labelTrailing: CGFloat = 10
+    /// The file title top edge.
+    package static let titleTop: CGFloat = 10
+    /// The file title line height.
+    package static let titleHeight: CGFloat = 20
+    /// The file type line top edge.
+    package static let typeTop: CGFloat = 32
+    /// The file type line height.
+    package static let typeHeight: CGFloat = 17
+    /// The fallback photo or video symbol.
+    package static let visualGlyphSide: CGFloat = 20
+    /// The centred fallback symbol slot.
+    package static let visualGlyphSlot: CGFloat = 24
+    /// The insets of the duration badge and its play symbol.
+    package static let badgeInset: CGFloat = 4
+    /// The duration badge corner radius.
+    package static let badgeRadius: CGFloat = 8
+    /// The video duration badge height.
+    package static let badgeHeight: CGFloat = 16
+    /// The badge play glyph width.
+    package static let badgeGlyphSide: CGFloat = 7
+    /// The badge play glyph frame height.
+    package static let badgeGlyphHeight: CGFloat = 8
+    /// Space between the badge glyph and duration.
+    package static let badgeGap: CGFloat = 3
+    /// The duration badge trailing padding.
+    package static let badgeTrailing: CGFloat = 6
+    /// The video duration top inset in the badge.
+    package static let badgeTextTop: CGFloat = 1
+    /// The video duration line height.
+    package static let badgeTextHeight: CGFloat = 14
+    /// The file name font size.
+    package static let nameSize: CGFloat = 15
+    /// The file type font size.
+    package static let detailSize: CGFloat = 13
+    /// The video duration font size.
+    package static let durationSize: CGFloat = 10
+    /// The chip band keeps two full rows visible before scrolling.
+    package static let visibleRows = 2
 }

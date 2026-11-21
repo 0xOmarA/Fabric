@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricSync
 import FabricTestHarness
 import FabricTestScratch
@@ -96,6 +97,12 @@ struct ComposerRenders {
                 }
             }
             try #require(window.pane.composer?.pollDraft?.choices.count == 20)
+            await scene.operate("scene.focusPollChoice") {
+                if let first = window.pane.composerSurface.pollRow.fields.first {
+                    window.window?.makeFirstResponder(first)
+                }
+            }
+            outputs += try await Self.renderBoth("poll-editor-maximum", in: scene, window: window, into: folder)
             outputs += try await Self.renderBoth("poll-editor-maximum", size: .small, in: scene, window: window, into: folder)
             await scene.operate("scene.cancelPoll") { window.pane.composer?.cancelPoll() }
             await Self.clear(in: scene, window: window)
@@ -130,7 +137,9 @@ struct ComposerRenders {
 
         // Assert
         let renders = run.value.renders
-        #expect(renders.count == 22)
+        #expect(renders.count == 24)
+        let pollSizes = Set(renders.filter { $0.state == "poll-editor-maximum" }.map { $0.output.sidecar.render.size })
+        #expect(pollSizes == [.standard, .small])
         for render in renders {
             let problems = Self.problems(of: render)
             #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
@@ -171,6 +180,53 @@ struct ComposerRenders {
         for render in renders {
             let problems = Self.problems(of: render)
             #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
+        }
+    }
+
+    /// Four New Message states keep the title, recipient row and recovery line at the minimum window size.
+    @Test func composerRendersNewMessageRecipients() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer")
+        let recipient = try UserId("@ava:example.org")
+        let suspended = L10n.newMessageSuspendedLine(server: "example.org")
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.relations)]) { scene, _ in
+            let window = try #require(scene.composition.window)
+            var outputs: [ComposerRender] = []
+            let steps: [(String, (NewMessagePaneController) -> Void)] = [
+                ("new-message-empty", { _ in }),
+                ("new-message-selected", { $0.field.add(PersonToken(user: recipient, name: "Ava Chen")) }),
+                ("new-message-invalid", {
+                    $0.field.add(PersonToken(unknown: "Unmatched recipient"))
+                    $0.returnInEmptyField()
+                }),
+                ("new-message-suspended", { $0.restriction = suspended }),
+            ]
+            for (state, prepare) in steps {
+                await scene.operate("scene.newMessage") { window.perform(.newMessage) }
+                let pane = try #require(window.newMessage?.pane)
+                await scene.operate("scene.newMessageState") { prepare(pane) }
+                outputs += try await Self.renderBoth(state, size: .small, hasRows: false, in: scene, window: window, into: folder)
+                let visibleNotice = state == "new-message-invalid" || state == "new-message-suspended"
+                #expect(pane.notice.isHidden != visibleNotice)
+                #expect(visibleNotice ? pane.headerHeight > 79 : pane.headerHeight == 79)
+            }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.count == 8)
+        for render in run.value {
+            let drawn = RenderedTranscript.drawn(in: render.output.sidecar)
+            #expect(render.output.sidecar.render.size == .small)
+            #expect(drawn.contains(L10n.newMessagePaneTitle()))
+            switch render.state {
+            case "new-message-selected": #expect(drawn.contains("Ava Chen"))
+            case "new-message-invalid": #expect(drawn.contains(L10n.newMessageUnknownChosen()))
+            case "new-message-suspended": #expect(drawn.contains(suspended))
+            default: #expect(drawn.contains(L10n.newMessageToPlaceholder()))
+            }
         }
     }
 
@@ -497,13 +553,16 @@ struct ComposerRenders {
                 problems.append("\(text) not drawn in \(drawn)")
             }
         case "poll-editor-maximum":
-            let window = DesignRect(x: 0, y: 0, width: 760, height: 480)
+            let size = sidecar.render.size
+            let window = DesignRect(x: 0, y: 0, width: Double(size.width), height: Double(size.height))
             let header = sidecar.views.first { $0.identifier == "fabric.part.poll-editor" && $0.visibility == .shown }
             let choices = sidecar.views.first { $0.identifier == "fabric.part.poll-choices" && $0.visibility == .shown }
             let send = sidecar.views.first { $0.identifier == "fabric.part.composer-send" && $0.visibility == .shown }
-            if sidecar.render.size != .small || !window.contains(shape.frame) { problems.append("poll glass is outside the minimum window") }
-            if let choices, let header, let send {
-                if !shape.frame.contains(header.frame) || !shape.frame.contains(choices.frame) || !shape.frame.contains(send.frame) {
+            let cancel = sidecar.views.first { $0.identifier == "fabric.part.poll-cancel" && $0.visibility == .shown }
+            if !window.contains(shape.frame) { problems.append("poll glass is outside the window") }
+            if let choices, let header, let send, let cancel {
+                if !shape.frame.contains(header.frame) || !shape.frame.contains(choices.frame) || !shape.frame.contains(send.frame)
+                    || !header.frame.contains(cancel.frame) {
                     problems.append("poll header, choice viewport or Send is outside the box")
                 }
                 if choices.frame.y - header.frame.y != 36 || choices.frame.height < 32 || choices.frame.height >= 754 {
@@ -516,6 +575,8 @@ struct ComposerRenders {
             if !render.tinted || !drawn.contains(where: { $0.contains("Which day works for the crit?") }) {
                 problems.append("poll question and Send must remain available")
             }
+            let outlinedChoices = sidecar.views.filter { $0.identifier == "fabric.part.poll-choice" && $0.layer.effects.contains(.border) }
+            if outlinedChoices.count != 1 { problems.append("the poll must show exactly one focused option") }
         case "not-encrypted":
             if !drawn.contains(where: { text in text.hasSuffix("(not encrypted)") }) { problems.append("no (not encrypted) in \(drawn)") }
         case "invite-bar":

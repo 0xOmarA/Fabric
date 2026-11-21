@@ -135,7 +135,7 @@ package final class PersonChipView: FormSurfaceView {
     /// The chip's person.
     package let token: PersonToken
     /// The chip's height, which its avatar's side matches.
-    package static let height: CGFloat = 32
+    package static let height = PeopleTokenLayout.height
     /// Called on a click (the field opens the chip's menu).
     package var onClick: (() -> Void)?
     /// Called when the chip's `xmark` is pressed (the field removes the chip).
@@ -434,27 +434,9 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
 
     /// The frames of the chips and the input for `width`, and the height they take.
     private func arrangement(for width: CGFloat) -> (frames: [CGRect], input: CGRect, height: CGFloat) {
-        let height = PersonChipView.height
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var frames: [CGRect] = []
-        for chip in chips {
-            let size = chip.fittingSize.width
-            if x > 0, x + size > width {
-                x = 0
-                y += height + 2
-            }
-            frames.append(CGRect(x: x, y: y, width: min(size, width), height: height))
-            x += size + 4
-        }
-        let typed = input.attributedStringValue.size().width
-        let wanted = max(tokens.isEmpty ? width : 80, typed + 12)
-        if x > 0, x + wanted > width {
-            x = 0
-            y += height + 2
-        }
-        let field = CGRect(x: x, y: y + (height - 20) / 2, width: max(width - x, 20), height: 20)
-        return (frames, field, y + height)
+        let placement = PeopleTokenLayout.arrange(
+            chipWidths: chips.map { $0.fittingSize.width }, editorTextWidth: input.attributedStringValue.size().width, in: width)
+        return (placement.chips, placement.field, placement.height)
     }
 
     /// The height of the chips' lines at the current width.
@@ -464,7 +446,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
 
     /// The number of chip lines at the current width.
     package var lineCount: Int {
-        Int(((arrangement(for: max(bounds.width, 1)).height + 2) / (PersonChipView.height + 2)).rounded())
+        PeopleTokenLayout.lines(for: arrangement(for: max(bounds.width, 1)).height)
     }
 
     /// Lays the chips and the input out in wrapping lines.
@@ -615,6 +597,8 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     /// The searching row's spinner, while that row shows.
     package private(set) var searchSpinner: SlackSpinnerView?
     /// The line that ends the list instead of people: nobody matched, or the server's directory could not be read.
+    /// Runs only while a failed directory lookup can be repeated.
+    private var retry: (() -> Void)?
     package private(set) var notice: String?
     /// Called when a row is clicked or pressed.
     package var onChoose: ((PersonSuggestion) -> Void)?
@@ -685,11 +669,14 @@ package final class PeopleSuggestionsView: FormSurfaceView {
 
     /// Shows `suggestions` with `highlighted` highlighted, the searching row for `searching` when given, and `notice`
     /// at the end when given.
-    package func show(_ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: String? = nil, notice: String? = nil) {
+    package func show(
+        _ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: String? = nil, notice: String? = nil, retry: (() -> Void)? = nil
+    ) {
         self.suggestions = Array(suggestions.prefix(8))
         self.highlighted = min(max(highlighted, 0), max(self.suggestions.count - 1, 0))
         self.searching = searching
         self.notice = notice
+        self.retry = retry
         rebuild()
     }
 
@@ -761,11 +748,24 @@ package final class PeopleSuggestionsView: FormSurfaceView {
             let line = FormKit.label(notice, font: FormKit.metaFont, ink: .metaText, lines: 2)
             // A wrapping label needs the width it wraps at, or each layout pass changes its height and asks for another.
             line.preferredMaxLayoutWidth = Self.noticeWidth
-            let row = FormKit.row([line], spacing: 0)
+            let row: NSStackView
+            if retry != nil {
+                let button = ContentLinkButton(title: L10n.designTryAgain(), font: FormKit.metaFont)
+                button.target = self
+                button.action = #selector(retryPressed(_:))
+                row = FormKit.row([line, button], spacing: Self.attachGap)
+            } else {
+                row = FormKit.row([line], spacing: 0)
+            }
             row.edgeInsets = NSEdgeInsets(top: 6, left: Self.rowInset, bottom: 6, right: Self.rowInset)
             column.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
+    }
+
+    /// Repeats the available directory request, preserving the native recipient field.
+    @objc private func retryPressed(_ sender: NSButton) {
+        retry?()
     }
 }
 

@@ -142,3 +142,20 @@ left below the fixed header. Choices retain their 32 pt height and 6 pt pitch ga
 `ComposerActionStrip` arranges their measured frames and rules in either direction. It fits the available commands and
 puts the rest in the native overflow menus. The 32 pt poll choice uses a 1 pt C69 outline while the native field editor
 has focus.
+
+`ComposerFeedbackBand` fits warnings and trust text beside their glyph and optional actions. Wrapped warnings keep
+their first line aligned with the glyph and expose the complete explanation when it is truncated.
+`ComposerUploadProgress` holds the percentage and finishing state in one measured column, and
+`ComposerStandingBarLayout` sizes the replacement caption and its native actions.
+
+`ComposerAttachmentChip` draws the attachment face, media, filename, duration and warning state.
+`ComposerAttachmentBand` wraps the native targets in a two-row viewport and leaves room for the Remove overhang.
+`ConversationDropSurface` supplies the target highlight and the optional group-drop confirmation.
+
+`ComposerCompletionPlate` and `ComposerEmojiCell` keep pointer hover separate from keyboard selection.
+`ComposerPackImageView` presents emoji, sticker and pack art. `ComposerPackTabs` reveals the selected pack inside
+its scrolling rail. `ComposerStickerPlacement` keeps the sticker grid and disclosure inside the invoking pane.
+
+`NewMessageHeader` places the title, To label, recipient entry and notice. `NewMessageOverlayView` routes hits to
+the heading and entry while letting the conversation receive its own clicks. `PeopleTokenLayout` wraps the recipient
+tokens and leaves a full native input line after them.

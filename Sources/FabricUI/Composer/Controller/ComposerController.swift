@@ -72,6 +72,8 @@ package final class ComposerController: NSObject {
     /// Counts every change of `attachments`, so a view rebuilds its chips only when they changed, without comparing
     /// pasted images' bytes on each keystroke.
     package private(set) var attachmentsRevision = 0
+    /// The mounted composer supplies the advertised limit check for its current draft.
+    package var attachmentDraftIsSendable: () -> Bool = { true }
     /// The poll the poll editor is writing (DESIGN C44), while the composer is the poll editor; the question is the text.
     package internal(set) var pollDraft: ComposerPollDraft?
     /// Whether a poll this composer started is being recorded, so a second press does not start it twice.

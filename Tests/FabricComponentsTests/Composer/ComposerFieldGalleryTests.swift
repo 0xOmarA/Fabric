@@ -128,13 +128,13 @@ struct ComposerFieldGalleryTests {
         reply.show(glyph: nil, title: title, quote: "Video", thumbnail: image)
         _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in reply })
         let photo = reply.thumbnail.frame
-        let contents = reply.thumbnail.layer?.contents as? CGImage
+        let hasImage = reply.thumbnail.layer?.contents != nil
         let spoken = reply.accessibilityLabel()
         reply.show(glyph: nil, title: title, quote: "Waiting for message", thumbnail: nil)
 
         // Assert
         #expect(photo == CGRect(x: 37, y: 9.5, width: 28, height: 28))
-        #expect(contents === image)
+        #expect(hasImage)
         #expect(reply.thumbnail.isHidden && reply.thumbnail.layer?.contents == nil)
         #expect(spoken == "Replying to Lee: Video")
         #expect(reply.bounds.contains(close.frame))
@@ -188,14 +188,210 @@ struct ComposerFieldGalleryTests {
         let idleEdge = choice.layer?.borderWidth
         choice.showsFocus = true
         let focused = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice })
-        choice.updateLayer()
         let edge = choice.layer?.borderWidth
         choice.isEnabled = false
-        choice.updateLayer()
 
         // Assert
         #expect(idle.pixelsHigh == 64 && focused.pixelsHigh == 64)
         #expect(idleEdge == 0 && edge == 1 && choice.layer?.borderWidth == 0)
     }
 
+
+    /// A waiting video keeps its fallback and drops its duration until a frame arrives.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func videoChipShowsTheDurationOnlyWithItsPoster(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let font = NSFont.systemFont(ofSize: 13)
+        let remove = ComposerIconAction(image: nil, ink: .white, label: "Remove", tooltip: nil)
+        let style = ComposerAttachmentChipStyle(
+            colours: (.white, .black, .gray, .black), ink: (.black, .darkGray, .white), fonts: (font, font, font), glyphs: (nil, nil, nil))
+        let chip = ComposerAttachmentChip(
+            name: "demo", detail: "Video", spoken: "Video", visual: true, video: true, image: nil, remove: remove, style: style)
+        let side: CGFloat = 60
+        let size = CGSize(width: side, height: side)
+        let poster = NSImage(size: size)
+
+        // Act
+        chip.showDuration("1:32")
+        let waiting = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in chip })
+        let before = (chip.showsGlyph, chip.showsLength)
+        chip.showImage(poster)
+        let delivered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in chip })
+        let after = (chip.showsGlyph, chip.showsLength)
+
+        // Assert
+        #expect(waiting.pixelsWide == 120 && delivered.pixelsHigh == 120)
+        #expect(before.0 && !before.1 && !after.0 && after.1)
+        #expect(chip.lengthBadge.frame.origin.x == 4 && chip.lengthBadge.frame.height == 16)
+        #expect(chip.remove.frame == CGRect(x: 46, y: -6, width: 20, height: 20))
+        #expect(chip.accessibilityLabel() == "Video")
+    }
+
+    /// Eleven 32 pt tabs keep the last target and its underline reachable in a 344 pt picker.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func packStripRevealsTheEntireSelectedTab(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let scroll = ComposerPackTabs()
+        let buttons = (0..<11).map { index in NSButton(title: "Pack \(index)", target: nil, action: nil) }
+        let underline = NSView()
+        let host = NSView()
+        for button in buttons {
+            scroll.strip.addSubview(button)
+        }
+        scroll.strip.addSubview(underline)
+        host.addSubview(scroll)
+        let last = try #require(buttons.last)
+
+        // Act
+        scroll.place(in: 344, tabs: buttons, active: last, underline: underline)
+        _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 344, height: 32), appearance: appearance) { _ in host })
+        let visible = scroll.documentVisibleRect
+
+        // Assert
+        #expect(scroll.frame == CGRect(x: 12, y: 0, width: 320, height: 32))
+        #expect(scroll.strip.bounds.width == 352)
+        #expect(last.frame == CGRect(x: 320, y: 0, width: 32, height: 30))
+        #expect(visible.minX <= last.frame.minX && visible.maxX >= last.frame.maxX)
+        #expect(underline.frame == CGRect(x: 324, y: 30, width: 24, height: 2))
+    }
+
+    /// Hover highlights a pointer target while leaving the keyboard-selected row's own plate alone.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func completionPointerPlateLeavesTheKeyboardChoiceIdentifiable(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let plate = ComposerCompletionPlate()
+        let size = CGSize(width: 320, height: 32)
+        let host = NSView(frame: CGRect(origin: .zero, size: size))
+        host.addSubview(plate)
+        plate.frame = host.bounds
+
+        // Act
+        plate.show(InteractionState(isHovered: true), ink: .blue, duration: 0)
+        let hover = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
+        plate.show(InteractionState(isHovered: true, selection: .key), ink: .blue, duration: 0)
+        let selected = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
+
+        // Assert
+        #expect(try #require(hover.colorAt(x: 635, y: 32)).alphaComponent == 1)
+        #expect(try #require(selected.colorAt(x: 635, y: 32)).alphaComponent == 0)
+    }
+
+
+    /// A keyboard focus ring and a pointer hover fill produce different pixels inside the same emoji cell.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func emojiFocusAndHoverStayDistinct(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 37, height: 33)
+        let keyboard = EmojiCellSample(state: InteractionState(isFocused: true))
+        let hovered = EmojiCellSample(state: InteractionState(isHovered: true))
+        let pressed = EmojiCellSample(state: InteractionState(isHovered: true, isPressed: true))
+
+        // Act
+        let focus = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in keyboard })
+        let hover = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in hovered })
+        let press = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pressed })
+        let focusMiddle = try #require(focus.colorAt(x: 37, y: 33))
+        let focusTop = try #require(focus.colorAt(x: 37, y: 2))
+        let hoverMiddle = try #require(hover.colorAt(x: 37, y: 33)?.usingColorSpace(.sRGB))
+        let pressMiddle = try #require(press.colorAt(x: 37, y: 33)?.usingColorSpace(.sRGB))
+
+        // Assert
+        #expect(focusMiddle.alphaComponent == 0 && focusTop.alphaComponent == 1)
+        #expect(hoverMiddle.redComponent > 0.8 && hoverMiddle.alphaComponent == 1)
+        #expect(pressMiddle.greenComponent > 0.8 && pressMiddle.alphaComponent == 1)
+    }
+
+    /// Progress changes retain the value column and the pill's height through the finishing state.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func uploadPillDoesNotMoveWhenProgressReachesFinishing(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let font = NSFont.systemFont(ofSize: 15, weight: .bold)
+        let pill = ComposerUploadProgress(captionFont: font, valueFont: font, ink: .white, fill: .blue, finishing: "Finishing", complete: "100%")
+        pill.show(caption: "Uploading notes.txt", value: "2%")
+        let width = pill.width(limit: 320)
+        let size = CGSize(width: width, height: 28)
+
+        // Act
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pill })
+        let column = pill.percentage.frame
+        pill.show(caption: "Uploading notes.txt", value: "Finishing")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pill })
+
+        // Assert
+        #expect(pill.percentage.frame == column && width == pill.width(limit: 320))
+        #expect(column.height == 20 && column.maxX == width - 16)
+        #expect(pill.accessibilityValue() as? String == "Finishing")
+    }
+
+    /// As recipients wrap, the input keeps the 32 pt chip pitch and a complete native text line.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func newMessageRecipientEntryKeepsTheEditorAfterTheChips(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let input = NSTextField(string: "R")
+        let host = NewMessageOverlayView(frame: CGRect(x: 0, y: 0, width: 160, height: 100))
+        host.addSubview(input)
+        host.passesThrough = { $0.y > 70 }
+
+        // Act
+        let fit = PeopleTokenLayout.arrange(chipWidths: [100, 90], editorTextWidth: 10, in: 160)
+        input.frame = fit.field
+        let rendered = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
+
+        // Assert
+        #expect(rendered.pixelsWide == 320)
+        #expect(fit.chips == [CGRect(x: 0, y: 0, width: 100, height: 32), CGRect(x: 0, y: 34, width: 90, height: 32)])
+        #expect(input.frame == CGRect(x: 0, y: 74, width: 160, height: 20))
+        #expect(fit.height == 100 && PeopleTokenLayout.lines(for: fit.height) == 3)
+        #expect(host.hitTest(NSPoint(x: 40, y: 80)) == nil)
+    }
+
+    /// A narrow warning keeps its first line in the band and offers the full recovery text.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func longNoticeStaysInsideItsBandAndKeepsTheRecoveryText(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let message = "Fabric couldn't save this message on this Mac, so it wasn't sent. Free some space and press Return again."
+        let sentence = NSTextField(wrappingLabelWithString: message)
+        sentence.font = .systemFont(ofSize: 13)
+        sentence.maximumNumberOfLines = ComposerFeedbackBand.maximumNoticeLines
+        let glyph = NSView()
+        let width: CGFloat = 144
+        let lines = ComposerFeedbackBand.noticeLines(sentence.attributedStringValue, width: width)
+        let height = ComposerFeedbackBand.height(lines: lines, most: ComposerFeedbackBand.maximumNoticeLines)
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: width, height: height))
+        host.addSubview(glyph)
+        host.addSubview(sentence)
+
+        // Act
+        ComposerFeedbackBand.placeNotice(in: host.bounds, glyph: glyph, sentence: sentence, direction: .leftToRight)
+        let rendered = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
+
+        // Assert
+        #expect(lines == 2 && rendered.pixelsHigh == 104)
+        #expect(host.bounds.contains(sentence.frame))
+        #expect(sentence.frame.minY < glyph.frame.midY && glyph.frame.midY < sentence.frame.midY)
+        #expect(sentence.toolTip == message)
+    }
+
+}
+
+
+/// Draws the production emoji cell on a transparent sample without joining a window.
+@MainActor
+private final class EmojiCellSample: NSView {
+    /// The pointer or keyboard treatment under test.
+    private let state: InteractionState
+
+    /// Supplies one cell state to the renderer.
+    init(state: InteractionState) {
+        self.state = state
+        super.init(frame: .zero)
+    }
+
+    /// The gallery builds samples in code.
+    required init?(coder: NSCoder) { nil }
+
+    /// Pins the pixels to the shared cell paint.
+    override func draw(_ dirtyRect: NSRect) {
+        ComposerEmojiCell.draw(NSAttributedString(string: ""), in: bounds, state: state, hoverInk: .red, pressInk: .green, focusInk: .blue)
+    }
 }

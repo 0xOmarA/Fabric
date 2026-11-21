@@ -110,6 +110,7 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     package init() {
         super.init(ruled: true)
         identifier = NSUserInterfaceItemIdentifier("fabric.part.poll-editor")
+        close.identifier = NSUserInterfaceItemIdentifier("fabric.part.poll-cancel")
         addSubview(choiceList)
         title.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
         title.textColor = FabricColor.color(.composerText)
@@ -133,6 +134,7 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         while fields.count < draft.choices.count {
             let field = ComposerPollChoiceField(fill: FabricColor.color(.tileFill), focusInk: FabricColor.color(.link))
             field.font = FabricFont.font(.composerFillQuote)
+            field.identifier = NSUserInterfaceItemIdentifier("fabric.part.poll-choice")
             field.delegate = self
             field.tag = fields.count
             choiceList.choices.addSubview(field)

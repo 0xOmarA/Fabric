@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricStrings
 
@@ -33,11 +34,11 @@ nonisolated package enum NewMessageRequest: Sendable, Equatable {
 @MainActor
 package final class NewMessagePaneController: NSViewController {
     /// The title row's height.
-    package static let titleRowHeight: CGFloat = 44
+    package static let titleRowHeight = NewMessageHeader.titleHeight
     /// The To row's height with one line of chips.
-    package static let toRowHeight: CGFloat = 34
+    package static let toRowHeight = NewMessageHeader.recipientHeight
     /// The suggestions panel's width (3.17.1: 360 pt).
-    package static let suggestionsWidth: CGFloat = 360
+    package static let suggestionsWidth = NewMessageHeader.suggestionsWidth
 
     /// The people token field and its suggestions.
     package let picker: PeoplePicker
@@ -88,7 +89,7 @@ package final class NewMessagePaneController: NSViewController {
 
     /// The pane: the header and the suggestions over the card.
     override package func loadView() {
-        let pane = NewMessagePaneView()
+        let pane = NewMessageOverlayView()
         // The card places its overlay by frame; the pane's own constraints lay out only what is inside it.
         pane.translatesAutoresizingMaskIntoConstraints = true
         pane.onCancel = { [weak self] in self?.escape() ?? false }
@@ -98,46 +99,14 @@ package final class NewMessagePaneController: NSViewController {
         let to = FormKit.label(L10n.newMessageTo(), font: FormKit.metaFont, ink: .metaText)
         to.hideFromVoiceOver()
         let edge = FormSurfaceView(fill: .hairline, edge: nil, radius: 0)
-        pane.addSubview(header)
-        for view in [title, to, field, edge, notice] as [NSView] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            header.addSubview(view)
-        }
-        picker.panel.translatesAutoresizingMaskIntoConstraints = false
-        pane.addSubview(picker.panel)
+        noticeHeight = NewMessageHeader.attach(
+            header: header, to: pane, title: title, recipientLabel: to, recipients: field, divider: edge, notice: notice, suggestions: picker.panel,
+            suggestionsGap: PeopleSuggestionsView.attachGap, suggestionsOverhang: PeopleSuggestionsView.overhang)
         field.input.setVoiceOverLabel(L10n.newMessageToLabel())
         field.onReturn = { [weak self] in self?.returnInEmptyField() }
         field.onEscape = { [weak self] in self?.escape() ?? false }
         picker.onTokensChange = { [weak self] _ in self?.peopleChanged() }
         notice.isHidden = true
-        let noticeBottom = notice.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -10)
-        noticeBottom.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: pane.topAnchor),
-            header.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: pane.trailingAnchor),
-            title.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 20),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -20),
-            title.centerYAnchor.constraint(equalTo: header.topAnchor, constant: Self.titleRowHeight / 2),
-            to.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 20),
-            to.centerYAnchor.constraint(equalTo: header.topAnchor, constant: Self.titleRowHeight + Self.toRowHeight / 2),
-            field.leadingAnchor.constraint(equalTo: to.trailingAnchor, constant: 8),
-            field.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -20),
-            field.topAnchor.constraint(equalTo: header.topAnchor, constant: Self.titleRowHeight + 1),
-            edge.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 1),
-            edge.leadingAnchor.constraint(equalTo: header.leadingAnchor),
-            edge.trailingAnchor.constraint(equalTo: header.trailingAnchor),
-            edge.heightAnchor.constraint(equalToConstant: 1),
-            edge.bottomAnchor.constraint(lessThanOrEqualTo: header.bottomAnchor),
-            notice.topAnchor.constraint(equalTo: edge.bottomAnchor, constant: 10),
-            notice.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 20),
-            notice.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -20),
-            noticeBottom,
-            picker.panel.leadingAnchor.constraint(equalTo: field.leadingAnchor),
-            picker.panel.topAnchor.constraint(equalTo: edge.bottomAnchor, constant: PeopleSuggestionsView.attachGap),
-            picker.panel.widthAnchor.constraint(equalToConstant: Self.suggestionsWidth - 2 * PeopleSuggestionsView.overhang),
-        ])
-        noticeHeight = header.bottomAnchor.constraint(equalTo: edge.bottomAnchor)
         noticeHeight?.isActive = true
         pane.setAccessibilityElement(true)
         pane.setAccessibilityRole(.group)
@@ -225,45 +194,5 @@ package final class NewMessagePaneController: NSViewController {
         }
         lastHeight = height
         onHeaderHeightChange?()
-    }
-}
-
-/// The pane's view: flipped and clear, Escape reaching the pane from anywhere in it, and clicks outside the pane's own
-/// parts passing through to the conversation under it.
-private final class NewMessagePaneView: NSView {
-    /// Called on Escape; answers whether it was used.
-    var onCancel: (() -> Bool)?
-    /// Whether a click at a point goes through to the view under the pane.
-    var passesThrough: ((CGPoint) -> Bool)?
-    /// Called after each layout.
-    var onLayout: (() -> Void)?
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// No view of the pane takes a click outside its header and suggestions.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        // The card's container is flipped like the pane, so the point in the container's coordinates is the pane's moved
-        // by the pane's origin.
-        let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
-        guard passesThrough?(local) != true else {
-            return nil
-        }
-        return super.hitTest(point)
-    }
-
-    /// Reports the header's height after each layout.
-    override func layout() {
-        super.layout()
-        onLayout?()
-    }
-
-    /// Escape on the pane.
-    override func cancelOperation(_ sender: Any?) {
-        if onCancel?() != true {
-            super.cancelOperation(sender)
-        }
     }
 }

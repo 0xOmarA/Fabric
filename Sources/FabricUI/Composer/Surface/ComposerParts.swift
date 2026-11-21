@@ -10,54 +10,34 @@ package class ComposerFlippedView: NSView {
     }
 }
 
-/// A view whose layer is filled with a colour role at a corner radius, resolved again when the appearance changes: the
-/// composer's fill rows, the + circle's disc and the pressed fill of a cell.
-package class ComposerFillView: ComposerFlippedView {
-    /// The fill's role; `nil` draws no fill.
+/// Resolves the app's composer colours for the kit's shared plate.
+package class ComposerFillView: ComposerSurfacePlate {
+    /// The app role for the plate's background.
     package var fill: ColourRole? {
         didSet { needsDisplay = true }
     }
-    /// The 1 pt edge's role; `nil` draws none.
+    /// The app role for its optional inside border.
     package var edge: ColourRole? {
         didSet { needsDisplay = true }
     }
-    /// The corner radius.
+    /// The radius in the placement's design tokens.
     package var radius: CGFloat {
-        didSet { needsDisplay = true }
+        get { plateRadius }
+        set { plateRadius = newValue }
     }
 
-    /// A fill of `fill` at `radius`.
+    /// Installs the caller's theme roles and measured radius.
     package init(fill: ColourRole?, radius: CGFloat, edge: ColourRole? = nil) {
         self.fill = fill
-        self.radius = radius
         self.edge = edge
-        super.init(frame: .zero)
-        wantsLayer = true
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The layer draws the fill.
-    override package var wantsUpdateLayer: Bool {
-        true
-    }
-
-    /// Resolves the roles in the view's appearance.
-    override package func updateLayer() {
-        guard let layer else {
-            return
+        super.init(radius: radius) { (nil, nil) }
+        colours = { [weak self] in
+            (self?.fill.map { FabricColor.color($0) }, self?.edge.map { FabricColor.color($0) })
         }
-        layer.cornerRadius = radius
-        layer.cornerCurve = .continuous
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer.backgroundColor = fill.map { FabricColor.color($0).cgColor }
-            layer.borderColor = edge.map { FabricColor.color($0).cgColor }
-        }
-        layer.borderWidth = edge == nil ? 0 : 1
     }
+
+    /// Plates are installed in code.
+    package required init?(coder: NSCoder) { nil }
 }
 
 /// Supplies theme roles, pointer reach and the shell keyboard policy to the kit's composer icon action.
@@ -176,78 +156,53 @@ package class ComposerBandView: ComposerFillView {
     /// The rule along the bottom edge.
     override package func layout() {
         super.layout()
-        rule.frame = CGRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1)
+        rule.frame = CGRect(x: 0, y: bounds.height - ComposerFieldMetrics.edge, width: bounds.width, height: ComposerFieldMetrics.edge)
     }
 }
 
-/// A text button of a bar in the composer's place ([C60]): a 28 pt capsule, filled `primaryGreen` with a white title for
-/// the bar's one forward action, or `glassFill` with the label colour for the others.
-package final class ComposerBarButton: KeyStopButton {
-    /// Whether this is the bar's one forward action.
+/// The replacement bar's compact C60 capsule uses the kit's native text action.
+package final class ComposerBarButton: ContentButtonView {
+    /// Whether this moves the replacement state forward.
     package let isForward: Bool
-    /// The capsule's height.
-    package static let height: CGFloat = 28
-    /// The title's inset on each side.
-    private static let padding: CGFloat = 14
+    /// The capsule height in the replacement bar.
+    package static let height = ComposerTextActionMetrics.height
+    /// Adopts the shell's pointer reach.
+    private let pointerHand = PointerHand()
 
-    /// A button titled `title`, forward or plain.
+    /// Creates the themed primary or ordinary replacement action.
     package init(title: String, forward: Bool) {
         isForward = forward
-        super.init(frame: .zero)
-        isBordered = false
-        self.title = title
+        let edge = InsideEdgeLayer()
+        let font = FabricFont.font(size: ComposerTextActionMetrics.titleSize, weight: .semibold, design: .standard)
+        let metrics = ContentButtonMetrics(
+            height: Self.height, radius: Self.height / 2, padding: ComposerTextActionMetrics.capsulePadding,
+            outlineWidth: forward ? 0 : ComposerFieldMetrics.edge)
+        super.init(
+            .title(title, font), metrics: metrics, edgeLayer: edge,
+            placeEdge: { bounds, metrics, colour in
+                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
+            }
+        ) { appearance, _, _ in
+            let design = DesignAppearance(appearance)
+            return ContentButtonColours(
+                fill: FabricColor.resolved(forward ? .primaryGreen : .glassFill, in: design).color,
+                ink: FabricColor.resolved(forward ? .onPrimary : .glassLabel, in: design).color,
+                edge: forward ? nil : FabricColor.resolved(.hairline, in: design).color)
+        }
         setButtonType(.momentaryPushIn)
-        font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
-        wantsLayer = true
         setVoiceOverLabel(title)
-        refreshTitle()
-    }
-
-    /// Buttons are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The capsule's width for its title.
-    package var capsuleWidth: CGFloat {
-        let titleWidth = (title as NSString).size(withAttributes: [.font: font ?? FabricFont.font(.barText)]).width
-        return (titleWidth + 2 * Self.padding).rounded(.up)
-    }
-
-    /// Re-resolves the colours for the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshTitle()
-    }
-
-    /// The layer draws the capsule.
-    override package var wantsUpdateLayer: Bool {
-        true
-    }
-
-    /// The capsule's fill.
-    override package func updateLayer() {
-        super.updateLayer()
-        guard let layer else {
-            return
+        keyboardNavigation = { [weak self] in
+            guard let self else { return false }
+            return ShellWindow.keyboardNavigation(for: self)
         }
-        layer.cornerRadius = bounds.height / 2
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer.backgroundColor = FabricColor.color(isForward ? .primaryGreen : .glassFill).cgColor
-            layer.borderColor = FabricColor.color(.hairline).cgColor
-        }
-        layer.borderWidth = isForward ? 0 : 1
+        pointerHand.install(on: self)
     }
 
-    /// The title in white on the forward action, the label colour otherwise.
-    private func refreshTitle() {
-        let colour = FabricColor.color(isForward ? .onPrimary : .glassLabel)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        attributedTitle = NSAttributedString(
-            string: title, attributes: [.font: font ?? FabricFont.font(.barText), .foregroundColor: colour, .paragraphStyle: paragraph])
-        needsDisplay = true
-    }
+    /// The replacement bar builds its actions in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// The native title and capsule padding determine the measured width.
+    package var capsuleWidth: CGFloat { intrinsicContentSize.width }
 }
 
 /// A bar that takes the composer's place, size and glass when sending isn't possible ([C60]): it tells the composer's

@@ -1977,7 +1977,8 @@ exemption for code.
 | `composerBand` | #1D1C1D 3%, renders #F8F8F8 | white 0% | #1D1C1D 6% | white 0% | the message box's glass | decorative; Slack's toolbar band, clear in dark as in Slack | C55 formatting bar, C56 fill rows |
 | `composerGlyph` | #454447 | #ABABAD | #2C2B2D | #D1D2D3 | the message box's glass | glyph 3:1. Slack's tool glyphs | C55 +, Aa, Emoji, Mention, Commands, the new-line hint; C56 fill row glyphs |
 | `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
-| `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 formatting bar without the focus, Send without content, tools while editing |
+| `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 Send without content, unavailable tools |
+| `composerFormatQuietGlyph` | #858487 | #7E7F83 | #68676A | #A6A7AA | the message box's formatting band | 3:1 minimum for available actions | C55 formatting bar without field focus |
 | `composerPlaceholder` | #616061 | #8C8D90 | #454447 | #ABABAD | the message box's glass | 4.5:1. Slack's placeholder grey; L 6.26, D 4.6 on Slack's #222529 box | C55 placeholder |
 | `composerEdgeFocused` | #B6B6B7 | #7D7F83 | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus (`composer/020`: #B6B6B7; dark `dark-extra/003`'s focused box, sampled #7D7F83 on its top and leading sides, #7C7E82 trailing, #7F8185 bottom, and `dark-extra/009`'s #7E8084); opaque, as `composerEdge` is, so all four sides read one colour | C55 message box edge with the focus; C61 edit box edge with the focus |
 | `composerText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | the message box's glass | 7:1. Slack's message text | C55 typed text |
@@ -7410,7 +7411,7 @@ Additions of CR-W14-22:
   to `composerEdgeFocused` while its text has the focus, so all four sides read one
   colour. Top to bottom inside it: the message box's own formatting bar [C55]
   (`composerBand`, its cells and rules in Slack's order, dark `composerFormatGlyph`
-  while the text has the focus and `composerGlyphIdle` without it), shown while Aa
+  while the text has the focus and `composerFormatQuietGlyph` without it), shown while Aa
   is on; a `ComposerTextView` with every ES 1.8.6 rule, 13 pt in, 8 pt under the bar
   (9 pt from the top without it) and 4 pt above the bottom row, growing a line at a
   time up to 40 percent of the card and then scrolling; and a 44 pt row with Aa
@@ -12532,7 +12533,7 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
 - Formatting bar, shown until Aa hides it (one choice for every box, `formattingChoiceIsSharedByEveryBox`): 28 pt cells
   4 pt apart from 8 pt in, in Slack's order and groups: Bold, Italic, Underline, Strikethrough | Add Link, Numbered List,
   Bulleted List | Quote, Inline Code, Code Block, the rules 1 x 20 pt with 6 pt either side. Glyphs
-  `composerFormatGlyph` with the focus, `composerGlyphIdle` without. Quote and Code Block are Slack's drawn glyphs. In a
+  `composerFormatGlyph` with the focus, `composerFormatQuietGlyph` without. Quote and Code Block are Slack's drawn glyphs. In a
   box too narrow for every cell the rest go into a "⋯" More menu (`formattingBarGivesWayToMoreInANarrowBox`).
 - Tool row: + in its 28 pt `glassFill` disc 9 pt in, then Aa (underlined while the bar shows), Emoji and Mention 32 pt
   apart, a 1 x 20 pt rule 8 pt either side, Commands. Glyphs 16 pt `composerGlyph`, `composerGlyphIdle` while a

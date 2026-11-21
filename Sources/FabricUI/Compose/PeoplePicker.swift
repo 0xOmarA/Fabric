@@ -84,8 +84,11 @@ package final class PeoplePicker {
 
     /// Shows `suggestions` in the panel at once, highlighting `highlighted`, with the searching row when `searching` and
     /// `notice` at the end: what a person sees while typing.
-    package func show(_ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: Bool = false, notice: String? = nil) {
-        panel.show(suggestions, highlighted: highlighted, searching: searching ? server : nil, notice: notice)
+    package func show(
+        _ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: Bool = false, notice: String? = nil, allowsRetry: Bool = false
+    ) {
+        let retry: (() -> Void)? = allowsRetry && people != nil ? { [weak self] in self?.retryDirectory() } : nil
+        panel.show(suggestions, highlighted: highlighted, searching: searching ? server : nil, notice: notice, retry: retry)
         panel.isHidden = suggestions.isEmpty && !searching && notice == nil
     }
 
@@ -107,22 +110,18 @@ package final class PeoplePicker {
         case .none:
             panel.isHidden = true
         case .unavailable, .timedOut:
-            guard style.explainsSearches else {
-                panel.isHidden = true
-                return
-            }
-            show(asTyped(typed, besides: [], chosen: chosen), notice: L10n.peopleSearchDirectoryFailed(server: server))
+            show(asTyped(typed, besides: [], chosen: chosen), notice: L10n.peopleSearchDirectoryFailed(server: server), allowsRetry: true)
         case .searching:
-            show(asTyped(typed, besides: [], chosen: chosen), searching: true)
+            show(style.explainsSearches ? asTyped(typed, besides: [], chosen: chosen) : [], searching: true)
         case .found(let people, let failure):
             let found = people.filter { !chosen.contains($0.user) }
             var list = PersonSuggestion.list(found.map { ($0.user, $0.displayName?.revealForDisplay(), $0.photo) }, showsEveryID: style.showsEveryID)
-            guard style.explainsSearches else {
+            let failed = if case .failed? = failure { true } else { false }
+            guard style.explainsSearches || failed else {
                 show(list)
                 return
             }
             list += asTyped(typed, besides: found.map(\.user), chosen: chosen)
-            let failed = if case .failed? = failure { true } else { false }
             let notice: String? =
                 if failed {
                     L10n.peopleSearchDirectoryFailed(server: server)
@@ -131,17 +130,22 @@ package final class PeoplePicker {
                 } else {
                     nil
                 }
-            show(list, notice: notice)
+            show(list, notice: notice, allowsRetry: failed)
         }
     }
 
     /// The typed text as its own suggestion when it is a full Matrix ID that `found` does not hold and nobody chose
     /// yet: someone the account shares no room with and the directory does not list can still be messaged.
     private func asTyped(_ typed: String, besides found: [UserId], chosen: Set<UserId>) -> [PersonSuggestion] {
-        guard style.explainsSearches, let user = try? UserId(typed), !found.contains(user), !chosen.contains(user) else {
+        guard let user = try? UserId(typed), !found.contains(user), !chosen.contains(user) else {
             return []
         }
         return [PersonSuggestion(user: user, name: nil, showsUserID: true)]
+    }
+
+    /// Repeats the current directory query without moving the native editor or committing its text.
+    private func retryDirectory() {
+        people?.search(field.text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// The typed text changed: search for it.

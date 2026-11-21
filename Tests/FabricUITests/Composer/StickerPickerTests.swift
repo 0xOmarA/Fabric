@@ -142,13 +142,13 @@ struct StickerPickerTests {
         }
         picker.show(from: NSView())
         let cell = try #require(picker.pickerView.grid.cells.first)
-        let enter = try #require(
-            NSEvent.mouseEvent(
-                with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0,
-                pressure: 0))
+        let grid = picker.pickerView.grid
+        let centre = cell.convert(CGPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: nil)
+        grid.hover.pointerSource = { centre }
+        grid.updateTrackingAreas()
 
         // Act
-        cell.mouseEntered(with: enter)
+        grid.hover.recompute(.move)
         let footer = picker.pickerView.footerBody.stringValue
         let afterHover = chosen
         let shownBeforeClick = recorder.isVisible(.stickerPicker)

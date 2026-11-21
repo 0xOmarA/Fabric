@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricPresentation
 package import FabricSync
 internal import FabricStrings
@@ -53,16 +54,11 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     package private(set) var shown = StandingBarContent(line: "", buttons: [])
     /// Whether an Accept pressed on this bar still runs: the bar says "Joining…" and Accept is disabled.
     package private(set) var isAccepting = false
-    /// The caption's inset from the leading edge, and the last button's from the trailing edge.
-    private static let inset: CGFloat = 12
-    /// The caption's gap to the first button, and the gap between buttons.
-    private static let gap: CGFloat = 8
-
     /// A bar whose buttons do `actions`.
     package init(actions: RoomStandingActions) {
         self.actions = actions
-        super.init(frame: NSRect(x: 0, y: 0, width: 400, height: RoomPaneController.composerHeight))
-        line.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
+        super.init(frame: NSRect(x: 0, y: 0, width: ComposerStandingBarLayout.initialWidth, height: RoomPaneController.composerHeight))
+        line.font = FabricFont.font(size: ComposerStandingBarLayout.captionSize, weight: .regular, design: .standard)
         line.textColor = FabricColor.color(.glassLabel)
         line.maximumNumberOfLines = 2
         line.lineBreakMode = .byTruncatingTail
@@ -188,11 +184,8 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     /// The bar's height at `width`: 44 pt while the caption takes one line, 64 pt when it wraps to its second; an
     /// invitation's lines with 12 pt above and below, 64 pt at least, once it says more than who sent it.
     package func barHeight(forWidth width: CGFloat) -> CGFloat {
-        let height = captionHeight(width: captionWidth(barWidth: width))
-        if shown.invitation?.hasNotes == true, !isAccepting {
-            return max(64, (height + 2 * Self.inset).rounded(.up))
-        }
-        return height > 20 ? 64 : 44
+        ComposerStandingBarLayout.height(
+            width: width, caption: caption, buttonWidths: shownButtons.map(\.capsuleWidth), extended: showsInvitationNotes)
     }
 
     /// The buttons shown, in their order on the trailing side: Decline, Block…, then the forward action.
@@ -201,36 +194,23 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
             .filter { !$0.isHidden }
     }
 
-    /// The caption's width in a bar `barWidth` wide, beside the buttons.
-    private func captionWidth(barWidth: CGFloat) -> CGFloat {
-        let buttons = shownButtons
-        let buttonsWidth = buttons.reduce(0) { $0 + $1.capsuleWidth } + CGFloat(max(buttons.count - 1, 0)) * Self.gap
-        let trailing = buttons.isEmpty ? Self.inset : Self.inset + buttonsWidth + Self.gap
-        return max(barWidth - Self.inset - trailing, 1)
+    /// The current caption uses the full invitation text while the invitation is available.
+    private var caption: NSAttributedString {
+        shown.invitation.flatMap { isAccepting ? nil : $0.attributed() }
+            ?? NSAttributedString(string: line.stringValue, attributes: [
+                .font: line.font ?? FabricFont.font(size: ComposerStandingBarLayout.captionSize, weight: .regular, design: .standard),
+            ])
     }
 
-    /// The caption's height at `width`, wrapped at words: the field's own string carries its tail truncation, which
-    /// would measure every caption as one line.
-    private func captionHeight(width: CGFloat) -> CGFloat {
-        let caption =
-            shown.invitation.flatMap { isAccepting ? nil : $0.attributed() }
-            ?? NSAttributedString(string: line.stringValue, attributes: [.font: line.font ?? FabricFont.font(size: 14, weight: .regular, design: .standard)])
-        return caption.boundingRect(with: CGSize(width: width, height: 1_000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)
-    }
+    /// Long authenticity or identity notes use the invitation's extended height.
+    private var showsInvitationNotes: Bool { shown.invitation?.hasNotes == true && !isAccepting }
 
-    /// The caption 12 pt in, vertically centred; the buttons on the trailing side, 8 pt apart, 12 pt from the edge.
+    /// Passes the caption and action order to the kit's C60 layout.
     package override func layout() {
         super.layout()
-        let width = captionWidth(barWidth: bounds.width)
-        let height = shown.invitation?.hasNotes == true && !isAccepting ? captionHeight(width: width) : min(captionHeight(width: width), 40)
-        line.frame = NSRect(x: Self.inset, y: (bounds.height - height) / 2, width: width, height: height)
-        var x = bounds.width - Self.inset
-        for button in shownButtons.reversed() {
-            let buttonWidth = button.capsuleWidth
-            x -= buttonWidth
-            button.frame = NSRect(x: x, y: (bounds.height - ComposerBarButton.height) / 2, width: buttonWidth, height: ComposerBarButton.height)
-            x -= Self.gap
-        }
+        let buttons = shownButtons
+        ComposerStandingBarLayout.place(
+            in: bounds, label: line, caption: caption, buttons: buttons, buttonWidths: buttons.map(\.capsuleWidth), extended: showsInvitationNotes)
     }
 
     /// Accept: the bar says "Joining…" at once and Accept is disabled until the join ends, however it ends.
@@ -387,7 +367,7 @@ package struct InvitationCaption: Equatable {
     package func attributed() -> NSAttributedString {
         let label = FabricColor.color(.glassLabel)
         let secondary = FabricColor.color(.glassSecondary)
-        let text = NSMutableAttributedString(string: caption, attributes: [.font: FabricFont.font(size: 14, weight: .regular, design: .standard), .foregroundColor: label])
+        let text = NSMutableAttributedString(string: caption, attributes: [.font: FabricFont.font(size: ComposerStandingBarLayout.captionSize, weight: .regular, design: .standard), .foregroundColor: label])
         let whole = caption as NSString
         if let name = InviterText.shownName(of: inviter) {
             let range = whole.range(of: name)

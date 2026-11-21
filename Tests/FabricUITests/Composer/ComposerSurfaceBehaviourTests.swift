@@ -318,7 +318,7 @@ struct ComposerSurfaceBehaviourTests {
 
         // Assert
         #expect(focused == [.composerText] + Array(repeating: ColourRole.composerFormatGlyph, count: ComposerFormattingRow.items.count - 1))
-        #expect(unfocused == Array(repeating: ColourRole.composerGlyphIdle, count: ComposerFormattingRow.items.count))
+        #expect(unfocused == Array(repeating: ColourRole.composerFormatQuietGlyph, count: ComposerFormattingRow.items.count))
         #expect(try checked(0, of: surface.formattingRow.cells, "the formatting row").isOn)
     }
 

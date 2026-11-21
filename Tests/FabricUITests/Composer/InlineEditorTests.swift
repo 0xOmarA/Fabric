@@ -181,7 +181,7 @@ struct InlineEditorTests {
 
         // Assert
         #expect(focused.state && focused.tints.allSatisfy { $0 == .composerFormatGlyph } && focused.edge == .editing, "\(focused)")
-        #expect(!unfocused.state && unfocused.tints.allSatisfy { $0 == .composerGlyphIdle } && unfocused.edge == .resting, "\(unfocused)")
+        #expect(!unfocused.state && unfocused.tints.allSatisfy { $0 == .composerFormatQuietGlyph } && unfocused.edge == .resting, "\(unfocused)")
         #expect(alphas.allSatisfy { $0 == 1 }, "\(alphas)")
     }
 

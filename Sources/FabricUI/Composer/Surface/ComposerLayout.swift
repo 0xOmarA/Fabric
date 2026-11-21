@@ -21,8 +21,8 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     /// The band's height, its 1 pt rule under a context row included.
     package var height: CGFloat {
         switch self {
-        case .trust(let lines): lines > 2 ? 68 : lines > 1 ? 52 : 36
-        case .notice(let lines): lines > 1 ? 52 : 36
+        case .trust(let lines): ComposerFeedbackBand.height(lines: lines, most: 3)
+        case .notice(let lines): ComposerFeedbackBand.height(lines: lines, most: ComposerFeedbackBand.maximumNoticeLines)
         case .reply: ComposerReplyMetrics.height
         case .formatting: ComposerLayout.formattingBarHeight
         case .poll(let fields, let viewport):
@@ -69,13 +69,13 @@ nonisolated package enum ComposerLayout {
     /// The box to the card's sides: in line with the messages' avatars, as Slack aligns its box.
     package static let sideInset: CGFloat = TimelineRowMetrics.leadingInset
     /// The box's bottom edge above the card's bottom edge.
-    package static let bottomInset: CGFloat = 20
+    package static let bottomInset: CGFloat = ComposerFieldMetrics.bottomInset
     /// The list's end above the box's top edge at the newest message.
-    package static let listGap: CGFloat = 10
+    package static let listGap: CGFloat = ComposerFieldMetrics.listGap
     /// The strip's height: the typing line and the new-line hint under the box.
-    package static let stripHeight: CGFloat = 16
+    package static let stripHeight: CGFloat = ComposerFieldMetrics.stripHeight
     /// The strip's bottom edge on the card's bottom edge, so it starts 4 pt under the box.
-    package static let stripBottom: CGFloat = 0
+    package static let stripBottom: CGFloat = ComposerFieldMetrics.stripBottom
     /// One line of text, the 22 pt line of `composerText`.
     package static let lineHeight: CGFloat = ComposerFieldMetrics.lineHeight
     /// The text from the box's top edge with no band above it.
@@ -83,7 +83,7 @@ nonisolated package enum ComposerLayout {
     /// The text under the last band.
     package static let textUnderBand: CGFloat = ComposerFieldMetrics.textUnderBand
     /// The last text line above the tool row.
-    package static let textAboveToolRow: CGFloat = 9
+    package static let textAboveToolRow: CGFloat = ComposerFieldMetrics.textAboveTools
     /// The text from the box's leading and trailing edges.
     package static let textInset: CGFloat = ComposerFieldMetrics.textInset
     /// The formatting bar's height from the box's top edge: Slack's 38 pt band under the 1 pt edge.
@@ -109,21 +109,21 @@ nonisolated package enum ComposerLayout {
     /// Send's trailing edge from the box's trailing edge.
     package static let sendTrailing: CGFloat = ComposerToolbarMetrics.sendTrailing
     /// The new-line hint's words end this far inside Send's trailing edge, so their ink ends 1.5 pt inside it (Slack's).
-    package static let hintInsideSend: CGFloat = 0.5
+    package static let hintInsideSend: CGFloat = ComposerFieldMetrics.hintInsideSend
     /// The new-line hint's baseline under the box's bottom edge (Slack's).
-    package static let hintBaseline: CGFloat = 16.5
+    package static let hintBaseline: CGFloat = ComposerFieldMetrics.hintBaseline
     /// A label draws its words this far inside its frame's leading and trailing edges.
-    package static let labelPadding: CGFloat = 2
+    package static let labelPadding: CGFloat = ComposerFieldMetrics.placeholderInset
     /// The last text line above the chip band, and the chip band above the tool row.
-    package static let textAboveChips: CGFloat = 8
+    package static let textAboveChips = ComposerAttachmentMetrics.gap
     /// A chip's height.
-    package static let chipHeight: CGFloat = 60
+    package static let chipHeight = ComposerAttachmentMetrics.height
     /// Between chips.
-    package static let chipGap: CGFloat = 8
+    package static let chipGap = ComposerAttachmentMetrics.gap
     /// Chip rows visible before the band scrolls.
-    package static let visibleChipRows = 2
+    package static let visibleChipRows = ComposerAttachmentMetrics.visibleRows
     /// The box's cap as a share of the card's height.
-    package static let capShare: CGFloat = 0.4
+    package static let capShare: CGFloat = ComposerFieldMetrics.capShare
 
     /// The text area's width in a box `glassWidth` wide.
     package static func textWidth(glassWidth: CGFloat) -> CGFloat {
@@ -183,11 +183,7 @@ nonisolated package enum ComposerLayout {
 
     /// The chip band's height for `chipRows` rows of chips, at most two rows visible.
     package static func chipBandHeight(chipRows: Int) -> CGFloat {
-        let visible = min(chipRows, visibleChipRows)
-        guard visible > 0 else {
-            return 0
-        }
-        return CGFloat(visible) * chipHeight + CGFloat(visible - 1) * chipGap
+        ComposerAttachmentBand.visibleHeight(rows: chipRows)
     }
 
     /// The box's height and how many text lines show without scrolling: the bands, the text, the chip band and the tool

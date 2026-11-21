@@ -71,7 +71,9 @@ open class ComposerIconAction: ActionButtonView {
 
     /// A transparent control stays in the key loop but has no mouse target.
     override public func hitTest(_ point: NSPoint) -> NSView? {
-        alphaValue == 0 ? nil : super.hitTest(point)
+        guard alphaValue > 0 else { return nil }
+        let hit = super.hitTest(point)
+        return hit === indicator ? self : hit
     }
 
     /// Updates a contextual button's focus visibility.

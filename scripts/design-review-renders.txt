@@ -68,5 +68,6 @@ screen s4/narrowest-long-names.* The list pane at its narrowest (200 pt), with l
 screen s4/long-names.* The list pane with long names at its default width
 screen s4/home*,s4/dms.*,s4/space.*,s3/rail-* The list pane and the rail
 screen s11/* The message box
+screen s11/new-message-empty.*,s11/new-message-selected.*,s11/new-message-invalid.*,s11/new-message-suspended.* New Message's recipient and restriction states at the minimum window size
 screen replica/owner-01-dm-messages.*,replica/owner-02-dm-composer.* The owner's two Slack pictures side by side
 screen-light signin-replica/* Sign-in and first run beside Slack (light only, as Slack's captures)

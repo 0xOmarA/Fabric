@@ -20,4 +20,24 @@ nonisolated package enum ComposerFieldMetrics {
     package static let lineHeight: CGFloat = 22
     /// AppKit's label inset on both sides of the placeholder.
     package static let placeholderInset: CGFloat = 2
+    /// The glass sits above the conversation card edge.
+    package static let bottomInset: CGFloat = 20
+    /// The gap from the transcript to the composer.
+    package static let listGap: CGFloat = 10
+    /// The typing and key hint strip height.
+    package static let stripHeight: CGFloat = 16
+    /// The strip ends at the card edge.
+    package static let stripBottom: CGFloat = 0
+    /// The last text line to the toolbar.
+    package static let textAboveTools: CGFloat = 9
+    /// The Return hint ends just before Send's trailing edge.
+    package static let hintInsideSend: CGFloat = 0.5
+    /// The Return hint baseline below the glass.
+    package static let hintBaseline: CGFloat = 16.5
+    /// The maximum share the editor grows to before scrolling.
+    package static let capShare: CGFloat = 0.4
+    /// The initial fitting height before a card supplies its bounds.
+    package static let defaultCardHeight: CGFloat = 700
+    /// The composer's initial fitting size.
+    package static let initialSize = CGSize(width: 800, height: 100)
 }

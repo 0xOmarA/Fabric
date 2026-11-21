@@ -15,11 +15,11 @@ package final class ComposerNoticeRow: ComposerBandView {
     /// An empty notice row.
     package init() {
         super.init(ruled: true)
-        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 13))
+        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, ComposerFeedbackBand.glyphSide))
         glyph.contentTintColor = FabricColor.color(.warningGlyph)
         sentence.font = FabricFont.font(.composerFillQuote)
         sentence.textColor = FabricColor.color(.composerText)
-        sentence.maximumNumberOfLines = 2
+        sentence.maximumNumberOfLines = ComposerFeedbackBand.maximumNoticeLines
         sentence.lineBreakMode = .byTruncatingTail
         sentence.setVoiceOverRole(.staticText)
         addSubview(glyph)
@@ -40,23 +40,13 @@ package final class ComposerNoticeRow: ComposerBandView {
 
     /// How many lines the sentence takes at the row's `width`: one or two.
     package func lines(forWidth width: CGFloat) -> Int {
-        let textWidth = max(width - Self.textLeading - ComposerLayout.textInset, 1)
-        let height = sentence.attributedStringValue.boundingRect(with: CGSize(width: textWidth, height: 1_000), options: [.usesLineFragmentOrigin]).height
-        return height > 20 ? 2 : 1
+        ComposerFeedbackBand.noticeLines(sentence.attributedStringValue, width: width)
     }
 
-    /// The text's leading edge: after the triangle, which sits at the text's inset.
-    private static let textLeading: CGFloat = ComposerLayout.textInset + 16 + 8
-
-    /// The triangle at the text's inset, the sentence after it, centred above the rule; measured from the leading edge.
+    /// Places the glyph and sentence above the shared rule.
     override package func layout() {
         super.layout()
-        let inner = bounds.height - 1
-        glyph.frame = CGRect(x: ComposerLayout.textInset, y: (inner - 16) / 2, width: 16, height: 16)
-        let textWidth = max(bounds.width - Self.textLeading - ComposerLayout.textInset, 0)
-        let height = sentence.attributedStringValue.boundingRect(with: CGSize(width: textWidth, height: 1_000), options: [.usesLineFragmentOrigin]).height.rounded(.up)
-        sentence.frame = CGRect(x: Self.textLeading, y: ((inner - height) / 2).rounded(), width: textWidth, height: height)
-        LayoutMirror(self).apply(to: [glyph, sentence])
+        ComposerFeedbackBand.placeNotice(in: bounds, glyph: glyph, sentence: sentence, direction: userInterfaceLayoutDirection)
     }
 }
 
@@ -98,8 +88,13 @@ package final class ComposerReplyRow: ComposerBandView {
         let font = FabricFont.font(size: ComposerReplyMetrics.titleSize, weight: .regular, design: .standard)
         let nameFont = FabricFont.font(size: ComposerReplyMetrics.titleSize, weight: .semibold, design: .standard)
         let text: NSMutableAttributedString
-        let glyph = FabricSymbol.image(SymbolUse(
-            inThread ? .bubbleLeftAndTextBubbleRight : .arrowshapeTurnUpLeft, ComposerReplyMetrics.glyphSide))
+        let glyphName: SymbolName
+        if preview.isRemoved {
+            glyphName = .trash
+        } else {
+            glyphName = inThread ? .bubbleLeftAndTextBubbleRight : .arrowshapeTurnUpLeft
+        }
+        let glyph = FabricSymbol.image(SymbolUse(glyphName, ComposerReplyMetrics.glyphSide))
         if let sender = preview.sender {
             let sentence = inThread ? L10n.composerReplyingInThread(name: sender) : L10n.composerReplyingTo(name: sender)
             text = NSMutableAttributedString(string: sentence, attributes: [.font: font, .foregroundColor: FabricColor.color(.glassLabel)])
@@ -203,7 +198,7 @@ package final class ComposerFormattingRow: ComposerBandView {
             }
             let symbol = SymbolUse(item.symbol, (item.cellSize * style.glyphScale).rounded())
             let cell = ComposerSymbolButton(symbol: symbol, tint: .composerFormatGlyph, label: item.label)
-            if let drawn = ComposerFormatGlyph.image(for: item) {
+            if let drawn = item.templateGlyph {
                 if style.glyphScale != 1, let scaled = drawn.copy() as? NSImage {
                     scaled.size = CGSize(width: drawn.size.width * style.glyphScale, height: drawn.size.height * style.glyphScale)
                     cell.image = scaled
@@ -238,10 +233,10 @@ package final class ComposerFormattingRow: ComposerBandView {
         for (index, cell) in cells.enumerated() {
             let on = active.contains(style.formats[index])
             cell.isOn = on
-            cell.tint = focused ? (on ? .composerText : .composerFormatGlyph) : .composerGlyphIdle
+            cell.tint = focused ? (on ? .composerText : .composerFormatGlyph) : .composerFormatQuietGlyph
             cell.setVoiceOverValue(on ? "on" : "off")
         }
-        more.tint = focused ? .composerFormatGlyph : .composerGlyphIdle
+        more.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
     }
 
     /// The cells shown in the row; the rest wait in the "More Formatting" menu.
@@ -264,7 +259,7 @@ package final class ComposerFormattingRow: ComposerBandView {
             let item = NSMenuItem(title: format.label, action: action, keyEquivalent: "")
             item.target = target
             item.tag = index
-            item.image = ComposerFormatGlyph.image(for: format) ?? FabricSymbol.image(SymbolUse(format.symbol, 15))
+            item.image = format.templateGlyph ?? FabricSymbol.image(SymbolUse(format.symbol, 15))
             menu.addItem(item)
         }
         return menu
@@ -273,80 +268,6 @@ package final class ComposerFormattingRow: ComposerBandView {
     /// Opens the menu under the "More Formatting" cell.
     @objc private func openMore(_ sender: Any?) {
         moreMenu().popUp(positioning: nil, at: CGPoint(x: 0, y: more.bounds.height + 4), in: more)
-    }
-}
-
-/// Slack's own glyphs for the two formats SF Symbols has no match for, drawn as templates the cell tints: Quote, a bar
-/// beside three lines (the middle one longer), and Code Block, "</>" breaking the top left corner of a rounded frame.
-@MainActor
-enum ComposerFormatGlyph {
-    /// The glyph's canvas, Slack's 16 pt icon box.
-    static let side: CGFloat = 16
-    /// The stroke, Slack's at 1x.
-    static let stroke: CGFloat = 1.3
-
-    /// The drawn glyph for `format`, or `nil` where the cell keeps its SF Symbol.
-    static func image(for format: ComposerFormat) -> NSImage? {
-        switch format {
-        case .quote: template(drawQuote)
-        case .codeBlock: template(drawCodeBlock)
-        default: nil
-        }
-    }
-
-    /// A template image drawn by `draw` in a flipped 16 pt canvas.
-    private static func template(_ draw: @escaping () -> Void) -> NSImage {
-        let image = NSImage(size: CGSize(width: side, height: side), flipped: true) { _ in
-            FabricColor.color(.composerGlyph).setStroke()
-            draw()
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-
-    /// The bar from top to bottom and three lines beside it: short, long, short.
-    private static func drawQuote() {
-        let path = NSBezierPath()
-        path.lineWidth = stroke
-        path.lineCapStyle = .butt
-        path.move(to: CGPoint(x: 2.5, y: 1))
-        path.line(to: CGPoint(x: 2.5, y: 15))
-        for (y, length) in [(2.75, 8.5), (8, 11.0), (13.25, 8.5)] as [(CGFloat, CGFloat)] {
-            path.move(to: CGPoint(x: 5.5, y: y))
-            path.line(to: CGPoint(x: 5.5 + length, y: y))
-        }
-        path.stroke()
-    }
-
-    /// "</>" at the top left, and the frame round the rest: from after the "</>" along the top, down the right side,
-    /// along the bottom and up the left side to under the "</>".
-    private static func drawCodeBlock() {
-        let code = NSBezierPath()
-        code.lineWidth = stroke
-        code.lineJoinStyle = .round
-        code.move(to: CGPoint(x: 3.5, y: 1.5))
-        code.line(to: CGPoint(x: 1, y: 4))
-        code.line(to: CGPoint(x: 3.5, y: 6.5))
-        code.move(to: CGPoint(x: 6.75, y: 0.5))
-        code.line(to: CGPoint(x: 5, y: 7.5))
-        code.move(to: CGPoint(x: 8.25, y: 1.5))
-        code.line(to: CGPoint(x: 10.75, y: 4))
-        code.line(to: CGPoint(x: 8.25, y: 6.5))
-        code.stroke()
-        let frame = NSBezierPath()
-        frame.lineWidth = stroke
-        frame.lineJoinStyle = .round
-        let radius: CGFloat = 1.5
-        frame.move(to: CGPoint(x: 12.5, y: 2.5))
-        frame.line(to: CGPoint(x: 15 - radius, y: 2.5))
-        frame.appendArc(from: CGPoint(x: 15, y: 2.5), to: CGPoint(x: 15, y: 2.5 + radius), radius: radius)
-        frame.line(to: CGPoint(x: 15, y: 14.5 - radius))
-        frame.appendArc(from: CGPoint(x: 15, y: 14.5), to: CGPoint(x: 15 - radius, y: 14.5), radius: radius)
-        frame.line(to: CGPoint(x: 1.5 + radius, y: 14.5))
-        frame.appendArc(from: CGPoint(x: 1.5, y: 14.5), to: CGPoint(x: 1.5, y: 14.5 - radius), radius: radius)
-        frame.line(to: CGPoint(x: 1.5, y: 9.5))
-        frame.stroke()
     }
 }
 
@@ -417,6 +338,15 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
         case .bold, .italic, .underline, .strikethrough: 19
         case .inlineCode: 11
         default: 15
+        }
+    }
+
+    /// The kit's template when the format supplies its own symbol.
+    @MainActor fileprivate var templateGlyph: NSImage? {
+        switch self {
+        case .quote: ComposerFormattingSymbols.image(.quote)
+        case .codeBlock: ComposerFormattingSymbols.image(.codeBlock)
+        default: nil
         }
     }
 
