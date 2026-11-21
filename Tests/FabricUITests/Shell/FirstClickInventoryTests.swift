@@ -117,6 +117,7 @@ struct FirstClickInventoryTests {
         "SettingsPaneRowView": "a Settings pane list row, choosing the pane",
         "SettingsPaneTable": "the Settings pane list",
         "SetupCheckboxButton": "a set-up page's checkbox",
+        "SetupFormLabel": "the shared passive label on set-up pages",
         "SetupLabel": "a set-up page's label",
         "SetupLineLabel": "a set-up field's label",
         "SetupMethodButton": "a set-up page's sign-in method",

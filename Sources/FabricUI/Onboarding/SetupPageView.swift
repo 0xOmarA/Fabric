@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricMedia
 internal import FabricPresentation
 
@@ -27,32 +28,16 @@ internal import FabricPresentation
 /// let view = SetupPageView(page: SetupPages.page(for: model.state, context: context), appIcon: NSApp.applicationIconImage, options: window.options)
 /// view.onAction = { action in flow.perform(action) }
 /// ```
-package final class SetupPageView: NSView {
+package final class SetupPageView: SetupPageLayoutView {
     /// The page's size where nothing else gives one: the main window's default content size, where Fabric shows the
     /// page while no account is signed in.
     package static let contentSize = NSSize(width: MetricToken.windowDefault.numbers[0], height: MetricToken.windowDefault.numbers[1])
-    /// The transparent title bar over the page.
-    package static let titleBarHeight: CGFloat = 28
-    /// The column's width: Slack's 400 pt sign-in column.
-    package static let columnWidth: CGFloat = 400
-    /// The widest the title runs: Slack's headline overhangs the column.
-    package static let titleWidth: CGFloat = 600
-    /// Where the header's centre sits under the page's top: Slack's brand mark (`states/001`: rows 24 to 53 at 1x).
-    package static let headerCentre: CGFloat = 38
-    /// Where the title's line starts under the page's top, so its capitals start 95 pt down as Slack's headline does
-    /// (`states/001`, gallery `02-desktop-onboarding/01`).
-    package static let titleTop: CGFloat = 90
-    /// Where an onboarding step's title line starts, so its capitals start 125 pt down and the kicker's 79 pt down as
-    /// Slack's desktop onboarding step's (gallery `02-desktop-onboarding/05`, measured at its 1.39 px per pt).
-    package static let stepTitleTop: CGFloat = 120
-    /// An onboarding step's column: Slack's step measure (`states/012` at 1x: the field 660 pt wide).
-    package static let stepColumnWidth: CGFloat = 660
-    /// An onboarding step's column's leading inset.
-    package static let stepLeadingInset: CGFloat = 77
-    /// The least space under the column's last row.
-    package static let columnMargin: CGFloat = 32
-    /// The least space beside the column on a page narrower than the column and these margins.
-    package static let sideMargin: CGFloat = 20
+    /// Centre of the sign-in page's header.
+    package static let headerCentre = SetupPageMetrics.headerCentre
+    /// Top of the sign-in page's title.
+    package static let titleTop = SetupPageMetrics.titleTop
+    /// Inset of a full-width onboarding step.
+    package static let stepLeadingInset = SetupPageMetrics.stepLeadingInset
     /// The shake of a refused password or code (3.22.12): its swings' distance and its duration.
     static let shakeDistance: CGFloat = 6
     /// The shake's duration.
@@ -87,14 +72,25 @@ package final class SetupPageView: NSView {
     package var keyboardNavigation: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
     /// The app icon step 1 shows.
     private let appIcon: NSImage?
-    /// The column's views, on the page or in the scroll view.
-    package let column = SetupColumnView()
-    /// The scroll view, present only while the page overflows its space.
-    private(set) var scrollView: NSScrollView?
+    /// The page's native controls in their shared column.
+    package var column: NSView { contentColumn }
+    /// The overlay viewport present when the current page overflows.
+    var scrollView: NSScrollView? { viewport }
+    /// The sheet height needed to show this page without scrolling.
+    var neededHeight: CGFloat { requiredColumnHeight }
+
     /// The leading button at the column's foot.
     package private(set) var leadingButton: SetupQuietButton?
     /// The primary under the fields.
     package private(set) var trailingButton: SetupPrimaryButton?
+    /// The current footer actions identify which native controls can be retained.
+    private var leadingAction: SetupAction?
+    /// The current primary action.
+    private var trailingAction: SetupAction?
+    /// Controls from the previous layout that still have a chance to reappear during this build.
+    private var availableMethods: [SetupMethodButton] = []
+    /// A same-page update removed a focused action. Restore at the same position or at the preceding control.
+    private var actionFocusIndex: Int?
     /// The text fields, kept while the window is open so typed text survives a page change.
     private var fields: [SetupFieldID: NSTextField] = [:]
     /// Each field's Slack box, kept with its field.
@@ -105,18 +101,14 @@ package final class SetupPageView: NSView {
     private var shakesField: SetupFieldID?
     /// The region select, made once like the fields, with its pop-up's target.
     private var regionSelectView: (select: SetupSelectBox, target: ClosureButtonTarget)?
-    /// The column's rows, top to bottom, from the last build.
-    private var rows: [SetupRow] = []
     /// The width the rows were built at: the column's width at the page's width then.
-    private(set) var rowWidth: CGFloat = SetupPageView.columnWidth
+    private(set) var rowWidth: CGFloat = SetupPageMetrics.columnWidth
     /// The width the title was built at.
-    private var builtTitleWidth: CGFloat = SetupPageView.titleWidth
+    private var builtTitleWidth: CGFloat = SetupPageMetrics.titleWidth
     /// The plain views whose layer fill follows a colour role.
     private var fills: [(view: NSView, role: ColourRole)] = []
     /// Keeps the controls' targets alive.
     private var targets: [ClosureButtonTarget] = []
-    /// Whether the column is the scroll view's document rather than a subview of the page.
-    private var columnScrolls = false
     /// Whether the next layout scrolls an overflowing page to its top: the column just moved into the scroll view, or a
     /// page with another title is shown.
     private var scrollsToTop = false
@@ -141,9 +133,7 @@ package final class SetupPageView: NSView {
         self.page = page
         self.appIcon = appIcon
         motion = options.options.motion
-        super.init(frame: NSRect(origin: .zero, size: Self.contentSize))
-        wantsLayer = true
-        addSubview(column)
+        super.init(frame: NSRect(origin: .zero, size: Self.contentSize), arrangement: page.layout.arrangement)
         rebuild()
         optionsRegistration = options.observe { [weak self] options in
             self?.motion = options.motion
@@ -158,11 +148,6 @@ package final class SetupPageView: NSView {
     /// Views are built in code only.
     package required init?(coder: NSCoder) {
         nil
-    }
-
-    /// Top-down coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The size the page asks its window for: the main window's default content size, or a sheet's own, as tall as its
@@ -202,7 +187,7 @@ package final class SetupPageView: NSView {
             editedBeforeBusy = nil
         }
         self.page = page
-        rebuild()
+        rebuild(keepsActionFocus: shown.title == page.title)
         announceChange(from: shown)
     }
 
@@ -276,25 +261,27 @@ package final class SetupPageView: NSView {
     /// Rebuilds the column from `page` at the column's width now: its parts, the primary under the fields and the
     /// leading button at the foot. The fields and the region pop-up the page still shows stay where they are in the view
     /// tree, so the one being edited never leaves the window; only the views the page no longer shows are removed.
-    private func rebuild(marksLayout: Bool = true) {
+    private func rebuild(marksLayout: Bool = true, keepsActionFocus: Bool = true) {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        let focused = keepsActionFocus ? hostWindow?.firstResponder as? SetupPointerButton : nil
+        let focusedIndex = focused.flatMap { button in keyViewOrder.firstIndex { $0 === button } }
+        availableMethods = rows.flatMap(\.views).compactMap { $0 as? SetupMethodButton }
         targets = []
         fills = []
+        arrangement = page.layout.arrangement
         rowWidth = fittedColumnWidth
         builtTitleWidth = fittedTitleWidth
         trailingButton = page.footer.trailing.map(primaryButton)
         leadingButton = page.footer.leading.map(quietButton)
         let builder = SetupRowBuilder(
             page: page, width: rowWidth, titleWidth: fittedTitleWidth, appearance: appearance, contrast: contrast, appIcon: appIcon, host: self)
-        rows = builder.rows(primary: trailingButton, leading: leadingButton)
-        let shown = rows.flatMap(\.views)
-        let kept = Set(shown.map(ObjectIdentifier.init))
-        let present = Set(column.subviews.map(ObjectIdentifier.init))
-        for view in column.subviews where !kept.contains(ObjectIdentifier(view)) {
-            view.removeFromSuperview()
-        }
-        for view in shown where !present.contains(ObjectIdentifier(view)) {
-            column.addSubview(view)
+        let built = builder.rows(primary: trailingButton, leading: leadingButton)
+        install(built, retaining: leadingButton.map { [$0.plateView] } ?? [])
+        availableMethods.removeAll()
+        if let focused, let focusedIndex, !keyViewOrder.contains(where: { $0 === focused }) {
+            actionFocusIndex = focusedIndex
+        } else if !keepsActionFocus {
+            actionFocusIndex = nil
         }
         for (id, box) in boxes {
             box.look = look(of: id)
@@ -310,7 +297,15 @@ package final class SetupPageView: NSView {
     /// The primary for `button`: Slack's aubergine button under the fields, the window's default button. While a request
     /// of the page runs it stays aubergine: with the spinner when the request is its own, held otherwise.
     private func primaryButton(_ button: SetupFooterButton) -> SetupPrimaryButton {
-        let view = SetupPrimaryButton(title: button.title, contrast: contrast, motion: motion)
+        let view: SetupPrimaryButton
+        if trailingAction == button.action, let trailingButton {
+            view = trailingButton
+            view.show(title: button.title, contrast: contrast, motion: motion)
+        } else {
+            view = SetupPrimaryButton(title: button.title, contrast: contrast, motion: motion)
+        }
+        trailingAction = button.action
+        view.configurePlacement(isStep: page.layout == .step)
         view.activity = button.isRunning ? .running : page.isBusy ? .held : .idle
         view.isEnabled = button.isEnabled && view.activity == .idle
         bind(view, to: button.action)
@@ -320,10 +315,34 @@ package final class SetupPageView: NSView {
     /// The leading button for `button`: Slack's quiet text button, which Escape presses, in Slack's 18 pt "Skip this
     /// step" on an onboarding step.
     private func quietButton(_ button: SetupFooterButton) -> SetupQuietButton {
-        let view = SetupQuietButton(
-            title: button.title, font: page.layout == .step ? SetupText.stepSkipFont : SetupText.quietButtonFont, contrast: contrast)
+        let font = page.layout == .step ? SetupText.stepSkipFont : SetupText.quietButtonFont
+        let view: SetupQuietButton
+        if leadingAction == button.action, let leadingButton {
+            view = leadingButton
+            view.show(title: button.title, font: font, contrast: contrast)
+        } else {
+            view = SetupQuietButton(title: button.title, font: font, contrast: contrast)
+        }
+        leadingAction = button.action
         view.isEnabled = button.isEnabled
         bind(view, to: button.action)
+        return view
+    }
+
+    /// Keeps a method button for the same action when an edit or a provider image refresh changes its face.
+    func methodButton(
+        _ method: SetupMethod, titleSize: CGFloat, width: CGFloat, cornerRadius: CGFloat = SetupMethodButton.radius,
+        edgeLine: CGFloat = SetupMethodButton.edgeWidth
+    ) -> SetupMethodButton {
+        let view: SetupMethodButton
+        if let index = availableMethods.firstIndex(where: { $0.method.action == method.action }) {
+            view = availableMethods.remove(at: index)
+            view.show(method: method, contrast: contrast, titleSize: titleSize, width: width, cornerRadius: cornerRadius, edgeLine: edgeLine)
+        } else {
+            view = SetupMethodButton(method: method, contrast: contrast, titleSize: titleSize, width: width, cornerRadius: cornerRadius, edgeLine: edgeLine)
+        }
+        view.isEnabled = !page.isBusy
+        bind(view, to: method.action)
         return view
     }
 
@@ -523,54 +542,6 @@ package final class SetupPageView: NSView {
 
     // MARK: Layout
 
-    /// The column's height: its rows and the gaps between them.
-    var columnHeight: CGFloat {
-        rows.reduce(0) { $0 + $1.gap + $1.height }
-    }
-
-    /// Where the column's first row starts: on a sign-in page the header's centre `headerCentre` under the page's top
-    /// (or the title at `titleTop` with no header); on an onboarding step, so the title's line starts `stepTitleTop`
-    /// down.
-    var columnTop: CGFloat {
-        guard page.layout == .centred, rows.first?.kind == .header else {
-            let top = page.layout == .step ? Self.stepTitleTop : Self.titleTop
-            guard let title = rows.firstIndex(where: { $0.kind == .title }) else {
-                return top
-            }
-            return top - rows[..<title].reduce(0) { $0 + $1.gap + $1.height } - rows[title].gap
-        }
-        return (Self.headerCentre - (rows.first?.height ?? 0) / 2).rounded()
-    }
-
-    /// The height the column needs from the page's top: its top, its rows and the margin under them.
-    var neededHeight: CGFloat {
-        columnTop + columnHeight + Self.columnMargin
-    }
-
-    /// The column's width at the page's width: 400 pt, or the page's width less 20 pt on each side when that is less; on
-    /// an onboarding step 660 pt from `stepLeading`, less when the page is narrower.
-    package var fittedColumnWidth: CGFloat {
-        if page.layout == .step {
-            return min(Self.stepColumnWidth, max(0, bounds.width - stepLeading - Self.sideMargin))
-        }
-        return min(Self.columnWidth, max(0, bounds.width - 2 * Self.sideMargin))
-    }
-
-    /// The title's width at the page's width: 600 pt, or the page's width less 20 pt on each side when that is less; on
-    /// an onboarding step the column's.
-    package var fittedTitleWidth: CGFloat {
-        if page.layout == .step {
-            return fittedColumnWidth
-        }
-        return min(Self.titleWidth, max(0, bounds.width - 2 * Self.sideMargin))
-    }
-
-    /// Where an onboarding step's column starts: Slack's 77 pt from the page's leading edge (gallery
-    /// `02-desktop-onboarding/05`, `states/012`), or 20 pt on a page too narrow for it and 400 pt.
-    package var stepLeading: CGFloat {
-        bounds.width >= Self.stepLeadingInset + Self.columnWidth + Self.sideMargin ? Self.stepLeadingInset : Self.sideMargin
-    }
-
     /// Frames the column from the page's top, in the scroll view when it overflows the page, which then opens at its top;
     /// rebuilds the rows first when the page's width changed the column's.
     override package func layout() {
@@ -578,28 +549,20 @@ package final class SetupPageView: NSView {
         if fittedColumnWidth != rowWidth || fittedTitleWidth != builtTitleWidth {
             rebuild(marksLayout: false)
         }
-        let needed = neededHeight
-        let overflows = needed > bounds.height
-        if overflows != columnScrolls {
-            let editing = editingField()
-            moveColumn(scrolling: overflows)
-            scrollsToTop = overflows
-            restoreEditing(editing)
-        }
-        column.contentTop = columnTop
-        if overflows, let scrollView {
-            scrollView.frame = bounds
-            column.frame = CGRect(x: 0, y: 0, width: bounds.width, height: needed)
-        } else {
-            column.frame = bounds
-        }
-        placeRows(originX: page.layout == .step ? stepLeading : ((bounds.width - rowWidth) / 2).rounded())
+        var editing: (field: NSTextField, selection: NSRange)?
+        layoutRows(
+            willMoveColumn: { editing = editingField() },
+            didMoveColumn: { scrolling in
+                scrollsToTop = scrolling
+                restoreEditing(editing)
+            })
         focusIfPending()
         if scrollsToTop {
             scrollsToTop = false
             scrollToTop()
         }
         returnFocusIfPending()
+        focusReplacementAction()
         updateLooks()
         shakeIfPending()
     }
@@ -657,6 +620,24 @@ package final class SetupPageView: NSView {
         }
     }
 
+    /// After a same-page removal, hands focus to the next available control, or the last one if nothing follows.
+    private func focusReplacementAction() {
+        guard let index = actionFocusIndex, let hostWindow else {
+            return
+        }
+        actionFocusIndex = nil
+        guard hostWindow.firstResponder == nil || hostWindow.firstResponder === hostWindow else {
+            return
+        }
+        let order = keyViewOrder
+        let buttons = keyboardNavigation()
+        let next = order.dropFirst(index).first { Self.takesTab($0, buttons: buttons) }
+        let previous = order.prefix(index).last { Self.takesTab($0, buttons: buttons) }
+        if let target = next ?? previous {
+            hostWindow.makeFirstResponder(target)
+        }
+    }
+
     /// Moves focus to the page's first empty field or method button when a new page asked for it and the window is on
     /// screen; a window not shown yet keeps the request for when it is (`SetupWindowController.showWindow(_:)`, or the
     /// next layout after the window appears).
@@ -669,15 +650,6 @@ package final class SetupPageView: NSView {
         scrollToTop()
     }
 
-    /// Scrolls an overflowing page to its top, where a page opens.
-    private func scrollToTop() {
-        guard let scrollView else {
-            return
-        }
-        scrollView.contentView.scroll(to: .zero)
-        scrollView.reflectScrolledClipView(scrollView.contentView)
-    }
-
     /// Keeps the window the page goes into, for focus, and follows its first responder so the box being edited draws
     /// its focus.
     override package func viewWillMove(toWindow newWindow: NSWindow?) {
@@ -688,23 +660,6 @@ package final class SetupPageView: NSView {
                 self?.updateLooks()
             }
         }
-    }
-
-    /// Moves the column into the scroll view of an overflowing page, or back onto the page.
-    private func moveColumn(scrolling: Bool) {
-        column.removeFromSuperview()
-        if scrolling {
-            let scroll = scrollView ?? makeScrollView()
-            scroll.documentView = column
-        } else {
-            if let scrollView {
-                scrollView.documentView = nil
-                scrollView.removeFromSuperview()
-                self.scrollView = nil
-            }
-            addSubview(column)
-        }
-        columnScrolls = scrolling
     }
 
     /// The field being edited and its selection, with what was typed committed to the field, before the column moves.
@@ -741,32 +696,6 @@ package final class SetupPageView: NSView {
         window.makeFirstResponder(target)
     }
 
-    /// Places each row at its offset in the column.
-    private func placeRows(originX: CGFloat) {
-        var y = column.contentTop
-        for row in rows {
-            y += row.gap
-            row.place(CGRect(x: originX, y: y, width: rowWidth, height: row.height))
-            y += row.height
-        }
-    }
-
-    /// The scroll view of an overflowing page, with the system's overlay scroller and no background of its own. It covers
-    /// the whole page and keeps no inset for the transparent title bar, so the column sits where it sits on a page that
-    /// does not scroll, its header under the title bar as Slack's brand mark.
-    private func makeScrollView() -> NSScrollView {
-        let scroll = NSScrollView()
-        scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets = NSEdgeInsetsZero
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.scrollerStyle = .overlay
-        scroll.autohidesScrollers = true
-        addSubview(scroll)
-        scrollView = scroll
-        return scroll
-    }
-
     // MARK: Colours
 
     /// Re-resolves the page's fills in the new appearance.
@@ -778,10 +707,8 @@ package final class SetupPageView: NSView {
     /// The page's `cardBackground` and every registered fill in the current appearance.
     private func applyColours() {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
-        for (view, role) in fills {
-            view.layer?.backgroundColor = FabricColor.resolved(role, in: appearance).color.cgColor
-        }
+        let background = FabricColor.resolved(.cardBackground, in: appearance).color
+        applySurface(background: background, fills: fills.map { ($0.view, FabricColor.resolved($0.role, in: appearance).color) })
     }
 }
 
@@ -805,56 +732,32 @@ extension SetupPageView: NSTextFieldDelegate {
     }
 }
 
-/// The column's container: top-down, transparent, as wide as the window so its rows centre in it.
-package final class SetupColumnView: NSView {
-    /// Where the first row starts.
-    var contentTop: CGFloat = 0
-
-    /// Top-down coordinates.
-    override package var isFlipped: Bool {
-        true
+/// The application-facing setup label and its kit-owned drawing.
+package final class SetupLabel: SetupFormLabel {
+    /// Creates a passive label of the page's attributed text.
+    init(_ text: NSAttributedString, lines: Int = 0) {
+        super.init(text: text, lines: lines)
     }
+
+    /// Setup labels require presentation text.
+    package required init?(coder: NSCoder) { nil }
+
+    /// The ink inset in the one- or two-line setup label.
+    var textInset: CGFloat { inkInset }
+
+    /// The width before wrapping.
+    var fittingWidth: CGFloat { unwrappedWidth }
+
+    /// The measured height for the fitted setup column.
+    func height(forWidth width: CGFloat) -> CGFloat { height(forColumnWidth: width) }
 }
 
-/// A static text of the page (title, body, lines, notices): a wrapping label that never takes focus.
-package final class SetupLabel: NSTextField {
-    /// A label of `text`, wrapping at word boundaries, at most `lines` lines (0: any number).
-    init(_ text: NSAttributedString, lines: Int = 0) {
-        super.init(frame: .zero)
-        isEditable = false
-        isSelectable = false
-        isBordered = false
-        drawsBackground = false
-        lineBreakMode = .byWordWrapping
-        maximumNumberOfLines = lines
-        cell?.wraps = true
-        cell?.truncatesLastVisibleLine = true
-        attributedStringValue = text
-    }
-
-    /// Labels are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Never in the key view loop.
-    override package var acceptsFirstResponder: Bool {
-        false
-    }
-
-    /// How far the text starts in from the label's leading edge: the cell's inset and the text container's 2 pt line
-    /// fragment padding.
-    var textInset: CGFloat {
-        (cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0) + 2
-    }
-
-    /// The width the label takes on one line.
-    var fittingWidth: CGFloat {
-        cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width.rounded(.up) ?? 0
-    }
-
-    /// The label's height at `width`.
-    func height(forWidth width: CGFloat) -> CGFloat {
-        cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height.rounded(.up) ?? 0
+extension SetupLayout {
+    /// Projects the page's layout choice onto the kit's measured arrangement.
+    fileprivate var arrangement: SetupPageArrangement {
+        switch self {
+        case .centred: .centred
+        case .step: .step
+        }
     }
 }

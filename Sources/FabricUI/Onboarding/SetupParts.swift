@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricMedia
 
 /// The setup window's type (DESIGN 3.22.2, 3.23), measured on Slack's sign-in page (`states/002`, 2x): `setupTitle` and
@@ -157,7 +158,7 @@ enum SetupText {
         let emphasis = FabricFont.font(size: regular.pointSize, weight: .bold, design: .standard)
         let text = NSMutableAttributedString()
         switch body {
-        case .text(let runs):
+        case .text(let runs), .accountDetails(let runs):
             for run in runs {
                 text.append(
                     plain(
@@ -366,7 +367,7 @@ enum SetupButtonFlow {
 /// A method button of the setup window (DESIGN 3.22.2, registered with `CustomViewAudit`), Slack's provider button
 /// (`states/002`, measured at 2x): 44 pt, the column's width, radius 12, a 2 pt `controlEdge` on `cardBackground`
 /// (`rowHover` on hover and while pressed), or in the prominent form filled `signInPrimary` with its label in
-/// `onPrimary`; its image at 18 pt, 10 pt, then the label in 18 pt Bold, the pair centred on one line. In a narrow page
+/// `onPrimary`; its server tile at 16 pt, 8 pt, then the label in 18 pt Bold, the pair centred on one line. In a narrow page
 /// the page's method titles step down together from 18 to 14 pt so they stay alike; a button whose image and title
 /// still do not fit drops its image, and a title that does not fit alone wraps onto lines the button grows to hold, so
 /// no label is ever cut. On an onboarding step it is Slack's step button ("Copy Invite Link", gallery
@@ -396,21 +397,21 @@ package final class SetupMethodButton: SetupPointerButton {
     /// The title's sizes, largest first: Slack's 18 pt, down to 14 pt in a narrow page.
     static let titleSizes: [CGFloat] = [18, 17, 16, 15, 14]
     /// What the button offers.
-    let method: SetupMethod
+    private(set) var method: SetupMethod
     /// The display options' contrast.
-    let contrast: ContrastSetting
+    private(set) var contrast: ContrastSetting
     /// The title's size, the same for every method button of the page.
-    let titleSize: CGFloat
+    private(set) var titleSize: CGFloat
     /// Whether the image shows: dropped only when it and the title do not fit together at the smallest size.
-    let showsImage: Bool
+    private(set) var showsImage: Bool
     /// Whether the title wraps onto more than one line, because it does not fit the width on its own.
-    let wraps: Bool
+    private(set) var wraps: Bool
     /// The height the button takes: 36 pt, or what its wrapped lines need.
-    let fittedHeight: CGFloat
+    private(set) var fittedHeight: CGFloat
     /// The corner radius drawn: 12 pt, or a step button's 8 pt.
-    let cornerRadius: CGFloat
+    private(set) var cornerRadius: CGFloat
     /// The outlined form's edge drawn: 2 pt, or a step button's 1 pt.
-    let edgeLine: CGFloat
+    private(set) var edgeLine: CGFloat
     /// The `controlEdge`, inside the bounds.
     private let edge = InsideEdgeLayer()
 
@@ -425,19 +426,43 @@ package final class SetupMethodButton: SetupPointerButton {
         self.titleSize = titleSize
         self.cornerRadius = cornerRadius
         self.edgeLine = edgeLine
-        let room = width - 2 * Self.inset
-        showsImage = method.image != .none && Self.contentWidth(of: method, size: titleSize, image: true) <= room
-        wraps = Self.contentWidth(of: method, size: titleSize, image: showsImage) > room
-        fittedHeight = wraps ? max(Self.height, Self.titleHeight(of: method, size: titleSize, width: room) + 2 * Self.wrappedPadding) : Self.height
+        showsImage = false
+        wraps = false
+        fittedHeight = Self.height
         super.init(frame: .zero)
         isBordered = false
         bezelStyle = .regularSquare
         setButtonType(.momentaryChange)
         wantsLayer = true
         layer?.addSublayer(edge)
+        imageHugsTitle = true
+        fit(to: width)
+        updateTitle()
+    }
+
+    /// Updates the presentation of a retained control without changing its action or AppKit identity.
+    func show(method: SetupMethod, contrast: ContrastSetting, titleSize: CGFloat, width: CGFloat, cornerRadius: CGFloat, edgeLine: CGFloat) {
+        self.method = method
+        self.contrast = contrast
+        self.titleSize = titleSize
+        self.cornerRadius = cornerRadius
+        self.edgeLine = edgeLine
+        fit(to: width)
+        updateTitle()
+    }
+
+    /// Fits the current image and words to the available line.
+    private func fit(to width: CGFloat) {
+        let room = width - 2 * Self.inset
+        showsImage = method.image != .none && Self.contentWidth(of: method, size: titleSize, image: true) <= room
+        wraps = Self.contentWidth(of: method, size: titleSize, image: showsImage) > room
+        fittedHeight = wraps ? max(Self.height, Self.titleHeight(of: method, size: titleSize, width: room) + 2 * Self.wrappedPadding) : Self.height
+    }
+
+    /// Keeps the visible title, image and spoken name in the same state.
+    private func updateTitle() {
         title = method.title
         imagePosition = showsImage ? .imageLeading : .noImage
-        imageHugsTitle = true
         setVoiceOverLabel(method.title)
         applyLook()
     }
@@ -491,7 +516,7 @@ package final class SetupMethodButton: SetupPointerButton {
         let inkColour = FabricColor.resolved(ink, in: appearance).color.withAlphaComponent(isEnabled ? 1 : 0.45)
         attributedTitle = NSAttributedString(string: method.title, attributes: Self.titleAttributes(size: titleSize, colour: inkColour))
         contentTintColor = inkColour
-        image = showsImage ? methodImage(in: appearance).map(Self.spaced) : nil
+        image = showsImage ? methodImage(in: appearance).map { Self.spaced($0, gap: Self.imageGap(for: method.image)) } : nil
     }
 
     /// The title's attributes at `size`: Bold, centred, wrapping at word boundaries, in `colour` where given (the
@@ -508,7 +533,7 @@ package final class SetupMethodButton: SetupPointerButton {
     /// The width `method`'s title takes on one line at `size`, with its image and the gap after it where `image` says.
     static func contentWidth(of method: SetupMethod, size: CGFloat, image: Bool) -> CGFloat {
         let text = (method.title as NSString).size(withAttributes: titleAttributes(size: size)).width.rounded(.up)
-        return text + (image ? imageWidth(of: method).map { $0 + imageGap } ?? 0 : 0)
+        return text + (image ? imageWidth(of: method).map { $0 + imageGap(for: method.image) } ?? 0 : 0)
     }
 
     /// The width of `method`'s image: 18 pt for the server's tile and a picture, the symbol's own width at 17 pt.
@@ -516,7 +541,8 @@ package final class SetupMethodButton: SetupPointerButton {
         switch method.image {
         case .none: nil
         case .symbol(let name): FabricSymbol.image(SymbolUse(name, 17))?.size.width.rounded(.up) ?? imageSide
-        case .serverTile, .picture: imageSide
+        case .serverTile: ServerTileMetrics.methodSide
+        case .picture: imageSide
         }
     }
 
@@ -534,9 +560,17 @@ package final class SetupMethodButton: SetupPointerButton {
         return titleSizes.first { size in methods.allSatisfy { contentWidth(of: $0, size: size, image: true) <= room } } ?? titleSizes[titleSizes.count - 1]
     }
 
-    /// `image` with 10 pt of clear space after it, the gap between a method's image and its label.
-    private static func spaced(_ image: NSImage) -> NSImage {
-        let size = NSSize(width: image.size.width + imageGap, height: image.size.height)
+    /// The gap from an image to its title at the measured provider or picture size.
+    private static func imageGap(for image: SetupMethodImage) -> CGFloat {
+        if case .serverTile = image {
+            return ServerTileMetrics.methodGap
+        }
+        return imageGap
+    }
+
+    /// Pads a method's image by its gap to the title.
+    private static func spaced(_ image: NSImage, gap: CGFloat) -> NSImage {
+        let size = NSSize(width: image.size.width + gap, height: image.size.height)
         let spaced = NSImage(size: size, flipped: false) { _ in
             image.draw(in: NSRect(origin: .zero, size: image.size))
             return true
@@ -553,7 +587,7 @@ package final class SetupMethodButton: SetupPointerButton {
         case .symbol(let name):
             return FabricSymbol.image(SymbolUse(name, 17))
         case .serverTile(let server):
-            return SetupTileView.image(of: server, side: Self.imageSide, appearance: appearance)
+            return SetupTileView.image(of: server, side: ServerTileMetrics.methodSide, appearance: appearance)
         case .picture(let picture):
             let image = NSImage(cgImage: picture.image, size: NSSize(width: Self.imageSide, height: Self.imageSide))
             return image
@@ -561,57 +595,39 @@ package final class SetupMethodButton: SetupPointerButton {
     }
 }
 
-/// The server's tile (DESIGN 3.22.2, registered with `CustomViewAudit`): the rail's account tile at the page header's
-/// 30 pt (Slack's brand mark's height), its radius and its Heavy initial scaled from the 48 pt tile's 13 and 25 pt, so the
-/// page names the server the way the rail will. On the white page the tile takes the
-/// theme's aubergine with the account tile's light letter; on the graphite page, the theme's lighter selected plum with
-/// its white letter, so the tile stands off the page in both modes.
-package final class SetupTileView: NSView {
-    /// The tile's side in the page's header.
-    static let headerSide: CGFloat = 30
-    /// The server.
-    let server: SetupServer
-    /// The tile's side.
-    let side: CGFloat
+/// The shared tile with the app's server identity, font and resolved palette.
+package final class SetupTileView: ServerTileView {
+    /// The heading's measured tile side.
+    static let headerSide = ServerTileMetrics.headerSide
 
-    /// A tile of `side` points for `server`.
+    /// Displays the server's initial in the sign-in heading.
     init(server: SetupServer, side: CGFloat) {
-        self.server = server
-        self.side = side
-        super.init(frame: NSRect(x: 0, y: 0, width: side, height: side))
-    }
-
-    /// Tiles are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Draws the tile in the current appearance.
-    override package func draw(_ dirtyRect: NSRect) {
-        Self.draw(server, in: bounds, appearance: DesignAppearance(effectiveAppearance))
-    }
-
-    /// The tile as an image of `side` points (the 16 pt tile on "Continue with example.org", radius 4).
-    static func image(of server: SetupServer, side: CGFloat, appearance: DesignAppearance) -> NSImage {
-        NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            draw(server, in: rect, appearance: appearance)
-            return true
+        super.init(initial: server.initial, side: side, font: Self.font) { appearance in
+            Self.colours(DesignAppearance(appearance))
         }
     }
 
-    /// Draws the tile of `server` in `rect`.
-    private static func draw(_ server: SetupServer, in rect: CGRect, appearance: DesignAppearance) {
-        let side = rect.width
-        let radius = side * 13 / 48
-        let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+    /// Tiles are built from server display data.
+    package required init?(coder: NSCoder) { nil }
+
+    /// The same tile in a method button's measured image slot.
+    static func image(of server: SetupServer, side: CGFloat, appearance: DesignAppearance) -> NSImage {
+        let colours = colours(appearance)
+        return ServerTileView.image(initial: server.initial, side: side, font: font, ink: colours.ink, fill: colours.fill)
+    }
+
+    /// The monogram's Heavy letter at the kit's measured size.
+    private static func font(_ size: CGFloat) -> NSFont {
+        FabricFont.font(size: size, weight: .heavy, design: .standard)
+    }
+
+    /// The two sign-in palette roles in the current appearance.
+    private static func colours(_ appearance: DesignAppearance) -> (ink: NSColor, fill: NSColor) {
         let dark = appearance == .dark || appearance == .highContrastDark
-        FabricColor.resolved(dark ? ThemeColourRole.listSelected : .accountTileText, in: appearance).color.setFill()
-        path.fill()
-        let font = FabricFont.font(size: (side * 25 / 48).rounded(), weight: .heavy, design: .standard)
-        let ink = FabricColor.resolved(dark ? ThemeColourRole.listSelectedText : .accountTile, in: appearance).color
-        let letter = NSAttributedString(string: server.initial, attributes: [.font: font, .foregroundColor: ink])
-        let size = letter.size()
-        letter.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
+        return (
+            FabricColor.resolved(dark ? ThemeColourRole.listSelectedText : .accountTile, in: appearance).color,
+            FabricColor.resolved(dark ? ThemeColourRole.listSelected : .accountTileText, in: appearance).color
+        )
     }
 }
 
@@ -856,7 +872,7 @@ package final class SetupFieldBox: NSView {
     /// How far a field's text starts in from its leading edge: the cell's inset and the text container's 2 pt line
     /// fragment padding, as a label's.
     static func fieldTextInset(_ field: NSTextField) -> CGFloat {
-        (field.cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0) + 2
+        (field.cell?.drawingRect(forBounds: SetupTextMetrics.probeRect).minX ?? 0) + SetupTextMetrics.lineFragmentPadding
     }
 
     /// Makes, updates or removes the suffix's label: a single line drawn on the field's own line (`SetupLineLabel`),
@@ -1228,9 +1244,9 @@ package final class SetupPrimaryButton: SetupPointerButton {
         return black == 0 ? fill : SRGBValue.black(alpha: black).over(fill)
     }
     /// The display options' contrast.
-    let contrast: ContrastSetting
+    private(set) var contrast: ContrastSetting
     /// The display options' motion, which the spinner follows.
-    let motion: MotionSetting
+    private(set) var motion: MotionSetting
     /// The corner radius drawn: 12 pt, or a step's 8 pt.
     var cornerRadius: CGFloat = SetupPrimaryButton.radius {
         didSet { applyLook() }
@@ -1258,6 +1274,24 @@ package final class SetupPrimaryButton: SetupPointerButton {
         setButtonType(.momentaryChange)
         wantsLayer = true
         keyEquivalent = "\r"
+        setVoiceOverLabel(title)
+        applyLook()
+    }
+
+    /// Applies the measured corner radius for the current page arrangement.
+    func configurePlacement(isStep: Bool) {
+        cornerRadius = isStep ? Self.step.radius : Self.radius
+    }
+
+    /// Updates the current title and appearance while preserving the native responder.
+    func show(title: String, contrast: ContrastSetting, motion: MotionSetting) {
+        if self.contrast != contrast || self.motion != motion {
+            spinner?.removeFromSuperview()
+            spinner = nil
+        }
+        self.contrast = contrast
+        self.motion = motion
+        self.title = title
         setVoiceOverLabel(title)
         applyLook()
     }
@@ -1440,7 +1474,7 @@ final class SetupPrimaryButtonCell: SetupPointerButtonCell {
 /// edge, pointing up at the field it concerns. The view is the plate with the pointer's 10 pt above it.
 package final class SetupCalloutPlate: NSView {
     /// The pointer's height above the plate.
-    static let pointerHeight: CGFloat = 10
+    static let pointerHeight = SetupPageMetrics.calloutPointerHeight
     /// The pointer's width at its base.
     static let pointerWidth: CGFloat = 20
     /// The pointer's centre from the plate's leading edge.
@@ -1517,7 +1551,7 @@ package final class SetupQuietButton: SetupPointerButton {
     /// button shows a light grey rounded plate round its words while hovered.
     static let plate = (x: CGFloat(10), y: CGFloat(4), radius: CGFloat(6))
     /// The display options' contrast.
-    let contrast: ContrastSetting
+    private(set) var contrast: ContrastSetting
     /// The plate, a view of its own just behind the button in the button's superview, so it reaches past the
     /// button's edges and lies under its title.
     package let plateView = SetupQuietPlate()
@@ -1528,11 +1562,18 @@ package final class SetupQuietButton: SetupPointerButton {
     init(title: String, font: NSFont = SetupText.quietButtonFont, contrast: ContrastSetting = .standard) {
         self.contrast = contrast
         super.init(frame: .zero)
-        self.title = title
         isBordered = false
         bezelStyle = .inline
         setButtonType(.momentaryChange)
         keyEquivalent = "\u{1b}"
+        show(title: title, font: font, contrast: contrast)
+    }
+
+    /// Updates the quiet action's words and size without replacing its native responder.
+    func show(title: String, font: NSFont, contrast: ContrastSetting) {
+        self.title = title
+        self.contrast = contrast
+        plateView.fill = plateFill
         attributedTitle = SetupText.plain(title, font: font, colour: .metaText, alignment: .center)
         setVoiceOverLabel(title)
         sizeToFit()

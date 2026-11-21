@@ -55,7 +55,7 @@ struct VerificationSheetView: View {
         switch model.state.step {
         case .choosingMethod(let choices):
             if let code = choices.shownCode {
-                QRCodeImage(bytes: code, label: VerificationCopy.qrLabel)
+                FabricComponents.QRCodeImage(bytes: code, label: VerificationCopy.qrLabel)
             }
             if model.state.camera == .scanning {
                 CameraScanView(cameras: cameras, found: { model.scanned($0) }, failed: { model.cameraFailed($0) })

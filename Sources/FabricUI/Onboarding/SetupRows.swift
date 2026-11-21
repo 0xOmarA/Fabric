@@ -1,155 +1,7 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricMedia
 internal import FabricPresentation
-
-/// The kinds of row the column stacks, which decide the gaps between them (DESIGN 3.22.2).
-enum SetupRowKind: Equatable {
-    /// The header.
-    case header
-    /// The first-run kicker.
-    case kicker
-    /// The title.
-    case title
-    /// The body.
-    case body
-    /// A text field.
-    case field
-    /// The region pop-up.
-    case popUp
-    /// A link right-aligned under the part above.
-    case trailingLink
-    /// A link centred under the body.
-    case centredLink
-    /// The "or" divider.
-    case divider
-    /// A method button.
-    case method
-    /// Create Account… with its lead-in.
-    case createAccount
-    /// The uncommon ways in.
-    case other
-    /// A 13 pt `metaText` line.
-    case line
-    /// The notice slot: a status line.
-    case notice
-    /// A field's error or weather line, Slack's field error line (`states/030`).
-    case fieldLine
-    /// The callout, Slack's yellow note, with its pointer up at the field.
-    case callout
-    /// The device grant's QR code.
-    case qrCode
-    /// The device grant's code.
-    case grantCode
-    /// The setting-up spinner.
-    case spinner
-    /// A terms row or a checkbox.
-    case checkbox
-    /// The recovery key.
-    case recoveryKey
-    /// The primary under the fields.
-    case primary
-    /// The leading button at the column's foot.
-    case leading
-    /// An onboarding step's buttons on one row: the primary, the methods and the leading button.
-    case buttons
-
-    /// The space above a row of this kind under a row of `previous`, measured on Slack's sign-in pages (`states/002` at
-    /// 2x): 19 pt from a field's 46 pt box to the primary, 20 pt from a link, 16 pt between stacked fields and between
-    /// provider buttons, the "OR" divider's hairline 31 pt under the primary and 35 pt over the first provider; and on
-    /// "Sign in to Slack" (`preferences/072` at 1x), whose providers come first: the hairline 35 pt under the last
-    /// provider and 35 pt over the field.
-    func gap(after previous: SetupRowKind?) -> CGFloat {
-        switch (previous, self) {
-        case (nil, _): 0
-        case (.header, .kicker), (.header, .title): 24
-        case (.kicker, .title): 8
-        case (.title, .body): 5
-        case (.field, .fieldLine), (.popUp, .fieldLine): Self.fieldLineGap
-        case (.title, .spinner), (.body, .spinner): 24
-        case (.title, .centredLink), (.body, .centredLink): 16
-        case (.body, .field): 34
-        case (.field, .callout): 20 - SetupCalloutPlate.pointerHeight
-        case (.callout, .primary): 18
-        case (.field, .primary): 19
-        case (.title, _), (.body, _), (.kicker, _): 32
-        case (.field, .popUp): 12
-        case (_, .trailingLink): 8
-        case (.trailingLink, .line): 2
-        case (_, .primary): 20
-        case (.primary, .divider): 21
-        case (.divider, .method): 25
-        case (.method, .divider): 25
-        case (.divider, .field): 26
-        case (_, .divider), (.divider, _): 24
-        case (.method, .method): 16
-        case (_, .createAccount): 24
-        case (.createAccount, .line): 4
-        case (_, .other): 12
-        case (_, .leading): 16
-        case (_, .notice), (.notice, _): 12
-        case (_, .fieldLine), (.fieldLine, _): 16
-        case (.field, .field): 16
-        case (.field, .line): 8
-        case (.qrCode, .grantCode): 16
-        case (.grantCode, _): 16
-        case (.recoveryKey, _): 16
-        case (_, .checkbox), (.checkbox, _): 16
-        default: 16
-        }
-    }
-
-    /// The space between a field's box and its error or weather line, so the line's capitals start 12.5 pt under the
-    /// box as Slack's do (`states/030` at 2x).
-    static let fieldLineGap: CGFloat = 7
-
-    /// The space above a row of this kind under a row of `previous` on an onboarding step, measured on Slack's step
-    /// (`states/012` at 1x): the kicker's capitals 46 pt over the title's, the lead's capitals 29 pt under the title's
-    /// baseline, and the next part 30 pt under the lead's baseline.
-    func stepGap(after previous: SetupRowKind?) -> CGFloat {
-        switch (previous, self) {
-        case (nil, _): 0
-        case (.kicker, .title): 28
-        case (.title, .body): 11
-        case (.body, _): 27
-        case (.title, _): 32
-        case (_, .buttons): 32
-        default: 16
-        }
-    }
-
-    /// Whether a row of this kind is the page's input, which the primary follows with the links, lines and notices
-    /// under it: fields, the pop-up and the checkboxes.
-    var isInput: Bool {
-        switch self {
-        case .field, .popUp, .checkbox: true
-        default: false
-        }
-    }
-
-    /// Whether a row of this kind starts what comes after the primary: the "OR" divider, the provider buttons, Create
-    /// Account… and the uncommon ways in.
-    var followsPrimary: Bool {
-        switch self {
-        case .divider, .method, .createAccount, .other: true
-        default: false
-        }
-    }
-}
-
-/// One row of the column: its views, its height, the gap above it and how it places its views in a frame the column's
-/// width.
-struct SetupRow {
-    /// What the row is.
-    let kind: SetupRowKind
-    /// The gap above the row.
-    var gap: CGFloat = 0
-    /// The row's height.
-    let height: CGFloat
-    /// The row's views.
-    let views: [NSView]
-    /// Frames the views in the row's frame.
-    let place: (CGRect) -> Void
-}
 
 /// Builds the column's rows for one page: a view per part, each at the size and in the colour its part says.
 struct SetupRowBuilder {
@@ -181,7 +33,7 @@ struct SetupRowBuilder {
         }
         rows.append(titleRow)
         if let body = page.body {
-            rows.append(textRow(.body, SetupText.body(body), lines: 3))
+            rows.append(textRow(.body, SetupText.body(body), lines: body.lineLimit))
         }
         let centresStatus = page.parts.contains { if case .grantCode = $0 { true } else { false } }
         let spins = page.footer.trailing?.isRunning != true
@@ -206,15 +58,6 @@ struct SetupRowBuilder {
                 SetupRow(kind: .leading, height: size.height, views: [leading]) { frame in
                     leading.frame = CGRect(x: (frame.midX - size.width / 2).rounded(), y: frame.minY, width: size.width, height: size.height)
                 })
-        }
-        var previous: SetupRowKind?
-        for index in rows.indices {
-            rows[index].gap = rows[index].kind.gap(after: previous)
-            previous = rows[index].kind
-        }
-        if rows.count > 1, rows[0].kind == .header {
-            let headerBottom = (SetupPageView.headerCentre - rows[0].height / 2).rounded() + rows[0].height
-            rows[1].gap = max(rows[1].gap, SetupPageView.titleTop - headerBottom)
         }
         return rows
     }
@@ -250,21 +93,15 @@ struct SetupRowBuilder {
         if !buttons.isEmpty || leading != nil {
             rows.append(buttonRow(buttons, leading: leading))
         }
-        var previous: SetupRowKind?
-        for index in rows.indices {
-            rows[index].gap = rows[index].kind.stepGap(after: previous)
-            previous = rows[index].kind
-        }
         return rows
     }
 
     /// A method as Slack's outlined step button, as wide as its content.
     private func stepMethodButton(_ method: SetupMethod) -> SetupMethodButton {
         let stepWidth = min(SetupMethodButton.stepWidth(of: method), width)
-        let button = SetupMethodButton(
-            method: method, contrast: contrast, width: stepWidth, cornerRadius: SetupMethodButton.step.radius, edgeLine: SetupMethodButton.step.edge)
-        button.isEnabled = !page.isBusy
-        host.bind(button, to: method.action)
+        let button = host.methodButton(
+            method, titleSize: SetupMethodButton.titleSizes.first ?? SetupText.stepSkipFont.pointSize, width: stepWidth,
+            cornerRadius: SetupMethodButton.step.radius, edgeLine: SetupMethodButton.step.edge)
         button.frame.size = CGSize(width: stepWidth, height: button.fittedHeight)
         return button
     }
@@ -281,7 +118,6 @@ struct SetupRowBuilder {
     private func buttonRow(_ buttons: [NSButton], leading: SetupQuietButton?) -> SetupRow {
         var sizes = buttons.map { button -> CGSize in
             if let primary = button as? SetupPrimaryButton {
-                primary.cornerRadius = SetupPrimaryButton.step.radius
                 return CGSize(width: min(primary.stepWidth, width), height: SetupPrimaryButton.height)
             }
             return button.frame.size
@@ -528,9 +364,7 @@ struct SetupRowBuilder {
     /// them down together), 44 pt tall unless its title has to wrap.
     private func methodRow(_ method: SetupMethod) -> SetupRow {
         let size = SetupMethodButton.titleSize(for: page.methods, width: width)
-        let button = SetupMethodButton(method: method, contrast: contrast, titleSize: size, width: width)
-        button.isEnabled = !page.isBusy
-        host.bind(button, to: method.action)
+        let button = host.methodButton(method, titleSize: size, width: width)
         return SetupRow(kind: .method, height: button.fittedHeight, views: [button]) { frame in
             button.frame = frame
         }
@@ -595,23 +429,17 @@ struct SetupRowBuilder {
     /// The QR code at 200 pt in a 224 pt white rounded square, with a 1 pt `controlEdge` in dark; both smaller in a
     /// column narrower than the square.
     private func qrRow(_ payload: String, address: String) -> SetupRow {
-        let plate = NSView()
-        host.fill(plate, with: .onPrimary)
-        plate.layer?.cornerRadius = 12
-        plate.layer?.cornerCurve = .continuous
-        if appearance == .dark || appearance == .highContrastDark {
-            plate.layer?.borderWidth = 1
-            plate.layer?.borderColor = FabricColor.resolved(.controlEdge, in: appearance).color.cgColor
+        let contrast = contrast
+        let plate = DeviceGrantCodeView(payload: Data(payload.utf8), label: SetupCopy.qrLabel(address)) { native in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            let dark = appearance == .dark || appearance == .highContrastDark
+            let fill = FabricColor.resolved(.onPrimary, in: appearance).color
+            let edge = dark ? FabricColor.resolved(.controlEdge, in: appearance).color : nil
+            return (fill, edge)
         }
-        let image = NSImageView()
-        image.image = QRCodeImage.image(for: Data(payload.utf8))
-        image.imageScaling = .scaleProportionallyUpOrDown
-        image.setVoiceOverLabel(SetupCopy.qrLabel(address))
-        plate.addSubview(image)
-        let side = min(224, width)
+        let side = min(QRCodeMetrics.deviceGrantSide, width)
         return SetupRow(kind: .qrCode, height: side, views: [plate]) { frame in
             plate.frame = CGRect(x: (frame.midX - side / 2).rounded(), y: frame.minY, width: side, height: side)
-            image.frame = CGRect(x: 12, y: 12, width: side - 24, height: side - 24)
         }
     }
 

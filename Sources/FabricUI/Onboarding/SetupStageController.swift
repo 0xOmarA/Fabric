@@ -37,19 +37,19 @@ final class SetupStageDriver {
         switch state {
         case .asking(let request):
             note(request)
-            return SetupStagePages.page(request, accepted: [], busy: false, form: form, problem: problem, context: context)
+            return SetupStagePages.page(request, accepted: [], busy: false, form: form, problem: problem, context: context, flow: model.askingFlow)
         case .acceptingTerms(let terms):
             note(terms.request)
-            return SetupStagePages.page(terms.request, accepted: terms.accepted, busy: false, form: form, problem: problem, context: context)
+            return SetupStagePages.page(terms.request, accepted: terms.accepted, busy: false, form: form, problem: problem, context: context, flow: model.askingFlow)
         case .checking(let request):
             note(request)
-            return SetupStagePages.page(request, accepted: [], busy: true, form: form, problem: nil, context: context)
+            return SetupStagePages.page(request, accepted: [], busy: true, form: form, problem: nil, context: context, flow: model.askingFlow)
         case .unconfirmed(let request):
             note(request)
             return SetupStagePages.unconfirmedPage(request, form: form, context: context)
         case .idle:
             if let shown {
-                return SetupStagePages.page(shown, accepted: [], busy: true, form: form, problem: nil, context: context)
+                return SetupStagePages.page(shown, accepted: [], busy: true, form: form, problem: nil, context: context, flow: model.askingFlow)
             }
             if case .sheet = form {
                 return SetupStagePages.waitingPage(form: form)
