@@ -105,7 +105,7 @@ package enum SpaceBrowserLayout {
             close.widthAnchor.constraint(equalToConstant: SheetShellMetrics.closeTarget),
             close.heightAnchor.constraint(equalToConstant: SheetShellMetrics.closeTarget),
             close.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -closeGap),
-            close.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            AppKitFormLayout.centreClose(close, on: title),
             subtitle.leadingAnchor.constraint(equalTo: title.leadingAnchor),
             subtitle.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -pageInset),
             subtitle.centerYAnchor.constraint(equalTo: header.topAnchor, constant: subtitleCentre),
