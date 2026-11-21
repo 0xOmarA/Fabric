@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -551,7 +552,10 @@ struct WindowShellTests {
         #expect(splitFrame == CGRect(x: 0, y: 40, width: 1368, height: 856))
         #expect(abs(list.maxX - 1368) < 0.5 && abs(list.minX - 1108) < 0.5, "\(list)")
         #expect(abs(card.maxX - list.minX) < 0.5 && abs(card.minX - 4) < 0.5, "\(card)")
-        #expect(shell.listPane.clip.layer?.maskedCorners == [.layerMaxXMaxYCorner, .layerMaxXMinYCorner])
+        let clipOutline = (shell.listPane.clip.layer?.mask as? CAShapeLayer)?.path
+        let clipSize = shell.listPane.clip.bounds.size
+        #expect(clipOutline?.contains(CGPoint(x: 1, y: clipSize.height - 1)) == true)
+        #expect(clipOutline?.contains(CGPoint(x: clipSize.width - 1, y: clipSize.height - 1)) == false)
         #expect(shell.fieldState.direction == .rightToLeft)
         #expect(heard.leading == 332 && heard.width == 1440)
         #expect(abs(band.searchField.frame.maxX - card.maxX) < 0.5, "\(band.searchField.frame) \(card)")

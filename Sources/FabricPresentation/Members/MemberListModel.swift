@@ -267,7 +267,7 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
             }
         return MemberListOutput(
             items: page.members, knocking: page.knocking, diff: diff, coverage: coverage, present: page.present, invited: page.invited, knocks: page.knocks,
-            more: page.more, pendingInvites: page.pendingInvites, leading: page.leading)
+            more: page.more, pendingInvites: page.pendingInvites, leading: page.leading, filter: parameters.filter)
     }
 }
 
@@ -397,11 +397,13 @@ nonisolated package struct MemberListOutput: Sendable {
     /// The joined members the list leads with (`MemberListModel.lead(_:)`), whether or not the page reached them; the
     /// page holds them too when it reaches them.
     package let leading: [MemberListItem]
+    /// The filter that produced these rows, even while another query is running.
+    package let filter: MemberFilter
 
     /// An output of these parts.
     package init(
         items: [MemberListItem], knocking: [MemberListItem] = [], diff: ListDiff, coverage: MemberListCoverage, present: MemberCount, invited: Int = 0,
-        knocks: Int = 0, more: PageMore, pendingInvites: PendingThirdPartyInvites, leading: [MemberListItem] = []
+        knocks: Int = 0, more: PageMore, pendingInvites: PendingThirdPartyInvites, leading: [MemberListItem] = [], filter: MemberFilter = MemberFilter("")
     ) {
         self.items = items
         self.knocking = knocking
@@ -413,6 +415,7 @@ nonisolated package struct MemberListOutput: Sendable {
         self.more = more
         self.pendingInvites = pendingInvites
         self.leading = leading
+        self.filter = filter
     }
 }
 

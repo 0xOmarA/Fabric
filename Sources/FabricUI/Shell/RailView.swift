@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+package import FabricComponents
 internal import FabricPresentation
 internal import FabricStrings
 
@@ -115,35 +116,34 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// `railTileSelected` square, a space tile's `railTileSelected` plate. A tab tile pressed draws the same square and
     /// reads as drawing it, as a person and the real-app row see it: a press left on after its click counts.
     package var drawsChosen: Bool {
-        var selected: CGColor?
+        var selected = false
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            selected = roleColour(.railTileSelected).cgColor
+            selected = decoration.drawsChosen(roleColour(.railTileSelected).cgColor)
         }
-        switch kind {
-        case .tab: return layer?.backgroundColor == selected
-        case .space: return ring.fillColor == selected
-        case .account, .create, .profile: return false
-        }
+        return selected
     }
-    /// The own avatar.
+    /// The own avatar remains mounted in its native button.
     private let avatar: AvatarView?
-    /// A space tile's face: its photo, or the flat grey under its initials until a photo arrives.
-    private let face = CALayer()
     /// What a space tile shows (tests read it back).
     package private(set) var spaceFace = SpaceTileFace.none
-    /// The account tile's letter, or a space tile's initials.
-    private let letter = NSTextField(labelWithString: "")
-    /// The chosen space's ring, its inner edge 2 pt outside the tile.
-    private let ring = CAShapeLayer()
-    /// `railTileHover` over the tile: the + circle's hover and a space tile's press (C31).
-    private let cover = CAShapeLayer()
-    /// The ring of keyboard focus: 2 pt in `railGlyph` along the tile's shape, its inner edge 2 pt outside it, in place
-    /// of the system's accent ring, which gives 1.84:1 on the light field (3.32.5).
-    private let focusRing = CAShapeLayer()
-    /// The + circle's plus, which turns 45 degrees into a close mark while the create menu shows.
-    private let plus = CALayer()
-    /// A space tile's unread dot, Slack's workspace dot over its top trailing corner.
-    private let markDot = CAShapeLayer()
+    /// The kit paints the current C31 state around the native control.
+    private lazy var decoration: ActionButtonView.RailTileDecoration = {
+        let appearance: ActionButtonView.RailTileDecoration.Kind = switch kind {
+        case .tab: .tab
+        case .account: .account
+        case .space: .space
+        case .create: .create
+        case .profile: .profile
+        }
+        return ActionButtonView.RailTileDecoration(
+            button: self, kind: appearance,
+            measure: .init(radius: Self.radius(of: kind), selectedRadius: FabricMetric[.railTileRadius],
+                           selectedOutset: (FabricMetric[.railTile] - FabricMetric[.railSpaceTile]) / 2,
+                           ringWidth: FabricMetric[.railRing], ringRadius: FabricMetric[.railRingRadius]),
+            font: FabricFont.font(.accountTileInitial))
+    }()
+    /// The native text field that draws the resolved monogram.
+    private var letter: NSTextField { decoration.initials }
     /// A space tile's mention count, at its top trailing corner.
     private var markPill: CountPillView?
     /// What a space tile marks (3.5.3): its rooms with mentions, else a dot while one is unread with alerts on.
@@ -196,54 +196,10 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         isBordered = false
         title = ""
         imagePosition = .imageOnly
-        wantsLayer = true
-        layer?.cornerRadius = Self.radius(of: kind)
-        layer?.cornerCurve = kind == .create ? .circular : .continuous
-        layer?.masksToBounds = false
         if let avatar {
             avatar.frame = bounds
             addSubview(avatar)
         }
-        if case .space = kind {
-            face.frame = bounds
-            face.cornerRadius = Self.radius(of: kind)
-            face.cornerCurve = .continuous
-            face.masksToBounds = true
-            face.contentsGravity = .resizeAspectFill
-            layer?.addSublayer(face)
-        }
-        switch kind {
-        case .account, .space:
-            letter.font = FabricFont.font(.accountTileInitial)
-            letter.alignment = .center
-            letter.textColor = FabricColor.color(.accountTileText)
-            letter.hideFromVoiceOver()
-            addSubview(letter)
-        case .tab, .create, .profile:
-            break
-        }
-        ring.fillColor = nil
-        ring.lineWidth = 2
-        if case .space = kind {
-            // The chosen space's plate lies under the tile's face, as a chosen tab's fill lies under its glyph.
-            layer?.insertSublayer(ring, at: 0)
-        } else {
-            layer?.addSublayer(ring)
-        }
-        markDot.isHidden = true
-        layer?.addSublayer(markDot)
-        cover.isHidden = true
-        layer?.addSublayer(cover)
-        if case .create = kind {
-            plus.contentsGravity = .center
-            layer?.addSublayer(plus)
-        }
-        focusRing.fillColor = nil
-        focusRing.lineWidth = Self.focusRingWidth
-        focusRing.isHidden = true
-        layer?.addSublayer(focusRing)
-        // The tile draws its own ring (3.32.5), so AppKit's accent ring must not draw as well.
-        focusRingType = .none
         (cell as? SetupPointerButtonCell)?.highlightChanged = { [weak self] pressed in
             self?.pressChanged(pressed)
         }
@@ -267,9 +223,6 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         get { SetupPointerButtonCell.self }
         set {}
     }
-
-    /// The focus ring's width (3.32.5: Fabric's own rings are 2 pt).
-    static let focusRingWidth: CGFloat = 2
 
     /// A disabled tile drops its hover and its hand.
     override package var isEnabled: Bool {
@@ -368,57 +321,23 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// Turns the + into a close mark while its menu shows and back after: 45 degrees over `quick`, or at once under
     /// Reduce Motion (C31; `sidebar/013`).
     private func turnPlus() {
-        guard case .create = kind else {
-            return
-        }
-        let angle: CGFloat = isMenuOpen ? -.pi / 4 : 0
-        let from = plus.affineTransform()
-        plus.removeAnimation(forKey: Self.turnKey)
-        plus.setAffineTransform(CGAffineTransform(rotationAngle: angle))
-        guard motion == .standard else {
-            return
-        }
-        let turn = CABasicAnimation(keyPath: "transform.rotation.z")
-        turn.fromValue = atan2(from.b, from.a)
-        turn.toValue = angle
-        turn.duration = MotionToken.quick.seconds
-        turn.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        plus.add(turn, forKey: Self.turnKey)
+        decoration.turn(menuOpen: isMenuOpen, duration: motion == .standard ? MotionToken.quick.seconds : 0)
     }
-
-    /// The key of the plus's turn.
-    static let turnKey = "turn"
 
     /// The plus's turn while it runs (tests read it), nil once it ended or under Reduce Motion.
-    package var plusTurn: CAAnimation? {
-        plus.animation(forKey: Self.turnKey)
-    }
+    package var plusTurn: CAAnimation? { decoration.plusTurn }
 
-    /// The plus's angle in radians, 0 at rest (tests read it).
-    package var plusAngle: CGFloat {
-        let transform = plus.affineTransform()
-        return atan2(transform.b, transform.a)
-    }
+    /// The plus's angle in radians, 0 at rest.
+    package var plusAngle: CGFloat { decoration.plusAngle }
 
-    /// The cover's fill as drawn, nil while it shows nothing (tests read it).
-    package var coverFill: CGColor? {
-        cover.isHidden ? nil : cover.fillColor
-    }
+    /// The cover's fill, absent while hidden.
+    package var coverFill: CGColor? { decoration.coverFill }
 
-    /// The ring around the tile as drawn: the account tile's and own avatar's hover ring, nil while it shows nothing
-    /// (tests read it).
-    package var ringStroke: CGColor? {
-        ring.strokeColor
-    }
+    /// The hover ring around an account or profile tile.
+    package var ringStroke: CGColor? { decoration.ringStroke }
 
-    /// The keyboard focus ring as drawn: its colour and outline, nil while hidden (tests read it).
-    package var drawnFocusRing: (colour: CGColor?, bounds: CGRect)? {
-        guard !focusRing.isHidden, let path = focusRing.path else {
-            return nil
-        }
-        let outer = path.boundingBoxOfPath.insetBy(dx: -focusRing.lineWidth / 2, dy: -focusRing.lineWidth / 2)
-        return (focusRing.strokeColor, outer)
-    }
+    /// The currently drawn keyboard focus stroke and bounds, if visible.
+    package var drawnFocusRing: (colour: CGColor?, bounds: CGRect)? { decoration.drawnFocusRing }
 
     /// Shows the account's letter and tooltip.
     package func show(account: RailAccount) {
@@ -491,7 +410,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     package func show(space: RoomId, name: String, label: String, locale: Locale) {
         let initials = SpaceTileInitials.face(name: name, roomID: space.rawValue, locale: locale)
         spaceFace = .initials(initials)
-        face.contents = nil
+        decoration.setPhoto(nil)
         letter.stringValue = initials.text
         letter.font = Self.initialsFont(initials)
         letter.isHidden = false
@@ -503,9 +422,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     }
 
     /// A space tile's flat fill as drawn: `accountTile` under its initials, nil under a photo (tests read it back).
-    package var faceFill: CGColor? {
-        face.backgroundColor
-    }
+    package var faceFill: CGColor? { decoration.faceFill }
 
     /// The initials a space tile or the account tile draws, and their colour; nil while a photo shows (tests read it
     /// back).
@@ -519,7 +436,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// Shows a space's photo in place of its initials.
     package func show(photo: CGImage) {
         spaceFace = .photo
-        face.contents = photo
+        decoration.setPhoto(photo)
         letter.isHidden = true
         refresh()
     }
@@ -529,24 +446,14 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     static func initialsFont(_ face: MonogramFace) -> NSFont {
         switch face.text.count {
         case ...1: FabricFont.font(.accountTileInitial)
-        case 2: FabricFont.font(size: 15, weight: .heavy, design: .standard)
-        default: FabricFont.font(size: 12, weight: .heavy, design: .standard)
+        case 2: FabricFont.font(size: ActionButtonView.RailTileDecoration.twoInitialsSize, weight: .heavy, design: .standard)
+        default: FabricFont.font(size: ActionButtonView.RailTileDecoration.threeInitialsSize, weight: .heavy, design: .standard)
         }
     }
 
-    /// The unread dot's diameter on a space tile: Slack's switcher dot (shell/020, 14 px at 2x).
-    package static let spaceDot: CGFloat = 7
-    /// How far the dot's centre lies outside the tile's trailing edge and above its top (shell/020).
-    package static let spaceDotOffset = CGPoint(x: 1.25, y: 1.75)
-
-    /// The unread dot's frame on a space tile, in the tile's coordinates (tests read it back): its centre just outside
-    /// the top trailing corner, beyond the rounded corner, as Slack's; nil while the tile shows no dot.
+    /// The unread dot's frame in the tile, if one is shown.
     package var markDotFrame: CGRect? {
-        guard case .dot = spaceMark else {
-            return nil
-        }
-        let centre = CGPoint(x: bounds.maxX + Self.spaceDotOffset.x, y: isFlipped ? bounds.minY - Self.spaceDotOffset.y : bounds.maxY + Self.spaceDotOffset.y)
-        return CGRect(x: centre.x - Self.spaceDot / 2, y: centre.y - Self.spaceDot / 2, width: Self.spaceDot, height: Self.spaceDot)
+        spaceMark == .dot ? decoration.dotFrame : nil
     }
 
     /// The mention count drawn on a space tile, nil without one (tests read it back).
@@ -609,61 +516,17 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         refresh()
     }
 
-    /// Lays out the letter and the chosen space's plate: the chosen tab's 36 pt `railTileSelected` square centred behind
-    /// the 32 pt tile.
+    /// Places the kit's plate and the optional shared count mark at the native tile's bounds.
     override package func layout() {
         super.layout()
-        if let markDotFrame {
-            markDot.frame = bounds
-            markDot.path = Shapes.ellipse(markDotFrame)
-        }
+        decoration.place(unread: markDotFrame != nil)
         if let markPill, !markPill.isHidden {
-            // The count's centre 2 pt inside the tile's top trailing corner on each axis (C29).
-            let size = markPill.fittingSize
-            let top = isFlipped ? bounds.minY + 2 - size.height / 2 : bounds.maxY - 2 - size.height / 2
-            markPill.frame = CGRect(x: bounds.maxX - 2 - size.width / 2, y: top, width: size.width, height: size.height).integral
-        }
-        letter.sizeToFit()
-        letter.frame = CGRect(x: 0, y: ((bounds.height - letter.frame.height) / 2).rounded(), width: bounds.width, height: letter.frame.height)
-        face.frame = bounds
-        cover.frame = bounds
-        cover.path = Self.shape(of: kind, in: bounds)
-        plus.bounds = bounds
-        plus.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        // The focus ring along the tile's shape, its inner edge 2 pt outside the tile and concentric with it.
-        let focusOutset = 2 + Self.focusRingWidth / 2
-        focusRing.frame = bounds
-        focusRing.path = Self.shape(of: kind, in: bounds.insetBy(dx: -focusOutset, dy: -focusOutset), outset: focusOutset)
-        if case .space = kind {
-            // The chosen space's plate: the chosen tab's `railTileSelected` square, `railTile` (36 pt) and its radius,
-            // centred behind the 32 pt tile.
-            let outset = (FabricMetric[.railTile] - FabricMetric[.railSpaceTile]) / 2
-            ring.lineWidth = 0
-            ring.path = Shapes.roundedRect(bounds.insetBy(dx: -outset, dy: -outset), radius: Self.radius(of: .tab(.home)))
-        } else {
-            let width = FabricMetric[.railRing]
-            let outset = 2 + width / 2
-            ring.lineWidth = width
-            ring.path = Shapes.roundedRect(bounds.insetBy(dx: -outset, dy: -outset), radius: FabricMetric[.railRingRadius] - width / 2)
+            markPill.frame = decoration.badgeFrame(size: markPill.fittingSize)
         }
     }
 
-    /// The outline of a tile of `kind` filling `rect`, its corners grown by `outset` so an outline drawn around a tile
-    /// stays concentric with it: the + circle's circle, every other tile's rounded square.
-    static func shape(of kind: RailTileKind, in rect: CGRect, outset: CGFloat = 0) -> CGPath {
-        switch kind {
-        case .create: Shapes.ellipse(rect)
-        case .tab, .account, .space, .profile: Shapes.roundedRect(rect, radius: radius(of: kind) + outset)
-        }
-    }
-
-    /// The chosen space's plate as laid out, in the tile's coordinates (tests read it back): nil while not chosen.
-    package var plateBounds: CGRect? {
-        guard ring.fillColor != nil else {
-            return nil
-        }
-        return ring.path?.boundingBoxOfPath
-    }
+    /// The chosen space's plate as laid out, in the tile's coordinates, when selected.
+    package var plateBounds: CGRect? { decoration.plateBounds }
 
     /// Colours follow the new appearance.
     override package func viewDidChangeEffectiveAppearance() {
@@ -676,85 +539,28 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         FabricColor.color(.theme(role), contrast: contrast)
     }
 
-    /// The fill, glyph and ring of the tile's kind and state, resolved in the tile's appearance and contrast.
+    /// Resolves the window's artwork and appearance for the current state.
     private func refresh() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            switch kind {
-            case .tab(let tab):
-                image = tab.glyph(selected: isChosen)
-                contentTintColor = roleColour(.railGlyph)
-                // C31's table: selected and pressed `railTileSelected`, hover `railTileHover`, none at rest.
-                let fill: ThemeColourRole? = isChosen || isPressed ? .railTileSelected : isHovered ? .railTileHover : nil
-                layer?.backgroundColor = fill.map { roleColour($0).cgColor }
-                ring.strokeColor = nil
-            case .account:
-                image = nil
-                layer?.backgroundColor = roleColour(.accountTile).cgColor
-                letter.textColor = roleColour(.accountTileText)
-                // Hover, and while its menu is open: a 2 pt `railTileHover` ring 2 pt outside the tile (C31).
-                ring.strokeColor = isHovered || isMenuOpen ? roleColour(.railTileHover).cgColor : nil
-            case .space:
-                image = nil
-                layer?.backgroundColor = nil
-                face.backgroundColor = spaceFace == .photo ? nil : roleColour(.accountTile).cgColor
-                letter.textColor = roleColour(.accountTileText)
-                ring.strokeColor = nil
-                ring.fillColor = isChosen ? roleColour(.railTileSelected).cgColor : nil
-                markDot.fillColor = roleColour(.railDot).cgColor
-                markDot.isHidden = markDotFrame == nil
-            case .create:
-                // The plus is a layer of its own, so it can turn while the circle stays (`turnPlus()`).
-                image = nil
-                plus.contents = Self.tinted(FabricSymbol.image(SymbolUse(.plus, 16)), roleColour(.railGlyph))
-                plus.contentsScale = layer?.contentsScale ?? 2
-                layer?.backgroundColor = roleColour(.railCreateFill).cgColor
-                ring.strokeColor = nil
-            case .profile:
-                image = nil
-                layer?.backgroundColor = nil
-                // Hover, and while its menu is open: the account tile's ring (C31).
-                ring.strokeColor = isHovered || isMenuOpen ? roleColour(.railTileHover).cgColor : nil
+            let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+            let edgeRole = ThemeColourRole.railTileSelectedEdge
+            let edge = FabricTheme.current.colour(edgeRole).value(in: appearance).map { _ in
+                FabricColor.resolved(edgeRole, in: appearance).color.cgColor
             }
-            // `railTileHover` over the tile: the + circle's hover, a space tile's press (C31).
-            let covered: Bool
-            switch kind {
-            case .create: covered = isHovered
-            case .space: covered = isPressed
-            case .tab, .account, .profile: covered = false
+            let glyph = switch kind {
+            case .tab(let tab): tab.glyph(selected: isChosen)
+            case .create: FabricSymbol.image(SymbolUse(.plus, 16))
+            case .account, .profile, .space: nil as NSImage?
             }
-            cover.fillColor = roleColour(.railTileHover).cgColor
-            cover.isHidden = !covered
-            focusRing.strokeColor = roleColour(.railGlyph).cgColor
-            focusRing.isHidden = !showsFocusRing
+            decoration.paint(
+                .init(selected: isChosen, pressed: isPressed, hovered: isHovered, menuOpen: isMenuOpen,
+                      focused: showsFocusRing, unread: markDotFrame != nil, photo: spaceFace == .photo),
+                colours: .init(
+                    glyph: roleColour(.railGlyph), selected: roleColour(.railTileSelected), hover: roleColour(.railTileHover),
+                    account: roleColour(.accountTile), initials: roleColour(.accountTileText), dot: roleColour(.railDot),
+                    create: roleColour(.railCreateFill), selectedEdge: edge),
+                image: glyph)
         }
-        applySelectedEdge()
-    }
-
-    /// `image`, a template symbol, drawn in `colour`, for a layer's contents.
-    private static func tinted(_ image: NSImage?, _ colour: NSColor) -> NSImage? {
-        guard let image else {
-            return nil
-        }
-        return NSImage(size: image.size, flipped: false) { rect in
-            image.draw(in: rect)
-            colour.set()
-            rect.fill(using: .sourceAtop)
-            return true
-        }
-    }
-
-    /// The selected tab tile's 1 pt inner edge under Increase Contrast (C31: `railTileSelected` and a 1 pt `railGlyph`
-    /// inner edge): the theme's `railTileSelectedEdge`, which draws only in the increased-contrast appearances and
-    /// takes `railGlyph`'s value there. No other tile, and no tile at standard contrast, has an edge.
-    private func applySelectedEdge() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        guard case .tab = kind, isChosen, FabricTheme.current.colour(.railTileSelectedEdge).value(in: appearance) != nil else {
-            layer?.borderWidth = 0
-            layer?.borderColor = nil
-            return
-        }
-        layer?.borderWidth = 1
-        layer?.borderColor = FabricColor.resolved(ThemeColourRole.railTileSelectedEdge, in: appearance).color.cgColor
     }
 }
 
@@ -815,21 +621,30 @@ package final class RailView: NSView {
         tabTiles.first { $0.kind == .tab(.mentions) }
     }
     /// The tab labels, in the tiles' order.
-    private let tabLabels: [NSTextField] = RailTab.allCases.map { NSTextField(labelWithString: $0.label) }
+    private let tabLabels: [NSTextField] = RailTab.allCases.map {
+        WindowFieldSurface.RailColumn.caption($0.label, font: FabricFont.font(.railLabel))
+    }
     /// The space region under the tabs, holding the space tiles, which scroll under the fixed tabs.
-    package let spaceRegion = RailSpaceRegion()
+    package let spaceRegion = WindowFieldSurface.RailViewport(
+        measure: RailSpaceLayout.measure, frame: CGRect(x: 0, y: 0, width: FabricMetric[.railWidth], height: 600))
     /// The 24 pt hairline between Mentions and the first space, shown while the account has spaces.
-    package let spaceHairline = NSView()
+    package let spaceHairline = WindowFieldSurface.RailColumn.rule()
+    /// The window's measured rail placements.
+    private let column = WindowFieldSurface.RailColumn(
+        tile: FabricMetric[.railTile], accountTop: FabricMetric[.railAccountTop], tabTop: FabricMetric[.railTabTop],
+        tabPitch: FabricMetric[.railTabPitch], labelGap: FabricMetric[.railLabelGap],
+        createFromBottom: FabricMetric[.railCreateFromBottom], avatarFromBottom: FabricMetric[.railAvatarFromBottom],
+        fadeSpace: FabricMetric[.railSpaceFade])
     /// The + circle.
     package let createTile = RailTileButton(kind: .create)
     /// The own avatar.
     package let profileTile = RailTileButton(kind: .profile)
     /// The field drawn over the space region's top edge while tiles are scrolled past it.
-    package var topFade: RailEdgeFade {
+    package var topFade: WindowFieldSurface.EdgeFade {
         spaceRegion.topFade
     }
     /// The field drawn over the space region's bottom edge while tiles overflow it.
-    package var bottomFade: RailEdgeFade {
+    package var bottomFade: WindowFieldSurface.EdgeFade {
         spaceRegion.bottomFade
     }
     /// Whether the account has spaces, which decides whether the hairline and the space region show.
@@ -888,17 +703,11 @@ package final class RailView: NSView {
             tile.toolTip = label.stringValue
             tile.setVoiceOverLabel(label.stringValue)
             tile.setVoiceOverRole(.radioButton)
-            label.font = FabricFont.font(.railLabel)
-            label.alignment = .center
-            label.textColor = FabricColor.color(.railLabel)
-            label.hideFromVoiceOver()
             addSubview(tile)
             addSubview(label)
         }
-        spaceHairline.wantsLayer = true
-        spaceHairline.setAccessibilityElement(false)
-        spaceHairline.isHidden = true
         addSubview(spaceHairline)
+        spaceRegion.identifier = ShellIdentifier.spaceRegion
         spaceRegion.isHidden = true
         addSubview(spaceRegion)
         createTile.target = self
@@ -910,6 +719,7 @@ package final class RailView: NSView {
         profileTile.action = #selector(profileClicked(_:))
         addSubview(profileTile)
         choose(.home)
+        refreshColours()
     }
 
     /// The tab group VoiceOver reads the tabs in, named "Views" (DESIGN.md 3.32.2).
@@ -923,11 +733,14 @@ package final class RailView: NSView {
     /// Draws the space region's fades from `field`'s painter, redrawn when `options` change, and follows `options`'
     /// contrast in every tile and label.
     package func attach(field: FieldView, options: DisplayOptionsSource) {
-        spaceRegion.attach(field: field, options: options)
+        spaceRegion.useField(field) { [weak field] context, frame in
+            field?.painter.draw(in: context, rect: frame)
+        }
         optionsRegistration?.cancel()
         optionsRegistration = options.observe { [weak self] changed in
             self?.contrast = changed.contrast
             self?.motion = changed.motion
+            self?.spaceRegion.refreshField()
         }
         contrast = options.options.contrast
         motion = options.options.motion
@@ -1033,30 +846,12 @@ package final class RailView: NSView {
         }
     }
 
-    /// Places every tile by 3.3.4's table, in the rail's coordinates (the band's foot is y 0).
+    /// Places the fixed controls, the native labels and the space viewport in the shared rail column.
     override package func layout() {
         super.layout()
-        let tile = FabricMetric[.railTile]
-        let x = (bounds.width - tile) / 2
-        let accountTop = FabricMetric[.railAccountTop]
-        accountTile.frame = CGRect(x: x, y: accountTop, width: tile, height: tile)
-        let firstTab = accountTop + tile + FabricMetric[.railTabTop]
-        for (index, (button, label)) in zip(tabTiles, tabLabels).enumerated() {
-            let top = firstTab + CGFloat(index) * FabricMetric[.railTabPitch]
-            button.frame = CGRect(x: x, y: top, width: tile, height: tile)
-            label.sizeToFit()
-            label.frame = CGRect(x: 0, y: top + tile + FabricMetric[.railLabelGap], width: bounds.width, height: label.frame.height)
-        }
-        let createTop = bounds.height - FabricMetric[.railCreateFromBottom]
-        createTile.frame = CGRect(x: x, y: createTop, width: tile, height: tile)
-        // The hairline 12 pt under Mentions' label, the region from just under it down to `railSpaceFade` above +.
-        let labelsBottom = tabLabels.last.map(\.frame.maxY) ?? firstTab
-        let hairlineTop = (labelsBottom + Self.hairlineGap).rounded()
-        spaceHairline.frame = CGRect(x: ((bounds.width - Self.hairlineWidth) / 2).rounded(), y: hairlineTop, width: Self.hairlineWidth, height: 1)
-        let regionTop = hairlineTop + 1
-        spaceRegion.frame = CGRect(x: 0, y: regionTop, width: bounds.width, height: max(createTop - FabricMetric[.railSpaceFade] - regionTop, 0))
-        let avatarTop = bounds.height - FabricMetric[.railAvatarFromBottom]
-        profileTile.frame = CGRect(x: x, y: avatarTop, width: tile, height: tile)
+        column.place(
+            in: bounds, account: accountTile, tabs: tabTiles, captions: tabLabels,
+            create: createTile, avatar: profileTile, rule: spaceHairline, spaces: spaceRegion)
         refreshColours()
     }
 
@@ -1066,22 +861,17 @@ package final class RailView: NSView {
         refreshColours()
     }
 
-    /// The labels' and the hairline's colours in the rail's appearance and contrast.
+    /// The kit receives the current rail caption role in this appearance.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            for label in tabLabels {
-                label.textColor = FabricColor.color(.theme(.railLabel), contrast: contrast)
-            }
-            spaceHairline.layer?.backgroundColor = FabricColor.color(.theme(.railLabel), contrast: contrast).withAlphaComponent(Self.hairlineAlpha).cgColor
+            column.paint(captions: tabLabels, rule: spaceHairline, ink: FabricColor.color(.theme(.railLabel), contrast: contrast))
         }
     }
 
-    /// Mentions' label to the hairline.
-    package static let hairlineGap: CGFloat = 12
-    /// The hairline's width.
-    package static let hairlineWidth: CGFloat = 24
-    /// The hairline's strength: the rail's label colour, quietened.
-    static let hairlineAlpha: CGFloat = 0.25
+    /// The space above the rail's separator.
+    package static let hairlineGap = WindowFieldSurface.RailColumn.ruleGap
+    /// The separator's length.
+    package static let hairlineWidth = WindowFieldSurface.RailColumn.ruleWidth
 
     /// The tab labels' colours as drawn, in the tabs' order (tests read them back).
     package var tabLabelColours: [NSColor?] {
@@ -1159,204 +949,5 @@ package final class RailView: NSView {
         tile.isMenuOpen = true
         menu.popUp(positioning: nil, at: point, in: tile)
         tile.isMenuOpen = false
-    }
-}
-
-/// The rail's space region (DESIGN.md 3.3.4, C31; the owner's word of 2026-11-13): the rail's width, from just under
-/// the hairline below Mentions down to `railSpaceFade` above the + circle, with no background of its own, holding the
-/// space tiles: 32 pt tiles centred in it on a 44 pt pitch, in whole pitches, scrolling under the fixed tabs, their
-/// clipped edges faded while they scroll.
-package final class RailSpaceRegion: NSView {
-    /// The space region, once a session shows its spaces.
-    package private(set) var region: NSView?
-    /// The field drawn over the region's top edge while tiles are scrolled past it.
-    package let topFade = RailEdgeFade(edge: .top)
-    /// The field drawn over the region's bottom edge while tiles overflow it.
-    package let bottomFade = RailEdgeFade(edge: .bottom)
-    /// The observation of the region's scrolling.
-    private var scrolls: NotificationObservation?
-
-    /// An empty region.
-    package init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: FabricMetric[.railWidth], height: 600))
-        identifier = ShellIdentifier.spaceRegion
-        wantsLayer = true
-        setAccessibilityElement(false)
-        for fade in [topFade, bottomFade] {
-            fade.isHidden = true
-            addSubview(fade)
-        }
-    }
-
-    /// Regions are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates, as the rail's.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Draws the fades from `field`'s painter, redrawn when `options` change.
-    func attach(field: FieldView, options: DisplayOptionsSource) {
-        for fade in [topFade, bottomFade] {
-            fade.attach(field: field, options: options)
-        }
-    }
-
-    /// Hosts `region` below the fades.
-    func show(_ region: NSView?) {
-        scrolls = nil
-        self.region?.removeFromSuperview()
-        self.region = region
-        if let region {
-            addSubview(region, positioned: .below, relativeTo: topFade)
-        }
-        if let scroll = region as? NSScrollView {
-            scroll.contentView.postsBoundsChangedNotifications = true
-            scrolls = NotificationObservation(
-                center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
-            ) { [weak self] in
-                self?.placeFades()
-            }
-        }
-        needsLayout = true
-    }
-
-    /// Frames the region in whole pitches and places the fades.
-    override package func layout() {
-        super.layout()
-        let span = RailSpaceLayout.region(columnHeight: bounds.height, contentHeight: contentHeight() ?? documentHeight)
-        region?.frame = CGRect(x: 0, y: span.lowerBound, width: bounds.width, height: span.upperBound - span.lowerBound)
-        region?.layoutSubtreeIfNeeded()
-        placeFades()
-    }
-
-    /// How tall the tiles stand, all of them: the hosted spaces' whole pitches; nil reads the region's document.
-    package var contentHeight: () -> CGFloat? = { nil }
-
-    /// The hosted scroll view's document height, the content of a region whose host gives none.
-    private var documentHeight: CGFloat {
-        (region as? NSScrollView)?.documentView?.frame.height ?? 0
-    }
-
-    /// Shows a fade over each edge of the region that clips tiles: the top once the tiles are scrolled, the bottom while
-    /// tiles lie below the visible part.
-    func placeFades() {
-        guard let region, let scroll = region as? NSScrollView, let document = scroll.documentView, !region.isHidden else {
-            topFade.isHidden = true
-            bottomFade.isHidden = true
-            return
-        }
-        let reach = RailSpaceLayout.fadeReach
-        let visible = scroll.contentView.bounds
-        topFade.frame = CGRect(x: region.frame.minX, y: region.frame.minY, width: region.frame.width, height: reach)
-        bottomFade.frame = CGRect(x: region.frame.minX, y: region.frame.maxY - reach, width: region.frame.width, height: reach)
-        topFade.isHidden = visible.minY <= 0.5
-        bottomFade.isHidden = visible.maxY >= document.frame.height - 0.5
-    }
-}
-
-/// Which edge of the rail's space region a fade covers.
-nonisolated package enum RailFadeEdge: Sendable, Hashable {
-    /// The top edge: the field at full strength at the top, clear 12 pt below.
-    case top
-    /// The bottom edge: clear at the top, the field at full strength at the region's foot.
-    case bottom
-}
-
-/// The field drawn over one clipped edge of the rail's space region (DESIGN.md 3.3.4), faded from clear to full over
-/// 12 pt, so a tile cut by the edge dissolves into the field rather than ending in a hard line. It draws the field from
-/// the window's `FieldView` painter at its own place in the window, so it matches the field it lies on exactly; it is
-/// no accessibility element and takes no clicks.
-package final class RailEdgeFade: NSView {
-    /// The edge covered.
-    package let edge: RailFadeEdge
-    /// The field whose painter draws.
-    private weak var field: FieldView?
-    /// The display-options registration.
-    private var registration: DisplayOptionsRegistration?
-
-    /// A fade over `edge`.
-    package init(edge: RailFadeEdge) {
-        self.edge = edge
-        super.init(frame: .zero)
-        wantsLayer = true
-        layerContentsRedrawPolicy = .onSetNeedsDisplay
-        setAccessibilityElement(false)
-    }
-
-    /// Fades are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Cancels the observation.
-    isolated deinit {
-        registration?.cancel()
-    }
-
-    /// Top-left coordinates, as the field's.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Clicks go to the tiles under the fade.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    /// Draws from `field`, again whenever `options` change.
-    func attach(field: FieldView, options: DisplayOptionsSource) {
-        self.field = field
-        registration?.cancel()
-        registration = options.observe { [weak self] _ in
-            self?.needsDisplay = true
-        }
-        needsDisplay = true
-    }
-
-    /// A move or a size change redraws: the field under it is another part of the window.
-    override package func setFrameSize(_ newSize: NSSize) {
-        let changed = newSize != frame.size
-        super.setFrameSize(newSize)
-        if changed {
-            needsDisplay = true
-        }
-    }
-
-    /// A move redraws too.
-    override package func setFrameOrigin(_ newOrigin: NSPoint) {
-        let changed = newOrigin != frame.origin
-        super.setFrameOrigin(newOrigin)
-        if changed {
-            needsDisplay = true
-        }
-    }
-
-    /// An appearance change redraws.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
-    /// The field at this place, kept by a gradient from clear at the inner side to full at the edge.
-    override package func draw(_ dirtyRect: NSRect) {
-        guard let field, let context = NSGraphicsContext.current?.cgContext else {
-            return
-        }
-        let place = convert(bounds, to: field)
-        context.saveGState()
-        context.beginTransparencyLayer(auxiliaryInfo: nil)
-        context.translateBy(x: -place.minX, y: -place.minY)
-        field.painter.draw(in: context, rect: place)
-        context.translateBy(x: place.minX, y: place.minY)
-        context.setBlendMode(.destinationIn)
-        let full = edge == .top ? CGPoint(x: 0, y: 0) : CGPoint(x: 0, y: bounds.height)
-        let clear = edge == .top ? CGPoint(x: 0, y: bounds.height) : CGPoint(x: 0, y: 0)
-        NSGradient(starting: .black, ending: .black.withAlphaComponent(0))?.draw(from: full, to: clear, options: [])
-        context.endTransparencyLayer()
-        context.restoreGState()
     }
 }

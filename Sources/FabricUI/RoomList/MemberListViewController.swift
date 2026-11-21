@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricCore
 package import FabricPresentation
 internal import FabricStore
@@ -15,12 +16,10 @@ internal import SwiftUI
 /// ```
 package final class MemberListViewController: NSViewController, FrameClient {
     /// The row height.
-    package static let rowHeight = MemberRowMetrics.summaryHeight
+    package static let rowHeight = MemberRowLayout.summaryHeight
 
     /// Where frames come from.
     private let scheduler: any FrameScheduling
-    /// The scroll view.
-    private let scrollView = NSScrollView()
     /// The table.
     package let table = RoomListTableView(identifier: "members")
     /// The coverage line.
@@ -47,24 +46,14 @@ package final class MemberListViewController: NSViewController, FrameClient {
 
     /// Builds the table and the coverage line.
     package override func loadView() {
-        scrollView.hasVerticalScroller = true
-        scrollView.documentView = table
         table.rowHeight = Self.rowHeight
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityLabel(L10n.memberListLabel())
-        let container = NSView()
-        container.addSubview(status)
-        container.addSubview(scrollView)
-        view = container
-    }
-
-    /// Frames the coverage line and the list.
-    package override func viewDidLayout() {
-        super.viewDidLayout()
-        let height: CGFloat = statusText == nil ? 0 : 22
-        status.frame = NSRect(x: 0, y: view.bounds.height - height, width: view.bounds.width, height: height)
-        scrollView.frame = NSRect(x: 0, y: 0, width: view.bounds.width, height: view.bounds.height - height)
+        view = MemberListPane(table: table, status: status) { [weak self] frame in
+            guard let self else { return }
+            self.status.show(self.statusText.map { [RowLine(text: $0, frame: frame, style: .secondary)] } ?? [])
+        }
     }
 
     /// The list shown, if any (tests and diagnostics: what the list asked for and which read it shows).
@@ -134,7 +123,7 @@ package final class MemberListViewController: NSViewController, FrameClient {
             return
         }
         statusText = text
-        status.show(text.map { [RowLine(text: $0, frame: NSRect(x: 12, y: 3, width: max(view.bounds.width - 24, 0), height: 16), style: .secondary)] } ?? [])
+        (view as? MemberListPane)?.showsCoverage = text != nil
         status.setAccessibilityElement(text != nil)
         status.setAccessibilityRole(.staticText)
         status.setAccessibilityLabel(text)

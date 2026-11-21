@@ -36,6 +36,37 @@ struct FormFeedbackGalleryTests {
         #expect(root.fittingSize.height == 19)
     }
 
+    /// Verification and Settings keep refusal explanations readable with and without a native retry.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [140, 300])
+    func refusalKeepsTheExplanationReadable(appearance: ComponentGalleryAppearance, width: Int) throws {
+        // Arrange
+        let line = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) ?? NSImage()
+        let arrow = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil) ?? NSImage()
+        let row = VStack(alignment: .leading, spacing: 12) {
+            FormRefusalLine("The camera could not be started for verification.", symbol: "exclamationmark.triangle")
+            InlineNoticeField(tint: .secondary, symbol: line, retry: FormFeedbackRetry("Try Again", symbol: arrow) {}) {
+                Text("Settings could not be loaded.")
+            }
+        }
+        .frame(width: CGFloat(width), alignment: .leading)
+        let controller = NSHostingController(rootView: row)
+        let native = try #require(NSAppearance(named: appearance.appearance))
+        controller.view.appearance = native
+        let size = controller.sizeThatFits(in: CGSize(width: CGFloat(width), height: 120))
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in controller.view })
+        if let directory = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"],
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            let url = URL(fileURLWithPath: directory).appendingPathComponent("verification-refusal-\(appearance)-\(width).png")
+            try png.write(to: url)
+        }
+
+        // Assert
+        #expect(bitmap.pixelsWide == width * 2)
+        #expect(bitmap.pixelsHigh > (width == 140 ? 40 : 20))
+    }
+
     /// Captures the slot the offscreen form uses.
     private struct Probe: NSViewRepresentable {
         /// The native probe.

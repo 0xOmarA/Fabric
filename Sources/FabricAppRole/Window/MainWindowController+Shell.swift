@@ -456,7 +456,8 @@ extension MainWindowController: MenuBarFacts {
             let mayAlert = capabilities.availability(of: .setRoomNotificationLevel) == .offered
             switch joined.alerts {
             case .read(.muted): alerts = mayAlert ? .hidden : .absent
-            case .read(.alerting), .loading: alerts = mayAlert ? .alerting : .absent
+            case .read(.alerting): alerts = mayAlert ? .alerting : .absent
+            case .loading: alerts = mayAlert ? .loading : .absent
             }
         case .held:
             present = true
@@ -484,7 +485,7 @@ extension MainWindowController: MenuBarFacts {
             name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: topic, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
             call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence,
-            verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil)
+            verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil, encrypted: stored?.encryption == .encrypted)
     }
 
     /// The facepile's members: the first three joined, the user left out while three others are joined.

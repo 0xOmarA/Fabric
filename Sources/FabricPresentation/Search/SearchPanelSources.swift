@@ -286,10 +286,10 @@ nonisolated package struct StoreSearchPanelDirectory: SearchPanelDirectory {
 
 // MARK: Recent searches (O6, V4)
 
-/// The account's recent searches: up to five, newest first, sealed in the store as message text is. The store step that
+/// The account's recent searches: up to ten, newest first, sealed in the store as message text is. The store step that
 /// keeps them is the lead's to give; `InMemoryRecentSearches` stands in until then.
 nonisolated package protocol RecentSearchKeeping: Sendable {
-    /// The recent searches, newest first, at most five.
+    /// The recent searches, newest first, up to the panel's limit.
     func recent() async -> [String]
     /// `query` was run: it becomes the newest (moved up if kept), the oldest beyond five goes.
     func remember(_ query: String) async
@@ -305,7 +305,7 @@ nonisolated package final class InMemoryRecentSearches: RecentSearchKeeping {
     /// The searches, newest first.
     private let kept: Mutex<[String]>
 
-    /// `kept` kept, at most five.
+    /// The newest searches, up to the panel's limit.
     package init(_ kept: [String] = []) {
         self.kept = Mutex(Array(kept.prefix(SearchPanelRules.recentSearchLimit)))
     }
@@ -341,77 +341,5 @@ nonisolated package final class InMemoryRecentSearches: RecentSearchKeeping {
     /// Removes all at once (the account signed out).
     package func forgetAllNow() {
         kept.withLock { $0 = [] }
-    }
-}
-
-// MARK: Message previews (the engine)
-
-/// What a message preview asks: the field's query, whether its last term matches as a word's beginning (M16, O1), and how
-/// many.
-nonisolated package struct SearchPreviewRequest: Sendable, Hashable {
-    /// The query as typed.
-    package let text: String
-    /// The plain terms.
-    package let terms: [String]
-    /// The term being typed, which matches as a word's beginning from its third letter.
-    package let beginning: String?
-    /// The most previews.
-    package let limit: Int
-    /// Now, on the window's clock, which the previews' times are relative to.
-    package let now: Date
-
-    /// A request of these parts.
-    package init(text: String, terms: [String], beginning: String?, now: Date, limit: Int = SearchPanelRules.messageLimit) {
-        self.text = text
-        self.terms = terms
-        self.beginning = beginning
-        self.now = now
-        self.limit = limit
-    }
-}
-
-/// The best messages for a query while it is typed (S3 row 6). The new engine answers it; until then the stand-in asks
-/// today's index for the plain terms.
-nonisolated package protocol SearchMessagePreviewing: Sendable {
-    /// Up to `request.limit` previews.
-    func previews(_ request: SearchPreviewRequest) async -> [SearchMessagePreview]
-}
-
-/// No previews.
-nonisolated package struct NoSearchPreviews: SearchMessagePreviewing {
-    /// None.
-    package init() {}
-
-    /// None.
-    package func previews(_ request: SearchPreviewRequest) async -> [SearchMessagePreview] {
-        []
-    }
-}
-
-/// Previews from today's index: the plain terms searched everywhere, the newest hits described as previews.
-nonisolated package struct IndexSearchPreviews: SearchMessagePreviewing {
-    /// Where the query runs: a session of the panel's own, so the results page's queries are never superseded by it.
-    private let session: any SearchQuerying
-    /// What describes the hits.
-    private let describer: any SearchPanelDescribing
-
-    /// Previews over `session`, described by `describer`.
-    package init(session: any SearchQuerying, describer: any SearchPanelDescribing) {
-        self.session = session
-        self.describer = describer
-    }
-
-    /// The newest hits of the plain terms.
-    package func previews(_ request: SearchPreviewRequest) async -> [SearchMessagePreview] {
-        let text = request.terms.joined(separator: " ")
-        guard !text.isEmpty else {
-            return []
-        }
-        let query = SearchQuery(text: UserText(text), scope: .account, sequence: 0)
-        guard case .page(let page) = try? await session.firstPage(query) else {
-            return []
-        }
-        let hits = Array(page.hits.prefix(request.limit))
-        return await describer.previews(of: hits, query: text, now: request.now)
     }
 }

@@ -61,6 +61,10 @@ struct NotificationsBannerTests {
         let wording = HealthWording(server: "example.org", user: "@you:example.org")
         let content = try #require(NotificationsBannerContent.of(expected.fact))
         let permission = reminder.compactPermissionCopy
+        let text = switch reminder {
+        case .recoverySetup: "No recovery key. Losing devices risks losing encrypted messages."
+        default: permission?.text ?? content.sentence
+        }
 
         // Act
         let sidebar = HealthLine.of(expected.fact, wording: wording)
@@ -69,7 +73,7 @@ struct NotificationsBannerTests {
         // Assert
         #expect(content.fix == expected.fix)
         #expect(sidebar == fallback)
-        #expect(sidebar.text == (permission?.text ?? content.sentence))
+        #expect(sidebar.text == text)
         #expect(sidebar.button?.title == (permission?.link ?? content.link))
         #expect(sidebar.button?.action == .fix(expected.fix))
         #expect(sidebar.dismissal == (expected.dismissibleSidebar ? expected.fact : nil))

@@ -27,6 +27,8 @@ package final class ReactionPillsView: NSView {
     }
     /// The pills shown, in order.
     private(set) var pills: [ReactionPill] = []
+    /// The passive surface that places the measured pills.
+    private let strip = MessageReactionStripView(frame: .zero)
     /// The Add Reaction pill.
     private let addPill = AddReactionPill()
     /// The reactions shown.
@@ -39,7 +41,9 @@ package final class ReactionPillsView: NSView {
     /// An empty line.
     package init() {
         super.init(frame: .zero)
-        addSubview(addPill)
+        strip.autoresizingMask = [.width, .height]
+        addSubview(strip)
+        strip.addSubview(addPill)
         addPill.isHidden = true
         addPill.target = self
         addPill.action = #selector(addPressed(_:))
@@ -63,7 +67,8 @@ package final class ReactionPillsView: NSView {
 
     /// What resting the pointer at `point` (this view's coordinates) shows: the words of the hover card of the pill under it.
     package func toolTip(at point: CGPoint) -> String? {
-        pills.first { $0.frame.contains(point) }?.toolTip
+        let location = strip.convert(point, from: self)
+        return pills.first { $0.frame.contains(location) }?.toolTip
     }
 
     /// Whether the Add Reaction pill shows.
@@ -104,7 +109,7 @@ package final class ReactionPillsView: NSView {
                 pill.action = #selector(pillPressed(_:))
                 pill.onViewReactions = { [weak self] in self?.onViewReactions() }
                 pill.hoverCard = onHoverCard
-                addSubview(pill, positioned: .below, relativeTo: addPill)
+                strip.addSubview(pill, positioned: .below, relativeTo: addPill)
                 return pill
             }
         }
@@ -132,18 +137,16 @@ package final class ReactionPillsView: NSView {
 
     /// Places the controls from the layout used to reserve their row's height.
     func place(_ layout: ReactionLayout) {
-        let direction = userInterfaceLayoutDirection
+        strip.frame = bounds
+        strip.arrange(pills, add: addPill, layout: layout, direction: userInterfaceLayoutDirection)
         for (pill, measured) in zip(pills, layout.pills) {
-            pill.frame = layout.frame(measured.frame, direction: direction)
             pill.showGeometry(measured)
-        }
-        if let slot = layout.addSlot {
-            addPill.frame = layout.frame(slot, direction: direction)
         }
     }
 
     /// A pill was pressed.
     @objc private func pillPressed(_ sender: ReactionPill) {
+        guard pills.contains(where: { $0 === sender }) else { return }
         onToggle(sender.reaction.key)
     }
 
@@ -167,6 +170,8 @@ final class ReactionPill: NSControl, PointerFollowing {
     private(set) var isHovered = false
     /// The measured face. The control takes its clicks and speaks for it.
     private let face: ReactionPillView
+    /// Tracks the native press until it is released.
+    private var click = ClickRelease()
     /// The hover's tracking area.
     private var tracking: NSTrackingArea?
     /// Opens the list of everyone who reacted, from the pill's Accessibility action.
@@ -208,10 +213,25 @@ final class ReactionPill: NSControl, PointerFollowing {
     /// The measured face paints the control.
     override func draw(_ dirtyRect: NSRect) {}
 
-    /// A mouse press closes the temporary tooltip and toggles an enabled reaction.
+    /// Shows local feedback while a permitted pointer press is held.
     override func mouseDown(with event: NSEvent) {
         hoverCard(nil, self)
-        _ = accessibilityPerformPress()
+        click.press(inside: isEnabled)
+        face.pressed = click.pressed
+    }
+
+    /// The face returns to its resting state when the press leaves the capsule.
+    override func mouseDragged(with event: NSEvent) {
+        face.pressed = click.pressed && isEnabled && bounds.contains(convert(event.locationInWindow, from: nil))
+    }
+
+    /// The shared reaction changes only on the release of a permitted press inside the capsule.
+    override func mouseUp(with event: NSEvent) {
+        face.pressed = false
+        let inside = isEnabled && bounds.contains(convert(event.locationInWindow, from: nil))
+        if click.release(inside: inside) {
+            _ = accessibilityPerformPress()
+        }
     }
 
     /// VoiceOver can toggle the same enabled reaction.

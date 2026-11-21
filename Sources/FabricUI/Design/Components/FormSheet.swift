@@ -43,15 +43,8 @@ package struct FormSheet<Content: View, Footer: View>: View {
         SheetShell(title, size: size, surface: colour(.cardBackground), leading: leading) {
             PrefsText(title, role: .sheetTitle, colour: .fixed(.bodyText))
         } close: {
-            Button(action: close) {
-                Image(nsImage: FabricSymbol.image(Self.closeSymbol) ?? NSImage()).renderingMode(.template)
-                    .foregroundStyle(colour(.metaText))
-                    .frame(width: SheetShellMetrics.closeTarget, height: SheetShellMetrics.closeTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PrefsPlainButtonStyle())
-            .accessibilityLabel(closeLabel)
-            .help(closeLabel)
+            FormTitleCloseButton(closeLabel, glyph: FabricSymbol.image(Self.closeSymbol) ?? NSImage(),
+                                 ink: colour(.metaText), style: PrefsPlainButtonStyle(), close: close)
             .firstClick(size == .verification ? .others : .onlyHere)
             .keyboardShortcut(size == .verification ? .cancelAction : nil)
         } content: {

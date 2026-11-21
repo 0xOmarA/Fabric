@@ -40,11 +40,21 @@ package struct LeaseEventLoading: EventFetching {
 
     /// Loads `event` of `room` through the current lease's loader.
     package func fetch(_ event: EventId, in room: RoomId) async -> EventLoad {
+        await load(event, in: room, waitsForRetry: false)
+    }
+
+    /// Repeats the read through the current lease, respecting the event loader's backoff for this ID.
+    package func retry(_ event: EventId, in room: RoomId) async -> EventLoad {
+        await load(event, in: room, waitsForRetry: true)
+    }
+
+    /// Keeps the link between this account's active lease and the requested event.
+    private func load(_ event: EventId, in room: RoomId, waitsForRetry: Bool) async -> EventLoad {
         guard let runtime = await coordinator.runtime(of: account),
             case .current(let loader) = runtime.leaseScoped(EventLoader.self, build: { runtime.eventLoader(sender: sender, time: time) })
         else {
             return .unavailable(.ownershipLost)
         }
-        return await loader.fetch(event, in: room)
+        return await loader.load(event, in: room, trace: .random(), waitsForRetry: waitsForRetry)
     }
 }

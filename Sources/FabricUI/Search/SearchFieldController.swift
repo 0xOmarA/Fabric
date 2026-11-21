@@ -51,8 +51,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// A person's profile was chosen in the panel.
     package var onOpenProfile: (UserId) -> Void = { _ in }
-    /// A message was chosen in the panel: the results open for the text with it chosen beside them.
-    package var onOpenMessage: (String, SearchMessagePreview) -> Void = { _, _ in }
     /// The placeholder naming the account: "Search all of example.org".
     package private(set) var basePlaceholder = ""
     /// Whether "Message @user:server" is offered for any user: the account can start a direct conversation (a guest
@@ -185,7 +183,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onOpenLink = { _ in }
         onMessage = { _ in }
         onOpenProfile = { _ in }
-        onOpenMessage = { _, _ in }
         driver.forgetAccount()
         people?.clear()
         people = nil
@@ -363,9 +360,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
         driver.openProfile = { [weak self] user in
             self?.onOpenProfile(user)
-        }
-        driver.openMessage = { [weak self] text, preview in
-            self?.onOpenMessage(text, preview)
         }
     }
 

@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricAPI
@@ -332,7 +333,7 @@ package final class MainWindowController: NSWindowController {
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
-    private var navigationTicket = 0
+    private(set) var navigationTicket = 0
     /// The local selection read for the account's first Home visit.
     private var firstHomeReading: ModelTask?
     /// The questions shown about one conversation, closed when the window shows another (`ask(about:of:_:answer:)`).
@@ -647,11 +648,15 @@ package final class MainWindowController: NSWindowController {
             }
             self.sendFiles(files, placement: placement, unrecorded: unrecorded)
         }
+        for composerSurface in [pane.composerSurface, threadCard.composerSurface] {
+            composerSurface.attachmentLimit = { [weak self] in self?.session?.surface.media.uploadLimit }
+            composerSurface.attachmentLimitReason = { limit in AppCopy.fileNotSent(.tooLarge(limit: limit)) }
+            composerSurface.chooseSticker = { [weak self] composer, anchor in
+                self?.chooseSticker(for: composer, from: anchor)
+            }
+        }
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
-        }
-        pane.composerSurface.chooseSticker = { [weak self] composer, anchor in
-            self?.chooseSticker(for: composer, from: anchor)
         }
         pane.composerSurface.sendPoll = { [weak self] composer, poll in
             self?.startPoll(poll, from: composer)
@@ -1147,13 +1152,18 @@ package final class MainWindowController: NSWindowController {
     /// which is brought forward first, placed on the display the run asks for (`bringForward()`). Both Help items stay
     /// enabled after Close Window, and a sheet begun on a window that is not on screen runs as a window of its own,
     /// which AppKit shows on the main display: on the window brought forward, it shows where the window shows.
-    package func presentExportLogs() {
+    package func presentExportLogs(purpose: LogExportPurpose = .export) {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(
-            model: LogExportModel(exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader), chooser: parts.chooser
-        ) { [weak self] sheet in
+        let model = LogExportModel(
+            exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader
+        ) { [weak self] model, file in
+            guard purpose == .report, let self, let sheet = exportSheet, sheet.model === model else { return }
+            dismissExportLogs(sheet)
+            parts.links.revealInFinder(file)
+        }
+        let sheet = ExportLogsSheet(model: model, chooser: parts.chooser, purpose: purpose) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet
@@ -1470,6 +1480,9 @@ extension MainWindowController: DestinationNavigating {
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     func startNavigation() -> Int {
         searchGivesWay()
+        if threadCard.awaitsRoot {
+            closeThread()
+        }
         navigationTicket += 1
         return navigationTicket
     }

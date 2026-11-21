@@ -59,12 +59,19 @@ extension OutgoingRepository: EchoSource {
 nonisolated package protocol EventFetching: Sendable {
     /// Fetches `event` of `room` unless the store already answers for it, and reports how the load ended.
     func fetch(_ event: EventId, in room: RoomId) async -> EventLoad
+    /// Repeats a read the user asked to retry, after any active loader backoff.
+    func retry(_ event: EventId, in room: RoomId) async -> EventLoad
     /// Asks, once, the account's own homeserver for the member state in `room` of each of `people`, mentioned in a
     /// shown row and unknown to the store, so their pills read their names (`EventLoader.resolveMentioned`).
     func resolveMentioned(_ people: [UserId], in room: RoomId) async
 }
 
 extension EventFetching {
+    /// A source without a retry cache simply reads again.
+    package func retry(_ event: EventId, in room: RoomId) async -> EventLoad {
+        await fetch(event, in: room)
+    }
+
     /// A source that asks for no person.
     package func resolveMentioned(_ people: [UserId], in room: RoomId) async {}
 }
@@ -74,6 +81,11 @@ extension EventLoader: EventFetching {
     /// Loads `event` of `room` under a new trace.
     package func fetch(_ event: EventId, in room: RoomId) async -> EventLoad {
         await load(event, in: room, trace: .random())
+    }
+
+    /// Repeats the read once the loader can ask the server again.
+    package func retry(_ event: EventId, in room: RoomId) async -> EventLoad {
+        await load(event, in: room, trace: .random(), waitsForRetry: true)
     }
 
     /// Resolves `people` under a new trace.

@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -193,7 +194,11 @@ package final class RoomPaneController: NSViewController {
         addChild(timeline)
         body.addSubview(timeline.view)
         composerSurface.replyPreview = { [weak self] event in
-            ComposerReplyPreview.of(event, in: self?.timeline.displayed ?? [])
+            self?.timeline.composerReplyPreview(to: event) ?? .waiting
+        }
+        timeline.mediaTileChanged = { [weak self] row in
+            guard case .item(.event(let event)) = row else { return }
+            self?.composerSurface.replyPreviewMayHaveChanged(event: event)
         }
         timeline.displayedChanged = { [weak self] in
             guard let self else {
@@ -256,9 +261,12 @@ package final class RoomPaneController: NSViewController {
             tabContent?.view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(top, 0))
             composerSurface.frame.size.width = bounds.width
             let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
-            composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
+            let composerFrame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
             let listBottom = accessory + ComposerLayout.listGap
-            timeline.view.frame = NSRect(x: 0, y: listBottom, width: bounds.width, height: max(top - listBottom, 0))
+            let listFrame = NSRect(x: 0, y: listBottom, width: bounds.width, height: max(top - listBottom, 0))
+            ComposerGrowth.place(
+                composer: composerSurface, at: composerFrame, transcript: timeline.view, at: listFrame,
+                duration: composerSurface.takeGrowthDuration(motion: timeline.environment.options.options.motion))
             status.frame = .zero
         case .newConversation:
             timeline.view.frame = .zero

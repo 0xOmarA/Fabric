@@ -209,12 +209,6 @@ extension MainWindowController {
         field.onOpenProfile = { [weak self] user in
             self?.showProfile(user, of: key, click: nil)
         }
-        field.onOpenMessage = { [weak self] text, preview in
-            guard let self else { return }
-            self.openSearch(text, showing: .messages)
-            self.search?.page.select(preview.event)
-            self.openSearchResult(.event(key, preview.room, preview.event, preview.thread), marks: preview.marks)
-        }
         field.driver.feeds = panelFeeds(of: session, describer: describer)
         field.people = peopleLookup(of: session, census: census)
         nameSearchField(for: session)
@@ -235,7 +229,7 @@ extension MainWindowController {
             dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) })
     }
 
-    /// What the owner's order's suggestions panel reads for `session` (3.6.2): today's directories and index behind the
+    /// What the owner's order's suggestions panel reads for `session` (3.6.2): the directories behind the
     /// panel's protocols, the open conversation, the recents; recent searches in memory and no use signals until the
     /// store step that keeps them.
     private func panelFeeds(of session: AccountSession, describer: StoreSearchDescriber) -> SearchPanelFeeds {
@@ -253,9 +247,8 @@ extension MainWindowController {
         }
         // The text is read by the query language, with dates read as the results page reads them (3.6.2).
         feeds.reader = SearchPanelQueryReader { QueryDateContext(now: TimeFormatter.date(of: echo.now()), timeZone: .autoupdatingCurrent) }
-        feeds.previews = IndexSearchPreviews(session: surface.messageSearch.view(), describer: describer)
-        feeds.supportsMentions = {
-            await surface.messageSearch.abilities(.account, visible: .everything).contains(.mentions)
+        feeds.abilities = {
+            await surface.messageSearch.abilities(.account, visible: .everything)
         }
         feeds.now = { [clock = parts.echoClock] in
             Date(timeIntervalSince1970: TimeInterval(clock.now().milliseconds) / 1_000)

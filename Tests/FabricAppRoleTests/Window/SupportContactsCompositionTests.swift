@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricNet
@@ -47,6 +48,54 @@ struct SupportContactsCompositionTests {
 
     /// Two support contacts and the page offered beside them.
     private static let directoryWithPage = #"{"contacts":[{"email_address":"admin@example.org","role":"m.role.admin"},{"email_address":"security@example.org","role":"m.role.security"}],"support_page":"https://support.example.org/help"}"#
+
+    /// The answer that makes the locked page offer a support action.
+    private static let lockedSupportDocument = #"{"contacts":[{"email_address":"admin@example.org","role":"m.role.admin"}],"support_page":"https://support.example.org/help"}"#
+
+    /// The same read updates a permanent locked page and its button opens the same account's contact sheet.
+    @Test func lockedPageGainsItsSupportActionWhenTheAccountOfferArrives() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 0)
+        let path = "/.well-known/matrix/support"
+        open.scene.transport.hold(.get, path)
+        let process = try #require(open.composition.process)
+        let window = open.window
+        process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked && open.scene.transport.count(.get, path) == 1 }
+        let unknown = (window.lockedSlots.views?.pane as? FullPageStateView)?.buttons.map(\.title)
+
+        // Act
+        open.scene.transport.answerOnce(.get, path, status: 200, body: Self.lockedSupportDocument)
+        await open.scene.settle { (window.lockedSlots.views?.pane as? FullPageStateView)?.primary != nil }
+        let page = try #require(window.lockedSlots.views?.pane as? FullPageStateView)
+        let action = page.buttons.map(\.title)
+        page.primary?.performClick(nil)
+        open.scene.transport.answerOnce(.get, path, status: 200, body: Self.lockedSupportDocument)
+        await open.scene.settle {
+            guard case .serverSupport(let model)? = window.form?.kind else {
+                return false
+            }
+            return model.listing?.contacts.count == 1
+        }
+        let form = window.form?.account
+        guard case .serverSupport(let model)? = window.form?.kind else {
+            Issue.record("The locked page action did not open the support sheet")
+            await open.close()
+            return
+        }
+        model.refresh()
+        open.scene.transport.answerOnce(.get, path, status: 404, body: "{}")
+        await open.scene.settle { model.phase == .empty }
+        let absent = (window.lockedSlots.views?.pane as? FullPageStateView)?.buttons.map(\.title)
+        let names = open.scene.prompts.alerts.map(\.title)
+        await open.close()
+
+        // Assert
+        #expect(unknown == [] && absent == [])
+        #expect(action == ["Contact Server Support…"])
+        #expect(form == open.account.key)
+        #expect(names == ["Account Locked"])
+    }
 
     /// The restriction alert opens a sheet in its own account with every contact, plus the support page.
     @Test func alertOpensTheWholeSupportDirectory() async throws {

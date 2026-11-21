@@ -38,10 +38,6 @@ package final class SetupPageView: SetupPageLayoutView {
     package static let titleTop = SetupPageMetrics.titleTop
     /// Inset of a full-width onboarding step.
     package static let stepLeadingInset = SetupPageMetrics.stepLeadingInset
-    /// The shake of a refused password or code (3.22.12): its swings' distance and its duration.
-    static let shakeDistance: CGFloat = 6
-    /// The shake's duration.
-    static let shakeDuration: CFTimeInterval = 0.3
 
     /// The page drawn.
     package private(set) var page: SetupPage
@@ -107,8 +103,6 @@ package final class SetupPageView: SetupPageLayoutView {
     private(set) var rowWidth: CGFloat = SetupPageMetrics.columnWidth
     /// The width the title was built at.
     private var builtTitleWidth: CGFloat = SetupPageMetrics.titleWidth
-    /// The plain views whose layer fill follows a colour role.
-    private var fills: [(view: NSView, role: ColourRole)] = []
     /// Keeps the controls' targets alive.
     private var targets: [ClosureButtonTarget] = []
     /// Whether the next layout scrolls an overflowing page to its top: the column just moved into the scroll view, or a
@@ -280,7 +274,6 @@ package final class SetupPageView: SetupPageLayoutView {
         let focusedIndex = focused.flatMap { button in keyViewOrder.firstIndex { $0 === button } }
         availableMethods = rows.flatMap(\.views).compactMap { $0 as? SetupMethodButton }
         targets = []
-        fills = []
         arrangement = page.layout.arrangement
         keepsFooterInView = page.footer.trailing?.action == .register
         rowWidth = fittedColumnWidth
@@ -290,6 +283,9 @@ package final class SetupPageView: SetupPageLayoutView {
         let builder = SetupRowBuilder(
             page: page, width: rowWidth, titleWidth: fittedTitleWidth, appearance: appearance, contrast: contrast, appIcon: appIcon, host: self)
         let built = builder.rows(primary: trailingButton, leading: leadingButton)
+        deviceGrantScrollHint = built.contains { $0.kind == .qrCode }
+            ? SetupText.plain(SetupCopy.deviceGrantScrollHint, font: SetupText.fieldLineFont, colour: .metaText, alignment: .center)
+            : nil
         install(built, retaining: leadingButton.map { [$0.plateView] } ?? [])
         availableMethods.removeAll()
         if let focused, let focusedIndex, !keyViewOrder.contains(where: { $0 === focused }) {
@@ -471,7 +467,7 @@ package final class SetupPageView: SetupPageLayoutView {
             guard let button else {
                 return
             }
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + SetupInlineRows.menuClearance), in: button)
         }
         targets.append(target)
         button.target = target
@@ -486,12 +482,6 @@ package final class SetupPageView: SetupPageLayoutView {
         targets.append(target)
         item.target = target
         item.action = #selector(ClosureButtonTarget.run(_:))
-    }
-
-    /// Registers `view` as a plain view filled with `role`.
-    func fill(_ view: NSView, with role: ColourRole) {
-        view.wantsLayer = true
-        fills.append((view, role))
     }
 
     /// The region select showing `region`, made once and kept so its menu of every region is built once and the pop-up
@@ -601,18 +591,14 @@ package final class SetupPageView: SetupPageLayoutView {
             return
         }
         shakesField = nil
-        guard motion == .standard, page.refusedField == id, let layer = boxes[id]?.layer else {
+        guard motion == .standard, page.refusedField == id, let field = boxes[id] else {
             return
         }
-        let shake = CAKeyframeAnimation(keyPath: AnimatedProperty.position.rawValue)
-        shake.isAdditive = true
-        shake.values = [0, -1, 1, -1, 1, -1, 1, 0].map { NSValue(point: NSPoint(x: $0 * Self.shakeDistance, y: 0)) }
-        shake.duration = Self.shakeDuration
-        layer.add(shake, forKey: Self.shakeKey)
+        SetupPageTransition.shake(field)
     }
 
     /// The key of the shake's animation.
-    package static let shakeKey = "setupShake"
+    package static let shakeKey = SetupPageTransition.shakeKey
 
     /// Gives the focus back after a busy state or with a new refusal of input, when it is on the page or nowhere (a
     /// disabled field leaves it on the window): the refused field takes it with its text selected; otherwise the field
@@ -735,7 +721,7 @@ package final class SetupPageView: SetupPageLayoutView {
     private func applyColours() {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         let background = FabricColor.resolved(.cardBackground, in: appearance).color
-        applySurface(background: background, fills: fills.map { ($0.view, FabricColor.resolved($0.role, in: appearance).color) })
+        applySurface(background: background)
     }
 }
 

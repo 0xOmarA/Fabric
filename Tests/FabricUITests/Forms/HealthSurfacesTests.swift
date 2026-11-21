@@ -24,7 +24,7 @@ struct HealthSurfacesTests {
         // Act
         let pane = HealthLineRowView(line: line, palette: .listPane) { _ in }
         let card = HealthLineRowView(line: line, palette: .popover) { _ in }
-        let links = try [pane, card].map { try #require($0.button as? HealthLineLink) }
+        let links = try [pane, card].map { try #require($0.button as? ContentLinkButton) }
         let fonts = links.map { Self.font(of: $0.attributedTitle) }
         let underlines = links.map { Self.underline(of: $0.attributedTitle) }
 
@@ -63,6 +63,8 @@ struct HealthSurfacesTests {
         let popovers = Self.classes(in: host).filter { $0.contains("Popover") }
         surface.mouseDown(with: try #require(NSEvent.mouseEvent(
             with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        surface.mouseUp(with: try #require(NSEvent.mouseEvent(
+            with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
         let closedByClick = (detail: footer.detail == nil, gone: !host.subviews.contains(surface))
         let lines = [stalled, HealthLine.of(.offline, wording: Self.wording), HealthLine.of(.ownershipBlocked, wording: Self.wording)]
         footer.show(lines)
@@ -139,18 +141,18 @@ struct HealthSurfacesTests {
         // Act
         footer.appearance = native
         footer.show([line], palette: .listPane)
-        let home = try #require(footer.rows.first?.button as? HealthLineLink)
+        let home = try #require(footer.rows.first?.button as? ContentLinkButton)
         footer.show([line], palette: .mentions)
         let size = CGSize(width: 260, height: footer.contentHeight(forWidth: 260))
         _ = try #require(FabricComponents.ComponentGallery.bitmap(size: size, appearance: option) { _ in footer })
         let row = try #require(footer.rows.first)
-        let link = try #require(row.button as? HealthLineLink)
+        let link = try #require(row.button as? ContentLinkButton)
         let textInk = try #require(Self.ink(in: row.label.attributedStringValue))
         let linkInk = try #require(Self.ink(in: link.attributedTitle))
         let glyph = try #require(row.glyph as? NSImageView)
         let glyphInk = try #require(glyph.contentTintColor?.usingColorSpace(.sRGB))
         footer.show([line], palette: .listPane)
-        let restored = try #require(footer.rows.first?.button as? HealthLineLink)
+        let restored = try #require(footer.rows.first?.button as? ContentLinkButton)
 
         // Assert
         #expect(home.ink == .theme(.listText) && restored.ink == home.ink)

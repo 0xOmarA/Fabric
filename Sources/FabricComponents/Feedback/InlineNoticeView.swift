@@ -52,6 +52,8 @@ package final class InlineNoticeView: NSView {
     package private(set) var retryBesideSentence = true
     /// The line's height after placement.
     package private(set) var contentHeight: CGFloat = 0
+    /// Whether this message has a weather mark.
+    private let showsMarker: Bool
     /// The placement and text style resolved for the host.
     private let placement: Placement
     /// An optional callback attached by the kit to a local retry.
@@ -59,14 +61,17 @@ package final class InlineNoticeView: NSView {
 
     /// Creates the native, clickable children once. Field link targets are already configured by the host.
     package init(
-        sentence: NSTextField, tint: NSColor, placement: Placement, actions: [NSButton] = [], retryAction: (() -> Void)? = nil
+        sentence: NSTextField, tint: NSColor, placement: Placement, actions: [NSButton] = [],
+        showsMarker: Bool = true, retryAction: (() -> Void)? = nil
     ) {
         self.sentence = sentence
         self.placement = placement
+        self.showsMarker = showsMarker
         self.retryAction = retryAction
         actionControls = actions
         super.init(frame: CGRect(origin: .zero, size: Metrics.initialSize))
         glyph.image = RefusalTriangle.image()
+        glyph.isHidden = !showsMarker
         glyph.imageScaling = .scaleNone
         glyph.contentTintColor = tint
         glyph.setAccessibilityElement(false)
@@ -158,7 +163,7 @@ package final class InlineNoticeView: NSView {
             beside = false
         case .retry:
             markX = 0
-            textX = mark.width + Metrics.markGap - Metrics.retryTextInset
+            textX = showsMarker ? mark.width + Metrics.markGap - Metrics.retryTextInset : 0
             let natural = sentence.attributedStringValue.size().width.rounded(.up) + Metrics.labelAllowance
             let retryWidth = retry.map { $0.frame.width + Metrics.actionGap } ?? 0
             beside = retry == nil || textX + natural + retryWidth <= width
