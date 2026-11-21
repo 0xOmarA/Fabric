@@ -378,7 +378,7 @@
     "owners": [
       "Sources/FabricComponents/Forms/VerificationContent.swift"
     ],
-    "call": "\\b(?:VerificationSubjectRow|VerificationDeviceTile|VerificationProgressRow)\\s*(?:\\(|\\{)",
-    "bypass": "\\bstruct\\s+\\w*Verification(?:SubjectRow|DeviceTile|ProgressRow)\\b"
+    "call": "\\b(?:VerificationSubjectRow|VerificationDeviceTile)\\s*(?:\\(|\\{)",
+    "bypass": "\\bstruct\\s+\\w*Verification(?:SubjectRow|DeviceTile)\\b"
   }
 ]

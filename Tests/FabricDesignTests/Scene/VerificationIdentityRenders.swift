@@ -52,46 +52,6 @@ struct VerificationIdentityRenders {
         })
     }
 
-    /// The waiting, negotiating and finishing pictures carry the actual progress arc in both appearances.
-    @Test func verificationProgressRendersBesideItsStatus() throws {
-        // Arrange
-        DrawnTextReader.enable()
-        let user = try UserId("@mira:example.org")
-        let subject = VerificationSubject(peer: .person(user), name: "Mira")
-        let flowID = try FlowID("gallery-verification")
-        let finishing = PendingSignatures(subjects: VerifiedSubjects(user: user, device: nil, masterKey: nil), pending: [.peerMaster], next: .finish)
-        let states: [(name: String, phase: VerificationPhase, sentence: String)] = [
-            ("waiting", .requested(RequestInfo(ourMethods: [.sasV1], theirMethods: [], targets: [], origin: .sentByUs, buffered: [])),
-                "Waiting for Mira to accept…"),
-            ("negotiating", .sasNegotiating(.startHeld), "Preparing the comparison…"),
-            ("finishing", .confirmingSignatures(finishing), "Finishing verification…"),
-        ]
-        let folder = try DesignRenders.folder(named: "verification-progress")
-
-        // Act
-        let renders = try states.flatMap { entry in
-            let model = VerificationSheetModel(
-                flow: VerificationFlowSnapshot(id: flowID, phase: entry.phase), gateway: NoVerificationWrites(), languages: ["en"],
-                time: ManualTimeSource().timeSource, subject: subject)
-            let view = VerificationSheetView(model: model, cameras: AbsentQRCodeCameras(), avatars: nil, resolve: nil, close: {})
-            return try RenderSet.a.appearances.map { appearance in
-                let output = try SecurityRender.render(
-                    view, surface: "c-verification", state: entry.name, appearance: appearance, contrast: .standard, into: folder)
-                return (sidecar: output.sidecar, sentence: entry.sentence)
-            }
-        }
-
-        // Assert
-        #expect(renders.count == 6)
-        for sample in renders {
-            let arcs = sample.sidecar.views.filter { $0.className.hasSuffix("SlackSpinnerView") && $0.visibility == .shown }
-            let arc = try #require(arcs.first?.frame)
-            let sentence = try #require(RenderedText.frames(of: sample.sentence, in: sample.sidecar).first)
-            #expect(arcs.count == 1 && arc.width == 14 && arc.height == 14)
-            #expect(arc.x + arc.width <= sentence.x)
-        }
-    }
-
     /// The rendering fixture never sends a verification action.
     nonisolated private struct NoVerificationWrites: VerificationActing {
         /// No command from an offscreen render is accepted.

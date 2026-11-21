@@ -6,36 +6,6 @@ nonisolated package enum VerificationContentMetrics {
     package static let pictureSide: CGFloat = 36
     /// The symbol centred on the device tile.
     package static let deviceGlyphSide: CGFloat = 17
-    /// The progress arc in the instruction line.
-    package static let progressSide: CGFloat = 14
-}
-
-/// The step's sentence with the shared progress arc when work is in flight.
-package struct VerificationProgressRow<Indicator: View, Sentence: View>: View {
-    /// Whether the flow is waiting for an answer or applying one.
-    private let busy: Bool
-    /// The shared indicator in the containing surface's appearance.
-    private let indicator: Indicator
-    /// The words describing the current step.
-    private let sentence: Sentence
-
-    /// Places progress immediately beside the words while work is running.
-    package init(busy: Bool, @ViewBuilder indicator: () -> Indicator, @ViewBuilder sentence: () -> Sentence) {
-        self.busy = busy
-        self.indicator = indicator()
-        self.sentence = sentence()
-    }
-
-    /// Resting and actionable steps start at the common form inset.
-    package var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            if busy {
-                indicator.frame(width: VerificationContentMetrics.progressSide, height: VerificationContentMetrics.progressSide)
-                    .accessibilityHidden(true)
-            }
-            sentence
-        }
-    }
 }
 
 /// C67's subject row: the same arrangement for an account portrait and an own-device glyph.
