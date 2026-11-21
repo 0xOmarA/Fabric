@@ -11,11 +11,12 @@ extension MainWindowController {
         /// Adds a command with the same gate for a key press and the corresponding menu item.
         func register(
             _ command: ShortcutCommand,
+            inRegion: @escaping (MainWindowController) -> Bool = { _ in true },
             enabled: @escaping (MainWindowController) -> Bool = { $0.canPerform(.home) },
             perform: @escaping (MainWindowController) -> Void
         ) {
             dispatcher.register(command, isInScope: { [weak self, weak window] in
-                guard let self, let window, !window.isUnderSheet else { return false }
+                guard let self, let window, !window.isUnderSheet, inRegion(self) else { return false }
                 switch command.scope {
                 case .sidebar: return self.focusedRegion == .list
                 case .sidebarDivider: return window.firstResponder === self.shell.sidebarDivider
@@ -103,17 +104,24 @@ extension MainWindowController {
         for action in NavigationShortcuts.SidebarAction.allCases {
             register(action.command, enabled: { $0.sidebarShortcutItem(action) != nil }) { $0.performSidebarShortcut(action) }
         }
-        register(NavigationShortcuts.openSidebarRow, enabled: { $0.session?.list.rowUnderShortcutCursor != nil }) {
+        register(NavigationShortcuts.openSidebarRow, inRegion: \.sidebarTableHasFocus, enabled: { $0.session?.list.rowUnderShortcutCursor != nil }) {
             _ = $0.session?.list.openUnderCursor()
         }
         for (step, command) in NavigationShortcuts.sidebarMovement {
-            register(command, enabled: { $0.session?.list.table.keyboardFocus == .focused && $0.session?.list.rows.isEmpty == false }) {
+            register(command, inRegion: \.sidebarTableHasFocus, enabled: { $0.session?.list.rows.isEmpty == false }) {
                 $0.session?.list.stepShortcutCursor(step)
             }
         }
         for (disclosure, command) in NavigationShortcuts.sidebarDisclosure {
-            register(command, enabled: { $0.session?.list.canDisclose(disclosure) == true }) { _ = $0.session?.list.disclose(disclosure) }
+            register(command, inRegion: \.sidebarTableHasFocus, enabled: { $0.session?.list.canDisclose(disclosure) == true }) {
+                _ = $0.session?.list.disclose(disclosure)
+            }
         }
+    }
+
+    /// List navigation keys reach the rows, leaving controls elsewhere in the sidebar to act on their own keys.
+    private var sidebarTableHasFocus: Bool {
+        session?.list.table.keyboardFocus == .focused
     }
 
     /// The profile menu offers the Status field only to full accounts on a server offering presence.
