@@ -1,5 +1,17 @@
 [
   {
+    "name": "AccountReminder",
+    "owners": [
+      "Sources/FabricComponents/Feedback/AccountReminderView.swift",
+      "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift"
+    ],
+    "call": "\\b(?:AccountReminderView|NotificationsBannerView)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*\\w*(?:AccountReminder|NotificationsBanner)\\w*View\\s*[:{]|(?:notificationsBanner\\.(?:link|close))",
+    "callers": {
+      "Sources/FabricAppRole/Window/Health/WindowHealth.swift": 1
+    }
+  },
+  {
     "name": "PersonPicture",
     "owners": [
       "Sources/FabricComponents/Pictures/DefaultAvatar.swift",
@@ -107,12 +119,12 @@
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ContentButtonView)\\s*[:{]",
     "callers": {
       "Sources/FabricAppRole/Window/ExportLogsSheet.swift": 1,
-      "Sources/FabricUI/Design/Components/Feedback/NotificationsBannerView.swift": 1,
       "Sources/FabricUI/Design/Components/Notices.swift": 4,
       "Sources/FabricUI/Design/Components/Sheets.swift": 1,
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 2,
       "Sources/FabricUI/Details/DetailsCardView.swift": 1,
       "Sources/FabricUI/Details/DetailsSheetHeaderView.swift": 2,
+      "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift": 1,
       "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
       "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 4,
       "Sources/FabricUI/Search/SearchCardPresenter.swift": 1,
