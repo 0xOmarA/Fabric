@@ -2,6 +2,7 @@ package import AppKit
 internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
+internal import FabricNotify
 internal import FabricPresentation
 internal import FabricSync
 package import FabricUI
@@ -334,7 +335,18 @@ package final class FirstRunCoordinator: FirstRunHandling {
 
     /// Asks for the notification permission.
     package func turnOnNotifications() {
-        session.health.actions.perform(.requestNotificationPermission)
+        guard let actions = session.health.actions as? WindowBannerActions else {
+            controller?.notificationPermissionAnswered(.unavailable)
+            return
+        }
+        session.ui.spawn { [weak self] _ in
+            let answer: FirstRunNotificationDecision = switch await actions.answerFirstRunNotificationPermission() {
+            case .granted: .allowed
+            case .notGranted: .declined
+            case .failed, .abandoned: .unavailable
+            }
+            self?.controller?.notificationPermissionAnswered(answer)
+        }
     }
 
     /// Skip while the request was being sent: it is withdrawn once the start ends with its flow.
