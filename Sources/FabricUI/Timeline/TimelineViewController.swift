@@ -1057,6 +1057,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
             }
             table.noteHeightOfRows(withIndexesChanged: indices)
+            table.placeRowViews(afterUpdate: true)
             reconfigure(rows: indices)
         }
         statistics.previewUpdates += indices.count

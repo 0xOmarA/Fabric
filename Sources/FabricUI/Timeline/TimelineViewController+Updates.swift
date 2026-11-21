@@ -112,12 +112,16 @@ extension TimelineViewController {
             plan.apply(to: table)
             table.endUpdates()
         }
-        // The row the line about history from before this Mac leaves or comes to takes its new height and lines, whether or
-        // not its own content changed.
-        let moved = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
-        let changed = IndexSet(plan.updates).union(moved).union(previewChanges)
-        reconfigure(rows: changed)
-        table.noteHeightOfRows(withIndexesChanged: changed)
+        // History keys and the conversation intro can change the height of a row whose content stayed the same.
+        let introChanged = context.intro != previousContext.intro
+        let changed = IndexSet(displayed.indices.filter { index in
+            historyKeysMoved.contains(displayed[index].id) || (introChanged && Self.showsIntro(displayed[index]))
+        }).union(IndexSet(plan.updates)).union(previewChanges)
+        if !changed.isEmpty {
+            table.noteHeightOfRows(withIndexesChanged: changed)
+            table.placeRowViews(afterUpdate: true)
+            reconfigure(rows: changed)
+        }
         if !wasEmpty, !renamed.isEmpty {
             // A name that arrived late (a mentioned person's lookup answered): only the rows whose pills name them read
             // anew, in place, where the reader left them (owner report R14).
@@ -136,7 +140,7 @@ extension TimelineViewController {
                 followActions(from: previousContext, skipping: changed)
             }
             reconfigureGapRows()
-            reconfigureIntro()
+            if !introChanged { reconfigureIntro() }
             if dayChanged {
                 reconfigureDayDividers()
             }
@@ -230,8 +234,9 @@ extension TimelineViewController {
             for index in changed {
                 rowMeasurements[displayed[index].id] = measure(of: displayed[index], width: width, key: model.key)
             }
-            reconfigure(rows: changed)
             table.noteHeightOfRows(withIndexesChanged: changed)
+            table.placeRowViews(afterUpdate: true)
+            reconfigure(rows: changed)
             restore(before, keeping: .unchangedRow)
         }
         followPreviews()

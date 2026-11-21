@@ -32,7 +32,7 @@ struct ShellIncreaseContrastTests {
     /// The edge a card draws inside its outline, above its content: the stroke of its overlay's edge layer.
     static func edgeStroke(of card: FloatingCardView) -> (width: CGFloat, colour: SRGBValue?)? {
         let overlay = card.subviews.first { $0 is CardEdgeOverlay }
-        guard let edge = overlay?.layer?.sublayers?.compactMap({ $0 as? InsideEdgeLayer }).first, !edge.isHidden else {
+        guard let edge = overlay?.layer?.sublayers?.compactMap({ $0 as? ComponentInsideEdgeLayer }).first, !edge.isHidden else {
             return nil
         }
         return (edge.lineWidth, value(of: edge.strokeColor))

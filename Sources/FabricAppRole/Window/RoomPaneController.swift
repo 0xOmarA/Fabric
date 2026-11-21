@@ -27,7 +27,7 @@ package final class RoomPaneController: NSViewController {
     /// The window's timeline controller.
     package let timeline: TimelineViewController
     /// What the pane shows.
-    package private(set) var content = PaneContent.status("")
+    package private(set) var content = PaneContent.status(nil)
     /// The banner shown above the timeline, if any.
     private var banner: NSView?
     /// The timeline whose trust statement the composer's trust row follows.
@@ -35,7 +35,7 @@ package final class RoomPaneController: NSViewController {
     /// The composer's surface at the card's foot: the shown room's composer, or the bar in its place ([C55], [C60]).
     package let composerSurface: ComposerSurfaceView
     /// The status line shown instead of a room.
-    private let status = NSTextField(wrappingLabelWithString: "")
+    private let status = CenteredStatusLine(font: FabricFont.font(.emptyTitle), color: FabricColor.color(.metaText))
     /// Holds everything the pane draws (the banner, the transcript, the notice, the composer or its bar, the status
     /// line), filling the pane; the locked account's state hides it whole (`LockedAccountSlots`), so a room shown while
     /// the lock holds stays out of sight, and the pane never hides it itself. Files dropped anywhere on it go to the
@@ -53,6 +53,9 @@ package final class RoomPaneController: NSViewController {
     /// Whether `tabContent` shows nothing yet (`TabContentWait`): its view stays hidden and the messages stay up until
     /// it shows something, so no frame shows an empty tab.
     private var tabWaits = false
+
+    /// Whether the recipient editor covers the room without replacing its transcript or composer.
+    private var newMessageCoversPane = false
 
     /// Whether the tab's content shows in place of the message list and the composer.
     private var tabShows: Bool {
@@ -235,10 +238,6 @@ package final class RoomPaneController: NSViewController {
         body.addSubview(composerSurface)
         composerSurface.overlayHost = body
         body.dropSurface = composerSurface
-        status.alignment = .center
-        status.font = FabricFont.font(.emptyTitle)
-        status.textColor = FabricColor.color(.metaText)
-        status.setVoiceOverRole(.staticText)
         body.addSubview(status)
         view = container
         apply(content)
@@ -275,11 +274,11 @@ package final class RoomPaneController: NSViewController {
             composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
             // The draft's line sits where the messages would be: the middle of the space above the composer.
             let above = max(top - accessory, 0)
-            status.frame = NSRect(x: 24, y: accessory + above / 2 - 20, width: max(bounds.width - 48, 0), height: 40)
+            status.center(in: CGRect(x: 0, y: accessory, width: bounds.width, height: above), region: .conversation)
         case .status:
             timeline.view.frame = .zero
             composerSurface.frame = .zero
-            status.frame = NSRect(x: 24, y: bounds.height / 2 - 20, width: max(bounds.width - 48, 0), height: 40)
+            status.center(in: bounds, region: .conversation)
         }
     }
 
@@ -348,8 +347,21 @@ package final class RoomPaneController: NSViewController {
         return composer
     }
 
-    /// Shows `text` instead of a room.
-    package func showStatus(_ text: String) {
+    /// Hides or reveals the existing pane without resetting its timeline, draft or selected tab.
+    func setNewMessageCover(_ covered: Bool) {
+        guard newMessageCoversPane != covered else { return }
+        newMessageCoversPane = covered
+        view.isHidden = covered
+        updateTimelineAttention()
+    }
+
+    /// The transcript reports visible rows only when neither an alternate tab nor the recipient editor covers it.
+    private func updateTimelineAttention() {
+        timeline.setAttention(newMessageCoversPane || tabContent != nil ? .setAside : .reported)
+    }
+
+    /// Clears the room and displays the optional fallback.
+    package func showStatus(_ text: String?) {
         showTabContent(nil)
         timeline.hide()
         apply(.status(text))
@@ -388,7 +400,7 @@ package final class RoomPaneController: NSViewController {
                 }
             }
         }
-        timeline.setAttention(controller == nil ? .reported : .setAside)
+        updateTimelineAttention()
         showTabOrMessages()
     }
 
@@ -434,7 +446,7 @@ package final class RoomPaneController: NSViewController {
             composerSurface.showReplacement(standingBar.flatMap { $0.isHidden ? nil : $0 })
             timeline.view.isHidden = tabShows
             composerSurface.isHidden = tabShows
-            status.isHidden = true
+            status.show(nil)
         case .newConversation(let composer, let line):
             standingBar?.removeFromSuperview()
             standingBar = nil
@@ -443,20 +455,16 @@ package final class RoomPaneController: NSViewController {
             composerSurface.bind(composer)
             timeline.view.isHidden = true
             composerSurface.isHidden = false
-            status.stringValue = line
-            status.setVoiceOverLabel(line)
-            status.isHidden = false
+            status.show(line)
         case .status(let text):
             standingBar?.removeFromSuperview()
             standingBar = nil
             standing = .composer
-            status.stringValue = text
-            status.setVoiceOverLabel(text)
             composerSurface.showReplacement(nil)
             composerSurface.bind(nil)
             timeline.view.isHidden = true
             composerSurface.isHidden = true
-            status.isHidden = false
+            status.show(text)
         }
         view.needsLayout = true
         restoreParkedEdit()
@@ -989,8 +997,8 @@ extension RoomPaneController: ComposerPrompting {
 package enum PaneContent {
     /// A room, with its composer.
     case room(ComposerController)
-    /// A status line instead of a room.
-    case status(String)
+    /// A fallback line or an empty body while a full page owns the presentation.
+    case status(String?)
     /// New Message's conversation before it exists (DESIGN.md 3.17.1): an empty body with this composer at its foot.
     case newConversation(ComposerController, line: String)
 }

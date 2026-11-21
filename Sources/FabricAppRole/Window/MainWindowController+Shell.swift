@@ -1075,6 +1075,7 @@ extension MainWindowController: MenuBarFacts {
         if tab == .home, let session {
             session.chooseView(.home)
             followListScope()
+            focus.focus(.roomList)
             openFirstHomeIfNeeded(in: session)
             return
         }
@@ -1089,6 +1090,7 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         followListScope()
+        focus.focus(.roomList)
     }
 
     /// The answers of keys whose item is hidden or disabled (3.29.5): ⌥⌘M for a guest with a joined conversation shown
@@ -1505,28 +1507,6 @@ nonisolated package enum PeerIdentity: Sendable, Equatable {
     case verified
     /// Anything else: Verify… is offered.
     case notVerified
-}
-
-/// The conversation card's header slot: the conversation header [C35] as a controller.
-final class HeaderSlotController: NSViewController {
-    /// The header.
-    private let header: ConversationHeaderView
-
-    /// A slot holding `header`.
-    init(header: ConversationHeaderView) {
-        self.header = header
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The header is the view.
-    override func loadView() {
-        view = header
-    }
 }
 
 /// What the profile menu shows of the Show When I'm Online choice.
