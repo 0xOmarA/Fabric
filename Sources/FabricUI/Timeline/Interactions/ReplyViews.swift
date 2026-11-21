@@ -228,10 +228,7 @@ package final class RepliesBarView: NSView, PointerFollowing {
     private var tracking: NSTrackingArea?
     /// A drawing surface large enough for the hover outline while the button keeps its original bounds.
     private let drawing = ReplySummaryView(
-        ink: { host in
-            guard let bar = host as? RepliesBarView else { return nil }
-            return bar.drawingInk(rightToLeft: LayoutMirror(bar).rightToLeft)
-        },
+        ink: { host in (host as? RepliesBarView).map { $0.drawingInk(rightToLeft: LayoutMirror($0).rightToLeft) } },
         pixel: { host in 1 / (host.flatMap { FormKit.window(of: $0) }?.backingScaleFactor ?? 1) })
 
     /// The widest the hover fill reaches.
