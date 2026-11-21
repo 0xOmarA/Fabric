@@ -2636,5 +2636,13 @@
     ],
     "call": "\\b(?:FloatingCardSurface|FloatingCardView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*FloatingCardSurface\\w*|CardEdgeOverlay)\\s*[:{]"
+  },
+  {
+    "name": "DirectMessagesPalette",
+    "owners": [
+      "Sources/FabricComponents/Design/DirectMessagesPalette.swift"
+    ],
+    "call": "\\bDirectMessagesPalette\\s*\\.\\s*(?:color|drawSurface)\\s*\\(",
+    "bypass": "(?:class|enum|struct)\\s*\\w*DirectMessagesPalette\\w*\\s*[:{]"
   }
 ]

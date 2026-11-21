@@ -296,6 +296,15 @@ final class SectionCaretView: NSView {
 /// While a filter is on, Filter shows `line.3.horizontal.decrease.circle.fill` in `listTextUnread` and its tooltip and
 /// label name the filter, so the state is a shape as well as a fill.
 package final class ListHeaderView: NSView {
+    /// Text, compose and the Unread switch follow the pane's scoped colors.
+    package var sidebarPalette = SidebarPalette.workspace {
+        didSet {
+            guard sidebarPalette != oldValue else { return }
+            newMessage.sidebarPalette = sidebarPalette
+            unreadSwitch.sidebarPalette = sidebarPalette
+            restyle()
+        }
+    }
     /// In the whole account and in a space, the button the name and its chevron make, which opens the account menu or the
     /// space menu (C32).
     package let scopeButton = ListScopeButton()
@@ -432,15 +441,15 @@ package final class ListHeaderView: NSView {
 
     /// Applies fonts and colours.
     private func restyle() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
-        let titleInk = FabricColor.resolved(.listTextUnread, in: appearance).color
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
+        let titleInk = sidebarPalette.color(.listTextUnread, in: appearance)
         let titleStyle = FabricFont.attributes(.listScopeName).merging([.foregroundColor: titleInk]) { _, ink in ink }
         styledTitles = (
             NSAttributedString(string: content.title, attributes: titleStyle),
             content.kind == .directMessages ? NSAttributedString(string: L10n.railDirectMessages(), attributes: titleStyle) : nil)
         let style = SidebarHeaderLayout.Style(
-            title: titleStyle, topic: (FabricFont.font(.listScopeTopic), FabricColor.resolved(.listMeta, in: appearance).color),
-            unread: (FabricFont.font(.listSwitchLabel), FabricColor.resolved(.listText, in: appearance).color),
+            title: titleStyle, topic: (FabricFont.font(.listScopeTopic), sidebarPalette.color(.listMeta, in: appearance)),
+            unread: (FabricFont.font(.listSwitchLabel), sidebarPalette.color(.listText, in: appearance)),
             chevron: (FabricSymbol.image(SymbolUse(.chevronDown, 10, .medium)), titleInk))
         style.apply(title: content.title, name: name, topic: topic, unread: switchLabel, chevron: chevron)
         needsLayout = true
@@ -646,6 +655,10 @@ package final class ListScopeButton: NSView, PointerHoverable {
 /// row's pill, and the knob in `listSelectedText` sits at the trailing end, as Slack's switch takes its theme's
 /// selection colour. Never the system's glass switch. A click or VoiceOver's press flips it and sends its action.
 package final class ListSwitch: NSControl {
+    /// The switch and its knob take their colors from the sidebar's destination.
+    var sidebarPalette = SidebarPalette.workspace {
+        didSet { if sidebarPalette != oldValue { needsDisplay = true } }
+    }
     /// The switch's size.
     package static let size = SidebarHeaderLayout.switchSize
     /// The knob's diameter.
@@ -688,11 +701,11 @@ package final class ListSwitch: NSControl {
 
     /// The capsule and the knob.
     package override func draw(_ dirtyRect: NSRect) {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
         SidebarHeaderLayout.drawSwitch(
-            in: bounds, knob: knobFrame, isOn: state == .on, off: FabricColor.resolved(.listText, in: appearance).color,
-            track: FabricColor.resolved(.listSelected, in: appearance).color,
-            onKnob: FabricColor.resolved(.listSelectedText, in: appearance).color)
+            in: bounds, knob: knobFrame, isOn: state == .on, off: sidebarPalette.color(.listText, in: appearance),
+            track: sidebarPalette.color(.listSelected, in: appearance),
+            onKnob: sidebarPalette.color(.listSelectedText, in: appearance))
     }
 
     /// Flips the switch on a click.
@@ -757,6 +770,10 @@ package final class ListSwitch: NSControl {
 /// A list header button (C32): a 26 x 24 pt plain symbol in `listText` (`listTextUnread` while emphasised) with a
 /// `listHover` fill on hover.
 package final class ListHeaderButton: KeyStopButton, PointerHoverable {
+    /// Ink and hover fill take their colors from the sidebar's destination.
+    var sidebarPalette = SidebarPalette.workspace {
+        didSet { if sidebarPalette != oldValue { restyle() } }
+    }
     /// The symbol.
     package var symbol = SymbolName.line3HorizontalDecrease {
         didSet { restyle() }
@@ -813,11 +830,11 @@ package final class ListHeaderButton: KeyStopButton, PointerHoverable {
 
     /// Applies the symbol and its colour.
     private func restyle() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
         image = FabricSymbol.image(SymbolUse(symbol, symbolSize, .regular))
-        contentTintColor = FabricColor.resolved(emphasised ? .listTextUnread : .listText, in: appearance).color
+        contentTintColor = sidebarPalette.color(emphasised ? .listTextUnread : .listText, in: appearance)
         SidebarHeaderLayout.applyHover(
-            to: self, hovered: hovered, fill: FabricColor.resolved(.listHover, in: appearance).color, radius: RoomListRowView.pillRadius(.compact))
+            to: self, hovered: hovered, fill: sidebarPalette.color(.listHover, in: appearance), radius: RoomListRowView.pillRadius(.compact))
     }
 
     /// Re-resolves colours in the new appearance.

@@ -1031,6 +1031,7 @@ extension MainWindowController: MenuBarFacts {
     /// The rail lights the one tile of what the window shows (3.5.1, C31): the session's `railSelection`, a tab or the
     /// space the Home view shows, never both.
     func followListScope() {
+        followSidebarPalette()
         guard let session else {
             shell.rail.choose(.home)
             split.showListView(.home)
@@ -1043,6 +1044,14 @@ extension MainWindowController: MenuBarFacts {
         // Follow the list on screen. A pending Home or DM page installs its own width once its rows arrive (3.3.3).
         let width: ListPaneWidthKind = !mentions && session.list.scope == .directMessages ? .directMessages : .home
         split.showListView(width, animated: true)
+    }
+
+    /// Only the actual Direct Messages destination gets the neutral sidebar palette.
+    func followSidebarPalette() {
+        let palette: SidebarPalette = session?.listView.tab == .directMessages
+            ? .directMessages(contrast: shell.options.options.contrast) : .workspace
+        shell.listPane.wash.sidebarPalette = palette
+        session?.list.sidebarPalette = palette
     }
 
     /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions

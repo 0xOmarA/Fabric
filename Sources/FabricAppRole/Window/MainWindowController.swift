@@ -161,8 +161,8 @@ package final class MainWindowController: NSWindowController {
     /// The store page's following of the display options, while it is up: Increase Contrast turned on or off gives the
     /// page that contrast's colours.
     private var storePageOptions: DisplayOptionsRegistration?
-    /// The typing line's following of the display options (C59: its dots are still under Reduce Motion).
-    private var typingLineOptions: DisplayOptionsRegistration?
+    /// Applies changes to the typing line's motion and the sidebar's contrast.
+    private var windowDisplayOptions: DisplayOptionsRegistration?
     /// The account the window showed when it left (`forget(_:)`), until the window shows another account or the
     /// sign-in: the composition moves on from it to the next account in the menu's order (3.19).
     package private(set) var departedShownAccount: AccountKey?
@@ -608,8 +608,9 @@ package final class MainWindowController: NSWindowController {
         }
         let typingLine = pane.composerSurface.typingLine
         typingLine.options = shell.options.options
-        typingLineOptions = shell.options.observe { [weak typingLine] options in
+        windowDisplayOptions = shell.options.observe { [weak self, weak typingLine] options in
             typingLine?.options = options
+            self?.followSidebarPalette()
         }
         pane.editPins = { [weak self] event, choice, timeline in
             self?.editPins(event, choice, in: timeline)
