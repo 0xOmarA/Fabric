@@ -39,6 +39,8 @@ struct MessageShortcutTests {
         Press("f", 3, .forward),
         Press("p", 35, .pin),
         Press("l", 37, .copyLink),
+        Press("c", 8, .copy, modifiers: [.command]),
+        Press("\\", 42, .react, modifiers: [.command, .shift]),
         Press("\u{7f}", 51, .delete),
     ]
 
@@ -48,7 +50,11 @@ struct MessageShortcutTests {
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: key.modifiers, timestamp: 0, windowNumber: window.windowNumber,
                 context: nil, characters: key.characters, charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code))
-        window.sendEvent(event)
+        if key.modifiers.contains(.command) {
+            _ = window.performKeyEquivalent(with: event)
+        } else {
+            window.sendEvent(event)
+        }
     }
 
     /// The test timeline contains both edit-eligible and ineligible messages.
@@ -139,6 +145,46 @@ struct MessageShortcutTests {
         // Assert
         #expect(performed.isEmpty)
         #expect(typed == "e")
+    }
+
+    /// A retained selection does not receive commands when another non-text control has the keyboard.
+    @Test func aSelectionOutsideTheKeyboardScopeDoesNotAct() async throws {
+        // Arrange
+        let window = try await Self.transcript()
+        _ = try Self.focus("$mine", in: window)
+        let button = NSButton(title: "Elsewhere", target: nil, action: nil)
+        window.window.contentView?.addSubview(button)
+        try #require(window.window.makeFirstResponder(button))
+
+        // Act
+        try Self.send(Press("e", 14, .edit), to: window.window)
+        let performed = window.actions.performed
+        window.close()
+        await window.store.release()
+
+        // Assert
+        #expect(performed.isEmpty)
+    }
+
+    /// The menu uses the assigned key, then clears its hint when the command is unbound.
+    @Test func menuKeysFollowTheCurrentMessageBinding() throws {
+        // Arrange
+        let command = MessageShortcuts.edit
+        let bindings = ShortcutBindings()
+        let menu = MainMenuBuilder.build(bindings: bindings)
+        let item = try #require(menu.menu(.conversation)?.items.first { $0.representedObject as? String == command.id })
+        let custom = MenuKeyEquivalent("y", [.command, .control, .option])
+
+        // Act
+        let changed = bindings.set([custom], for: command)
+        let newKey = MenuKeyEquivalent(of: item)
+        let cleared = bindings.set([], for: command)
+        let noKey = MenuKeyEquivalent(of: item)
+
+        // Assert
+        #expect(changed == .available && cleared == .available)
+        #expect(newKey == custom)
+        #expect(noKey == nil)
     }
 
     /// A rebound plain key works only at a message. Clearing and resetting use the same dispatch path.

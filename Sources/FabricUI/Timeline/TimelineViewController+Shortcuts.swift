@@ -73,6 +73,9 @@ extension TimelineViewController {
             return action
         }
         let offered = TimelineRowAction.available(for: item, in: rowContext)
+        if action == .replyInThread, let model, case .thread = model.key.thread {
+            return offered.contains(.reply) ? .reply : nil
+        }
         if action == .pin {
             return offered.first { $0 == .pin || $0 == .unpin }
         }
