@@ -294,7 +294,8 @@ extension MainWindowController {
         let scale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
         return SettingsPreferenceValues(
             textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings,
-            correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, searchEngine: parts.preferences.searchEngine)
+            correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, searchEngine: parts.preferences.searchEngine,
+            animatedImagePreference: parts.preferences.animatedImagePreference)
     }
 
     /// Keeps changes to the app-wide rows. The search engine takes effect at the next launch. Writing only changed
@@ -316,6 +317,10 @@ extension MainWindowController {
         if previous.correctsSpelling != next.correctsSpelling {
             // Every box follows the one choice at once, and the choice keeps itself (`InterfaceParts.formatting`).
             parts.formatting.spelling.choices.correctsAutomatically = next.correctsSpelling
+        }
+        if previous.animatedImagePreference != next.animatedImagePreference {
+            parts.preferences.animatedImagePreference = next.animatedImagePreference
+            parts.displayOptions.animatedImagePreference = next.animatedImagePreference
         }
         if previous.searchEngine != next.searchEngine {
             parts.preferences.searchEngine = next.searchEngine

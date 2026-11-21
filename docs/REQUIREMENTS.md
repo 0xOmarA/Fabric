@@ -51,6 +51,21 @@ implementation decision must trace back to something here.
     logging, the same tests (see "Agent access" below).
 11. Definition of done: all of the above are met.
 
+## Pictures in conversations
+
+- Load and loop animated pictures inline in conversations and thread cards,
+  including encrypted attachments. A still thumbnail can show while an
+  original within the automatic download limit arrives. Fetching or
+  advancing an animation sends no message or playback activity to the room.
+- Stop advancing frames when the tile is out of view or its window is hidden,
+  minimised or fully covered. Decode frames on demand at display size.
+- Settings › Accessibility controls animated image autoplay and follows the
+  Mac's Auto-play animated images setting by default. Both apply live.
+  Reduce Motion controls interface transitions.
+- With autoplay off, show the first frame and Play. Play starts inline
+  playback and its Stop control ends it. Leaving view ends manual playback.
+  Clicking the image outside the control opens the viewer in either mode.
+
 ## Notifications
 
 Missing a message is a product failure, not a cosmetic bug.

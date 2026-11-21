@@ -113,6 +113,8 @@ open class MediaViewerPane: NSView {
     package private(set) var showsPicture = false
     /// Whether the original image has arrived.
     package private(set) var showsOriginal = false
+    /// The autoplay value last applied to the current original.
+    private var originalAutoplay: Bool?
     /// Hears every control.
     package var onCommand: (MediaViewerCommand) -> Void = { _ in }
     /// The place among the pictures, for VoiceOver: position and count.
@@ -296,6 +298,7 @@ open class MediaViewerPane: NSView {
         shareButton.isHidden = !content.actions.contains(.share)
         actionsCapsule.isHidden = saveButton.isHidden && copyButton.isHidden && shareButton.isHidden
         showsOriginal = false
+        originalAutoplay = nil
         playButton.isHidden = true
         picture.imageView.animates = true
         let size = pictureSize(preview: preview)
@@ -345,24 +348,39 @@ open class MediaViewerPane: NSView {
 
     /// Shows the original `image` of the shown picture in place of its preview, in one crossfade (none under Reduce
     /// Motion), keeping the zoom.
-    package func showOriginal(_ image: NSImage, reducesMotion: Bool = false) {
+    package func showOriginal(_ image: NSImage, reducesMotion: Bool = false, autoplay: Bool = true) {
         guard let content else {
             return
         }
         let size = content.size ?? image.size
         let wasShowing = showsPicture
         picture.show(image, size: size, keepingScale: wasShowing)
-        // An animated picture plays whatever the autoplay setting, since the person opened it; with Reduce Motion it shows
-        // its first frame and Play, which plays it once (C71, C42).
-        let still = reducesMotion && Self.isAnimated(image)
-        picture.imageView.animates = !still
-        playButton.isHidden = !still
         if wasShowing, !reducesMotion {
             fadeOriginal(picture.imageView)
         }
         showsPicture = true
         showsOriginal = true
+        originalAutoplay = nil
+        applyAutoplay(autoplay)
         display(.shown)
+    }
+
+    /// Applies the current autoplay setting and resets a stopped animation to its first frame.
+    package func applyAutoplay(_ autoplay: Bool) {
+        guard showsOriginal, originalAutoplay != autoplay,
+            let image = picture.imageView.image, Self.isAnimated(image)
+        else { return }
+
+        originalAutoplay = autoplay
+        picture.imageView.animates = autoplay
+        playButton.isHidden = autoplay
+        if !autoplay {
+            for rep in image.representations {
+                (rep as? NSBitmapImageRep)?.setProperty(.currentFrame, withValue: 0)
+            }
+            image.recache()
+            picture.imageView.needsDisplay = true
+        }
     }
 
     /// Takes `phase`: the bar and its value while loading, the indicator while nothing shows yet, the failure state.

@@ -1,5 +1,4 @@
 import AppKit
-import FabricComponents
 import FabricAPI
 import FabricComponents
 import FabricCore
@@ -368,7 +367,7 @@ struct FirstClickReachesOthersTests {
         // Act
         let deleteFirst = InactiveWindowClick.first("Delete", on: delete)
         let afterFirst = answers
-        let cancelAnswer = cancel.acceptsFirstMouse(for: InactiveWindowClick.mouseDown(at: InactiveWindowClick.middle(of: cancel), in: window))
+        let cancelAnswer = (cancel as NSView).acceptsFirstMouse(for: InactiveWindowClick.mouseDown(at: InactiveWindowClick.middle(of: cancel), in: window))
         let deleteSecond = InactiveWindowClick.second("Delete", on: delete)
         window.close()
 
