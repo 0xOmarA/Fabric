@@ -6285,11 +6285,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The hint under a poll's question when several answers may be chosen; the argument is how many, at least 2.
     case pollChooseUpTo
 
-    /// The footer of an open poll: how many people voted.
+    /// The results footer: how many people voted.
     case pollVoteCount
 
-    /// The footer of an ended poll: how many people voted.
-    case pollEndedVoteCount
+    /// The closed status under a finished poll's question.
+    case pollEnded
 
     /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).
     case pollResultsWhenEnded
@@ -15801,11 +15801,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" votes"),
             ])
-        case .pollEndedVoteCount:
+        case .pollEnded:
             return L10nTemplate(segments: [
-                .literal("Poll ended · "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" votes"),
+                .literal("Poll ended"),
             ])
         case .pollResultsWhenEnded:
             return L10nTemplate(segments: [
@@ -16708,16 +16706,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 zero: nil,
                 one:
                     L10nTemplate(segments: [
-                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                        .literal(" vote"),
-                    ]))
-        case .pollEndedVoteCount:
-            L10nPluralForms(
-                selector: .p1,
-                zero: nil,
-                one:
-                    L10nTemplate(segments: [
-                        .literal("Poll ended · "),
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" vote"),
                     ]))
@@ -34104,7 +34092,7 @@ package enum L10n {
         resolver.render(.pollChooseUpTo, arguments: [.integer(count)])
     }
 
-    /// The footer of an open poll: how many people voted.
+    /// The results footer: how many people voted.
     ///
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
@@ -34113,13 +34101,12 @@ package enum L10n {
         resolver.render(.pollVoteCount, arguments: [.integer(count)])
     }
 
-    /// The footer of an ended poll: how many people voted.
+    /// The closed status under a finished poll's question.
     ///
     /// - Parameters:
-    ///   - count: The integer for `%1$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func pollEndedVoteCount(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.pollEndedVoteCount, arguments: [.integer(count)])
+    package static func pollEnded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEnded, arguments: [])
     }
 
     /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).

@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 
 /// A member row in the read-only member window or the Details roster.

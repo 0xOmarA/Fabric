@@ -93,8 +93,8 @@ nonisolated package enum TimelineText {
     }
 
     /// The line of a call event.
-    private static func callSummary(_ call: CallItem) -> String {
-        let name = sender(call.header.senderLabel)
+    static func callSummary(_ call: CallItem, fittedName: String? = nil) -> String {
+        let name = fittedName.map { UserText($0) } ?? sender(call.header.senderLabel)
         return switch call.event {
         case .invited(.voice): L10n.timelineCallStarted(sender: name)
         case .invited(.video): L10n.timelineVideoCallStarted(sender: name)

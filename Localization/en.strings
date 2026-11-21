@@ -6769,13 +6769,12 @@
 /* @args count:int */
 "pollChooseUpTo" = "Choose up to %1$d";
 
-/* The footer of an open poll: how many people voted. */
+/* The results footer: how many people voted. */
 /* @args count:int */
 "pollVoteCount" = "%1$d votes";
 
-/* The footer of an ended poll: how many people voted. */
-/* @args count:int */
-"pollEndedVoteCount" = "Poll ended · %1$d votes";
+/* The closed status under a finished poll's question. */
+"pollEnded" = "Poll ended";
 
 /* The footer of an open poll whose results are hidden until it ends (an undisclosed poll). */
 "pollResultsWhenEnded" = "Results show when the poll ends";

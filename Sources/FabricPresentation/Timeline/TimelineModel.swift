@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricE2EE
 package import FabricStore
 package import FabricSync
+internal import FabricWork
 internal import FabricAPI
 internal import FabricJSON
 internal import FabricRichText
@@ -1601,7 +1602,7 @@ package final class TimelineModel: Observable {
             let held = echo.phase == .blocked(.trustPolicy) ? heldBy : []
             echo.heldBy = held.map(\.name)
             echo.heldPeople = held
-            if Self.takesPendingLook(echo.phase), let stamp = echo.stamp {
+            if Self.takesPendingLook(echo), let stamp = echo.stamp {
                 let due = stamp.instant.advanced(by: Self.pendingLookDelay)
                 if due <= now {
                     echo.pendingLook = .shown
@@ -1700,12 +1701,11 @@ package final class TimelineModel: Observable {
     /// How long an echo on its way stays as it is before it takes the pending look and "Sending…" (DESIGN 3.12.2).
     package static let pendingLookDelay: Duration = .seconds(2)
 
-    /// Whether an echo in `phase` takes the pending look once it has waited 2 s: queued, sending or waiting. An upload
-    /// shows its bar instead, and a sent, blocked or failed message is never pending.
-    static func takesPendingLook(_ phase: OutgoingPhase) -> Bool {
-        switch phase {
-        case .queued, .sending, .waiting: true
-        case .uploading, .sent, .blocked, .failed, .withdrawn: false
+    /// Ordinary uploads show their progress bar. A suspended upload shares the wait's two-second grace.
+    static func takesPendingLook(_ echo: OutgoingEchoItem) -> Bool {
+        switch (echo.phase, echo.queue) {
+        case (.queued, _), (.sending, _), (.waiting, _), (.uploading, .parked(.accountRestricted)): true
+        default: false
         }
     }
 

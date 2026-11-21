@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricAPI
 package import FabricPresentation
 internal import FabricMedia
@@ -10,7 +10,6 @@ internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 package import FabricTextLayout
-internal import FabricStrings
 
 /// One timeline row (ES 1.8.5, 1.8.9): a reusable, layer-backed, manually framed view that only assigns values
 /// computed before it was configured.
@@ -20,7 +19,7 @@ internal import FabricStrings
 /// children. The same actions are in the context menu and the hover bar, and the gap row's button loads history, so
 /// no action needs a pointer (C102). A row that gains keyboard or accessibility focus tells the controller, which
 /// re-posts focus to the same item's row view after an update that replaced it (attack R1-P16).
-package final class TimelineRowView: NSTableRowView {
+package final class TimelineRowView: TranscriptRowChrome {
     /// The growth of the system's context menu this row built last (`menu(for:)`), while it may show.
     private var contextGrowth: MessageMenuGrowth?
     /// The texts other than the message's own.
@@ -69,7 +68,8 @@ package final class TimelineRowView: NSTableRowView {
     /// One transparent target per answer over its voters' faces, which opens Poll Details (DESIGN C44).
     var pollFaceTargets: [PollFacesTarget] = []
     /// A poll's End Poll… control, while the card offers it.
-    let pollEndButton = PollEndButton(frame: .zero)
+    let pollEndButton = PollEndButton(
+        title: L10n.actionEndPoll(), hint: L10n.timelineEndPollHelp(), font: RowLineStyle.failure.font, ink: FabricColor.color(.link))
     /// The action of the link after a notice's words, while it shows.
     private var inlineAction: TimelineRowAction?
     /// The Why? popover's content while it shows (tests read it).
@@ -144,42 +144,8 @@ package final class TimelineRowView: NSTableRowView {
     /// The display settings the jump flash last changed under (tests and diagnostics): the timeline's, whose Reduce
     /// Motion decides whether a change fades; nil before the row showed a flash or its end.
     package private(set) var jumpOptions: DisplayOptions?
-    /// The flash's tint behind the row's content: a view of its own, which the table's handling of the row's own
-    /// background never touches.
-    private let jumpTint = NSView()
-    /// The flash's 3 pt bar on the row's leading edge.
-    private let jumpBar = MessageRowMark(.navigation)
-    /// The open thread root's 3 pt `threadRootBar` on the row's leading edge, which gives its `threadRootTint` a shape
-    /// (C40's row tints, Differentiate Without Color); the jump flash's bar takes its place while it flashes, so the
-    /// row shows one bar.
-    private let threadBar = MessageRowMark(.navigation, identifier: TimelineRowView.threadRootBarIdentifier)
     /// The parts the row frames by hand, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
-    /// The keyboard selection's 2 pt `accent` bar at the row's leading edge (C40).
-    private let selectionBar = MessageRowMark(.selection)
-    /// The keyboard focus ring: 2 pt of `focusRing`, inset 2 pt from the row, with 6 pt corners (C40).
-    private let focusRing = MessageRowMark(.focus)
-
-    /// The tint the jump flash draws now (tests and diagnostics): none without a flash.
-    package var jumpTintColour: CGColor? {
-        jumpTint.isHidden ? nil : jumpTint.layer?.backgroundColor
-    }
-    /// Whether the flash's bar shows (tests and diagnostics).
-    package var showsJumpBar: Bool {
-        !jumpBar.isHidden
-    }
-    /// The open thread root's bar as drawn now (tests and diagnostics): its colour and frame in the row, nil while the
-    /// row shows none.
-    package var threadRootBar: (colour: CGColor, frame: CGRect)? {
-        guard !threadBar.isHidden, let colour = threadBar.layer?.backgroundColor else {
-            return nil
-        }
-        return (colour, threadBar.frame)
-    }
-
-    /// The open thread root bar's identifier, through which the render sidecar names the view (DESIGN.md 5.5's
-    /// `fabric.part.<part>`).
-    package static let threadRootBarIdentifier = NSUserInterfaceItemIdentifier("fabric.part.thread-root-bar")
 
     /// An empty row; `configure` fills it.
     package override init(frame frameRect: NSRect) {
@@ -287,23 +253,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        jumpTint.wantsLayer = true
-        jumpTint.isHidden = true
-        addSubview(jumpTint, positioned: .below, relativeTo: lines)
-        addSubview(threadBar)
-        addSubview(jumpBar)
-        addSubview(selectionBar)
-        addSubview(focusRing)
-    }
-
-    /// The keyboard selection's look as drawn now (tests read the layers, not the row's state): the accent bar's frame
-    /// and colour and the focus ring's frame, colour and corner radius; nil while the row shows no selection.
-    package var selectionLook: (bar: CGRect, barColour: CGColor?, ring: CGRect, ringColour: CGColor?, ringRadius: CGFloat)? {
-        updateLayer()
-        guard !selectionBar.isHidden, !focusRing.isHidden else {
-            return nil
-        }
-        return (selectionBar.frame, selectionBar.layer?.backgroundColor, focusRing.frame, focusRing.layer?.borderColor, focusRing.layer?.cornerRadius ?? 0)
+        installChrome(below: lines)
     }
 
     /// Shows the jump flash in `phase` (nil: none), the matched words on `searchMatchFill`: a phase change after the
@@ -323,41 +273,15 @@ package final class TimelineRowView: NSTableRowView {
         CATransaction.commit()
     }
 
-    /// The flash's tint and bar for the phase, in the row's appearance: the tint at full strength with the bar while
-    /// flashing, nothing at all after.
+    /// The flash's tint and leading bar for the current phase.
     private func applyJump() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let tint = FabricColor.color(.jumpFlashTint)
-            switch jumpFlash {
-            case .flashing:
-                jumpTint.layer?.backgroundColor = tint.cgColor
-            case .ended, .waiting, nil:
-                jumpTint.layer?.backgroundColor = nil
-            }
-            jumpBar.paint(FabricColor.color(.jumpFlashBar))
-        }
-        jumpTint.isHidden = jumpFlash != .flashing
-        jumpBar.isHidden = jumpFlash != .flashing
-        jumpTint.frame = bounds
-        jumpBar.frame = jumpBarFrame
+        showJumpChrome(jumpFlash == .flashing, tint: FabricColor.color(.jumpFlashTint), bar: FabricColor.color(.jumpFlashBar))
         applyThreadBar()
     }
 
-    /// The open thread root's bar, in the row's appearance: shown on the root of the thread open beside the conversation
-    /// (the row draws `threadRootTint`, `TimelineRowLines`), at the leading edge where the jump flash's bar would be,
-    /// and hidden while that bar flashes, as C40 gives the jump flash's bar first.
+    /// The open thread root's accent at the leading edge.
     private func applyThreadBar() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            threadBar.paint(FabricColor.color(.threadRootBar))
-        }
-        threadBar.isHidden = thread != .openBeside || !rowTakesHover || jumpFlash == .flashing
-        threadBar.frame = threadBar.frame(in: bounds, direction: userInterfaceLayoutDirection)
-    }
-
-    /// The jump flash's 3 pt bar along the row's leading edge: its left edge, or its right edge in a right-to-left
-    /// language (C40).
-    private var jumpBarFrame: CGRect {
-        jumpBar.frame(in: bounds, direction: userInterfaceLayoutDirection)
+        showThreadChrome(thread == .openBeside && rowTakesHover && jumpFlash != .flashing, ink: FabricColor.color(.threadRootBar))
     }
 
     /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
@@ -556,8 +480,7 @@ package final class TimelineRowView: NSTableRowView {
     /// read what is drawn, not the row's state).
     package var drawsHighlight: Bool {
         updateLayer()
-        let fill = layer?.backgroundColor.map { $0.alpha > 0 } ?? false
-        return fill || !focusRing.isHidden || !selectionBar.isHidden
+        return showsSelectionChrome
     }
 
     /// The run's avatar's frame in the row while it shows (tests click it).
@@ -820,7 +743,9 @@ package final class TimelineRowView: NSTableRowView {
             ?? configuration.prepared.map { CGFloat($0.size.width) }
             ?? TimelineRowMetrics.textWidth(inTableOf: width)
         let item = configuration.item
-        if TimelineRowMetrics.kind(of: item) == .readMarker {
+        let isNewLine = TimelineRowMetrics.kind(of: item) == .readMarker
+        clipsToBounds = !isNewLine
+        if isNewLine {
             // The New line's row is its rule's one point; the label overhangs it above and below, in the row's coordinates.
             let overhang = NSRect(x: 0, y: -Self.newLineOverhang, width: width, height: bounds.height + 2 * Self.newLineOverhang)
             lines.frame = overhang
@@ -921,17 +846,15 @@ package final class TimelineRowView: NSTableRowView {
         let reactions =
             if let measurement { measurement.reactions }
             else { TimelineRowMetrics.reactionLayout(of: item, textWidth: textWidth) }
-        let blocks = measurement?.blocksHeight ?? TimelineRowMetrics.blocksHeight(of: item, reactions: reactions)
+        let blocks = measurement?.blocksHeight ?? TimelineRowMetrics.blocksHeight(of: item, reactions: reactions, textWidth: textWidth)
         let bodyBottom =
             TimelineRowMetrics.kind(of: item) == .compact
             ? TimelineRowMetrics.compactBodyBottom(of: item) : (measurement?.height ?? bounds.height) - TimelineRowMetrics.runBottom - blocks
         layoutInteractions(
             nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
             reactions: reactions)
-        jumpTint.frame = bounds
-        jumpBar.frame = jumpBarFrame
+        layoutChrome()
         applyThreadBar()
-        placeSelectionLook()
     }
 
     /// Shows the inline date or just its rule while the viewport covers or replaces the pill.
@@ -971,30 +894,13 @@ package final class TimelineRowView: NSTableRowView {
         lines.reveal = reveal
     }
 
-    /// Frames the selection bar at the leading edge (the right one in a right-to-left language) and the focus ring
-    /// inside the row.
-    private func placeSelectionLook() {
-        selectionBar.frame = selectionBar.frame(in: bounds, direction: userInterfaceLayoutDirection)
-        focusRing.frame = focusRing.frame(in: bounds, direction: userInterfaceLayoutDirection)
-    }
-
-    /// Draws hover as `rowHover` across the row, and the message the arrow keys chose with `rowHover`, the 2 pt `accent`
-    /// bar at the leading edge and the keyboard focus ring inset 2 pt with 6 pt corners while the table holds keyboard
-    /// focus (DESIGN C40).
+    /// Updates the shared chrome using this message's keyboard and hover states.
     package override func updateLayer() {
         let focused = keyboardSelected
         let highlighted = (hovering && rowTakesHover) || focused
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = highlighted ? FabricColor.color(.rowHover).cgColor : NSColor.clear.cgColor
-            selectionBar.paint(FabricColor.color(.accent))
-            focusRing.paint(FabricColor.color(.focusRing))
-        }
-        layer?.borderWidth = 0
-        selectionBar.isHidden = !focused
-        focusRing.isHidden = !focused
-        if focused, focusRing.frame.size != focusRing.frame(in: bounds, direction: userInterfaceLayoutDirection).size {
-            placeSelectionLook()
-        }
+        showSelectionChrome(
+            focused: focused, highlighted: highlighted, fill: FabricColor.color(.rowHover),
+            accent: FabricColor.color(.accent), focus: FabricColor.color(.focusRing))
     }
 
     /// Whether hover draws on this row: message rows only, never dividers, the New line, gaps or system rows (C51).
@@ -1007,9 +913,6 @@ package final class TimelineRowView: NSTableRowView {
         case .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: return false
         }
     }
-
-    /// The selection is drawn by `updateLayer`.
-    package override func drawSelection(in dirtyRect: NSRect) {}
 
     /// Redraws the focus state and the gutter time when selection changes; a keyboard-selected message shows the hover
     /// bar (C51).
@@ -1036,8 +939,7 @@ package final class TimelineRowView: NSTableRowView {
                 button.isHidden = true
                 continue
             }
-            button.attributedTitle = NSAttributedString(
-                string: inline.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
+            LinkButtonPresentation.setTitle(inline.title, on: button, font: RowLineStyle.failure.font, ink: FabricColor.color(.link))
             // Delete on a held reaction, edit, deletion or room act removes that, never a message: its plain title.
             let title = configuration.map { SendingFixes.title(of: inline.action, on: $0.item) } ?? inline.title
             button.setVoiceOverLabel(inline.action == .deleteUnsent ? title : inline.title)
@@ -1060,8 +962,7 @@ package final class TimelineRowView: NSTableRowView {
             inlineActionButton.isHidden = true
             return
         }
-        inlineActionButton.attributedTitle = NSAttributedString(
-            string: control.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
+        LinkButtonPresentation.setTitle(control.title, on: inlineActionButton, font: RowLineStyle.failure.font, ink: FabricColor.color(.link))
         inlineActionButton.setVoiceOverLabel(control.title)
         let help =
             switch control.action {
@@ -1133,9 +1034,7 @@ package final class TimelineRowView: NSTableRowView {
         jumpFlash = nil
         jumpOptions = nil
         messageText.matches = []
-        jumpTint.isHidden = true
-        jumpBar.isHidden = true
-        threadBar.isHidden = true
+        clearExtraChrome()
         for view in previewCards {
             view.isHidden = true
             view.clear()
@@ -1609,11 +1508,8 @@ package final class TimelineRowView: NSTableRowView {
     private func configureGap(_ configuration: TimelineRowConfiguration) {
         if case .windowEdge(let edge) = configuration.item.content {
             spinner.stopAnimation(nil)
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = .center
-            gapButton.attributedTitle = NSAttributedString(
-                string: TimelineRowLines.edgeButtonTitle(edge),
-                attributes: [.font: RowLineStyle.summary.font, .foregroundColor: FabricColor.color(.link), .paragraphStyle: paragraph])
+            LinkButtonPresentation.setTitle(
+                TimelineRowLines.edgeButtonTitle(edge), on: gapButton, font: RowLineStyle.summary.font, ink: FabricColor.color(.link), alignment: .center)
             gapButton.isHidden = false
             return
         }
@@ -1633,10 +1529,7 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         let title = TimelineText.gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        gapButton.attributedTitle = NSAttributedString(
-            string: title, attributes: [.font: RowLineStyle.summary.font, .foregroundColor: FabricColor.color(.link), .paragraphStyle: paragraph])
+        LinkButtonPresentation.setTitle(title, on: gapButton, font: RowLineStyle.summary.font, ink: FabricColor.color(.link), alignment: .center)
         gapButton.isHidden = false
     }
 
