@@ -1,21 +1,26 @@
+internal import AppKit
 internal import FabricComponents
+internal import FabricCore
 internal import FabricPresentation
 internal import SwiftUI
 
-/// The report form (ES 1.8.1) in Slack's dialog (`FormSheet`, C67, 460 pt): the title "Report" with the close ×, an honest
-/// sentence about what a report does in `prefsDescription`, the optional reason in Slack's text area
-/// (`PrefsTextArea`), then Cancel and Send Report in Slack's buttons; while it sends, Slack's spinner with "Sending your
-/// report…" and the sentence that it cannot be taken back once sent and that closing the window does not stop it, with
+/// C67's report form, with the report subject, receiving server and C68 message preview when reporting a message.
+/// The optional reason uses the shared text area. Cancel and Report use the standard form footer. While the model
+/// sends, the progress row explains that the report can't be taken back once sent and that closing does not stop it, with
 /// no button that claims to; then the result. When the server has not answered in time the form says the report is
 /// still on its way and offers Close and Don't Send, which takes it back only while nothing of it has left this Mac and
 /// says which happened. Never the system's title font, secondary text, bezelled field or push buttons.
 ///
 /// ```swift
-/// ReportView(model: model) { dismiss() }
+/// ReportView(model: model, subject: subject, avatars: avatars) { dismiss() }
 /// ```
 struct ReportView: View {
     /// The model whose state is shown.
     let model: ReportModel
+    /// The same target the command will send, named for the reader.
+    let subject: ReportSubject
+    /// The message sender's account-scoped pictures.
+    let avatars: (any RoomAvatarImages)?
     /// Closes the sheet.
     let close: () -> Void
     /// The reason field.
@@ -26,10 +31,13 @@ struct ReportView: View {
 
     /// One page per state.
     var body: some View {
-        FormSheet(RoomCopy.reportTitle, size: .report, close: close) {
+        FormSheet(subject.title, size: subject.size, close: close) {
             switch model.state {
             case .editing(let problem, let failure):
-                PrefsText(RoomCopy.reportNote, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                PrefsText(subject.explanation, role: .prefsDescription, colour: .fixed(.metaText))
+                if let message = subject.message, case .event(let room, _) = model.target {
+                    ReportMessageTarget(message: message, room: room, avatars: avatars)
+                }
                 PrefsTextArea(RoomCopy.reasonField, text: $reason, lines: Self.reasonLines.lowerBound, maxLines: Self.reasonLines.upperBound)
                 if let problem {
                     PrefsErrorLine(RoomCopy.problem(problem))
@@ -38,23 +46,17 @@ struct ReportView: View {
                     PrefsErrorLine(RoomAdminCopy.failure(failure))
                 }
             case .sending:
-                HStack(spacing: 8) {
-                    SlackSpinner()
-                    PrefsText(RoomCopy.reportSending, role: .prefsBody, colour: .fixed(.bodyText))
-                }
+                progress(RoomCopy.reportSending)
                 PrefsText(RoomCopy.reportCannotBeStopped, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             case .sent:
-                PrefsText(RoomCopy.reported, role: .prefsBody, colour: .fixed(.bodyText))
+                PrefsText(subject.sentConfirmation, role: .prefsBody, colour: .fixed(.bodyText))
             case .waiting(let withdrawFailed):
                 PrefsText(RoomCopy.reportWaiting, role: .prefsBody, colour: .fixed(.bodyText))
                 if withdrawFailed {
                     PrefsErrorLine(RoomCopy.reportNotTakenBack)
                 }
             case .withdrawing:
-                HStack(spacing: 8) {
-                    SlackSpinner()
-                    PrefsText(RoomCopy.reportTakingBack, role: .prefsBody, colour: .fixed(.bodyText))
-                }
+                progress(RoomCopy.reportTakingBack)
             case .withdrawn:
                 PrefsText(RoomCopy.reportWithdrawn, role: .prefsBody, colour: .fixed(.bodyText))
             case .tooLate:
@@ -64,7 +66,7 @@ struct ReportView: View {
             switch model.state {
             case .editing:
                 button(RoomCopy.cancel) { close() }.keyboardShortcut(.cancelAction)
-                button(RoomCopy.sendButton, kind: .primary, reach: .others) { model.send(reason: reason) }.keyboardShortcut(.defaultAction)
+                button(RoomCopy.reportButton, kind: .primary, reach: .others) { model.send(reason: reason) }.keyboardShortcut(.defaultAction)
             case .sending, .withdrawing:
                 EmptyView()
             case .sent, .withdrawn, .tooLate:
@@ -76,9 +78,51 @@ struct ReportView: View {
         }
     }
 
-    /// One of Slack's footer buttons titled `title`; Send Report, which files the report with the server's
+    /// Pending submission and withdrawal use the shared mark and explanatory row.
+    private func progress(_ message: String) -> some View {
+        FormFeedbackLine(.progress) {
+            SlackSpinner()
+        } words: {
+            PrefsText(message, role: .prefsBody, colour: .fixed(.bodyText))
+        } action: {
+            EmptyView()
+        }
+    }
+
+    /// One of Slack's footer buttons titled `title`; Report, which files the report with the server's
     /// administrators, and Don't Send, which removes it, refuse the first click from another app (`reach`).
     private func button(_ title: String, kind: PrefsButtonKind = .standard, reach: FirstClickReach = .onlyHere, action: @escaping () -> Void) -> some View {
         Button(title, action: action).buttonStyle(PrefsButtonStyle(kind)).firstClick(reach).fixedSize().accessibilityLabel(title)
+    }
+}
+
+/// Embeds the same AppKit C68 preview as the delete confirmation.
+private struct ReportMessageTarget: NSViewRepresentable {
+    /// The message from the transcript.
+    let message: MessagePreview
+    /// The message's room for resolving its sender picture.
+    let room: RoomId
+    /// The active account's avatar source.
+    let avatars: (any RoomAvatarImages)?
+
+    /// Builds the sender's portrait and the fitted preview that contains it.
+    func makeNSView(context: Context) -> MessageTargetPreviewView {
+        let portrait = MessagePreviewCard.portrait()
+        if let user = try? UserId(message.senderID) {
+            portrait.show(person: user, in: room, from: avatars)
+        }
+        return MessagePreviewCard.make(message, portrait: portrait)
+    }
+
+    /// Keeps the excerpt and spoken label in step with its display facts.
+    func updateNSView(_ preview: MessageTargetPreviewView, context: Context) {
+        preview.show(MessagePreviewCard.content(message))
+    }
+
+    /// Lets the shared renderer cap and measure the same excerpt at the report's width.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: MessageTargetPreviewView, context: Context) -> CGSize? {
+        let contentWidth = SheetShellSize.compact.width - 2 * SheetShellMetrics.padding
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? contentWidth
+        return CGSize(width: width, height: nsView.measuredHeight(for: width))
     }
 }

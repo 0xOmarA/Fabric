@@ -46,6 +46,38 @@ struct HoverUnderOverlaysTests {
         #expect(under.isEmpty, "hovered under \(overlay): \(under)")
         #expect(after == all, "\(after)")
     }
+    /// Covering and revealing a window point changes individual hover faces without another pointer event.
+    @Test func stationaryPointRefreshesWhenAnOverlayChangesTheHit() {
+        // Arrange
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 220, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let root = NSView(frame: CGRect(x: 0, y: 0, width: 220, height: 120))
+        let control = HoverProbe(frame: CGRect(x: 20, y: 20, width: 40, height: 28))
+        let scrim = NSView(frame: root.bounds)
+        let pointer = CGPoint(x: 37, y: 33)
+        window.contentView = root
+        control.wantsLayer = true
+        root.addSubview(control)
+        control.tracker.install(on: control)
+
+        // Act
+        PointerHover.refresh(in: window, at: pointer)
+        let before = control.tracker.isHovered
+        root.addSubview(scrim, positioned: .above, relativeTo: control)
+        PointerHover.refresh(in: window, at: pointer)
+        let covered = control.tracker.isHovered
+        scrim.removeFromSuperview()
+        PointerHover.refresh(in: window, at: pointer)
+        let after = control.tracker.isHovered
+        let duration = control.layer?.animation(forKey: "fabric.control-hover.fill")?.duration
+        let faces = control.faces
+        window.close()
+
+        // Assert
+        #expect(before && !covered && after)
+        #expect(faces == [true, false, true] && duration == 0.15)
+    }
+
     /// The list's scope button and header button show the pointing hand while hovered and the arrow once the pointer
     /// leaves them.
     @Test func listHeaderButtonsShowThePointingHand() throws {
@@ -166,5 +198,20 @@ private final class Scene {
             surface.place(beside: CGRect(x: 600, y: 500, width: 10, height: 10))
             return { surface.close() }
         }
+    }
+}
+
+/// An individual control that records the model without installing a system cursor.
+@MainActor
+private final class HoverProbe: NSView, PointerHoverable {
+    /// Receives layout refreshes throughout the window's key-state changes.
+    let tracker = PointerHover(activity: .activeAlways)
+    /// The hover faces the view has displayed.
+    private(set) var faces: [Bool] = []
+
+    /// Records a changed model.
+    func pointerHoverChanged(_ hovered: Bool) {
+        faces.append(hovered)
+        layer?.backgroundColor = hovered ? NSColor.blue.cgColor : nil
     }
 }

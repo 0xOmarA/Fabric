@@ -8,13 +8,13 @@ package enum AppKitFormLayout {
     /// An edge reserved for the close control beside the header.
     private static let headerClearance: CGFloat = 32
     /// The square close hit target.
-    private static let closeTarget: CGFloat = 28
+    package static var closeTarget: CGFloat { SheetShellMetrics.closeTarget }
     /// How far the close target sits outside the content column.
     private static let closeOverhang: CGFloat = 6
     /// Space between body and refusal.
     private static let noticeGap: CGFloat = 20
     /// Space after the body or refusal and before the actions.
-    private static let footerGap: CGFloat = 24
+    package static let footerGap: CGFloat = 24
     /// Distance between footer actions in reading order.
     private static let actionGap: CGFloat = 10
 
@@ -81,6 +81,18 @@ package enum AppKitFormLayout {
             footer.addArrangedSubview(action)
         }
         return footer
+    }
+
+    /// The footer progress line fits the shared sign and sentence above the actions.
+    package static func submissionProgress(indicator: NSView, sentence: NSView) -> NSStackView {
+        indicator.translatesAutoresizingMaskIntoConstraints = false
+        sentence.translatesAutoresizingMaskIntoConstraints = false
+        let line = NSStackView(views: [indicator, sentence])
+        line.orientation = .horizontal
+        line.alignment = .centerY
+        line.spacing = 8
+        line.translatesAutoresizingMaskIntoConstraints = false
+        return line
     }
 
     /// Publishes a fitting size only when the current body asks for a different one.

@@ -32,10 +32,6 @@ nonisolated package enum DetailsRowMetrics {
     package static let actionSymbol: CGFloat = 17
     /// The leading symbol's optical centre.
     package static let symbolCentre: CGFloat = 10.5
-    /// The text edge of a native label in a checkbox row.
-    package static let checkboxHeadingInset: CGFloat = 2
-    /// From the checkbox to its sentence.
-    package static let checkboxTextIndent: CGFloat = 25
     /// After the last line in a checkbox row.
     package static let checkboxFoot: CGFloat = 20
     /// From a heading to its select face.
@@ -179,7 +175,7 @@ open class DetailsRowFace: NSView {
 
     /// A checkbox row's sentence width.
     private func checkboxTextWidth(in width: CGFloat) -> CGFloat {
-        max(width - 2 * inset - DetailsRowMetrics.checkboxHeadingInset - DetailsRowMetrics.checkboxTextIndent, DetailsRowMetrics.minimumTextWidth)
+        max(width - 2 * inset - DetailsChoiceMetrics.headingTextInset - DetailsChoiceMetrics.sentenceIndent, DetailsRowMetrics.minimumTextWidth)
     }
 
     /// The text column's leading edge: after the avatar or symbol where there is one.
@@ -251,9 +247,9 @@ open class DetailsRowFace: NSView {
             let top = DetailsRowMetrics.labelRowPadding + line
             if let detail {
                 /// The square starts at the heading's text edge.
-                let boxLeading = title.frame.minX + DetailsRowMetrics.checkboxHeadingInset
+                let boxLeading = title.frame.minX + DetailsChoiceMetrics.headingTextInset
                 let lineHeight = detail.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
-                detail.frame = CGRect(x: boxLeading + DetailsRowMetrics.checkboxTextIndent, y: top, width: textWidth, height: lineHeight)
+                detail.frame = CGRect(x: boxLeading + DetailsChoiceMetrics.sentenceIndent, y: top, width: textWidth, height: lineHeight)
                 /// The first baseline in the row's top-down coordinates.
                 let baseline = detail.alignmentRect(forFrame: detail.frame).minY + detail.firstBaselineOffsetFromTop
                 /// The size of the square the checkbox draws.

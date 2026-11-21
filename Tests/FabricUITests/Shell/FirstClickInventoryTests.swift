@@ -141,6 +141,7 @@ struct FirstClickInventoryTests {
         "ThreadsTabTable": "the Threads tab's cards, selecting a row (opens nothing)",
         "TimelineTableView": "the conversation's messages",
         "TintedPushButton": "a state's action button",
+        "TintedPushButtonView": "uses the reach supplied by the native state action",
         "UnreadMentionsCapsuleButton": "the Unread mentions capsule, scrolling the list to a mention",
     ]
 

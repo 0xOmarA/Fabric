@@ -135,7 +135,7 @@ extension MainWindowController {
 
     /// Joins the previewed `room` through `via` and shows it once the store records the join; a refusal is said, worded
     /// for the account's access.
-    private func joinPreviewed(_ room: RoomId, via: [ServerName], guests: Bool, in session: AccountSession) {
+    func joinPreviewed(_ room: RoomId, via: [ServerName], guests: Bool, in session: AccountSession) {
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
         let account = session.surface.key

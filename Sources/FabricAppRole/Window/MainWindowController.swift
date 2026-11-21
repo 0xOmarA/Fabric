@@ -748,7 +748,18 @@ package final class MainWindowController: NSWindowController {
             readingPlaces: { [weak self] in self?.readingPlaces() ?? LeftPlaces(main: nil) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
             typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.conversationActivityOffered,
-            storedRowCap: parts.storedRowCap)
+            storedRowCap: parts.storedRowCap,
+            rejoinHeldRoom: { [weak self] room, session in self?.joinPreviewed(room, via: [], guests: false, in: session) },
+            withdrawRoomRequest: { [weak self] room, session in self?.cancelRequest(room, in: session) },
+            previewSuccessor: { [weak self] room, via, session in self?.presentRoomPreview(.room(room), via: via, in: session) },
+            heldRoomListAction: { [weak self] action, room, session in
+                guard let self else { return }
+                let name = self.knownName(of: room, in: session) ?? room.rawValue
+                switch action {
+                case .forget: self.confirmForget(room, named: name, in: session)
+                case .removeFromList: self.confirmRemoveFromList(room, named: name, in: session)
+                }
+            })
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the

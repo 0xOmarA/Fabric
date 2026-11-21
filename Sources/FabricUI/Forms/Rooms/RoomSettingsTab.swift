@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 package import FabricCore
+internal import FabricComponents
 internal import FabricPresentation
 internal import FabricStrings
 internal import FabricAccount
@@ -660,12 +661,8 @@ package final class RoomSettingsTabController: NSViewController {
                 case .failed?, .refused?, nil: true
                 }
             }
-            if entered {
-                editSheet = nil
-            }
-            /* The model's settings hold what was applied; the result stays until the next change dismisses it, so the
-               model is never moved from inside this tracked application. */
-            show(settings, failure: failed.map(RoomCopy.result))
+            let heldByEditor = (editSheet as? SettingsEditSheet)?.ownsSave == true
+            show(settings, failure: heldByEditor ? nil : failed.map(RoomCopy.result))
         }
         guard entered else {
             return
@@ -795,6 +792,9 @@ package final class RoomSettingsTabController: NSViewController {
         sheet.onCancel = { [weak self, weak sheet] in
             if let self, let sheet, self.presentedViewControllers?.contains(sheet) == true {
                 self.dismiss(sheet)
+            }
+            if let editor = sheet as? SettingsEditSheet, editor.ownsSave, editor.saveProblem != nil {
+                self?.model.dismiss()
             }
             self?.editSheet = nil
         }
@@ -979,8 +979,16 @@ package final class SettingsEditSheet: FormSheetController {
     private var chosenPicture: CGImage?
     /// Why the last chosen file was not taken, shown under the photo until another file is chosen.
     package private(set) var photoProblem: String?
-    /// Why the last Save Changes did not save: another save of the room's settings still ran.
+    /// Why the last Save Changes did not save.
     package private(set) var saveProblem: String?
+    /// Whether the save result belongs to this sheet rather than the room settings tab.
+    package private(set) var ownsSave = false
+    /// Whether the editor is waiting on its submission.
+    private var saving = false
+    /// A saved photo remains visible if the accompanying name was refused.
+    private var appliedPhoto: RoomPhotoEdit?
+    /// Watches the result even when the same editor remains mounted.
+    private var submission: FormFollower?
 
     /// A sheet editing `kind` of `model`'s settings.
     package init(model: RoomSettingsModel, kind: Kind) {
@@ -1001,6 +1009,17 @@ package final class SettingsEditSheet: FormSheetController {
     override package func viewDidLoad() {
         super.viewDidLoad()
         build()
+        submission = FormFollower(host: view) { [weak self] in
+            guard let self else { return }
+            followSave(model.state)
+        }
+        submission?.update()
+    }
+
+    /// Applies the result during the sheet's next constraint pass.
+    override package func updateViewConstraints() {
+        submission?.update()
+        super.updateViewConstraints()
     }
 
     /// Builds the sheet for the draft.
@@ -1008,6 +1027,7 @@ package final class SettingsEditSheet: FormSheetController {
         let cancel = FormKit.dialogButton(FormsCopy.cancel, style: .outlined)
         cancel.target = self
         cancel.action = #selector(cancelPressed)
+        cancel.isEnabled = !saving
         let save = FormKit.dialogButton(FormsCopy.saveChanges, style: .green)
         save.refusesFirstClick = true
         save.target = self
@@ -1021,7 +1041,7 @@ package final class SettingsEditSheet: FormSheetController {
         switch kind {
         case .name:
             title = FormsCopy.nameAndPhoto
-            width = 420
+            width = SheetShellSize.compact.width
             let avatar = AvatarView(side: 96, surface: .card)
             avatar.show(chosenImage().map(AvatarContent.photo) ?? .roomMonogram(roomID: model.room.rawValue, name: draft.name))
             avatar.translatesAutoresizingMaskIntoConstraints = false
@@ -1037,6 +1057,7 @@ package final class SettingsEditSheet: FormSheetController {
             // Edit over the avatar only where the account may set the room's photo (second audit S12).
             if model.photoOffered {
                 let editPhoto = RoomPhotoEditButton.make()
+                editPhoto.isEnabled = !saving
                 editPhoto.target = self
                 editPhoto.action = #selector(editPhotoPressed(_:))
                 editPhoto.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
@@ -1052,37 +1073,41 @@ package final class SettingsEditSheet: FormSheetController {
             }
             let field = FormTextBox(text: draft.name, placeholder: FormsCopy.namePlaceholder)
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(name: text)) }
+            field.field.isEditable = !saving
             box = field
             first = field.field
             let column = FormKit.labelled(FormsCopy.nameLabel, field)
             body = [photo] + [photoProblem.map { FormWeatherLine($0) }].compactMap(\.self) + [column]
         case .topic:
             title = "Edit topic"
-            width = 420
+            width = SheetShellSize.compact.width
             let field = FormTextBox(text: draft.topic, placeholder: FormsCopy.topicPlaceholder, lines: 3)
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(topic: text)) }
+            field.field.isEditable = !saving
             box = field
             first = field.field
             let column = FormKit.labelled(FormsCopy.topicLabel, field)
             body = [column]
         case .joinRule:
             title = "Who can join"
-            width = 520
+            width = SheetShellSize.standard.width
             let rules = joinRules
             let rows = rules.enumerated().map { index, rule in
                 let row = FormChoiceRow(
                     title: SettingsWords.joinRule(rule), line: SettingsWords.joinRuleLine(rule), selected: rule == draft.joinRule, target: self,
                     action: #selector(rulePressed(_:)))
+                row.radio.isEnabled = !saving
                 row.radio.tag = index
                 return row
             }
             body = [FormChoiceList(question: title, rows: rows, spacing: 10)]
         case .history:
             title = "Who can read history"
-            width = 420
+            width = SheetShellSize.compact.width
             let choices: [RoomHistory] = [.invited, .joined, .shared, .worldReadable]
             let rows = choices.enumerated().map { index, history in
                 let row = FormChoiceRow(title: SettingsWords.history(history), line: nil, selected: history == draft.history, target: self, action: #selector(historyPressed(_:)))
+                row.radio.isEnabled = !saving
                 row.radio.tag = index
                 return row
             }
@@ -1091,16 +1116,31 @@ package final class SettingsEditSheet: FormSheetController {
                 body.append(FormKit.label(footer, font: FormKit.helpFont, ink: .metaText, lines: 2))
             }
         }
-        if let saveProblem {
-            body.append(FormWeatherLine(saveProblem))
+        let notice: NSView?
+        if saving {
+            let indicator = SlackSpinnerView()
+            let sentence = FormKit.label(FormsCopy.savingSettings, font: FormKit.metaFont, ink: .metaText, lines: 2)
+            notice = AppKitFormLayout.submissionProgress(indicator: indicator, sentence: sentence)
+        } else if let saveProblem {
+            notice = FormWeatherLine(
+                saveProblem, buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(savePressed), reach: .others)
+        } else {
+            notice = nil
         }
-        save.isEnabled = hasChanges
-        show(FormSheetView(width: width, title: title, body: body, buttons: [cancel, save]), firstResponder: first)
+        save.isEnabled = !saving && hasChanges
+        let sheet = FormSheetView(width: width, title: title, body: body, buttons: [cancel, save], notice: notice)
+        sheet.close.isEnabled = !saving
+        show(sheet, firstResponder: saving ? nil : first)
     }
 
     /// Whether the sheet holds something to save: its section changed or a chosen photo.
     private var hasChanges: Bool {
-        edited != model.settingsShown || photo != .unchanged
+        edited != model.settingsShown || photoToSubmit != .unchanged
+    }
+
+    /// An already applied photo is not uploaded again if the name needs retrying.
+    private var photoToSubmit: RoomPhotoEdit {
+        photo == appliedPhoto ? .unchanged : photo
     }
 
     /// What Save Changes saves: the settings the tab shows now with this sheet's section as edited, so a name, topic,
@@ -1167,7 +1207,7 @@ package final class SettingsEditSheet: FormSheetController {
 
     /// `file` was chosen: its picture is read once, away from the main actor, and taken when the read ends.
     private func choose(_ file: URL) {
-        keepTypedName()
+        keepTypedText()
         photoAttempt += 1
         let attempt = photoAttempt
         let read = readPhoto
@@ -1184,7 +1224,7 @@ package final class SettingsEditSheet: FormSheetController {
     /// The chosen file's read ended: its picture shows in the avatar and Save Changes saves it, or the sheet says why it
     /// was not taken.
     private func take(_ picture: CGImage?, from file: URL) {
-        keepTypedName()
+        keepTypedText()
         guard let picture else {
             photoProblem = FormsCopy.notAPicture(file.lastPathComponent)
             build()
@@ -1197,9 +1237,12 @@ package final class SettingsEditSheet: FormSheetController {
     }
 
     /// Keeps the name typed so far in the draft before the sheet is drawn again.
-    private func keepTypedName() {
-        if kind == .name, let box {
-            draft = draft.with(name: box.text)
+    private func keepTypedText() {
+        guard let box else { return }
+        switch kind {
+        case .name: draft = draft.with(name: box.text)
+        case .topic: draft = draft.with(topic: box.text)
+        case .history, .joinRule: break
         }
     }
 
@@ -1243,17 +1286,50 @@ package final class SettingsEditSheet: FormSheetController {
         cancel()
     }
 
-    /// Save Changes was pressed: the section's change, on the settings shown now, is saved and the sheet closes. While
-    /// another save runs the sheet stays with what was typed and says so (second audit S7).
+    /// A busy write has no cancellation route. Cancel and Escape return after the result.
+    override package func cancel() {
+        guard !saving else { return }
+        super.cancel()
+    }
+
+    /// Saves the editor's draft and reserves the result for this sheet.
     @objc private func savePressed() {
+        guard !saving else { return }
+        keepTypedText()
         model.dismiss()
-        guard model.save(edited, photo: photo) else {
-            keepTypedName()
+        guard model.save(edited, photo: photoToSubmit) else {
             saveProblem = FormsCopy.anotherSaveRuns
             build()
             return
         }
-        cancel()
+        ownsSave = true
+        saving = true
+        saveProblem = nil
+        if case .saved = model.state {
+            followSave(model.state)
+        } else {
+            build()
+        }
+    }
+
+    /// Only a successful save closes the editor. Failure keeps the draft and the retry above its actions.
+    private func followSave(_ state: RoomSettingsState) {
+        guard saving, case .saved(let results) = state else { return }
+        saving = false
+        if results.contains(where: { result in
+            switch result.change {
+            case .photo, .removePhoto: result.outcome == .applied
+            default: false
+            }
+        }) {
+            appliedPhoto = photo
+        }
+        if let refused = results.first(where: { $0.outcome != .applied }) {
+            saveProblem = RoomCopy.result(refused)
+            build()
+        } else {
+            cancel()
+        }
     }
 }
 

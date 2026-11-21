@@ -258,7 +258,7 @@ struct MembershipCapabilityTests {
     }
 
     /// Bob removes Alice from the shown room from nio, stating why: the window puts his line, with the reason, in the
-    /// composer's place, with nothing to press, and keeps the room listed as one she was removed from.
+    /// composer's place, offers Forget Conversation, and keeps the room listed as one she was removed from.
     @Test func removalFromNioShowsTheDepartureLineAndKeepsTheRoomListed() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -283,7 +283,7 @@ struct MembershipCapabilityTests {
                 return
             }
             #expect(content.line.hasSuffix(" removed you: Off topic"))
-            #expect(content.buttons.isEmpty)
+            #expect(content.buttons == [.forget])
             #expect(listed == [.held(.removed)])
             #expect(try app.session.shownRoom == room)
         }

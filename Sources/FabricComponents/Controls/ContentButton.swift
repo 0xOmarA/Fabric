@@ -52,6 +52,11 @@ package struct ContentButtonMetrics {
     /// Whether a quiet icon's focus ring follows this face's rounded outline.
     package let followsFaceFocusShape: Bool
 
+    /// Measures the fitted title, optional leading item and both sides of native button padding.
+    package static func fittedTitleWidth(title: CGFloat, leadingItem: CGFloat = 0, padding: CGFloat) -> CGFloat {
+        (title + leadingItem + 2 * padding).rounded(.up)
+    }
+
     /// Uses the host's existing measurements for the button's role and density.
     package init(height: CGFloat, radius: CGFloat, padding: CGFloat, outlineWidth: CGFloat, fixedWidth: CGFloat? = nil, followsFaceFocusShape: Bool = false) {
         self.height = height
@@ -60,6 +65,72 @@ package struct ContentButtonMetrics {
         self.fixedWidth = fixedWidth
         self.outlineWidth = outlineWidth
         self.followsFaceFocusShape = followsFaceFocusShape
+    }
+}
+
+/// The measured title button in the call window, docked call bar and ring prompt (DESIGN 3.25).
+nonisolated package enum CallButtonMetrics {
+    /// The ring and ended-window text buttons' corner radius.
+    package static let radius: CGFloat = 6
+    /// The ring and ended-window text buttons' font size.
+    package static let titleSize: CGFloat = 14
+    /// The Leave button's font size.
+    package static let leaveTitleSize: CGFloat = 15
+    /// The space between the call glyph and the button title.
+    package static let glyphGap: CGFloat = 6
+    /// The left and right padding inside the native button's target.
+    package static let padding: CGFloat = 16
+}
+
+/// The native call action's title, optional glyph, measured reach and held fill (DESIGN 3.25.4).
+package enum CallButtonFace {
+    /// Installs the face with the palette and glyph supplied by the call placement.
+    package static func show(
+        on button: NSButton, title: String, glyph: NSImage?, font: NSFont, ink: NSColor, fill: NSColor, radius: CGFloat, pressed: Bool
+    ) {
+        button.isBordered = false
+        button.wantsLayer = true
+        button.imageHugsTitle = true
+        button.font = font
+        button.image = glyph
+        button.imagePosition = glyph == nil ? .noImage : .imageLeading
+        button.contentTintColor = ink
+        let prefix = glyph == nil ? "" : " "
+        button.attributedTitle = NSAttributedString(string: prefix + title, attributes: [.font: font, .foregroundColor: ink])
+        button.alphaValue = button.isEnabled ? 1 : 0.5
+        placeFill(on: button, colour: fill, radius: radius, pressed: pressed)
+    }
+
+    /// Adds one measured held step. Ordinary hover keeps the resting plate.
+    package static func placeFill(on button: NSButton, colour: NSColor, radius: CGFloat, pressed: Bool) {
+        button.effectiveAppearance.performAsCurrentDrawingAppearance {
+            InteractionTreatmentLayer.placeFace(
+                on: button.layer, geometry: InteractionGeometry(radius: radius, continuous: true),
+                fill: pressed && button.isEnabled ? CallPressed.darkened(colour) : colour)
+        }
+    }
+
+    /// Fits the visible title, the optional leading glyph and both padding insets.
+    package static func fittingWidth(of button: NSButton) -> CGFloat {
+        let title = button.attributedTitle.string.trimmingCharacters(in: .whitespaces)
+        let titleWidth = ceil((title as NSString).size(withAttributes: [.font: button.font as Any]).width)
+        let glyphWidth = button.image.map { $0.size.width + CallButtonMetrics.glyphGap } ?? 0
+        return ContentButtonMetrics.fittedTitleWidth(title: titleWidth, leadingItem: glyphWidth, padding: CallButtonMetrics.padding)
+    }
+}
+
+/// The call action's held step keeps the original colour's alpha (DESIGN 3.25.4).
+package enum CallPressed {
+    /// The fraction of black added to a pressed face.
+    package static let shade: CGFloat = 0.24
+
+    /// Returns `colour` darkened in sRGB, with the same alpha.
+    package static func darkened(_ colour: NSColor) -> NSColor {
+        guard let srgb = colour.usingColorSpace(.sRGB) else {
+            return colour
+        }
+        let keep = 1 - shade
+        return NSColor(srgbRed: srgb.redComponent * keep, green: srgb.greenComponent * keep, blue: srgb.blueComponent * keep, alpha: srgb.alphaComponent)
     }
 }
 
@@ -202,7 +273,9 @@ open class ContentButtonView: ActionButtonView {
     override public var intrinsicContentSize: NSSize {
         switch content {
         case .title:
-            NSSize(width: metrics.fixedWidth ?? (attributedTitle.size().width + 2 * metrics.padding).rounded(.up), height: metrics.height)
+            NSSize(
+                width: metrics.fixedWidth ?? ContentButtonMetrics.fittedTitleWidth(title: attributedTitle.size().width, padding: metrics.padding),
+                height: metrics.height)
         case .icon:
             NSSize(width: metrics.fixedWidth ?? metrics.height, height: metrics.height)
         }

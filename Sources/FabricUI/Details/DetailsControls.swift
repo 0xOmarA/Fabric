@@ -6,9 +6,9 @@ package final class DetailsCheckbox: FabricChoiceMark {
     /// The measured square's side.
     package static let side: CGFloat = ChoiceMarkVariant.details.side
     /// The space from the heading label's frame to the start of its text.
-    static let headingTextInset = DetailsRowMetrics.checkboxHeadingInset
+    static let headingTextInset = DetailsChoiceMetrics.headingTextInset
     /// The distance from the square's leading edge to the sentence label's frame.
-    static let sentenceIndent = DetailsRowMetrics.checkboxTextIndent
+    static let sentenceIndent = DetailsChoiceMetrics.sentenceIndent
 
     /// The current checkbox value read by the room action's sender.
     package var isOn: Bool {
