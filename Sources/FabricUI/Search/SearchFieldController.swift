@@ -147,6 +147,23 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
     }
 
+    /// Registers the field's current suggestions and quick filters.
+    package func installShortcuts(in dispatcher: ShortcutDispatcher) {
+        let inField = { [weak self] in self?.focused == true && self?.field.isEnabled == true }
+        for (command, action) in SearchCallFileShortcuts.searchFieldCommands {
+            dispatcher.register(command, isInScope: inField, isEnabled: { [weak self] in self?.driver.enablesShortcut(action) == true },
+                                perform: { [weak self] in
+                if action == .clear { self?.escape() } else { self?.driver.performShortcut(action) }
+            })
+        }
+        for (command, chip) in SearchCallFileShortcuts.searchChips {
+            dispatcher.register(command, isInScope: inField, isEnabled: { [weak self] in
+                guard let panel = self?.driver.panel, !panel.isHidden else { return false }
+                return panel.content.chips.contains(chip)
+            }, perform: { [weak self] in self?.driver.act(onChip: chip) })
+        }
+    }
+
     /// Names the account in the placeholder: "Search all of example.org", or the full user ID when two signed-in
     /// accounts share the server.
     package func name(server: String, user: String?) {

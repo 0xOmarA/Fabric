@@ -395,6 +395,39 @@ package final class SearchPanelDriver {
         feeds = SearchPanelFeeds()
     }
 
+    /// Whether a suggestion command is currently offered.
+    func enablesShortcut(_ action: SearchFieldShortcut) -> Bool {
+        switch action {
+        case .submit:
+            return panel.selection != .none || !queryInField().text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .clear:
+            return !queryInField().text.isEmpty || !panel.isHidden
+        case .dismiss, .next, .previous:
+            return !panel.isHidden
+        case .complete:
+            guard case .row(let index) = panel.selection, panel.content.rows.indices.contains(index) else { return false }
+            return SearchPanelRules.completes(panel.content.rows[index])
+        case .clearRecents:
+            return !panel.isHidden && panel.content.rows.contains {
+                if case .recentSearch = $0 { return true }
+                return false
+            }
+        }
+    }
+
+    /// Runs the normal keyboard or suggestion action.
+    func performShortcut(_ action: SearchFieldShortcut) {
+        switch action {
+        case .submit: confirm()
+        case .dismiss: _ = escape()
+        case .next: move(by: 1)
+        case .previous: move(by: -1)
+        case .complete: _ = complete()
+        case .clearRecents: forgetAll()
+        case .clear: break
+        }
+    }
+
     // MARK: Keyboard
 
     /// A command of the field's editor; true when the panel took it.
@@ -778,4 +811,23 @@ private struct SearchPanelAskSources: Sendable {
     let recents: (any RecentSearchKeeping)?
     /// Message previews.
     let previews: any SearchMessagePreviewing
+}
+
+
+/// The extra configurable actions of the search field.
+nonisolated enum SearchFieldShortcut: Equatable {
+    /// Submit the query or chosen suggestion.
+    case submit
+    /// Clear the field and results.
+    case clear
+    /// Dismiss the suggestions, keeping the query.
+    case dismiss
+    /// Move to the next suggestion.
+    case next
+    /// Move to the previous suggestion.
+    case previous
+    /// Complete the selected filter or value.
+    case complete
+    /// Remove every recent search.
+    case clearRecents
 }

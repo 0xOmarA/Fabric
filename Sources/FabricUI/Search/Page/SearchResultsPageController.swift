@@ -836,6 +836,32 @@ package final class SearchResultsPageController: NSViewController {
         skeletonsDue = false
     }
 
+    /// Registers this page's controls while it is the current open results page.
+    package func installShortcuts(in dispatcher: ShortcutDispatcher, isCurrent: @escaping () -> Bool) {
+        for (command, sort) in SearchCallFileShortcuts.searchSorts {
+            dispatcher.register(command, isInScope: isCurrent, isEnabled: { [weak self] in self?.model.sorts.contains(sort) == true },
+                                perform: { [weak self] in self?.model.choose(sort) })
+        }
+        for (command, kind) in SearchCallFileShortcuts.searchCategories {
+            dispatcher.register(command, isInScope: isCurrent, isEnabled: { [weak self] in self?.model.kind != kind },
+                                perform: { [weak self] in self?.model.choose(kind) })
+        }
+        dispatcher.register(SearchCallFileShortcuts.openSearchResult, isInScope: isCurrent, isEnabled: { [weak self] in self?.chosen != nil },
+                            perform: { [weak self] in self?.commitChosen() })
+        dispatcher.register(SearchCallFileShortcuts.closeSearchResults, isInScope: isCurrent, isEnabled: { true },
+                            perform: { [weak self] in self?.escaped() })
+        dispatcher.register(SearchCallFileShortcuts.clearSearchFilters, isInScope: isCurrent,
+                            isEnabled: { [weak self] in self?.model.text.hasFilters == true },
+                            perform: { [weak self] in self?.clearPressed(nil) })
+        dispatcher.register(SearchCallFileShortcuts.searchSpelling, isInScope: isCurrent,
+                            isEnabled: { [weak self] in self?.correctionAction.isHidden == false },
+                            perform: { [weak self] in self?.correctionPressed(nil) })
+        dispatcher.register(SearchCallFileShortcuts.retryResults, isInScope: isCurrent, isEnabled: { [weak self] in
+            if case .failed? = self?.model.state { return true }
+            return false
+        }, perform: { [weak self] in self?.model.retry() })
+    }
+
     // MARK: Choosing
 
     /// Chooses the card of `event` and shows it beside the results (S18).

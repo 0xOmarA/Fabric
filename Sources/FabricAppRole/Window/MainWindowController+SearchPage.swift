@@ -65,11 +65,17 @@ extension MainWindowController {
             self?.searchField.clear()
             self?.escapeSearch()
         }
+        if let window = window as? ShellWindow {
+            page.installShortcuts(in: window.shortcuts) { [weak self, weak page] in
+                self?.search?.isOpen == true && self?.search?.page === page
+            }
+        }
         return page
     }
 
     /// Routes the search menu, its aliases and the open-results keys in their own contexts.
     func installSearchShortcuts(in dispatcher: ShortcutDispatcher) {
+        searchField.installShortcuts(in: dispatcher)
         dispatcher.register(
             SearchCallFileShortcuts.search, isInScope: { [weak self] in self?.search?.isOpen != true },
             isEnabled: { [weak self] in self?.canPerform(.search) == true },

@@ -71,8 +71,9 @@ package final class ShortcutDispatcher {
         guard event.type == .keyDown, !hasMarkedText, !windowUnderSheet else { return .notHandled }
         let modifiers = MenuModifiers(event.modifierFlags)
         guard !textHasFocus || !modifiers.isEmpty else { return .notHandled }
-        for command in commands where bindings.keys(for: command).contains(where: { $0.matches(event) }) {
-            guard let handler = handlers[command.id], handler.isInScope() else { continue }
+        for command in commands {
+            guard let handler = handlers[command.id], bindings.keys(for: command).contains(where: { $0.matches(event) }),
+                  handler.isInScope() else { continue }
             if handler.isEnabled() {
                 handler.perform()
             }

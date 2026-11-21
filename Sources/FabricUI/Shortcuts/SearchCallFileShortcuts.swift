@@ -211,10 +211,74 @@ nonisolated package enum SearchCallFileShortcuts {
         ShortcutCommand("setup.toggleAgreement", title: .shortcutSetupToggleAgreement, keys: [], scope: .setup, menu: .file),
     ]
 
-    /// The commands belonging to this scope.
-    package static let commands = [
+    /// Actions of the focused search field and its suggestions.
+    static let searchFieldCommands: [(ShortcutCommand, SearchFieldShortcut)] = [
+        (ShortcutCommand("search.submit", title: .shortcutSubmitSearch, keys: [], scope: .search, menu: .find), .submit),
+        (ShortcutCommand("search.clear", title: .shortcutClearSearch, keys: [], scope: .search, menu: .find), .clear),
+        (ShortcutCommand("search.dismissSuggestions", title: .shortcutDismissSuggestions, keys: [], scope: .search, menu: .find), .dismiss),
+        (ShortcutCommand("search.nextSuggestion", title: .shortcutNextSearchSuggestion, keys: [], scope: .search, menu: .find), .next),
+        (ShortcutCommand("search.previousSuggestion", title: .shortcutPreviousSearchSuggestion, keys: [], scope: .search, menu: .find), .previous),
+        (ShortcutCommand("search.completeSuggestion", title: .shortcutCompleteSearchSuggestion, keys: [], scope: .search, menu: .find), .complete),
+        (ShortcutCommand("search.clearRecents", title: .searchClearRecentSearches, keys: [], scope: .search, menu: .find), .clearRecents),
+    ]
+
+    /// Quick filter chips in the field's suggestions.
+    static let searchChips: [(ShortcutCommand, SearchQuickFilter)] = [
+        (ShortcutCommand("search.inConversation", title: .searchQuickInConversation, keys: [], scope: .search, menu: .find), .inConversation),
+        (ShortcutCommand("search.fromMe", title: .searchQuickFromMe, keys: [], scope: .search, menu: .find), .fromMe),
+        (ShortcutCommand("search.mentionsMe", title: .searchQuickMentionsMe, keys: [], scope: .search, menu: .find), .mentionsMe),
+        (ShortcutCommand("search.hasLink", title: .searchQuickHasLink, keys: [], scope: .search, menu: .find), .hasLink),
+        (ShortcutCommand("search.inThread", title: .searchQuickInThread, keys: [], scope: .search, menu: .find), .inThread),
+        (ShortcutCommand("search.moreFilters", title: .searchQuickMore, keys: [], scope: .search, menu: .find), .more),
+    ]
+
+    /// Sort choices offered by the results page.
+    static let searchSorts: [(ShortcutCommand, SearchPageSort)] = [
+        (ShortcutCommand("search.sortRelevant", title: .searchPageSortRelevant, keys: [], scope: .searchResults, menu: .find), .relevance),
+        (ShortcutCommand("search.sortNewest", title: .searchPageSortNewest, keys: [], scope: .searchResults, menu: .find), .newest),
+        (ShortcutCommand("search.sortOldest", title: .searchPageSortOldest, keys: [], scope: .searchResults, menu: .find), .oldest),
+    ]
+
+    /// Result categories.
+    static let searchCategories: [(ShortcutCommand, SearchResultKind)] = [
+        (ShortcutCommand("search.messages", title: .searchTabMessages, keys: [], scope: .searchResults, menu: .find), .messages),
+        (ShortcutCommand("search.files", title: .searchTabFiles, keys: [], scope: .searchResults, menu: .find), .files),
+        (ShortcutCommand("search.conversations", title: .searchTabConversations, keys: [], scope: .searchResults, menu: .find), .conversations),
+        (ShortcutCommand("search.people", title: .searchPageKindPeople, keys: [], scope: .searchResults, menu: .find), .people),
+    ]
+
+    /// Opens the chosen result as the main conversation.
+    static let openSearchResult = ShortcutCommand(
+        "search.openResult", title: .shortcutOpenSearchResult, keys: [], scope: .searchResults, menu: .find)
+
+    /// Closes the current results page.
+    static let closeSearchResults = ShortcutCommand(
+        "search.closeResults", title: .shortcutCloseSearchResults, keys: [], scope: .searchResults, menu: .find)
+
+    /// Clears the results page's filters.
+    static let clearSearchFilters = ShortcutCommand(
+        "search.clearFilters", title: .searchPageClearFilters, keys: [], scope: .searchResults, menu: .find)
+
+    /// Accepts the spelling action shown on the results page.
+    static let searchSpelling = ShortcutCommand(
+        "search.applyCorrection", title: .shortcutSearchSpelling, keys: [], scope: .searchResults, menu: .find)
+
+    /// Retries a failed search page.
+    static let retryResults = ShortcutCommand("search.retry", title: .shortcutRetrySearch, keys: [], scope: .searchResults, menu: .find)
+
+    /// Commands declared in this scope for the common registry.
+    package static let commands: [ShortcutCommand] = [
         search, findInConversation, findNext, findPrevious, useSelectionForFind,
         toggleCall, toggleMicrophone, toggleCamera, toggleScreenShare, endCall, callMore, callKeypad, closeCall, callBack,
-        openFilesTab, openFile, loadOlderFiles, fileFilterMenu, retryFiles, addAccountFromSettings, showMediaInConversation, openMediaInApp, videoPlayPause,
-    ] + fileSegments.map(\.0) + fileFilters.map(\.0) + fileActions.map(\.0) + settingsPanes.map(\.0) + setupCommands + viewerControls.map(\.0) + viewerArrows.map(\.0)
+        openFilesTab, openFile, loadOlderFiles, fileFilterMenu, retryFiles, addAccountFromSettings,
+        showMediaInConversation, openMediaInApp, videoPlayPause, openSearchResult, closeSearchResults,
+        clearSearchFilters, searchSpelling, retryResults,
+    ] + contextualCommands
+
+    /// Dynamic groups which share their action path.
+    private static let contextualCommands: [ShortcutCommand] = [
+        fileSegments.map(\.0), fileFilters.map(\.0), fileActions.map(\.0), settingsPanes.map(\.0), setupCommands,
+        searchFieldCommands.map(\.0), searchChips.map(\.0), searchSorts.map(\.0), searchCategories.map(\.0),
+        viewerControls.map(\.0), viewerArrows.map(\.0),
+    ].flatMap { $0 }
 }

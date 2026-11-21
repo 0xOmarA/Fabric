@@ -6801,6 +6801,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Configurable command for toggle the focused agreement in account setup.
     case shortcutSetupToggleAgreement
 
+    /// Configurable Shortcuts command to submit the search field.
+    case shortcutSubmitSearch
+
+    /// Configurable Shortcuts command to clear the current search.
+    case shortcutClearSearch
+
+    /// Configurable Shortcuts command to dismiss the suggestions panel.
+    case shortcutDismissSuggestions
+
+    /// Configurable Shortcuts command to highlight the following suggestion.
+    case shortcutNextSearchSuggestion
+
+    /// Configurable Shortcuts command to highlight the preceding suggestion.
+    case shortcutPreviousSearchSuggestion
+
+    /// Configurable Shortcuts command to complete the selected search filter or value.
+    case shortcutCompleteSearchSuggestion
+
+    /// Configurable Shortcuts command to commit the chosen search result.
+    case shortcutOpenSearchResult
+
+    /// Configurable Shortcuts command to close the results page.
+    case shortcutCloseSearchResults
+
+    /// Configurable Shortcuts command for the results page's spelling action.
+    case shortcutSearchSpelling
+
+    /// Configurable Shortcuts command to retry a failed search.
+    case shortcutRetrySearch
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -16701,6 +16731,46 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutSetupToggleAgreement:
             return L10nTemplate(segments: [
                 .literal("Toggle the Focused Agreement"),
+            ])
+        case .shortcutSubmitSearch:
+            return L10nTemplate(segments: [
+                .literal("Submit Search"),
+            ])
+        case .shortcutClearSearch:
+            return L10nTemplate(segments: [
+                .literal("Clear Search"),
+            ])
+        case .shortcutDismissSuggestions:
+            return L10nTemplate(segments: [
+                .literal("Dismiss Search Suggestions"),
+            ])
+        case .shortcutNextSearchSuggestion:
+            return L10nTemplate(segments: [
+                .literal("Next Search Suggestion"),
+            ])
+        case .shortcutPreviousSearchSuggestion:
+            return L10nTemplate(segments: [
+                .literal("Previous Search Suggestion"),
+            ])
+        case .shortcutCompleteSearchSuggestion:
+            return L10nTemplate(segments: [
+                .literal("Complete Search Suggestion"),
+            ])
+        case .shortcutOpenSearchResult:
+            return L10nTemplate(segments: [
+                .literal("Open Selected Search Result"),
+            ])
+        case .shortcutCloseSearchResults:
+            return L10nTemplate(segments: [
+                .literal("Close Search Results"),
+            ])
+        case .shortcutSearchSpelling:
+            return L10nTemplate(segments: [
+                .literal("Use Search Spelling Suggestion"),
+            ])
+        case .shortcutRetrySearch:
+            return L10nTemplate(segments: [
+                .literal("Retry Search"),
             ])
         }
     }
@@ -35943,5 +36013,85 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutSetupToggleAgreement(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutSetupToggleAgreement, arguments: [])
+    }
+
+    /// Configurable Shortcuts command to submit the search field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSubmitSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSubmitSearch, arguments: [])
+    }
+
+    /// Configurable Shortcuts command to clear the current search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutClearSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutClearSearch, arguments: [])
+    }
+
+    /// Configurable Shortcuts command to dismiss the suggestions panel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutDismissSuggestions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutDismissSuggestions, arguments: [])
+    }
+
+    /// Configurable Shortcuts command to highlight the following suggestion.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNextSearchSuggestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNextSearchSuggestion, arguments: [])
+    }
+
+    /// Configurable Shortcuts command to highlight the preceding suggestion.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPreviousSearchSuggestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPreviousSearchSuggestion, arguments: [])
+    }
+
+    /// Configurable Shortcuts command to complete the selected search filter or value.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCompleteSearchSuggestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCompleteSearchSuggestion, arguments: [])
+    }
+
+    /// Configurable Shortcuts command to commit the chosen search result.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenSearchResult(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenSearchResult, arguments: [])
+    }
+
+    /// Configurable Shortcuts command to close the results page.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCloseSearchResults(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCloseSearchResults, arguments: [])
+    }
+
+    /// Configurable Shortcuts command for the results page's spelling action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSearchSpelling(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSearchSpelling, arguments: [])
+    }
+
+    /// Configurable Shortcuts command to retry a failed search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRetrySearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRetrySearch, arguments: [])
     }
 }

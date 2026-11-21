@@ -40,19 +40,24 @@ def h24(t: Row) -> None:
     t.wait("Command-G to focus the field and accept an unscoped query", lambda: query(app) == "opened", 10)
     t.note("Command-G started account-wide search")
 
-    keys(app, search.SEARCH_FIELD, "escape", "escape", "text:returned")
-    t.wait("Escape to restore the composer and accept text", lambda: (app.find(role="AXTextArea", label="Message") or {}).get("value") == "returned", 10)
-    t.note("Escape restored the composer")
+    keys(app, search.SEARCH_FIELD, "cmd+a", "backspace")
+    t.wait("the unscoped query to be cleared", lambda: query(app) == "", 10)
     keys(app, find.BOX, "cmd+f", f"text:{word}")
     scoped = t.wait("Command-F to scope the query and accept text", lambda: scoped_query(app, word), 10)
     t.check(name in scoped, "Command-F adds the displayed room")
     keys(app, search.SEARCH_FIELD, "return")
     order = t.wait("all three matches to appear", lambda: ordered_results(app, said), 30)
 
-    for token, wanted in (("cmd+g", order[0]), ("cmd+g", order[1]), ("shift+cmd+g", order[0]), ("shift+cmd+g", order[-1])):
+    first, second, last = order
+    for token, wanted in (("cmd+g", first), ("cmd+g", second), ("shift+cmd+g", first), ("shift+cmd+g", last)):
         keys(app, search.SEARCH_FIELD, token)
         t.wait(f"{token} to select {wanted}", lambda: find.selected_cards(app, said) == [wanted], 10)
         t.note(f"{token} selected {wanted}")
+
+    keys(app, search.SEARCH_FIELD, "escape", "escape")
+    t.wait("Escape to close the results and restore the conversation", lambda: search.results(app) is None, 10)
+    steps.wait_open(t, app, name, 10)
+    t.note("Escape closed the search results")
 
 
 def scoped_query(app: kit.App, word: str) -> str | None:

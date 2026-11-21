@@ -7297,3 +7297,33 @@
 
 /* Configurable command for toggle the focused agreement in account setup. */
 "shortcutSetupToggleAgreement" = "Toggle the Focused Agreement";
+
+/* Configurable Shortcuts command to submit the search field. */
+"shortcutSubmitSearch" = "Submit Search";
+
+/* Configurable Shortcuts command to clear the current search. */
+"shortcutClearSearch" = "Clear Search";
+
+/* Configurable Shortcuts command to dismiss the suggestions panel. */
+"shortcutDismissSuggestions" = "Dismiss Search Suggestions";
+
+/* Configurable Shortcuts command to highlight the following suggestion. */
+"shortcutNextSearchSuggestion" = "Next Search Suggestion";
+
+/* Configurable Shortcuts command to highlight the preceding suggestion. */
+"shortcutPreviousSearchSuggestion" = "Previous Search Suggestion";
+
+/* Configurable Shortcuts command to complete the selected search filter or value. */
+"shortcutCompleteSearchSuggestion" = "Complete Search Suggestion";
+
+/* Configurable Shortcuts command to commit the chosen search result. */
+"shortcutOpenSearchResult" = "Open Selected Search Result";
+
+/* Configurable Shortcuts command to close the results page. */
+"shortcutCloseSearchResults" = "Close Search Results";
+
+/* Configurable Shortcuts command for the results page's spelling action. */
+"shortcutSearchSpelling" = "Use Search Spelling Suggestion";
+
+/* Configurable Shortcuts command to retry a failed search. */
+"shortcutRetrySearch" = "Retry Search";
