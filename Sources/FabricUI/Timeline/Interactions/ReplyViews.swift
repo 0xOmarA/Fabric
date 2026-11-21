@@ -227,7 +227,12 @@ package final class RepliesBarView: NSView, PointerFollowing {
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
     /// A drawing surface large enough for the hover outline while the button keeps its original bounds.
-    private lazy var drawing = makeDrawing()
+    private let drawing = ReplySummaryView(
+        ink: { host in
+            guard let bar = host as? RepliesBarView else { return nil }
+            return bar.drawingInk(rightToLeft: LayoutMirror(bar).rightToLeft)
+        },
+        pixel: { host in 1 / (host.flatMap { FormKit.window(of: $0) }?.backingScaleFactor ?? 1) })
 
     /// The widest the hover fill reaches.
     static let hoverLimit = ReplySummaryLayout.hoverLimit
@@ -292,13 +297,6 @@ package final class RepliesBarView: NSView, PointerFollowing {
         setAccessibilityLabel(([countText] + [unreadWords, lastReplyText].filter { !$0.isEmpty }).joined(separator: ", "))
         needsLayout = true
         drawing.needsDisplay = true
-    }
-
-    /// Makes the drawing surface with the bar's current appearance and backing scale.
-    private func makeDrawing() -> ReplySummaryView {
-        ReplySummaryView(
-            ink: { [weak self] in self.map { $0.drawingInk(rightToLeft: LayoutMirror($0).rightToLeft) } },
-            pixel: { [weak self] in 1 / (self.flatMap { FormKit.window(of: $0) }?.backingScaleFactor ?? 1) })
     }
 
     /// Places the faces and the drawing surface from the same summary layout.

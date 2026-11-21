@@ -106,10 +106,10 @@ enum ReplySummarySample: CaseIterable, Sendable {
             bounds: CGRect(origin: .zero, size: size), variant: self == .divider ? .divider : .bar,
             faceCount: 0, countSize: count.size(), lastSize: last.size(), cueSize: cue.size(),
             unread: self == .unread || self == .mention, metrics: ReplySummaryLayoutTests.metrics)
-        let view = ReplySummaryView(ink: {
+        let view = ReplySummaryView(ink: { _ in
             ReplySummaryInk(count: count, last: last, cue: cue, chevron: nil, edge: .labelColor,
                             background: .windowBackgroundColor, dot: self == .mention ? .systemRed : .systemBlue)
-        }, pixel: { 1 })
+        }, pixel: { _ in 1 })
         view.hovered = self == .hovered
         view.show(geometry)
         return view

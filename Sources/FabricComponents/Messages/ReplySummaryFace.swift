@@ -71,10 +71,10 @@ private enum ReplySummaryFace {
 
 /// Draws the reply summary and its hover overhang in the host's row coordinates (DESIGN C53 and C54).
 package final class ReplySummaryView: NSView {
-    /// Resolves the current appearance's words and ink.
-    private let ink: () -> ReplySummaryInk?
-    /// The thickness in points of one pixel on the current screen.
-    private let pixel: () -> CGFloat
+    /// Resolves the current appearance's words and ink from the host.
+    private let ink: (NSView?) -> ReplySummaryInk?
+    /// Resolves the thickness of one pixel on the host's screen.
+    private let pixel: (NSView?) -> CGFloat
     /// The geometry shared by the drawing and the host's portrait placement.
     private var measured: ReplySummaryLayout?
     /// Whether the host can take a click at the pointer.
@@ -86,8 +86,8 @@ package final class ReplySummaryView: NSView {
         }
     }
 
-    /// Creates a passive reply summary whose host supplies its appearance.
-    package init(ink: @escaping () -> ReplySummaryInk?, pixel: @escaping () -> CGFloat) {
+    /// Creates a passive reply summary, passing its current superview to the appearance callbacks.
+    package init(ink: @escaping (NSView?) -> ReplySummaryInk?, pixel: @escaping (NSView?) -> CGFloat) {
         self.ink = ink
         self.pixel = pixel
         super.init(frame: .zero)
@@ -111,7 +111,8 @@ package final class ReplySummaryView: NSView {
 
     /// Paints the held layout with the current appearance's colours.
     package override func draw(_ dirtyRect: NSRect) {
-        guard let measured, let ink = ink() else { return }
-        ReplySummaryFace.draw(measured, ink: ink, hovered: hovered, pixel: pixel())
+        let host = superview
+        guard let measured, let ink = ink(host) else { return }
+        ReplySummaryFace.draw(measured, ink: ink, hovered: hovered, pixel: pixel(host))
     }
 }
