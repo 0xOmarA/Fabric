@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -764,7 +765,7 @@ private final class PinsListView: NSView {
 }
 
 /// The tab's root view: top-left coordinates, and the controller places the parts.
-private final class PinsTabView: NSView {
+private final class PinsTabView: TabContentFocusView {
     /// The controller.
     weak var owner: PinsTabViewController?
 

@@ -869,9 +869,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// that became the first would shrink over the rows already in place below it. Slack swaps its lists with no
     /// animation.
     private func noteHeights(of indexes: IndexSet) {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0
-            context.allowsImplicitAnimation = false
+        RowHeightChange.commit {
             table.noteHeightOfRows(withIndexesChanged: indexes)
         }
     }

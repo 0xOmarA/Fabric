@@ -397,6 +397,42 @@ struct SearchTokenFieldTests {
         window.close()
     }
 
+    /// An idle room token elides inside its field while retaining the full query for its next edit.
+    @Test(arguments: [214.0, 400.0], [false, true])
+    func idleRoomTokenReservesTheClearButton(width: CGFloat, dark: Bool) throws {
+        // Arrange
+        let query = "budget in:#" + String(repeating: "quarterly-planning-", count: 12) + "rooms"
+        let (field, _, window) = try Self.editing(query)
+        defer { window.close() }
+        field.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        field.setFrameSize(CGSize(width: width, height: field.bounds.height))
+        window.makeFirstResponder(window)
+        let cell = try #require(field.cell as? NSSearchFieldCell)
+        let text = cell.searchTextRect(forBounds: field.bounds)
+
+        // Act
+        let idle = field.idleLayout(in: field.bounds)
+        let truncated = idle.layout.truncatedGlyphRange(inLineFragmentForGlyphAt: 0)
+        let shape = try #require(field.tokenShapes.first)
+        let drawing = Self.drawn(field)
+        let grab = try #require(Self.pixels(of: field))
+        let clearPixels = stride(from: text.maxX + 1, to: field.bounds.maxX - 1, by: 0.5).flatMap { x in
+            stride(from: field.bounds.minY + 1, to: field.bounds.maxY - 1, by: 1).map { y in
+                Self.colour(in: grab, at: CGPoint(x: x, y: y), height: field.bounds.height)
+            }
+        }
+        let idleQuery = field.currentText
+        window.makeFirstResponder(field)
+
+        // Assert
+        #expect(truncated.location != NSNotFound && truncated.length > 0)
+        #expect(shape.maxX <= text.maxX && shape.width >= 65)
+        #expect(drawing.count == 1 && drawing.first?.fill == true && drawing.first?.ink == true)
+        #expect(!clearPixels.contains { Self.isRole($0, .searchTokenFill, in: field, tolerance: 0.035) })
+        #expect(idleQuery == query && field.currentText == query)
+        #expect(idle.storage.string == query)
+    }
+
     /// Mistake caught: an editor that shrinks to its text. Focused while empty, then given a query from outside the
     /// keyboard (as Find in Conversation writes its `in:` clause), the field's editor spans the field's text area and
     /// draws the query and its token; an editor left at the empty text's width drew nothing.

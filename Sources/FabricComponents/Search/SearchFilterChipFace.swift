@@ -103,6 +103,9 @@ package struct SearchFilterChipFace {
             path.stroke()
         }
 
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        path.addClip()
         let slots = slots(words: words, end: end, in: bounds, rightToLeft: rightToLeft)
         draw(images.leading, centeredIn: slots.leading)
         if let mark = slots.mark { draw(images.mark, centeredIn: mark) }
