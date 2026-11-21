@@ -1,5 +1,23 @@
 [
   {
+    "name": "ServerTile",
+    "owners": ["Sources/FabricComponents/Onboarding/ServerTileView.swift"],
+    "call": "\\b(?:ServerTileView|SetupTileView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ServerTileView\\s*[:{]"
+  },
+  {
+    "name": "SetupLabel",
+    "owners": ["Sources/FabricComponents/Onboarding/SetupLabel.swift"],
+    "call": "\\b(?:SetupLabel|SetupFormLabel)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupFormLabel\\s*[:{]"
+  },
+  {
+    "name": "QRCodeDisplay",
+    "owners": ["Sources/FabricComponents/Onboarding/QRCodeDisplay.swift"],
+    "call": "\\b(?:QRCodeImage|DeviceGrantCodeView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*QRCodeImage|\\w*DeviceGrantCodeView)\\s*[:{]"
+  },
+  {
     "name": "SetupPageLayout",
     "owners": ["Sources/FabricComponents/Onboarding/SetupPageLayoutView.swift"],
     "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",

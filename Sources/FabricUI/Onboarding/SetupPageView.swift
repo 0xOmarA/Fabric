@@ -732,47 +732,24 @@ extension SetupPageView: NSTextFieldDelegate {
     }
 }
 
-/// A static text of the page (title, body, lines, notices): a wrapping label that never takes focus.
-package final class SetupLabel: NSTextField {
-    /// A label of `text`, wrapping at word boundaries, at most `lines` lines (0: any number).
+/// The application-facing setup label and its kit-owned drawing.
+package final class SetupLabel: SetupFormLabel {
+    /// Creates a passive label of the page's attributed text.
     init(_ text: NSAttributedString, lines: Int = 0) {
-        super.init(frame: .zero)
-        isEditable = false
-        isSelectable = false
-        isBordered = false
-        drawsBackground = false
-        lineBreakMode = .byWordWrapping
-        maximumNumberOfLines = lines
-        cell?.wraps = true
-        cell?.truncatesLastVisibleLine = true
-        attributedStringValue = text
+        super.init(text: text, lines: lines)
     }
 
-    /// Labels are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
+    /// Setup labels require presentation text.
+    package required init?(coder: NSCoder) { nil }
 
-    /// Never in the key view loop.
-    override package var acceptsFirstResponder: Bool {
-        false
-    }
+    /// The ink inset in the one- or two-line setup label.
+    var textInset: CGFloat { inkInset }
 
-    /// How far the text starts in from the label's leading edge: the cell's inset and the text container's 2 pt line
-    /// fragment padding.
-    var textInset: CGFloat {
-        (cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0) + 2
-    }
+    /// The width before wrapping.
+    var fittingWidth: CGFloat { unwrappedWidth }
 
-    /// The width the label takes on one line.
-    var fittingWidth: CGFloat {
-        cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width.rounded(.up) ?? 0
-    }
-
-    /// The label's height at `width`.
-    func height(forWidth width: CGFloat) -> CGFloat {
-        cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height.rounded(.up) ?? 0
-    }
+    /// The measured height for the fitted setup column.
+    func height(forWidth width: CGFloat) -> CGFloat { height(forColumnWidth: width) }
 }
 
 extension SetupLayout {

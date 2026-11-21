@@ -125,6 +125,14 @@ has a 660 pt column starting 77 pt from the leading edge where it fits. Both kee
 space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
 overlay scroller. The host supplies the rows and owns editing, focus, and actions.
 
+## Setup labels, server tiles and QR codes
+
+`SetupFormLabel` measures attributed text for the setup column and keeps its wrapping, focus and line limits.
+`ServerTileView` paints the same monogram in the page header and in a method button. A method uses the 16 pt
+tile, 4 pt radius and 8 pt text gap from DESIGN 3.22.2 and 3.22.5. Verification and the device grant use one
+exact-byte QR encoder. It supplies a four-module quiet zone and distinct 180 pt verification and 224 pt
+device-grant placements. The latter fits a narrower form and includes a spoken code description.
+
 ## Gallery, lint and inventory
 
 - Render the shipped component for every applicable state and role size in light, dark, light increased contrast, and dark increased contrast. Inject clocks, asynchronous data, and appearance. Use `ComponentGallery.bitmap` for offscreen cases and the existing design suite for assembled scenes.
