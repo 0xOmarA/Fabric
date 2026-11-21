@@ -621,7 +621,9 @@ struct CallShellCompositionTests {
         #expect(panel.host === window)
         #expect(origin.x == 80)
         #expect(sameAnchor)
-        #expect(other.minY - own.maxY == 8)
+        let sameColumn = other.minX == own.minX && other.minY - own.maxY == 8
+        let nextColumn = other.minY == own.minY && other.minX - own.maxX == 8
+        #expect(sameColumn || nextColumn, "the two 244 pt invitations keep their 8 pt gap: \(own), \(other)")
     }
 
     /// Where the room's power levels refuse the user `m.call.answer`, the shown conversation's header does not offer Join

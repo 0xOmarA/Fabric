@@ -4,16 +4,18 @@ import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricMedia
-import FabricPresentation
 import FabricProtocol
 import FabricRuntime
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import QuickLookUI
 import Testing
+
+@testable import FabricPresentation
 
 /// The document series changes its title and handed file together through loading, refusal and retry.
 @MainActor
@@ -148,7 +150,7 @@ struct QuickLookSeriesRenders {
         /// Park a request until the render delivers or fails it.
         func open(_ entry: GalleryEntry) async -> Result<OpenedFile, MediaOpenFailure> {
             requests.append(entry.shownName)
-            await ExternalWait.wait(on: DesignWire.parkedExchange) { (resume: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>) in
+            return await ExternalWait.wait(on: DesignWire.parkedExchange) { (resume: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>) in
                 waiting = resume
             }
         }
