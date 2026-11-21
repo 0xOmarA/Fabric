@@ -361,6 +361,7 @@ package final class AccountSession {
         ownWindows()
     }
 
+    /// Takes the visibility, validation and commands from the existing File menu.
     private static func firstConversationActions(through router: FabricMenuRouter) -> [StateAction] {
         let choices: [(FabricMenuAction, String)] = [
             (.newMessage, L10n.menuNewMessage()), (.browsePublicRooms, L10n.menuBrowsePublicRooms()),
@@ -375,6 +376,7 @@ package final class AccountSession {
         }
     }
 
+    /// Keeps the roomless conversation card in step with the confirmed empty Home list.
     private func updateFirstConversationCard() {
         guard drawsInWindow, shownRoom == nil else { return }
         let pane = services.pane

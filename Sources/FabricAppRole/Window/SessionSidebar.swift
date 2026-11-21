@@ -66,6 +66,7 @@ package final class SessionSidebarController: NSViewController {
 /// lifecycle removes it when another status, draft or tab takes over.
 @MainActor
 enum FirstConversationCard {
+    /// Identifies this use of the replacement slot among ordinary conversation tabs.
     private static let identifier = NSUserInterfaceItemIdentifier("first-conversation-state")
 
     /// Whether this state still owns the pane's replacement slot.
