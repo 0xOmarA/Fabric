@@ -206,7 +206,7 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
     /// inviter standing (a shared conversation, someone they resemble) is read again with these; a conversation joined
     /// elsewhere meanwhile shows at the room's next change or the next time it is shown.
     package var interest: Set<InputKind> {
-        [.membership, .outgoing, .roomState]
+        [.membership, .outgoing, .roomState, .serverFacts]
     }
 
     /// Changes inside the room concern it.
@@ -262,6 +262,7 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
             return .none
         }
         let stored = try ServerFactsRecord.read(in: snapshot).values
+        let versions = if case .known = stored.versions { stored.versions } else { parameters.versions }
         if case .known(let advertised) = ServerRoomVersions.from(stored.capabilities), !advertised.lists(access.version) {
             return .none
         }
@@ -272,14 +273,14 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
         case .publicRoom:
             return .rejoin
         case .knock:
-            return parameters.access == .member && KnockConditions.hold(.known(access), versions: parameters.versions) ? .askToJoin : .none
+            return parameters.access == .member && KnockConditions.hold(.known(access), versions: versions) ? .askToJoin : .none
         case .restricted(let allowed):
-            guard access.offered.contains(.restricted), Self.advertises(parameters.versions, minor: 2) else {
+            guard access.offered.contains(.restricted), Self.advertises(versions, minor: 2) else {
                 return .none
             }
             return try containsMembership(allowed, facts: facts, in: snapshot) ? .rejoin : .none
         case .knockRestricted(let allowed):
-            guard KnockConditions.hold(.known(access), versions: parameters.versions) else {
+            guard KnockConditions.hold(.known(access), versions: versions) else {
                 return .none
             }
             if try containsMembership(allowed, facts: facts, in: snapshot) {
