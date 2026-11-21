@@ -161,6 +161,37 @@ struct AnimatedPictureServerTests {
         try await rig.end()
     }
 
+    /// A still encrypted thumbnail is a poster while the independently encrypted GIF arrives and is verified.
+    @Test func encryptedGIFUpgradesItsStillThumbnail() async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "encrypted-gif")
+        let gif = AnimatedPictureTests.gif(frames: 3)
+        let original = try ImageLoadingRig.encrypted(gif, at: ImageLoadingRig.uri("dance"))
+        let thumbnail = try ImageLoadingRig.encrypted(ImageLoadingRig.png(width: 64, height: 48), at: ImageLoadingRig.uri("poster"))
+        rig.transfers.answer(ImageLoadingRig.downloadPath("poster"), .bytes(thumbnail.ciphertext))
+        rig.transfers.answer(ImageLoadingRig.downloadPath("dance"), .bytes(original.ciphertext))
+        let info = MediaInfo(
+            size: try ImageLoadingRig.size(64, 48), byteCount: .valid(try ByteCount(Int64(gif.count))),
+            mimeType: .hint(try MIMEType("image/gif")), thumbnailFile: thumbnail.file)
+        let media = try ImageLoadingRig.item(MediaMessage(file: original.file, info: info), name: "dance.gif")
+        let source = await rig.timelineSource()
+
+        // Act
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+        let last = shown.last
+        let requests = rig.transfers.requests
+        try await rig.end()
+
+        // Assert
+        #expect(requests == [ImageLoadingRig.downloadPath("poster"), ImageLoadingRig.downloadPath("dance")])
+        guard case .animation(let animation)? = last else {
+            Issue.record("the GIF did not replace its thumbnail")
+            return
+        }
+        #expect(animation.frameCount == 3)
+    }
+
     /// The order of a picture's sources by the server: before v1.11 a picture that may move asks its original first, its
     /// still thumbnail next and its original again last; a still kind keeps the thumbnail first; from v1.11 the animated
     /// thumbnail comes first.

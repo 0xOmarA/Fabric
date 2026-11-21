@@ -55,6 +55,8 @@ nonisolated package enum TextSizeStep: Sendable, Equatable {
 /// beside the window's autosaved frame, so they survive a damaged `ui.sqlite`; tests keep them in memory.
 @MainActor
 package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportStore {
+    /// Settings › Accessibility's autoplay choice.
+    var animatedImagePreference: AnimatedImagePreference { get set }
     /// The body text size of timelines.
     var textSize: TextSize { get set }
     /// The quit sheet's reasons the user chose not to be asked about again (PN 1.10.4): UI state only, it decides
@@ -97,6 +99,19 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
 
 /// The running app's preferences in its user defaults.
 package final class DefaultsWindowPreferences: WindowPreferences {
+    /// The local animation choice, absent while it follows the system.
+    package var animatedImagePreference: AnimatedImagePreference {
+        get {
+            defaults.string(forKey: Self.animatedImageKey).flatMap(AnimatedImagePreference.init(rawValue:)) ?? .system
+        }
+        set {
+            defaults.set(newValue == .system ? nil : newValue.rawValue, forKey: Self.animatedImageKey)
+        }
+    }
+
+    /// The key of Settings › Accessibility's autoplay choice.
+    private static let animatedImageKey = "FabricAnimatedImagePreference"
+
     /// The key of the text size, in points.
     private static let textSizeKey = "FabricTextSize"
     /// The defaults.
@@ -294,6 +309,8 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
 /// Preferences in memory, for in-process tests.
 package final class MemoryWindowPreferences: WindowPreferences {
+    /// Settings › Accessibility's autoplay choice.
+    package var animatedImagePreference = AnimatedImagePreference.system
     /// The size.
     package var textSize: TextSize
     /// The quit sheet's silenced reasons (a test may put a store in its place).

@@ -103,6 +103,8 @@ package final class RepositoryMediaInterest: MediaInterestSource {
             // Keep the live limit on picture originals. Video posters have their own size cap.
             let sources = isVideo ? planned : planned.map { $0.following(currentLimit) }
             Self.logSources(sources, limit: automaticLimit)
+            let wantsAnimation = !isVideo && TimelineImageSources.expectsAnimation(media.media.info)
+            var fallback: MediaTileState?
             var shown: MediaTileState?
             for (index, request) in sources.enumerated() {
                 // A follow the limit replaced before it reached the repository asks for nothing.
@@ -116,7 +118,25 @@ package final class RepositoryMediaInterest: MediaInterestSource {
                 }
                 var handOver = false
                 following: for await state in subscription.states {
-                    let step = TimelineImageSources.step(state, last: index == sources.count - 1)
+                    let last = index == sources.count - 1
+                    let step = TimelineImageSources.step(state, last: last)
+                    if wantsAnimation, !last, request.key.variant != .original {
+                        switch step {
+                        case .show(.picture(let image)):
+                            let tile = fallback ?? .picture(image)
+                            fallback = tile
+                            if tile != shown {
+                                shown = tile
+                                deliver(tile)
+                            }
+                            handOver = true
+                            break following
+                        case .show(.failed):
+                            handOver = true
+                            break following
+                        default: break
+                        }
+                    }
                     switch step {
                     case .next:
                         Log.ui.notice("a picture's \(PictureSourceKind(request), privacy: .public) cannot give it: the next source is asked")
@@ -125,12 +145,16 @@ package final class RepositoryMediaInterest: MediaInterestSource {
                     case .show(.failed) where isVideo, .show(.needsLoad) where isVideo:
                         break
                     case .show(let tile):
-                        if tile != shown {
-                            shown = tile
-                            if case .needsLoad = tile {
+                        let next = Self.preserving(fallback, while: tile)
+                        if case .animation = tile {
+                            fallback = nil
+                        }
+                        if next != shown {
+                            shown = next
+                            if case .needsLoad = next {
                                 Self.logWaiting(request)
                             }
-                            deliver(tile)
+                            deliver(next)
                         }
                     }
                 }
@@ -141,6 +165,14 @@ package final class RepositoryMediaInterest: MediaInterestSource {
                     return
                 }
             }
+        }
+    }
+
+    /// Keeps a displayed thumbnail while looking for a source that can animate it.
+    private static func preserving(_ fallback: MediaTileState?, while tile: MediaTileState) -> MediaTileState {
+        switch tile {
+        case .picture, .animation: tile
+        case .waiting, .needsLoad, .failed: fallback ?? tile
         }
     }
 

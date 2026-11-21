@@ -1,5 +1,6 @@
 import AppKit
-import FabricUI
+@testable import FabricUI
+import FabricMedia
 import Foundation
 import Synchronization
 import Testing
@@ -64,6 +65,36 @@ struct DisplayOptionsTests {
         #expect(rise.keyPath == "opacity" && riseStandard.keyPath == "position")
         #expect(rise.duration == 0.15)
         #expect(fixed.options.transparency == .reduced)
+    }
+
+    /// The notification re-reads autoplay while following the Mac. A local override wins until Use System Setting returns.
+    @Test func autoplayFollowsSystemChangesWithoutReloading() {
+        // Arrange
+        let workspace = SettableWorkspace()
+        let center = NotificationCenter()
+        var systemAllows = true
+        let source = DisplayOptionsSource.system(workspace: workspace, center: center, animatedImages: { systemAllows })
+        let initial = source.options.autoplay
+        var observed: [AutoplaySetting] = []
+        let registration = source.observe { observed.append($0.autoplay) }
+
+        // Act
+        systemAllows = false
+        center.post(name: AccessibilityNotificationIsland.animatedImagesEnabledDidChangeNotification, object: nil)
+        source.animatedImagePreference = .on
+        systemAllows = true
+        center.post(name: AccessibilityNotificationIsland.animatedImagesEnabledDidChangeNotification, object: nil)
+        systemAllows = false
+        center.post(name: AccessibilityNotificationIsland.animatedImagesEnabledDidChangeNotification, object: nil)
+        let explicitOn = source.options.autoplay
+        source.animatedImagePreference = .system
+
+        // Assert
+        #expect(initial == .on)
+        #expect(explicitOn == .on)
+        #expect(source.options.autoplay == .off)
+        #expect(observed == [.off, .on, .off])
+        registration.cancel()
     }
 
     /// `DisplayOptions.reading` maps each workspace setting to its own field.

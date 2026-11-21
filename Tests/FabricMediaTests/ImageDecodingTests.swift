@@ -84,9 +84,8 @@ struct ImageDecodingTests {
         #expect(throws: MediaFailure.storage(.io)) { try result.get() }
     }
 
-    /// An animated GIF is decided after decoding: its first frame at display size, every frame on demand with
-    /// at most three buffered, and its delays.
-    @Test func animatedGIFDecodesFramesOnDemandWithThreeBuffered() async throws {
+    /// An animated GIF is decided after decoding: its first frame at display size, later frames on demand, and their delays.
+    @Test func animatedGIFDecodesFramesOnDemand() async throws {
         // Arrange
         let gif = ImageFixtures.gif(frames: 6, width: 120, height: 60)
         let decoding = try await ImageDecoder.decode(.data(gif), target: try TargetPixels(60))
@@ -104,37 +103,46 @@ struct ImageDecodingTests {
         #expect(animation.frameCount == 6)
         #expect(animation.first.pixelSize == (try PixelSize(width: 60, height: 30)))
         #expect(fourth.map { [$0.width, $0.height] } == [60, 30])
-        #expect(buffered == 3)
+        #expect(buffered == 2)
+        #expect(await animation.frameDecodes == 1)
+        #expect(fourth !== animation.first.image)
         #expect(outside == nil)
         #expect(animation.delays == Array(repeating: .milliseconds(100), count: 6))
     }
 
-    /// An animation plays only with autoplay on, Reduce Motion off, the cell visible, its window key and the app active;
-    /// either setting keeps it still on its first frame whatever else holds, and any other combination holds it on its
-    /// frame (MEDIA-11, DESIGN C42). Once the person asked, the settings no longer keep it still.
-    @Test(arguments: AutoplaySetting.allCases, MotionPreference.allCases)
-    func animationPolicyHonoursAutoplayAndReduceMotion(_ autoplay: AutoplaySetting, _ motion: MotionPreference) {
+    /// APNG uses the same bounded frame decoder and honours the file's PNG timing dictionary.
+    @Test func apngUsesTheSameFrameDecoder() async throws {
         // Arrange
-        let combinations = CellVisibility.allCases.flatMap { visibility in
-            WindowFocus.allCases.flatMap { window in
-                AppActivity.allCases.map { app in
-                    AnimationConditions(autoplay: autoplay, motion: motion, visibility: visibility, window: window, app: app)
-                }
-            }
-        }
-        let open = AnimationConditions(autoplay: autoplay, motion: motion, visibility: .visible, window: .key, app: .active)
+        let data = ImageFixtures.apng()
+        let target = try TargetPixels(64)
 
         // Act
-        let playing = combinations.filter { AnimationPolicy.decide($0) == .play }
-        let still = combinations.filter { AnimationPolicy.decide($0) == .still }
-        let askedPlaying = combinations.filter { AnimationPolicy.decideAsked($0) == .play }
+        let result = try await ImageDecoder.decode(.data(data), target: target)
+        guard case .animated(let frames) = result else {
+            Issue.record("the APNG decoded as a still")
+            return
+        }
+        let image = try #require(AnimatedImage.open(frames))
+        let second = await image.frame(at: 1)
 
         // Assert
-        let settingsAllow = autoplay == .on && motion == .full
-        #expect(playing == (settingsAllow ? [open] : []))
-        #expect(still == (settingsAllow ? [] : combinations))
-        #expect(askedPlaying == [open])
-        #expect(combinations.filter { $0 != open }.allSatisfy { AnimationPolicy.decideAsked($0) == .hold })
+        #expect(image.delays == [.milliseconds(120), .milliseconds(120)])
+        #expect(second != nil)
+        #expect(second?.dataProvider?.data.map { $0 as Data } != image.first.image.dataProvider?.data.map { $0 as Data })
+    }
+
+    /// Autoplay advances only visible tiles. Turning it off always leaves a poster frame.
+    @Test(arguments: AutoplaySetting.allCases, CellVisibility.allCases)
+    func animationPolicyHonoursAutoplayAndExposure(_ autoplay: AutoplaySetting, _ visibility: CellVisibility) {
+        // Arrange
+        let conditions = AnimationConditions(autoplay: autoplay, visibility: visibility)
+        let expected: AnimationDecision = autoplay == .off ? .still : (visibility == .visible ? .play : .hold)
+
+        // Act
+        let decision = AnimationPolicy.decide(conditions)
+
+        // Assert
+        #expect(decision == expected)
     }
 
     /// The gate admits four decodes at once and then the waiting one with the highest priority, the most

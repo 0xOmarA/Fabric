@@ -865,6 +865,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once.
     case mediaTilePlay
 
+    /// VoiceOver action and tooltip for the inline animation control.
+    case mediaTileStopAnimation
+
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
     case mediaTileTryAgain
 
@@ -5871,6 +5874,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Settings pane list's row and pane title for the appearance of messages.
     case settingsPaneAppearance
 
+    /// Settings sidebar and title.
+    case settingsPaneAccessibility
+
+    /// Accessibility preferences.
+    case settingsAccessibilityDisplayOptions
+
+    /// Label of the animation choice in Accessibility settings.
+    case settingsAllowAnimatedImages
+
+    /// Animation choice that follows the Mac accessibility setting.
+    case settingsAnimatedImagesFollowSystem
+
+    /// Animation choice that enables automatic playback.
+    case settingsAnimatedImagesOn
+
+    /// Animation choice that keeps images still until played.
+    case settingsAnimatedImagesOff
+
     /// The Settings pane list's row and pane title for messages and media.
     case settingsPaneMessagesAndMedia
 
@@ -7791,6 +7812,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaTilePlay:
             return L10nTemplate(segments: [
                 .literal("Play"),
+            ])
+        case .mediaTileStopAnimation:
+            return L10nTemplate(segments: [
+                .literal("Stop Animation"),
             ])
         case .mediaTileTryAgain:
             return L10nTemplate(segments: [
@@ -15141,6 +15166,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Appearance"),
             ])
+        case .settingsPaneAccessibility:
+            return L10nTemplate(segments: [
+                .literal("Accessibility"),
+            ])
+        case .settingsAccessibilityDisplayOptions:
+            return L10nTemplate(segments: [
+                .literal("Other display options"),
+            ])
+        case .settingsAllowAnimatedImages:
+            return L10nTemplate(segments: [
+                .literal("Allow animated images and emoji"),
+            ])
+        case .settingsAnimatedImagesFollowSystem:
+            return L10nTemplate(segments: [
+                .literal("Use System Setting"),
+            ])
+        case .settingsAnimatedImagesOn:
+            return L10nTemplate(segments: [
+                .literal("On"),
+            ])
+        case .settingsAnimatedImagesOff:
+            return L10nTemplate(segments: [
+                .literal("Off"),
+            ])
         case .settingsPaneMessagesAndMedia:
             return L10nTemplate(segments: [
                 .literal("Messages & media"),
@@ -19011,6 +19060,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaTilePlay(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaTilePlay, arguments: [])
+    }
+
+    /// VoiceOver action and tooltip for the inline animation control.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileStopAnimation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileStopAnimation, arguments: [])
     }
 
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
@@ -32848,6 +32905,54 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsPaneAppearance(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsPaneAppearance, arguments: [])
+    }
+
+    /// Settings sidebar and title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneAccessibility(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneAccessibility, arguments: [])
+    }
+
+    /// Accessibility preferences.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAccessibilityDisplayOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAccessibilityDisplayOptions, arguments: [])
+    }
+
+    /// Label of the animation choice in Accessibility settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAllowAnimatedImages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAllowAnimatedImages, arguments: [])
+    }
+
+    /// Animation choice that follows the Mac accessibility setting.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesFollowSystem(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesFollowSystem, arguments: [])
+    }
+
+    /// Animation choice that enables automatic playback.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesOn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesOn, arguments: [])
+    }
+
+    /// Animation choice that keeps images still until played.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesOff(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesOff, arguments: [])
     }
 
     /// The Settings pane list's row and pane title for messages and media.

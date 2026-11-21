@@ -1,3 +1,4 @@
+package import FabricMedia
 package import AppKit
 package import FabricCore
 package import FabricPresentation
@@ -99,9 +100,11 @@ package final class MediaViewerView: NSView {
     package let fitButton = MediaViewerView.plainButton(.arrowUpLeftAndArrowDownRight, MediaStrings.viewerActualSize)
     /// Zoom In.
     package let zoomInButton = MediaViewerView.plainButton(.plusMagnifyingglass, MediaStrings.viewerZoomIn)
-    /// Play over an animated picture that Reduce Motion keeps still: a 24 pt `mediaDim` circle with `play.fill` in
+    /// Play over an animated picture when autoplay is off: a 24 pt `mediaDim` circle with `play.fill` in
     /// white, 6 pt inside the picture's bottom trailing corner, as C42 draws it inline; it plays the picture once.
     package let playButton = MediaViewerPlayButton()
+    /// The effective autoplay setting last applied to the current original.
+    private var originalAutoplay: AutoplaySetting?
     /// The loading bar along the picture's bottom edge.
     package let progressBar = MediaViewerProgressBar()
     /// The indicator while there is nothing to show yet.
@@ -223,6 +226,7 @@ package final class MediaViewerView: NSView {
         nextButton.isHidden = !hasNext
         copyButton.isHidden = item.kind != .image
         showsOriginal = false
+        originalAutoplay = nil
         playButton.isHidden = true
         picture.imageView.animates = true
         let size = Self.pictureSize(item: item, preview: preview)
@@ -261,24 +265,41 @@ package final class MediaViewerView: NSView {
 
     /// Shows the original `image` of the shown picture in place of its preview, in one crossfade (none under Reduce
     /// Motion), keeping the zoom.
-    package func showOriginal(_ image: NSImage, reducesMotion: Bool = false) {
+    package func showOriginal(_ image: NSImage, reducesMotion: Bool = false, autoplay: AutoplaySetting = .on) {
         guard let item else {
             return
         }
         let size = item.declaredSize?.cgSize ?? image.size
         let wasShowing = showsPicture
         picture.show(image, size: size, keepingScale: wasShowing)
-        // An animated picture plays whatever the autoplay setting, since the person opened it; with Reduce Motion it shows
-        // its first frame and Play, which plays it once (C71, C42).
-        let still = reducesMotion && Self.isAnimated(image)
-        picture.imageView.animates = !still
-        playButton.isHidden = !still
         if wasShowing, !reducesMotion {
             fader.fade(picture.imageView)
         }
         showsPicture = true
         showsOriginal = true
+        originalAutoplay = nil
+        applyAutoplay(autoplay)
         update(.shown)
+    }
+
+    /// Applies autoplay immediately for the current original, resetting a stopped animation to its first frame.
+    func applyAutoplay(_ autoplay: AutoplaySetting) {
+        guard showsOriginal, originalAutoplay != autoplay,
+            let image = picture.imageView.image, Self.isAnimated(image)
+        else {
+            return
+        }
+        originalAutoplay = autoplay
+        let allowed = autoplay == .on
+        picture.imageView.animates = allowed
+        playButton.isHidden = allowed
+        if !allowed {
+            for rep in image.representations {
+                (rep as? NSBitmapImageRep)?.setProperty(.currentFrame, withValue: 0)
+            }
+            image.recache()
+            picture.imageView.needsDisplay = true
+        }
     }
 
     /// Takes `phase`: the bar and its value while loading, the indicator while nothing shows yet, the failure state.
