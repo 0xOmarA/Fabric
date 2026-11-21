@@ -356,13 +356,12 @@ Sources/FabricUI/Composer/Surface/ComposerChips.swift	1	y:1
 Sources/FabricUI/Composer/Surface/ComposerChips.swift	1	y:10
 Sources/FabricUI/Composer/Surface/ComposerChips.swift	1	y:32
 Sources/FabricUI/Composer/Surface/ComposerChips.swift	1	y:4
-Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	2	height:16
+Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	1	height:16
 Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	3	height:17
-Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	2	height:1_000
 Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	1	height:24
 Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	1	letradius:CGFloat=1.5
 Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	1	letside:CGFloat=16
-Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	2	width:16
+Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	1	width:16
 Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	1	width:24
 Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	1	x:1
 Sources/FabricUI/Composer/Surface/ComposerFillRows.swift	4	x:1.5
@@ -435,9 +434,6 @@ Sources/FabricUI/Composer/Surface/ComposerSurfaceView.swift	1	width:180
 Sources/FabricUI/Composer/Surface/ComposerSurfaceView.swift	1	width:800
 Sources/FabricUI/Composer/Surface/ComposerSurfaceView.swift	1	x=6
 Sources/FabricUI/Composer/Surface/ComposerSurfaceView.swift	1	y:-1
-Sources/FabricUI/Composer/Surface/ComposerTrustRow.swift	1	height:16
-Sources/FabricUI/Composer/Surface/ComposerTrustRow.swift	1	letcloseSize:CGFloat=24
-Sources/FabricUI/Composer/Surface/ComposerTrustRow.swift	1	width:16
 Sources/FabricUI/Composer/Surface/ComposerUploads.swift	1	letgapAboveBox:CGFloat=14
 Sources/FabricUI/Composer/Surface/ComposerUploads.swift	1	letheight:CGFloat=28
 Sources/FabricUI/Composer/Surface/ComposerUploads.swift	1	letlabelGap:CGFloat=40
