@@ -852,6 +852,14 @@ extension RoomPaneController: TimelineActionHandling {
 
 /// The composer's host: the parts of a key's effect that reach beyond the composer.
 extension RoomPaneController: ComposerHost {
+    /// Typing in the visible composer takes ownership of the conversation's reading position.
+    package func composerDidEditText(_ composer: ComposerController) {
+        guard self.composer === composer else {
+            return
+        }
+        timeline.model?.keepOpeningPosition()
+    }
+
     /// Up in an empty composer: the newest own text message the timeline shows, loaded for editing.
     package func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
         guard let model = timeline.model else {
