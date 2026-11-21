@@ -324,9 +324,7 @@ package struct PrefsListCard<Row: View>: View {
     }
 
     /// The rows' leading inset in the card.
-    package static var rowInset: CGFloat {
-        12
-    }
+    package static var rowInset: CGFloat { FormListCardMetrics.rowInset }
 
     /// The remove button's target side (C69).
     package static var removeTarget: CGFloat {
@@ -334,52 +332,29 @@ package struct PrefsListCard<Row: View>: View {
     }
 
     /// The gap between the card and the add button (C69).
-    package static var addGap: CGFloat {
-        8
-    }
+    package static var addGap: CGFloat { FormListCardMetrics.footerGap }
 
     /// The remove glyph (C69: `xmark` at 13 pt).
     package static var removeSymbol: SymbolUse {
         SymbolUse(.xmark, 13)
     }
 
-    /// The card, then the add button.
+    /// The card, then the available add action.
     package var body: some View {
-        VStack(alignment: .leading, spacing: Self.addGap) {
-            card
-            if let add {
-                Button(add.title, action: add.action).buttonStyle(PrefsButtonStyle()).firstClick(add.reach).accessibilityLabel(add.title)
+        FormListCard(
+            rows, dividerInset: dividerInset, surface: colour(.cardBackground), edge: colour(.hairline),
+            radius: FabricMetric[.bannerRadius], emptyRadius: PrefsEmptyWell.radius, empty: { PrefsEmptyWell(empty) },
+            footer: add.map(addButton)
+        ) { title in
+            FormListCardRow(removal: removal.map { removeButton(for: title, removal: $0) }) {
+                row(title)
             }
         }
-        .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
     }
 
-    /// The bordered list.
-    private var card: some View {
-        VStack(spacing: 0) {
-            if rows.isEmpty {
-                PrefsEmptyWell(empty)
-            } else {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, title in
-                    HStack(spacing: 8) {
-                        row(title).frame(maxWidth: .infinity, alignment: .leading)
-                        if let removal {
-                            removeButton(for: title, removal: removal)
-                        }
-                    }
-                    .padding(.leading, Self.rowInset).padding(.trailing, removal == nil ? 12 : 6)
-                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                    if index < rows.count - 1 {
-                        Rectangle().fill(colour(.hairline)).frame(height: 1).padding(.leading, dividerInset)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: PreferencesRows.measure)
-        .background(rows.isEmpty ? Color.clear : colour(.cardBackground))
-        .clipShape(RoundedRectangle(cornerRadius: rows.isEmpty ? PrefsEmptyWell.radius : FabricMetric[.bannerRadius], style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(rows.isEmpty ? Color.clear : colour(.hairline), lineWidth: 1))
+    /// The optional control below the card, with its caller-supplied first-click policy.
+    private func addButton(_ add: PrefsButton) -> some View {
+        Button(add.title, action: add.action).buttonStyle(PrefsButtonStyle()).firstClick(add.reach).accessibilityLabel(add.title)
     }
 
     /// `role` in the display options' contrast.

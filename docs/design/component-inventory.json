@@ -232,6 +232,24 @@
     }
   },
   {
+    "name": "FormListCard",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormListCard.swift",
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift"
+    ],
+    "call": "\\b(?:PrefsListCard|FormListCard|FormListCardRow)\\s*\\(",
+    "bypass": "\\bstruct\\s+(?:\\w*FormListCard|PrefsListCard|DeviceListCard)\\s*[<:{]"
+  },
+  {
+    "name": "DeviceRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/DeviceRowLayout.swift",
+      "Sources/FabricUI/Forms/Security/DeviceRowLabel.swift"
+    ],
+    "call": "\\b(?:DeviceRowLayout|DeviceRowLabel)\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*DeviceRowLabel\\s*[<:{]"
+  },
+  {
     "name": "LabeledFormRow",
     "owners": [
       "Sources/FabricComponents/Forms/LabeledFormRow.swift",

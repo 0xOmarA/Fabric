@@ -1,5 +1,6 @@
 import AppKit
 import CoreText
+import FabricAccount
 import FabricCore
 import FabricCrypto
 import FabricE2EE
@@ -8,6 +9,7 @@ import FabricProtocol
 import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import SwiftUI
@@ -111,36 +113,51 @@ struct SecuritySettingsRenders {
         }
     }
 
-    /// The devices list (3.14.13) with This Mac, a verified phone and an unverified laptop: the phone selected in a key
-    /// window and in a window that is not key (the same Slack blue in both), and the loading list; light and dark.
+    /// The shipped Devices pane shows listed, loading and failed states in light and dark, with identical reading
+    /// order when the window is key or inactive.
     @Test func devicesListRendersSelectionAndLoading() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "security-settings")
-        let rows = try Self.deviceRows()
-        let states: [(String, DeviceListCardState, ControlActiveState)] = [
-            ("devices-key", .listed(rows), .key), ("devices-not-key", .listed(rows), .inactive), ("devices-loading", .loading, .key),
+        let now: Int64 = 1_700_000_000
+        let sessions = try Self.deviceSessions(now: Date(timeIntervalSince1970: Double(now)))
+        let time = ManualTimeSource(macStart: ServerInstant(milliseconds: now * 1_000)).timeSource
+        let stages = UIAStageModel(time: time)
+        let loaded = SessionsModel(manager: DeviceListFixture(listing: .listed(sessions)), stages: stages, time: time)
+        let pending = SessionsModel(manager: DeviceListFixture(listing: .listed(sessions)), stages: stages, time: time)
+        let failed = SessionsModel(manager: DeviceListFixture(listing: .failed(.offline)), stages: stages, time: time)
+        let states: [(String, SessionsModel, ControlActiveState)] = [
+            ("devices-key", loaded, .key), ("devices-not-key", loaded, .inactive),
+            ("devices-loading", pending, .key), ("devices-failed", failed, .key),
         ]
 
         // Act
+        loaded.load()
+        failed.load()
+        await loaded.settled()
+        await failed.settled()
         var outputs: [RenderOutput] = []
-        for (state, list, active) in states {
+        var drawn: [String: [String]] = [:]
+        for (state, model, active) in states {
             for appearance in RenderSet.a.appearances {
-                let view = SettingsColumn(title: "Ava Chen") {
-                    PrefsSection("Devices") {
-                        DeviceListCard(state: list, selection: .constant(rows[1].id), offersSignOut: true, offersSignInCode: true) { _ in }
-                    }
+                let view = SettingsColumn(title: "Account") {
+                    SettingsPaneViews.devices(model) { _ in }
                 }
                 .environment(\.controlActiveState, active)
-                outputs.append(try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder))
+                let render = try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder)
+                outputs.append(render)
+                drawn[state] = RenderedText.texts(in: render.sidecar)
             }
         }
         _ = try DesignAudits.write(outputs, surface: "s14-devices", context: .other, into: folder)
-        let words = RenderedText.texts(in: outputs[0].sidecar)
 
         // Assert
-        #expect(outputs.count == 6)
-        #expect(RenderedText.contains("This Mac", in: words), "\(words)")
-        #expect(RenderedText.contains("Last seen 2 days ago", in: words), "\(words)")
+        #expect(outputs.count == 8)
+        let words = try #require(drawn["devices-key"])
+        #expect(RenderedText.contains("This Mac", in: words))
+        #expect(RenderedText.contains("Last seen 2 days ago", in: words))
+        #expect(drawn["devices-not-key"] == words)
+        #expect(drawn["devices-loading"].map { RenderedText.contains(SessionsCopy.loading, in: $0) } == true)
+        #expect(drawn["devices-failed"].map { RenderedText.contains(SessionsCopy.retry, in: $0) } == true)
     }
 
     /// `ownDeviceRequestLineKeepsItsVerb` (3.14.8): at the 200 pt minimum list width with a 40-character device name the
@@ -264,18 +281,38 @@ struct SecuritySettingsRenders {
         return SecurityEncryptionContent(overview, fullAccount: true)
     }
 
-    /// This Mac, a verified phone seen two days ago and an unverified laptop seen five hours ago, at a fixed now.
-    static func deviceRows() throws -> [DeviceRowContent] {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let locale = Locale(identifier: "en_US")
-        let mac = DeviceSession(id: try DeviceId("FABRICMAC"), name: UserText("Fabric on MacBook Pro"), lastSeen: now, isCurrent: true)
-        let phone = DeviceSession(id: try DeviceId("PIXELEIGHT"), name: UserText("Element on Pixel 8"), lastSeen: now - 2 * 86_400, isCurrent: false)
-        let laptop = DeviceSession(id: try DeviceId("OLDLAPTOP"), name: UserText("Work laptop"), lastSeen: now - 5 * 3_600, isCurrent: false)
-        return [
-            DeviceRowContent(mac, verified: true, now: now, locale: locale), DeviceRowContent(phone, verified: true, now: now, locale: locale),
-            DeviceRowContent(laptop, verified: false, now: now, locale: locale),
+    /// This Mac, a verified phone seen two days ago and an unverified laptop seen five hours ago.
+    static func deviceSessions(now: Date) throws -> [DeviceSession] {
+        [
+            DeviceSession(id: try DeviceId("TESTMAC"), name: UserText("Work Mac"), lastSeen: now, isCurrent: true, isVerified: true),
+            DeviceSession(id: try DeviceId("TESTPHONE"), name: UserText("Work phone"), lastSeen: now - 2 * 86_400, isCurrent: false, isVerified: true),
+            DeviceSession(id: try DeviceId("TESTLAPTOP"), name: UserText("Travel laptop"), lastSeen: now - 5 * 3_600, isCurrent: false),
         ]
     }
+}
+
+/// A read-only fixture for the real Sessions model and pane.
+private struct DeviceListFixture: DeviceManaging {
+    /// The result returned for the device list request.
+    let listing: DeviceListing
+
+    /// Lists the devices or reports the scripted read failure.
+    func list() async -> DeviceListing { listing }
+
+    /// The account management policy is unknown.
+    func policy() async -> AccountManagementPolicy { .unknown }
+
+    /// The fixture never writes to devices.
+    func rename(_ device: DeviceId, to name: String) async -> DeviceManagementOutcome { .cancelledByUser }
+
+    /// The fixture has no rename to read back.
+    func readBack(_ device: DeviceId) async -> DeviceReading { .unread }
+
+    /// The fixture never signs a device out.
+    func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome { .cancelledByUser }
+
+    /// The fixture has no old session offer to answer.
+    func answerOldSessions(_ answer: OldSessionsAnswer) async -> DeviceManagementOutcome { .cancelledByUser }
 }
 
 /// Renders a SwiftUI view in a window of its fitting size whose titlebar view (traffic lights and its band) is taken
