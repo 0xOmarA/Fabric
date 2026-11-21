@@ -170,3 +170,8 @@ The full output gives the qualified name, family, category, matched evidence and
 - `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
 - `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
 - `FabricUI.Swatch` · by itself · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:753`
+
+### Thread panel heading
+
+`ThreadPanelHeader` aligns the title and room link on one baseline. The room and private-room
+mark disappear together when the title and action targets leave too little room.

@@ -366,5 +366,13 @@
     ],
     "call": "\\bComposerNoticeBand\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "ThreadPanelHeader",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadPanelHeader.swift"
+    ],
+    "call": "\\blayoutHeader\\s*\\(titleInkEnd:",
+    "bypass": "\\bclass\\s+ThreadPanelHeader\\s*:"
   }
 ]
