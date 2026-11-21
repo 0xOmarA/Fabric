@@ -98,11 +98,6 @@ struct ComposerRenders {
                 }
             }
             try #require(window.pane.composer?.pollDraft?.choices.count == 20)
-            await scene.operate("scene.focusPollChoice") {
-                if let first = window.pane.composerSurface.pollRow.fields.first {
-                    window.window?.makeFirstResponder(first)
-                }
-            }
             outputs += try await Self.renderBoth("poll-editor-maximum", in: scene, window: window, into: folder)
             outputs += try await Self.renderBoth("poll-editor-maximum", size: .small, in: scene, window: window, into: folder)
             await scene.operate("scene.cancelPoll") { window.pane.composer?.cancelPoll() }
@@ -212,6 +207,12 @@ struct ComposerRenders {
                 let visibleNotice = state == "new-message-invalid" || state == "new-message-suspended"
                 #expect(pane.notice.isHidden != visibleNotice)
                 #expect(visibleNotice ? pane.headerHeight > 79 : pane.headerHeight == 79)
+                if state == "new-message-empty" {
+                    let entry = pane.field.input
+                    #expect(entry.placeholderString == L10n.newMessageToPlaceholder())
+                    #expect(entry.stringValue.isEmpty && !entry.isHiddenOrHasHiddenAncestor)
+                    #expect(pane.view.bounds.contains(pane.view.convert(entry.bounds, from: entry)))
+                }
             }
             return outputs
         }
@@ -226,7 +227,7 @@ struct ComposerRenders {
             case "new-message-selected": #expect(drawn.contains("Ava Chen"))
             case "new-message-invalid": #expect(drawn.contains(L10n.newMessageUnknownChosen()))
             case "new-message-suspended": #expect(drawn.contains(suspended))
-            default: #expect(drawn.contains(L10n.newMessageToPlaceholder()))
+            default: #expect(drawn.contains(L10n.newMessageToLabel()))
             }
         }
     }
@@ -537,6 +538,17 @@ struct ComposerRenders {
         for appearance in RenderSet.a.appearances {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s11", state: state, appearance: appearance, size: size)
+            if state == "poll-editor-maximum" {
+                let frame = CGSize(width: CGFloat(size.width), height: CGFloat(size.height))
+                let pollWindow = try #require(window.window)
+                let first = try #require(window.pane.composerSurface.pollRow.fields.first as? ComposerPollChoiceField)
+                await scene.operate("scene.focusPollChoice") {
+                    pollWindow.setFrame(CGRect(origin: pollWindow.frame.origin, size: frame), display: false)
+                    pollWindow.layoutIfNeeded()
+                    #expect(pollWindow.makeFirstResponder(first))
+                    #expect(first.showsFocus)
+                }
+            }
             let output =
                 if hasRows {
                     try await scene.render(RenderRequest(key: key), into: folder)
@@ -614,9 +626,11 @@ struct ComposerRenders {
             let cancel = sidecar.views.first { $0.identifier == "fabric.part.poll-cancel" && $0.visibility == .shown }
             if !window.contains(shape.frame) { problems.append("poll glass is outside the window") }
             if let choices, let header, let send, let cancel {
-                if !shape.frame.contains(header.frame) || !shape.frame.contains(choices.frame) || !shape.frame.contains(send.frame)
-                    || !header.frame.contains(cancel.frame) {
-                    problems.append("poll header, choice viewport or Send is outside the box")
+                for part in [header, choices, send] where !Self.containsRounded(part.frame, in: shape.frame) {
+                    problems.append("\(part.identifier ?? part.className) \(part.frame) is outside the glass \(shape.frame)")
+                }
+                if !Self.containsRounded(cancel.frame, in: header.frame) {
+                    problems.append("poll Cancel \(cancel.frame) is outside \(header.frame)")
                 }
                 if choices.frame.y - header.frame.y != 36 || choices.frame.height < 32 || choices.frame.height >= 754 {
                     problems.append("unbounded or clipped choice viewport \(choices.frame)")
@@ -638,6 +652,13 @@ struct ComposerRenders {
             break
         }
         return problems
+    }
+
+    /// The sidecar rounds the origin and size separately to hundredths of a point.
+    private static func containsRounded(_ part: DesignRect, in whole: DesignRect) -> Bool {
+        let tolerance = 0.01
+        return part.x >= whole.x - tolerance && part.y >= whole.y - tolerance
+            && part.maxX <= whole.maxX + tolerance && part.maxY <= whole.maxY + tolerance
     }
 
     /// A 2.4 MB PDF, a photo and a video for the chips, in the test's scratch folder; the video holds no movie, so the

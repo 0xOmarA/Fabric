@@ -462,6 +462,27 @@ struct StickerPickerTests {
         #expect(done == 1)
     }
 
+    /// The empty modal retains the common width, heading, dismiss control and primary action.
+    @Test func emptyPackSheetUsesTheSharedModalControls() throws {
+        // Arrange
+        let controller = ManagePacksViewController(packs: [], images: RecordingInlineImages(delivering: nil))
+        var dismissals = 0
+        controller.onDone = { dismissals += 1 }
+
+        // Act
+        let sheet = try #require(controller.view as? FormSheetView)
+        sheet.setFrameSize(sheet.fittingSize)
+        sheet.layoutSubtreeIfNeeded()
+        sheet.close.performClick(nil)
+
+        // Assert
+        #expect(sheet.bounds.width == 420)
+        #expect(sheet.titleLabel.font?.pointSize == 22 && sheet.close.bounds.size == CGSize(width: 28, height: 28))
+        #expect(controller.done.style == .green && controller.done.keyEquivalent == "\r")
+        #expect(!controller.emptyCard.isHidden && controller.emptyCard.bounds.height > controller.empty.bounds.height)
+        #expect(dismissals == 1)
+    }
+
     /// A refused write leaves the unavailable pack visible and Retry can record the same removal.
     @Test func refusedPackRemovalRetainsTheRowUntilRetryRecords() throws {
         // Arrange

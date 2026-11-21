@@ -91,6 +91,10 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     package private(set) var removeButtons: [ComposerSymbolButton] = []
     /// The draft shown.
     package private(set) var draft = ComposerPollDraft()
+    /// Tracks the native field editor before any text has been changed.
+    private var focusObservation: NSKeyValueObservation?
+    /// The one choice that currently owns the native editor.
+    private weak var focusedChoice: ComposerPollChoiceField?
 
     /// A field's text changed: index and text.
     package var choiceChanged: @MainActor (Int, String) -> Void = { _, _ in }
@@ -122,6 +126,15 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     /// Views are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Follows keyboard traversal even before the choice emits an editing notification.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        focusObservation = FormKit.window(of: self)?.observe(\.firstResponder, options: [.initial]) { [weak self] window, _ in
+            MainActor.assumeIsolated { self?.updateChoiceFocus(window.firstResponder) }
+        }
+        if focusObservation == nil { focusChoice(nil) }
     }
 
     /// Shows `draft`: the pull-down's checks, and a field per choice with its placeholder and remove button.
@@ -216,13 +229,34 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     /// Keyboard traversal scrolls the newly focused choice into view.
     package func controlTextDidBeginEditing(_ notification: Notification) {
         guard let field = notification.object as? ComposerPollChoiceField else { return }
-        field.showsFocus = true
-        choiceList.choices.scrollToVisible(field.frame)
+        focusChoice(field)
     }
 
     /// Ends the previous field's focus decoration when its native editor resigns.
     package func controlTextDidEndEditing(_ notification: Notification) {
-        (notification.object as? ComposerPollChoiceField)?.showsFocus = false
+        if let field = notification.object as? ComposerPollChoiceField, field === focusedChoice {
+            focusChoice(nil)
+        }
+    }
+
+    /// Finds the native control that holds the first responder or owns the shared field editor.
+    private func updateChoiceFocus(_ responder: NSResponder?) {
+        let field = fields.first { field in
+            guard let responder, !field.isHidden else { return false }
+            return field === responder || field.currentEditor() === responder
+        }
+        focusChoice(field as? ComposerPollChoiceField)
+    }
+
+    /// A keyboard move replaces the former outline and keeps the current choice in view.
+    private func focusChoice(_ field: ComposerPollChoiceField?) {
+        guard focusedChoice !== field else { return }
+        focusedChoice?.showsFocus = false
+        focusedChoice = field
+        if let field {
+            field.showsFocus = true
+            choiceList.choices.scrollToVisible(field.frame)
+        }
     }
 
     /// Return in a field sends the poll when it is ready; Escape cancels it, as in the composer's text area.

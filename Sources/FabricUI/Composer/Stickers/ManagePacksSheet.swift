@@ -53,6 +53,8 @@ package final class ManagePacksViewController: NSViewController {
     package static let width = ComposerPackManagement.width
     /// A row's height.
     package static let rowHeight = ComposerPackManagement.rowHeight
+    /// The available width within the modal's C67 edges.
+    private static let contentWidth = width - 2 * FabricMetric[.sheetPadding]
 
     /// The rows shown, in the document's order.
     package private(set) var packs: [ManagedPack]
@@ -65,13 +67,15 @@ package final class ManagePacksViewController: NSViewController {
     /// The rows' views, in order.
     package private(set) var rows: [ManagedPackRow] = []
     /// The rows' stack.
-    package let list = ComposerPackList()
+    package let list = ComposerPackList(rowWidth: ManagePacksViewController.contentWidth)
     /// Shown in the list's place when there is no row.
     package let empty = ComposerPickerText.label(
         font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard), ink: FabricColor.color(.metaText),
         text: L10n.managePacksEmpty())
-    /// Done.
-    package let done = ComposerPackManagement.action(L10n.managePacksDone(), isDefault: true)
+    /// The C67 empty list card surrounds the original explanation.
+    package let emptyCard = FormSurfaceView(fill: .cardBackground, edge: .hairline, radius: FabricMetric[.searchCardRadius])
+    /// The dialog's default Done action.
+    package let done = FormKit.dialogFilledButton(L10n.managePacksDone(), style: .green)
     /// Describes a refused removal or a local read we cannot complete.
     package let feedback = ComposerPickerText.label(
         font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard), ink: FabricColor.color(.metaText), wrapping: true)
@@ -109,19 +113,29 @@ package final class ManagePacksViewController: NSViewController {
 
     /// The title, the sentence, the rows or the empty line, and Done.
     override package func loadView() {
-        let heading = ComposerPickerText.label(
-            font: FabricFont.font(size: ComposerPackManagement.titleSize, weight: .bold, design: .standard),
-            ink: FabricColor.color(.bodyText), text: L10n.managePacksTitle())
         let sentence = ComposerPickerText.label(
             font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard),
             ink: FabricColor.color(.metaText), text: L10n.managePacksSubtitle())
         done.target = self
+        done.keyEquivalent = "\r"
         done.action = #selector(finish(_:))
         retryRead.target = self
         retryRead.action = #selector(reload(_:))
-        feedback.preferredMaxLayoutWidth = ComposerPackManagement.contentWidth
+        feedback.preferredMaxLayoutWidth = Self.contentWidth
         feedback.maximumNumberOfLines = 2
-        view = ComposerPackManagement.sheet(heading: heading, caption: sentence, list: list, empty: empty, status: status, done: done)
+        let padding = FabricMetric[.cardPadding]
+        empty.translatesAutoresizingMaskIntoConstraints = false
+        emptyCard.addSubview(empty)
+        NSLayoutConstraint.activate([
+            empty.leadingAnchor.constraint(equalTo: emptyCard.leadingAnchor, constant: padding),
+            empty.trailingAnchor.constraint(lessThanOrEqualTo: emptyCard.trailingAnchor, constant: -padding),
+            empty.topAnchor.constraint(equalTo: emptyCard.topAnchor, constant: padding),
+            empty.bottomAnchor.constraint(equalTo: emptyCard.bottomAnchor, constant: -padding),
+        ])
+        let sheet = FormSheetView(width: Self.width, title: L10n.managePacksTitle(), subtitle: sentence, body: [status, list, emptyCard], buttons: [done])
+        sheet.close.target = self
+        sheet.close.action = #selector(finish(_:))
+        view = sheet
         refreshRows()
     }
 
@@ -134,12 +148,14 @@ package final class ManagePacksViewController: NSViewController {
             row.remove.action = #selector(removePressed(_:))
             row.showRemoval(pending: pending.contains(pack.id), failed: failed.contains(pack.id))
             row.heightAnchor.constraint(equalToConstant: Self.rowHeight).isActive = true
-            row.widthAnchor.constraint(equalToConstant: ComposerPackManagement.contentWidth).isActive = true
+            row.widthAnchor.constraint(equalToConstant: Self.contentWidth).isActive = true
             list.rows.addArrangedSubview(row)
             return row
         }
         list.fit(count: packs.count, availableHeight: availableHeight)
-        empty.isHidden = !packs.isEmpty || readUnavailable || reading
+        let emptyHidden = !packs.isEmpty || readUnavailable || reading
+        emptyCard.isHidden = emptyHidden
+        empty.isHidden = emptyHidden
         refreshStatus()
     }
 

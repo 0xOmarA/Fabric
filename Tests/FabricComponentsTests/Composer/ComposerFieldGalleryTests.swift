@@ -32,7 +32,7 @@ struct ComposerFieldGalleryTests {
         #expect(chrome.edge.layer?.borderColor == (focus == .keyboard ? NSColor.blue : focus == .editing ? .green : .red).cgColor)
         #expect(chrome.halo.isHidden == (focus != .keyboard))
         #expect(ring.pixelsWide == 416 && ring.pixelsHigh == 176)
-        #expect(try #require(ring.colorAt(x: 6, y: 80)).alphaComponent == (focus == .keyboard ? 1 : 0))
+        #expect(try #require(ring.colorAt(x: 2, y: 80)).alphaComponent == (focus == .keyboard ? 1 : 0))
         #expect(try #require(ring.colorAt(x: 9, y: 80)).alphaComponent == 0)
     }
 
@@ -588,7 +588,6 @@ struct ComposerFieldGalleryTests {
         let name = NSTextField(labelWithString: title)
         let source = NSTextField(labelWithString: "!weekend:example.org")
         let remove = ComposerPackManagement.action("Remove")
-        let done = ComposerPackManagement.action("Done", isDefault: true)
         [picture, name, source, remove].forEach(host.addSubview)
 
         // Act
@@ -599,7 +598,6 @@ struct ComposerFieldGalleryTests {
         #expect(bitmap.pixelsWide == 760 && picture.frame == CGRect(x: 0, y: 8, width: 28, height: 28))
         #expect(name.frame.minX == 40 && source.frame.maxX == remove.frame.minX - 8)
         #expect(remove.frame.maxX == size.width && remove.keyEquivalent.isEmpty)
-        #expect(done.keyEquivalent == "\r")
     }
 
     /// An inline error stays below the draft in short and wrapped states.

@@ -8,16 +8,8 @@ package enum ComposerPackManagement {
     package static let rowHeight: CGFloat = 44
     /// The picture shares the picker header's measured side.
     package static let pictureSide = ComposerStickerFrames.headerAvatar
-    /// The inset along the sheet's edges.
-    private static let inset: CGFloat = 20
-    /// The size of the header above the explanation.
-    package static let titleSize: CGFloat = 17
     /// The pack name.
     package static let nameSize: CGFloat = 14
-    /// The interior stays the same width as the rows.
-    package static let contentWidth = width - 2 * inset
-    /// Separation above the subtitle.
-    private static let subtitleGap: CGFloat = 4
     /// Keeps a read error and its retry button close together.
     package static let feedbackGap: CGFloat = 8
     /// Space around the list and footer.
@@ -25,40 +17,21 @@ package enum ComposerPackManagement {
     /// Keeps the pack's room label clear of Remove.
     private static let actionGap: CGFloat = 8
     /// Leaves room for headings, local failure copy and Done in a short modal window.
-    private static let sheetChromeHeight: CGFloat = 168
+    private static let sheetChromeHeight: CGFloat = 206
 
     /// The rows may grow below the viewport while Done stays in the sheet's fixed footer.
     package static func viewportHeight(documentHeight: CGFloat, availableHeight: CGFloat) -> CGFloat {
         min(documentHeight, max(availableHeight - sheetChromeHeight, rowHeight))
     }
 
-    /// Creates an ordinary native button or the sheet's default action.
-    package static func action(_ title: String, isDefault: Bool = false) -> ActionButtonView {
+    /// The native row action stays distinct from the modal's primary action.
+    package static func action(_ title: String) -> ActionButtonView {
         let button = ActionButtonView(frame: .zero)
         button.title = title
         button.isBordered = true
         button.bezelStyle = .push
-        button.controlSize = isDefault ? .regular : .small
-        button.setDefaultAction(isDefault)
+        button.controlSize = .small
         return button
-    }
-
-    /// Mounts the heading, populated list or empty state and the native default button.
-    package static func sheet(heading: NSView, caption: NSView, list: NSView, empty: NSView, status: NSView, done: NSView) -> NSStackView {
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let footer = NSStackView(views: [spacer, done])
-        footer.orientation = .horizontal
-        footer.alignment = .centerY
-        footer.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
-
-        let column = AppKitFormLayout.column([heading, caption, status, list, empty, footer], spacing: gap)
-        column.edgeInsets = NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
-        column.setCustomSpacing(subtitleGap, after: heading)
-        column.widthAnchor.constraint(equalToConstant: width).isActive = true
-        list.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
-        status.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
-        return column
     }
 
     /// Fits the image, two lines and native Remove button in the pack row.
@@ -82,8 +55,12 @@ package final class ComposerPackList: NSScrollView {
     /// The measured viewport is independent of its document's full height.
     private lazy var viewport = heightAnchor.constraint(equalToConstant: 0)
 
+    /// Width supplied by the sheet's shared body column.
+    private let rowWidth: CGFloat
+
     /// Installs an unadorned native scroll area.
-    package init() {
+    package init(rowWidth: CGFloat) {
+        self.rowWidth = rowWidth
         super.init(frame: .zero)
         drawsBackground = false
         borderType = .noBorder
@@ -102,7 +79,7 @@ package final class ComposerPackList: NSScrollView {
     package func fit(count: Int, availableHeight: CGFloat) {
         let height = CGFloat(count) * ComposerPackManagement.rowHeight
         viewport.constant = ComposerPackManagement.viewportHeight(documentHeight: height, availableHeight: availableHeight)
-        rows.frame.size = CGSize(width: ComposerPackManagement.contentWidth, height: height)
+        rows.frame.size = CGSize(width: rowWidth, height: height)
         isHidden = count == 0
     }
 }
