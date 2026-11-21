@@ -77,6 +77,21 @@ struct ComposerPasteboardTests {
         #expect(harness.actions.offeredFiles == [long])
     }
 
+    /// An isolated, plain URL pasted onto a selection links that text without replacing it.
+    @Test func pastingURLLinksSelectedText() {
+        // Arrange
+        let harness = ComposerHarness()
+        harness.type("read this")
+        harness.view.setSelectedRange(NSRange(location: 5, length: 4))
+
+        // Act
+        harness.view.paste(.plain("https://example.org"), changeCount: 1)
+
+        // Assert
+        #expect(harness.text == "read this")
+        #expect(harness.view.formatsCoveringSelection().contains(.link))
+    }
+
     /// RTF is mapped onto the composer's subset: bold stays bold, fonts and colours go.
     @Test func rtfIsMappedOntoTheSubset() throws {
         // Arrange

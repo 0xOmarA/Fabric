@@ -6564,6 +6564,39 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Explanation when a verified sender changes identity.
     case timelineUndecryptableSenderIdentityChanged
 
+    /// Name of the Extend Selection Up composer shortcut.
+    case composerSelectUp
+
+    /// Name of the Extend Selection Down composer shortcut.
+    case composerSelectDown
+
+    /// Name of the Insert New Line composer shortcut.
+    case composerInsertNewLine
+
+    /// Name of the Send Regardless of Return Preference composer shortcut.
+    case composerSendWithCommand
+
+    /// Name of the Apply Markdown Formatting composer shortcut.
+    case composerApplyMarkdown
+
+    /// Name of the Indent List Item composer shortcut.
+    case composerIndentList
+
+    /// Name of the Outdent List Item composer shortcut.
+    case composerOutdentList
+
+    /// Name of the Previous Suggestion composer shortcut.
+    case composerPreviousSuggestion
+
+    /// Name of the Next Suggestion composer shortcut.
+    case composerNextSuggestion
+
+    /// Name of the Accept Suggestion composer shortcut.
+    case composerAcceptSuggestion
+
+    /// Name of the Dismiss Suggestions composer shortcut.
+    case composerDismissSuggestions
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -16144,6 +16177,50 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineUndecryptableSenderIdentityChanged:
             return L10nTemplate(segments: [
                 .literal("You verified this person's identity before it changed. Verify them again to read their messages."),
+            ])
+        case .composerSelectUp:
+            return L10nTemplate(segments: [
+                .literal("Extend Selection Up"),
+            ])
+        case .composerSelectDown:
+            return L10nTemplate(segments: [
+                .literal("Extend Selection Down"),
+            ])
+        case .composerInsertNewLine:
+            return L10nTemplate(segments: [
+                .literal("Insert New Line"),
+            ])
+        case .composerSendWithCommand:
+            return L10nTemplate(segments: [
+                .literal("Send Regardless of Return Preference"),
+            ])
+        case .composerApplyMarkdown:
+            return L10nTemplate(segments: [
+                .literal("Apply Markdown Formatting"),
+            ])
+        case .composerIndentList:
+            return L10nTemplate(segments: [
+                .literal("Indent List Item"),
+            ])
+        case .composerOutdentList:
+            return L10nTemplate(segments: [
+                .literal("Outdent List Item"),
+            ])
+        case .composerPreviousSuggestion:
+            return L10nTemplate(segments: [
+                .literal("Previous Suggestion"),
+            ])
+        case .composerNextSuggestion:
+            return L10nTemplate(segments: [
+                .literal("Next Suggestion"),
+            ])
+        case .composerAcceptSuggestion:
+            return L10nTemplate(segments: [
+                .literal("Accept Suggestion"),
+            ])
+        case .composerDismissSuggestions:
+            return L10nTemplate(segments: [
+                .literal("Dismiss Suggestions"),
             ])
         }
     }
@@ -34751,5 +34828,93 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUndecryptableSenderIdentityChanged(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUndecryptableSenderIdentityChanged, arguments: [])
+    }
+
+    /// Name of the Extend Selection Up composer shortcut.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSelectUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSelectUp, arguments: [])
+    }
+
+    /// Name of the Extend Selection Down composer shortcut.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSelectDown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSelectDown, arguments: [])
+    }
+
+    /// Name of the Insert New Line composer shortcut.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerInsertNewLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerInsertNewLine, arguments: [])
+    }
+
+    /// Name of the Send Regardless of Return Preference composer shortcut.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSendWithCommand(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSendWithCommand, arguments: [])
+    }
+
+    /// Name of the Apply Markdown Formatting composer shortcut.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerApplyMarkdown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerApplyMarkdown, arguments: [])
+    }
+
+    /// Name of the Indent List Item composer shortcut.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerIndentList(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerIndentList, arguments: [])
+    }
+
+    /// Name of the Outdent List Item composer shortcut.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerOutdentList(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerOutdentList, arguments: [])
+    }
+
+    /// Name of the Previous Suggestion composer shortcut.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerPreviousSuggestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerPreviousSuggestion, arguments: [])
+    }
+
+    /// Name of the Next Suggestion composer shortcut.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerNextSuggestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerNextSuggestion, arguments: [])
+    }
+
+    /// Name of the Accept Suggestion composer shortcut.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAcceptSuggestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAcceptSuggestion, arguments: [])
+    }
+
+    /// Name of the Dismiss Suggestions composer shortcut.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDismissSuggestions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDismissSuggestions, arguments: [])
     }
 }

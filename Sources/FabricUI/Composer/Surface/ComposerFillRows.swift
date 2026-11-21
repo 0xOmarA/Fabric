@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricStrings
 
 /// The notice row (DESIGN.md 3.11.8): a context band at the top of the message box, as Slack attaches its context rows,
@@ -214,6 +215,9 @@ package final class ComposerFormattingRow: ComposerBandView {
         style.formats
     }
 
+    /// Updates existing cells when this Mac's shortcut settings change.
+    private var keyObservation: NotificationObservation?
+
     /// A row in `style` whose cells send their actions to `target`.
     package init(target: AnyObject?, action: Selector, style: Style = .bar) {
         self.target = target
@@ -252,6 +256,19 @@ package final class ComposerFormattingRow: ComposerBandView {
         moreRule.isHidden = true
         addSubview(moreRule)
         addSubview(more)
+        keyObservation = NotificationObservation(
+            center: .default, names: [ShortcutBindings.didChange], object: ShortcutBindings.shared, delivery: .duringPost
+        ) { [weak self] in
+            self?.refreshShortcutLabels()
+        }
+    }
+
+    /// Replaces tooltip keys in place, leaving the accessible names as the action names.
+    private func refreshShortcutLabels() {
+        for (cell, format) in zip(cells, style.formats) {
+            cell.toolTip = format.label
+            cell.setVoiceOverLabel(format.commandName)
+        }
     }
 
     /// Views are built in code only.
@@ -331,8 +348,11 @@ package final class ComposerFormattingRow: ComposerBandView {
         return menu
     }
 
+    /// Whether the row currently shows its formatting overflow.
+    var canOpenMore: Bool { !more.isHiddenOrHasHiddenAncestor }
+
     /// Opens the menu under the "More Formatting" cell.
-    @objc private func openMore(_ sender: Any?) {
+    @objc func openMore(_ sender: Any?) {
         moreMenu().popUp(positioning: nil, at: CGPoint(x: 0, y: more.bounds.height + 4), in: more)
     }
 }
@@ -461,7 +481,20 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
     }
 
     /// The cell's name and key, its tooltip and VoiceOver label.
+    @MainActor
     package var label: String {
+        let keys = ShortcutBindings.shared.keys(for: ComposerShortcuts.command(for: self))
+        guard let key = keys.first else { return commandName }
+        return "\(commandName) \(key.description.uppercased())"
+    }
+
+    /// The format's localized name, with the old built-in key suffix removed.
+    package var commandName: String {
+        VoiceOverText.withoutKeys(legacyLabel)
+    }
+
+    /// The translated style label, whose historical key suffix is still present in some locales.
+    private var legacyLabel: String {
         switch self {
         case .bold: L10n.composerFormatBold()
         case .italic: L10n.composerFormatItalic()

@@ -7058,3 +7058,26 @@
 "timelineUnreadableSenderIdentityChanged" = "Verified identity changed";
 /* Explanation when a verified sender changes identity. */
 "timelineUndecryptableSenderIdentityChanged" = "You verified this person's identity before it changed. Verify them again to read their messages.";
+
+/* Name of the Extend Selection Up composer shortcut. */
+"composerSelectUp" = "Extend Selection Up";
+/* Name of the Extend Selection Down composer shortcut. */
+"composerSelectDown" = "Extend Selection Down";
+/* Name of the Insert New Line composer shortcut. */
+"composerInsertNewLine" = "Insert New Line";
+/* Name of the Send Regardless of Return Preference composer shortcut. */
+"composerSendWithCommand" = "Send Regardless of Return Preference";
+/* Name of the Apply Markdown Formatting composer shortcut. */
+"composerApplyMarkdown" = "Apply Markdown Formatting";
+/* Name of the Indent List Item composer shortcut. */
+"composerIndentList" = "Indent List Item";
+/* Name of the Outdent List Item composer shortcut. */
+"composerOutdentList" = "Outdent List Item";
+/* Name of the Previous Suggestion composer shortcut. */
+"composerPreviousSuggestion" = "Previous Suggestion";
+/* Name of the Next Suggestion composer shortcut. */
+"composerNextSuggestion" = "Next Suggestion";
+/* Name of the Accept Suggestion composer shortcut. */
+"composerAcceptSuggestion" = "Accept Suggestion";
+/* Name of the Dismiss Suggestions composer shortcut. */
+"composerDismissSuggestions" = "Dismiss Suggestions";

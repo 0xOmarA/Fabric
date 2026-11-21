@@ -1,0 +1,113 @@
+package import AppKit
+internal import FabricRichText
+
+extension ComposerTextView {
+    /// The configurable default for a native contextual command, when the composer would use it.
+    func contextualShortcut(for key: ComposerKey) -> ShortcutCommand? {
+        switch key {
+        case .returnKey(.plain) where keyContext().popup == .hidden: ComposerShortcuts.send
+        case .returnKey(.shift): ComposerShortcuts.newLine
+        case .returnKey(.command): ComposerShortcuts.sendWithCommand
+        case .up where keyContext().popup == .hidden && string.isEmpty: ComposerShortcuts.editLast
+        default: nil
+        }
+    }
+
+    /// Routes a current composer key to the same formatting method the toolbar uses.
+    override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown, holdsFocus, !hasMarkedText() else {
+            return super.performKeyEquivalent(with: event)
+        }
+        if let format = ComposerFormat.allCases.first(where: {
+            shortcutBindings.keys(for: ComposerShortcuts.command(for: $0)).contains { $0.matches(event) }
+        }) {
+            if isEditable {
+                applyFormat(format, sender: self)
+            }
+            return true
+        }
+        if let command = ComposerShortcuts.editingCommands.first(where: {
+            shortcutBindings.keys(for: $0).contains { !$0.modifiers.isEmpty && $0.matches(event) }
+        }) {
+            if canPerformComposerShortcut(command) {
+                performComposerShortcut(command)
+            }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    /// Whether this editing command applies to the current contents and caret.
+    package func canPerformComposerShortcut(_ command: ShortcutCommand) -> Bool {
+        guard holdsFocus, isEditable, !hasMarkedText() else {
+            return false
+        }
+        switch command.id {
+        case ComposerShortcuts.applyMarkdown.id: return markdownRange != nil
+        case ComposerShortcuts.editLast.id: return string.isEmpty && keyContext().popup == .hidden
+        case ComposerShortcuts.cancelEdit.id:
+            return (actions as? ComposerController)?.isEditing == true
+        case ComposerShortcuts.cancelReply.id:
+            return keyContext().reply == .replyingOrEditing && (actions as? ComposerController)?.isEditing != true
+        case ComposerShortcuts.indent.id: return ComposerKeyRules.action(for: .tab, in: keyContext()) == .indentItem
+        case ComposerShortcuts.outdent.id: return ComposerKeyRules.action(for: .backtab, in: keyContext()) == .outdentItem
+        case ComposerShortcuts.previousSuggestion.id, ComposerShortcuts.nextSuggestion.id, ComposerShortcuts.acceptSuggestion.id,
+             ComposerShortcuts.dismissSuggestions.id: return keyContext().popup == .visible
+        default: return true
+        }
+    }
+
+    /// Runs a menu or shortcut action on this same composer.
+    package func performComposerShortcut(_ command: ShortcutCommand) {
+        guard canPerformComposerShortcut(command) else {
+            return
+        }
+        switch command.id {
+        case ComposerShortcuts.selectUp.id: moveUpAndModifySelection(nil)
+        case ComposerShortcuts.selectDown.id: moveDownAndModifySelection(nil)
+        case ComposerShortcuts.send.id: performKeyAction(ComposerKeyRules.action(for: .returnKey(.plain), in: keyContext()))
+        case ComposerShortcuts.newLine.id: performKeyAction(ComposerKeyRules.action(for: .returnKey(.shift), in: keyContext()))
+        case ComposerShortcuts.sendWithCommand.id: performKeyAction(.send)
+        case ComposerShortcuts.editLast.id: performKeyAction(.editLastMessage)
+        case ComposerShortcuts.applyMarkdown.id: applyDraftMarkdown()
+        case ComposerShortcuts.cancelEdit.id, ComposerShortcuts.cancelReply.id: performKeyAction(.cancelReplyOrEdit)
+        case ComposerShortcuts.indent.id: indentItems()
+        case ComposerShortcuts.outdent.id: outdentItems()
+        case ComposerShortcuts.previousSuggestion.id: performKeyAction(.popup(.previous))
+        case ComposerShortcuts.nextSuggestion.id: performKeyAction(.popup(.next))
+        case ComposerShortcuts.acceptSuggestion.id: performKeyAction(.popup(.accept))
+        case ComposerShortcuts.dismissSuggestions.id: performKeyAction(.popup(.dismiss))
+        default: break
+        }
+    }
+
+    /// A plain selection or draft eligible for Markdown interpretation. Existing rich runs and block structure are kept.
+    private var markdownRange: NSRange? {
+        guard let storage else { return nil }
+        let selection = selectedRange()
+        let range = selection.length > 0 ? selection : NSRange(location: 0, length: storage.length)
+        guard range.length > 0, ComposerRuns.runs(of: storage, in: range).allSatisfy({ run in
+            if case .none = run.attachment {
+                return run.format.styles.isEmpty && run.format.link == nil && paragraph(at: run.range.location) == nil
+            }
+            return false
+        }) else { return nil }
+        return range
+    }
+
+    /// Interprets existing Markdown using the same subset as Paste as Formatted Markdown.
+    private func applyDraftMarkdown() {
+        guard let range = markdownRange else { return }
+        let text = (string as NSString).substring(with: range)
+        let settings = ShortcutSettings(formatAsYouType: .enabled, headings: shortcutSettings.headings)
+        let document = MarkdownShortcuts.document(typing: text, settings: settings)
+        guard document != MarkdownShortcuts.document(typing: text, settings: ShortcutSettings(formatAsYouType: .disabled, headings: settings.headings)) else {
+            return
+        }
+        let formatted = ComposerSerializer.attributedString(from: document, typography: typography)
+        asUserEdit {
+            replace(range, with: formatted)
+            setSelectedRange(NSRange(location: range.location + formatted.length, length: 0))
+        }
+    }
+}

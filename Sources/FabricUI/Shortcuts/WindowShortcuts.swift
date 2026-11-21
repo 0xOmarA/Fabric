@@ -55,7 +55,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuOpenLink command.
     package static let openLink = ShortcutCommand(
-        "window.openLink", title: .key(.menuOpenLink), keys: [MenuKeyEquivalent("o", [.command])],
+        "window.openLink", title: .key(.menuOpenLink), keys: [],
         action: .fabric(.openLink, tag: 0), trace: .feature("Opening a linked or searched message"))
 
     /// menuCloseWindow command.

@@ -42,7 +42,7 @@ extension ComposerTextView {
         guard let text = NSPasteboard.general.string(forType: .string) else {
             return
         }
-        paste(.plain(text), changeCount: NSPasteboard.general.changeCount)
+        replace(selectedRange(), withPlain: text)
     }
 
     /// Rich paste is the composer's ordinary paste.
@@ -61,6 +61,9 @@ extension ComposerTextView {
 
     /// Pastes `content` read from a pasteboard whose contents have `changeCount`.
     package func paste(_ content: PasteContent, changeCount: Int) {
+        guard isEditable, !hasMarkedText() else {
+            return
+        }
         switch content {
         case .attachments(let attachments):
             actions?.composer(self, didPasteAttachments: attachments, changeCount: changeCount)
@@ -71,7 +74,12 @@ extension ComposerTextView {
         case .plain(let text) where text.utf8.count > ComposerLimits.pasteAsFileThreshold:
             actions?.composer(self, offersToSendAsFile: text)
         case .plain(let text):
-            replace(selectedRange(), withPlain: text)
+            let selection = selectedRange()
+            if selection.length > 0, let url = try? LinkURL(text) {
+                applyLink(url, to: selection)
+            } else {
+                replace(selection, withPlain: text)
+            }
         case .nothing:
             break
         }

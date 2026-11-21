@@ -149,13 +149,15 @@ extension ComposerTextView {
 
     /// Makes `range` a link to `url`, as one undoable edit.
     package func applyLink(_ url: LinkURL, to range: NSRange) {
-        let block = paragraph(at: range.location)
         asUserEdit {
-            reformat(range, block: block) { format in
-                var linked = format
-                linked.link = url
-                return linked
+            for paragraph in paragraphs(in: range) {
+                reformat(NSIntersectionRange(range, paragraph), block: self.paragraph(at: paragraph.location)) { format in
+                    var linked = format
+                    linked.link = url
+                    return linked
+                }
             }
+            setSelectedRange(range)
         }
     }
 
