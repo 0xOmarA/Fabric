@@ -12,10 +12,10 @@ struct AccessibleNativeFieldTests {
         let size = CGSize(width: 160, height: 30)
         let field: NSTextField = secure ? AccessibleSecureFieldView() : AccessibleTextFieldView()
         var values: [String] = []
-        var refused: [RefusedEntry] = []
+        var refused: [String] = []
         let editor = TextFieldEditor(TextFieldCallbacks(changed: { values.append($0) }, focusChanged: { _ in }))
         if let protected = field as? AccessibleSecureFieldView {
-            protected.entryLimit = EntryLimit(characters: 6) { refused.append($0) }
+            protected.nativeEntryLimit = NativeSecureEntryLimit(characters: 6) { refused.append($0) }
         }
         editor.configureChrome(for: field, font: .systemFont(ofSize: 14), ink: .black, placeholder: ("Entry", .gray))
         editor.install(on: field, label: "Entry", value: "", sendsCommands: false)
@@ -30,7 +30,7 @@ struct AccessibleNativeFieldTests {
 
         // Assert
         #expect(values == ["one", "one2"] && field.stringValue == "one2")
-        #expect(refused == (secure ? [.tooLong(characters: 8)] : []))
+        #expect(refused == (secure ? ["too long"] : []))
         #expect(field.cell?.accessibilityLabel() == "Entry" && bitmap.pixelsWide == 320)
     }
 

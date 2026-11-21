@@ -31,6 +31,15 @@ package typealias AccessibleSearchFieldCell = FabricComponents.AccessibleSearchF
 
 /// Configures diagnostics for the existing secure editor.
 package class AccessibleSecureField: AccessibleSecureFieldView {
+    /// Supplies the app's recovery outcome while the native field enforces the length limit.
+    package var entryLimit: EntryLimit? {
+        didSet {
+            nativeEntryLimit = entryLimit.map { limit in
+                NativeSecureEntryLimit(characters: limit.characters) { text in limit.refused(RefusedEntry(text)) }
+            }
+        }
+    }
+
     /// The kit's native cell with Fabric's diagnostic sink.
     override package class var cellClass: AnyClass? {
         get { AccessibleSecureFieldCell.self }
@@ -55,14 +64,64 @@ package class AccessibleSecureFieldCell: SecureEntryCell {
     }
 }
 
-/// The recovery entry's limit and refused data retain their existing application-facing names.
-package typealias EntryLimit = FabricComponents.EntryLimit
+/// The most a field takes (`AccessibleSecureField.entryLimit`), in UTF-16 units as the field editor counts, and what
+/// happens to a larger entry.
+package struct EntryLimit {
+    /// The most characters the field holds.
+    package let characters: Int
+    /// Hears each refused entry.
+    package let refused: @MainActor (RefusedEntry) -> Void
 
-/// A refused field entry that callers may explain with their own wording.
-package typealias RefusedEntry = FabricComponents.RefusedEntry
+    /// A limit of `characters`, reporting refusals to `refused`.
+    package init(characters: Int, refused: @escaping @MainActor (RefusedEntry) -> Void) {
+        self.characters = characters
+        self.refused = refused
+    }
 
-/// The full key export, passed to the import flow without logging it.
-package typealias ExportedKeysText = FabricComponents.ExportedKeysText
+    /// The recovery key fields' limit: a recovery key is 48 characters in groups of four (59 with its spaces) and a
+    /// passphrase is a sentence; a few hundred characters hold either with room to spare.
+    package static let recoveryCharacters = 512
+}
+
+/// An entry a limited field refused, told apart by what a person needs to hear about it.
+package enum RefusedEntry: Sendable, Equatable {
+    /// An exported keys file (`-----BEGIN MEGOLM SESSION DATA-----`, spec "Key exports"), kept whole for its import.
+    case exportedKeys(ExportedKeysText)
+    /// Anything else too long, with its length in characters.
+    case tooLong(characters: Int)
+
+    /// What `text` is. Only its first line is looked at to tell an exported keys file, so the check costs nothing
+    /// however long the text is.
+    package init(_ text: String) {
+        if let keys = ExportedKeysText(text) {
+            self = .exportedKeys(keys)
+        } else {
+            self = .tooLong(characters: (text as NSString).length)
+        }
+    }
+}
+
+/// The text of an exported keys file (`-----BEGIN MEGOLM SESSION DATA-----` … `-----END MEGOLM SESSION DATA-----`),
+/// held whole for its import and never shown or logged.
+package struct ExportedKeysText: Sendable, Equatable, CustomReflectable {
+    /// The file's text.
+    package let text: String
+
+    /// The exported keys file `text` is, or nil when it does not begin as one (leading whitespace aside).
+    package init?(_ text: String) {
+        let head = text.utf8.prefix(256).drop { $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }
+        guard head.starts(with: Self.header.utf8) else {
+            return nil
+        }
+        self.text = text
+    }
+
+    /// The header line the spec gives an export.
+    package static let header = "-----BEGIN MEGOLM SESSION DATA-----"
+
+    /// Reflection shows nothing of the file.
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
 
 /// What a recovery key field says about an entry it refused (first run's Enter Your Recovery Key, Settings' Enter
 /// Recovery Key…): an exported keys file is not a recovery key and goes to Import Keys; a long paste was not taken.

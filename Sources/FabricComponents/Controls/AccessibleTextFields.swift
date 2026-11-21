@@ -121,8 +121,8 @@ open class AccessibleSecureFieldView: NSSecureTextField {
     /// The most the field takes, and who hears of a larger entry: nil takes anything (a password). With a limit, a
     /// change that would make the text longer (a typed key, a paste, a drop, a value set through Accessibility) is
     /// refused before it reaches the field editor, so megabytes pasted into a recovery key field are never laid out or
-    /// scanned on the main thread; `EntryLimit.refused` gets the refused text to tell what it was.
-    package var entryLimit: EntryLimit?
+    /// scanned on the main thread; `NativeSecureEntryLimit.refused` gets the refused text to tell what it was.
+    package var nativeEntryLimit: NativeSecureEntryLimit?
 
     /// How many changes the field editor reported to the field while it edited (`textDidChange(_:)`), so a client's
     /// insertion it did not report is told to the form all the same (`SecureEntryCell.takeClientText`).
@@ -135,10 +135,10 @@ open class AccessibleSecureFieldView: NSSecureTextField {
         super.textDidChange(notification)
     }
 
-    /// Takes a text as an edit, within `entryLimit`; anything else as AppKit does.
+    /// Takes a text as an edit, within `nativeEntryLimit`; anything else as AppKit does.
     override public func setAccessibilityValue(_ accessibilityValue: Any?) {
-        if let limit = entryLimit, let text = accessibilityValue as? String, text.utf16.count > limit.characters {
-            limit.refused(RefusedEntry(text))
+        if let limit = nativeEntryLimit, let text = accessibilityValue as? String, text.utf16.count > limit.characters {
+            limit.refused(text)
             return
         }
         if !takeAccessibilityText(accessibilityValue) {
@@ -155,17 +155,17 @@ open class AccessibleSecureFieldView: NSSecureTextField {
     }
 
     /// The field editor asks before every change (the text field is its delegate): a change that would pass
-    /// `entryLimit` is refused and reported; any other goes ahead.
+    /// `nativeEntryLimit` is refused and reported; any other goes ahead.
     @objc(textView:shouldChangeTextInRange:replacementString:)
     package func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
-        guard let limit = entryLimit, let replacement = replacementString else {
+        guard let limit = nativeEntryLimit, let replacement = replacementString else {
             return true
         }
         let resulting = (textView.string as NSString).length - affectedCharRange.length + (replacement as NSString).length
         guard resulting > limit.characters else {
             return true
         }
-        limit.refused(RefusedEntry(replacement))
+        limit.refused(replacement)
         return false
     }
 }
@@ -415,63 +415,18 @@ nonisolated public enum ClientTextRoute: Sendable, Equatable {
     case fieldSelectedText
 }
 
-/// The most a field takes (`AccessibleSecureFieldView.entryLimit`), in UTF-16 units as the field editor counts, and what
-/// happens to a larger entry.
-package struct EntryLimit {
-    /// The most characters the field holds.
+/// The most text a secure editor takes in UTF-16 units and the callback for a refused edit.
+package struct NativeSecureEntryLimit {
+    /// The most units the field holds.
     package let characters: Int
-    /// Hears each refused entry.
-    package let refused: @MainActor (RefusedEntry) -> Void
+    /// Receives the refused entry for the host to handle.
+    package let refused: @MainActor (String) -> Void
 
-    /// A limit of `characters`, reporting refusals to `refused`.
-    package init(characters: Int, refused: @escaping @MainActor (RefusedEntry) -> Void) {
+    /// Installs a measured limit and the host's refusal callback.
+    package init(characters: Int, refused: @escaping @MainActor (String) -> Void) {
         self.characters = characters
         self.refused = refused
     }
-
-    /// The recovery key fields' limit: a recovery key is 48 characters in groups of four (59 with its spaces) and a
-    /// passphrase is a sentence; a few hundred characters hold either with room to spare.
-    package static let recoveryCharacters = 512
-}
-
-/// An entry a limited field refused, told apart by what a person needs to hear about it.
-package enum RefusedEntry: Sendable, Equatable {
-    /// An exported keys file (`-----BEGIN MEGOLM SESSION DATA-----`, spec "Key exports"), kept whole for its import.
-    case exportedKeys(ExportedKeysText)
-    /// Anything else too long, with its length in characters.
-    case tooLong(characters: Int)
-
-    /// What `text` is. Only its first line is looked at to tell an exported keys file, so the check costs nothing
-    /// however long the text is.
-    package init(_ text: String) {
-        if let keys = ExportedKeysText(text) {
-            self = .exportedKeys(keys)
-        } else {
-            self = .tooLong(characters: (text as NSString).length)
-        }
-    }
-}
-
-/// The text of an exported keys file (`-----BEGIN MEGOLM SESSION DATA-----` … `-----END MEGOLM SESSION DATA-----`),
-/// held whole for its import and never shown or logged.
-package struct ExportedKeysText: Sendable, Equatable, CustomReflectable {
-    /// The file's text.
-    package let text: String
-
-    /// The exported keys file `text` is, or nil when it does not begin as one (leading whitespace aside).
-    package init?(_ text: String) {
-        let head = text.utf8.prefix(256).drop { $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }
-        guard head.starts(with: Self.header.utf8) else {
-            return nil
-        }
-        self.text = text
-    }
-
-    /// The header line the spec gives an export.
-    package static let header = "-----BEGIN MEGOLM SESSION DATA-----"
-
-    /// Reflection shows nothing of the file.
-    package var customMirror: Mirror { Mirror(self, children: []) }
 }
 
 /// How a field takes a text set through Accessibility (`AccessibleTextFieldView`, `AccessibleSecureFieldView`).
