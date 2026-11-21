@@ -526,7 +526,7 @@ extension TimelineViewController {
     }
 
     /// Presents the reader sheet for the given message.
-    private func showSeenBy(_ event: EventId, excluding excluded: UserId?, count: Int, model: TimelineModel) {
+    private func showSeenBy(_ event: EventId, excluding excluded: UserId?, count: Int?, model: TimelineModel) {
         let sheet = SeenBySheetController(
             count: count, times: model.formatter, today: rowContext.today, photos: environment.people?.images ?? [:],
             source: SeenBySheetController.Source(

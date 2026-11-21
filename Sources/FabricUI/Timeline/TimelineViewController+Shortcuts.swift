@@ -1,6 +1,9 @@
 internal import AppKit
 package import FabricCore
 internal import FabricPresentation
+internal import FabricRichText
+internal import FabricSync
+internal import FabricTextLayout
 
 /// Resolves shortcuts against the same message and permission context as the row menu.
 extension TimelineViewController {
