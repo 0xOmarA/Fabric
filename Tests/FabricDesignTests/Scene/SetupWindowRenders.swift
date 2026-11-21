@@ -111,6 +111,45 @@ struct SetupWindowRenders {
         }
     }
 
+    /// The live first-run controller's skip, recovery offer, wait and retry states in both review appearances.
+    @Test func firstRunTransitionsRender() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "setup")
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
+        let skip = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
+        let recovery = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
+
+        // Act
+        skip.perform(.skipStep)
+        recovery.thisMacVerified()
+        let offer = recovery.page
+        recovery.perform(.makeRecoveryKey)
+        let making = recovery.page
+        recovery.setUpWaitsForKeys(true)
+        let waiting = recovery.page
+        recovery.recoveryKeyFailed("The server could not finish setup.")
+        let failure = recovery.page
+        let pages = [
+            ("notify-after-skip", skip.page), ("recovery-offer", offer), ("recovery-making", making),
+            ("recovery-waiting-for-keys", waiting), ("recovery-failed", failure),
+        ]
+        let outputs = try Self.render(pages, surface: "s23", into: folder)
+
+        // Assert
+        #expect(outputs.count == 10)
+        for (state, page) in pages {
+            let renders = outputs.filter { $0.state == state }.map(\.output)
+            #expect(renders.map(\.sidecar.render.appearance) == [.light, .dark])
+            for render in renders {
+                #expect(!RenderedText.frames(of: page.title, in: render.sidecar).isEmpty)
+                #expect(!Self.drawsInputError(render.sidecar))
+            }
+        }
+        #expect(skip.page.kicker == "Step 2 of 2")
+        #expect(making.notice?.sentence != waiting.notice?.sentence)
+        #expect(failure.footer.trailing?.title == SetupCopy.tryAgain)
+    }
+
     /// The wrong password's shake (3.22.12, 3.22.13), recorded by `MotionRecorder` as the method page turns into its
     /// refusal: without Reduce Motion the password's box gains its `position` swing and nothing else moves; under Reduce
     /// Motion the page gains no motion at all, which `MotionAudit` passes. A second refusal of the same sentence (the page
@@ -174,13 +213,16 @@ struct SetupWindowRenders {
         var outputs: [SetupRender] = []
         for (state, page) in pages {
             for appearance in RenderSet.a.appearances {
-                let icon = SetupRenderPages.appIcon(dark: appearance == .dark)
-                let controller = SetupWindowController(page: page, appIcon: icon, options: .fixed(.standard))
-                controller.pageView.apply(values[state] ?? [:])
-                let window = try #require(controller.window)
-                let key = try RenderKey(surface: surface, state: state, appearance: appearance, size: size)
-                outputs.append(SetupRender(state: state, page: page, output: try WindowRenderer.render(window, RenderRequest(key: key), into: folder)))
-                window.close()
+                let output = try autoreleasepool {
+                    let icon = SetupRenderPages.appIcon(dark: appearance == .dark)
+                    let controller = SetupWindowController(page: page, appIcon: icon, options: .fixed(.standard))
+                    controller.pageView.apply(values[state] ?? [:])
+                    let window = try #require(controller.window)
+                    defer { window.close() }
+                    let key = try RenderKey(surface: surface, state: state, appearance: appearance, size: size)
+                    return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                }
+                outputs.append(SetupRender(state: state, page: page, output: output))
             }
         }
         return outputs

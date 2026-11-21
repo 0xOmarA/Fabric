@@ -242,7 +242,7 @@ class Queue:
             self.history["last"][kind] = message
             for head in heads:
                 self.gate_waiting.pop(head, None)
-        elif kind == "MISS":
+        elif kind in ("MISS", "first assertion"):
             self.history["last"][kind] = message
             persist = True
         if resolved or persist:
@@ -275,6 +275,7 @@ class Queue:
                     f"Last landed: {seen.get('landed', '—')}\nLast refused: {seen.get('refused', '—')}\n"
                     f"Last reverted: {seen.get('reverted', '—')}\n"
                     f"Last selector miss: {seen.get('MISS', '—')}\n"
+                    f"First failing assertion: {seen.get('first assertion', '—')}\n"
                     f"Held:\n{held}")
         if self.audit:
             contents += self.audit.status()
@@ -441,6 +442,14 @@ class Queue:
                           "-p", request.head, "-m", title).stdout.strip()
         return current
 
+    def report_first_assertion(self, candidate, folder):
+        finding = load(folder / "first-assertion.json")
+        if finding and finding.get("candidate") == candidate:
+            place = f" at {finding['file']}:{finding['line']}" if finding["file"] else ""
+            detail = f"{candidate} {finding['test']}{place} | {finding['message']} | job {finding['job']}"
+            if " ".join(detail.split()) != self.history["last"].get("first assertion"):
+                self.event("first assertion", detail, persist=True)
+
     def start_stage(self, stage, candidate, folder, *args, scratch=None):
         log = folder / f"{stage}.log"
         with log.open("w", encoding="utf-8") as output:
@@ -451,15 +460,20 @@ class Queue:
 
     def stage(self, stage, candidate, folder, *args, scratch=None):
         with self.start_stage(stage, candidate, folder, *args, scratch=scratch) as process:
+            next_refresh = time.monotonic() + self.args.poll
             while True:
                 try:
-                    code = process.wait(timeout=self.args.poll)
+                    code = process.wait(timeout=min(self.args.poll, 1))
+                    self.report_first_assertion(candidate, folder)
                     break
                 except subprocess.TimeoutExpired:
-                    if self.args.check_only:
-                        self.write_status()
-                    else:
-                        self.pending()
+                    self.report_first_assertion(candidate, folder)
+                    if time.monotonic() >= next_refresh:
+                        if self.args.check_only:
+                            self.write_status()
+                        else:
+                            self.pending()
+                        next_refresh = time.monotonic() + self.args.poll
         return code, (folder / f"{stage}.log").read_text(errors="replace")
 
     def quiet_command(self, *args):
@@ -577,9 +591,14 @@ class Queue:
                 if name.startswith(candidate.encode() + b":") and name.endswith(b".swift"):
                     sources[name[len(candidate) + 1:].decode("utf-8", "surrogateescape")] = int(count)
         package, script, classes = {}, "", ""
-        if changes and not any(selector.needs_everything(change) for change in changes):
+        try:
+            path_rules = selector.read_paths()
+        except (OSError, ValueError):
+            path_rules = []
+        if changes and all(selector.path_rule(change, path_rules)[0] != "everything" for change in changes):
             self.event("selecting", f"{candidate[:12]} evaluate the SwiftPM graph")
-            code, _ = self.stage("manifest", candidate, folder)
+            mode = ("--rehearsal",) if self.args.check_only and self.args.fast_selector else ()
+            code, _ = self.stage("manifest", candidate, folder, *mode)
             try:
                 if not code:
                     package = load(folder / "manifest.json", {})
@@ -587,7 +606,7 @@ class Queue:
                     classes = (self.scratch / "scripts/test-classes.txt").read_text()
             except (OSError, ValueError):
                 package, script, classes = {}, "", ""
-        selection = selector.select(changes, package, script, classes, sources)
+        selection = selector.select(changes, package, script, classes, sources, path_rules)
         counts = selector.source_counts(package, sources)
         receipt = {"kind": "live", "run": folder.name, "candidate": candidate, "base": base,
                    "heads": [r.head for r in requests], "branches": [r.branch for r in requests],
@@ -666,16 +685,17 @@ class Queue:
                     return False
         return True
 
-    def preflight(self, candidate, folder, detail, lease=None):
+    def preflight(self, candidate, folder, detail, lease=None, *, base):
         overlapping_drain = lease and not self.quiet_drained(lease, 0)
         self.event("preflight", f"{candidate[:12]} {detail} ({folder})")
-        code, log = self.stage("preflight", candidate, folder)
+        mode = ("--rehearsal",) if self.args.check_only and self.args.fast_selector else ()
+        code, log = self.stage("preflight", candidate, folder, base, *mode)
         self.verify_scratch(candidate)
         if code == 1 and overlapping_drain and not STOP:
             if not self.drain_quiet(lease, self.args.quiet_seconds):
                 raise GateWaiting("blocked by inconclusive preflight while helpers were draining")
             (folder / "preflight.log").rename(folder / "preflight-during-drain.log")
-            self.preflight(candidate, folder, detail)
+            self.preflight(candidate, folder, detail, base=base)
             return
         if code != 0:
             reason = next((line for line in reversed(log.splitlines()) if line.strip()), "no preflight result")
@@ -969,7 +989,7 @@ class Queue:
             self.checkout(candidate)
             lease = quiet_scope.enter_context(self.quiet(self.args.quiet_seconds, drain=False))
             try:
-                self.preflight(candidate, folder, " ".join(branches), lease)
+                self.preflight(candidate, folder, " ".join(branches), lease, base=base)
             except Refused:
                 if not STOP and self.eligible(heads, base):
                     self.prepare_selection(base, candidate, requests, folder)
@@ -1006,7 +1026,7 @@ class Queue:
             findings, waiting = None, False
             try:
                 if code and eligible:
-                    findings = self.retry(check, candidate, folder, selection)
+                    findings = self.retry(check, candidate, folder, selection.get("retry", selection))
             except GateWaiting:
                 waiting = True
                 raise
@@ -1079,7 +1099,7 @@ class Queue:
                 tip = git(self.repo, "commit-tree", "--no-gpg-sign", tree, "-p", tip,
                           "-p", request.head, "-m", "Trial batch merge").stdout.strip()
             selected.append(request)
-            if self.args.fast_selector or len(selected) >= self.args.max_batch:
+            if len(selected) >= self.args.max_batch:
                 break
         return selected
 
@@ -1112,11 +1132,22 @@ class Queue:
                 self.verify(base, request)
                 candidate = self.candidate(base, [request])
                 self.checkout(candidate)
-                self.preflight(candidate, folder, "rehearsal", lease)
+                self.preflight(candidate, folder, "rehearsal", lease, base=base)
                 if not STOP:
-                    self.prepare_selection(base, candidate, [request], folder)
+                    selection = self.prepare_selection(base, candidate, [request], folder)
                     self.drain_quiet(lease, self.args.quiet_seconds)
-                if not STOP:
+                if not STOP and self.args.fast_selector:
+                    print("Selected plan " + json.dumps(selection, sort_keys=True), flush=True)
+                    if selection["scope"] == "affected":
+                        code, log = self.stage("selected", candidate, folder, "--rehearsal")
+                        self.verify_scratch(candidate)
+                        if code == 0 and self.verify_selected(selection, log):
+                            result, reason = "PASSED", "preflight and the selected check passed"
+                        else:
+                            reason = "selected check was red or had missing job evidence"
+                    else:
+                        reason = "path rules require the full check"
+                elif not STOP:
                     code, log = self.full_check(candidate, folder, "rehearsal")
                     if code == 0 and self.full_check_proven(log):
                         result, reason = "PASSED", "preflight and the full check passed"
@@ -1128,7 +1159,7 @@ class Queue:
         except (Refused, GateWaiting, Blocked, OSError, ValueError) as error:
             reason = str(error)
         jobs = {}
-        for stage in ("preflight", "manifest", "check"):
+        for stage in ("preflight", "manifest", "selected", "check"):
             path = folder / f"{stage}.log"
             if path.exists():
                 log = path.read_text(errors="replace")
@@ -1292,12 +1323,13 @@ class DevelopAudit:
     def collect(self):
         if not self.running:
             return
+        active = self.data["active"]
+        tip, folder = active["candidate"], self.q.state / active["folder"]
+        self.q.report_first_assertion(tip, folder)
         code = self.running.poll()
         if code is None:
             return
         self.running = None
-        active = self.data["active"]
-        tip, folder = active["candidate"], self.q.state / active["folder"]
         self.q.verify_scratch(tip, self.scratch)
         self.require_refs(DEVELOP, self.data["tip"])
         log = (folder / "check.log").read_text(errors="replace")
@@ -1573,12 +1605,12 @@ def main():
     parser.add_argument("--state", type=Path)
     parser.add_argument("--allowed-signers", type=Path)
     parser.add_argument("--check-only", metavar="HEAD",
-                        help="rehearse the full landing check on HEAD in scratch, without publishing")
+                        help="rehearse a landing check on HEAD in scratch, without publishing")
     parser.add_argument("--max-batch", type=int, default=4)
     parser.add_argument("--hold-tag", action="append", default=[], metavar="TAG",
                         help="hold this READY tag until the head is submitted with an unheld tag")
     parser.add_argument("--fast-selector", action="store_true",
-                        help="for a single affected-test hand-in, publish before the full audit and revert on red")
+                        help="run the selected proof for a batch before publishing, or rehearse it with --check-only")
     parser.add_argument("--quiet-seconds", type=int, default=0,
                         help="limiter quiet lease per check, in seconds (0 uses quiet only for retries)")
     parser.add_argument("--helper-break-seconds", type=float, default=300,
