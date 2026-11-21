@@ -204,3 +204,8 @@ mark disappear together when the title and action targets leave too little room.
 
 `ThreadPanelState` keeps the right card's title and Close area visible during a read. The
 body reserves the same first position for its delayed skeleton or a single reason and retry.
+
+`ThreadReplyPlacement` fits the right card's measured transcript and editor. When the root
+announces existing replies, the editor and its drop target wait for the first prepared screen.
+After the shared 150 ms delay, the same thread loading surface can fill the spare space beneath
+the root. The editor first appears with the measured 10 pt gap.

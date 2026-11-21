@@ -40,6 +40,16 @@ package final class ThreadCardController: NSViewController {
     package private(set) var content: ThreadCardContent?
     /// Feedback shown instead of rows until the root can be drawn.
     private let rootState = ThreadPanelState(inset: FabricMetric[.messageMargin])
+    /// Delayed placeholders beneath the held root while the reply rows are getting their first layout.
+    private let replyState = ThreadPanelState(inset: FabricMetric[.messageMargin])
+    /// The count reported by the root while its initial replies are still being prepared.
+    private var preparingReplies = 0
+    /// The delay before the waiting reply viewport shows its placeholders.
+    private var replyDelay: Task<Void, Never>?
+    /// Whether a caller asked to focus the composer as soon as it has a real frame.
+    private var wantsReplyFocus = false
+    /// Where focus was when opening asked for it, so revealing the editor cannot take focus back from another control.
+    private weak var replyFocusOrigin: NSResponder?
     /// Whether this thread is waiting for its root instead of showing its timeline.
     package var awaitsRoot: Bool { isViewLoaded && !rootState.isHidden }
     /// Where actions the card does not take itself go: the window's timeline handler.
@@ -116,11 +126,15 @@ package final class ThreadCardController: NSViewController {
         timeline.fitViewportToRows = { [weak self] in
             self?.layoutTimelineAndComposer()
         }
+        timeline.firstRowsShown = { [weak self] in
+            self?.showPreparedReplyEditor()
+        }
         container.addSubview(composerSurface)
+        replyState.isHidden = true
+        container.addSubview(replyState)
         rootState.isHidden = true
         container.addSubview(rootState)
         composerSurface.overlayHost = container
-        container.dropSurface = composerSurface
         header.onClose = { [weak self] in
             self?.onClose()
         }
@@ -138,8 +152,8 @@ package final class ThreadCardController: NSViewController {
 
     /// Frames the timeline at the top and the message box under it. As in Slack's thread pane, the box follows the last
     /// reply while the thread is shorter than the card, and rests at the card's foot once the replies fill it. The
-    /// timeline is told the height its rows may take (`firstScreenHeight`): while the root alone shows the list is as
-    /// short as the root, and the replies' first screen is typeset for the card they will fill (ES-B20).
+    /// timeline is told the height its first screen may take. The root can show while this screen is prepared, so the
+    /// editor first appears beneath measured replies and the placeholder occupies their part of the viewport (ES-B20).
     override package func viewDidLayout() {
         super.viewDidLayout()
         layoutTimelineAndComposer()
@@ -148,29 +162,29 @@ package final class ThreadCardController: NSViewController {
     /// Fits the card to the timeline's row heights and the composer's measured height.
     private func layoutTimelineAndComposer() {
         let bounds = view.bounds
-        composerSurface.isHidden = composer == nil
         if awaitsRoot {
+            setReplyInteraction(false)
             rootState.frame = bounds
             return
         }
         guard composer != nil else {
+            setReplyInteraction(false)
             timeline.firstScreenHeight = bounds.height
             timeline.view.frame = bounds
             return
         }
         composerSurface.frame.size.width = bounds.width
         let height = composerSurface.accessoryHeight(cardHeight: bounds.height)
-        let room = max(bounds.height - height - ComposerLayout.listGap, 0)
-        timeline.firstScreenHeight = room
-        let rows = Self.rowsHeight(of: timeline)
-        let list = rows > 0 ? min(rows, room) : room
-        let box = CGRect(x: 0, y: room - list, width: bounds.width, height: height)
-        if composerSurface.frame != box {
-            composerSurface.frame = box
+        let placement = ThreadReplyPlacement(
+            size: bounds.size, editorHeight: height, gap: ComposerLayout.listGap, rowsHeight: Self.rowsHeight(of: timeline), preparing: preparingReplies > 0)
+        timeline.firstScreenHeight = placement.capacity
+        setReplyInteraction(placement.showsEditor)
+        if composerSurface.frame != placement.editor {
+            composerSurface.frame = placement.editor
         }
-        let frame = CGRect(x: 0, y: box.maxY + ComposerLayout.listGap, width: bounds.width, height: list)
-        if timeline.view.frame != frame {
-            timeline.view.frame = frame
+        replyState.frame = placement.placeholder
+        if timeline.view.frame != placement.transcript {
+            timeline.view.frame = placement.transcript
             timeline.view.needsLayout = true
             timeline.view.layoutSubtreeIfNeeded()
         }
@@ -199,6 +213,7 @@ package final class ThreadCardController: NSViewController {
         timeline.view.isHidden = false
         self.content = content
         header.show(content)
+        prepareReplyEditor(for: root, in: model)
         timeline.threadRoot = root
         timeline.show(model, history: history)
         self.composer = composer
@@ -212,6 +227,78 @@ package final class ThreadCardController: NSViewController {
         view.setAccessibilityLabel(L10n.threadCardLabel(replies: content.repliesWords))
         view.needsLayout = true
         restoreParkedEdit()
+    }
+
+    /// A root with known replies can show at once. The editor waits for their first measured screen.
+    private func prepareReplyEditor(for root: TimelineItem?, in model: TimelineModel) {
+        clearReplyPreparation()
+        guard let root, let header = TimelineRowHeader.header(of: root.content), case .root(let count, _) = header.thread, count > 0 else {
+            setReplyInteraction(true)
+            return
+        }
+        preparingReplies = count
+        setReplyInteraction(false)
+        guard let time = timeline.environment.animationTime else {
+            return
+        }
+        let clock = OpenedClock.continuous(of: time)
+        replyDelay = time.activity.root("thread.replySkeleton") { [weak self, weak model] in
+            guard (try? await clock.sleep(for: MotionToken.loadingDelay.duration)) != nil,
+                let self, let model, self.composerTimeline === model, self.preparingReplies > 0
+            else {
+                return
+            }
+            self.showReplySkeleton()
+        }
+    }
+
+    /// The editor's visibility and the card's file-drop target become reachable in the same frame.
+    private func setReplyInteraction(_ enabled: Bool) {
+        composerSurface.isHidden = !enabled
+        if let card = view as? ThreadCardView {
+            let target = enabled ? composerSurface : nil
+            if card.dropSurface !== target {
+                card.dropSurface = target
+            }
+        }
+    }
+
+    /// Reveals only the number of placeholder rows that can fit under the held root, after the C38 delay.
+    private func showReplySkeleton() {
+        layoutTimelineAndComposer()
+        let pitch = SkeletonView.transcriptBlock + SkeletonView.transcriptRowGap
+        let fits = max(1, Int((replyState.bounds.height / pitch).rounded(.up)))
+        let count = min(preparingReplies, fits)
+        let height = SkeletonView.transcriptHeight(count: count)
+        let shapes = SkeletonView.transcriptRows(count: count, leading: 0)
+        let skeleton = SkeletonView(shapes: shapes, surface: .card, fade: .towardBottom, frame: CGRect(origin: .zero, size: .zero))
+        skeleton.clipsToBounds = true
+        replyState.show(skeleton) { _ in height }
+        replyState.isHidden = false
+    }
+
+    /// Supplies a real frame before granting focus. A user who moved focus meanwhile keeps it.
+    private func showPreparedReplyEditor() {
+        guard preparingReplies > 0 else {
+            return
+        }
+        let shouldFocus = wantsReplyFocus && hostWindow?.firstResponder === replyFocusOrigin
+        clearReplyPreparation()
+        layoutTimelineAndComposer()
+        if shouldFocus {
+            focusComposer()
+        }
+    }
+
+    /// Forget the previous thread's delay, placeholder and unfulfilled focus request together.
+    private func clearReplyPreparation() {
+        preparingReplies = 0
+        replyDelay?.cancel()
+        replyDelay = nil
+        wantsReplyFocus = false
+        replyFocusOrigin = nil
+        replyState.show(nil)
+        replyState.isHidden = true
     }
 
     /// Shows the thread chrome while its root is read, with no message or composer actions.
@@ -362,6 +449,7 @@ package final class ThreadCardController: NSViewController {
     /// changes is kept for when the thread shows again.
     package func clear() {
         leaveInlineEdit()
+        clearReplyPreparation()
         timeline.threadRoot = nil
         timeline.hide()
         uploads.follow(nil)
@@ -377,19 +465,24 @@ package final class ThreadCardController: NSViewController {
     /// A key typed while the card's timeline has focus: a key that types text moves focus into the thread's composer
     /// and lands there, as typing in the conversation's timeline lands in its composer.
     package func forwardTyping(_ event: NSEvent) -> TypingDisposition {
-        guard TypingForward.isTyping(event), let composer, hostWindow?.makeFirstResponder(composer.textView) == true else {
+        guard preparingReplies == 0, TypingForward.isTyping(event), let composer, hostWindow?.makeFirstResponder(composer.textView) == true else {
             return .notHandled
         }
         composer.textView.keyDown(with: event)
         return .handled
     }
 
-    /// Moves keyboard focus into the thread's composer.
+    /// Moves keyboard focus into the thread's composer once it has its initial frame.
     package func focusComposer() {
         guard let composer else {
             return
         }
-        hostWindow?.makeFirstResponder(composer.textView)
+        if preparingReplies > 0 {
+            wantsReplyFocus = true
+            replyFocusOrigin = hostWindow?.firstResponder
+        } else {
+            hostWindow?.makeFirstResponder(composer.textView)
+        }
     }
 
     /// A row action of the card's timeline: Reply and Reply in Thread answer within the thread in the card's composer,

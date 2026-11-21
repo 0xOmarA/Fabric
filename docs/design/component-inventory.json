@@ -380,5 +380,21 @@
     ],
     "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+  },
+  {
+    "name": "ThreadPanelState",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadPanelState.swift"
+    ],
+    "call": "\\bThreadPanelState\\s*\\(",
+    "bypass": "\\bclass\\s+ThreadPanelState\\s*:"
+  },
+  {
+    "name": "ThreadReplyPlacement",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadReplyPlacement.swift"
+    ],
+    "call": "\\bThreadReplyPlacement\\s*\\(",
+    "bypass": "\\bstruct\\s+ThreadReplyPlacement\\s*\\{"
   }
 ]
