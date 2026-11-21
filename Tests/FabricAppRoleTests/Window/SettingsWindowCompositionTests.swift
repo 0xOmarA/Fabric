@@ -408,13 +408,17 @@ struct SettingsWindowCompositionTests {
 
         // Act
         agents.perform(.allow(AgentRequestFixture.code, choice))
+        let pending = agents.facts
         agents.perform(.deny(AgentRequestFixture.code))
         await open.scene.settle { agents.facts.approval == nil && agents.facts.pendingRequests == 0 }
         let rows = agents.facts.apps
         let snapshot = try await open.scene.settled(throwing: { try await AgentAccessRegistry.open(process.system.paths, profile: .app).snapshot() })
+        let settled = agents.facts
         await open.close()
 
         // Assert
+        #expect(pending.approvalSaving && pending.submittedApproval == choice)
+        #expect(!settled.approvalSaving && settled.submittedApproval == nil)
         #expect(snapshot.clients.map(\.decision) == [.approved])
         #expect(snapshot.grants.count == 1)
         #expect(rows.withoutDetails == .listed([AgentAppRow(id: AgentRequestFixture.identity.key.hex, name: "Claude Code", status: AgentsCopy.canRead)]))

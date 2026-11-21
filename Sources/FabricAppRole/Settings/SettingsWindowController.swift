@@ -817,7 +817,7 @@ package final class SettingsPanes {
         case .reviewAbilities(let client):
             review(client) { parts, client, listed in await parts.abilities(client, listed) }
         case .allow(let code, let choice):
-            answer(code) { parts, accounts in await parts.allow(code, choice, accounts) }
+            answer(code, choice: choice) { parts, accounts in await parts.allow(code, choice, accounts) }
         case .deny(let code):
             if let shown = agents.facts.approval, shown.code == code, shown.subject == .newAbilities {
                 closeReview(code)
@@ -959,6 +959,8 @@ package final class SettingsPanes {
         showAgents {
             $0.approval = nil
             $0.approvalFailed = false
+            $0.approvalSaving = false
+            $0.submittedApproval = nil
         }
     }
 
@@ -967,6 +969,7 @@ package final class SettingsPanes {
     /// none and the apps are read again, and one waiting while the agent has published no catalog shows none and says
     /// the agent hasn't started yet (AA 4.3). Only the newest Review…'s read shows its sheet.
     private func review(_ code: String, _ read: @escaping (SettingsAgentParts, String, [RegisteredAccount]) async -> AgentApprovalReading) {
+        guard !answering.contains(code) else { return }
         reviewReads += 1
         let number = reviewReads
         let parts = window.agents
@@ -986,6 +989,8 @@ package final class SettingsPanes {
             showAgents {
                 $0.approval = approval
                 $0.approvalFailed = false
+                $0.approvalSaving = false
+                $0.submittedApproval = nil
                 $0.agentNotStarted = reading == .agentNotStarted
             }
             if reading == .notWaiting {
@@ -998,9 +1003,12 @@ package final class SettingsPanes {
     /// one is written (Escape during an in-flight Allow) is ignored, so it never overwrites the first. A kept answer, or
     /// one that finds the request already answered, closes the sheet and reads the apps again; one that could not be
     /// kept leaves the sheet open, saying so, and may be given again.
-    private func answer(_ code: String, _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> AgentAnswerOutcome) {
-        guard answering.insert(code).inserted else {
-            return
+    private func answer(_ code: String, choice: AgentApprovalChoice? = nil, _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> AgentAnswerOutcome) {
+        guard agents.facts.approval?.code == code, answering.insert(code).inserted else { return }
+        showAgents {
+            $0.approvalSaving = true
+            $0.approvalFailed = false
+            $0.submittedApproval = choice
         }
         let parts = window.agents
         let accounts = window.accounts
@@ -1011,16 +1019,21 @@ package final class SettingsPanes {
                 return
             }
             answering.remove(code)
-            switch outcome {
-            case .kept, .alreadyAnswered:
-                showAgents {
+            showAgents {
+                guard $0.approval?.code == code else { return }
+                $0.approvalSaving = false
+                switch outcome {
+                case .kept, .alreadyAnswered:
                     $0.approval = nil
                     $0.approvalFailed = false
+                    $0.submittedApproval = nil
                     $0.selectedRequest = nil
+                case .failed:
+                    $0.approvalFailed = true
                 }
+            }
+            if outcome != .failed {
                 readAgents()
-            case .failed:
-                showAgents { $0.approvalFailed = $0.approval?.code == code }
             }
         }
     }

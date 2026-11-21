@@ -146,6 +146,8 @@ package final class SettingsAccountModels {
         builtForm?.showPhotoSheet(nil)
         builtForm?.showDepartureSheet(nil)
         builtForm?.showUpgradeSheet(nil)
+        builtIdentityServer?.abandonLeave()
+        builtForm?.showIdentityServerLeave(nil)
         builtForm?.showIdentityServerSheet(nil)
         builtForm?.showFindMeSheet(nil)
         builtPrivacy?.showSheet(nil)

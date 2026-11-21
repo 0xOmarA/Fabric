@@ -134,17 +134,25 @@ nonisolated package struct IdentityServerLeaveState: Sendable, Hashable {
     package let server: String
     /// The addresses it may find the account by, in the account's order.
     package let addresses: [String]
+    /// The addresses whose stop succeeded during this question.
+    package var stopped: Set<String>
     /// Whether the stops run.
     package var stopping: Bool
     /// What went wrong with the last stop, when one failed: nothing was switched.
     package var problem: String?
 
     /// A question about `addresses` at `server`.
-    package init(server: String, addresses: [String], stopping: Bool = false, problem: String? = nil) {
+    package init(server: String, addresses: [String], stopped: Set<String> = [], stopping: Bool = false, problem: String? = nil) {
         self.server = server
         self.addresses = addresses
+        self.stopped = stopped
         self.stopping = stopping
         self.problem = problem
+    }
+
+    /// The addresses that still offer the stop action.
+    package var pendingAddresses: [String] {
+        addresses.filter { !stopped.contains($0) }
     }
 }
 
@@ -295,9 +303,12 @@ struct IdentityServerSheet: View {
 
     /// "Checking…" with its spinner.
     private var progress: some View {
-        HStack(spacing: 8) {
+        FormFeedbackLine(.progress) {
             SlackSpinner()
+        } words: {
             PrefsText(L10n.identityServerChecking(), role: .prefsHelp, colour: .fixed(.metaText))
+        } action: {
+            EmptyView()
         }
     }
 
@@ -341,27 +352,45 @@ struct IdentityServerLeaveSheet: View {
 
     /// The sheet.
     var body: some View {
-        FormSheet(L10n.identityServerLeaveTitle(), size: .compact, leading: state.stopping ? AnyView(SlackSpinner()) : nil, close: close) {
+        FormSheet(L10n.identityServerLeaveTitle(), size: .compact, allowsClose: !state.stopping, close: close) {
             PrefsText(L10n.identityServerLeaveBody(server: state.server), role: .prefsBody, colour: .fixed(.bodyText))
             VStack(alignment: .leading, spacing: PrefsRadioGroup.spacing) {
                 ForEach(state.addresses, id: \.self) { address in
-                    PrefsChoiceLine(
-                        kind: .checkbox, title: L10n.identityServerLeaveStop(address: address), help: nil, isOn: !kept.contains(address),
-                        titleColour: .fixed(.bodyText), helpColour: .fixed(.metaText)
-                    ) { toggle(address) }
+                    if state.stopped.contains(address) {
+                        PrefsText(Self.stopCompleted(address), role: .prefsBody, colour: .fixed(.metaText))
+                    } else {
+                        PrefsChoiceLine(
+                            kind: .checkbox, title: L10n.identityServerLeaveStop(address: address), help: nil, isOn: !kept.contains(address),
+                            titleColour: .fixed(.bodyText), helpColour: .fixed(.metaText)
+                        ) { toggle(address) }
+                    }
                 }
             }
             .disabled(state.stopping)
+            if state.stopping {
+                FormFeedbackLine(.progress) {
+                    SlackSpinner()
+                } words: {
+                    PrefsText("Stopping discovery…", role: .prefsBody, colour: .fixed(.bodyText))
+                } action: {
+                    EmptyView()
+                }
+            }
             if let problem = state.problem {
                 PrefsErrorLine(problem)
             }
         } footer: {
             Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(AccountFormCopy.cancel).disabled(state.stopping)
-            Button(AccountFormCopy.continueTitle) { model.perform(.identityServer(.leave(stopping: state.addresses.filter { !kept.contains($0) }))) }
+            Button(AccountFormCopy.continueTitle) { model.perform(.identityServer(.leave(stopping: state.pendingAddresses.filter { !kept.contains($0) }))) }
                 .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(AccountFormCopy.continueTitle).disabled(state.stopping)
         }
+    }
+
+    /// A completed stop has a status line and no remaining choice.
+    private static func stopCompleted(_ address: String) -> String {
+        "Discovery stopped for \(address)."
     }
 
     /// Checks or unchecks `address`'s box.

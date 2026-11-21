@@ -534,5 +534,13 @@
     ],
     "call": "\\b(?:LabeledFormGroup|FormGroupList)\\s*(?:\\(|\\{)",
     "bypass": "\\bstruct\\s+(?:\\w*LabeledFormGroup|SecurityEncryptionCard)\\s*[<:{]"
+  },
+  {
+    "name": "SheetReviewRows",
+    "owners": [
+      "Sources/FabricComponents/Forms/SheetReviewRows.swift"
+    ],
+    "call": "\\bSheetReviewRows\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*SheetReviewRows\\b"
   }
 ]

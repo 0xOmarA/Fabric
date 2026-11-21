@@ -32,6 +32,17 @@ nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
     fileprivate var usesDialogChrome: Bool { self != .logExport }
 }
 
+/// How the form's content fits while its heading and actions remain visible.
+nonisolated package enum SheetBodyFit: Equatable, Sendable {
+    /// The body takes the height of its own fields.
+    case fitted
+    /// A Settings review can grow to its viewport, then scroll under its fixed actions.
+    case settingsReview
+
+    /// The body leaves room for a wrapped heading and footer at Settings' 640 pt minimum.
+    package static let reviewMaximumHeight: CGFloat = 380
+}
+
 /// Sheet chrome measured in C67, 3.14.9 and 3.24.
 nonisolated package enum SheetShellMetrics {
     /// The content inset at each edge.
@@ -74,7 +85,9 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
     private let heading: Heading
     /// The supplied close control for a dialog.
     private let close: Close
-    /// The current form body. Scrolling content chooses its own bounded viewport.
+    /// The fitting rule for the body.
+    private let bodyFit: SheetBodyFit
+    /// The current form body.
     private let content: Content
     /// The actions in reading order.
     private let footer: Footer
@@ -85,7 +98,7 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
 
     /// A sheet with the supplied content and controls. Keyboard shortcuts and activation belong to those controls.
     package init(
-        _ title: String, size: SheetShellSize, surface: Color = .clear, leading: AnyView? = nil,
+        _ title: String, size: SheetShellSize, surface: Color = .clear, leading: AnyView? = nil, bodyFit: SheetBodyFit = .fitted,
         @ViewBuilder heading: () -> Heading, @ViewBuilder close: () -> Close,
         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
     ) {
@@ -93,6 +106,7 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         self.size = size
         self.surface = surface
         self.leading = leading
+        self.bodyFit = bodyFit
         self.heading = heading()
         self.close = close()
         self.content = content()
@@ -108,10 +122,8 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
             if export {
                 content.frame(width: size.width).frame(minHeight: SheetShellMetrics.exportBodyHeight)
             } else {
-                VStack(alignment: .leading, spacing: SheetShellMetrics.dialogSpacing) {
-                    content
-                }
-                .padding(.top, size == .verification ? SheetShellMetrics.verificationSubjectGap : SheetShellMetrics.dialogBodyGap)
+                fittedBody(spacing: SheetShellMetrics.dialogSpacing)
+                    .padding(.top, size == .verification ? SheetShellMetrics.verificationSubjectGap : SheetShellMetrics.dialogBodyGap)
             }
             HStack(spacing: dialog ? SheetShellMetrics.dialogSpacing : nil) {
                 if dialog, let leading {
@@ -131,6 +143,29 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         .background(surface)
         .ignoresSafeArea(edges: dialog ? .all : [])
         .background(SheetNameMarker(name: title))
+    }
+
+    /// A Settings body takes its intrinsic height until the scroll viewport is needed.
+    @ViewBuilder private func fittedBody(spacing: CGFloat) -> some View {
+        if bodyFit == .settingsReview {
+            ViewThatFits(in: .vertical) {
+                bodyColumn(spacing: spacing).fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    bodyColumn(spacing: spacing).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: SheetBodyFit.reviewMaximumHeight)
+            }
+            .frame(maxHeight: SheetBodyFit.reviewMaximumHeight)
+        } else {
+            bodyColumn(spacing: spacing)
+        }
+    }
+
+    /// The form's body rows in their reading order.
+    private func bodyColumn(spacing: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            content
+        }
     }
 
     /// One heading, with room for the close control in a dialog.
