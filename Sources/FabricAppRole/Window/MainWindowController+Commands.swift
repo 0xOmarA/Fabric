@@ -219,6 +219,11 @@ extension MainWindowController: MenuCommandHandling {
         guard case .moved(let entry) = history.step(direction) else {
             return
         }
+        showHistoryEntry(entry, direction: direction)
+    }
+
+    /// Shows an account's retained history entry without recording a new visit.
+    func showHistoryEntry(_ entry: HistoryEntry, direction: HistoryDirection) {
         // The show this step starts lands on the entry it moved to: it visits nothing (`visit(_:leaving:)`).
         stepping = entry
         // One landing at a time: Forward to a message lands on it with its flash; anything else that kept a place
