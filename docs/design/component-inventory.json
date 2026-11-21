@@ -1721,5 +1721,21 @@
     ],
     "call": "\\bListWidthTransition\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*ListWidthTransition\\s*[:{]"
+  },
+  {
+    "name": "SettingsRowPlate",
+    "owners": [
+      "Sources/FabricComponents/Rows/SettingsRowPlate.swift"
+    ],
+    "call": "\\b(?:SettingsRowPlate\\s*\\.\\s*(?:draw|drawNavigationDivider)|SettingsRowPlateHost|SettingsRowPlateView)\\s*\\(",
+    "bypass": "\\b(?:enum|struct|class)\\s+\\w*SettingsRowPlate\\b"
+  },
+  {
+    "name": "AppKitSettingsNavigationCell",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsNavigationCell.swift"
+    ],
+    "call": "\\bAppKitSettingsNavigationCell\\s*\\(",
+    "bypass": "\\bclass\\s+(?:AppKitSettingsNavigationCell|SettingsGlyphView|SettingsPlusTile)\\b"
   }
 ]
