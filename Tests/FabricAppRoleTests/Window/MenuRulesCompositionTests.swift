@@ -257,9 +257,9 @@ struct MenuRulesCompositionTests {
         #expect(openedAfterFavourites == few.rooms[0])
     }
 
-    /// `keyOfAHiddenItemBeepsOrExplains` (3.29.5) past its first case: ⌘R over a held conversation, ⌘T in an
-    /// announcement room where the user may send no reaction, ⇧⌘T on a server below v1.6, and ⌥⌘M for a full account
-    /// over a held conversation each beep and send nothing; ⌘R where Reply is shown and enabled is left to the menu.
+    /// `keyOfAHiddenItemBeepsOrExplains` (3.29.5) past its first case: assigned keys for Reply over a held conversation
+    /// and React in a room where reactions are forbidden, ⇧⌘T on a server below v1.6, and ⌥⌘M over a held conversation
+    /// each beep and send nothing. Where Reply is shown and enabled its key is left to the menu.
     /// "Nothing sent" is read against the store once sign-in's own work (the identity gate's confirmation, the key
     /// upload, the backup version's read) has ended or parked, so only what the keys start can differ.
     @Test func keysOfHiddenItemsBeepAndSendNothing() async throws {
@@ -270,14 +270,21 @@ struct MenuRulesCompositionTests {
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
         let window = try #require(open.window.window)
-        let reply = try #require(ConversationMenuTests.key("r", [.command], in: window))
-        let react = try #require(ConversationMenuTests.key("t", [.command], in: window))
+        let reply = try #require(ConversationMenuTests.key("r", [.command, .option], in: window))
+        let react = try #require(ConversationMenuTests.key("t", [.command, .option], in: window))
         let jump = try #require(ConversationMenuTests.key("t", [.command, .shift], in: window))
         let alerts = try #require(ConversationMenuTests.key("m", [.command, .option], in: window))
         await open.waitUntilOwned()
         let settled = await open.scene.rest()
         try await open.showRoomWithRows(open.rooms[0])
         open.selectFirstMessage()
+        let conversation = try #require(open.window.menuBar.menu(.conversation))
+        let replyItem = try #require(conversation.items.first { $0.action == FabricMenuAction.reply.selector })
+        let reactItem = try #require(conversation.items.first { $0.action == FabricMenuAction.tapback.selector })
+        replyItem.keyEquivalent = "r"
+        replyItem.keyEquivalentModifierMask = [.command, .option]
+        reactItem.keyEquivalent = "t"
+        reactItem.keyEquivalentModifierMask = [.command, .option]
         let before = try await open.scene.intentKinds(of: open.account.key)
 
         // Act
