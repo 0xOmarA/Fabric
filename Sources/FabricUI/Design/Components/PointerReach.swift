@@ -98,12 +98,14 @@ package final class PointerHover: NSResponder {
             NSWindow.didEndSheetNotification,
         ]
     ) { object in
+        /// The window whose key or display state changed.
         if let window = object as? NSWindow {
             refresh(in: window)
         }
     }
     /// A sheet starts blocking the window before AppKit finishes attaching it.
     private static let sheetBegins = NotificationObservation(center: .default, duringPostOf: [NSWindow.willBeginSheetNotification]) { object in
+        /// The window that is about to be covered by its sheet.
         if let window = object as? NSWindow {
             refresh(in: window, at: nil)
         }
