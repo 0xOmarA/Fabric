@@ -48,6 +48,8 @@ package final class DetailsMembersView: DetailsMembersSurface {
     package private(set) var rows: [DetailsMemberListRow] = []
     /// The row whose hover is shown, if any.
     package private(set) var hoveredRow: Int?
+    /// Invitation actions awaiting the server in this Members view.
+    private var revokingInvitations: Set<String> = []
     /// Asks for the next page of members.
     package var onNearEnd: (@MainActor () -> Void)?
     /// Where members' photos come from; none draws monograms only.
@@ -174,6 +176,35 @@ package final class DetailsMembersView: DetailsMembersSurface {
         if let pointer {
             hover(at: pointer)
         }
+    }
+
+    /// Holds the named invitation's action until its state write resolves or the invitation disappears.
+    package func beginRevokingInvitation(_ token: String) -> String? {
+        guard let (row, invite) = invitationRow(token), invite.revocable, revokingInvitations.insert(token).inserted else {
+            return nil
+        }
+        updateRevokingInvitation(atRow: row, pending: true)
+        return invite.name
+    }
+
+    /// Restores Revoke after the server refuses the write.
+    package func endRevokingInvitation(_ token: String) {
+        guard revokingInvitations.remove(token) != nil, let (row, _) = invitationRow(token) else { return }
+        updateRevokingInvitation(atRow: row, pending: false)
+    }
+
+    /// Finds the invitation this sheet actually shows, independently of the table's reuse.
+    private func invitationRow(_ token: String) -> (Int, DetailsPendingInvite)? {
+        for (row, item) in rows.enumerated() {
+            if case .pendingInvite(let invite) = item, invite.id == token { return (row, invite) }
+        }
+        return nil
+    }
+
+    /// Updates the native control in place. Rows created on scroll know the same state.
+    private func updateRevokingInvitation(atRow row: Int, pending: Bool) {
+        let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? DetailsPendingInviteCell
+        cell?.showRevoking(pending)
     }
 
     /// Applies list feedback independently of row identity and scrolling.
@@ -526,9 +557,11 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
         case .header(let kind, let count):
             return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, placement: .heading)
         case .pendingInvite(let invite):
-            return DetailsPendingInviteCell(invite: invite) { [weak self] in
+            let cell = DetailsPendingInviteCell(invite: invite) { [weak self] in
                 self?.command(.revokeInvite(invite.id))
             }
+            cell.showRevoking(revokingInvitations.contains(invite.id))
+            return cell
         case .member(let member):
             let cell = DetailsMemberCell(member: member) { [weak self] in
                 self?.command(.member(member.id))
