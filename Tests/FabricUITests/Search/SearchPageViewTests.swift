@@ -75,6 +75,37 @@ struct SearchPageViewTests {
         #expect(checked == [rooms[1].value] && from.rows.first?.shownAddress == nil)
     }
 
+    /// Every wrap line and separator start on the reading side of the results column.
+    @Test func theFilterStripMirrorsAllOfItsWrappedLines() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        page.view.frame.size = CGSize(width: 420, height: 340)
+        await Self.shown(page)
+        let placed: [NSView] = [page.categoryPicker] + page.chips
+        page.document.userInterfaceLayoutDirection = .leftToRight
+        page.refresh()
+        let left = placed.map(\.frame)
+        let gutter = page.divider.isHidden ? nil : page.divider.frame
+
+        // Act
+        page.document.userInterfaceLayoutDirection = .rightToLeft
+        page.refresh()
+        let right = placed.map(\.frame)
+        let width = page.document.bounds.width
+
+        // Assert
+        #expect(Set(left.map(\.minY)).count > 1)
+        #expect(left.count == right.count)
+        for (one, other) in zip(left, right) {
+            #expect(one.minY == other.minY && one.size == other.size)
+            #expect(abs(one.minX + other.maxX - width) <= 1)
+        }
+        if let gutter {
+            #expect(!page.divider.isHidden)
+            #expect(abs(gutter.minX + page.divider.frame.maxX - width) <= 1)
+        }
+    }
+
     /// The title and the reused In chip share the current query's subscription, including after it is cleared.
     @Test func inChipAndTitleShareTheCurrentConversationPhoto() throws {
         // Arrange

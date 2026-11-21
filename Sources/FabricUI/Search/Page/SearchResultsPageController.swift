@@ -1312,16 +1312,20 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         let inset: CGFloat = 0
         let lineWidth = column
         page.titleLabel.frame = CGRect(x: left + inset, y: (SearchPageMetrics.titleRow - 24) / 2, width: lineWidth, height: 24)
-        // The category menu starts the filter row, which wraps with the available width.
-        var x = left + inset
+        // Wrap in reading order and mirror the physical frame of each control together.
+        let mirrorsFilters = userInterfaceLayoutDirection == .rightToLeft
+        let lineStart = left + inset
+        let lineEnd = lineStart + lineWidth
+        var x = lineStart
         var y = SearchPageMetrics.titleRow + SearchPageMetrics.rowTop
         let place: (CGFloat, CGFloat) -> CGRect = { viewWidth, height in
             let fittedWidth = min(viewWidth, lineWidth)
-            if x > left + inset, x + fittedWidth > left + inset + lineWidth {
-                x = left + inset
+            if x > lineStart, x + fittedWidth > lineEnd {
+                x = lineStart
                 y += SearchPageMetrics.chipHeight + SearchPageMetrics.chipLineGap
             }
-            let frame = CGRect(x: x, y: y + (SearchPageMetrics.chipHeight - height) / 2, width: fittedWidth, height: height)
+            let physicalX = mirrorsFilters ? lineStart + lineEnd - x - fittedWidth : x
+            let frame = CGRect(x: physicalX, y: y + (SearchPageMetrics.chipHeight - height) / 2, width: fittedWidth, height: height)
             x += fittedWidth + SearchPageMetrics.chipGap
             return frame
         }
@@ -1335,8 +1339,9 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             if chip === lastPopoverChip, page.chips.indices.contains(index + 1), case .toggle = page.chips[index + 1].role {
                 let gap = SearchPageMetrics.divider.side
                 let nextWidth = min(page.chips[index + 1].intrinsicContentSize.width, lineWidth)
-                if page.divider.fits(after: chip.frame.maxX, before: nextWidth, gap: gap, lineEnd: left + inset + lineWidth) {
-                    x = chip.frame.maxX + gap
+                let logicalChipEnd = x - SearchPageMetrics.chipGap
+                if page.divider.fits(after: logicalChipEnd, before: nextWidth, gap: gap, lineEnd: lineEnd) {
+                    x = logicalChipEnd + gap
                     page.divider.frame = place(page.divider.stroke, SearchPageMetrics.divider.height)
                     x += gap - SearchPageMetrics.chipGap
                     page.divider.isHidden = false
