@@ -378,8 +378,8 @@ package final class DecorativeImageView: FabricComponents.DecorativeImageView {
 /// Supplies the existing play asset and color roles to the video tile's kit mark.
 final class VideoPlayMark: VideoPlayMarkView {
     /// The centered play glyph and darkened plate.
-    init(frame: CGRect = .zero) {
-        super.init(frame: frame, image: FabricSymbol.image(SymbolUse(.playFill, Self.glyphSize))) { appearance in
+    init(markFrame: CGRect = .zero) {
+        super.init(frame: markFrame, image: FabricSymbol.image(SymbolUse(.playFill, Self.glyphSize))) { appearance in
             let design = DesignAppearance(appearance)
             return (FabricColor.resolved(.mediaDim, in: design).color, FabricColor.resolved(.viewerText, in: design).color)
         }
@@ -387,7 +387,7 @@ final class VideoPlayMark: VideoPlayMarkView {
 
     /// Gives the transcript and Files tile the same placement entry point.
     func centre(in area: CGRect) {
-        fit(in: area)
+        super.placePlayCircle(in: area)
     }
 
     /// Marks are built in code only.

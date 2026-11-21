@@ -38,7 +38,7 @@ struct PassiveMarksTests {
         let point = CGPoint(x: 18, y: 18)
 
         // Act
-        mark.fit(in: area)
+        mark.placePlayCircle(in: area)
         let centred = mark.frame
         let bitmap = try #require(ComponentGallery.bitmap(size: centred.size, appearance: appearance) { _ in mark })
         let centre = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))

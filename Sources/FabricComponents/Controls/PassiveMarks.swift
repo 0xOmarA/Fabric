@@ -54,7 +54,7 @@ open class VideoPlayMarkView: DecorativeImageView {
     }
 
     /// Fits the circle within the area left by the tile's other marks.
-    package func fit(in area: CGRect) {
+    package func placePlayCircle(in area: CGRect) {
         let side = min(Self.side, area.width, area.height)
         frame = CGRect(x: area.midX - side / 2, y: area.midY - side / 2, width: side, height: side)
         layer?.cornerRadius = side / 2
