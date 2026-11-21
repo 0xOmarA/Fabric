@@ -523,5 +523,14 @@
     ],
     "call": "\\b(?:WindowFieldSurface|FieldView|ListWashView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*WindowFieldSurface\\s*[:{]"
+  },
+  {
+    "name": "AccessibleNativeField",
+    "owners": [
+      "Sources/FabricComponents/Controls/AccessibleTextFields.swift",
+      "Sources/FabricUI/Accessibility/AccessibleTextFields.swift"
+    ],
+    "call": "\\b(?:AccessibleTextField|AccessibleTextFieldView|AccessibleSecureField|AccessibleSecureFieldView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:AccessibleTextField|AccessibleTextFieldView|AccessibleSecureField|AccessibleSecureFieldView)\\s*[:{]"
   }
 ]
