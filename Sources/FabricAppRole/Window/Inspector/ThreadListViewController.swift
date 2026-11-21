@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -60,14 +60,16 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// Opens a thread by its root.
     private let open: (EventId) -> Void
     /// The scroll view.
-    let scrollView = NSScrollView()
+    let scrollView: DetailsScrollView
     /// The table.
-    package let table = ThreadsTabTable()
+    package let table: ThreadsTabTable
     /// The line shown while the room has no thread.
     /// The empty state as Slack's `threads/040` (C38, C54): 🧵 over "Replies in threads you follow appear here.", once a
     /// read found no thread; none while the first read runs, so the tab never says the room has no threads before it
     /// knows.
     package private(set) var emptyState: EmojiStateView?
+    /// The inline weather line replacing an unreadable thread list.
+    package private(set) var readFailure: InlineNoticeView?
     /// The list shown; readable so a caller can tell how its fetch of the server's thread list stands.
     package private(set) var model: ThreadListModel?
     /// The threads the table shows.
@@ -155,6 +157,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         self.clock = clock
         services = rows
         self.open = open
+        let table = ThreadsTabTable()
+        self.table = table
+        scrollView = DetailsScrollView(rows: table)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -173,12 +178,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         table.intercellSpacing = .zero
         table.setAccessibilityLabel(AppCopy.threadsLabel)
         table.style = .plain
-        table.backgroundColor = .clear
         table.selectionHighlightStyle = .none
-        scrollView.hasVerticalScroller = true
-        scrollView.drawsBackground = false
-        scrollView.backgroundColor = .clear
-        scrollView.documentView = table
         table.cardSpans = { [weak self] in
             self?.cardSpans ?? []
         }
@@ -221,6 +221,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         let margin = Self.fieldMargin
         scrollView.frame = view.bounds.insetBy(dx: margin, dy: 0)
         emptyState?.frame = view.bounds
+        layoutReadFailure()
         if let width = layoutWidth, width != heightsWidth {
             measureAll(at: width)
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
@@ -242,8 +243,11 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 self?.requestFrame()
             }
         }
+        framed = false
         framedLoading = false
         showLoading(false)
+        showEmptyState(false)
+        showReadFailure(nil)
         displayed = []
         rows = []
         rowMeasurements = [:]
@@ -304,10 +308,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         guard let model else {
             return
         }
-        defer {
-            framed = true
-            mayShowSomething?()
-        }
+        defer { mayShowSomething?() }
         let content = withObservationTracking {
             _ = services.textLayout.style
             return model.content
@@ -359,21 +360,36 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 prepareText()
             }
         }
-        let loadingFirst: Bool =
-            switch content {
-            case .loading: true
-            case .loaded, .failedKeeping, .failed: false
-            }
-        if loadingFirst != framedLoading {
-            framedLoading = loadingFirst
-            showLoading(loadingFirst)
-        }
-        showEmptyState(output != nil && items.isEmpty)
+        applyReadState(content)
         displayed = items
         guard target != rows else {
             return
         }
         apply(target)
+    }
+
+    /// Installs the feedback for the current read before the room replaces its transcript.
+    package func applyReadState(_ content: ThreadListContent) {
+        let loadingFirst: Bool
+        let empty: Bool
+        let failed: Bool
+        switch content {
+        case .loading:
+            (loadingFirst, empty, failed) = (true, false, false)
+        case .loaded(let output):
+            (loadingFirst, empty, failed) = (false, output.items.isEmpty, false)
+        case .failedKeeping(let output, _):
+            (loadingFirst, empty, failed) = (false, false, output.items.isEmpty)
+        case .failed:
+            (loadingFirst, empty, failed) = (false, false, true)
+        }
+        if loadingFirst != framedLoading {
+            framedLoading = loadingFirst
+            showLoading(loadingFirst)
+        }
+        showEmptyState(empty)
+        showReadFailure(failed ? content.canRetryRead : nil)
+        framed = true
     }
 
     /// Applies `target` in one table update, the first row in view kept at its place.
@@ -714,6 +730,36 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         state.frame = view.bounds
         view.addSubview(state)
         emptyState = state
+    }
+
+    /// Shows one in-place weather line and offers a retry only for a recoverable read.
+    private func showReadFailure(_ canRetry: Bool?) {
+        guard canRetry != readFailure.map({ $0.retry != nil }) else {
+            return
+        }
+        readFailure?.removeFromSuperview()
+        readFailure = nil
+        guard let canRetry else {
+            return
+        }
+        let retry = canRetry ? StateAction(title: L10n.pinsTabTryAgain()) { [weak self] in self?.model?.retryRead() } : nil
+        let line = makeInlineRetryNotice(sentence: L10n.threadsTabReadFailed(), retry: retry, appearance: DesignAppearance(view.effectiveAppearance))
+        view.addSubview(line)
+        readFailure = line
+        layoutReadFailure()
+    }
+
+    /// Keeps the failure in the tab's content column and resizes wrapped text with the field.
+    private func layoutReadFailure() {
+        guard let readFailure else {
+            return
+        }
+        let inset = Self.fieldMargin
+        let width = max(view.bounds.width - 2 * inset, 0)
+        readFailure.frame.size.width = width
+        readFailure.layoutSubtreeIfNeeded()
+        let height = readFailure.contentHeight
+        readFailure.frame = CGRect(x: inset, y: max(view.bounds.height - inset - height, 0), width: width, height: height)
     }
 
     /// Asks for one frame unless one is asked for.

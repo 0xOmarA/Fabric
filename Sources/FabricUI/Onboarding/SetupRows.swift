@@ -407,7 +407,7 @@ struct SetupRowBuilder {
     private func recoveryKeyRow(_ key: String, leadingAligned: Bool = false) -> SetupRow {
         let contrast = contrast
         let plate = RecoveryKeyCardView(key: key, description: SetupCopy.recoveryKeyLabel) { appearance in
-            RecoveryKeyCard.palette(in: appearance, contrast: contrast)
+            RecoveryKeyPalette.palette(in: appearance, contrast: contrast)
         }
         let copy = stepMethodButton(SetupMethod(SetupCopy.copyKey, image: .symbol(.docOnDoc), action: .copyRecoveryKey))
         let save = stepMethodButton(SetupMethod(SetupCopy.saveKey, image: .symbol(.squareAndArrowDown), action: .saveRecoveryKey))

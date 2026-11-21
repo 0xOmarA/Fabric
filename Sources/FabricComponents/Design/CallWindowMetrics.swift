@@ -84,6 +84,20 @@ nonisolated package enum CallWindowMetrics {
         isExpanded && displaysVideo
     }
 
+    /// Centers the whole video toolbar when Leave cannot sit separately beside centered controls.
+    package static func videoToolbar(
+        in width: CGFloat, controls widths: [CGFloat], leave leaveWidth: CGFloat
+    ) -> (controls: CGFloat, leave: CGFloat) {
+        let controlsWidth = widths.reduce(0, +) + CGFloat(max(0, widths.count - 1)) * controlGap
+        let centeredControls = ((width - controlsWidth) / 2).rounded()
+        let trailingLeave = width - edge - leaveWidth
+        if centeredControls + controlsWidth + edge <= trailingLeave {
+            return (centeredControls, trailingLeave)
+        }
+        let groupStart = ((width - controlsWidth - edge - leaveWidth) / 2).rounded()
+        return (groupStart, groupStart + controlsWidth + edge)
+    }
+
     /// The small tiles of a screen share stacked upward from the stage's bottom leading corner, 16 pt in, 8 pt apart.
     package static func stackedTiles(count: Int, in stage: CGRect) -> [CGRect] {
         guard count > 0 else { return [] }

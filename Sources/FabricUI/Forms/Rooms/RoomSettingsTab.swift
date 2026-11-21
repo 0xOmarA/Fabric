@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricComponents
 internal import FabricPresentation
@@ -245,7 +246,7 @@ package final class SettingsCardView: FormSurfaceView {
                 switch glyph {
                 case .number: mark = FormKit.label("#", font: DetailsType.row, ink: .bodyText)
                 case .lock:
-                    let image = NSImageView(image: DetailsGlyphs.filledLock(height: 12))
+                    let image = NSImageView(image: DetailsGlyphs.filledLock(height: DetailsGlyphMetrics.valueLock))
                     image.contentTintColor = FabricColor.color(.bodyText)
                     mark = image
                 }
@@ -556,7 +557,7 @@ package final class RoomSettingsTabController: NSViewController {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        let document = SettingsDocumentView()
+        let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(column)
@@ -911,14 +912,6 @@ package final class RoomSettingsTabController: NSViewController {
             answer(response == .alertFirstButtonReturn)
         }
         presentSheet(prompt)
-    }
-}
-
-/// The scroll view's flipped document.
-private final class SettingsDocumentView: NSView {
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
     }
 }
 

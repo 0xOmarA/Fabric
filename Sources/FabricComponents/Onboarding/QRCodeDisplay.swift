@@ -6,7 +6,9 @@ package import SwiftUI
 /// Geometry and encoder scale for device-grant and verification QR codes (DESIGN 3.22.8 and 3.14).
 nonisolated package enum QRCodeMetrics {
     /// The verification image's displayed side.
-    package static let verificationSide: CGFloat = 180
+    package static let verificationSide: CGFloat = 200
+    /// The verification code and its visible white margin.
+    package static let verificationCardSide: CGFloat = 232
     /// The sign-in plate's maximum side, including the space outside the image.
     package static let deviceGrantSide: CGFloat = 224
     /// The sign-in image's inset inside the plate.
@@ -28,10 +30,14 @@ package struct QRCodeImage: View {
     /// The accessible description and fallback text.
     private let label: String
 
+    /// The edge surrounding the white card.
+    private let edge: Color
+
     /// Creates a code from the verification flow's exact bytes.
-    package init(bytes: [UInt8], label: String) {
+    package init(bytes: [UInt8], label: String, edge: Color = Color(nsColor: .separatorColor)) {
         payload = Data(bytes)
         self.label = label
+        self.edge = edge
     }
 
     /// Displays a sharp image or the accessible description when the payload exceeds the encoder's capacity.
@@ -41,6 +47,9 @@ package struct QRCodeImage: View {
                 .interpolation(.none)
                 .resizable()
                 .frame(width: QRCodeMetrics.verificationSide, height: QRCodeMetrics.verificationSide)
+                .frame(width: QRCodeMetrics.verificationCardSide, height: QRCodeMetrics.verificationCardSide)
+                .background(RoundedRectangle(cornerRadius: QRCodeMetrics.radius, style: .continuous).fill(.white))
+                .overlay(RoundedRectangle(cornerRadius: QRCodeMetrics.radius, style: .continuous).strokeBorder(edge, lineWidth: QRCodeMetrics.edge))
                 .accessibilityLabel(label)
         } else {
             Text(label)

@@ -5,6 +5,13 @@ import FabricVoIP
 import QuartzCore
 import Synchronization
 
+/// The first view of a given type within the rendered call stage.
+@MainActor
+func renderedCallSubview<View: NSView>(_ type: View.Type, in root: NSView) -> View? {
+    if let view = root as? View { return view }
+    return root.subviews.lazy.compactMap { renderedCallSubview(type, in: $0) }.first
+}
+
 /// One request the call surfaces made of the call machinery.
 enum RecordedAction: Equatable, Sendable {
     /// `answer(in:)`.
@@ -88,9 +95,16 @@ final class RecordingActions: CallActions {
     /// What the call's media says of tones when the more menu asks again; nil tells nothing.
     var keypadNow: KeypadAvailability?
 
-    /// Answers as the media would now (`keypadNow`).
+    /// An optional held capability reply used to exercise the menu's waiting state.
+    var readKeypad: (() async -> KeypadAvailability?)?
+    /// How many times More asked the current call about a keypad.
+    private(set) var keypadReadCount = 0
+
+    /// Answers when the test releases its held capability or from the latest known value.
     func recheckKeypad(in room: RoomId) async -> KeypadAvailability? {
-        keypadNow
+        keypadReadCount += 1
+        if let readKeypad { return await readKeypad() }
+        return keypadNow
     }
 
     /// What the call answers to the next keypad tones, in order; it takes every tone after these.
@@ -122,9 +136,12 @@ final class RecordingActions: CallActions {
 
     /// How every Call Back ends.
     var callBackAnswer = CallBackOutcome.placed
+    /// The number of placements the ended window requested.
+    private(set) var callBackCount = 0
 
     /// Records Call Back and answers `callBackAnswer`.
     func callBack(in room: RoomId) async -> CallBackOutcome {
+        callBackCount += 1
         sink.yield(.callBack(room))
         return callBackAnswer
     }

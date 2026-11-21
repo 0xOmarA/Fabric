@@ -14,7 +14,7 @@ enum SidebarLook {
     static let headerClass = "FabricUI.SidebarSectionHeaderView"
     static let caretClass = "FabricUI.SectionCaretView"
     static let footerRowClass = "FabricUI.HealthLineRowView"
-    static let listPaneClass = "FabricUI.ListPaneView"
+    static let listPaneClass = "FabricComponents.ListPaneView"
     static let tableClass = "FabricUI.RoomListTableView"
 
     /// One section header as drawn: whether its caret shows and where, and its name's text, font, size and start.
@@ -123,7 +123,7 @@ enum SidebarLook {
         for view in views {
             parents[view.id] = view.parent
         }
-        let owners: Set<String> = [footerRowClass, "FabricUI.ListHeaderView", "FabricUI.UnreadMentionsCapsuleHost"]
+        let owners: Set<String> = [footerRowClass, "FabricUI.ListHeaderView", "FabricComponents.UnreadMentionsCapsuleHost"]
         let ownerIDs = Set(views.filter { owners.contains($0.className) || $0.className.hasSuffix("ListScrollView") }.map(\.id))
         func owned(_ id: Int) -> Bool {
             var current: Int? = id

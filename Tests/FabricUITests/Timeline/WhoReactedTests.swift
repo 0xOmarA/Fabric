@@ -94,7 +94,7 @@ struct WhoReactedTests {
 
         /// The pills shown, in order.
         var pills: [ReactionPill] {
-            row.pills.subviews.compactMap { $0 as? ReactionPill }.sorted { $0.frame.minX < $1.frame.minX }
+            row.pills.pills.sorted { $0.frame.minX < $1.frame.minX }
         }
 
         /// The tooltip the pointer finds resting at the middle of the `index`th pill: the one the pill's rectangle answers

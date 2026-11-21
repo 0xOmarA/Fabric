@@ -134,7 +134,7 @@ struct GalleryContentTests {
         tile.configure(playable, files: files, limit: 0) {}
         tile.view.appearance = NSAppearance(named: appearanceName)
         tile.view.setFrameSize(NSSize(width: 120, height: 120))
-        tile.viewDidLayout()
+        tile.view.layoutSubtreeIfNeeded()
         let filesMark = try #require(tile.view.subviews.flatMap(\.subviews).compactMap { $0 as? VideoPlayMark }.first)
         let beforeFiles = !filesMark.isHidden
         tile.draw(thumbnail)

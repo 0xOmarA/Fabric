@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 
 /// The floating panel of a call (DESIGN.md 3.25.4, ES 1.6.7).
@@ -52,16 +53,7 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         self.callViewController = callViewController
         self.placement = placement
         self.onClose = onClose
-        panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.hidesOnDeactivate = false
-        panel.becomesKeyOnlyIfNeeded = true
-        panel.titlebarAppearsTransparent = true
-        panel.titleVisibility = .hidden
-        panel.isMovableByWindowBackground = true
-        panel.appearance = NSAppearance(named: .darkAqua)
-        panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
-        panel.contentViewController = callViewController
+        CallWindowFrame.install(in: panel, content: callViewController)
         super.init(window: panel)
         panel.delegate = self
         callViewController.closeWindow = { [weak panel] in panel?.performClose(nil) }
@@ -121,7 +113,7 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         }
         framedAs = framed
         let titlebar = window.frame.height - window.contentLayoutRect.height
-        callViewController.titleCentre = titlebar > 0 ? (titlebar / 2).rounded() : 16
+        callViewController.titleCentre = titlebar > 0 ? (titlebar / 2).rounded() : CallVisualMetrics.fallbackTitleCentre
         let content = framed == .video ? CallWindowLayout.videoSize : CallWindowLayout.audioSize
         let size = window.frameRect(forContentRect: CGRect(origin: .zero, size: content)).size
         if let saved = placement.frames.frame(of: framed) {
@@ -217,13 +209,7 @@ class CallPanel: NSPanel, PlacedFrameKeeping {
     /// The appearance, always a dark one.
     override var appearance: NSAppearance? {
         get { super.appearance }
-        set { super.appearance = NSAppearance(named: Self.dark(newValue)) }
+        set { super.appearance = NSAppearance(named: CallWindowFrame.darkAppearance(matching: newValue)) }
     }
 
-    /// The dark form of `appearance`: the high-contrast dark appearance for a high-contrast one, dark Aqua otherwise.
-    static func dark(_ appearance: NSAppearance?) -> NSAppearance.Name {
-        let names: [NSAppearance.Name] = [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]
-        let match = appearance?.bestMatch(from: names)
-        return match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua ? .accessibilityHighContrastDarkAqua : .darkAqua
-    }
 }

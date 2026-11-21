@@ -69,13 +69,13 @@ struct SearchPanelRulesTests {
         SearchPanelRules.action(of: content.rows[index], reading: read(text), now: now, calendar: calendar)
     }
 
-    /// S2: the focused, empty panel lists the quick filters (In This Conversation only while one is open), at most five
+    /// S2: the focused, empty panel lists the quick filters (In This Conversation only while one is open), at most ten
     /// recent searches newest first, then the recent conversations, with the footer. Fails if In This Conversation shows
-    /// with nothing open, if a sixth recent search is listed, or if the sections change order.
+    /// with nothing open, if an eleventh recent search is listed, or if the sections change order.
     @Test func searchSuggestionsShowQuickFiltersRecentSearchesAndRecents() {
         // Arrange
         var inputs = SearchPanelInputs(open: Self.open)
-        inputs.recentSearches = ["six", "five", "four", "three", "two", "one"]
+        inputs.recentSearches = (1...11).reversed().map { "query \($0)" }
         inputs.recentConversations = [Self.conversation("glass"), Self.conversation("left", membership: .other)]
 
         // Act
@@ -85,7 +85,7 @@ struct SearchPanelRulesTests {
         // Assert
         #expect(opened.chips == [.inConversation, .fromMe, .hasLink, .inThread, .more])
         #expect(opened.sections.map(\.header) == [.recentSearches, .recentConversations])
-        #expect(opened.rows == [.recentSearch("six"), .recentSearch("five"), .recentSearch("four"), .recentSearch("three"), .recentSearch("two"), .recentConversation(Self.conversation("glass"))])
+        #expect(opened.rows == (2...11).reversed().map { .recentSearch("query \($0)") } + [.recentConversation(Self.conversation("glass"))])
         #expect(opened.footer)
         #expect(closed.chips == [.fromMe, .hasLink, .inThread, .more])
         #expect(closed.sections.isEmpty)
@@ -283,25 +283,25 @@ struct SearchPanelRulesTests {
         #expect(SearchNameOrder.frecency([Self.now.addingTimeInterval(-100 * 86400)], now: Self.now) == 0)
     }
 
-    /// O6, V4: recent searches keep five, newest first, a search run again moves up, one can be removed and Clear removes
-    /// all. Fails if a sixth is kept, a repeat is listed twice, or Clear leaves one.
-    @Test func recentSearchesKeepFiveAndClear() async {
+    /// O6, V4: recent searches keep ten, newest first, a search run again moves up, one can be removed and Clear removes
+    /// all. Fails if an eleventh is kept, a repeat is listed twice, or Clear leaves one.
+    @Test func recentSearchesKeepTenAndClear() async {
         // Arrange
         let recents = InMemoryRecentSearches()
 
         // Act
-        for query in ["one", "two", "three", "four", "five", "six", "three", " "] {
+        for query in (1...12).map({ "query \($0)" }) + ["query 4", " "] {
             await recents.remember(query)
         }
         let kept = await recents.recent()
-        await recents.forget("five")
+        await recents.forget("query 5")
         let afterForget = await recents.recent()
         await recents.forgetAll()
         let afterClear = await recents.recent()
 
         // Assert
-        #expect(kept == ["three", "six", "five", "four", "two"])
-        #expect(afterForget == ["three", "six", "four", "two"])
+        #expect(kept == ["query 4"] + (3...12).reversed().filter { $0 != 4 }.map { "query \($0)" })
+        #expect(afterForget == kept.filter { $0 != "query 5" })
         #expect(afterClear.isEmpty)
     }
 

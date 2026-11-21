@@ -598,7 +598,7 @@ nonisolated package enum SearchPanelAction: Sendable, Hashable {
 /// ```
 nonisolated package enum SearchPanelRules {
     /// The most recent searches listed (O6, V4).
-    package static let recentSearchLimit = 5
+    package static let recentSearchLimit = 10
     /// The most recent conversations listed.
     package static let recentConversationLimit = 6
     /// The most conversations listed while typing.
@@ -721,6 +721,10 @@ nonisolated package enum SearchPanelRules {
         let people = inputs.people.prefix(peopleLimit)
         if !people.isEmpty {
             sections.append(SearchPanelSection(header: .people, rows: people.map { .person($0, query: terms) }))
+        }
+        let recents = inputs.recentSearches.prefix(recentSearchLimit).filter { beginsAWord(of: $0, with: query) }
+        if !recents.isEmpty {
+            sections.append(SearchPanelSection(header: .recentSearches, rows: recents.map(SearchPanelRow.recentSearch)))
         }
         return SearchPanelContent(chips: [], sections: sections, footer: true)
     }

@@ -132,7 +132,7 @@ struct HealthRenders {
             cards.append(health.card.card)
             outputs += try await Self.renders("resource-limit", in: scene, into: folder)
 
-            let text = ResourceLimit(adminContact: UserText("Priya in #ops"), message: nil)
+            let text = ResourceLimit(adminContact: UserText("@administrator:example.org"), message: nil)
             await board.report(.problem(.resourceLimited(text, retry: .syncRetrying)), from: .requests, account: key)
             await scene.advance(by: DeliveryNoticeHold.minimumShown)
             try await scene.settle("the resource limit's card without a close button") { health.card.card?.dismissible == false }
@@ -167,7 +167,7 @@ struct HealthRenders {
         // Assert
         #expect(run.value.outputs.count == 10)
         #expect(run.value.cards.map { $0?.buttons.count } == [1, 0])
-        #expect(run.value.cards.last??.quotes == ["Administrator: Priya in #ops"])
+        #expect(run.value.cards.last??.administrator == "Administrator: @administrator:example.org")
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }

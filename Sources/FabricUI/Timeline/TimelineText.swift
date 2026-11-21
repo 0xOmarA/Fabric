@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricPresentation
-internal import FabricRichText
+package import FabricRichText
 internal import FabricStrings
 package import FabricSync
 internal import FabricStore
@@ -12,6 +12,12 @@ internal import FabricProtocol
 /// Cells and accessibility labels both read these, so what VoiceOver says for a row is what the row shows. User text
 /// is only ever an argument of a string, never a format (C98).
 nonisolated package enum TimelineText {
+    /// A visible pill naming the account on a message from someone else.
+    package static func ownMention(in message: MessageItem) -> MentionTarget? {
+        guard message.header.authorship == .others, case .naming(let user) = message.mentionsOfYou.pills else { return nil }
+        return .user(user)
+    }
+
     /// The sender as shown: the member's name, or the user ID while no name is known.
     package static func sender(_ label: SenderLabel) -> UserText {
         SenderText.text(of: label)
@@ -62,17 +68,47 @@ nonisolated package enum TimelineText {
         }
     }
 
-    /// The gap row's line: loading, offline, unavailable, failing, or the offer to load (ES 1.8.5).
-    package static func gapSummary(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> String {
-        switch (activity, freshness, gap.fill) {
-        case (.loading(let loading), _, _) where loading == gap.gap: L10n.timelineGapLoading()
-        case (.unavailable(let unavailable), _, _) where unavailable == gap.gap: L10n.timelineGapUnavailable()
-        case (_, _, .unavailable): L10n.timelineGapUnavailable()
-        case (_, .offline, _): L10n.timelineGapOffline()
-        case (.failing(let failing, _), _, _) where failing == gap.gap: L10n.timelineGapFailed()
-        case (_, _, .retrying): L10n.timelineGapFailed()
-        case (_, _, .idle): L10n.timelineGapLoad()
+    /// One display decision for the gap's words, spinner and remedy.
+    nonisolated enum GapState: Sendable, Equatable {
+        /// A history request is running.
+        case loading
+        /// No connection to make the request.
+        case offline
+        /// The requested gap cannot be filled.
+        case unavailable
+        /// An attempt failed but a retry is possible.
+        case failed
+        /// Ready to request missing history.
+        case ready
+
+        /// How the row speaks its current state.
+        var words: String {
+            switch self {
+            case .loading: L10n.timelineGapLoading()
+            case .offline: L10n.timelineGapOffline()
+            case .unavailable: L10n.timelineGapUnavailable()
+            case .failed: L10n.timelineGapFailed()
+            case .ready: L10n.timelineGapLoad()
+            }
         }
+    }
+
+    /// The same history state feeds visible and spoken presentation.
+    static func gapState(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> GapState {
+        switch (activity, freshness, gap.fill) {
+        case (.loading(let loading), _, _) where loading == gap.gap: .loading
+        case (.unavailable(let unavailable), _, _) where unavailable == gap.gap: .unavailable
+        case (_, _, .unavailable): .unavailable
+        case (_, .offline, _): .offline
+        case (.failing(let failing, _), _, _) where failing == gap.gap: .failed
+        case (_, _, .retrying): .failed
+        case (_, _, .idle): .ready
+        }
+    }
+
+    /// The gap row's accessible description.
+    package static func gapSummary(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> String {
+        gapState(gap, activity: activity, freshness: freshness).words
     }
 
     /// The line of a media row: its kind, and the file name for files.

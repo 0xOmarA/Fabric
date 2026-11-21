@@ -154,7 +154,7 @@ struct CallPressedLookTests {
         let mainPressed = try Self.colours(controller)
         let mainLook = (circle.look(of: .main), circle.look(of: .chevron))
         let laidOut = controller.view.needsLayout || circle.needsLayout
-        circle.button.highlight(false)
+        circle.button.cell?.highlight(false, withFrame: circle.button.bounds, in: circle.button)
         let mainReleased = try Self.colours(controller)
         chevron.highlight(true)
         let chevronPressed = try Self.colours(controller)
@@ -378,7 +378,7 @@ struct CallPressedLookTests {
         }
         let size = call.callViewController.sizeButton
         let sizeClick = panel.contentView?.hitTest(size.convert(CGPoint(x: size.bounds.midX, y: size.bounds.midY), to: nil))
-        let title = try #require(call.callViewController.view.subviews.first { $0 is CallTitleView } as? CallTitleView)
+        let title = try #require(renderedCallSubview(CallTitleView.self, in: call.callViewController.view))
         let titleClick = panel.contentView?.hitTest(title.button.convert(CGPoint(x: title.button.bounds.midX, y: title.button.bounds.midY), to: nil))
         let key = try #require(keypad.key(for: .five) as? CallPressableButton)
         key.isEnabled = false
@@ -400,25 +400,22 @@ struct CallPressedLookTests {
     /// The title, a click on which opens the conversation, shows the pointing hand.
     @Test func theTitleShowsTheHand() throws {
         // Arrange
-        let title = CallTitleView()
-        title.show("Call with Ava Chen")
-        title.frame = CGRect(x: 0, y: 0, width: 240, height: 30)
-        let window = NSWindow(contentRect: title.frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = title
-        title.layoutSubtreeIfNeeded()
-        title.pointerHand.cursor.show = { _ in }
-        let middle = title.button.convert(CGPoint(x: title.button.bounds.midX, y: title.button.bounds.midY), to: nil)
+        let call = makeWindow()
+        let window = try #require(call.window)
+        let title = try #require(renderedCallSubview(CallTitleView.self, in: call.callViewController.view))
+        let button = try #require(title.button as? CallPressableButton)
+        button.pointerHand.cursor.show = { _ in }
+        let middle = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
         let moved = try #require(
             NSEvent.mouseEvent(
                 with: .mouseMoved, location: middle, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                 clickCount: 0, pressure: 0))
 
         // Act
-        title.pointerHand.cursorUpdate(with: moved)
-        let over = title.pointerHand.cursor.shown
-        title.pointerHand.mouseExited(with: moved)
-        let left = title.pointerHand.cursor.shown
+        button.pointerHand.cursorUpdate(with: moved)
+        let over = button.pointerHand.cursor.shown
+        button.pointerHand.mouseExited(with: moved)
+        let left = button.pointerHand.cursor.shown
         window.close()
 
         // Assert

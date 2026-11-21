@@ -965,25 +965,30 @@ private struct EncryptionStatusStrip: View {
         case .none:
             EmptyView()
         case .confirming(let title, let consequences):
-            VStack(alignment: .leading, spacing: 6) {
+            FormSectionBody(.status) {
                 PrefsText(title, role: .prefsLabel, colour: .fixed(.bodyText))
                 ForEach(consequences, id: \.self) { PrefsText($0, role: .prefsHelp, colour: .fixed(.metaText)) }
                 PrefsButtonRow([PrefsButton(SecurityCopy.decline) { actions.decline() }, PrefsButton(SecurityCopy.confirm, reach: .others) { actions.confirm() }])
-                    .padding(.top, 4)
+                    .padding(.top, FormSectionBody<EmptyView>.actionTop)
             }
-            .padding(.bottom, 12)
         case .running:
-            HStack(spacing: 8) {
-                PrefsText(SecurityCopy.working, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                SlackSpinner()
+            FormSectionBody(.status) {
+                FormFeedbackLine(.progress) {
+                    SlackSpinner(side: FormFeedbackStyle.progressSide)
+                } words: {
+                    PrefsText(SecurityCopy.working, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                } action: {
+                    EmptyView()
+                }
             }
-            .padding(.bottom, 12)
         case .finished(let sentence, let succeeded, let key, let followUp):
-            VStack(alignment: .leading, spacing: 6) {
+            FormSectionBody(.status) {
                 PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
-                    RecoveryKeyCard(key: key, label: SetupCopy.recoveryKeyLabel)
+                    RecoveryKeyCard(key: key, label: SetupCopy.recoveryKeyLabel) { appearance, increased in
+                        RecoveryKeyPalette.palette(in: appearance, contrast: increased ? .increased : .standard)
+                    }
                     PrefsButtonRow([PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) }])
                     RecoveryKeyConfirmation(key: key, actions: actions)
                 } else if let followUp {
@@ -992,7 +997,6 @@ private struct EncryptionStatusStrip: View {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }])
                 }
             }
-            .padding(.bottom, 12)
         }
     }
 }
@@ -1019,7 +1023,7 @@ private struct RecoveryKeyConfirmation: View {
 
     /// The field and the two buttons.
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        FormSectionBody(.confirmation) {
             PrefsFillableInput(SecurityCopy.recoveryKeyLastGroup, text: $typed)
             HStack(spacing: PrefsButtonRow.spacing) {
                 Button(SecurityCopy.later) { actions.dismiss() }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SecurityCopy.later)
@@ -1027,7 +1031,8 @@ private struct RecoveryKeyConfirmation: View {
                     .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().accessibilityLabel(SecurityCopy.recoveryKeySaved)
                     .disabled(!RecoveryKeyLastGroup.matches(typed, key: key))
             }
-            .padding(.top, 4).padding(.bottom, 10)
+            .padding(.top, FormSectionBody<EmptyView>.actionTop)
+            .padding(.bottom, FormSectionBody<EmptyView>.confirmationBottom)
         }
     }
 }

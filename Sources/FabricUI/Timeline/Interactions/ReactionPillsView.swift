@@ -27,6 +27,8 @@ package final class ReactionPillsView: NSView {
     }
     /// The pills shown, in order.
     private(set) var pills: [ReactionPill] = []
+    /// The passive surface that places the measured pills.
+    private let strip = MessageReactionStripView(frame: .zero)
     /// The Add Reaction pill.
     private let addPill = AddReactionPill()
     /// The reactions shown.
@@ -39,7 +41,9 @@ package final class ReactionPillsView: NSView {
     /// An empty line.
     package init() {
         super.init(frame: .zero)
-        addSubview(addPill)
+        strip.autoresizingMask = [.width, .height]
+        addSubview(strip)
+        strip.addSubview(addPill)
         addPill.isHidden = true
         addPill.target = self
         addPill.action = #selector(addPressed(_:))
@@ -63,7 +67,8 @@ package final class ReactionPillsView: NSView {
 
     /// What resting the pointer at `point` (this view's coordinates) shows: the words of the hover card of the pill under it.
     package func toolTip(at point: CGPoint) -> String? {
-        pills.first { $0.frame.contains(point) }?.toolTip
+        let location = strip.convert(point, from: self)
+        return pills.first { $0.frame.contains(location) }?.toolTip
     }
 
     /// Whether the Add Reaction pill shows.
@@ -104,7 +109,7 @@ package final class ReactionPillsView: NSView {
                 pill.action = #selector(pillPressed(_:))
                 pill.onViewReactions = { [weak self] in self?.onViewReactions() }
                 pill.hoverCard = onHoverCard
-                addSubview(pill, positioned: .below, relativeTo: addPill)
+                strip.addSubview(pill, positioned: .below, relativeTo: addPill)
                 return pill
             }
         }
@@ -132,13 +137,10 @@ package final class ReactionPillsView: NSView {
 
     /// Places the controls from the layout used to reserve their row's height.
     func place(_ layout: ReactionLayout) {
-        let direction = userInterfaceLayoutDirection
+        strip.frame = bounds
+        strip.arrange(pills, add: addPill, layout: layout, direction: userInterfaceLayoutDirection)
         for (pill, measured) in zip(pills, layout.pills) {
-            pill.frame = layout.frame(measured.frame, direction: direction)
             pill.showGeometry(measured)
-        }
-        if let slot = layout.addSlot {
-            addPill.frame = layout.frame(slot, direction: direction)
         }
     }
 

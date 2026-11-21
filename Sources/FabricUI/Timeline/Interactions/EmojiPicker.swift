@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricPresentation
 internal import FabricStrings
 
@@ -40,8 +41,7 @@ package final class EmojiPicker {
         window.flatMap { shown[ObjectIdentifier($0)] }
     }
 
-    /// Shows the picker from `anchor` (from `rect` of it when given): under it where it fits in the window, above it
-    /// otherwise, its leading edge at the anchor's and kept 8 pt inside the window. Nil when the anchor has no window.
+    /// Anchors the picker to `rect` or `anchor` and keeps it below the main window's toolbar.
     @discardableResult
     package static func show(from anchor: NSView, rect: NSRect? = nil, frequentlyUsed: [String], answer: @escaping (String?) -> Void) -> EmojiPicker? {
         guard let window = FormKit.window(of: anchor), let content = window.contentView else {
@@ -53,7 +53,10 @@ package final class EmojiPicker {
         picker.view.onCancel = { [weak picker] in picker?.close(choosing: nil) }
         content.addSubview(picker.view, positioned: .above, relativeTo: nil)
         picker.isShown = true
-        picker.view.frame = frame(of: picker.view.fittingSize, from: content.convert(rect ?? anchor.bounds, from: anchor), in: content)
+        let toolbarHeight = window is ShellWindow ? FabricMetric[.toolbarBand] : 0
+        picker.view.frame = ReactionPickerPlacement.frame(
+            of: picker.view.fittingSize, from: content.convert(rect ?? anchor.bounds, from: anchor), in: content.bounds,
+            toolbarHeight: toolbarHeight, flipped: content.isFlipped)
         picker.view.layoutSubtreeIfNeeded()
         picker.previousResponder = window.firstResponder
         window.makeFirstResponder(picker.view.searchField)
@@ -69,24 +72,6 @@ package final class EmojiPicker {
         }
         shown[ObjectIdentifier(window)] = picker
         return picker
-    }
-
-    /// The frame of a picker of `size` from `anchor` (both in `content`'s coordinates).
-    package static func frame(of size: NSSize, from anchor: NSRect, in content: NSView) -> NSRect {
-        let bounds = content.bounds
-        let flipped = content.isFlipped
-        let roomBelow = flipped ? bounds.maxY - anchor.maxY : anchor.minY - bounds.minY
-        let below = roomBelow >= size.height + 12
-        var y: CGFloat
-        if flipped {
-            y = below ? anchor.maxY + 4 : anchor.minY - 4 - size.height
-        } else {
-            y = below ? anchor.minY - 4 - size.height : anchor.maxY + 4
-        }
-        var x = anchor.minX
-        x = min(max(x, bounds.minX + 8), bounds.maxX - 8 - size.width)
-        y = min(max(y, bounds.minY + 8), bounds.maxY - 8 - size.height)
-        return NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
     /// Whether the picker still shows.

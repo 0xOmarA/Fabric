@@ -4,6 +4,7 @@ import FabricCore
 import FabricProtocol
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import Foundation
@@ -198,12 +199,54 @@ struct CallWindowRenders {
         }
     }
 
+    /// A refused camera change is rendered over the live video stage at entry, after its fade and after dismissal.
+    @Test func aLiveFailureCaptionRendersWhileTheVideoControlsStayHidden() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "call-live-failure")
+        let time = ManualTimeSource()
+        let streams = CallMediaFacts(negotiated: Self.offered, cameraTrack: true, remoteCamera: true)
+        let shown = Shown(name: "video-connecting", facts: Self.facts(.connected(.good), streams: streams), controls: false)
+        let call = Self.window(for: shown, time: time.timeSource)
+        let controller = call.callViewController
+        let window = try #require(call.window)
+        defer { window.close() }
+        let text = "Couldn't turn on the camera"
+        let states: [(name: String, advance: Duration, showingFailure: Bool)] = [
+            ("live-failure-entry", .zero, true),
+            ("live-failure-resting", .milliseconds(150), true),
+            ("live-failure-dismissed", .seconds(3), false),
+        ]
+        controller.loadViewIfNeeded()
+        var outputs: [RenderOutput] = []
+
+        // Act
+        controller.showFailure(text)
+        for state in states {
+            if state.advance > .zero {
+                await time.advance(by: state.advance)
+            }
+            #expect(controller.titleShown == state.showingFailure)
+            #expect((controller.nameCapsuleText == text) == state.showingFailure)
+            for appearance in RenderSet.a.appearances {
+                let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
+                let key = try RenderKey(surface: "s25", state: state.name, appearance: appearance, size: size)
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+            }
+        }
+
+        // Assert
+        #expect(outputs.count == states.count * 2)
+        #expect(outputs.allSatisfy { output in
+            !output.sidecar.views.contains { $0.region == .callControls && $0.visibility == .shown }
+        })
+    }
+
     /// The production call window of `shown`, never shown on screen.
-    static func window(for shown: Shown) -> CallWindowController {
+    static func window(for shown: Shown, time: TimeSource? = nil) -> CallWindowController {
         let content = CallWindowContent(shown.facts, connectedFor: shown.connectedFor, callBack: shown.callBack)
         let controller = CallViewController(
             content: content, actions: InertCallActions(), surfaces: StillCallSurfaces(),
-            deviceMenu: CallDeviceMenu(listing: NoCameras(), choice: CallDeviceChoice()), menus: NoMenus(), labels: StillCallLabels())
+            deviceMenu: CallDeviceMenu(listing: NoCameras(), choice: CallDeviceChoice()), menus: NoMenus(), labels: StillCallLabels(), time: time)
         let window = CallWindowController(room: shown.facts.room, callViewController: controller) { _ in }
         window.window?.isReleasedWhenClosed = false
         controller.setControlsShown(shown.controls)

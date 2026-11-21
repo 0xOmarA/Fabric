@@ -735,8 +735,8 @@ package final class MediaViewer {
 
     // MARK: Closing
 
-    /// Takes the viewer down, lets the original go and gives the keyboard back to the view that had it.
-    package func close() {
+    /// Takes the viewer down and returns focus. A shell command can take over immediately.
+    package func close(fades: Bool = true) {
         guard isShown else {
             return
         }
@@ -750,7 +750,7 @@ package final class MediaViewer {
         loading = nil
         tasks.cancelAll()
         releasePlayer()
-        if let content = window?.contentView {
+        if fades, let content = window?.contentView {
             fade(content, unless: source?.reducesMotion ?? false)
         }
         view.removeFromSuperview()
