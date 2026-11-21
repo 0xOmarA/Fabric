@@ -27,6 +27,8 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
     package private(set) var card: LinkPreviewCard?
     /// Its geometry.
     private var layoutShown: LinkPreviewCardLayout?
+    /// Changes whenever the displayed preview is replaced or cleared.
+    private var generation: UInt64 = 0
     /// Whether the card shows its hover: the pointer is over it where a click would reach it.
     package private(set) var hovering = false
     /// The hover tracking area.
@@ -79,7 +81,7 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
         hideButton.onFocus = { [weak self] focused in
             self?.hideFocused = focused
         }
-        cell.press = { [weak self] in self?.hide(nil) }
+        cell.press = { [weak self] in self?.afterAnswering { $0.onHide() } ?? false }
         hideButton.toolTip = L10n.linkPreviewHide()
         hideButton.setVoiceOverLabel(L10n.linkPreviewHide())
         addSubview(hideButton)
@@ -105,6 +107,9 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
 
     /// Shows `card` with its geometry `layout`.
     package func show(_ card: LinkPreviewCard, layout: LinkPreviewCardLayout) {
+        if self.card?.url != card.url {
+            generation &+= 1
+        }
         self.card = card
         layoutShown = layout
         site.attributedStringValue = NSAttributedString(
@@ -284,7 +289,7 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
     /// A click on the card, outside the hide button, opens the link; on its picture, the picture in the media viewer.
     package override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard bounds.contains(point), !hideButton.frame.contains(point) else {
+        guard isActionable, bounds.contains(point), !hideButton.frame.contains(point) else {
             return
         }
         if opensPicture(at: point), let openPicture = onOpenPicture {
@@ -312,29 +317,31 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
         return hit === hideButton || hit.isDescendant(of: hideButton) ? hit : self
     }
 
-    /// VoiceOver's press opens the link, once the press has answered.
-    package override func accessibilityPerformPress() -> Bool {
-        let open = onOpen
-        TimelineMessageElement.afterAnswering { open() }
-        return true
+    /// The current preview still has active targets in the transcript.
+    private var isActionable: Bool {
+        card != nil && !isHiddenOrHasHiddenAncestor
     }
 
-    /// Open Picture, while the card draws a picture the media viewer opens (C71): VoiceOver's way to the picture, which a
-    /// press does not reach (the press opens the link). It acts once the assistive application's call has answered.
+    /// VoiceOver opens the current link once the press has answered.
+    package override func accessibilityPerformPress() -> Bool {
+        afterAnswering { $0.onOpen() }
+    }
+
+    /// The picture remains a separate action while the preview is present.
     package override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        guard let openPicture = onOpenPicture else {
-            return nil
-        }
+        guard isActionable, onOpenPicture != nil else { return nil }
+        let generation = generation
         return [
-            NSAccessibilityCustomAction(name: L10n.actionOpenPicture()) {
-                TimelineMessageElement.afterAnswering { openPicture() }
-                return true
+            NSAccessibilityCustomAction(name: L10n.actionOpenPicture()) { [weak self] in
+                guard let self, self.generation == generation else { return false }
+                return afterAnswering { $0.onOpenPicture?() }
             }
         ]
     }
 
-    /// The card's one child: Hide Preview, as the element an assistive application reads for a button, its cell.
+    /// Hide Preview is available while the current card is present.
     package override func accessibilityChildren() -> [Any]? {
+        guard isActionable else { return [] }
         let hide = VoiceOverGroup.element(of: hideButton)
         hide.setAccessibilityParent(self)
         return [hide]
@@ -347,16 +354,30 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
 
     /// Forgets the card before the view shows another.
     package func clear() {
+        generation &+= 1
         card = nil
         layoutShown = nil
+        onOpen = {}
+        onOpenPicture = nil
+        onHide = {}
         picture.layer?.contents = nil
         setHovering(false)
     }
 
-    /// Hide Preview, once a press from an assistive application has answered (the row changes height).
+    /// Hide Preview rechecks the target after the current native request returns.
     @objc private func hide(_ sender: Any?) {
-        let hide = onHide
-        TimelineMessageElement.afterAnswering { hide() }
+        _ = afterAnswering { $0.onHide() }
+    }
+
+    /// Discards a deferred action if its preview was hidden or replaced before AppKit answers.
+    private func afterAnswering(_ action: @escaping @MainActor (LinkPreviewCardView) -> Void) -> Bool {
+        guard isActionable else { return false }
+        let generation = generation
+        TimelineMessageElement.afterAnswering { [weak self] in
+            guard let self, self.generation == generation, isActionable else { return }
+            action(self)
+        }
+        return true
     }
 }
 
@@ -364,12 +385,11 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
 /// its press does what a click does and says it went.
 private final class HidePreviewCell: NSButtonCell {
     /// What a press does: the card's Hide Preview.
-    var press: () -> Void = {}
+    var press: () -> Bool = { false }
 
     /// Hides the preview.
     override func accessibilityPerformPress() -> Bool {
         press()
-        return true
     }
 }
 

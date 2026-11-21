@@ -74,6 +74,7 @@ extension TimelineViewController {
         // Until the model shows rows of its window (a thread card shows its root alone while they are read), the view
         // follows its last row as a new window's does.
         shownHoldsNewest = model.holdsNewestRows || model.rows.isEmpty
+        let previewChanges = reconcilePreviews(in: target, context: context)
         var nextMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
         nextMeasurements.reserveCapacity(target.count)
         for item in target {
@@ -114,12 +115,13 @@ extension TimelineViewController {
         // The row the line about history from before this Mac leaves or comes to takes its new height and lines, whether or
         // not its own content changed.
         let moved = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
-        reconfigure(rows: IndexSet(plan.updates).union(moved))
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates).union(moved))
+        let changed = IndexSet(plan.updates).union(moved).union(previewChanges)
+        reconfigure(rows: changed)
+        table.noteHeightOfRows(withIndexesChanged: changed)
         if !wasEmpty, !renamed.isEmpty {
             // A name that arrived late (a mentioned person's lookup answered): only the rows whose pills name them read
             // anew, in place, where the reader left them (owner report R14).
-            let mentioning = Self.rows(mentioning: renamed, in: displayed).subtracting(IndexSet(plan.updates).union(moved))
+            let mentioning = Self.rows(mentioning: renamed, in: displayed).subtracting(changed)
             reconfigure(rows: mentioning)
             table.noteHeightOfRows(withIndexesChanged: mentioning)
         }
@@ -131,7 +133,7 @@ extension TimelineViewController {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else if contextChanged {
             if actionsChanged {
-                followActions(from: previousContext, skipping: IndexSet(plan.updates))
+                followActions(from: previousContext, skipping: changed)
             }
             reconfigureGapRows()
             reconfigureIntro()
@@ -220,16 +222,16 @@ extension TimelineViewController {
         let previousContext = rowContext
         let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         rowContext = context
-        if !historyKeysMoved.isEmpty, let width = layoutWidth, let model {
-            // The line about history from before this Mac moved, came or went: its rows take their new heights, the reading
-            // place kept.
+        let previewChanges = reconcilePreviews(in: displayed, context: context)
+        let changed = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) }).union(previewChanges)
+        if !changed.isEmpty, let width = layoutWidth, let model {
+            // History or allowed previews changed. Install the new bands before restoring the reading place.
             let before = captureAnchor(model: model)
-            let rows = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
-            for index in rows {
+            for index in changed {
                 rowMeasurements[displayed[index].id] = measure(of: displayed[index], width: width, key: model.key)
             }
-            reconfigure(rows: rows)
-            table.noteHeightOfRows(withIndexesChanged: rows)
+            reconfigure(rows: changed)
+            table.noteHeightOfRows(withIndexesChanged: changed)
             restore(before, keeping: .unchangedRow)
         }
         followPreviews()
