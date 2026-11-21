@@ -75,13 +75,13 @@ open class WindowFieldSurface: NSView {
     /// Provides the latest palette and pane placement when AppKit requests a draw.
     package var artwork: (@MainActor () -> WindowFieldArtwork?)?
     /// The main window field is opaque and the sidebar uses the standard view contract.
-    private let opaque: Bool
+    private let coversWholeField: Bool
     /// Redraw count used by the static-field regression checks.
     package private(set) var drawCount = 0
 
     /// Creates a static, nonanimated backing for the window or the list pane.
     package init(frame: CGRect = .zero, opaque: Bool) {
-        self.opaque = opaque
+        coversWholeField = opaque
         super.init(frame: frame)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
@@ -97,7 +97,7 @@ open class WindowFieldSurface: NSView {
     override public var isFlipped: Bool { true }
 
     /// The whole-window field covers everything beneath its contents.
-    override public var isOpaque: Bool { opaque }
+    override public var isOpaque: Bool { coversWholeField }
 
     /// The background and wash resolve their own colours.
     override public var allowsVibrancy: Bool { false }
