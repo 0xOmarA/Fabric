@@ -29,8 +29,8 @@ package final class RowSwipeActionsView: NSView {
     nonisolated package struct Reveal {
         /// The action surface, which extends beyond the clipped row until fully open.
         package let actions: CGRect
-        /// The portion of the row still available to its existing content.
-        private let content: CGRect
+        /// The trailing edge available to the existing row content.
+        private let contentEnd: CGFloat
         /// Translation of the conversation away from the action edge.
         private let shift: CGFloat
 
@@ -39,15 +39,14 @@ package final class RowSwipeActionsView: NSView {
             let reveal = min(distance, width)
             let actionStart = leading ? bounds.minX + reveal - width : bounds.maxX - reveal
             actions = CGRect(x: actionStart, y: bounds.minY, width: width, height: bounds.height)
-            let remaining = max(bounds.width - reveal - (leading ? 0 : gap), 0)
-            content = CGRect(x: bounds.minX + (leading ? reveal : 0), y: bounds.minY, width: remaining, height: bounds.height)
+            contentEnd = leading ? bounds.maxX : max(bounds.maxX - reveal - gap, bounds.minX)
             shift = leading ? reveal : -min(reveal, travel)
         }
 
         /// Text loses width at its tail. A mark or picture keeps its full shape or moves out of view.
         package func frame(for frame: CGRect, truncates: Bool) -> CGRect {
             let translated = frame.offsetBy(dx: shift, dy: 0)
-            let available = max(content.maxX - translated.minX, 0)
+            let available = max(contentEnd - translated.minX, 0)
             let width = truncates ? min(translated.width, available) : (translated.width <= available ? translated.width : 0)
             return CGRect(x: translated.minX, y: translated.minY, width: width, height: translated.height)
         }
