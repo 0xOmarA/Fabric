@@ -2603,5 +2603,29 @@
     ],
     "call": "\\bReactionSearchField\\s*\\(",
     "bypass": "\\bclass\\s+\\w*ReactionSearchField\\s*[:<{]"
+  },
+  {
+    "name": "DetailsMemberRowFace",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsMemberRowFace.swift"
+    ],
+    "call": "\\bDetailsMemberRowFace\\s*\\(",
+    "bypass": "\\bclass\\s+DetailsMemberRowFace\\s*:"
+  },
+  {
+    "name": "DetailsInlinePresence",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsMemberRowFace.swift"
+    ],
+    "call": "\\bDetailsInlinePresence\\.image\\s*\\(",
+    "bypass": "\\benum\\s+DetailsInlinePresence\\s*\\{"
+  },
+  {
+    "name": "MemberRequestActions",
+    "owners": [
+      "Sources/FabricComponents/Details/MemberRequestActions.swift"
+    ],
+    "call": "\\bMemberRequestActions\\s*\\(",
+    "bypass": "\\bclass\\s+MemberRequestActions\\s*:"
   }
 ]

@@ -209,6 +209,20 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
     package let status: String?
     /// The role words trailing ("Admin"), if any.
     package let role: String?
+    /// The person's reason and its formatted time for a request to join.
+    package let request: Request?
+
+    /// The visible and spoken details of a current join request.
+    nonisolated package struct Request: Sendable, Hashable {
+        /// The request note as the person wrote it.
+        package let reason: String?
+        /// The time formatted like the conversation list.
+        package let time: String?
+
+        /// Uses the one visible line the row can display.
+        package var line: String { [reason, time].compactMap { $0 }.joined(separator: " · ") }
+    }
+
     /// The answers the user may give a person asking to join (Approve, Decline); none for anyone else.
     package let answers: DetailsRequestAnswers
 
@@ -216,8 +230,9 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
     package init(
         id: UserId, name: String, avatar: AvatarContent, photo: MxcUri? = nil, isYou: Bool = false, isVerified: Bool = false,
         presence: DetailsPresence? = nil, status: String? = nil, role: String? = nil, answers: DetailsRequestAnswers = .none,
-        unverifiedDevices: [String] = []
+        unverifiedDevices: [String] = [], request: Request? = nil
     ) {
+        self.request = request
         self.answers = answers
         self.unverifiedDevices = unverifiedDevices
         self.id = id

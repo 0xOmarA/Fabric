@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricStore
 package import FabricSync
@@ -33,33 +34,40 @@ extension DetailsMember {
     package func answering(_ answers: DetailsRequestAnswers) -> DetailsMember {
         DetailsMember(
             id: id, name: name, avatar: avatar, photo: photo, isYou: isYou, isVerified: isVerified, presence: presence, status: status, role: role,
-            answers: answers, unverifiedDevices: unverifiedDevices)
+            answers: answers, unverifiedDevices: unverifiedDevices, request: request)
     }
 }
 
 /// Approve and Decline at the trailing end of an Asked to Join row, in the details' pill style (Slack's request row: an
 /// outlined Decline, then Approve): each shown only when the row's answers offer it.
 package final class DetailsRequestButtons: NSView {
+    /// The shared component that fits the two choices.
+    private let actions: MemberRequestActions
     /// Decline.
-    package let decline = DetailsPillButton(symbol: .xmark, title: L10n.detailsDeclineRequest())
+    package let decline: DetailsPillButton
     /// Approve.
-    package let approve = DetailsPillButton(symbol: .checkmark, title: L10n.detailsApproveRequest())
+    package let approve: DetailsPillButton
     /// What a press does: true for Approve.
     var onAnswer: @MainActor (Bool) -> Void = { _ in }
 
     /// Both buttons hidden until a request's answers show them.
     init() {
+        let decline = DetailsPillButton(symbol: .xmark, title: L10n.detailsDeclineRequest(), size: .member)
+        let approve = DetailsPillButton(symbol: .checkmark, title: L10n.detailsApproveRequest(), outlined: false, size: .member, primary: true)
+        self.decline = decline
+        self.approve = approve
+        actions = MemberRequestActions(approve: .init(approve) { CGSize(width: approve.fittingWidth, height: approve.size.height) },
+                                       decline: .init(decline) { CGSize(width: decline.fittingWidth, height: decline.size.height) })
         super.init(frame: .zero)
+        addSubview(actions)
         for (button, selector) in [(decline, #selector(declinePressed)), (approve, #selector(approvePressed))] {
             button.target = self
             button.action = selector
-            button.isHidden = true
-            addSubview(button)
         }
     }
 
     /// Views are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 
@@ -73,27 +81,13 @@ package final class DetailsRequestButtons: NSView {
         needsLayout = true
     }
 
-    /// Places the shown buttons ending at `trailing` in a row `rowHeight` tall; returns where the row's content before them
-    /// may end.
+    /// Places the native actions before the caller's trailing slot.
     func place(trailing: CGFloat, rowHeight: CGFloat) -> CGFloat {
-        guard !isHidden else {
-            return trailing
-        }
-        var x = trailing
-        var frames: [(NSView, CGRect)] = []
-        for button in [approve, decline] where !button.isHidden {
-            // The pill sizes itself by frame, not by constraints, so its `fittingSize` is zero.
-            let size = CGSize(width: button.fittingWidth, height: button.size.height)
-            x -= size.width
-            frames.append((button, CGRect(x: x, y: 0, width: size.width, height: size.height)))
-            x -= 8
-        }
-        let height = frames.map(\.1.height).max() ?? 0
-        frame = CGRect(x: x + 8, y: ((rowHeight - height) / 2).rounded(), width: trailing - x - 8, height: height)
-        for (view, rect) in frames {
-            view.frame = rect.offsetBy(dx: -frame.minX, dy: 0)
-        }
-        return frame.minX - 12
+        guard !isHidden else { return trailing }
+        let leading = actions.place(trailing: trailing, rowHeight: rowHeight)
+        frame = actions.frame
+        actions.frame.origin = .zero
+        return leading
     }
 
     /// Approve.

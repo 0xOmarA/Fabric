@@ -263,6 +263,11 @@ clear action and is also the layout for C69's weather line.
 `DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
 `DetailsMembersSurface` keeps Find members and its inline state above the table on one clear field.
 `DetailsMemberActionRow` aligns the invitation tile with the member portraits.
+`DetailsMemberRowFace` fits the same portrait, name, secondary text and optional role for
+members, join requests and pending invitations. Its 26 pt More slot stays in layout at rest.
+`MemberRequestActions` keeps the available decisions 8 pt apart and passes their native actions
+through unchanged. `DetailsInlinePresence` draws the online dot and away ring in the inline
+name shared with the profile card.
 `ProfileIdentityName` fits the verified seal and presence mark into the name's text.
 `DetailsValueText` gives public and private room names their measured inline prefix.
 
