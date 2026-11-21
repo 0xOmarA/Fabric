@@ -520,25 +520,21 @@ package struct PrefsExampleCard<Content: View>: View {
 
     /// The card's corner radius (C69).
     package static var radius: CGFloat {
-        8
+        SettingsExampleCardMetrics.radius
     }
 
     /// The card's padding (C69).
     package static var padding: CGFloat {
-        12
+        SettingsExampleCardMetrics.padding
     }
 
     /// The caption and the card.
     package var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        SettingsExampleCard(maximumWidth: PreferencesRows.measure, fill: colour(.cardBackground), border: colour(.hairline)) {
             PrefsText(caption, role: .prefsCaption, colour: .fixed(.metaText))
-            content.padding(Self.padding).frame(maxWidth: PreferencesRows.measure, alignment: .leading)
-                .background(colour(.cardBackground))
-                .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(colour(.hairline), lineWidth: 1))
+        } content: {
+            content
         }
-        .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
-        .padding(.bottom, 10)
     }
 
     /// `role` in the display options' contrast.

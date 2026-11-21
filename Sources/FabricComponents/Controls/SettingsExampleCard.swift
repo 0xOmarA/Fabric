@@ -1,0 +1,53 @@
+package import SwiftUI
+
+/// The measured caption, outline and padding of the Settings example card (C69).
+nonisolated package enum SettingsExampleCardMetrics {
+    /// The continuous card corner radius.
+    package static let radius: CGFloat = 8
+    /// Space inside each card edge.
+    package static let padding: CGFloat = 12
+    /// Space between the caption and the bordered preview.
+    package static let captionGap: CGFloat = 6
+    /// Space before the next Settings row.
+    package static let bottom: CGFloat = 10
+    /// The edge drawn inside the preview's measured frame.
+    package static let outline: CGFloat = 1
+}
+
+/// A captioned preview whose content uses the actual control at its current Settings value.
+package struct SettingsExampleCard<Caption: View, Content: View>: View {
+    /// The caption supplied by the Settings row.
+    private let caption: Caption
+    /// The real example control or preview.
+    private let content: Content
+    /// The width available to the Settings section.
+    private let maximumWidth: CGFloat
+    /// The card role in the current display options.
+    private let fill: Color
+    /// The measured inside edge's colour.
+    private let border: Color
+
+    /// Fits a caption and its preview within the section's measure.
+    package init(maximumWidth: CGFloat, fill: Color, border: Color, @ViewBuilder caption: () -> Caption, @ViewBuilder content: () -> Content) {
+        self.maximumWidth = maximumWidth
+        self.fill = fill
+        self.border = border
+        self.caption = caption()
+        self.content = content()
+    }
+
+    /// Gives both the fill and the edge the same measured outline.
+    package var body: some View {
+        let corner = RoundedRectangle(cornerRadius: SettingsExampleCardMetrics.radius, style: .continuous)
+        VStack(alignment: .leading, spacing: SettingsExampleCardMetrics.captionGap) {
+            caption
+            content.padding(SettingsExampleCardMetrics.padding)
+                .frame(maxWidth: maximumWidth, alignment: .leading)
+                .background(fill)
+                .clipShape(corner)
+                .overlay(corner.strokeBorder(border, lineWidth: SettingsExampleCardMetrics.outline).allowsHitTesting(false))
+        }
+        .frame(maxWidth: maximumWidth, alignment: .leading)
+        .padding(.bottom, SettingsExampleCardMetrics.bottom)
+    }
+}
