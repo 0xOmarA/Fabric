@@ -346,5 +346,13 @@
     ],
     "call": "\\bComposerNoticeBand\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "TranscriptNoticeLayout",
+    "owners": [
+      "Sources/FabricComponents/Feedback/TranscriptNoticeLayout.swift"
+    ],
+    "call": "\\bTranscriptNoticeLayout\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TranscriptNoticeLayout|HistoryKeysLayout)\\s*[:{]|\\bfunc\\s+(?:historyKeysLayout|linkedLine)\\s*\\("
   }
 ]
