@@ -1077,7 +1077,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
             previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale, columnWidth: CGFloat(width.points),
-            tile: mediaTile(of: item), measurement: measurement)
+            tile: mediaTile(of: item), measurement: measurement, motion: environment.options.options.motion)
     }
 
     /// The column whose height and child frames were installed for `row`.
