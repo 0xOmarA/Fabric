@@ -67,13 +67,16 @@ struct SearchCallShortcutTests {
         try #require(editor.hasMarkedText())
 
         // Act
-        _ = try Self.press(MenuKeyEquivalent("f", [.command]), in: open.window)
+        let (taken, textSystemBeeps) = try AppKitBeeps.expecting {
+            try Self.press(MenuKeyEquivalent("f", [.command]), in: open.window)
+        }
         let stayed = window.firstResponder === editor && editor.hasMarkedText()
         editor.unmarkText()
         await open.close()
 
         // Assert
-        #expect(stayed)
+        #expect(taken && stayed)
+        #expect(textSystemBeeps.allSatisfy { $0.contains("noop:") })
     }
 
     /// A rebound search command takes a Control chord, and the menu drops its previous equivalent.
@@ -172,22 +175,22 @@ struct SearchCallShortcutTests {
 
         // Act
         let assigned = bindings.set([key], for: command)
-        main.sendEvent(mainKey)
+        let takenByMain = main.performKeyEquivalent(with: mainKey)
         let afterMain = settings.model.pane
         window.sendEvent(settingsKey)
         let afterSettings = settings.model.pane
         _ = bindings.set([], for: command)
         settings.model.select(.notifications)
-        window.sendEvent(settingsKey)
+        let takenAfterClear = window.performKeyEquivalent(with: settingsKey)
         let afterClear = settings.model.pane
         await open.close()
 
         // Assert
         #expect(original.isEmpty)
         #expect(assigned == .available)
-        #expect(afterMain == .notifications)
+        #expect(!takenByMain && afterMain == .notifications)
         #expect(afterSettings == .appearance)
-        #expect(afterClear == .notifications)
+        #expect(!takenAfterClear && afterClear == .notifications)
     }
 
     /// Builds a call chord for the dispatcher's in-process key path.
