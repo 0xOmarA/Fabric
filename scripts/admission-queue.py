@@ -32,6 +32,10 @@ import shadow_selector as selector
 
 PYTHON = "/usr/bin/python3"
 DEVELOP = "refs/heads/develop"
+GREEN = "refs/heads/green"
+AUDIT_INTERVAL = 30 * 60
+AUDIT_MAX_HEADS = 8
+AUDIT_MAX_AGE = 45 * 60
 SUITES = selector.TEST_SUITES
 STEPS = (*SUITES, "lint", "build", "inventory-before-build", "inventory-after-build",
          "inventory-after-build-design", "lint-graphs")
@@ -156,6 +160,7 @@ class Queue:
         self.ready_seen = self.history.setdefault("ready_seen", {})
         self.daily_day = None
         self.daily = {}
+        self.audit = DevelopAudit(self) if getattr(args, "follow_develop", False) else None
 
     def daily_event(self, timestamp, kind, detail, metadata=None):
         if timestamp[:10] != self.daily_day or kind not in ("landed", "refused", "gate waiting"):
@@ -237,7 +242,7 @@ class Queue:
             self.history["last"][kind] = message
             for head in heads:
                 self.gate_waiting.pop(head, None)
-        elif kind == "MISS":
+        elif kind in ("MISS", "first assertion"):
             self.history["last"][kind] = message
             persist = True
         if resolved or persist:
@@ -270,7 +275,10 @@ class Queue:
                     f"Last landed: {seen.get('landed', '—')}\nLast refused: {seen.get('refused', '—')}\n"
                     f"Last reverted: {seen.get('reverted', '—')}\n"
                     f"Last selector miss: {seen.get('MISS', '—')}\n"
+                    f"First failing assertion: {seen.get('first assertion', '—')}\n"
                     f"Held:\n{held}")
+        if self.audit:
+            contents += self.audit.status()
         if contents != self.rendered_status:
             atomically(self.status, contents)
             self.rendered_status = contents
@@ -376,14 +384,17 @@ class Queue:
 
     def verify(self, base, request):
         for commit in git(self.repo, "rev-list", f"{base}..{request.head}").stdout.splitlines():
-            signed = git(self.repo, "-c", f"gpg.ssh.allowedSignersFile={self.signers}",
-                         "verify-commit", commit, check=False)
-            if signed.returncode:
-                raise Refused(f"signature did not verify for {commit[:12]}")
+            self.require_signature(commit)
             message = git(self.repo, "show", "-s", "--no-notes", "--format=%B", commit).stdout
             title = message.split("\n", 1)[0]
             if title.lower().startswith("wip") or FORBIDDEN.search(message):
                 raise Refused(f"commit message rule failed for {commit[:12]}")
+
+    def require_signature(self, commit):
+        signed = git(self.repo, "-c", f"gpg.ssh.allowedSignersFile={self.signers}",
+                     "verify-commit", commit, check=False)
+        if signed.returncode:
+            raise Refused(f"signature did not verify for {commit[:12]}")
 
     def clean(self, path):
         changes = git(path, "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
@@ -395,11 +406,12 @@ class Queue:
         if git(self.repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip() != DEVELOP:
             raise Blocked("the main checkout must be on develop")
 
-    def checkout(self, commit):
-        self.clean(self.scratch)
-        if git(self.scratch, "symbolic-ref", "--quiet", "HEAD", check=False).returncode != 1:
-            raise Blocked(f"scratch checkout must have a detached HEAD: {self.scratch}")
-        git(self.scratch, "checkout", "--quiet", "--detach", commit)
+    def checkout(self, commit, scratch=None):
+        scratch = scratch or self.scratch
+        self.clean(scratch)
+        if git(scratch, "symbolic-ref", "--quiet", "HEAD", check=False).returncode != 1:
+            raise Blocked(f"scratch checkout must have a detached HEAD: {scratch}")
+        git(scratch, "checkout", "--quiet", "--detach", commit)
 
     def merge_tree(self, base, request):
         driver = HERE / "lib/merge-component-inventory.py"
@@ -430,24 +442,39 @@ class Queue:
                           "-p", request.head, "-m", title).stdout.strip()
         return current
 
-    def stage(self, stage, candidate, folder, *args):
+    def report_first_assertion(self, candidate, folder):
+        finding = load(folder / "first-assertion.json")
+        if finding and finding.get("candidate") == candidate:
+            place = f" at {finding['file']}:{finding['line']}" if finding["file"] else ""
+            detail = f"{candidate} {finding['test']}{place} | {finding['message']} | job {finding['job']}"
+            if " ".join(detail.split()) != self.history["last"].get("first assertion"):
+                self.event("first assertion", detail, persist=True)
+
+    def start_stage(self, stage, candidate, folder, *args, scratch=None):
         log = folder / f"{stage}.log"
         with log.open("w", encoding="utf-8") as output:
-            with subprocess.Popen(
-                (PYTHON, "-I", "-B", HERE / "lib/admission-queue-stage.py", stage, self.repo, self.scratch,
+            return subprocess.Popen(
+                (PYTHON, "-I", "-B", HERE / "lib/admission-queue-stage.py", stage, self.repo, scratch or self.scratch,
                  candidate, folder, self.tools, *args), stdout=output, stderr=subprocess.STDOUT,
-                pass_fds=(self.lock,), start_new_session=True,
-            ) as process:
-                while True:
-                    try:
-                        code = process.wait(timeout=self.args.poll)
-                        break
-                    except subprocess.TimeoutExpired:
+                pass_fds=(self.lock,), start_new_session=True)
+
+    def stage(self, stage, candidate, folder, *args, scratch=None):
+        with self.start_stage(stage, candidate, folder, *args, scratch=scratch) as process:
+            next_refresh = time.monotonic() + self.args.poll
+            while True:
+                try:
+                    code = process.wait(timeout=min(self.args.poll, 1))
+                    self.report_first_assertion(candidate, folder)
+                    break
+                except subprocess.TimeoutExpired:
+                    self.report_first_assertion(candidate, folder)
+                    if time.monotonic() >= next_refresh:
                         if self.args.check_only:
                             self.write_status()
                         else:
                             self.pending()
-        return code, log.read_text(errors="replace")
+                        next_refresh = time.monotonic() + self.args.poll
+        return code, (folder / f"{stage}.log").read_text(errors="replace")
 
     def quiet_command(self, *args):
         result = subprocess.run((*self.limiter, "quiet", *args), capture_output=True, text=True)
@@ -523,21 +550,21 @@ class Queue:
             if acquired and self.owns_quiet(status):
                 self.release_quiet()
 
-    def job_metadata(self, job):
+    def job_metadata(self, job, scratch=None):
         jobs = self.repo / ".tools/testq/state/jobs"
         record = load(jobs / f"{job}.json") or load(jobs / "done" / f"{job}.json")
-        if not record or record.get("cwd") != str(self.scratch):
+        if not record or record.get("cwd") != str(scratch or self.scratch):
             return None
         return record
 
-    def job_report(self, job):
-        record = self.job_metadata(job)
+    def job_report(self, job, scratch=None):
+        record = self.job_metadata(job, scratch)
         if not record:
             return None
         pid, started, ended = (record.get(key) for key in ("child_pid", "started", "ended"))
         if not (pid and started and ended):
             return None
-        reports = (self.scratch / ".tools/run").glob(f"*-{pid}/test-report.json")
+        reports = ((scratch or self.scratch) / ".tools/run").glob(f"*-{pid}/test-report.json")
         matches = [path for path in reports if started <= path.stat().st_mtime <= ended]
         return load(matches[0]) if len(matches) == 1 else None
 
@@ -564,9 +591,14 @@ class Queue:
                 if name.startswith(candidate.encode() + b":") and name.endswith(b".swift"):
                     sources[name[len(candidate) + 1:].decode("utf-8", "surrogateescape")] = int(count)
         package, script, classes = {}, "", ""
-        if changes and not any(selector.needs_everything(change) for change in changes):
+        try:
+            path_rules = selector.read_paths()
+        except (OSError, ValueError):
+            path_rules = []
+        if changes and all(selector.path_rule(change, path_rules)[0] != "everything" for change in changes):
             self.event("selecting", f"{candidate[:12]} evaluate the SwiftPM graph")
-            code, _ = self.stage("manifest", candidate, folder)
+            mode = ("--rehearsal",) if self.args.check_only and self.args.fast_selector else ()
+            code, _ = self.stage("manifest", candidate, folder, *mode)
             try:
                 if not code:
                     package = load(folder / "manifest.json", {})
@@ -574,7 +606,7 @@ class Queue:
                     classes = (self.scratch / "scripts/test-classes.txt").read_text()
             except (OSError, ValueError):
                 package, script, classes = {}, "", ""
-        selection = selector.select(changes, package, script, classes, sources)
+        selection = selector.select(changes, package, script, classes, sources, path_rules)
         counts = selector.source_counts(package, sources)
         receipt = {"kind": "live", "run": folder.name, "candidate": candidate, "base": base,
                    "heads": [r.head for r in requests], "branches": [r.branch for r in requests],
@@ -639,7 +671,7 @@ class Queue:
         return all(selector.selected_set_passed(selection, suite, self.job_report(jobs[f"selected-{suite}"]))
                    for suite in selection["suites"])
 
-    def full_check_proven(self, log):
+    def full_check_proven(self, log, scratch=None):
         steps = STEP.findall(log)
         if Counter((label, status) for label, _, status in steps) != Counter((label, "0") for label in STEPS):
             return False
@@ -647,22 +679,23 @@ class Queue:
         # copy is useful for review, but only the job's own JSON proves it ran.
         for label, job, _ in steps:
             if label in SUITES:
-                report = self.job_report(job)
+                report = self.job_report(job, scratch)
                 if not report or not report["passed"] or not any(
                         test["outcome"] == "passed" for test in report["tests"]):
                     return False
         return True
 
-    def preflight(self, candidate, folder, detail, lease=None):
+    def preflight(self, candidate, folder, detail, lease=None, *, base):
         overlapping_drain = lease and not self.quiet_drained(lease, 0)
         self.event("preflight", f"{candidate[:12]} {detail} ({folder})")
-        code, log = self.stage("preflight", candidate, folder)
+        mode = ("--rehearsal",) if self.args.check_only and self.args.fast_selector else ()
+        code, log = self.stage("preflight", candidate, folder, base, *mode)
         self.verify_scratch(candidate)
         if code == 1 and overlapping_drain and not STOP:
             if not self.drain_quiet(lease, self.args.quiet_seconds):
                 raise GateWaiting("blocked by inconclusive preflight while helpers were draining")
             (folder / "preflight.log").rename(folder / "preflight-during-drain.log")
-            self.preflight(candidate, folder, detail)
+            self.preflight(candidate, folder, detail, base=base)
             return
         if code != 0:
             reason = next((line for line in reversed(log.splitlines()) if line.strip()), "no preflight result")
@@ -696,7 +729,7 @@ class Queue:
             observed.add(match.groups())
         return tests if expected == observed else []
 
-    def retry(self, check_log, candidate, folder, selection):
+    def failed_suites(self, check_log, scratch=None):
         jobs = STEP.findall(check_log)
         if Counter(label for label, _, _ in jobs) != Counter(STEPS):
             if not any(line.startswith(("INVENTORY FAILED", "VERDICT: build failed"))
@@ -709,7 +742,7 @@ class Queue:
                 if status != "0":
                     return None
                 continue
-            report = self.job_report(job)
+            report = self.job_report(job, scratch)
             if status == "0" and report and report["passed"] and any(
                     test["outcome"] == "passed" for test in report["tests"]):
                 continue
@@ -720,6 +753,13 @@ class Queue:
         tests = [test for _, _, group in failures.values() for test in group]
         if not tests:
             raise GateWaiting("blocked by a red merge verdict without a failed test")
+        return failures
+
+    def retry(self, check_log, candidate, folder, selection):
+        failures = self.failed_suites(check_log)
+        if not failures:
+            return None
+        tests = [test for _, _, group in failures.values() for test in group]
         # A file filter alone cannot rule out sibling tests in the same target.
         reached = set(selection["targets"]) | selection["files"].keys()
         outside = False
@@ -778,6 +818,15 @@ class Queue:
     def local(self):
         return git(self.repo, "rev-parse", DEVELOP).stdout.strip()
 
+    def advance_develop(self, before, after, local, remote):
+        if local == before:
+            git(self.repo, "merge", "--ff-only", "--quiet", after)
+        if remote == before:
+            # Push this exact object without forcing. Git refuses a divergent origin.
+            git(self.repo, "push", "origin", f"{after}:{DEVELOP}")
+        if self.local() != after or self.remote() != after:
+            raise Blocked(f"published develop could not be verified at {after}")
+
     def publish(self, record):
         if self.args.check_only:
             raise Blocked("a rehearsal cannot publish")
@@ -787,6 +836,8 @@ class Queue:
         if not self.ancestor(base, candidate) or not all(self.ancestor(head, candidate) for head in heads):
             raise Blocked("publication would omit the tested base or a requested head")
         reached = local == remote and self.ancestor(candidate, local)
+        if self.audit and (local not in (base, candidate) or remote not in (base, candidate)):
+            self.audit.halt(f"foreign develop tip during publication: local {local}, origin {remote}")
         if local == remote and local not in (base, candidate) and not reached:
             if not self.ancestor(base, local):
                 raise Blocked("develop history changed during publication")
@@ -802,13 +853,8 @@ class Queue:
             self.publication.unlink()
             return False
         self.event("publishing", f"{candidate[:12]} {' '.join(record['branches'])}")
-        if local == base:
-            git(self.repo, "merge", "--ff-only", "--quiet", candidate)
-        if remote == base:
-            # An ordinary non-forced push of this exact tested object. A divergent remote is refused by Git.
-            git(self.repo, "push", "origin", f"{candidate}:{DEVELOP}")
-        if not reached and (self.remote() != candidate or self.local() != candidate):
-            raise Blocked("published develop could not be verified")
+        if not reached:
+            self.advance_develop(base, candidate, local, remote)
         findings = record.get("findings") or ([record["finding"]] if record.get("finding") else [])
         if findings:
             file = self.state / "findings.jsonl"
@@ -824,6 +870,9 @@ class Queue:
         return True
 
     def audited_publication(self, record):
+        if self.audit:
+            self.audit.publish(record)
+            return
         if "revert" in record:
             self.revert_publication(record)
             return
@@ -876,20 +925,16 @@ class Queue:
         if local not in (candidate, revert) or remote not in (candidate, revert):
             raise Blocked(f"develop moved before reverting {candidate}; receipt retained")
         self.event("reverting", f"{candidate} with {revert}")
-        if local == candidate:
-            git(self.repo, "merge", "--ff-only", "--quiet", revert)
-        if remote == candidate:
-            git(self.repo, "push", "origin", f"{revert}:{DEVELOP}")
-        if self.local() != revert or self.remote() != revert:
-            raise Blocked("published revert could not be verified")
+        self.advance_develop(candidate, revert, local, remote)
         if any(self.history["resolved"].get(head) != "reverted" for head in record["heads"]):
             self.event("reverted", f"{candidate} reverted by {revert} {' '.join(record['branches'])}",
                        record["heads"], "reverted")
         self.publication.unlink()
 
-    def verify_scratch(self, candidate):
-        self.clean(self.scratch)
-        if git(self.scratch, "rev-parse", "HEAD").stdout.strip() != candidate:
+    def verify_scratch(self, candidate, scratch=None):
+        scratch = scratch or self.scratch
+        self.clean(scratch)
+        if git(scratch, "rev-parse", "HEAD").stdout.strip() != candidate:
             raise Blocked("scratch HEAD changed during candidate check")
 
     def attempt(self, requests):
@@ -944,7 +989,7 @@ class Queue:
             self.checkout(candidate)
             lease = quiet_scope.enter_context(self.quiet(self.args.quiet_seconds, drain=False))
             try:
-                self.preflight(candidate, folder, " ".join(branches), lease)
+                self.preflight(candidate, folder, " ".join(branches), lease, base=base)
             except Refused:
                 if not STOP and self.eligible(heads, base):
                     self.prepare_selection(base, candidate, requests, folder)
@@ -981,7 +1026,7 @@ class Queue:
             findings, waiting = None, False
             try:
                 if code and eligible:
-                    findings = self.retry(check, candidate, folder, selection)
+                    findings = self.retry(check, candidate, folder, selection.get("retry", selection))
             except GateWaiting:
                 waiting = True
                 raise
@@ -1054,21 +1099,22 @@ class Queue:
                 tip = git(self.repo, "commit-tree", "--no-gpg-sign", tree, "-p", tip,
                           "-p", request.head, "-m", "Trial batch merge").stdout.strip()
             selected.append(request)
-            if self.args.fast_selector or len(selected) >= self.args.max_batch:
+            if len(selected) >= self.args.max_batch:
                 break
         return selected
 
-    def check_scratch_available(self):
+    def check_scratch_available(self, scratch=None):
+        scratch = scratch or self.scratch
         def common_dir(path):
             return git(path, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
 
-        if common_dir(self.repo) != common_dir(self.scratch):
+        if common_dir(self.repo) != common_dir(scratch):
             raise Blocked("scratch must share the main checkout's Git repository")
-        self.clean(self.scratch)
+        self.clean(scratch)
         jobs = self.repo / ".tools/testq/state/jobs"
         for path in jobs.glob("*.json"):
             job = load(path)
-            if job and job.get("cwd") == str(self.scratch) and job.get("status") in (
+            if job and job.get("cwd") == str(scratch) and job.get("status") in (
                     "waiting", "running", "cancelling"):
                 raise Blocked(f"limiter job {path.stem} already owns the scratch checkout")
 
@@ -1086,11 +1132,22 @@ class Queue:
                 self.verify(base, request)
                 candidate = self.candidate(base, [request])
                 self.checkout(candidate)
-                self.preflight(candidate, folder, "rehearsal", lease)
+                self.preflight(candidate, folder, "rehearsal", lease, base=base)
                 if not STOP:
-                    self.prepare_selection(base, candidate, [request], folder)
+                    selection = self.prepare_selection(base, candidate, [request], folder)
                     self.drain_quiet(lease, self.args.quiet_seconds)
-                if not STOP:
+                if not STOP and self.args.fast_selector:
+                    print("Selected plan " + json.dumps(selection, sort_keys=True), flush=True)
+                    if selection["scope"] == "affected":
+                        code, log = self.stage("selected", candidate, folder, "--rehearsal")
+                        self.verify_scratch(candidate)
+                        if code == 0 and self.verify_selected(selection, log):
+                            result, reason = "PASSED", "preflight and the selected check passed"
+                        else:
+                            reason = "selected check was red or had missing job evidence"
+                    else:
+                        reason = "path rules require the full check"
+                elif not STOP:
                     code, log = self.full_check(candidate, folder, "rehearsal")
                     if code == 0 and self.full_check_proven(log):
                         result, reason = "PASSED", "preflight and the full check passed"
@@ -1102,7 +1159,7 @@ class Queue:
         except (Refused, GateWaiting, Blocked, OSError, ValueError) as error:
             reason = str(error)
         jobs = {}
-        for stage in ("preflight", "manifest", "check"):
+        for stage in ("preflight", "manifest", "selected", "check"):
             path = folder / f"{stage}.log"
             if path.exists():
                 log = path.read_text(errors="replace")
@@ -1116,6 +1173,10 @@ class Queue:
 
     def serve(self):
         self.check_scratch_available()
+        if self.audit:
+            self.audit.open()
+        elif (self.state / "develop-audit.json").exists():
+            raise Blocked("this queue state requires --follow-develop")
         if self.owns_quiet(self.quiet_command("show")):
             self.release_quiet()
         requeued = self.history.setdefault("requeued_refusals", [])
@@ -1129,14 +1190,407 @@ class Queue:
             self.audited_publication(record)
         self.event("idle", "watching READY")
         while not STOP:
-            group = self.group(self.pending())
+            capacity = self.audit.tick() if self.audit else self.args.max_batch
+            waiting = self.pending()
+            group = self.group(waiting)[:capacity] if capacity else []
             if group:
                 self.attempt(group)
                 continue
-            if self.args.once:
+            if self.args.once and not (self.audit and self.audit.running):
                 return
             self.write_status()
             time.sleep(self.args.poll)
+        if self.audit:
+            self.audit.finish_running()
+
+
+
+class DevelopAudit:
+    """Follow published first-parent landings and certify only a proved snapshot."""
+
+    def __init__(self, queue):
+        self.q = queue
+        self.scratch = queue.args.audit_scratch
+        self.path = queue.state / "develop-audit.json"
+        self.data = load(self.path)
+        self.running = None
+
+    def ref(self, name, *, remote=False):
+        args = ("ls-remote", "origin", name) if remote else ("rev-parse", "--verify", "--quiet", name)
+        result = git(self.q.repo, *args, check=remote)
+        if not remote and result.returncode not in (0, 1):
+            raise Blocked(f"cannot read {name}")
+        return next(iter(result.stdout.split()), None)
+
+    def save(self, **fields):
+        self.data.update(fields)
+        atomically(self.path, json.dumps(self.data, sort_keys=True) + "\n")
+
+    def pairs(self, name):
+        return self.ref(name), self.ref(name, remote=True)
+
+    def halt(self, reason):
+        self.save(hold=reason)
+        self.q.event("audit hold", reason)
+        raise Blocked(reason)
+
+    def open(self):
+        self.q.check_scratch_available(self.scratch)
+        if self.data is None:
+            if self.q.publication.exists():
+                raise Blocked("finish the previous queue's publication before enabling --follow-develop")
+            tip, remote = self.pairs(DEVELOP)
+            green, origin_green = self.pairs(GREEN)
+            self.data = {}
+            self.save(tip=tip, checkpoint=green, landings=[], last_start=0, scratch=str(self.scratch))
+            if tip != remote or green != origin_green or green not in (None, tip):
+                self.halt("foreign tip at audit activation; origin and local refs need a lead review")
+        if self.data["scratch"] != str(self.scratch):
+            raise Blocked("use the audit checkout recorded in the journal")
+        if self.data.get("hold"):
+            raise Blocked(self.data["hold"])
+        if self.data.get("active") and not self.data.get("advance"):
+            self.halt(f"missing verdict for interrupted whole check {self.data['active']['candidate']}")
+        if self.data.get("advance"):
+            self.advance_green()
+
+    def require_refs(self, name, *allowed):
+        refs = self.pairs(name)
+        if any(ref not in allowed for ref in refs):
+            self.halt(f"foreign tip for {name}: local {refs[0]}, origin {refs[1]}")
+        return refs
+
+    def limit(self):
+        rows = [row for row in self.data["landings"] if "head" in row]
+        if not self.data["checkpoint"] or self.data.get("red") or self.data.get("hold"):
+            return 0
+        if rows and time.time() - rows[0]["at"] >= AUDIT_MAX_AGE:
+            return 0
+        return max(0, AUDIT_MAX_HEADS - len(rows))
+
+    def status(self):
+        if not self.data:
+            return ""
+        rows = [row for row in self.data["landings"] if "head" in row]
+        oldest = int(max(0, time.time() - rows[0]["at"])) if rows else 0
+        active = self.data.get("active")
+        running = active["candidate"] if active else "idle"
+        red = self.data.get("red")
+        notes = []
+        if red:
+            notes.append("develop is red: " + ", ".join(test for tests in red["tests"].values() for test in tests))
+        if self.data.get("hold"):
+            notes.append("Publication frozen: " + self.data["hold"])
+        elif self.data.get("advance"):
+            notes.append("Publication frozen: green ref update pending")
+        elif self.q.publication.exists() and not self.q.current:
+            notes.append("Publication frozen: unfinished develop ref update")
+        elif not self.limit():
+            notes.append("Publication frozen: " + ("waiting for a whole-check certificate" if not self.data["checkpoint"]
+                         else "develop is red" if red else "uncertified head or age limit reached"))
+        detail = "".join(f"{note}\n" for note in notes)
+        return (f"Green: {self.data['checkpoint'] or 'none'} | Whole check: {running}\n"
+                f"Uncertified heads: {len(rows)} | Oldest: {oldest}s\n{detail}")
+
+    def tick(self):
+        if STOP:
+            return 0
+        self.collect()
+        repair = self.data.get("repair")
+        if self.data.get("red") and not (repair and repair.get("published")):
+            self.repair()
+        tip = self.data["tip"]
+        for ref, expected in ((DEVELOP, tip), (GREEN, self.data["checkpoint"])):
+            actual = self.ref(ref)
+            if actual != expected:
+                self.halt(f"foreign tip for local {ref}: {actual}; journal expects {expected}")
+        now = time.time()
+        if not self.running and self.data["checkpoint"] != tip and now - self.data["last_start"] >= AUDIT_INTERVAL:
+            self.require_refs(DEVELOP, tip)
+            self.require_refs(GREEN, self.data["checkpoint"])
+            self.q.checkout(tip, self.scratch)
+            folder = Path(tempfile.mkdtemp(prefix="audit-", dir=self.q.state))
+            self.save(active={"candidate": tip, "folder": folder.name}, last_start=now)
+            self.q.event("whole check", f"{tip} ({folder})")
+            self.running = self.q.start_stage("check", tip, folder, scratch=self.scratch)
+        return self.limit()
+
+    def finish_running(self):
+        if self.running:
+            self.running.wait()
+            self.collect()
+
+    def collect(self):
+        if not self.running:
+            return
+        active = self.data["active"]
+        tip, folder = active["candidate"], self.q.state / active["folder"]
+        self.q.report_first_assertion(tip, folder)
+        code = self.running.poll()
+        if code is None:
+            return
+        self.running = None
+        self.q.verify_scratch(tip, self.scratch)
+        self.require_refs(DEVELOP, self.data["tip"])
+        log = (folder / "check.log").read_text(errors="replace")
+        if code == 0:
+            if not self.q.full_check_proven(log, self.scratch):
+                self.halt(f"missing full-check evidence for {tip} ({folder})")
+            self.certify(tip, log)
+            return
+        try:
+            failures = self.q.failed_suites(log, self.scratch)
+        except GateWaiting as error:
+            self.halt(f"missing or incomplete full-check evidence for {tip}: {error} ({folder})")
+        if not failures:
+            self.halt(f"whole check has no attributable assertions for {tip} ({folder})")
+        tests = {suite: sorted({test["id"] for test in group}) for suite, (_, _, group) in failures.items()}
+        # Record the first failure before the retry, even if that retry is green.
+        self.q.event("whole check retry", f"{tip} {tests} ({folder})")
+        with self.q.quiet(self.q.args.quiet_seconds or 3600) as quiet:
+            if not quiet or STOP:
+                self.halt(f"whole-check quiet retry interrupted for {tip} ({folder})")
+            rc, retry_log = self.q.stage("retry", tip, folder, "--quiet-held", *tests, scratch=self.scratch)
+            self.q.verify_scratch(tip, self.scratch)
+            if self.q.quiet_command("show") != quiet:
+                self.halt(f"whole-check quiet retry lost quiet for {tip} ({folder})")
+        repeats = self.jobs(retry_log)
+        if rc not in (0, 1) or repeats.keys() != tests.keys():
+            self.halt(f"missing quiet retry evidence for {tip} ({folder})")
+        found = {}
+        for suite, job in repeats.items():
+            report = self.q.job_report(job, self.scratch)
+            first_job, first, _ = failures[suite]
+            expected = {test["id"] for test in first["tests"] if test["outcome"] in ("passed", "failed")}
+            executed = self.executed(report)
+            failed = {test["id"] for test in self.q.assertion_failures(report)}
+            if not expected <= executed or not report or (not report.get("passed") and not failed):
+                self.halt(f"missing quiet retry report for {suite} {job} ({folder})")
+            if failed:
+                found[suite] = sorted(failed)
+            self.finding(tip, suite, tests[suite], first_job=first_job, retry_job=job, repeated=bool(failed))
+        if rc == 0 and not found:
+            self.certify(tip, log, retries=repeats)
+            return
+        if not found:
+            self.halt(f"quiet retry verdict disagrees with reports for {tip} ({folder})")
+        combined = {suite: sorted(set(tests[suite]) | set(found.get(suite, ()))) for suite in tests}
+        self.save(active=None, red={"candidate": tip, "folder": folder.name, "tests": combined})
+        self.q.event("develop is red", f"{tip} {combined} ({folder})")
+
+    @staticmethod
+    def jobs(log):
+        return dict(re.findall(rf"^ADMISSION JOB ([\w-]+) ({JOB_ID})$", log, re.MULTILINE))
+
+    @staticmethod
+    def executed(report):
+        return {test["id"] for test in (report or {}).get("tests", ())
+                if test["outcome"] in ("passed", "failed")}
+
+    def finding(self, candidate, suite, tests, **evidence):
+        with (self.q.state / "findings.jsonl").open("a", encoding="utf-8") as file:
+            for test in tests:
+                print(json.dumps({"candidate": candidate, "suite": suite, "test": test, **evidence}), file=file)
+
+    def certify(self, candidate, log, retries=None):
+        folder = self.q.state / self.data["active"]["folder"]
+        result = {"candidate": candidate, "jobs": STEP.findall(log), "quiet_retries": retries or {}}
+        atomically(folder / "certificate.json", json.dumps(result, sort_keys=True) + "\n")
+        self.save(advance={"before": self.data["checkpoint"], "after": candidate})
+        self.advance_green()
+
+    def advance_green(self):
+        receipt = self.data["advance"]
+        before, after = receipt["before"], receipt["after"]
+        active = self.data["active"]
+        result = load(self.q.state / active["folder"] / "certificate.json", {})
+        if active["candidate"] != after or result.get("candidate") != after:
+            self.halt("green update has no matching full-check certificate")
+        self.require_refs(DEVELOP, self.data["tip"])
+        if not self.q.ancestor(after, self.data["tip"]) or (before and not self.q.ancestor(before, after)):
+            self.halt("green update would leave the certified first-parent history")
+        local, remote = self.require_refs(GREEN, before, after)
+        if local == before:
+            worktrees = git(self.q.repo, "worktree", "list", "--porcelain").stdout.splitlines()
+            if f"branch {GREEN}" in worktrees:
+                self.halt("green must not be checked out as a branch")
+            zero = "0" * len(after)
+            git(self.q.repo, "update-ref", GREEN, after, before or zero)
+        if remote == before:
+            git(self.q.repo, "push", "origin", f"{after}:{GREEN}")
+        if self.require_refs(GREEN, after) != (after, after):
+            self.halt(f"could not verify green at {after}")
+        rows = [row for row in self.data["landings"] if not self.q.ancestor(row["commit"], after)]
+        repair = self.data.get("repair")
+        fixed = repair and repair.get("published") and self.q.ancestor(repair["commit"], after)
+        self.save(checkpoint=after, landings=rows, advance=None, active=None,
+                  red=None if fixed else self.data.get("red"), repair=None if fixed else repair)
+        self.q.event("certified", f"green {after}; {len(rows)} later heads still uncertified")
+
+    def publish(self, record):
+        base, candidate = record["base"], record["candidate"]
+        tip = self.data["tip"]
+        if self.data.get("hold") or record.get("revert"):
+            raise Blocked("publication frozen by the develop audit")
+        self.require_refs(GREEN, self.data["checkpoint"])
+        if tip == candidate:  # The publication journal was still present when the queue stopped.
+            self.require_refs(DEVELOP, candidate)
+            self.q.publication.unlink()
+            return
+        if tip != base:
+            self.halt(f"foreign publication base {base}; journal ends at {tip}")
+        refs = self.require_refs(DEVELOP, base, candidate)
+        if refs == (base, base):
+            self.collect()
+            if STOP or len(record["heads"]) > self.limit():
+                self.q.publication.unlink()
+                self.q.event("publication paused", f"{candidate} waits for the next whole-check certificate")
+                return
+        elif self.data.get("red"):
+            self.halt(f"partially published {candidate} needs lead review")
+        rows = self.landing_rows(record)
+        if self.q.publish(record):
+            self.save(tip=candidate, landings=[*self.data["landings"], *rows])
+            self.q.publication.unlink()
+
+    def landing_rows(self, record):
+        names = dict(zip(record["heads"], record["branches"]))
+        base, candidate = record["base"], record["candidate"]
+        commits = git(self.q.repo, "rev-list", "--first-parent", "--reverse", f"{base}..{candidate}").stdout.split()
+        rows = []
+        at = record.get("published_at", time.time())
+        if "published_at" not in record:
+            record["published_at"] = at
+            atomically(self.q.publication, json.dumps(record) + "\n")
+        parent = base
+        for commit in commits:
+            parents = git(self.q.repo, "show", "-s", "--format=%P", commit).stdout.split()
+            if len(parents) != 2 or parents[0] != parent or parents[1] not in names:
+                self.halt(f"cannot associate {commit} with a submitted head")
+            head = parents[1]
+            rows.append(dict(commit=commit, parent=parent, head=head, branch=names[head], at=at))
+            parent = commit
+        if parent != candidate or not rows:
+            self.halt(f"publication {candidate} has no recorded first-parent landings")
+        return rows
+
+    def focused(self, commit, tests, folder):
+        folder = folder / f"focused-{commit}"
+        folder.mkdir(exist_ok=True)
+        self.q.checkout(commit, self.scratch)
+        code, log = self.q.stage("audit-tests", commit, folder, json.dumps(tests), scratch=self.scratch)
+        self.q.verify_scratch(commit, self.scratch)
+        jobs = self.jobs(log)
+        if code not in (0, 1) or jobs.keys() != {f"audit-{suite}" for suite in tests} | {"audit-build"}:
+            self.halt(f"cannot reproduce tests with complete evidence on {commit} ({folder})")
+        failed = set()
+        for suite, expected in tests.items():
+            report = self.q.job_report(jobs[f"audit-{suite}"], self.scratch)
+            signatures = {test["id"] for test in self.q.assertion_failures(report)}
+            if (not report or self.executed(report) != set(expected)
+                    or (not report.get("passed") and not signatures)):
+                self.halt(f"missing focused {suite} evidence on {commit} ({folder})")
+            failed.update((suite, test) for test in signatures)
+        if bool(code) != bool(failed):
+            self.halt(f"focused verdict disagrees with reports on {commit} ({folder})")
+        return failed
+
+    def repair(self):
+        receipt = self.data.get("repair")
+        if receipt:
+            self.finish_repair(receipt)
+            return
+        red = self.data["red"]
+        tip, base = self.data["tip"], self.data["checkpoint"]
+        if not base:
+            self.halt("develop is red and there is no green baseline")
+        self.require_refs(DEVELOP, tip)
+        self.require_refs(GREEN, base)
+        folder = self.q.state / red["folder"]
+        tests = red["tests"]
+        rows = self.data["landings"]
+        if not rows or any("restoration" in row for row in rows):
+            self.halt("develop is red without an unrepaired landing range")
+        expected = {(suite, name) for suite, names in tests.items() for name in names}
+        culprit = None
+        with self.q.quiet(self.q.args.quiet_seconds or 3600) as quiet:
+            if not quiet or STOP:
+                self.halt("develop is red; quiet was unavailable for diagnosis")
+            # Test newest first. Every failing identity must switch at the
+            # same landing and must stay reproducible through the current tip.
+            outcomes = [self.focused(row["commit"], tests, folder) for row in reversed(rows)]
+            baseline = self.focused(base, tests, folder)
+            if STOP or self.q.quiet_command("show") != quiet:
+                self.halt("develop is red; diagnosis lost its quiet interval")
+            if baseline:
+                for suite, test in sorted(baseline):
+                    self.finding(base, suite, [test], also_failed_on_green=True, audit=red["candidate"])
+                self.halt("develop is red; a failed test also fails on green")
+            for row, result in zip(rows, reversed(outcomes)):
+                if result == expected:
+                    culprit = culprit or row
+                elif result or culprit:
+                    self.halt("develop is red; no single landing explains all failing tests")
+        if not culprit:
+            self.halt("develop is red; no single landing reproduces the failures")
+        self.require_refs(DEVELOP, tip)
+        self.q.checkout(tip, self.scratch)
+        patch = git(self.q.repo, "diff", "--no-ext-diff", "--binary", culprit["parent"], culprit["commit"],
+                    binary=True).stdout
+        try:
+            result = subprocess.run(("git", "-C", str(self.scratch), "apply", "--reverse", "--index", "--3way", "-"),
+                                    input=patch, capture_output=True)
+            if result.returncode:
+                self.halt(f"develop is red; cannot invert {culprit['branch']} {culprit['head']} cleanly")
+            tree = git(self.scratch, "write-tree").stdout.strip()
+        finally:
+            git(self.scratch, "reset", "--hard", tip)
+        revert = git(self.q.repo, "commit-tree", "-S", tree, "-p", tip,
+                     "-m", f"Revert landing {culprit['commit'][:12]}").stdout.strip()
+        proof = Path(tempfile.mkdtemp(prefix="repair-", dir=self.q.state))
+        self.q.checkout(revert)
+        try:
+            self.q.verify(tip, Request("restoration", revert, "", "", time.time()))
+            self.q.preflight(revert, proof, "restoration")
+        except Refused as error:
+            self.halt(f"develop is red; restoration proof failed: {error} ({proof})")
+        if self.focused(revert, tests, proof):
+            self.halt(f"develop is red; restoration still fails the original tests ({proof})")
+        selection = self.q.prepare_selection(tip, revert, [], proof)
+        if selection["scope"] == "affected":
+            code, log = self.q.stage("selected", revert, proof)
+            passed = not code and self.q.verify_selected(selection, log)
+        else:
+            code, log = self.q.full_check(revert, proof, "restoration proof")
+            passed = not code and self.q.full_check_proven(log)
+        self.q.verify_scratch(revert)
+        if not passed or STOP:
+            self.halt(f"develop is red; restoration proof failed or was interrupted ({proof})")
+        receipt = {"base": tip, "commit": revert, "culprit": culprit, "proof": proof.name}
+        atomically(proof / "proved.json", json.dumps(receipt, sort_keys=True) + "\n")
+        self.save(repair=receipt)
+        self.finish_repair(receipt)
+
+    def finish_repair(self, receipt):
+        base, revert, culprit = (receipt[key] for key in ("base", "commit", "culprit"))
+        if (load(self.q.state / receipt["proof"] / "proved.json") != receipt
+                or git(self.q.repo, "show", "-s", "--format=%P", revert).stdout.strip() != base):
+            self.halt("restoration has an unexpected parent or missing proof receipt")
+        try:
+            self.q.require_signature(revert)
+        except Refused as error:
+            self.halt(str(error))
+        self.q.main_checkout()
+        self.require_refs(GREEN, self.data["checkpoint"])
+        local, remote = self.require_refs(DEVELOP, base, revert)
+        self.q.event("reverting", f"{culprit['branch']} {culprit['head']} with {revert}")
+        self.q.advance_develop(base, revert, local, remote)
+        head = culprit["head"]
+        if self.q.history["resolved"].get(head) != "reverted":
+            self.q.event("reverted", f"{culprit['branch']} READY head {head} reverted by {revert}",
+                         (head,), "reverted")
+        self.save(tip=revert, repair={**receipt, "published": True},
+                  landings=[*self.data["landings"], {"commit": revert, "at": time.time(), "restoration": True}])
 
 
 def main():
@@ -1144,16 +1598,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=HERE.parent)
     parser.add_argument("--scratch", type=Path, default=HERE.parent / ".build/admission-scratch")
+    parser.add_argument("--follow-develop", action="store_true",
+                        help="audit published develop snapshots in a second checkout and advance green")
+    parser.add_argument("--audit-scratch", type=Path, default=HERE.parent / ".build/admission-audit")
     parser.add_argument("--ready", type=Path)
     parser.add_argument("--state", type=Path)
     parser.add_argument("--allowed-signers", type=Path)
     parser.add_argument("--check-only", metavar="HEAD",
-                        help="rehearse the full landing check on HEAD in scratch, without publishing")
+                        help="rehearse a landing check on HEAD in scratch, without publishing")
     parser.add_argument("--max-batch", type=int, default=4)
     parser.add_argument("--hold-tag", action="append", default=[], metavar="TAG",
                         help="hold this READY tag until the head is submitted with an unheld tag")
     parser.add_argument("--fast-selector", action="store_true",
-                        help="for a single affected-test hand-in, publish before the full audit and revert on red")
+                        help="run the selected proof for a batch before publishing, or rehearse it with --check-only")
     parser.add_argument("--quiet-seconds", type=int, default=0,
                         help="limiter quiet lease per check, in seconds (0 uses quiet only for retries)")
     parser.add_argument("--helper-break-seconds", type=float, default=300,
@@ -1167,6 +1624,7 @@ def main():
     args = parser.parse_args()
     args.repo = args.repo.resolve()
     args.scratch = args.scratch.resolve()
+    args.audit_scratch = args.audit_scratch.resolve()
     args.ready = (args.ready or args.repo / ".build/hand-ins/READY.txt").resolve()
     state = "admission-rehearsals" if args.check_only else "admission-queue"
     args.state = (args.state or args.repo / ".build" / state).resolve()
@@ -1178,6 +1636,8 @@ def main():
         parser.error("--requeue-refused requires a full commit hash")
     if args.scratch == args.repo:
         parser.error("scratch must be a different checkout")
+    if args.follow_develop and args.audit_scratch in (args.repo, args.scratch):
+        parser.error("audit scratch must be separate from the main and admission checkouts")
     args.state.mkdir(parents=True, exist_ok=True)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)

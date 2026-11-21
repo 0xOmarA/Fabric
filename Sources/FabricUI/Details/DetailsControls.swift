@@ -31,8 +31,6 @@ package final class DetailsCheckbox: FabricChoiceMark {
 package final class DetailsSelectBox: CommandSelectView {
     /// The measured select face.
     package static let height = SelectMetrics.height
-    /// The widest the box grows in a details card.
-    package static let maximumWidth: CGFloat = 224
     /// The pointing hand where a click on the box acts.
     package let pointerHand = PointerHand()
 
@@ -65,7 +63,7 @@ package final class DetailsSelectBox: CommandSelectView {
         let edge = InsideEdgeLayer()
         super.init(
             choice: choice, choices: choices, label: label, title: detailsLabel("", font: DetailsType.row),
-            glyph: FabricSymbol.image(SymbolUse(.chevronDown, 10, .semibold)), maximumWidth: Self.maximumWidth, edgeLayer: edge,
+            glyph: FabricSymbol.image(SymbolUse(.chevronDown, 10, .semibold)), edgeLayer: edge,
             placeEdge: { bounds, radius, colour in
                 edge.place(in: bounds, radius: radius, width: SelectMetrics.outlineWidth, colour: colour.cgColor)
             },

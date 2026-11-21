@@ -66,8 +66,8 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
     }
 
     /// "Step 2 of 3" over `step`'s title, drawn only when the account gets two or more numbered pages and never on Done.
-    package func kicker(for step: FirstRunStep) -> String? {
-        let numbered = numberedSteps
+    package func kicker(for step: FirstRunStep, excluding excluded: FirstRunStep? = nil) -> String? {
+        let numbered = numberedSteps.filter { $0 != excluded }
         let counted: FirstRunStep = step == .loginItems ? .notify : step
         guard numbered.count >= 2, let index = numbered.firstIndex(of: counted) else {
             return nil
@@ -76,8 +76,10 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
     }
 
     /// The page of `step`; `recoveryKey` is the key Keep Your Messages Safe shows.
-    package func page(_ step: FirstRunStep, recoveryKey: String = "", values: [SetupFieldID: String] = [:]) -> SetupPage {
-        let kicker = kicker(for: step)
+    package func page(
+        _ step: FirstRunStep, recoveryKey: String = "", values: [SetupFieldID: String] = [:], excludingFromProgress excluded: FirstRunStep? = nil
+    ) -> SetupPage {
+        let kicker = kicker(for: step, excluding: excluded)
         switch step {
         case .verify:
             var parts: [SetupPart] = []

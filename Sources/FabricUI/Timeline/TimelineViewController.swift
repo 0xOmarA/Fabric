@@ -397,6 +397,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.onRowViewsKeepLeaving = { [weak self] in
             self?.raise(.rowViewsKeepLeaving)
         }
+        table.onReadingScroll = { [weak self] in
+            self?.model?.keepOpeningPosition()
+        }
         table.onKeyboardFocus = { [weak self] focus in
             self?.keyboardFocusChanged(focus)
         }
@@ -429,6 +432,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
         if scrolling {
+            model?.keepOpeningPosition()
             loopAlarm.personActed()
         }
         placeStickyDate()

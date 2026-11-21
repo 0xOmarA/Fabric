@@ -311,6 +311,7 @@ package final class MessageMenuReceipts {
             let all = NSMenuItem(title: L10n.actionsMenuSeenByShowAll(count: readers.count), action: showAll?.action, keyEquivalent: "")
             all.attributedTitle = NSAttributedString(string: all.title, attributes: [.font: font])
             all.target = showAll?.target
+            all.identifier = MenuCard.pinnedAction
             all.representedObject = showAll
             showAll?.count = readers.count
             all.isEnabled = showAll != nil

@@ -68,6 +68,8 @@ package final class FirstRunController: NSViewController {
     package private(set) var stage = Stage.page
     /// What the app carries out.
     package weak var handler: (any FirstRunHandling)?
+    /// The progress kicker leaves out recovery when skipping verification bypasses it.
+    private var bypassedRecovery = false
     /// The typed fields.
     private var values: [SetupFieldID: String] = [:]
     /// The recovery key Keep Your Messages Safe shows, once made.
@@ -315,6 +317,7 @@ package final class FirstRunController: NSViewController {
         }
         index += 1
         if skipped == .verify, index < steps.count, steps[index] == .keepSafe {
+            bypassedRecovery = true
             index += 1
         }
         step = index < steps.count ? steps[index] : .done
@@ -341,7 +344,7 @@ package final class FirstRunController: NSViewController {
 
     /// The page of the current step and stage.
     private func currentPage() -> SetupPage {
-        let base = plan.page(step, recoveryKey: recoveryKey, values: values)
+        let base = plan.page(step, recoveryKey: recoveryKey, values: values, excludingFromProgress: bypassedRecovery ? .keepSafe : nil)
         switch (step, stage) {
         case (.verify, .waitingForOtherDevice):
             return base.adding(.notice(.status(L10n.firstRunVerifyWaiting())))
@@ -382,7 +385,7 @@ package final class FirstRunController: NSViewController {
         case (.keepSafe, .keyFailed):
             return SetupPage(
                 layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body,
-                parts: [.notice(.refusal(failure.map { "\($0) \(L10n.firstRunKeyFailed())" } ?? L10n.firstRunKeyFailed()))],
+                parts: [.notice(.weather(failure.map { "\($0) \(L10n.firstRunKeyFailed())" } ?? L10n.firstRunKeyFailed(), []))],
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.later, action: .skipStep), trailing: SetupFooterButton(SetupCopy.tryAgain, action: .makeRecoveryKey)))
         default:

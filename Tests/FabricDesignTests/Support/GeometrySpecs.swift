@@ -26,7 +26,7 @@ enum GeometrySpecs {
             textColumn: margin + avatar + Double(FabricMetric[.avatarToText]), parts: parts(listSize: size))
     }
 
-    /// The named parts' values (2.3 to 2.5); a token whose table gives a range (`listWidth`, `rightCardWidth`,
+    /// The named parts' values (2.3 to 2.5); a token whose table gives a range (`listWidth`,
     /// `searchResultsWidth`) is read as its narrowest and widest values.
     static func parts(listSize: ListSize) -> GeometryPartSpec {
         GeometryPartSpec(
@@ -39,7 +39,7 @@ enum GeometrySpecs {
             reactionGap: value(.reactionGap), repliesBar: value(.repliesBar), dateDivider: value(.dateDivider), newLine: value(.newLine),
             composerSideInset: value(.composerSideInset), composerBottom: value(.composerBottom),
             composerRows: [value(.composerOneRow), value(.composerTwoRow)], composerSend: value(.composerSend), typingStrip: value(.typingStrip),
-            rightCardWidth: range(.rightCardWidth, from: 1, to: 2), searchResultsWidth: range(.searchResultsWidth, from: 1, to: 2))
+            rightCardMinimum: number(.rightCardWidth, at: 1), searchResultsWidth: range(.searchResultsWidth, from: 1, to: 2))
     }
 
     /// A token's first value.

@@ -654,9 +654,6 @@ extension EnvironmentValues {
 /// fill at rest, `rowHover` on a radius-6 plate while the pointer is over it and that fill once more while it is pressed
 /// (`ContentButtonLook`'s plain button), the pointing hand over it. The label sets the plate's size.
 struct PrefsPlainButtonStyle: ButtonStyle {
-    /// The plate's corner radius.
-    static let radius: CGFloat = 6
-
     /// The button: its face in the state the pointer and the mouse put it in.
     func makeBody(configuration: Configuration) -> some View {
         PrefsStatefulButton(configuration: configuration) { state, contrast in
@@ -666,17 +663,11 @@ struct PrefsPlainButtonStyle: ButtonStyle {
 
     /// What a plain button showing `label` draws in `state`.
     static func face<Label: View>(_ label: Label, state: ContentButtonState, contrast: ContrastSetting) -> some View {
-        label
-            .background(RoundedRectangle(cornerRadius: radius, style: .circular).fill(fill(in: state, contrast: contrast)))
-            .contentShape(RoundedRectangle(cornerRadius: radius, style: .circular))
-    }
-
-    /// The plate in `state`: clear at rest.
-    static func fill(in state: ContentButtonState, contrast: ContrastSetting) -> Color {
-        guard state != .rest else {
-            return .clear
-        }
-        return Color(nsColor: PrefsButtonLook.colour(of: .plain, in: state, contrast: contrast))
+        let geometry = SettingsButtonGeometry.icon
+        let fill = state == .rest ? nil : PrefsButtonLook.colour(of: .plain, in: state, contrast: contrast)
+        return label
+            .background(ButtonBackground(geometry: geometry, fill: fill))
+            .contentShape(geometry.hitShape)
     }
 }
 
