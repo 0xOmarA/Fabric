@@ -227,6 +227,9 @@ extension MainWindowController: MenuBarFacts {
     /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
+        if shownFacts?.room != session?.shownRoom {
+            shell.cancelRightCardTransition()
+        }
         // The conversation shown before stays on screen, whole, until the next one can show its header over its rows.
         lowerPaneCurtain(switchingTo: session?.shownRoom)
         if search?.previewing != true {
