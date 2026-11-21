@@ -1,4 +1,4 @@
-package import AppKit
+public import AppKit
 
 /// The native TextKit 2 editing surface shared by the inline and conversation composers.
 package enum ComposerNativeEditor {
@@ -15,6 +15,14 @@ package enum ComposerNativeEditor {
         let storage = NSTextContentStorage()
         storage.addTextLayoutManager(layout)
         return (CGRect(origin: .zero, size: initialSize), container, storage)
+    }
+
+    /// The native content shared by clearing the editor and deleting a literal shortcut.
+    package static func emptyText() -> NSAttributedString { NSAttributedString() }
+
+    /// The unformatted prefix AppKit exposes for accessibility list items.
+    package static func accessibilityListPrefix(_ marker: String) -> NSAttributedString {
+        NSAttributedString(string: marker + " ")
     }
 
     /// Sets up native text editing without changing the host's input-method or spelling routes.
@@ -35,5 +43,17 @@ package enum ComposerNativeEditor {
         view.autoresizingMask = [.width]
         view.typingAttributes = typingAttributes
         view.setAccessibilityIdentifier("composer")
+    }
+}
+
+/// The native editor draws its document marks behind TextKit's content.
+open class ComposerNativeEditorView: NSTextView {
+    /// Supplies the current marks and resolved palette from the editing document.
+    package var documentDecoration: (() -> ComposerDocumentDecoration?)?
+
+    /// Paints the marks in the dirty area before letting TextKit draw the text and caret.
+    override public func draw(_ dirtyRect: NSRect) {
+        documentDecoration?()?.draw(in: dirtyRect)
+        super.draw(dirtyRect)
     }
 }

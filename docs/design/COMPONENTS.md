@@ -466,7 +466,8 @@ places saved or unavailable packs beside their Remove actions in a bounded list.
 the shared C67 title, close control and primary Done action.
 
 `ComposerNativeEditor` installs the TextKit 2 storage and native controls for both editor placements.
-Each host supplies its typing font and spelling policy.
+`ComposerNativeEditorView` paints the document marks behind the native text and caret. Each host supplies its typing
+font, spelling policy, and measured document marks.
 `ComposerAccessoryText` fits the placeholder and Return hint, `ComposerInlineNotice` places edit failures beneath
 the draft, and `ComposerPollHeader` keeps the choices' options and Cancel above the scrolling fields.
 
