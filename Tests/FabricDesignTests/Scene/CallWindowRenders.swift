@@ -156,6 +156,48 @@ struct CallWindowRenders {
         }
     }
 
+    /// Two production invitation panels share the first list-pane anchor and keep the lower invitation visible.
+    @Test func simultaneousMirrorsRenderWithSeparateResponses() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "simultaneous-rings")
+        let size = DesignSize(width: 360, height: 320)
+        let window = FixtureWindows.make(size: size)
+        let backdrop = ListPaneSwatch(frame: CGRect(x: 0, y: 0, width: size.width, height: size.height))
+        window.contentView = backdrop
+        let facts = Self.facts(.incoming, streams: .none)
+        let invitations = [
+            RingMirrorContent(facts, account: UserText("Work")),
+            RingMirrorContent(facts, account: UserText("Personal")),
+        ]
+        let anchor = CGPoint(x: 80, y: 8)
+
+        // Act
+        let frames = invitations.enumerated().map { index, content in
+            let panel = RingMirrorPanel(content: content, name: UserText("Ava Chen"), face: .person("@ava:example.org")) { _ in }
+            panel.place(.window(window, origin: anchor), slot: index, display: .held)
+            let frame = CGRect(origin: window.convertPoint(fromScreen: panel.panel.frame.origin), size: panel.panel.frame.size)
+            panel.panel.contentView = nil
+            panel.row.appearance = NSAppearance(named: .darkAqua)
+            panel.row.frame = frame
+            backdrop.addSubview(panel.row)
+            return frame
+        }
+        let outputs = try RenderSet.a.appearances.map { appearance in
+            let key = try RenderKey(surface: "s25", state: "ring-simultaneous", appearance: appearance, size: size)
+            return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+        }
+
+        // Assert
+        let primary = try #require(frames.first)
+        let secondary = try #require(frames.last)
+        #expect(primary.origin == anchor)
+        #expect(secondary.minY - primary.maxY == 8)
+        #expect(frames.allSatisfy(backdrop.bounds.contains))
+        for output in outputs {
+            #expect(output.sidecar.views.filter { $0.region == .ringMirror && $0.visibility == .shown }.count == 2)
+        }
+    }
+
     /// The production call window of `shown`, never shown on screen.
     static func window(for shown: Shown) -> CallWindowController {
         let content = CallWindowContent(shown.facts, connectedFor: shown.connectedFor, callBack: shown.callBack)
