@@ -7477,7 +7477,7 @@
 "shortcutOpenCameraPrivacy" = "Open Camera Privacy Settings";
 
 /* Keyboard command for changing the search engine in Advanced Settings. */
-"shortcutSwitchSearchEngine" = "Switch Search Engine";
+"shortcutSwitchSearchEngine" = "Switch Message Search";
 
 /* Configurable command to hold or resume a call. */
 "shortcutToggleHoldCall" = "Hold or Resume Call";

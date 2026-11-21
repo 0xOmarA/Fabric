@@ -17734,7 +17734,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .shortcutSwitchSearchEngine:
             return L10nTemplate(segments: [
-                .literal("Switch Search Engine"),
+                .literal("Switch Message Search"),
             ])
         case .shortcutToggleHoldCall:
             return L10nTemplate(segments: [
