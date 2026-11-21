@@ -899,5 +899,29 @@
     ],
     "call": "\\b(?:SetupSelectBoxView(?:\\.configureMenu)?|SetupSelectBox)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*SetupSelectBoxView\\s*[:{]"
+  },
+  {
+    "name": "RightCardTransition",
+    "owners": [
+      "Sources/FabricComponents/Shell/RightCardTransition.swift"
+    ],
+    "call": "\\bRightCardTransition\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*RightCardTransition\\w*\\s*[:{]"
+  },
+  {
+    "name": "ReactionPickerPlacement",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionPickerPlacement.swift"
+    ],
+    "call": "\\bReactionPickerPlacement\\s*\\.frame\\s*\\(",
+    "bypass": "\\b(?:struct|enum)\\s+\\w*ReactionPickerPlacement\\b"
+  },
+  {
+    "name": "ListWidthTransition",
+    "owners": [
+      "Sources/FabricComponents/Shell/ListWidthTransition.swift"
+    ],
+    "call": "\\bListWidthTransition\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ListWidthTransition\\s*[:{]"
   }
 ]

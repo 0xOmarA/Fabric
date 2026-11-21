@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// The main window's content view controller (DESIGN.md 3.3.1, 3.3.3, C30): its view is the field, the window's root,
 /// holding the rail, 72 pt along the window's leading edge below the band, and the split view from the rail to the
@@ -38,9 +39,13 @@ package final class ShellRootController: NSViewController {
     package let split: MainSplitViewController
     /// The layout applied last.
     package private(set) var layout = CardLayout.floating
+    /// The presentation of the split's trailing divider.
+    private let rightCardTransition = RightCardTransition()
     /// Called with the window x at which the conversation starts, and the window's width, whenever the list pane or the
     /// layout changes, so the toolbar's search field starts there and takes its share, as Slack's does.
     package var contentLeadingChanged: (_ leading: CGFloat, _ windowWidth: CGFloat) -> Void = { _, _ in }
+    /// Moves the divider between the list pane and conversation.
+    private let listWidthTransition = ListWidthTransition()
     /// The docked call bar along the window's foot, under the rail, the list pane and the cards, while a call's window
     /// is hidden (DESIGN.md 3.25.2, Slack's docked huddle bar): the rail and the split view stop above it.
     package var dockBar: NSView? {
@@ -95,10 +100,46 @@ package final class ShellRootController: NSViewController {
         rightCard = CardHostController(content: right, options: options, identifier: ShellIdentifier.rightCard)
         split = MainSplitViewController(list: listPane, conversation: conversationCard, right: rightCard)
         super.init(nibName: nil, bundle: nil)
+        split.listWidthPresentation = { [weak self] apply in
+            guard let self else {
+                apply()
+                return
+            }
+            self.listWidthTransition.perform(
+                reduced: self.options.options.motion == .reduced, duration: MotionToken.standard.seconds, host: self.field,
+                list: self.listPane.view, conversation: self.conversationCard.card, conversationFill: self.conversationCard.card.contentView,
+                apply: apply)
+        }
         rail.attach(field: field, options: options)
         split.layoutChanged = { [weak self] in
             self?.placeCards()
         }
+        split.rightCardPresentation = { [weak self] opening, animated, apply in
+            guard let self else {
+                apply()
+                return
+            }
+            self.presentRightCard(opening: opening, animated: animated, apply: apply)
+        }
+    }
+
+    /// Removes transient conversation pictures before a room or account changes.
+    package func cancelRightCardTransition() {
+        rightCardTransition.cancel()
+    }
+
+    /// Presents the two widths around the live divider while the transcript keeps its reading position.
+    private func presentRightCard(opening: Bool, animated: Bool, apply: () -> Void) {
+        guard animated else {
+            cancelRightCardTransition()
+            apply()
+            return
+        }
+        let reduced = options.options.motion == .reduced
+        rightCardTransition.perform(
+            opening: opening, reduced: reduced, duration: reduced ? MotionToken.quick.seconds : MotionToken.standard.seconds,
+            rightToLeft: field.userInterfaceLayoutDirection == .rightToLeft, gutter: split.trailingGutter, split: split.view, host: field,
+            conversation: conversationCard.card, conversationFill: conversationCard.card.contentView, side: rightCard.card, apply: apply)
     }
 
     /// Controllers are built in code only.

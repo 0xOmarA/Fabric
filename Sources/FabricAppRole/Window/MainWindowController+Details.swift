@@ -545,7 +545,7 @@ extension MainWindowController {
         releaseThreadForOtherContent()
         inspector.show(.profile(peer), controller: panel)
         sideCard.slots.fill(.header, with: panel.headerController)
-        split.showRightCard(true)
+        split.showRightCard(true, animated: true)
         followPanelPresence(of: peer, in: session)
         readServerAdministration(in: session)
         readTimeZone(of: peer, in: session)
@@ -705,7 +705,7 @@ extension MainWindowController {
     /// Closes the open sheet or panel, and gives up an open still reading; their account's scope forgets them. A sheet still
     /// queued behind another of the window's sheets (an alert that was up when it began) ends too, so it never shows
     /// later with no details behind it.
-    func closeDetails() {
+    func closeDetails(animated: Bool = false) {
         details.ticket &+= 1
         endOpening()
         details.presentation?.end()
@@ -719,10 +719,10 @@ extension MainWindowController {
         details.feed = nil
         details.membersFilter = nil
         if details.panel != nil {
+            split.showRightCard(false, animated: animated)
             details.panel = nil
             sideCard.slots.clear(.header)
             inspector.clear()
-            split.showRightCard(false)
         }
         endDetails()
         closePromptsOfAnotherConversation()
