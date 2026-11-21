@@ -115,6 +115,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     private(set) var swipeEdge: NSTableView.RowActionEdge?
     /// Horizontal drag distance, clamped to the action width.
     private var swipeReveal: CGFloat = 0
+    /// Restores the platform's original clipping policy when the gesture closes.
+    private var clipsBeforeSwipe: Bool?
     /// Leaves a portion of the conversation visible on very narrow rows or with long translated actions.
     private var swipeContentMinimum: CGFloat { FabricMetric.listRowPitch(.large) }
 
@@ -133,6 +135,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             action.buttonAction { perform(action.kind) }
         })
         swipeActionsView = strip
+        clipsBeforeSwipe = clipsToBounds
         clipsToBounds = true
         addSubview(strip, positioned: .above, relativeTo: nil)
     }
@@ -151,7 +154,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         self.swipeActionsView = nil
         swipeEdge = nil
         swipeReveal = 0
-        clipsToBounds = false
+        if let clipsBeforeSwipe { clipsToBounds = clipsBeforeSwipe }
+        clipsBeforeSwipe = nil
         needsLayout = true
         layoutSubtreeIfNeeded()
     }

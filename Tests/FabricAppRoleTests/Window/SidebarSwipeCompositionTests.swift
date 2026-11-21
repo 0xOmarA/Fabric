@@ -1,5 +1,9 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
+import FabricComponents
+import FabricCore
+import FabricNotify
 import FabricPlatform
 import FabricPresentation
 import FabricStrings
@@ -25,12 +29,20 @@ struct SidebarSwipeCompositionTests {
 
         // Act
         let buttons = try Self.reveal(row, in: window)
-        let button = try #require(buttons.first { $0.title == "Leave" })
+        let alerts = try #require(buttons.first { $0.title == L10n.menuHideAlerts() })
         let overlap = Self.titleOverlaps(row, buttons: buttons)
         let moved = row.partFrames.name.minX < originalName.minX
         let before = open.scene.prompts.confirmations.count
-        let leaveClick = await open.scene.settled { Self.click(button, in: window) }
-        let menu = try #require(list.rowMenu(try #require(list.rows.first { $0.item?.id == room })))
+        let alertsClick = await open.scene.settled { Self.click(alerts, in: window) }
+        await open.scene.settle { list.displayed.first { $0.id == room }?.alerts == .hidden }
+        let currentIndex = try #require(list.row(of: room))
+        let currentRow = try #require(list.table.rowView(atRow: currentIndex, makeIfNecessary: true) as? RoomListRowView)
+        let currentButtons = try Self.reveal(currentRow, in: window)
+        let renamed = currentButtons.contains { $0.title == L10n.menuShowAlerts() }
+        let leave = try #require(currentButtons.first { $0.title == L10n.menuLeaveRoom() })
+        let leaveClick = await open.scene.settled { Self.click(leave, in: window) }
+        let listEntry = try #require(list.rows.first { $0.item?.id == room })
+        let menu = try #require(list.rowMenu(listEntry))
         let leaveIndex = try #require(menu.items.firstIndex { $0.title == L10n.menuLeaveConversation() })
         await open.scene.settled { menu.performActionForItem(at: leaveIndex) }
         let prompts = open.scene.prompts.confirmations
@@ -41,7 +53,7 @@ struct SidebarSwipeCompositionTests {
         // Assert
         #expect(moved && !overlap)
         #expect(before == 0)
-        #expect(leaveClick)
+        #expect(alertsClick && renamed && leaveClick)
         #expect(prompts.map(\.confirmTitle) == [AppCopy.leaveConfirm, AppCopy.leaveConfirm])
         #expect(prompts.first?.message == prompts.last?.message)
         #expect(writes == 0)

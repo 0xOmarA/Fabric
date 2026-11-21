@@ -6,7 +6,7 @@ extension SuiteDriverCommands {
         guard let hit = window.contentView?.hitTest(point) else { return false }
         let screenPoint = window.convertPoint(toScreen: point)
         let quartzPoint = CGPoint(x: screenPoint.x, y: CGDisplayBounds(CGMainDisplayID()).height - screenPoint.y)
-        let phases: [(NSEvent.Phase, Int32)] = [(.began, distance / 3), (.changed, distance - distance / 3), (.ended, 0)]
+        let phases: [(CGScrollPhase, Int32)] = [(.began, distance / 3), (.changed, distance - distance / 3), (.ended, 0)]
         for (phase, horizontal) in phases {
             guard let quartz = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: horizontal, wheel3: 0) else { return false }
             quartz.location = quartzPoint
