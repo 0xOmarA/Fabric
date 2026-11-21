@@ -227,11 +227,13 @@ struct CustomEmoteTests {
         let row = AutocompleteSuggestion(title: ":wave:", insertion: .emote(Self.wave), leading: .packImage(Self.wave.url), detail: "Pack")
         let placement = SuggestionPlacement(caret: nil, composer: CGRect(x: 0, y: 0, width: 600, height: 80), rows: 1, commands: false)
         popup.show([row], typed: "w", selected: 0, at: placement)
-        let before = try #require(popup.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SuggestionCell)
+        let firstBefore = try checkedRow(0, of: popup.table.numberOfRows, "autocomplete before typing")
+        let before = try #require(popup.table.view(atColumn: 0, row: firstBefore, makeIfNecessary: true) as? SuggestionCell)
 
         // Act
         popup.show([row], typed: "wa", selected: 0, at: placement)
-        let after = try #require(popup.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SuggestionCell)
+        let firstAfter = try checkedRow(0, of: popup.table.numberOfRows, "autocomplete after typing")
+        let after = try #require(popup.table.view(atColumn: 0, row: firstAfter, makeIfNecessary: true) as? SuggestionCell)
         let releasesWhileShown = images.released.count
         popup.close()
 
