@@ -1232,6 +1232,14 @@
     "bypass": "\\b(?:class|struct)\\s+\\w*AppKitFormSurface\\w*\\s*[:{]"
   },
   {
+    "name": "RowAccessibilityTarget",
+    "owners": [
+      "Sources/FabricComponents/Accessibility/RowAccessibilityTarget.swift"
+    ],
+    "call": "\\b(?:RowAccessibilityTarget|RowPressTarget)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:PressableView|RowPressTarget)\\s*:\\s*NSView\\b"
+  },
+  {
     "name": "GallerySheetLayoutView",
     "owners": [
       "Sources/FabricComponents/Design/GallerySheetLayoutView.swift"
