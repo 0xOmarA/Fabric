@@ -1,11 +1,13 @@
 """Integration tests for the admission queue using the lead scripts and an isolated origin."""
 
+import argparse
 import fcntl
 from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -31,6 +33,9 @@ verb, *args = sys.argv[1:]
 if verb == 'submit':
     boundary = args.index('--')
     opts = dict(zip(args[:boundary:2], args[1:boundary:2]))
+    if opts.get('--label', '').endswith(': source'):
+        with (root / 'quiet-trace').open('a') as out:
+            print(json.dumps(['preflight-source', time.time()]), file=out)
     id = f'1120-170000-{len(list(jobs.glob("*.json"))):04x}'
     cwd = opts['--cwd']
     call = args[boundary + 1:]
@@ -65,7 +70,8 @@ elif verb == 'quiet':
     with (root / 'quiet-events').open('a') as out:
         print(action, file=out)
     with (root / 'quiet-trace').open('a') as out:
-        print(json.dumps([action, time.time()]), file=out)
+        traced = 'probe' if action == 'wait' and args[-1] == '0' else action
+        print(json.dumps([traced, time.time()]), file=out)
     if action == 'on':
         state.write_text(args[args.index('--by') + 1])
     if action == 'off':
@@ -73,7 +79,10 @@ elif verb == 'quiet':
             sys.exit('quiet owner differs')
         state.unlink(missing_ok=True)
     elif action == 'wait':
-        print('quiet: waited 0s; no job below priority 11 runs')
+        if traced == 'probe' and (root / 'draining-helper').exists():
+            print('quiet: still running: helper')
+        else:
+            print('quiet: waited 0s; no job below priority 11 runs')
     elif action in ('show', 'on'):
         print(f'quiet: ON since 17:00:00 by {state.read_text()}, until 18:00' if state.exists() else 'quiet: off')
 else:
@@ -605,6 +614,65 @@ done
         self.assertEqual(state["resolved"][conflict], "refused")
         events = (self.state / "events.log").read_text()
         self.assertLess(events.index("| landed |"), events.index("| refused | conflicting-edit "))
+
+    def test_red_six_head_batch_checks_halves_and_only_refuses_the_red_single(self):
+        # Arrange
+        red = self.submit("red-first", "Sources/math.txt", "5\n")
+        green = [self.submit(f"green-{i}", f"Sources/green-{i}.txt", str(i)) for i in range(5)]
+
+        # Act
+        self.queue("--max-batch", "6")
+
+        # Assert
+        rows = self.shadow_rows()
+        self.assertEqual([row["heads"] for row in rows],
+                         [[red, *green], [red, *green[:2]], [red], green[:2], green[2:]])
+        history = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(history["resolved"], {red: "refused", **{head: "landed" for head in green}})
+        tip = self.git("rev-parse", "develop")
+        self.assertEqual(rows[-1]["base"], rows[-2]["candidate"])
+        self.assertEqual(self.git("ls-remote", "origin", "refs/heads/develop").split()[0], tip)
+        self.assertEqual(self.git("merge-base", "develop", red), self.base)
+
+    def test_stale_split_leaf_does_not_take_quiet_or_reset_the_helper_break(self):
+        # Arrange
+        stale = self.submit("stale", "Sources/obsolete.txt", "old\n")
+        self.ready.write_text("")
+        self.state.mkdir()
+        pause = self.state / "helper-pause.json"
+        previous = json.dumps({"released": time.time(), "helpers_waiting": True})
+        pause.write_text(previous)
+        module = runpy.run_path(str(QUEUE))
+        args = argparse.Namespace(repo=self.repo, scratch=self.scratch, state=self.state, ready=self.ready,
+                                  allowed_signers=self.signers, from_now=False, hold_tag=[],
+                                  quiet_seconds=60, helper_break_seconds=300, poll=0.05)
+
+        # Act
+        with (self.state / "fixture.lock").open("w") as lock:
+            worker = module["Queue"](args, lock.fileno())
+            worker.attempt([module["Request"]("stale", stale, "", "speed-1120", time.time())])
+
+        # Assert
+        self.assertEqual(pause.read_text(), previous)
+        self.assertFalse((self.repo / ".tools/testq/state/quiet-events").exists())
+        self.assertFalse((self.state / "shadow.jsonl").exists())
+
+    def test_preflight_starts_before_the_full_quiet_drain(self):
+        # Arrange
+        self.submit("ready", "Sources/ready.txt", "ready\n")
+        trace = self.repo / ".tools/testq/state/quiet-trace"
+        trace.parent.mkdir(parents=True)
+        (trace.parent / "draining-helper").touch()
+
+        # Act
+        self.queue("--quiet-seconds", "60")
+
+        # Assert
+        actions = [json.loads(line)[0] for line in trace.read_text().splitlines()]
+        self.assertLess(actions.index("on"), actions.index("probe"))
+        self.assertLess(actions.index("probe"), actions.index("preflight-source"))
+        self.assertLess(actions.index("preflight-source"), actions.index("wait"))
+        self.assertEqual(self.shadow_rows()[0]["disposition"], "full-green")
 
     def test_quiet_retry_records_the_two_jobs_and_exact_candidate(self):
         head = self.submit("needs-quiet", "Sources/math.txt", "quiet\n")
