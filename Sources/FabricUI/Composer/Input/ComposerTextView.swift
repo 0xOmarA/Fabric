@@ -123,6 +123,7 @@ package final class ComposerTextView: NSTextView {
 
     /// Records the event whose commands follow, so a Return knows its chord, then lets the text system interpret it.
     override package func keyDown(with event: NSEvent) {
+        if !hasMarkedText(), ComposerShortcuts.unsupportedSnippetKey.matches(event) { return }
         interpretedEvent = event
         defer { interpretedEvent = nil }
         super.keyDown(with: event)
@@ -136,9 +137,6 @@ package final class ComposerTextView: NSTextView {
         }
         let event = interpretedEvent ?? NSApp.currentEvent
         let key = ComposerKey(selector, modifiers: event?.modifierFlags ?? [])
-        if case .returnKey(.unsupported) = key, let event, ComposerShortcuts.unsupportedSnippetKey.matches(event), !hasMarkedText() {
-            return
-        }
         if let event, !hasMarkedText(), let command = contextualShortcut(for: key), !shortcutBindings.keys(for: command).contains(where: { $0.matches(event) }) {
             if case .returnKey(.plain) = key, keyContext().popup == .hidden {
                 insertComposerNewline()
