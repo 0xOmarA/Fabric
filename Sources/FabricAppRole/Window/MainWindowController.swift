@@ -1455,7 +1455,9 @@ extension MainWindowController: DestinationNavigating {
                 refuseSignedOut(account)
                 return
             }
-            session.show(room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor, thread: thread)
+            session.show(
+                room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor,
+                thread: thread, focusConversation: true)
             parts.recording.record(.navigated(record))
             then(session)
             return
@@ -1486,7 +1488,9 @@ extension MainWindowController: DestinationNavigating {
                 self?.refuseSignedOut(account)
                 return
             }
-            opened.show(room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor, thread: thread)
+            opened.show(
+                room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor,
+                thread: thread, focusConversation: true)
             self.parts.recording.record(.navigated(record))
             then(opened)
         }

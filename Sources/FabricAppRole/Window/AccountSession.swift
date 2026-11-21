@@ -22,7 +22,7 @@ internal import os
 ///
 /// Every model reads the account's UI reader pool and change feed (`AccountSurface`), which outlive handovers, so the
 /// window drawn at launch from the last owner's store keeps updating when this process or the agent owns. A room
-/// opened by a pointer click moves focus to its composer; one opened from the keyboard keeps focus in the list
+/// explicitly opened moves focus to its visible composer; stepping through list rows keeps focus in the list
 /// (ES 1.8.7). A navigation (a notification click, a link) shows its room at the asked anchor, selects the row without
 /// opening it a second time, and reports the event once the timeline shows it (`LaunchMilestone.eventShown`).
 ///
@@ -182,6 +182,8 @@ package final class AccountSession {
     /// The rooms whose Accept still runs, so a bar built for one again (the conversation shown again before its join
     /// ended) says "Joining…" too.
     private var acceptsRunning: Set<RoomId> = []
+    /// An accepted invitation waiting for the joined room's composer to become visible.
+    private var focusAfterAcceptance: RoomId?
     /// Shows Ask Again's request popover under its button: a transient popover, as a directory row's ([C66]); a test
     /// replaces it so no popover window opens.
     package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
@@ -996,12 +998,18 @@ package final class AccountSession {
     /// The room list chose `room`: it opens at its first unread message under the New line when it has unread
     /// messages, else at its live end (R10, as Slack opens a channel), unless it is already shown.
     package func open(_ room: RoomId, origin: OpenOrigin) {
+        guard drawsInWindow else {
+            return
+        }
         personNavigated()
         if case .room(let current, _, _) = shown, current == room {
+            if origin == .keyboard {
+                services.focus.roomOpened(room)
+            }
             return
         }
         show(room, anchor: openingAnchor(for: room), thread: .main)
-        services.focus.roomOpened(room, by: origin == .pointer ? .pointerInList : .keyboardInList)
+        services.focus.roomOpened(room, keepingListFocus: origin == .selection)
         services.recording.record(.navigated(.room(surface.key, room)))
     }
 
@@ -1019,11 +1027,12 @@ package final class AccountSession {
     ///
     /// Only a session that `drawsInWindow` shows anything: a navigation that ends after the account left, or after the
     /// window moved on to another account, leaves the window as it is.
-    package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection) {
+    package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection, focusConversation: Bool = false) {
         guard drawsInWindow else {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
         }
+        focusAfterAcceptance = nil
         FirstConversationCard.dismiss(in: services.pane)
         activityLines.changed = { [weak self] in self?.activityLinesChanged() }
         activityLines.follow()
@@ -1070,6 +1079,8 @@ package final class AccountSession {
         if acceptsRunning.contains(room) {
             bar.showAccepting()
         }
+        retainListFocusBeforeHiding(pane.composerSurface)
+        retainListFocusBeforeHiding(pane.standingBar)
         pane.showRoom(composer: composer, bar: bar)
         shownTyping = ShownTyping(room: room, surface: surface, strip: pane.composerSurface, announcer: services.typing) { [weak self, weak pane, weak composer] in
             guard let self, let pane, let composer else {
@@ -1085,6 +1096,9 @@ package final class AccountSession {
         let preview = showsPreview
         if !preview {
             selectRow(of: room)
+            if focusConversation {
+                services.focus.roomOpened(room)
+            }
         }
         watchForEvent(of: anchor, in: room)
         undeliveredWatch = nil
@@ -1168,7 +1182,7 @@ package final class AccountSession {
         let pane = services.pane
         let inform: @MainActor (String) -> Void = { [weak ui, weak pane] message in ui?.inform(message, on: pane?.hostWindow) }
         let watch = JoinWatch(readers: surface.readers, feed: surface.feed, own: surface.account.userId, access: capabilities.current.tokenAccess)
-        return RoomStandingBar(
+        let bar = RoomStandingBar(
             actions: RoomStandingActions(
                 accept: { [weak self] ended in
                     guard let self else {
@@ -1185,10 +1199,18 @@ package final class AccountSession {
                             self?.services.pane.standingBar?.endAccepting()
                         }
                     }
-                    tasks.spawn {
-                        await InviteAcceptance.run(
+                    let standingAtPress = self.standing
+                    tasks.spawn { [weak self, weak standingAtPress] in
+                        let outcome = await InviteAcceptance.run(
                             submit: { () throws(CommandSubmitFailure) in try await actions.accept(room) },
                             follow: { intent in await watch.end(of: intent, in: room, known: .otherOrUnknown) }, inform: inform, ended: finish)
+                        guard outcome == .joined, let self, let standingAtPress, self.standing === standingAtPress,
+                              self.drawsInWindow, self.shownRoom == room
+                        else {
+                            return
+                        }
+                        self.focusAfterAcceptance = room
+                        self.focusAcceptedComposerIfVisible(room)
                     }
                 },
                 decline: { [weak self] in
@@ -1260,6 +1282,10 @@ package final class AccountSession {
                         }
                     }
                 }))
+        bar.beforeAccept = { [weak self, weak bar] in
+            self?.retainListFocusBeforeHiding(bar)
+        }
+        return bar
     }
 
     /// Opens the request popover for a held conversation or a request the server previously refused.
@@ -1494,15 +1520,25 @@ package final class AccountSession {
         }
         let resolved: RoomStanding
         if standing == .notRead {
-            switch list.displayed.first(where: { $0.id == room })?.standing {
-            case .held(.banned)?: resolved = .banned
-            case .knocked?: resolved = .requestPending
+            let row = list.displayed.first { $0.id == room }
+            switch (row?.standing, row?.preview) {
+            case (.held(.banned)?, _): resolved = .banned
+            case (.knocked?, _): resolved = .requestPending
+            case (_, .invitation?): resolved = .invited(.open(nil))
             default: resolved = standing
             }
         } else {
             resolved = standing
         }
         let content = Self.standingContent(resolved, capabilities: capabilities.current)
+        switch (services.pane.standing, content) {
+        case (.composer, .bar):
+            retainListFocusBeforeHiding(services.pane.composerSurface)
+        case (.bar, .composer):
+            retainListFocusBeforeHiding(services.pane.standingBar)
+        default:
+            break
+        }
         switch (resolved, content) {
         case (.replaced, _):
             showReplacedBar(of: model)
@@ -1510,6 +1546,32 @@ package final class AccountSession {
             showReplacedBar(of: model, held: held)
         default:
             services.pane.showStanding(content)
+        }
+        focusAcceptedComposerIfVisible(room)
+    }
+
+    /// Hands the keyboard to the list before AppKit chooses a new field for a removed room control.
+    private func retainListFocusBeforeHiding(_ view: NSView?) {
+        guard let view, let window = services.pane.hostWindow, let responder = window.firstResponder as? NSView,
+              responder === view || responder.isDescendant(of: view)
+        else {
+            return
+        }
+        if services.focus.focus(.roomList) == .notRegistered {
+            window.makeFirstResponder(nil)
+        }
+    }
+
+    /// Focuses the composer once both the accepted join and its visible editor are available.
+    private func focusAcceptedComposerIfVisible(_ room: RoomId) {
+        guard focusAfterAcceptance == room, case .composer = services.pane.standing else { return }
+        focusAfterAcceptance = nil
+        guard !services.focus.hasKeyboard(.searchField) else { return }
+        switch services.focus.current {
+        case .transient?, .rightCard?:
+            return
+        default:
+            services.focus.roomOpened(room)
         }
     }
 

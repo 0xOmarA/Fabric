@@ -291,7 +291,7 @@ extension MainWindowController {
         }
         let draft = newMessage?.composerUnder
         closeNewMessage(restoring: false)
-        session.show(room, anchor: .liveEnd, thread: .main)
+        session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
         if let composer = pane.composer {
             carry(draft, attachments: attachments, into: composer)

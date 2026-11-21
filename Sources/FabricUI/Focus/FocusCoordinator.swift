@@ -7,12 +7,12 @@ package import FabricCore
 /// the call, so a panel opened by a shortcut receives every following key event in order without any timing.
 /// Transient surfaces (sheets, popovers, the reply overlay's composer) push themselves and give focus back to the previous owner
 /// when they are dismissed; Escape does the same. Typing while the timeline has focus is forwarded, first character
-/// included, to the active composer. Opening a room by pointer, quick switcher or link focuses its composer; opening
-/// it from the keyboard inside the list keeps focus in the list.
+/// included, to the active composer. Explicitly opening a room focuses its visible composer. Stepping through the
+/// list, or opening a room that cannot be composed in, keeps the focus on the list.
 ///
 /// ```swift
 /// focus.register(composer.textView, as: .mainComposer(room), in: window)
-/// focus.roomOpened(room, by: .pointerInList)       // the composer is first responder when this returns
+/// focus.roomOpened(room)       // the composer is first responder when this returns
 /// ```
 package final class FocusCoordinator {
     /// The registered views, held weakly.
@@ -39,6 +39,16 @@ package final class FocusCoordinator {
     package func unregister(_ owner: FocusOwner) {
         registrations[owner] = nil
         stack.removeAll { $0 == owner }
+    }
+
+    /// Whether a field or its native editor currently owns the keyboard.
+    package func hasKeyboard(_ owner: FocusOwner) -> Bool {
+        guard let registration = registrations[owner], let view = registration.view,
+              let responder = registration.window?.firstResponder
+        else {
+            return false
+        }
+        return responder === view || responder === (view as? NSTextField)?.currentEditor()
     }
 
     /// Gives focus to `owner`, replacing the current owner unless that is a transient surface still showing.
@@ -95,12 +105,11 @@ package final class FocusCoordinator {
         return outcome
     }
 
-    /// A room was opened: its composer takes focus unless the room was opened from the keyboard inside the list.
-    package func roomOpened(_ room: RoomId, by opening: RoomOpening) {
+    /// Tracks the opened room and gives focus to its visible composer or the sidebar list.
+    package func roomOpened(_ room: RoomId, keepingListFocus: Bool = false) {
         activeRoom = room
-        switch opening {
-        case .pointerInList, .search, .link: focus(.mainComposer(room))
-        case .keyboardInList: focus(.roomList)
+        if keepingListFocus || focus(.mainComposer(room)) == .notRegistered {
+            focus(.roomList)
         }
     }
 
@@ -126,6 +135,9 @@ package final class FocusCoordinator {
             !view.isHiddenOrHasHiddenAncestor
         else {
             return false
+        }
+        if let list = view as? RoomListTableView {
+            return list.takeKeyboardFocus(in: window)
         }
         return window.makeFirstResponder(view)
     }
