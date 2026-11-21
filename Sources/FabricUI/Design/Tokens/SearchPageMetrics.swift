@@ -138,4 +138,6 @@ nonisolated package enum SearchPageMetrics {
     package static let attachmentTop: CGFloat = 8
     /// A file card's height.
     package static let fileCard: CGFloat = 52
+    /// A file preview can grow to this width on either a one- or two-column row.
+    static let fileCardMaxWidth: CGFloat = 360
 }

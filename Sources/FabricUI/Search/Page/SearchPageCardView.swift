@@ -452,9 +452,11 @@ package final class SearchPageCardView: NSView {
         var y = body.frame.maxY
         if !fileCards.isEmpty {
             y += SearchPageMetrics.attachmentTop
-            let cardWidth = min((textWidth - 8) / 2, 360)
+            let gap = SearchPageMetrics.attachmentTop
+            let column = fileCards.count == 1 ? textWidth : max(textWidth - gap, 0) / 2
+            let cardWidth = min(column, SearchPageMetrics.fileCardMaxWidth)
             for (index, card) in fileCards.enumerated() {
-                card.frame = CGRect(x: textX + CGFloat(index) * (cardWidth + 8), y: y, width: cardWidth, height: SearchPageMetrics.fileCard)
+                card.frame = CGRect(x: textX + CGFloat(index) * (cardWidth + gap), y: y, width: cardWidth, height: SearchPageMetrics.fileCard)
             }
             if result.files.count > 2 {
                 moreFiles.sizeToFit()

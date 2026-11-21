@@ -636,6 +636,42 @@ struct SearchPageViewTests {
         #expect(card.faces.map(\.content) == [.defaultAvatar(userID: sara), .personNotKnown])
     }
 
+    /// A lone file has room for its share date and two files share the same row.
+    @Test(arguments: [1, 2])
+    func attachmentColumnsUseAllAvailableSpace(fileCount: Int) throws {
+        // Arrange
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let sender = try UserId("@river:example.org")
+        let locale = Locale(identifier: "en_US")
+        let formatter = TimeFormatter(calendar: Self.calendar, locale: locale)
+        let record = SearchPageRecord(
+            event: try EventId("$files:example.org"), room: try RoomId("!reading:example.org"), sender: sender, threadRoot: nil,
+            kinds: SearchMessageKinds([.file]), text: "Field notes", sent: Date(timeIntervalSince1970: 1_600_000_000))
+        let result = SearchMessageResult(
+            record: record, score: 1, matches: [], senderName: "River", context: .room(name: "reading", mark: .publicRoom),
+            files: (1...fileCount).map { SearchAttachment(name: "Notes \($0).pdf", kind: .document) })
+        let card = SearchPageCardView(result: result, now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: locale)
+
+        // Act
+        let width: CGFloat = 620
+        card.setFrameSize(CGSize(width: width, height: card.height(forWidth: width)))
+        card.layoutSubtreeIfNeeded()
+        let files = card.subviews.compactMap { $0 as? SearchPageFileCard }
+        let first = try #require(files.first)
+
+        // Assert
+        #expect(files.count == fileCount)
+        #expect(first.shared.stringValue.contains("2020"))
+        if fileCount == 1 {
+            #expect(first.frame.width == 360)
+            #expect(first.shared.frame.width >= first.shared.intrinsicContentSize.width)
+        } else if let second = files.last {
+            #expect(second.frame.minX - first.frame.maxX == SearchPageMetrics.attachmentTop)
+            #expect(first.frame.width == second.frame.width)
+            #expect(second.frame.maxX <= card.bounds.maxX)
+        }
+    }
+
     /// Search measures the thread summary like a conversation, even before any replier is known.
     @Test(arguments: [false, true])
     func searchThreadSummaryUsesConversationMetrics(hasRepliers: Bool) throws {
