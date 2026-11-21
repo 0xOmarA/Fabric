@@ -472,10 +472,7 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
     /// The cell's name and current shortcut for its tooltip.
     @MainActor
     package var label: String {
-        let command = ComposerShortcuts.command(for: self)
-        let keys = ShortcutBindings.shared.keys(for: command)
-        let name = VoiceOverText.withoutKeys(localizedLabel)
-        return keys.isEmpty ? name : name + " " + ShortcutCatalog.keyLabels(keys)
+        ShortcutCatalog.hint(for: ComposerShortcuts.command(for: self), title: localizedLabel)
     }
 
     /// The localized name from the existing formatting strings.
