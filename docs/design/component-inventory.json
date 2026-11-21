@@ -768,6 +768,14 @@
     "bypass": "\\bclass\\s+FilesBarEdge\\s*:"
   },
   {
+    "name": "OriginalFileActionState",
+    "owners": [
+      "Sources/FabricComponents/Media/OriginalFileActionState.swift"
+    ],
+    "call": "\\bOriginalFileActionState\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*OriginalFileActionState\\b"
+  },
+  {
     "name": "FileEntryCard",
     "owners": [
       "Sources/FabricComponents/Media/FileEntryCard.swift",

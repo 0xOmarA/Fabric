@@ -143,10 +143,22 @@ package final class FilesItemBar: FilesActionBar {
         showControls(buttons)
     }
 
+    /// Explains the wait on Save without rebuilding the other native controls.
+    func applyOriginalAvailability(_ state: OriginalFileActionState) {
+        guard let button = buttons.first(where: { $0.barAction == .save }) else { return }
+        let window = FormKit.window(of: button)
+        let wasFocused = button.isEnabled && window?.firstResponder === button
+        state.apply(to: button, title: FilesItemAction.save.name)
+        if !state.enabled {
+            button.lit = false
+            if wasFocused { window?.selectNextKeyView(button) }
+        }
+    }
+
     /// Lights only the named action.
     func light(_ action: FilesItemAction?) {
         for button in buttons {
-            button.lit = button.barAction == action
+            button.lit = button.isEnabled && button.barAction == action
         }
     }
 

@@ -285,7 +285,8 @@ package final class AccountSession {
         pollSends = PollSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
         let macClock = surface.time.mac
         mediaOpener = MediaOpener(
-            files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }), downloads: surface.downloads)
+            files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }), downloads: surface.downloads,
+            originalActivity: OriginalMediaActivity())
         viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations

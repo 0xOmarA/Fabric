@@ -335,6 +335,9 @@ The Files action bar arranges the current file's native controls on a shared gla
 and inset interaction treatment stay the same across hover and press. The file host supplies available actions and
 their keyboard and accessibility behavior.
 
+`OriginalFileActionState` applies the same pending reason to the Save button and native menu items. The menu subtitle,
+button tooltip and accessibility help follow the same original download.
+
 ## Files tab layout
 
 `FilesTabSurface` fits the gallery, waiting placeholders and content states under the same 44 pt navigation row.
