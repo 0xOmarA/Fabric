@@ -242,7 +242,7 @@ Current assignments can differ from these defaults. Change them in Settings › 
 | `window.forgetConversation` | window | Unassigned |
 | `window.hideAlerts` | window | ⌥⌘M |
 | `window.jumpToDate` | window | ⇧⌘T |
-| `window.jumpToFirstUnread` | window | ⇧PAGE UP |
+| `window.jumpToFirstUnread` | window | ⇧Page Up |
 | `window.jumpToLatest` | window | ⌘↓ |
 | `window.leaveConversation` | window | Unassigned |
 | `window.markAsRead` | windowOutsideComposer | ⇧⌘U |

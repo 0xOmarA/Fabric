@@ -135,7 +135,7 @@ struct MainMenuTests {
     }
 
     /// The menus, their titles, keys and order are 3.29's table; every Fabric item sends a `FabricMenuActions` selector,
-    /// every action but W14.4's Tags submenu items is on exactly one item, every item names a row of 1.5's feature trace,
+    /// each selector and tag belongs to one command, including its aliases, and each item names a feature trace row,
     /// and with no responder registered every Fabric item is disabled, not missing (CR-W14-6).
     @Test func mainMenuFollowsTheSpecTable() throws {
         // Arrange
@@ -147,7 +147,13 @@ struct MainMenuTests {
         let built = bar.menu.items.compactMap { item in item.submenu.map { (menu: $0.title, items: Self.compared($0)) } }
         let fabricItems = Self.items(of: bar.menu).filter { $0.action.flatMap(FabricMenuAction.init(selector:)) != nil }
         let actions = fabricItems.compactMap { $0.action.flatMap(FabricMenuAction.init(selector:)) }
-        let slots = fabricItems.compactMap { item in item.action.flatMap(FabricMenuAction.init(selector:)).map { "\($0)#\(item.tag)" } }
+        let slots = Dictionary(grouping: fabricItems) { item in
+            "\(item.action.map(NSStringFromSelector) ?? "")#\(item.tag)"
+        }
+        let competingCommands = slots.filter { _, items in
+            let ids = items.map { $0.representedObject as? String }
+            return items.count > 1 && (ids.contains(nil) || Set(ids).count > 1)
+        }.keys.sorted()
         let untraced = Self.traces(of: MenuLayout.menus).filter { trace in
             guard case .feature(let prefix) = trace else {
                 return false
@@ -167,7 +173,7 @@ struct MainMenuTests {
             #expect(builtMenu.items == expected.items, "the \(expected.menu) menu")
         }
         #expect(Set(actions) == Set(FabricMenuAction.allCases).subtracting([.toggleUserTag, .newTag, .toggleShowTimes]))
-        #expect(slots.count == Set(slots).count, "\(slots)")
+        #expect(competingCommands.isEmpty, "\(competingCommands)")
         #expect(untraced == [])
         #expect(enabledStubs.map(\.title) == [])
         #expect(bar.menu(.conversation)?.delegate === bar)

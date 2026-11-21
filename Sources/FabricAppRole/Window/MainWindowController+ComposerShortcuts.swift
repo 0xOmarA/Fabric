@@ -40,7 +40,7 @@ extension MainWindowController {
 
     /// The open picker from a visible composer or editor.
     private var emojiPickerForShortcuts: EmojiPickerController? {
-        let composers = [pane.composer, threadCard.composer, pane.inlineEditor?.composer, threadCard.inlineEditor?.composer]
+        let composers = [pane.composer, threadCard.composer, pane.inlineEditor?.composer, threadCard.inlineEditor?.composer, threadsTab?.replyComposer]
         return composers.compactMap { $0?.emojiPicker }.first { $0.isShown }
     }
 

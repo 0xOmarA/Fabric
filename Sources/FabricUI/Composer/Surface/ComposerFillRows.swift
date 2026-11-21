@@ -1,6 +1,5 @@
 package import AppKit
 internal import FabricCore
-internal import FabricPresentation
 internal import FabricStrings
 
 /// The reply row (DESIGN.md 3.11.8): a context band at the top of the message box with `arrowshape.turn.up.left`,
@@ -158,8 +157,6 @@ package final class ComposerFormattingRow: ComposerBandView {
         style.formats
     }
 
-    /// Updates existing cells when this Mac's shortcut settings change.
-    private var keyObservation: NotificationObservation?
 
     /// A row in `style` whose cells send their actions to `target`.
     package init(target: AnyObject?, action: Selector, style: Style = .bar) {
@@ -199,11 +196,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         moreRule.isHidden = true
         addSubview(moreRule)
         addSubview(more)
-        keyObservation = NotificationObservation(
-            center: .default, names: [ShortcutBindings.didChange], object: ShortcutBindings.shared, delivery: .duringPost
-        ) { [weak self] in
-            self?.refreshShortcutLabels()
-        }
+        ShortcutBindings.shared.observe(self) { [weak self] in self?.refreshShortcutLabels() }
     }
 
     /// Replaces tooltip keys in place, leaving the accessible names as the action names.

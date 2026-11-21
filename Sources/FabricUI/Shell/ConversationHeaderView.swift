@@ -467,7 +467,7 @@ package final class ConversationHeaderView: NSView {
     }
 
     /// Keeps the header's tooltips on the current key assignments.
-    @objc private func updateShortcutHints() {
+    private func updateShortcutHints() {
         titleButton.toolTip = ShortcutCatalog.hint(for: WindowShortcuts.showDetails, title: L10n.headerDetailsTooltip())
         find.toolTip = ShortcutCatalog.hint(for: WindowShortcuts.findInConversation, title: L10n.headerFind())
     }
@@ -477,8 +477,7 @@ package final class ConversationHeaderView: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: Self.height))
         identifier = ShellIdentifier.conversationHeader
         updateShortcutHints()
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(updateShortcutHints), name: ShortcutBindings.didChange, object: nil)
+        ShortcutBindings.shared.observe(self) { [weak self] in self?.updateShortcutHints() }
         wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.group)

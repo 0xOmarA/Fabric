@@ -338,7 +338,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Shows `composer`: its text view goes into the glass and its changes redraw the surface.
     package func bind(_ composer: ComposerController?) {
-        _ = shortcutObservation
+        ShortcutBindings.shared.observe(self) { [weak self] in self?.refresh() }
         if let previous = self.composer, previous !== composer {
             if previous.observer === self {
                 previous.observer = nil
@@ -1094,13 +1094,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             menu.addItem(item)
         }
         return menu
-    }
-
-    /// Follows keyboard assignments in the send tooltip and the Return hint.
-    private lazy var shortcutObservation = NotificationObservation(
-        center: .default, names: [ShortcutBindings.didChange], object: ShortcutBindings.shared, delivery: .duringPost
-    ) { [weak self] in
-        self?.refresh()
     }
 
     /// One item of the Add menu, its symbol 15 pt.
