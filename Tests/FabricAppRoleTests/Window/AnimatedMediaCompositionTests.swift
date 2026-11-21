@@ -4,6 +4,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricMedia
 import FabricPresentation
 import FabricTestScratchTesting
 import FabricTestTime
