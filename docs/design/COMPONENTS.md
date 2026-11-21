@@ -167,6 +167,10 @@ overlay scroller. The host supplies the rows and owns editing, focus, and action
 The step layout can reserve the measured row for a pending operation. The empty row is silent and has no children.
 A short notice can appear or clear without moving the field or actions, and a longer refusal can take the space it needs.
 
+The device grant keeps the manual code and address next to its QR plate. At 480 pt tall it fits the plate to the
+remaining space. If the page still needs scrolling, the visible scroller leads to the rest of the content and the
+status and Cancel stay in the footer.
+
 `SetupWindowChrome` supplies the native launch window. `SetupPageHost` fits the same page in an embedded
 container or in a sheet. On a short registration page, Continue and Back stay visible while the fields scroll.
 `SetupPageTransition` crossfades sign-in and registration pages and moves them 8 pt in the navigation direction
@@ -197,6 +201,28 @@ horizontal and 4 pt vertical extension are included in the native hit target.
 `SetupButtonFace` draws the 44 pt primary and provider actions with the measured hover, press and disabled treatments.
 The primary retains its fill and renders a progress arc during its own request. Setup checkboxes share the kit's
 13 pt choice mark.
+
+## Recovery key card
+
+`RecoveryKeyCardView` displays the already formatted key in first run and Settings. It draws four groups per line
+in 16 pt monospaced type at 16 pt insets, with a 1 pt edge inside its 12 pt corners. The host continues to supply
+the display roles and own the key lifecycle and actions.
+
+## Setup decorative rows
+
+`SetupDecorativeRows` measures and assembles the page header, divided alternatives and action row. Header symbols
+are decorative. The divider preserves the clear space on both sides of its label. Step actions stay in reading order
+as the component moves controls onto successive lines at narrower widths.
+
+## Setup notices, inline rows and type
+
+`SetupNoticeLayout` assembles the status sentence and its optional progress arc, the field refusal and weather line,
+and the field-attached callout. It aligns the warning symbol with the first line of copy and keeps callout links in
+reading order when they wrap. The app supplies the sentence, current ink, contrast and native link actions.
+
+`SetupInlineRows` lays out helper text and its links, the registration lead-in and its action, and a checkbox with
+its policy link. `SetupTextLayout` fits the title to two lines and aligns inline glyphs with the body. The page owns
+which controls and strings each step needs.
 
 ## Media viewer
 

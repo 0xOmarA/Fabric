@@ -983,7 +983,7 @@ private struct EncryptionStatusStrip: View {
                 PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
-                    Text(key).font(.system(.body, design: .monospaced))
+                    RecoveryKeyCard(key: key, label: SetupCopy.recoveryKeyLabel)
                     PrefsButtonRow([PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) }])
                     RecoveryKeyConfirmation(key: key, actions: actions)
                 } else if let followUp {

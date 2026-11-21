@@ -17,7 +17,7 @@ struct SetupRowBuilder {
     let contrast: ContrastSetting
     /// Step 1's app icon.
     let appIcon: NSImage?
-    /// The page view, which keeps the fields, the targets and the fills.
+    /// The page view, which keeps the fields and targets.
     let host: SetupPageView
 
     /// The rows top to bottom, with their gaps: the header, the title and body, the page's parts with `primary` after
@@ -53,11 +53,7 @@ struct SetupRowBuilder {
         }
         rows += parts
         if let leading {
-            let size = leading.titleSize
-            rows.append(
-                SetupRow(kind: .leading, height: size.height, views: [leading]) { frame in
-                    leading.place(titleFrame: CGRect(x: (frame.midX - size.width / 2).rounded(), y: frame.minY, width: size.width, height: size.height))
-                })
+            rows.append(SetupInlineRows.aligned(.leading, view: leading, size: leading.titleSize, alignment: .center, place: leading.place(titleFrame:)))
         }
         return rows
     }
@@ -108,62 +104,29 @@ struct SetupRowBuilder {
     private func stepMethodButton(_ method: SetupMethod) -> SetupMethodButton {
         let stepWidth = min(SetupMethodButton.stepWidth(of: method), width)
         let button = host.methodButton(
-            method, titleSize: SetupMethodButton.titleSizes.first ?? SetupText.stepSkipFont.pointSize, width: stepWidth,
+            method, titleSize: SetupMethodButton.stepTitleSize(for: method), width: stepWidth,
             cornerRadius: SetupMethodButton.step.radius, edgeLine: SetupMethodButton.step.edge)
         button.frame.size = CGSize(width: stepWidth, height: button.fittedHeight)
         return button
     }
 
-    /// The space between two buttons of a step's row (gallery `02-desktop-onboarding/05`: Next to Copy Invite Link).
-    static let stepButtonGap: CGFloat = 20
-    /// How far the leading button's title starts after the button before it (gallery `02-desktop-onboarding/05`: "Skip
-    /// this step" 55 pt after Copy Invite Link).
-    static let stepSkipGap: CGFloat = 55
-
-    /// The step's button row: `buttons` (the primary at its step width, then the methods) left to right from the leading
-    /// edge, 20 pt apart, then `leading`'s title 55 pt after the last, each centred on the row's 44 pt line; a button
-    /// that would pass the column's end starts a new line 12 pt under.
+    /// The primary and secondary actions, followed by the quiet step action.
     private func buttonRow(_ buttons: [NSButton], leading: SetupQuietButton?) -> SetupRow {
-        var sizes = buttons.map { button -> CGSize in
-            if let primary = button as? SetupPrimaryButton {
-                return CGSize(width: min(primary.stepWidth, width), height: SetupPrimaryButton.height)
-            }
-            return button.frame.size
-        }
-        var all: [NSView] = buttons
-        var gaps = Array(repeating: Self.stepButtonGap, count: buttons.count)
-        if let leading {
-            all.append(leading)
-            let titleInset = ((leading.titleSize.width - leading.attributedTitle.size().width) / 2).rounded()
-            gaps.append(Self.stepSkipGap - titleInset)
-            sizes.append(leading.titleSize)
-        }
-        let lineHeight = SetupPrimaryButton.height
-        var origins: [CGPoint] = []
-        var x: CGFloat = 0
-        var line: CGFloat = 0
-        for (index, size) in sizes.enumerated() {
-            let gap = index == 0 ? 0 : gaps[index]
-            if index > 0, x + gap + size.width > width {
-                x = 0
-                line += 1
+        var actions = buttons.map { button -> SetupActionSlot in
+            let size = if let primary = button as? SetupPrimaryButton {
+                CGSize(width: min(primary.stepWidth, width), height: SetupPrimaryButton.height)
             } else {
-                x += gap
+                button.frame.size
             }
-            origins.append(CGPoint(x: x, y: line * (lineHeight + 12) + ((lineHeight - size.height) / 2).rounded()))
-            x += size.width
+            return SetupActionSlot(view: button, size: size, gap: SetupDecorativeRows.stepActionGap) { button.frame = $0 }
         }
-        let height = (line + 1) * lineHeight + line * 12
-        return SetupRow(kind: .buttons, height: height, views: all) { frame in
-            for (view, (origin, size)) in zip(all, zip(origins, sizes)) {
-                let placement = CGRect(x: frame.minX + origin.x, y: frame.minY + origin.y, width: size.width, height: size.height)
-                if let quiet = view as? SetupQuietButton {
-                    quiet.place(titleFrame: placement)
-                } else {
-                    view.frame = placement
-                }
-            }
+        if let leading {
+            let inset = ((leading.titleSize.width - leading.attributedTitle.size().width) / 2).rounded()
+            actions.append(SetupActionSlot(view: leading, size: leading.titleSize, gap: SetupDecorativeRows.stepSkipGap - inset) {
+                leading.place(titleFrame: $0)
+            })
         }
+        return SetupDecorativeRows.actions(actions, width: width, lineHeight: SetupPrimaryButton.height)
     }
 
     // MARK: Header and text
@@ -175,23 +138,17 @@ struct SetupRowBuilder {
         let side: CGFloat
         switch page.header {
         case .appIcon:
-            let image = NSImageView()
-            image.image = appIcon
-            image.imageScaling = .scaleProportionallyUpOrDown
-            view = image
-            side = 36
+            view = SetupDecorativeRows.headingImage(appIcon, scales: true)
+            side = SetupDecorativeRows.appIconSide
         case .serverTile(let server):
             view = SetupTileView(server: server, side: SetupTileView.headerSide)
             side = SetupTileView.headerSide
         case .success:
-            let image = NSImageView()
-            image.image = FabricSymbol.image(SymbolUse(.checkmarkCircleFill, SetupText.headerSymbolSize))
-            image.contentTintColor = FabricColor.color(.primaryGreen)
-            image.imageScaling = .scaleNone
-            view = image
-            side = SetupText.headerSymbolSide
+            let image = FabricSymbol.image(SymbolUse(.checkmarkCircleFill, SetupDecorativeRows.successPointSize))
+            view = SetupDecorativeRows.headingImage(image, tint: FabricColor.color(.primaryGreen))
+            side = SetupDecorativeRows.successSide
         case .none:
-            view = NSView()
+            view = SetupDecorativeRows.headingImage(nil)
             side = 0
         }
         view.setVoiceOverElement(page.header.isNamed)
@@ -199,20 +156,15 @@ struct SetupRowBuilder {
             view.setAccessibilityRole(.image)
             view.setAccessibilityLabel(server.name)
         }
-        return SetupRow(kind: .header, height: side, views: [view]) { frame in
-            view.frame = CGRect(x: frame.midX - side / 2, y: frame.minY, width: side, height: side)
-        }
+        return SetupDecorativeRows.header(view, side: side)
     }
 
     /// The title: Slack's headline, as wide as `titleWidth` and centred on the column, which it may overhang.
     private var titleRow: SetupRow {
         let label = SetupLabel(SetupText.title(page.title, fitting: titleWidth), lines: 2)
         readAsTitle(label)
-        let height = label.height(forWidth: titleWidth)
-        let titleWidth = titleWidth
-        return SetupRow(kind: .title, height: height, views: [label]) { frame in
-            label.frame = CGRect(x: (frame.midX - titleWidth / 2).rounded(), y: frame.minY, width: titleWidth, height: height)
-        }
+        let size = CGSize(width: titleWidth, height: label.height(forWidth: titleWidth))
+        return SetupInlineRows.aligned(.title, view: label, size: size, alignment: .center)
     }
 
     /// Makes `label`, the page's title, read as a heading (DESIGN.md 3.32.4: every sheet's title), so VoiceOver's heading
@@ -330,16 +282,7 @@ struct SetupRowBuilder {
     /// A 15 pt link button aligned in the column.
     private func linkRow(_ kind: SetupRowKind, _ link: SetupLink, alignment: NSTextAlignment) -> SetupRow {
         let button = linkButton(link, font: SetupText.linkFont)
-        let size = button.intrinsicContentSize
-        return SetupRow(kind: kind, height: size.height, views: [button]) { frame in
-            let x: CGFloat =
-                switch alignment {
-                case .right: frame.maxX - size.width
-                case .center: frame.midX - size.width / 2
-                default: frame.minX
-                }
-            button.frame = CGRect(x: x.rounded(), y: frame.minY, width: size.width, height: size.height)
-        }
+        return SetupInlineRows.aligned(kind, view: button, size: button.intrinsicContentSize, alignment: alignment)
     }
 
     /// A borderless button whose title is drawn in `link`, disabled in `metaText`.
@@ -359,17 +302,9 @@ struct SetupRowBuilder {
         let word = SetupLabel(SetupText.plain(shown, font: SetupText.dividerFont, colour: .nameText, alignment: .center), lines: 1)
         word.setAccessibilityValue(SetupCopy.or)
         word.setVoiceOverLabel(SetupCopy.or)
-        let left = NSView()
-        let right = NSView()
-        host.fill(left, with: .hairline)
-        host.fill(right, with: .hairline)
-        let wordWidth = word.fittingWidth
-        let height = word.height(forWidth: wordWidth)
-        return SetupRow(kind: .divider, height: height, views: [left, word, right]) { frame in
-            word.frame = CGRect(x: (frame.midX - wordWidth / 2).rounded(), y: frame.minY, width: wordWidth, height: height)
-            let lineY = (frame.midY).rounded()
-            left.frame = CGRect(x: frame.minX, y: lineY, width: word.frame.minX - 20 - frame.minX, height: 1)
-            right.frame = CGRect(x: word.frame.maxX + 20, y: lineY, width: frame.maxX - word.frame.maxX - 20, height: 1)
+        let contrast = contrast
+        return SetupDecorativeRows.divider(word, in: width) { appearance in
+            FabricColor.resolved(.hairline, in: DesignAppearance(appearance, contrast: contrast)).color
         }
     }
 
@@ -388,21 +323,7 @@ struct SetupRowBuilder {
     private func createAccountRow(_ link: SetupLink, leadIn: String) -> SetupRow {
         let label = SetupLabel(SetupText.plain(leadIn, font: SetupText.lineFont, colour: .metaText, alignment: .center), lines: 2)
         let button = linkButton(link, font: SetupText.linkEmphasisFont)
-        let size = button.intrinsicContentSize
-        let labelWidth = min(label.fittingWidth, width)
-        let labelHeight = label.height(forWidth: labelWidth)
-        let oneLine = labelWidth + 2 + size.width <= width
-        let height = oneLine ? max(size.height, labelHeight) : labelHeight + size.height
-        return SetupRow(kind: .createAccount, height: height, views: [label, button]) { frame in
-            if oneLine {
-                let x = (frame.midX - (labelWidth + 2 + size.width) / 2).rounded()
-                label.frame = CGRect(x: x, y: frame.minY + (height - labelHeight) / 2, width: labelWidth, height: labelHeight)
-                button.frame = CGRect(x: x + labelWidth + 2, y: frame.minY + (height - size.height) / 2, width: size.width, height: size.height)
-            } else {
-                label.frame = CGRect(x: (frame.midX - labelWidth / 2).rounded(), y: frame.minY, width: labelWidth, height: labelHeight)
-                button.frame = CGRect(x: (frame.midX - min(size.width, frame.width) / 2).rounded(), y: frame.minY + labelHeight, width: min(size.width, frame.width), height: size.height)
-            }
-        }
+        return SetupInlineRows.registration(label, link: button, width: width)
     }
 
     /// The "Other Sign-In Options" pull-down: 13 pt `link` with a 9 pt chevron, its menu the uncommon ways in. A
@@ -415,17 +336,14 @@ struct SetupRowBuilder {
             host.bind(item, to: link.action)
             menu.addItem(item)
         }
-        let button = ContentLinkButton(title: SetupCopy.otherOptions, font: SetupText.linkFont, trailingSymbol: SymbolUse(.chevronDown, 9, .semibold))
+        let button = ContentLinkButton(title: SetupCopy.otherOptions, font: SetupText.linkFont, trailingSymbol: SymbolUse(.chevronDown, SetupInlineRows.menuChevron, .semibold))
         button.contrast = contrast
         button.menu = menu
         button.isEnabled = !page.isBusy
         button.setVoiceOverRole(.popUpButton)
         button.setVoiceOverLabel(SetupCopy.otherOptions)
         host.bindMenu(button, menu: menu)
-        let size = button.intrinsicContentSize
-        return SetupRow(kind: .other, height: size.height, views: [button]) { frame in
-            button.frame = CGRect(x: (frame.midX - size.width / 2).rounded(), y: frame.minY, width: size.width, height: size.height)
-        }
+        return SetupInlineRows.aligned(.other, view: button, size: button.intrinsicContentSize, alignment: .center)
     }
 
     /// A 13 pt `metaText` line aligned as its link is.
@@ -450,19 +368,14 @@ struct SetupRowBuilder {
             let edge = dark ? FabricColor.resolved(.controlEdge, in: appearance).color : nil
             return (fill, edge)
         }
-        let side = min(QRCodeMetrics.deviceGrantSide, width)
-        return SetupRow(kind: .qrCode, height: side, views: [plate]) { frame in
-            plate.frame = CGRect(x: (frame.midX - side / 2).rounded(), y: frame.minY, width: side, height: side)
-        }
+        return plate.row(availableWidth: width)
     }
 
     /// Slack's 16 pt spinner in `metaText`, centred.
     private var spinnerRow: SetupRow {
         let side = SetupSpinner.pageSide
         let spinner = SetupSpinner(side: side, colour: .metaText, contrast: contrast, motion: host.motion)
-        return SetupRow(kind: .spinner, height: side, views: [spinner]) { frame in
-            spinner.frame = CGRect(x: (frame.midX - side / 2).rounded(), y: frame.minY, width: side, height: side)
-        }
+        return SetupInlineRows.aligned(.spinner, view: spinner, size: CGSize(width: side, height: side), alignment: .center)
     }
 
     /// A terms row: Slack's checkbox "I agree to the", which ticks the policy (`toggleAgreement`), and the policy's name
@@ -471,22 +384,14 @@ struct SetupRowBuilder {
         let box = checkboxButton(title: SetupCopy.agreePrefix, isOn: agreement.isAgreed)
         host.bind(box, to: .toggleAgreement(agreement.index))
         let link = linkButton(SetupLink(agreement.policyName, action: .learnMore(agreement.url)), font: SetupText.lineFont)
-        let linkSize = link.intrinsicContentSize
-        let boxSize = box.intrinsicContentSize
-        return SetupRow(kind: .checkbox, height: boxSize.height, views: [box, link]) { frame in
-            box.frame = CGRect(origin: CGPoint(x: frame.minX, y: frame.minY), size: boxSize)
-            link.frame = CGRect(origin: CGPoint(x: box.frame.maxX + 4, y: (frame.minY + (boxSize.height - linkSize.height) / 2).rounded()), size: linkSize)
-        }
+        return SetupInlineRows.agreement(box, link: link)
     }
 
     /// Slack's checkbox (`SetupCheckboxButton`) at the column's leading edge.
     private func checkboxRow(_ checkbox: SetupCheckbox) -> SetupRow {
         let box = checkboxButton(title: checkbox.title, isOn: checkbox.isOn)
         host.bind(box, to: checkbox.action)
-        let size = box.intrinsicContentSize
-        return SetupRow(kind: .checkbox, height: size.height, views: [box]) { frame in
-            box.frame = CGRect(origin: CGPoint(x: frame.minX, y: frame.minY), size: size)
-        }
+        return SetupInlineRows.aligned(.checkbox, view: box, size: box.intrinsicContentSize, alignment: .left)
     }
 
     /// Slack's checkbox titled `title`, disabled while the page is busy, taking the focus only as the page's Keyboard
@@ -498,33 +403,15 @@ struct SetupRowBuilder {
         return box
     }
 
-    /// The recovery key in groups of four on a `tileFill` plate, with Copy and Save to File… under it as Slack's outlined
-    /// step buttons (gallery `02-desktop-onboarding/05`'s "Copy Invite Link": 44 pt, its title in 18 pt Bold, radius 8,
-    /// a 1 pt `controlEdge`), 20 pt apart as the buttons of a step's row: centred on a sign-in page, at the leading edge
-    /// when `leadingAligned` (an onboarding step).
+    /// The shared key face above its existing compact Copy and Save to File actions.
     private func recoveryKeyRow(_ key: String, leadingAligned: Bool = false) -> SetupRow {
-        let plate = SetupColumnView()
-        host.fill(plate, with: .tileFill)
-        plate.layer?.cornerRadius = 8
-        plate.layer?.cornerCurve = .continuous
-        let text = SetupLabel(SetupText.plain(key, font: FabricFont.font(.recoveryKey), colour: .nameText, alignment: .center), lines: 2)
-        text.setVoiceOverLabel(SetupCopy.recoveryKeyLabel)
-        plate.addSubview(text)
-        let copy = stepMethodButton(SetupMethod(SetupCopy.copyKey, action: .copyRecoveryKey))
-        let save = stepMethodButton(SetupMethod(SetupCopy.saveKey, action: .saveRecoveryKey))
-        let gap = Self.stepButtonGap
-        let textHeight = text.height(forWidth: width - 32)
-        let plateHeight = textHeight + 28
-        let buttonHeight = max(copy.frame.height, save.frame.height)
-        return SetupRow(kind: .recoveryKey, height: plateHeight + 16 + buttonHeight, views: [plate, copy, save]) { frame in
-            plate.frame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: plateHeight)
-            text.frame = CGRect(x: 16, y: 14, width: frame.width - 32, height: textHeight)
-            let copySize = copy.frame.size
-            let saveSize = save.frame.size
-            let x = leadingAligned ? frame.minX : (frame.midX - (copySize.width + gap + saveSize.width) / 2).rounded()
-            copy.frame = CGRect(origin: CGPoint(x: x, y: plate.frame.maxY + 16), size: copySize)
-            save.frame = CGRect(origin: CGPoint(x: x + copySize.width + gap, y: plate.frame.maxY + 16), size: saveSize)
+        let contrast = contrast
+        let plate = RecoveryKeyCardView(key: key, description: SetupCopy.recoveryKeyLabel) { appearance in
+            RecoveryKeyCard.palette(in: appearance, contrast: contrast)
         }
+        let copy = stepMethodButton(SetupMethod(SetupCopy.copyKey, image: .symbol(.docOnDoc), action: .copyRecoveryKey))
+        let save = stepMethodButton(SetupMethod(SetupCopy.saveKey, image: .symbol(.squareAndArrowDown), action: .saveRecoveryKey))
+        return plate.row(copy: copy, save: save, width: width, gap: SetupDecorativeRows.stepActionGap, leadingAligned: leadingAligned)
     }
 }
 

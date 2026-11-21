@@ -92,6 +92,14 @@ package final class DeviceGrantCodeView: NSView {
     /// Codes are created with an exact payload.
     package required init?(coder: NSCoder) { nil }
 
+    /// Gives the page its preferred QR size and keeps it square when the column has less height.
+    package func row(availableWidth: CGFloat) -> SetupRow {
+        SetupRow(kind: .qrCode, height: min(QRCodeMetrics.deviceGrantSide, availableWidth), views: [self]) { frame in
+            let side = min(frame.height, frame.width)
+            self.frame = CGRect(x: (frame.midX - side / 2).rounded(), y: frame.minY, width: side, height: side)
+        }
+    }
+
     /// Centres the image with its quiet zone inside the outer plate.
     override package func layout() {
         super.layout()
