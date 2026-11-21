@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import SwiftUI
 
 /// One choice of a radio group (C69): its title in `prefsBody` and an optional help line under it.
@@ -144,7 +145,7 @@ struct PrefsDraftButtons: View {
 
     /// The two buttons, Cancel first, the primary trailing.
     var body: some View {
-        HStack(spacing: PrefsButtonRow.spacing) {
+        SettingsActionGroup {
             Button(PrefsDraftCopy.cancel, action: cancel).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(PrefsDraftCopy.cancel)
             Button(PrefsDraftCopy.save, action: save).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .accessibilityLabel(PrefsDraftCopy.save)
@@ -163,15 +164,15 @@ struct PrefsEmptyQuestionLine: View {
 
     /// The sentence and the buttons.
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        SettingsConfirmationLine {
             PrefsText(question.sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-            HStack(spacing: PrefsButtonRow.spacing) {
+        } actions: {
+            SettingsActionGroup {
                 Button(PrefsDraftCopy.cancel, action: cancel).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(PrefsDraftCopy.cancel)
                 Button(question.confirm, action: confirm).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                     .accessibilityLabel(question.confirm)
             }
         }
-        .padding(.top, 6)
     }
 }
 
@@ -252,8 +253,9 @@ package struct PrefsFieldRow: View {
 
     /// The row.
     package var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        SettingsEditorRow(width: width) {
             PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
+        } entry: {
             HStack(spacing: PrefsButtonRow.spacing) {
                 PrefsTextField(label: label, placeholder: placeholder ?? label, text: $draft.text, focused: $focused, submit: save, exit: cancel)
                     .prefsField(focused: focused)
@@ -269,24 +271,23 @@ package struct PrefsFieldRow: View {
                     PrefsDraftButtons(save: save, cancel: cancel)
                 }
             }
-            .frame(width: width, alignment: .leading)
-            .padding(.top, 6)
+        } notes: {
             if asking, let emptyQuestion {
                 PrefsEmptyQuestionLine(question: emptyQuestion, confirm: write, cancel: { asking = false })
             }
             if let error = notes.error {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                SettingsFieldNote {
                     Image(nsImage: Self.errorGlyph()).renderingMode(.template)
                         .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
                     PrefsText(error, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 }
-                .padding(.top, 4)
             }
             if let help = notes.help {
-                PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4)
+                SettingsFieldNote {
+                    PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText))
+                }
             }
         }
-        .padding(.bottom, 10)
     }
 
     /// Return or Save: writes the typed text, or asks first when it is empty and the row asks.
@@ -324,16 +325,15 @@ package struct PrefsButtonRow: View {
     }
 
     /// The gap between buttons (C69).
-    package static let spacing: CGFloat = 8
+    package static let spacing = SettingsControlRowMetrics.actionGap
 
     /// The row.
     package var body: some View {
-        HStack(spacing: Self.spacing) {
+        SettingsActionGroup(standalone: true) {
             ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
                 Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).firstClick(button.reach).fixedSize().accessibilityLabel(button.title)
             }
         }
-        .padding(.bottom, 10)
     }
 }
 
@@ -474,8 +474,11 @@ package struct PrefsBannerRow: View {
     /// The banner at the measure, as tall as its words need there, 12 pt above the section's next row.
     package var body: some View {
         let banner = PrefsBanner(kind: kind, text: text, action: action)
-        banner.frame(width: PreferencesRows.measure, height: banner.make(colorScheme: colorScheme, contrast: contrast).height(forWidth: PreferencesRows.measure))
-            .padding(.bottom, 12)
+        let width = PreferencesRows.measure
+        let height = banner.make(colorScheme: colorScheme, contrast: contrast).height(forWidth: width)
+        return SettingsBannerPlacement(size: CGSize(width: width, height: height)) {
+            banner
+        }
     }
 }
 
