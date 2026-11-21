@@ -190,7 +190,7 @@ struct MessageShortcutTests {
         try #require(window.window.makeFirstResponder(control))
 
         // Act
-        try Self.send(Press("e", 14, .edit), to: window.window)
+        _ = try AppKitBeeps.expecting { try Self.send(Press("e", 14, .edit), to: window.window) }
         let performed = window.actions.performed
         window.close()
         await window.store.release()
@@ -234,15 +234,17 @@ struct MessageShortcutTests {
 
         // Act
         let changed = bindings.set([MenuKeyEquivalent("k", [])], for: command)
-        try Self.send(original, to: window.window)
+        _ = try AppKitBeeps.expecting { try Self.send(original, to: window.window) }
         try Self.send(custom, to: window.window)
         try #require(window.window.makeFirstResponder(field))
         try Self.send(custom, to: window.window)
         let typed = field.string
         _ = try Self.focus("$mine", in: window)
         let cleared = bindings.set([], for: command)
-        try Self.send(custom, to: window.window)
-        try Self.send(original, to: window.window)
+        _ = try AppKitBeeps.expecting {
+            try Self.send(custom, to: window.window)
+            try Self.send(original, to: window.window)
+        }
         bindings.restoreDefaults()
         try Self.send(original, to: window.window)
         let performed = window.actions.performed

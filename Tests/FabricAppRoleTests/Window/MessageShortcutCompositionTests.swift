@@ -30,7 +30,7 @@ struct MessageShortcutCompositionTests {
         // Act
         bench.scene.prompts.confirmation = .cancelled
         try #require(window.makeFirstResponder(nil))
-        window.sendEvent(key)
+        _ = AppKitBeeps.expecting { window.sendEvent(key) }
         _ = await bench.scene.rest()
         try #require(window.makeFirstResponder(timeline.table))
         window.sendEvent(key)
