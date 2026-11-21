@@ -259,7 +259,7 @@ struct ComponentTests {
     /// when both fit and under it otherwise.
     @Test func inlineErrorLineIsNeverRed() {
         // Arrange
-        let line = InlineErrorLineView(sentence: "Fabric couldn't load the members.", retry: StateAction(title: "Try Again") {}, appearance: .light)
+        let line = makeInlineRetryNotice(sentence: "Fabric couldn't load the members.", retry: StateAction(title: "Try Again") {}, appearance: .light)
         let meta = FabricColor.resolved(.metaText, in: .light)
 
         // Act
@@ -281,7 +281,7 @@ struct ComponentTests {
     /// The inline retry's title shares the message baseline and the entire button stays inside the line.
     @Test func inlineRetryAlignsWithTheSentenceBaseline() throws {
         // Arrange
-        let line = InlineErrorLineView(sentence: "The list could not load.", retry: StateAction(title: "Try Again") {}, appearance: .light)
+        let line = makeInlineRetryNotice(sentence: "The list could not load.", retry: StateAction(title: "Try Again") {}, appearance: .light)
         line.setFrameSize(NSSize(width: 420, height: 40))
 
         // Act
@@ -303,7 +303,7 @@ struct ComponentTests {
     /// pages' own (`RefusalTriangle`), standing on the sentence's baseline, never the taller SF Symbol at 13 pt (C69).
     @Test func inlineErrorLinesDrawSlacksTriangle() {
         // Arrange
-        let line = InlineErrorLineView(sentence: "Fabric couldn't load the members.", retry: nil, appearance: .light)
+        let line = makeInlineRetryNotice(sentence: "Fabric couldn't load the members.", retry: nil, appearance: .light)
 
         // Act
         line.setFrameSize(NSSize(width: 420, height: 40))
@@ -314,7 +314,6 @@ struct ComponentTests {
         // Assert
         #expect(line.glyph.image?.size == RefusalTriangle.size)
         #expect(glyph.size == RefusalTriangle.size && abs(glyph.maxY - baseline) <= 0.5, "\(glyph) on \(baseline)")
-        #expect(PrefsFieldRow.errorGlyph().size == RefusalTriangle.size)
     }
 
     /// C62's floating jumps say where they go: the capsule's words, tooltip and VoiceOver label read "1 New Message"

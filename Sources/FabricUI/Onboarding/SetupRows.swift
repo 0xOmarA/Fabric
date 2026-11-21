@@ -33,7 +33,7 @@ struct SetupRowBuilder {
         }
         rows.append(titleRow)
         if let body = page.body {
-            rows.append(textRow(.body, SetupText.body(body), lines: 3))
+            rows.append(textRow(.body, SetupText.body(body), lines: body.lineLimit))
         }
         let centresStatus = page.parts.contains { if case .grantCode = $0 { true } else { false } }
         let spins = page.footer.trailing?.isRunning != true
@@ -429,23 +429,17 @@ struct SetupRowBuilder {
     /// The QR code at 200 pt in a 224 pt white rounded square, with a 1 pt `controlEdge` in dark; both smaller in a
     /// column narrower than the square.
     private func qrRow(_ payload: String, address: String) -> SetupRow {
-        let plate = NSView()
-        host.fill(plate, with: .onPrimary)
-        plate.layer?.cornerRadius = 12
-        plate.layer?.cornerCurve = .continuous
-        if appearance == .dark || appearance == .highContrastDark {
-            plate.layer?.borderWidth = 1
-            plate.layer?.borderColor = FabricColor.resolved(.controlEdge, in: appearance).color.cgColor
+        let contrast = contrast
+        let plate = DeviceGrantCodeView(payload: Data(payload.utf8), label: SetupCopy.qrLabel(address)) { native in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            let dark = appearance == .dark || appearance == .highContrastDark
+            let fill = FabricColor.resolved(.onPrimary, in: appearance).color
+            let edge = dark ? FabricColor.resolved(.controlEdge, in: appearance).color : nil
+            return (fill, edge)
         }
-        let image = NSImageView()
-        image.image = QRCodeImage.image(for: Data(payload.utf8))
-        image.imageScaling = .scaleProportionallyUpOrDown
-        image.setVoiceOverLabel(SetupCopy.qrLabel(address))
-        plate.addSubview(image)
-        let side = min(224, width)
+        let side = min(QRCodeMetrics.deviceGrantSide, width)
         return SetupRow(kind: .qrCode, height: side, views: [plate]) { frame in
             plate.frame = CGRect(x: (frame.midX - side / 2).rounded(), y: frame.minY, width: side, height: side)
-            image.frame = CGRect(x: 12, y: 12, width: side - 24, height: side - 24)
         }
     }
 

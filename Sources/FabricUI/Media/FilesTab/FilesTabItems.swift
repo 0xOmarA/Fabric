@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricMedia
 internal import FabricPresentation
@@ -372,11 +373,12 @@ final class FilesDocumentItem: FilesThumbnailItem {
         thumbnail.frame = CGRect(x: 8, y: (height - 36) / 2, width: 36, height: 36)
         glyph.frame = CGRect(x: 9, y: 8, width: 18, height: 20)
         let x = thumbnail.frame.maxX + 12
-        bar.frame = CGRect(
-            x: max(view.bounds.width - 12 - bar.width, x), y: (height - FilesItemBar.height) / 2, width: bar.width, height: FilesItemBar.height)
-        let width = max((hovered ? bar.frame.minX - 8 : view.bounds.width - 8) - x, 0)
-        nameLabel.frame = CGRect(x: x, y: height / 2 - 19, width: width, height: 18)
-        lineLabel.frame = CGRect(x: x, y: height / 2 + 1, width: width, height: 16)
+        let barLeading = FileDocumentActionLayout.barLeading(rowWidth: view.bounds.width, textLeading: x, barWidth: bar.width)
+        bar.frame = CGRect(x: barLeading, y: (height - FilesItemBar.height) / 2, width: bar.width, height: FilesItemBar.height)
+        let reserved = FilesItemBar.width(for: FilesItemAction.allCases.count)
+        let text = FileDocumentActionLayout.textFrames(in: view.bounds.size, leading: x, reservedBarWidth: reserved)
+        nameLabel.frame = text.name
+        lineLabel.frame = text.metadata
     }
 }
 

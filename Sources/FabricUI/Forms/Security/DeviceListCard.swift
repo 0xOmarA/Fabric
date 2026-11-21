@@ -261,15 +261,6 @@ package struct DeviceListCard: View {
     /// The detail's size.
     package static let detailSize: CGFloat = 13
 
-    /// The symbol of `kind` (3.14.1).
-    package static func symbolName(_ kind: DeviceGlyph) -> SymbolName {
-        switch kind {
-        case .laptop: .laptopcomputer
-        case .desktop: .desktopcomputer
-        case .phone: .iphone
-        }
-    }
-
     /// Rename… and Sign Out… for the selection, or Try Again after a failed read.
     @ViewBuilder private var buttons: some View {
         switch state {
@@ -339,7 +330,7 @@ struct DeviceRowLabel: View {
     /// The device's glyph at 17 pt, hierarchical, in `bodyText` (`prefsNavSelectedText` on the selection).
     private var glyph: some View {
         let ink = FabricColor.color(.fixed(onSelection ? .prefsNavSelectedText : .bodyText), contrast: contrast)
-        let use = SymbolUse(DeviceListCard.symbolName(row.glyph), DeviceListCard.glyphSize, rendering: .hierarchical)
+        let use = SymbolUse(row.glyph.symbolName, DeviceListCard.glyphSize, rendering: .hierarchical)
         return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
     }
 

@@ -215,6 +215,10 @@ package final class AccountVerifications {
                 dismiss(shown)
             } else {
                 shown.update(VerificationFlowSnapshot(flow))
+                let peer = peer(of: flow)
+                if shown.state.subject?.peer != peer {
+                    shown.updateSubject(VerificationSubject(peer: peer, verifyingThisMac: shown.state.subject?.verifyingThisMac ?? false))
+                }
             }
         }
         if let answer = answerToShownRequest() {
@@ -279,7 +283,14 @@ package final class AccountVerifications {
                 }
             }
         }
-        return VerificationSheetModel(flow: VerificationFlowSnapshot(flow), gateway: gateway, languages: languages, time: time, restart: restart)
+        return VerificationSheetModel(
+            flow: VerificationFlowSnapshot(flow), gateway: gateway, languages: languages, time: time,
+            subject: VerificationSubject(peer: peer(of: flow)), restart: restart)
+    }
+
+    /// An own-account flow identifies a device; a flow with another account identifies its full user ID.
+    private func peer(of flow: FlowSummary) -> VerificationPeer {
+        flow.peerUser == ownUser ? .ownDevice(flow.peerDevice) : .person(flow.peerUser)
     }
 
     /// Whether `flow` is a request this device sent to its own other devices.

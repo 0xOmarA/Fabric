@@ -145,7 +145,7 @@ struct PrefsDraftButtons: View {
 
     /// The two buttons, Cancel first, the primary trailing.
     var body: some View {
-        HStack(spacing: PrefsButtonRow.spacing) {
+        SettingsActionGroup {
             Button(PrefsDraftCopy.cancel, action: cancel).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(PrefsDraftCopy.cancel)
             Button(PrefsDraftCopy.save, action: save).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .accessibilityLabel(PrefsDraftCopy.save)
@@ -164,9 +164,10 @@ struct PrefsEmptyQuestionLine: View {
 
     /// The sentence and the buttons. The form row separates this group from the field.
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        SettingsConfirmationLine {
             PrefsText(question.sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-            HStack(spacing: PrefsButtonRow.spacing) {
+        } actions: {
+            SettingsActionGroup {
                 Button(PrefsDraftCopy.cancel, action: cancel).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(PrefsDraftCopy.cancel)
                 Button(question.confirm, action: confirm).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                     .accessibilityLabel(question.confirm)
@@ -243,13 +244,6 @@ package struct PrefsFieldRow: View {
         _draft = State(initialValue: start)
     }
 
-    /// The entry error's glyph (C69): Slack's 12 × 10 pt field error triangle (`RefusalTriangle`), as every error line of
-    /// the app draws it.
-    @MainActor
-    package static func errorGlyph() -> NSImage {
-        RefusalTriangle.image()
-    }
-
     /// The row.
     package var body: some View {
         LabeledFormRow(
@@ -279,9 +273,7 @@ package struct PrefsFieldRow: View {
 
     /// The field's refusal treatment. Its icon stays out of the accessibility tree.
     private func errorLine(_ error: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(nsImage: Self.errorGlyph()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
+        InlineNoticeField(tint: Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))) {
             PrefsText(error, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
     }
@@ -321,16 +313,15 @@ package struct PrefsButtonRow: View {
     }
 
     /// The gap between buttons (C69).
-    package static let spacing: CGFloat = 8
+    package static let spacing = SettingsControlRowMetrics.actionGap
 
     /// The row.
     package var body: some View {
-        HStack(spacing: Self.spacing) {
+        SettingsActionGroup(standalone: true) {
             ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
                 Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).firstClick(button.reach).fixedSize().accessibilityLabel(button.title)
             }
         }
-        .padding(.bottom, 10)
     }
 }
 
@@ -472,8 +463,11 @@ package struct PrefsBannerRow: View {
     /// The banner at the measure, as tall as its words need there, 12 pt above the section's next row.
     package var body: some View {
         let banner = PrefsBanner(kind: kind, text: text, action: action)
-        banner.frame(width: PreferencesRows.measure, height: banner.make(colorScheme: colorScheme, contrast: contrast).height(forWidth: PreferencesRows.measure))
-            .padding(.bottom, 12)
+        let width = PreferencesRows.measure
+        let height = banner.make(colorScheme: colorScheme, contrast: contrast).height(forWidth: width)
+        return SettingsBannerPlacement(size: CGSize(width: width, height: height)) {
+            banner
+        }
     }
 }
 

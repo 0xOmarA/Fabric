@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricMedia
 
 /// The setup window's type (DESIGN 3.22.2, 3.23), measured on Slack's sign-in page (`states/002`, 2x): `setupTitle` and
@@ -46,8 +46,6 @@ enum SetupText {
     /// 2.2 and 2.55; Fabric's render gives 3.1 for both, because CoreText's font smoothing thickens every stem by about
     /// 0.45 pt in all of Fabric's text, where the Chromium capture draws without it. Size, weight, colour and place match.
     static let fieldLineFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
-    /// The line height of a field's line.
-    static let fieldLineHeight: CGFloat = 18
     /// An onboarding step's lead: 15 pt Regular on 22, Slack's step lead (`states/012` at 1x: 15 pt, 22 pt lines; gallery
     /// `06-guided-tutorial/01`).
     static let stepBodyFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
@@ -158,7 +156,7 @@ enum SetupText {
         let emphasis = FabricFont.font(size: regular.pointSize, weight: .bold, design: .standard)
         let text = NSMutableAttributedString()
         switch body {
-        case .text(let runs):
+        case .text(let runs), .accountDetails(let runs):
             for run in runs {
                 text.append(
                     plain(
@@ -234,14 +232,14 @@ enum SetupNoticeRow {
         let top = SetupCalloutPlate.pointerHeight + SetupCalloutPlate.topPadding
         let textWidth = host.rowWidth - 2 * inset
         let textHeight = max(SetupText.lineHeight, label.height(forWidth: textWidth + 2 * label.textInset))
-        let origins = SetupButtonFlow.origins(of: buttons, from: inset, to: host.rowWidth - inset, gap: 16, rowGap: 0)
+        let origins = NoticeActionFlow.place(sizes: buttons.map { $0.frame.size }, from: inset, to: host.rowWidth - inset, gap: 16, rowGap: 0)
         let linksHeight = buttons.isEmpty ? 0 : max(SetupText.lineHeight, origins.height)
         let height = top + textHeight + linksHeight + SetupCalloutPlate.bottomPadding
         let linksTop = top + textHeight
         return SetupRow(kind: .callout, height: height, views: [plate]) { frame in
             plate.frame = frame
             label.frame = CGRect(x: inset - label.textInset, y: top, width: textWidth + 2 * label.textInset, height: textHeight)
-            place(buttons, at: origins.points, top: linksTop)
+            place(buttons, at: origins.origins, top: linksTop)
         }
     }
 
@@ -290,22 +288,12 @@ enum SetupNoticeRow {
         }
     }
 
-    /// The outline triangle, then the sentence wrapping under its own first character, both in `colour`: Slack's field
-    /// error line (`states/030` at 2x, measured from the box's edges): the triangle's ink 1.5 pt in from the box's leading
-    /// edge and 12 × 10 pt (`RefusalTriangle`), sitting on the text's baseline; the sentence in 13 pt on 18 with its
-    /// ink 17 pt in. Its links follow under it as 13 pt Lato link buttons in `link`, Try Again among them, as Slack's
-    /// inline "Try again?" (`states/026`) and every other link of the page are: never a system push button.
+    /// Projects the field refusal or weather copy and the available native links into the kit.
     @MainActor
     private static func glyphLineRow(_ text: String, colour: ColourRole, links: [SetupLink], host: SetupPageView) -> SetupRow {
         let font = SetupText.fieldLineFont
-        let glyph = NSImageView()
-        glyph.image = RefusalTriangle.image()
-        glyph.contentTintColor = FabricColor.color(colour)
-        glyph.imageScaling = .scaleNone
-        let label = SetupLabel(SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: SetupText.fieldLineHeight))
-        let labelX = textInk - label.textInset
-        let textWidth = host.rowWidth - labelX
-        let textHeight = max(SetupText.fieldLineHeight, label.height(forWidth: textWidth))
+        let label = SetupLabel(
+            SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: InlineNoticeView.fieldLineHeight))
         let buttons: [NSButton] = links.map { link in
             let button = ContentLinkButton(title: link.title, font: font)
             button.contrast = host.contrast
@@ -313,61 +301,20 @@ enum SetupNoticeRow {
             host.bind(button, to: link.action)
             return button
         }
-        let origins = SetupButtonFlow.origins(of: buttons, from: labelX, to: host.rowWidth, gap: 8, rowGap: 4)
-        let height = textHeight + (buttons.isEmpty ? 0 : 8 + origins.height)
-        let baseline = baseline(of: font, lineHeight: SetupText.fieldLineHeight)
-        return SetupRow(kind: .fieldLine, height: height, views: [glyph, label] + buttons) { frame in
-            let size = RefusalTriangle.size
-            glyph.frame = CGRect(x: frame.minX + glyphInk, y: (frame.minY + baseline - size.height).rounded(), width: size.width, height: size.height)
-            label.frame = CGRect(x: frame.minX + labelX, y: frame.minY, width: textWidth, height: textHeight)
-            for (button, origin) in zip(buttons, origins.points) {
-                button.frame.origin = CGPoint(x: frame.minX + origin.x, y: frame.minY + textHeight + 8 + origin.y)
-            }
+        let notice = InlineNoticeView(
+            sentence: label, tint: FabricColor.color(colour),
+            placement: .field(textInset: label.textInset, fontDescender: font.descender), actions: buttons)
+        return SetupRow(kind: .fieldLine, height: notice.height(forWidth: host.rowWidth), views: [notice]) { frame in
+            notice.frame = frame
+            notice.layoutSubtreeIfNeeded()
         }
-    }
-
-    /// Where the triangle's ink starts, in from the box's leading edge.
-    static let glyphInk: CGFloat = 1.5
-    /// Where the sentence's ink starts, in from the box's leading edge.
-    static let textInk: CGFloat = 17
-
-    /// The first line's baseline under the top of a label of `font` on `lineHeight`: TextKit puts a fixed line's extra
-    /// height above the font's ascender.
-    static func baseline(of font: NSFont, lineHeight: CGFloat) -> CGFloat {
-        lineHeight + font.descender
-    }
-}
-
-/// Push buttons placed left to right on rows that wrap where the next one would pass the row's end, as a notice's buttons
-/// do in a narrow column.
-enum SetupButtonFlow {
-    /// The origin of each of `buttons`, sized already, starting at `start` and wrapping before `end`, with the height of
-    /// the rows they take.
-    @MainActor
-    static func origins(of buttons: [NSButton], from start: CGFloat, to end: CGFloat, gap: CGFloat, rowGap: CGFloat) -> (points: [CGPoint], height: CGFloat) {
-        var points: [CGPoint] = []
-        var x = start
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        for button in buttons {
-            let size = button.frame.size
-            if x > start, x + size.width > end {
-                x = start
-                y += rowHeight + rowGap
-                rowHeight = 0
-            }
-            points.append(CGPoint(x: x, y: y))
-            x += size.width + gap
-            rowHeight = max(rowHeight, size.height)
-        }
-        return (points, buttons.isEmpty ? 0 : y + rowHeight)
     }
 }
 
 /// A method button of the setup window (DESIGN 3.22.2, registered with `CustomViewAudit`), Slack's provider button
 /// (`states/002`, measured at 2x): 44 pt, the column's width, radius 12, a 2 pt `controlEdge` on `cardBackground`
 /// (`rowHover` on hover and while pressed), or in the prominent form filled `signInPrimary` with its label in
-/// `onPrimary`; its image at 18 pt, 10 pt, then the label in 18 pt Bold, the pair centred on one line. In a narrow page
+/// `onPrimary`; its server tile at 16 pt, 8 pt, then the label in 18 pt Bold, the pair centred on one line. In a narrow page
 /// the page's method titles step down together from 18 to 14 pt so they stay alike; a button whose image and title
 /// still do not fit drops its image, and a title that does not fit alone wraps onto lines the button grows to hold, so
 /// no label is ever cut. On an onboarding step it is Slack's step button ("Copy Invite Link", gallery
@@ -516,7 +463,7 @@ package final class SetupMethodButton: SetupPointerButton {
         let inkColour = FabricColor.resolved(ink, in: appearance).color.withAlphaComponent(isEnabled ? 1 : 0.45)
         attributedTitle = NSAttributedString(string: method.title, attributes: Self.titleAttributes(size: titleSize, colour: inkColour))
         contentTintColor = inkColour
-        image = showsImage ? methodImage(in: appearance).map(Self.spaced) : nil
+        image = showsImage ? methodImage(in: appearance).map { Self.spaced($0, gap: Self.imageGap(for: method.image)) } : nil
     }
 
     /// The title's attributes at `size`: Bold, centred, wrapping at word boundaries, in `colour` where given (the
@@ -533,7 +480,7 @@ package final class SetupMethodButton: SetupPointerButton {
     /// The width `method`'s title takes on one line at `size`, with its image and the gap after it where `image` says.
     static func contentWidth(of method: SetupMethod, size: CGFloat, image: Bool) -> CGFloat {
         let text = (method.title as NSString).size(withAttributes: titleAttributes(size: size)).width.rounded(.up)
-        return text + (image ? imageWidth(of: method).map { $0 + imageGap } ?? 0 : 0)
+        return text + (image ? imageWidth(of: method).map { $0 + imageGap(for: method.image) } ?? 0 : 0)
     }
 
     /// The width of `method`'s image: 18 pt for the server's tile and a picture, the symbol's own width at 17 pt.
@@ -541,7 +488,8 @@ package final class SetupMethodButton: SetupPointerButton {
         switch method.image {
         case .none: nil
         case .symbol(let name): FabricSymbol.image(SymbolUse(name, 17))?.size.width.rounded(.up) ?? imageSide
-        case .serverTile, .picture: imageSide
+        case .serverTile: ServerTileMetrics.methodSide
+        case .picture: imageSide
         }
     }
 
@@ -559,9 +507,17 @@ package final class SetupMethodButton: SetupPointerButton {
         return titleSizes.first { size in methods.allSatisfy { contentWidth(of: $0, size: size, image: true) <= room } } ?? titleSizes[titleSizes.count - 1]
     }
 
-    /// `image` with 10 pt of clear space after it, the gap between a method's image and its label.
-    private static func spaced(_ image: NSImage) -> NSImage {
-        let size = NSSize(width: image.size.width + imageGap, height: image.size.height)
+    /// The gap from an image to its title at the measured provider or picture size.
+    private static func imageGap(for image: SetupMethodImage) -> CGFloat {
+        if case .serverTile = image {
+            return ServerTileMetrics.methodGap
+        }
+        return imageGap
+    }
+
+    /// Pads a method's image by its gap to the title.
+    private static func spaced(_ image: NSImage, gap: CGFloat) -> NSImage {
+        let size = NSSize(width: image.size.width + gap, height: image.size.height)
         let spaced = NSImage(size: size, flipped: false) { _ in
             image.draw(in: NSRect(origin: .zero, size: image.size))
             return true
@@ -578,7 +534,7 @@ package final class SetupMethodButton: SetupPointerButton {
         case .symbol(let name):
             return FabricSymbol.image(SymbolUse(name, 17))
         case .serverTile(let server):
-            return SetupTileView.image(of: server, side: Self.imageSide, appearance: appearance)
+            return SetupTileView.image(of: server, side: ServerTileMetrics.methodSide, appearance: appearance)
         case .picture(let picture):
             let image = NSImage(cgImage: picture.image, size: NSSize(width: Self.imageSide, height: Self.imageSide))
             return image
@@ -586,57 +542,39 @@ package final class SetupMethodButton: SetupPointerButton {
     }
 }
 
-/// The server's tile (DESIGN 3.22.2, registered with `CustomViewAudit`): the rail's account tile at the page header's
-/// 30 pt (Slack's brand mark's height), its radius and its Heavy initial scaled from the 48 pt tile's 13 and 25 pt, so the
-/// page names the server the way the rail will. On the white page the tile takes the
-/// theme's aubergine with the account tile's light letter; on the graphite page, the theme's lighter selected plum with
-/// its white letter, so the tile stands off the page in both modes.
-package final class SetupTileView: NSView {
-    /// The tile's side in the page's header.
-    static let headerSide: CGFloat = 30
-    /// The server.
-    let server: SetupServer
-    /// The tile's side.
-    let side: CGFloat
+/// The shared tile with the app's server identity, font and resolved palette.
+package final class SetupTileView: ServerTileView {
+    /// The heading's measured tile side.
+    static let headerSide = ServerTileMetrics.headerSide
 
-    /// A tile of `side` points for `server`.
+    /// Displays the server's initial in the sign-in heading.
     init(server: SetupServer, side: CGFloat) {
-        self.server = server
-        self.side = side
-        super.init(frame: NSRect(x: 0, y: 0, width: side, height: side))
-    }
-
-    /// Tiles are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Draws the tile in the current appearance.
-    override package func draw(_ dirtyRect: NSRect) {
-        Self.draw(server, in: bounds, appearance: DesignAppearance(effectiveAppearance))
-    }
-
-    /// The tile as an image of `side` points (the 16 pt tile on "Continue with example.org", radius 4).
-    static func image(of server: SetupServer, side: CGFloat, appearance: DesignAppearance) -> NSImage {
-        NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            draw(server, in: rect, appearance: appearance)
-            return true
+        super.init(initial: server.initial, side: side, font: Self.font) { appearance in
+            Self.colours(DesignAppearance(appearance))
         }
     }
 
-    /// Draws the tile of `server` in `rect`.
-    private static func draw(_ server: SetupServer, in rect: CGRect, appearance: DesignAppearance) {
-        let side = rect.width
-        let radius = side * 13 / 48
-        let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+    /// Tiles are built from server display data.
+    package required init?(coder: NSCoder) { nil }
+
+    /// The same tile in a method button's measured image slot.
+    static func image(of server: SetupServer, side: CGFloat, appearance: DesignAppearance) -> NSImage {
+        let colours = colours(appearance)
+        return ServerTileView.image(initial: server.initial, side: side, font: font, ink: colours.ink, fill: colours.fill)
+    }
+
+    /// The monogram's Heavy letter at the kit's measured size.
+    private static func font(_ size: CGFloat) -> NSFont {
+        FabricFont.font(size: size, weight: .heavy, design: .standard)
+    }
+
+    /// The two sign-in palette roles in the current appearance.
+    private static func colours(_ appearance: DesignAppearance) -> (ink: NSColor, fill: NSColor) {
         let dark = appearance == .dark || appearance == .highContrastDark
-        FabricColor.resolved(dark ? ThemeColourRole.listSelected : .accountTileText, in: appearance).color.setFill()
-        path.fill()
-        let font = FabricFont.font(size: (side * 25 / 48).rounded(), weight: .heavy, design: .standard)
-        let ink = FabricColor.resolved(dark ? ThemeColourRole.listSelectedText : .accountTile, in: appearance).color
-        let letter = NSAttributedString(string: server.initial, attributes: [.font: font, .foregroundColor: ink])
-        let size = letter.size()
-        letter.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
+        return (
+            FabricColor.resolved(dark ? ThemeColourRole.listSelectedText : .accountTile, in: appearance).color,
+            FabricColor.resolved(dark ? ThemeColourRole.listSelected : .accountTileText, in: appearance).color
+        )
     }
 }
 
@@ -881,7 +819,7 @@ package final class SetupFieldBox: NSView {
     /// How far a field's text starts in from its leading edge: the cell's inset and the text container's 2 pt line
     /// fragment padding, as a label's.
     static func fieldTextInset(_ field: NSTextField) -> CGFloat {
-        (field.cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0) + 2
+        (field.cell?.drawingRect(forBounds: SetupTextMetrics.probeRect).minX ?? 0) + SetupTextMetrics.lineFragmentPadding
     }
 
     /// Makes, updates or removes the suffix's label: a single line drawn on the field's own line (`SetupLineLabel`),

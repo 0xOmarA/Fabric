@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricAPI
 import FabricCore
 import FabricPresentation
@@ -33,7 +34,8 @@ struct SetupSlackPartsTests {
             let window = SetupFlowHarness.window(showing: view)
             window.appearance = NSAppearance(named: .aqua)
             view.layoutSubtreeIfNeeded()
-            let button = try #require(view.column.subviews.lazy.compactMap { $0 as? NSButton }.first { $0.title == SetupCopy.tryAgain })
+            let notices = view.column.subviews.compactMap { $0 as? InlineNoticeView }
+            let button = try #require(notices.flatMap(\.actionControls).first { $0.title == SetupCopy.tryAgain })
             let run = SetupPagesTests.firstRun(of: button.attributedTitle)
             var ink: CGColor?
             NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { ink = run?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]?.cgColor }
@@ -170,7 +172,8 @@ struct SetupSlackPartsTests {
         let view = SetupPageView(page: SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed), appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         view.layoutSubtreeIfNeeded()
-        let glyph = try #require(view.column.subviews.compactMap { $0 as? NSImageView }.first)
+        let notice = try #require(view.column.subviews.compactMap { $0 as? InlineNoticeView }.first)
+        let glyph = notice.glyph
 
         // Act
         let bitmap = try #require(glyph.bitmapImageRepForCachingDisplay(in: glyph.bounds))
@@ -183,12 +186,13 @@ struct SetupSlackPartsTests {
         let rows = inked.map(\.1)
         let width = CGFloat((columns.max() ?? 0) - (columns.min() ?? 0) + 1) / scale
         let height = CGFloat((rows.max() ?? 0) - (rows.min() ?? 0) + 1) / scale
-        let sentence = try #require(view.column.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == SetupCopy.wrongAccountOrPassword })
-        let baseline = sentence.frame.minY + SetupNoticeRow.baseline(of: SetupText.fieldLineFont, lineHeight: SetupText.fieldLineHeight)
+        let sentence = notice.sentence
+        let baseline = sentence.frame.minY + 18 + SetupText.fieldLineFont.descender
         let inkBottom = glyph.frame.minY + CGFloat((rows.max() ?? 0) + 1) / scale
         window.close()
 
         // Assert
+        #expect(sentence.stringValue == SetupCopy.wrongAccountOrPassword)
         #expect(scale == 2, "drawn at \(scale)x")
         #expect(glyph.image?.size == glyph.frame.size, "a \(String(describing: glyph.image?.size)) image in a \(glyph.frame.size) frame")
         #expect(abs(width - 12) <= 0.25, "the triangle's ink is \(width) pt wide")
