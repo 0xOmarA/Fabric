@@ -548,5 +548,67 @@
     ],
     "call": "\\bSetupPageTransition\\.(?:crossfade|slide)\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+SetupPageTransition\\s*[:{]"
+  },
+  {
+    "name": "AppKitChoiceRows",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitChoiceRows.swift",
+      "Sources/FabricUI/Forms/Rooms/FormKit.swift"
+    ],
+    "call": "\\b(?:FormChoiceRow|FormSwitchRow|AppKitChoiceRows\\.install(?:Radio|Switch))\\s*\\(",
+    "bypass": "\\bclass\\s+(?:FormRadioMark|\\w+FormChoiceRow|\\w+FormSwitchRow)\\s*:"
+  },
+  {
+    "name": "SettingsControlRows",
+    "owners": [
+      "Sources/FabricComponents/Controls/SettingsControlRows.swift"
+    ],
+    "call": "\\b(?:SettingsBannerPlacement|SettingsConfirmationLine|SettingsActionGroup)\\s*(?:\\(|\\{)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:SettingsBannerPlacement|SettingsConfirmationLine|SettingsActionGroup)\\s*[<{:]"
+  },
+  {
+    "name": "InlineNotice",
+    "owners": [
+      "Sources/FabricComponents/Feedback/InlineNoticeView.swift",
+      "Sources/FabricComponents/Feedback/InlineNoticeField.swift",
+      "Sources/FabricComponents/Feedback/RefusalTriangle.swift"
+    ],
+    "call": "\\b(?:InlineNoticeView|InlineNoticeField)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*InlineNoticeView|\\w*InlineNoticeField|InlineErrorLineView)\\s*[:{<]|\\bRefusalTriangle\\.image\\s*\\("
+  },
+  {
+    "name": "DecorativeGlyph",
+    "owners": [
+      "Sources/FabricComponents/Controls/PassiveMarks.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "\\bDecorativeImageView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:BadgeSymbolView|DecorativeImageView)\\s*[:{]"
+  },
+  {
+    "name": "TypingMark",
+    "owners": [
+      "Sources/FabricComponents/Controls/PassiveMarks.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "\\b(?:TypingIndicatorView|TypingDotsView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:TypingIndicatorView|TypingDotsView)\\s*[:{]"
+  },
+  {
+    "name": "VideoPlayMark",
+    "owners": [
+      "Sources/FabricComponents/Controls/PassiveMarks.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "\\bVideoPlayMark(?:View)?\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*VideoPlayMark(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "SidebarRowPlate",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowPlate.swift"
+    ],
+    "call": "\\bSidebarRowPlate\\s*\\(",
+    "bypass": "\\bNSBezierPath\\s*\\(\\s*roundedRect:\\s*(?:selectionRect|focusRingRect)\\b|\\bpill\\.lineWidth\\s*=\\s*2\\b"
   }
 ]
