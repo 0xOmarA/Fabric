@@ -161,6 +161,13 @@ package final class SettingsLocalModel: Observable {
         return storedFacts
     }
 
+    /// Changes only the cache measurement, preserving dedicated permission and camera facts.
+    package func showMediaCache(_ measurement: MediaCacheUse) {
+        var next = facts
+        next.mediaCache = measurement
+        show(next)
+    }
+
     /// Changes the values with `edit` and writes them when they changed.
     package func change(_ edit: (inout SettingsPreferenceValues) -> Void) {
         let previous = storedValues
@@ -205,13 +212,16 @@ struct PrefsErrorLine: View {
     let sentence: String
     /// Try Again's action, where the failure can be retried.
     let retry: (() -> Void)?
+    /// The remedy's measured native size.
+    let retrySize: ControlSize
     /// The display options' contrast, for the glyph.
     @Environment(\.fabricContrast) private var contrast
 
-    /// A line saying `sentence`, with Try Again when `retry` is given.
-    init(_ sentence: String, retry: (() -> Void)? = nil) {
+    /// A line saying `sentence`, with Try Again when the read or write can be repeated.
+    init(_ sentence: String, retry: (() -> Void)? = nil, retrySize: ControlSize = .regular) {
         self.sentence = sentence
         self.retry = retry
+        self.retrySize = retrySize
     }
 
     /// Applies the Settings notice's copy, measured symbol and optional native retry.
@@ -232,6 +242,6 @@ struct PrefsErrorLine: View {
                 Text(AccountFormCopy.tryAgain)
             }
         }
-        .buttonStyle(.bordered).controlSize(.regular).fixedSize().accessibilityLabel(AccountFormCopy.tryAgain)
+        .buttonStyle(.bordered).controlSize(retrySize).fixedSize().accessibilityLabel(AccountFormCopy.tryAgain)
     }
 }

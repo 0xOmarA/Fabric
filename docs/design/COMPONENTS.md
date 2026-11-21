@@ -53,6 +53,13 @@ and the app's typography and colour roles. Report Message and Delete use its bor
 66 pt excerpt cap at their own widths. The view names the complete excerpt once for VoiceOver. Report Room
 and Report Person keep the same C67 shell and name their respective target and receiving server.
 
+## Room administration cards
+
+`AppKitSettingsCardSection` aligns the heading, current card and optional footer. The card keeps its place in the
+tab while an independent fact arrives. A cold read shows progress after 150 ms. An unavailable section uses the
+same card with one retry, a confirmed empty section has a passive note, and an unsupported section takes no space.
+The app supplies account permissions, reads and button actions.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
@@ -60,6 +67,12 @@ Pass typed identity, display facts, a measured variant, and the actions the curr
 AppKit callers attach the kit view directly and update it with new inputs as cells are reused. SwiftUI callers embed the same view through its representable with the same sizing rule. Give a component the name of the thing a person sees or uses. Give its role variants semantic names and cite their DESIGN.md C/SM measurements. Avoid caller overrides for appearance or internal spacing. Keep platform-owned fields and menus on their native editing and navigation paths.
 
 Declare every reachable state, including the precedence of combined states. A passive picture has no hover, pressed, selected, focused, or disabled state. Its enclosing action may have those states. An interactive control owns the click target, keyboard activation, focus treatment, accessibility label, role and actions. A host registers a key stop when needed. An absent action takes no hit area or key stop.
+
+## Grouped Settings controls
+
+`FormGroupList` fits the Privacy & Security groups at the Settings measure. Groups start 20 pt after the
+previous group, with a 10 pt final inset. `LabeledFormGroup` places each available control 4 pt after the
+title or previous control. The account supplies its live security status, actions and capability gates.
 
 ## Settings sections and labeled rows
 
@@ -83,6 +96,17 @@ accessibility names and text colours.
 The Settings account header reserves the width of a complete account ID or the shortened `@…:server`
 form before fitting the display name. The name and ID stay in one 40 pt row, and VoiceOver reads the complete ID.
 
+Settings Storage repeats the main window's active C37 storage warning above **On this Mac**. Both
+placements render the same `HealthCard` and `BannerCardView` and route its action through `BannerActions`.
+Settings uses the silent notice placement and clears it when the main window's storage warning clears.
+
+## Settings list cards
+
+`FormListCard` fits the Settings list, its inset dividers and the available action below it. An empty list fits the
+empty well without a frame. `FormListCardRow` keeps the label and optional removal action within the row measure.
+The Devices tab uses that card with `DeviceRowLayout` for its tile, name, last-seen line and verification seal.
+Device selection, keyboard navigation and server capability checks stay with the live Devices pane.
+
 ## Person picture
 
 | Contract | Implementation |
@@ -96,6 +120,12 @@ form before fitting the display name. The name and ID stay in one 40 pt row, and
 | Callers | The inventory test looks for at least one construction or binding call outside the owner files using the entry-point pattern in `component-inventory.json`. `GeneratedPictureInventoryTests` also checks room/person face selection and direct uses of the fallback renderer. |
 
 Room monograms and presence/count marks have separate semantic roles. `AvatarView` composes those around the picture tile. A member stack or a reply summary owns the positions and ordering of its individual portraits. The account profile photo button owns editor actions, capability and progress chrome around the same picture.
+
+## Settings navigation glyph
+
+`AppKitSettingsNavigationGlyph` takes a configured 13 pt pane symbol or 11 pt command symbol and
+the row's resolved ink. The chosen pane uses the same active and inactive ink as its title. The
+glyph keeps that ink when AppKit retains an emphasized cell background.
 
 ## SwiftUI sheet
 

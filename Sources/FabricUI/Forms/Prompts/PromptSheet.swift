@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// One of the main window's questions or messages (the app role's `SheetPrompts`) drawn as Slack draws its own confirm
 /// dialogs, never the
@@ -38,8 +39,8 @@ package final class PromptSheet: FormSheetController {
     package private(set) var field: FormTextBox?
     /// The line under the field, when the question has one (Remove's and Ban's "The reason is not encrypted.").
     package private(set) var fieldLine: NSTextField?
-    /// Forward…'s conversation menu.
-    package private(set) var chooser: NSPopUpButton?
+    /// A control beside a single-value field, such as a stepper.
+    private var fieldAccessory: NSView?
     /// The question's own control under its detail (Jump to Date…'s calendar).
     package private(set) var control: NSView?
     /// The labelled fields of a question that asks for several values (Add Link's Text and Link), top to bottom.
@@ -52,23 +53,35 @@ package final class PromptSheet: FormSheetController {
     /// sentence that asks again when it is not one.
     package var confirms: @MainActor (PromptSheet) -> Bool = { _ in true }
 
+    /// The rule for a single-value prompt, if it has input to validate before closing.
+    private let inputRule: (@MainActor (String) -> String?)?
+
     /// What the sheet asks.
     private let kind: PromptSheetKind
+    /// A wider measure for the shared choice sheet where it starts the Permissions form.
+    private var contentWidth: CGFloat?
+
+    /// The first keyboard stop in a form that supplies its own field.
+    private weak var controlFocus: NSView?
+
     /// The sheet's window: what the window's sheets begin, and what renders draw.
     package private(set) lazy var window: SheetWindow = makeWindow()
 
     /// A sheet asking `question`, with `option`'s checkbox when given.
     package init(question: PromptQuestion, option: PromptOption? = nil) {
         kind = .question(question, option)
+        inputRule = nil
         super.init()
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
     /// A sheet asking `question` with `control` under its detail (New Message's field, Forward…'s menu).
-    package init(question: PromptQuestion, field: FormTextBox) {
+    package init(question: PromptQuestion, field: FormTextBox, accessory: NSView? = nil, validation: (@MainActor (String) -> String?)? = nil) {
         kind = .field(question)
+        inputRule = validation
         super.init()
         self.field = field
+        fieldAccessory = accessory
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
@@ -76,30 +89,27 @@ package final class PromptSheet: FormSheetController {
     /// taking the focus (Add Link: Text, then Link).
     package init(question: PromptQuestion, fields: [(label: String, box: FormTextBox)], focused: Int = 0) {
         kind = .fields(question, labels: fields.map(\.label), focused: focused)
+        inputRule = nil
         super.init()
         self.fields = fields.map(\.box)
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
-    /// A sheet asking `question` with the conversations of `choices` in a menu under its detail.
-    package init(question: PromptQuestion, chooser: NSPopUpButton) {
-        kind = .chooser(question)
-        super.init()
-        self.chooser = chooser
-        onCancel = { [weak self] in self?.onEnd(.cancel) }
-    }
-
     /// A sheet asking `question` with `control` under its detail (Jump to Date…'s calendar).
-    package init(question: PromptQuestion, control: NSView) {
+    package init(question: PromptQuestion, control: NSView, width: CGFloat? = nil, focus: NSView? = nil) {
         kind = .control(question)
+        inputRule = nil
         super.init()
         self.control = control
+        controlFocus = focus
+        contentWidth = width
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
     /// A sheet telling `message`, with one OK.
     package init(message: String, ok: String) {
         kind = .message(message, ok)
+        inputRule = nil
         super.init()
         onCancel = { [weak self] in self?.onEnd(.alertFirstButtonReturn) }
     }
@@ -108,6 +118,7 @@ package final class PromptSheet: FormSheetController {
     /// outlined button before OK that ends the sheet with `.alertSecondButtonReturn`. Escape answers OK.
     package init(alert title: String, detail: String, ok: String, other: String?) {
         kind = .alert(title, detail, ok, other)
+        inputRule = nil
         super.init()
         onCancel = { [weak self] in self?.onEnd(.alertFirstButtonReturn) }
     }
@@ -152,25 +163,26 @@ package final class PromptSheet: FormSheetController {
         case .field(let question):
             title = question.title
             closeLabel = FormsCopy.close
-            body = detail(question.detail) + [field].compactMap { $0 }
+            body = detail(question.detail)
+            if let field {
+                let input = fieldAccessory.map { accessory -> NSView in
+                    AppKitFormLayout.inputRow(field: field, accessory: accessory)
+                } ?? field
+                body.append(input)
+            }
             if !question.fieldLine.isEmpty {
                 let line = FormKit.label(question.fieldLine, font: FormKit.helpFont, ink: .metaText, lines: 0)
                 fieldLine = line
                 body.append(line)
             }
+            if inputRule != nil {
+                body.append(makeErrorLine())
+            }
             footer(question)
         case .fields(let question, let labels, _):
             title = question.title
             closeLabel = FormsCopy.close
-            let error = FormKit.label("", font: FormKit.helpFont, ink: .inputError, lines: 0)
-            error.isHidden = true
-            errorLabel = error
-            body = detail(question.detail) + zip(labels, fields).map { FormKit.labelled($0, $1) } + [error]
-            footer(question)
-        case .chooser(let question):
-            title = question.title
-            closeLabel = FormsCopy.close
-            body = detail(question.detail) + [chooser].compactMap { $0 }
+            body = detail(question.detail) + zip(labels, fields).map { FormKit.labelled($0, $1) } + [makeErrorLine()]
             footer(question)
         case .alert(let alertTitle, let text, let ok, let other):
             title = alertTitle
@@ -208,12 +220,16 @@ package final class PromptSheet: FormSheetController {
         // Slack's dialog opens with its green primary button focused, drawn with Slack's focus ring (`states/048`,
         // `states/051`); a field takes the keyboard instead where the sheet has one, and a red action never opens focused,
         // as Return never presses it.
-        if let confirm = confirmButton, confirm.style == .green {
-            confirm.ringFollowsFocus = true
+        if let primary = buttons.first(where: { $0.keyEquivalent == "\r" }) {
+            primary.ringFollowsFocus = true
         }
-        show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: openingResponder)
+        show(FormSheetView(width: contentWidth ?? Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: openingResponder)
         // The sheet's window takes this title, which names it for VoiceOver (`SheetWindow`).
         self.title = title
+        if let field, inputRule != nil {
+            refreshInput(field.text, edited: false)
+            field.onChange = { [weak self] in self?.refreshInput($0, edited: true) }
+        }
         if case .message = kind {
             sheet?.close.isHidden = true
         }
@@ -225,7 +241,7 @@ package final class PromptSheet: FormSheetController {
 
     /// What takes the keyboard when the sheet shows: the field asked for, else the green primary button.
     private var openingResponder: NSView? {
-        firstField ?? confirmButton.flatMap { $0.style == .green ? $0 : nil }
+        firstField ?? controlFocus ?? buttons.first { $0.keyEquivalent == "\r" }
     }
 
     /// The field that takes the focus when the sheet shows.
@@ -236,7 +252,30 @@ package final class PromptSheet: FormSheetController {
         return field?.field
     }
 
-    /// Shows `text` under the fields of a question that asks for several values, where the user looks for why the
+    /// The sentence after the field or fields, initially hidden.
+    private func makeErrorLine() -> NSTextField {
+        let line = FormKit.label("", font: FormKit.helpFont, ink: .inputError, lines: 0)
+        errorLabel = line
+        line.isHidden = true
+        return line
+    }
+
+    /// Reflects an edit's validity in the original prompt. An untouched empty field does not start with an error.
+    private func refreshInput(_ raw: String, edited: Bool) {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let refusal = inputRule?(value)
+        confirmButton?.isEnabled = refusal == nil
+        if let refusal, edited || !value.isEmpty {
+            if errorLabel?.isHidden == true || errorLabel?.stringValue != refusal {
+                showError(refusal)
+            }
+        } else {
+            errorLabel?.isHidden = true
+            view.layoutSubtreeIfNeeded()
+        }
+    }
+
+    /// Shows `text` under the fields of a question, where the user looks for why the
     /// values can't be used; VoiceOver announces it.
     package func showError(_ text: String) {
         guard let errorLabel else {
@@ -263,7 +302,9 @@ package final class PromptSheet: FormSheetController {
         let title = question.confirm
         let destructive = question.destructive
         if case .cancel = question.defaultButton {
-            let confirm = FormKit.dialogButton(title, style: .outlined)
+            let confirm = destructive
+                ? FormKit.dialogFilledButton(title, style: .destructive)
+                : FormKit.dialogButton(title, style: .outlined)
             confirm.target = self
             confirm.action = #selector(confirmPressed)
             // Open Link and the like open something on this Mac only, yet a click that only brings Fabric forward from
@@ -300,7 +341,10 @@ package final class PromptSheet: FormSheetController {
 
     /// The confirming button: ends the sheet confirmed, where `confirms` lets it.
     @objc private func confirmPressed() {
-        guard confirms(self) else {
+        if let field, inputRule != nil {
+            refreshInput(field.text, edited: true)
+        }
+        guard confirmButton?.isEnabled == true, confirms(self) else {
             return
         }
         onEnd(.alertFirstButtonReturn)
@@ -371,12 +415,15 @@ nonisolated package struct PromptQuestion: Sendable, Equatable {
     }
 }
 
+/// Presents a Settings question on that pane's window and reports the answer to its model.
+package typealias PresentSettingsConfirmation = @MainActor (PromptQuestion, @escaping @MainActor (Bool) -> Void) -> Void
+
 /// Which button of a question Return presses.
 nonisolated package enum PromptDefaultButton: Sendable, Equatable {
     /// The confirming button (unless it destroys something): Cancel outlined, then the confirming button filled.
     case confirm
-    /// Cancel, for a question whose safe answer is no (a link whose text shows another address): the confirming button
-    /// outlined, then Cancel filled in Slack's green, last, where the default button stands.
+    /// Cancel trails as the safe default. The action before it is outlined for a reversible choice and filled red for
+    /// a destructive one.
     case cancel
 }
 
@@ -405,8 +452,6 @@ private enum PromptSheetKind {
     case field(PromptQuestion)
     /// A question with labelled text fields under it, the focused one first to take the focus.
     case fields(PromptQuestion, labels: [String], focused: Int)
-    /// A question with a menu of choices under it.
-    case chooser(PromptQuestion)
     /// A question with its own control under it.
     case control(PromptQuestion)
     /// A message with one OK.

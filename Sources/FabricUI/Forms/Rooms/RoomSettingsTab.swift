@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricComponents
 internal import FabricPresentation
@@ -15,6 +16,10 @@ package enum SettingsRow {
     /// line under it, a leading glyph before the value (a room's `#` or padlock), and a trailing link ("Edit", "Copy")
     /// on the label's line.
     case label(label: String, value: String, placeholder: Bool, line: String?, glyph: DetailsValueGlyph?, link: (String, Selector)?, monospaced: Bool)
+    /// A compact policy label and trailing role, with details for a combined value.
+    case pair(label: String, value: String, explanation: String?)
+    /// A heading with the single edit action for its card.
+    case heading(title: String, action: Selector?)
     /// A checkbox row, as Slack's "Channel member suggestions": the title in 15 pt Bold, then the checkbox and its
     /// sentence in 15 pt.
     case toggle(title: String, line: String, isOn: Bool, action: Selector?)
@@ -27,6 +32,8 @@ package enum SettingsRow {
     case person(SettingsPersonRow)
     /// A line of text alone in 14 pt `metaText`, as a list that holds nothing says so ("No one is banned.").
     case note(String)
+    /// A pending or refused section's feedback and its available action.
+    case status(NSView)
 }
 
 /// One person row of a Settings card's list.
@@ -41,6 +48,10 @@ package struct SettingsPersonRow {
     package let spoken: String
     /// The trailing button's title and action, when the person may be acted on.
     package let button: (title: String, action: Selector)?
+    /// The pending action sentence, when the row is waiting for its write.
+    let progress: String?
+    /// The role pill, in a compact Settings Roles row.
+    let role: String?
     /// The account whose local room state names the person.
     let avatars: (any RoomAvatarImages)?
     /// The room that the row describes.
@@ -49,7 +60,7 @@ package struct SettingsPersonRow {
     /// A row of its parts.
     package init(
         user: String, name: UserText, lines: [String], spoken: String, button: (title: String, action: Selector)?,
-        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil
+        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil, progress: String? = nil, role: String? = nil
     ) {
         self.user = user
         self.name = name
@@ -58,6 +69,8 @@ package struct SettingsPersonRow {
         self.button = button
         self.avatars = avatars
         self.room = room
+        self.progress = progress
+        self.role = role
     }
 }
 
@@ -75,47 +88,48 @@ package final class SettingsPersonRowView: NSView {
         user = row.user
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        let inset = DetailsMetrics.rowInset
-        let avatar = AvatarView(side: 28, surface: .card)
+        let variant: AppKitSettingsPersonLayout.Variant = row.role == nil ? .moderation : .role
+        let avatar = AvatarView(side: variant.portraitSide, surface: .card)
         avatar.translatesAutoresizingMaskIntoConstraints = false
         if let user = try? UserId(row.user) {
             avatar.show(person: user, in: row.room, from: row.avatars)
         }
-        let name = FormKit.label(row.name.revealForDisplay(), font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
-        let lines = row.lines.map { FormKit.label($0, font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2) }
-        let text = FormKit.column([name] + lines, spacing: 2)
-        addSubview(avatar)
-        addSubview(text)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(greaterThanOrEqualToConstant: 52),
-            avatar.widthAnchor.constraint(equalToConstant: 28),
-            avatar.heightAnchor.constraint(equalToConstant: 28),
-            avatar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-            avatar.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 12),
-            text.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 8),
-        ])
+        let name = FormKit.label(
+            row.name.revealForDisplay(), font: FabricFont.font(size: variant.titleSize, weight: .semibold, design: .standard), ink: .bodyText)
+        let lines = row.lines.map {
+            FormKit.label($0, font: FabricFont.font(size: variant.detailSize, weight: .regular, design: .standard), ink: .metaText, lines: 2)
+        }
+        let text = FormKit.column([name] + lines, spacing: variant.detailGap)
         if let button, let action = row.button?.action {
             button.target = target
             button.action = action
-            // The button acts on the room for others to see (Unban): a click that only brings Fabric forward does not press it.
+            // The button acts on the room for others to see, and refuses a click that only brings Fabric forward.
             button.refusesFirstClick = true
-            addSubview(button)
-            NSLayoutConstraint.activate([
-                button.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
-                button.centerYAnchor.constraint(equalTo: centerYAnchor),
-                text.trailingAnchor.constraint(lessThanOrEqualTo: button.leadingAnchor, constant: -12),
-            ])
-            button.hideFromVoiceOver()
-        } else {
-            text.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -inset).isActive = true
         }
+        let badge = row.role.map { role in
+            let font = FabricFont.font(size: AppKitSettingsPersonLayout.roleFontSize, weight: .semibold, design: .standard)
+            return AppKitSettingsPersonLayout.roleBadge(role, font: font) { native in
+                let appearance = DesignAppearance(native)
+                return CountBadgeColours(
+                    fill: FabricColor.resolved(.rowHover, in: appearance).color, ink: FabricColor.resolved(.metaText, in: appearance).color)
+            }
+        }
+        let status = row.progress.map { sentence in
+            let words = FormKit.label(sentence, font: FormKit.metaFont, ink: .metaText)
+            return AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: words)
+        }
+        let accessories: [NSView?] = [button, badge, status]
+        let accessory = AppKitSettingsPersonLayout.accessoryGroup(accessories.compactMap { $0 })
+        AppKitSettingsPersonLayout.install(in: self, variant: variant, portrait: avatar, words: text, accessory: accessory, inset: DetailsMetrics.rowInset)
+        accessory?.hideTreeFromVoiceOver()
         avatar.hideFromVoiceOver()
         text.hideTreeFromVoiceOver()
+        if row.role != nil {
+            toolTip = row.user
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel(row.spoken)
+        setAccessibilityLabel([row.spoken, row.progress].compactMap { $0 }.joined(separator: ", "))
     }
 
     /// Rows are never decoded from archives.
@@ -281,6 +295,30 @@ package final class SettingsCardView: FormSurfaceView {
             view.setAccessibilityElement(true)
             view.setAccessibilityRole(.group)
             view.setAccessibilityLabel([label, value, line].compactMap { $0 }.joined(separator: ", "))
+        case .pair(let label, let value, let explanation):
+            let size = AppKitSettingsValueLayout.fontSize
+            let font = FabricFont.font(size: size, weight: .regular, design: .standard)
+            let title = FormKit.label(label, font: font, ink: .bodyText)
+            let role = FormKit.label(value, font: font, ink: .metaText)
+            title.lineBreakMode = .byTruncatingTail
+            AppKitSettingsValueLayout.install(in: view, title: title, trailing: role, inset: inset)
+            title.hideFromVoiceOver()
+            role.hideFromVoiceOver()
+            view.setAccessibilityElement(true)
+            view.setAccessibilityRole(.group)
+            view.setAccessibilityLabel([label, value, explanation].compactMap { $0 }.joined(separator: ", "))
+            view.toolTip = explanation
+        case .heading(let label, let action):
+            let title = FormKit.label(label, font: DetailsType.label, ink: .bodyText)
+            title.setVoiceOverHeading()
+            let edit = action.map { selector in
+                let button = LinkButton(title: FormsCopy.edit, size: AppKitSettingsValueLayout.fontSize, weight: .bold)
+                button.target = target
+                button.action = selector
+                button.onLook = { [weak view] state in view?.showLink(state) }
+                return button
+            }
+            AppKitSettingsValueLayout.install(in: view, title: title, trailing: edit, inset: inset)
         case .toggle(let title, let line, let isOn, let action):
             let titleLabel = FormKit.label(title, font: DetailsType.label, ink: .bodyText)
             let sentence = lined(FormKit.label(line, font: DetailsType.row, ink: .bodyText, lines: 3))
@@ -342,6 +380,18 @@ package final class SettingsCardView: FormSurfaceView {
                 label.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
                 label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             ])
+        case .status(let status):
+            status.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(status)
+            NSLayoutConstraint.activate([
+                view.heightAnchor.constraint(greaterThanOrEqualToConstant: DetailsMetrics.row),
+                status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+                status.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
+                status.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                status.topAnchor.constraint(greaterThanOrEqualTo: view.topAnchor, constant: padding / 2),
+                status.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -padding / 2),
+            ])
+
         }
         return view
     }
@@ -502,7 +552,7 @@ package final class RoomSettingsTabController: NSViewController {
     package private(set) var editSheet: FormSheetController?
     /// Cards the window adds under the tab's own (Permissions, Roles, Addresses), drawn again with the tab.
     package var appendix: [NSView] = [] {
-        didSet { redraw(replacing: oldValue) }
+        didSet { replaceAppendix(oldValue) }
     }
     /// What the appendix's buttons act through, kept while the tab shows them.
     package var adminActions: AnyObject?
@@ -514,7 +564,10 @@ package final class RoomSettingsTabController: NSViewController {
             guard roomRules != oldValue else {
                 return
             }
-            redraw(replacing: [])
+            if let drawn {
+                drawnSettings = nil
+                draw(drawn)
+            }
         }
     }
     /// Runs each time the tab is shown (its view unhidden, as the details sheet does when the Settings tab is chosen):
@@ -621,15 +674,28 @@ package final class RoomSettingsTabController: NSViewController {
         return true
     }
 
-    /// Takes `old` cards out and draws the tab again with the new ones, in the state it shows (a question it asks is not
-    /// asked again).
-    private func redraw(replacing old: [NSView]) {
-        old.forEach { $0.removeFromSuperview() }
-        guard let state = drawn else {
-            return
+    /// Updates only the appendix, keeping the existing cards and their responders when another section finishes.
+    private func replaceAppendix(_ old: [NSView]) {
+        for card in old where !appendix.contains(where: { $0 === card }) {
+            card.removeFromSuperview()
         }
-        drawnSettings = nil
-        draw(state)
+        let first = column.arrangedSubviews.count - column.arrangedSubviews.filter { shown in
+            appendix.contains { $0 === shown }
+        }.count
+        for (offset, card) in appendix.enumerated() {
+            let index = first + offset
+            if column.arrangedSubviews.indices.contains(index), column.arrangedSubviews[index] === card {
+                continue
+            }
+            let mounted = column.subviews.contains { $0 === card }
+            if mounted {
+                column.removeArrangedSubview(card)
+            }
+            column.insertArrangedSubview(card, at: index)
+            if !mounted {
+                card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            }
+        }
     }
 
     /// Whether the account may change the settings.
@@ -775,10 +841,7 @@ package final class RoomSettingsTabController: NSViewController {
                 line.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             }
         }
-        for card in appendix {
-            column.addArrangedSubview(card)
-            card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
-        }
+        replaceAppendix([])
     }
 
     /// Opens `sheet` stacked over the tab, the last save's result dismissed. The sheet is presented only over a window
@@ -1041,35 +1104,7 @@ package final class SettingsEditSheet: FormSheetController {
         case .name:
             title = FormsCopy.nameAndPhoto
             width = SheetShellSize.compact.width
-            let avatar = AvatarView(side: 96, surface: .card)
-            avatar.show(chosenImage().map(AvatarContent.photo) ?? .roomMonogram(roomID: model.room.rawValue, name: draft.name))
-            avatar.translatesAutoresizingMaskIntoConstraints = false
-            let photo = NSView()
-            photo.translatesAutoresizingMaskIntoConstraints = false
-            photo.addSubview(avatar)
-            NSLayoutConstraint.activate([
-                avatar.widthAnchor.constraint(equalToConstant: 96),
-                avatar.heightAnchor.constraint(equalToConstant: 96),
-                avatar.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
-                avatar.topAnchor.constraint(equalTo: photo.topAnchor),
-            ])
-            // Edit over the avatar only where the account may set the room's photo (second audit S12).
-            if model.photoOffered {
-                let editPhoto = RoomPhotoEditButton.make()
-                editPhoto.isEnabled = !saving
-                editPhoto.target = self
-                editPhoto.action = #selector(editPhotoPressed(_:))
-                editPhoto.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
-                editPhotoButton = editPhoto
-                photo.addSubview(editPhoto)
-                NSLayoutConstraint.activate([
-                    editPhoto.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
-                    editPhoto.centerYAnchor.constraint(equalTo: avatar.bottomAnchor),
-                    photo.bottomAnchor.constraint(equalTo: editPhoto.bottomAnchor),
-                ])
-            } else {
-                photo.bottomAnchor.constraint(equalTo: avatar.bottomAnchor).isActive = true
-            }
+            let photo = photoEditor(saving: saving)
             let field = FormTextBox(text: draft.name, placeholder: FormsCopy.namePlaceholder)
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(name: text)) }
             field.field.isEditable = !saving
@@ -1132,6 +1167,44 @@ package final class SettingsEditSheet: FormSheetController {
         show(sheet, firstResponder: saving ? nil : first)
     }
 
+    /// The saved portrait, a prospective file, or the fallback preview of a removal.
+    private func photoEditor(saving: Bool) -> NSView {
+        let avatar = AvatarView(side: AppKitRoomPhotoEditorLayout.portraitSide, surface: .card)
+        let fallback = AvatarContent.roomMonogram(roomID: model.room.rawValue, name: draft.name)
+        switch photo {
+        case .unchanged:
+            let address = model.settingsShown.avatar
+            avatar.show(fallback, photo: address, from: address == nil ? nil : model.avatarSource)
+        case .choose:
+            avatar.show(chosenPicture.map(AvatarContent.photo) ?? fallback)
+        case .remove:
+            avatar.show(fallback)
+        }
+        guard model.photoOffered else {
+            editPhotoButton = nil
+            return AppKitRoomPhotoEditorLayout.make(portrait: avatar, edit: nil)
+        }
+        let edit = RoomPhotoEditButton.make()
+        edit.isEnabled = !saving
+        edit.target = self
+        edit.action = #selector(editPhotoPressed(_:))
+        edit.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
+        if offersPhotoRemoval {
+            edit.removePhoto = { [weak self] in self?.removePhotoChosen() }
+        }
+        editPhotoButton = edit
+        return AppKitRoomPhotoEditorLayout.make(portrait: avatar, edit: edit)
+    }
+
+    /// Shows Remove Photo only while there is a current or newly selected image that can be removed.
+    private var offersPhotoRemoval: Bool {
+        switch photo {
+        case .unchanged: model.settingsShown.avatar != nil
+        case .choose: true
+        case .remove: false
+        }
+    }
+
     /// Whether the sheet holds something to save: its section changed or a chosen photo.
     private var hasChanges: Bool {
         edited != model.settingsShown || photoToSubmit != .unchanged
@@ -1172,20 +1245,17 @@ package final class SettingsEditSheet: FormSheetController {
         await photoReads.settled()
     }
 
-    /// The picture of the chosen photo, nil while none is chosen.
-    private func chosenImage() -> CGImage? {
-        guard case .choose = photo else {
-            return nil
-        }
-        return chosenPicture
-    }
-
-    /// The photo's Edit menu (3.18.2): Choose Photo…, which opens the image panel.
+    /// The photo's Edit menu offers Choose Photo and the currently available removal.
     package func photoMenu() -> NSMenu {
         let menu = NSMenu()
         let choose = NSMenuItem(title: FormsCopy.choosePhoto, action: #selector(choosePhotoChosen), keyEquivalent: "")
         choose.target = self
         menu.addItem(choose)
+        if offersPhotoRemoval {
+            let remove = NSMenuItem(title: AccountFormCopy.removePhoto, action: #selector(removePhotoChosen), keyEquivalent: "")
+            remove.target = self
+            menu.addItem(remove)
+        }
         return menu
     }
 
@@ -1197,11 +1267,25 @@ package final class SettingsEditSheet: FormSheetController {
     /// Choose Photo… was chosen: the open panel runs as a sheet on the sheet's own window, which shows where the room's
     /// window was placed; the chosen image shows in the avatar and Save Changes saves it with the name.
     @objc private func choosePhotoChosen() {
+        guard !saving else { return }
         chooser.choosePicture(on: FormKit.window(of: view)) { [weak self] file in
             if let file {
                 self?.choose(file)
             }
         }
+    }
+
+    /// Removes the draft picture, leaving the actual room unchanged until Save Changes.
+    @objc private func removePhotoChosen() {
+        guard !saving, offersPhotoRemoval else { return }
+        keepTypedText()
+        photoAttempt += 1
+        photoReads.cancelAll()
+        chosenPicture = nil
+        photoProblem = nil
+        let alreadyUploaded = if case .choose = appliedPhoto { true } else { false }
+        photo = model.settingsShown.avatar != nil || alreadyUploaded ? .remove : .unchanged
+        build()
     }
 
     /// `file` was chosen: its picture is read once, away from the main actor, and taken when the read ends.
@@ -1335,36 +1419,36 @@ package final class SettingsEditSheet: FormSheetController {
 extension RoomSettings {
     /// These settings with `name`.
     package func with(name: String) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `topic`.
     package func with(topic: String) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `joinRule`.
     package func with(joinRule: RoomJoinRule) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `history`.
     package func with(history: RoomHistory) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `encrypted`.
     package func with(encrypted: Bool) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `encryptionChangeFailed`.
     package func with(encryptionChangeFailed: Bool) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `guests`.
     package func with(guests: RoomGuests) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 }

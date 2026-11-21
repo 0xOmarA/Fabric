@@ -11,6 +11,55 @@ nonisolated package enum FormsCopy {
     /// A sheet's Save Changes while another save of the room's settings still runs: the sheet keeps what was typed.
     package static let anotherSaveRuns = "Another change to this room is still being saved. Save again in a moment."
 
+    /// The slow read of one named administration section.
+    package static func adminReading(_ title: String) -> String { "Reading \(title.lowercased())…" }
+    /// A read that confirms the section has no content.
+    package static let adminSectionEmpty = "Nothing to show here."
+    /// A supported administration section that could not be read.
+    package static let adminSectionUnavailable = "Fabric couldn't read these settings."
+
+    /// The row's tone stays neutral while an unban waits for membership to change.
+    package static let unbanPending = "Unbanning…"
+    /// The Banned People footer while the next page waits.
+    package static let moreBansPending = "Loading more…"
+    /// The Banned People footer if its existing cursor could not be read.
+    package static let moreBansUnavailable = "Fabric couldn’t load more banned people."
+
+    /// The member-only field looks up names and Matrix IDs.
+    package static let findRoleMember = "Find a room member"
+    /// The eligible roster is being read for this field.
+    package static let readingRoleMembers = "Looking for eligible members…"
+    /// The known roster has no match for the typed text.
+    package static let noEligibleRoleMember = "No eligible room members match."
+    /// A room's roster could not be read.
+    package static let roleMemberReadFailed = "Fabric couldn’t read the room members."
+
+    /// The policy presenting the starting role of a member.
+    package static let permissionDefaultRole = "Default Role"
+    /// The grouped event permissions for the room’s name and picture.
+    package static let permissionNameAndPhoto = "Change Name and Photo"
+    /// The grouped policy's role when its two event thresholds differ.
+    package static let mixedPermission = "Mixed"
+    /// The overview's first edit question.
+    package static let permissionPickerHelp = "Choose a permission to change."
+    /// Names both thresholds under a mixed policy.
+    package static func permissionNameAndPhotoDetail(name: String, photo: String) -> String {
+        "Name: \(name). Photo: \(photo)."
+    }
+
+    /// While the requested listing is being written and checked against the server's answer.
+    package static func changingDirectoryVisibility(_ listed: Bool) -> String {
+        listed ? "Listing this conversation…" : "Removing this conversation from the directory…"
+    }
+
+    /// The first directory listing read failed.
+    package static let listingReadFailed = "Fabric couldn't read this conversation's directory visibility."
+    /// The listing is being read again from its server.
+    package static let listingReading = "Reading directory visibility…"
+
+    /// The request ended but the latest listing could not be read.
+    package static let listingReadBackFailed = "Fabric couldn't confirm the latest directory visibility."
+
     /// The close ×'s label.
     package static let close = "Close"
     /// Cancel.
@@ -29,6 +78,20 @@ nonisolated package enum FormsCopy {
     package static let add = "Add"
     /// Save Changes.
     package static let saveChanges = "Save Changes"
+
+    /// A permission menu choice that opens an integer field.
+    package static let customLevelOption = "Custom…"
+    /// The question title and accessible name of a custom permission field.
+    package static let customLevelTitle = "Custom Level"
+    /// Why the confirmed level cannot be written again as a change.
+    package static let customLevelUnchanged = "Enter a different level to make a change."
+    /// Why a well-formed level cannot change this room or person.
+    package static let customLevelNotAllowed = "Your role does not allow this level."
+    /// The inclusive bounds of the permission field.
+    package static func customLevelBounds(_ range: ClosedRange<Int64>) -> String {
+        "Enter a whole number from \(range.lowerBound) to \(range.upperBound)."
+    }
+
     /// Shown while the selected room setting is written.
     package static let savingSettings = "Saving changes…"
     /// Try Again.
