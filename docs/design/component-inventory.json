@@ -36,6 +36,30 @@
     "bypass": "\\b(?:DefaultAvatarPalette\\s*\\.\\s*pair|DefaultAvatarRenderer\\s*\\.\\s*(?:image|draw))\\s*\\(|(?:class|struct)\\s*(?:\\w*PersonPicture\\w*|\\w*PersonPortrait\\w*)\\s*[:{]|\\b(?:photo|portrait|avatar|personPhoto|profilePhoto)\\s*\\.\\s*layer\\s*\\?\\s*\\.\\s*contents\\s*="
   },
   {
+    "name": "AvatarFace",
+    "owners": [
+      "Sources/FabricComponents/Pictures/AvatarFace.swift"
+    ],
+    "call": "\\bAvatar(?:Face|View)\\s*\\(",
+    "bypass": "\\bclass\\s+AvatarView\\s*:\\s*NSView\\b"
+  },
+  {
+    "name": "PortraitPileView",
+    "owners": [
+      "Sources/FabricComponents/Pictures/AvatarGroupViews.swift"
+    ],
+    "call": "\\b(?:PortraitPileView|MemberStackView|FacepileView)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:MemberStackView|FacepileView)\\s*:\\s*NSView\\b"
+  },
+  {
+    "name": "AvatarCountTile",
+    "owners": [
+      "Sources/FabricComponents/Pictures/AvatarGroupViews.swift"
+    ],
+    "call": "\\b(?:AvatarCountTile|CountTileView)\\s*\\(",
+    "bypass": "\\bclass\\s+CountTileView\\s*:\\s*NSView\\b"
+  },
+  {
     "name": "CountBadge",
     "owners": [
       "Sources/FabricComponents/Controls/CountBadge.swift",
