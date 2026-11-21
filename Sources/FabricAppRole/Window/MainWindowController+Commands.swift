@@ -105,10 +105,13 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Carries out `command`.
+    /// Gives a shell destination the main window before opening its focus layer.
     package func perform(_ command: MenuCommand) {
         guard canPerform(command) else {
             return
+        }
+        if !command.keepsMediaViewerOpen {
+            closeViewer()
         }
         switch command {
         case .settings: openSettings(settingsModel.pane)

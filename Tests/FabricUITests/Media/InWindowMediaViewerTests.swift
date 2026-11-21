@@ -657,6 +657,24 @@ struct InWindowMediaViewerTests {
         #expect(seen[true] == [], "under Reduce Motion: \(String(describing: seen[true]))")
     }
 
+    /// A shell destination can replace the viewer without carrying the viewer's frozen image into the next surface.
+    @Test func aShellDestinationClosesTheViewerWithoutAFade() throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let fader = RecordingFader()
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source, fader: fader))
+        let openingFades = fader.faded
+
+        // Act
+        viewer.close(fades: false)
+
+        // Assert
+        #expect(fader.faded == openingFades)
+        #expect(!viewer.isShown && viewer.view.superview == nil)
+        #expect(MediaViewer.showing(in: stage.window) == nil)
+    }
+
     /// The viewer's fade is a `quick` crossfade of the view's layer, keyed so a later fade replaces it.
     @Test func theFadeIsAQuickCrossfadeOfTheLayer() {
         // Arrange
