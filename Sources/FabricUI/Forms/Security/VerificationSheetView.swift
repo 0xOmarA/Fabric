@@ -101,6 +101,7 @@ struct VerificationSheetView: View {
                 Image(nsImage: FabricSymbol.image(SymbolUse(symbol, VerificationContentMetrics.deviceGlyphSide, .regular)) ?? NSImage())
                     .renderingMode(.template)
                     .foregroundStyle(colour(.bodyText))
+                    .accessibilityHidden(true)
             }
         }
     }

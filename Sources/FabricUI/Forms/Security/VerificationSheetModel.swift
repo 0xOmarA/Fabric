@@ -100,6 +100,11 @@ nonisolated package struct VerificationSubject: Sendable, Equatable {
         self.verifyingThisMac = verifyingThisMac
     }
 
+    /// Opens a profile's typed display name at the verification presentation boundary.
+    package init(user: UserId, name: UserText?, photo: MxcUri?) {
+        self.init(peer: .person(user), name: name?.revealForDisplay(), photo: photo)
+    }
+
     /// The name in C67's subject row.
     package var displayName: String {
         if let name { return name }

@@ -146,7 +146,7 @@ extension MainWindowController {
                 let profile = await session.personProfile(of: user)
                 switch profile.lookup {
                 case .found(let name):
-                    return VerificationSubject(peer: peer, name: name?.revealForDisplay(), photo: profile.photo)
+                    return VerificationSubject(user: user, name: name, photo: profile.photo)
                 case .notFound, .failed, .cancelled:
                     return VerificationSubject(peer: peer, photo: profile.photo)
                 }

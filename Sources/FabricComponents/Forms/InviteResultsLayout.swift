@@ -44,6 +44,8 @@ package enum InviteResultRowLayout {
 
 /// A native scrolling body inside a C67 sheet. The title and actions stay outside its viewport.
 package final class AppKitFormResultsViewport: NSScrollView {
+    /// The initial parent height while a result sheet has no window.
+    package static let defaultParentHeight: CGFloat = 640
     /// The form never takes more than this fraction of the parent window's content height.
     private static let parentFraction: CGFloat = 0.8
     /// The scrolling column is measured independently from the title and actions.

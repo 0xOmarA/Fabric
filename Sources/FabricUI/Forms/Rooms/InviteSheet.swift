@@ -64,8 +64,6 @@ package final class InviteSheetController: FormSheetController {
     private var doneButton: FormButton?
     /// Measures the parent's available height; tests can supply an offscreen parent.
     package var resultParentHeight: CGFloat?
-    /// The available parent height before an AppKit sheet joins a window.
-    private static let defaultParentHeight: CGFloat = 640
 
     /// The sheet over `model`, titled with `title`, naming `server` while its directory is read, closed by `close`.
     package init(
@@ -239,7 +237,7 @@ package final class InviteSheetController: FormSheetController {
 
     /// Uses the attached parent when available, including when this form is stacked on another sheet.
     private var availableParentHeight: CGFloat {
-        resultParentHeight ?? hostWindow?.sheetParent?.contentLayoutRect.height ?? Self.defaultParentHeight
+        resultParentHeight ?? hostWindow?.sheetParent?.contentLayoutRect.height ?? AppKitFormResultsViewport.defaultParentHeight
     }
 
     /// The photo that the directory attached to the chosen chip.
