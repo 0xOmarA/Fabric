@@ -292,17 +292,7 @@ Sources/FabricUI/Shell/ConversationHeaderView.swift	1	width:800
 Sources/FabricUI/Shell/ConversationHeaderView.swift	1	x:5
 Sources/FabricUI/Shell/ConversationHeaderView.swift	1	y:4
 Sources/FabricUI/Shell/ConversationHeaderView.swift	2	y:5
-Sources/FabricUI/Shell/RailView.swift	1	borderWidth=1
-Sources/FabricUI/Shell/RailView.swift	1	height:1
 Sources/FabricUI/Shell/RailView.swift	2	height:600
-Sources/FabricUI/Shell/RailView.swift	1	letfocusRingWidth:CGFloat=2
-Sources/FabricUI/Shell/RailView.swift	1	lethairlineGap:CGFloat=12
-Sources/FabricUI/Shell/RailView.swift	1	lethairlineWidth:CGFloat=24
-Sources/FabricUI/Shell/RailView.swift	1	lineWidth=2
-Sources/FabricUI/Shell/RailView.swift	1	size:12
-Sources/FabricUI/Shell/RailView.swift	1	size:15
-Sources/FabricUI/Shell/RailView.swift	1	x:1.25
-Sources/FabricUI/Shell/RailView.swift	1	y:1.75
 Sources/FabricUI/Shell/ShellRootController.swift	2	height:600
 Sources/FabricUI/Shell/ShellRootController.swift	1	height:800
 Sources/FabricUI/Shell/ShellRootController.swift	1	width:1_280
