@@ -97,19 +97,22 @@ struct SelectTests {
         let size = CGSize(width: 160, height: 36)
         var popups = 0
         select.menuPresenter = { _, _, _ in popups += 1 }
+        let cell = try #require(select.cell)
 
         // Act
         select.setHovered(true)
         let hover = try Self.sample(select, size, appearance, y: 9)
-        select.highlight(true)
+        cell.highlight(true, withFrame: select.bounds, in: select)
+        let immediate = try #require(select.layer?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
         let held = try Self.sample(select, size, appearance, y: 9)
-        select.highlight(false)
+        cell.highlight(false, withFrame: select.bounds, in: select)
         let returned = try Self.sample(select, size, appearance, y: 9)
         select.isEnabled = false
         let disabled = try Self.sample(select, size, appearance, y: 9)
 
         // Assert
         #expect(hover == [0, 255, 0, 255] && returned == hover)
+        #expect(immediate.redComponent > 0.95 && immediate.greenComponent < 0.05)
         #expect(held == [255, 0, 0, 255] && disabled == [0, 0, 255, 255])
         #expect(popups == 0 && select.committedChoice == "Everyone")
     }

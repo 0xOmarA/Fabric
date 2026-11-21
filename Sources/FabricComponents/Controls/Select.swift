@@ -223,6 +223,12 @@ open class CommandSelectView: NSButton {
     /// The vertical space between the select and its menu (channel-header/043).
     private static let menuGap: CGFloat = 4
 
+    /// The cell reports held changes during native menu-button tracking.
+    override public class var cellClass: AnyClass? {
+        get { CommandSelectCell.self }
+        set {}
+    }
+
     /// Creates the menu trigger and its announced choice and label.
     package init(
         choice: String, choices: NSMenu, label: String, title: NSTextField, glyph: NSImage?,
@@ -255,6 +261,7 @@ open class CommandSelectView: NSButton {
         cell?.setAccessibilityRole(.popUpButton)
         setAccessibilityLabel(label)
         cell?.setAccessibilityLabel(label)
+        (cell as? CommandSelectCell)?.heldDidChange = { [weak self] in self?.refreshFace() }
     }
 
     /// Selects are built in code only.
@@ -298,12 +305,6 @@ open class CommandSelectView: NSButton {
             return
         }
         isHovering = reached
-        refreshFace()
-    }
-
-    /// AppKit holds or cancels the mouse press before it dispatches the command.
-    override public func highlight(_ flag: Bool) {
-        super.highlight(flag)
         refreshFace()
     }
 
@@ -375,5 +376,20 @@ open class CommandSelectView: NSButton {
     /// Speaks the same value as the visible title.
     override public func accessibilityValue() -> Any? {
         committedChoice
+    }
+}
+
+/// The command trigger's cell relays native held changes before any menu command is dispatched.
+private final class CommandSelectCell: NSButtonCell {
+    /// Receives changes during mouse tracking and cancellation.
+    var heldDidChange: (() -> Void)?
+
+    /// The AppKit flag that changes when a press enters or leaves the button while held.
+    override var isHighlighted: Bool {
+        didSet {
+            if isHighlighted != oldValue {
+                heldDidChange?()
+            }
+        }
     }
 }
