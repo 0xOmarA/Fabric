@@ -2718,5 +2718,13 @@
     ],
     "call": "\\b(?:MessageCellView|TimelineRowCell)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:MessageCellView|TimelineRowCell)\\s*[:{]"
+  },
+  {
+    "name": "ReferenceSourceStatus",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReferenceSourceStatusView.swift"
+    ],
+    "call": "\\bReferenceSourceStatusView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+ReferenceSourceStatusView\\s*[:{]"
   }
 ]

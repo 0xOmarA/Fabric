@@ -2,6 +2,7 @@ import AppKit
 import FabricAccount
 @testable import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricUI
 import FabricTestScratchTesting
 import Testing
@@ -50,6 +51,57 @@ struct ClosedWindowsLetGoCompositionTests {
         #expect(display.contains(opened) && opened.maxX == conversation.maxX - 24)
         #expect(retained == opened)
         #expect(clamped.maxX == display.maxX && clamped.minY == display.minY)
+    }
+
+    /// A local read failure offers one Retry, a missing event offers none, and success keeps the exact document.
+    @Test func sourceReadKeepsOneWindowThroughFailureAndRetry() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        let room = try #require(open.rooms.first)
+        try await open.showRoomWithRows(room)
+        let message = try #require(window.timeline.displayed.first { if case .message = $0.content { true } else { false } })
+        let timeline = TimelineKey(account: open.account.key, room: room, thread: .main)
+        let gate = HeldGate()
+        var reads = 0
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        window.sourceRead = { _, _ in
+            reads += 1
+            if reads == 1 {
+                await gate.pass()
+                return .unreadable
+            }
+            if reads == 2 {
+                return .source(#"{"content":{"body":"fixture"}}"#)
+            }
+            return .notStored
+        }
+
+        // Act
+        window.pane.perform(.viewSource, on: message, in: timeline)
+        await open.scene.settle { gate.waiting == 1 }
+        let opened = window.sources.last
+        let pending = opened.map { $0.result == nil && $0.text == AppCopy.sourceReading } == true
+        gate.release()
+        let source = try #require(opened)
+        await open.scene.settle { source.result == .unreadable }
+        let failed = source.text
+        let content = try #require(source.window?.contentView)
+        let button = try #require(content.subviews.flatMap(\.subviews).compactMap { $0 as? NSButton }.first)
+        button.performClick(nil)
+        await open.scene.settle { source.result == .source(#"{"content":{"body":"fixture"}}"#) }
+        let sourceText = source.text
+        let sameWindow = window.sources.count == 1 && window.sources.first === source
+        window.pane.perform(.viewSource, on: message, in: timeline)
+        await open.scene.settle { window.sources.last?.result == .notStored }
+        let absent = window.sources.last
+        let absentControls = absent?.window?.contentView?.subviews.flatMap(\.subviews).compactMap { $0 as? NSButton }
+        await open.close()
+
+        // Assert
+        #expect(pending && failed == AppCopy.sourceReadFailed)
+        #expect(sourceText == #"{"content":{"body":"fixture"}}"# && sameWindow && reads == 3)
+        #expect(absent?.text == AppCopy.sourceUnavailable && absentControls?.isEmpty == true)
     }
 
     /// First run that ended (Done) is let go with its pages: the window no longer keeps it and it keeps no pages, so the
