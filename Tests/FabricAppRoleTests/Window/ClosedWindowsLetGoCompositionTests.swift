@@ -134,7 +134,7 @@ struct ClosedWindowsLetGoCompositionTests {
         let session = open.session
         let signIn = SignInContainer()
         window.showForm(signIn)
-        #require(window.show(session: session, keepingSignIn: signIn))
+        try #require(window.show(session: session, keepingSignIn: signIn))
         let firstRun = FirstRunCoordinator(window: window, session: session, inline: signIn)
         window.firstRun = firstRun
 
@@ -142,7 +142,8 @@ struct ClosedWindowsLetGoCompositionTests {
         firstRun.start()
         await open.scene.settle { firstRun.controller != nil }
         let page = try #require(firstRun.controller)
-        let mounted = signIn.form === page && page.view.window === original && firstRun.shownSheet == nil
+        let inOriginalWindow = original.contentView.map { page.view.isDescendant(of: $0) } == true
+        let mounted = signIn.form === page && inOriginalWindow && firstRun.shownSheet == nil
         firstRun.finished()
         let revealed = window.signInPage == nil && signIn.form == nil && window.session === session && window.window === original
         await open.close()
