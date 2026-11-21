@@ -10,13 +10,18 @@ package struct StatusLineLook {
     package let glyphAppearance: NSAppearance?
     /// A tint for a symbolic glyph. Waiting indicators follow AppKit.
     package let glyphTint: NSColor?
+    /// The sentence's ink for the current backing surface and appearance.
+    package let text: NSColor?
 
     /// The host resolves semantic colours against the surface's current appearance.
-    package init(track: NSColor, progress: NSColor, glyphAppearance: NSAppearance? = nil, glyphTint: NSColor? = nil) {
+    package init(
+        track: NSColor, progress: NSColor, glyphAppearance: NSAppearance? = nil, glyphTint: NSColor? = nil, text: NSColor? = nil
+    ) {
         self.track = track
         self.progress = progress
         self.glyphAppearance = glyphAppearance
         self.glyphTint = glyphTint
+        self.text = text
     }
 }
 
@@ -48,8 +53,6 @@ open class StatusLineView: NSView {
     package static let dismissGap = HealthLineMetrics.dismissGap
     /// The accessibility action shared by dismissible lines.
     package static let dismissLabel = "Dismiss"
-    /// Size of a consequence the sidebar needs to keep fully readable.
-    package static let completeTextFontSize: CGFloat = 13
 
     /// The measured glyph at the start of the first line.
     package let glyph: NSView
@@ -398,6 +401,12 @@ open class StatusLineView: NSView {
     /// Applies the surface's native appearance and semantic colours.
     private func paint() {
         let style = look(effectiveAppearance)
+        let words = label.attributedStringValue
+        if let ink = style.text, words.length > 0, words.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor != ink {
+            let recoloured = NSMutableAttributedString(attributedString: words)
+            recoloured.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: recoloured.length))
+            label.attributedStringValue = recoloured
+        }
         bar?.track.layer?.backgroundColor = style.track.cgColor
         bar?.fill.layer?.backgroundColor = style.progress.cgColor
         glyph.appearance = style.glyphAppearance

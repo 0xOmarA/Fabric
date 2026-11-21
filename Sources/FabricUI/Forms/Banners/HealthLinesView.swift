@@ -5,8 +5,7 @@ package import FabricPresentation
 /// The footer lines of the list pane [C36] (DESIGN.md 3.20.2): tier-1 and tier-2 facts at the foot of the pane, read
 /// as its last rows. At most two rows show, highest-ranked on top; with three or more lines the second row is "N more…",
 /// which opens Fabric's own drawn card listing every line (`HealthDetailSurface`, never the system's popover). The lowest
-/// row's bottom is 8 pt above the pane's bottom edge. Lines are content on the pane: list roles only, never glass,
-/// never red.
+/// row's bottom is 8 pt above the pane's bottom edge. The host supplies the palette for the backing surface.
 ///
 /// ```swift
 /// let footer = HealthLinesView(actions: appActions)
@@ -21,6 +20,8 @@ package final class HealthLinesView: NSView {
     private let actions: any BannerActions
     /// The display options the waiting spinners follow (Reduce Motion rests them, 3.20.7).
     private let options: DisplayOptionsSource
+    /// The surface the footer is drawn against.
+    private var palette: HealthLinePalette = .listPane
     /// Called when the footer's height changed.
     package var heightChanged: () -> Void = {}
     /// Called once AppKit changed where the footer is drawn: its frame, or whether it or a view holding it is hidden.
@@ -61,25 +62,27 @@ package final class HealthLinesView: NSView {
         false
     }
 
-    /// Shows `lines`, highest-ranked first; the same lines change nothing.
-    package func show(_ lines: [HealthLine]) {
-        guard lines != self.lines else {
+    /// Shows `lines`, highest-ranked first, with colours for the current sidebar surface.
+    package func show(_ lines: [HealthLine], palette: HealthLinePalette? = nil) {
+        let palette = palette ?? self.palette
+        guard lines != self.lines || palette != self.palette else {
             return
         }
         self.lines = lines
+        self.palette = palette
         closeDetail()
         rows.forEach { $0.removeFromSuperview() }
         let actions = actions
         let dismiss = dismissal
         if lines.count <= Self.maximumRows {
             rows = lines.map {
-                HealthLineRowView(line: $0, palette: .listPane, options: options, dismiss: dismiss) { action in Self.perform(action, actions: actions) }
+                HealthLineRowView(line: $0, palette: palette, options: options, dismiss: dismiss) { action in Self.perform(action, actions: actions) }
             }
         } else {
-            let first = HealthLineRowView(line: lines[0], palette: .listPane, options: options, dismiss: dismiss) { action in
+            let first = HealthLineRowView(line: lines[0], palette: palette, options: options, dismiss: dismiss) { action in
                 Self.perform(action, actions: actions)
             }
-            let more = HealthLineRowView(moreCount: lines.count - 1) { [weak self] row in self?.showAll(from: row) }
+            let more = HealthLineRowView(moreCount: lines.count - 1, palette: palette) { [weak self] row in self?.showAll(from: row) }
             rows = [first, more]
         }
         for row in rows {
@@ -400,6 +403,8 @@ package final class HealthDetailSurface: NSView {
 package enum HealthLinePalette: Sendable {
     /// On the list pane (C36): `listText`, `listMeta`, the pane's tone for its controls.
     case listPane
+    /// On the Mentions card, resolved against the window's appearance.
+    case mentions
     /// Inside a popover: `bodyText`, `metaText`, the window's appearance.
     case popover
 
@@ -407,7 +412,7 @@ package enum HealthLinePalette: Sendable {
     var text: PaintRole {
         switch self {
         case .listPane: .theme(.listText)
-        case .popover: .fixed(.bodyText)
+        case .mentions, .popover: .fixed(.bodyText)
         }
     }
 
@@ -415,7 +420,7 @@ package enum HealthLinePalette: Sendable {
     var meta: PaintRole {
         switch self {
         case .listPane: .theme(.listMeta)
-        case .popover: .fixed(.metaText)
+        case .mentions, .popover: .fixed(.metaText)
         }
     }
 
@@ -423,7 +428,7 @@ package enum HealthLinePalette: Sendable {
     var fill: PaintRole {
         switch self {
         case .listPane: .theme(.listTextUnread)
-        case .popover: .fixed(.bodyText)
+        case .mentions, .popover: .fixed(.bodyText)
         }
     }
 
@@ -431,7 +436,7 @@ package enum HealthLinePalette: Sendable {
     var link: PaintRole {
         switch self {
         case .listPane: .theme(.listText)
-        case .popover: .fixed(.link)
+        case .mentions, .popover: .fixed(.link)
         }
     }
 
@@ -439,7 +444,7 @@ package enum HealthLinePalette: Sendable {
     var track: PaintRole {
         switch self {
         case .listPane: .theme(.listTile)
-        case .popover: .fixed(.tileFill)
+        case .mentions, .popover: .fixed(.tileFill)
         }
     }
 }
@@ -472,13 +477,8 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
                 dismiss?(fact)
             }
         }
-        let font = line.wrapsFullText
-            ? FabricFont.font(size: StatusLineView.completeTextFontSize, weight: .regular, design: .standard)
-            : FabricFont.font(.healthLine)
-        var attributes = Self.attributes(palette)
-        attributes[.font] = font
         super.init(
-            text: line.text, glyph: artwork.glyph, attributes: attributes, font: font,
+            text: line.text, glyph: artwork.glyph, attributes: Self.attributes(palette), font: FabricFont.font(.healthLine),
             progress: line.progress, wrapsFullText: line.wrapsFullText, button: button, dismissButton: close,
             look: { Self.look(palette, artwork: artwork, appearance: $0) },
             reducesMotion: { options.options.motion == .reduced },
@@ -500,13 +500,12 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
     }
 
     /// The sidebar overflow disclosure, which asks its host to open the full list.
-    package init(moreCount: Int, open: @escaping (HealthLineRowView) -> Void) {
+    package init(moreCount: Int, palette: HealthLinePalette = .listPane, open: @escaping (HealthLineRowView) -> Void) {
         line = nil
         dismissButton = nil
         pointerHover = nil
         let anchor = RowAnchor()
         let text = "\(moreCount) more…"
-        let palette = HealthLinePalette.listPane
         let button = HealthPlateButton(palette: palette)
         button.title = text
         let attributes = Self.attributes(palette)
@@ -571,7 +570,8 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         return StatusLineLook(
             track: FabricColor.resolved(palette.track, in: appearance).color,
             progress: FabricColor.resolved(palette.fill, in: appearance).color,
-            glyphAppearance: control, glyphTint: artwork.tint.map { FabricColor.resolved($0, in: tintAppearance).color })
+            glyphAppearance: control, glyphTint: artwork.tint.map { FabricColor.resolved($0, in: tintAppearance).color },
+            text: FabricColor.resolved(palette.text, in: appearance).color)
     }
 }
 
@@ -623,9 +623,10 @@ package final class HealthLineLink: NSButton {
 
     /// The underlined words in `ink`.
     private func paint() {
+        let colour = FabricColor.resolved(ink, in: DesignAppearance(effectiveAppearance)).color
         attributedTitle = NSAttributedString(
             string: title,
-            attributes: [.font: Self.font, .foregroundColor: FabricColor.color(ink), .underlineStyle: NSUnderlineStyle.single.rawValue])
+            attributes: [.font: Self.font, .foregroundColor: colour, .underlineStyle: NSUnderlineStyle.single.rawValue])
     }
 }
 

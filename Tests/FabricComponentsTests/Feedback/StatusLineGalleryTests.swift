@@ -183,7 +183,7 @@ struct StatusLineGalleryTests {
         let compact = "No recovery key. Losing devices risks losing encrypted messages."
         let longer = "Kein Wiederherstellungsschlüssel. Wenn du deine Geräte verlierst, kannst du auch deine verschlüsselten Nachrichten verlieren."
         let width: CGFloat = 260
-        let font = NSFont.systemFont(ofSize: StatusLineView.completeTextFontSize)
+        let font = NSFont.systemFont(ofSize: 12.5)
         let oneLine = NSLayoutManager().defaultLineHeight(for: font)
         let palette = Self.colours(Placement(appearance: appearance, surface: .sidebar))
 
@@ -201,7 +201,7 @@ struct StatusLineGalleryTests {
         // Assert
         let short = results[0].row
         let translated = results[1].row
-        #expect(font.pointSize == 13)
+        #expect(font.pointSize == 12.5)
         #expect(short.label.frame.width == 202)
         #expect(short.label.frame.height > oneLine && short.label.frame.height <= 2 * oneLine + 4)
         #expect(translated.label.frame.height > short.label.frame.height)
