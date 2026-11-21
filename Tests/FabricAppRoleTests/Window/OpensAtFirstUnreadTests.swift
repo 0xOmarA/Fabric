@@ -3,7 +3,10 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricPresentation
+import FabricProtocol
 import FabricRichText
+import FabricRuntime
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricWork
@@ -43,6 +46,66 @@ struct OpensAtFirstUnreadTests {
         #expect(Set(updates.compactMap { $0.firstOffset.map { Int($0.rounded()) } }).count == 1, "the first unread message moved: \(updates)")
         #expect(updates.allSatisfy { !$0.newestShown }, "\(updates)")
         #expect(stillUnread)
+    }
+
+    /// The store can have unread messages while the sidebar still shows its previous page.
+    @Test func openingReadsTheUnreadAnchorBeforeTheSidebarRefreshes() async throws {
+        // Arrange
+        let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "where I stopped", at: 1_700_000_100_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read])
+        await open.waitUntilOwned()
+        open.session.open(Self.other, origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == Self.other }
+        _ = await open.scene.rest()
+        let recorder = Recorder(open: open, room: Self.room)
+        open.window.timeline.onApplied = { recorder.record() }
+        try await Self.commitUnread(in: open)
+        let sidebarHasPreviousPage = open.session.listModel.content.items.first { $0.id == Self.room }?.badge == RoomBadge.none
+
+        // Act
+        open.session.open(Self.room, origin: .keyboard)
+        await open.scene.settle { !recorder.updates.isEmpty }
+        _ = await open.scene.rest()
+        let updates = recorder.updates
+        await open.close()
+
+        // Assert
+        #expect(sidebarHasPreviousPage)
+        #expect(!updates.isEmpty)
+        #expect(updates.allSatisfy { $0.lineAtTop && $0.firstOffset != nil && !$0.newestShown }, "\(updates)")
+    }
+
+    /// A page can contain the live end while the viewport is still at the first unread message.
+    @Test func anUnreadOpeningFollowsTheLiveEndOnceTheReaderReachesIt() async throws {
+        // Arrange
+        let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "where I stopped", at: 1_700_000_100_000)
+        let unread = 50
+        let newest = TimelineRowID.item(.event(try EventId("$u\(unread - 1):fabric.test")))
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read] + Array(Self.unreadMessages.prefix(unread)))
+        await open.waitUntilOwned()
+        open.session.open(Self.other, origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == Self.other }
+        _ = await open.scene.rest()
+
+        // Act
+        open.session.open(Self.room, origin: .keyboard)
+        let timeline = open.window.timeline
+        await open.scene.settle { timeline.displayed.contains { $0.id == newest } }
+        let model = try #require(timeline.model)
+        let reachedByThePage = model.reachesLiveEnd
+        let openingAnchor = model.anchor
+        let firstWasShown = timeline.showsTop(of: Self.first)
+        let newestWasShown = timeline.showsTop(of: newest)
+        let scrolled = timeline.scrollToTop(of: newest)
+        let afterScroll = model.anchor
+        await open.close()
+
+        // Assert
+        #expect(reachedByThePage)
+        #expect(openingAnchor == .readPosition)
+        #expect(firstWasShown && !newestWasShown)
+        #expect(scrolled)
+        #expect(afterScroll == .liveEnd)
     }
 
     /// After landing at the first of 330 unread messages, a reply sent from the composer shows at the newest end: from
@@ -177,14 +240,34 @@ struct OpensAtFirstUnreadTests {
     /// The newest of them.
     static let newest = TimelineRowID.item(.event(try! EventId("$u\(unread - 1):fabric.test")))
 
+    /// The unread messages following the account's own read position.
+    static let unreadMessages = (0..<unread).map { index in
+        SceneMessage.text("$u\(index):fabric.test", in: room, body: "unread \(index)", at: 1_700_000_200_000 + Int64(index) * 1_000)
+    }
+
+    /// Commits the events on the runtime's writer while the test holds the next UI frame.
+    static func commitUnread(in open: OpenWindow) async throws {
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        let room = Self.room
+        let edges = SyncTimelineEdges(
+            limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(1_000), since: try SyncToken("s0"), epoch: 1)
+        let events = try unreadMessages.map { try $0.batchEvent() }
+        let batch = try ServerOrderedBatch(room: room, events: events, arrival: .liveSync, edges: .sync(edges))
+        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                let evidence = ContinuityEvidence.ofSync(edges, eventCount: events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
+                guard case .applied = try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn) else {
+                    throw .constraint(ConstraintName(kind: .storeInvariant, detail: "seeded room has no live end"))
+                }
+            }
+        }
+    }
+
     /// A window showing the other conversation, with `room` read up to the account's own message and 330 messages from
     /// Alice after it, which the list counts unread.
     static func launchWithThreePagesUnread() async throws -> OpenWindow {
         let read = SceneMessage.ownText("$read:fabric.test", in: room, body: "where I stopped", at: 1_700_000_100_000)
-        let unread = (0..<Self.unread).map { index in
-            SceneMessage.text("$u\(index):fabric.test", in: room, body: "unread \(index)", at: 1_700_000_200_000 + Int64(index) * 1_000)
-        }
-        let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read] + unread)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [read] + unreadMessages)
         open.session.open(other, origin: .keyboard)
         await open.scene.settle { open.session.shownRoom == other }
         _ = await open.scene.rest()
