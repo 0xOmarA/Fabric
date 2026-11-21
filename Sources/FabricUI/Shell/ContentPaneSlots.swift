@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// The conversation card's content (DESIGN.md 3.3.3, C30): the header slot at the top (the 78 pt header [S7]), the
 /// status card under it (tier-3 banners [S20], [C37]), the conversation itself (the room pane's transcript and

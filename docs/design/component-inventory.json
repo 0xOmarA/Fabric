@@ -528,6 +528,34 @@
     "bypass": "\\b(?:class|struct)\\s+\\w*LocalNoticeBand(?:View)?\\s*[:{]"
   },
   {
+    "name": "SideCardFrame",
+    "owners": [
+      "Sources/FabricComponents/Shell/SideCardFrame.swift",
+      "Sources/FabricUI/Shell/SideCardController.swift",
+      "Sources/FabricUI/Shell/ShellRootController.swift"
+    ],
+    "call": "\\b(?:SideCardFrame(?:\\.Header|\\.cardBounds)?|SideCardController|CardHostController)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:SideCardFrame|SideCardHeaderView)\\s*[:{]"
+  },
+  {
+    "name": "SidebarFrameClip",
+    "owners": [
+      "Sources/FabricComponents/Shell/SidebarFrameClip.swift",
+      "Sources/FabricUI/Shell/ShellRootController.swift"
+    ],
+    "call": "\\b(?:SidebarFrameClip|ListPaneController)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:SidebarFrameClip|PaneClipView)\\s*[:{]"
+  },
+  {
+    "name": "FlippedContainerView",
+    "owners": [
+      "Sources/FabricComponents/Shell/FlippedContainerView.swift",
+      "Sources/FabricUI/Shell/ShellRootController.swift"
+    ],
+    "call": "\\b(?:FlippedContainerView|FlippedClearView)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:FlippedContainerView|FlippedClearView|CoverHolder)\\s*[:{]"
+  },
+  {
     "name": "RightCardPlacement",
     "owners": [
       "Sources/FabricComponents/Shell/RightCardPlacement.swift"

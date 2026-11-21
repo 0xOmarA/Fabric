@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 
 /// The main window's content view controller (DESIGN.md 3.3.1, 3.3.3, C30): its view is the field, the window's root,
 /// holding the rail, 72 pt along the window's leading edge below the band, and the split view from the rail to the
@@ -258,9 +259,9 @@ package final class CardHostController: NSViewController {
     /// Frames the card by the insets at once, so a change of what is open never waits for another layout pass. The
     /// leading inset is on the right in a right-to-left language, where the split view lays its items out mirrored.
     private func placeCard() {
-        let bounds = view.bounds
-        let left = view.userInterfaceLayoutDirection == .rightToLeft ? insets.trailing : insets.leading
-        card.frame = CGRect(x: left, y: 0, width: max(bounds.width - insets.leading - insets.trailing, 0), height: bounds.height)
+        card.frame = SideCardFrame.cardBounds(
+            in: view.bounds, leading: insets.leading, trailing: insets.trailing,
+            rightToLeft: view.userInterfaceLayoutDirection == .rightToLeft)
         content.view.frame = card.contentView.bounds
     }
 }
@@ -274,13 +275,13 @@ package final class ListPaneController: NSViewController {
     /// The wash.
     package let wash: ListWashView
     /// The content's clip, in the pane's corner shape.
-    package let clip = PaneClipView()
+    package let clip = SidebarFrameClip()
     /// The pane's corners: floating or edge to edge.
     package var corners: PaneCorners {
         get { wash.corners }
         set {
             wash.corners = newValue
-            clip.corners = newValue
+            clipToPane(newValue)
         }
     }
 
@@ -290,6 +291,12 @@ package final class ListPaneController: NSViewController {
         wash = ListWashView(state: state, field: field, frame: CGRect(x: 0, y: 0, width: MainSplitViewController.listWidth, height: 600))
         wash.identifier = ShellIdentifier.listPane
         super.init(nibName: nil, bundle: nil)
+        clipToPane(wash.corners)
+    }
+
+    /// Shares the backing pane's leading-edge outline with the view that clips its content.
+    private func clipToPane(_ corners: PaneCorners) {
+        clip.outline = { bounds, leftToRight in corners.path(in: bounds, leftToRight: leftToRight) }
     }
 
     /// Controllers are built in code only.
@@ -317,51 +324,5 @@ package final class ListPaneController: NSViewController {
     }
 }
 
-/// A view that clips its subviews to the list pane's corners (2.4): the two leading corners in Slack's container, the
-/// top leading corner only edge to edge, the circular corners `PaneCorners.path(in:leftToRight:)` draws the wash in.
-package final class PaneClipView: NSView {
-    /// The corners clipped.
-    package var corners = PaneCorners.floating {
-        didSet { applyCorners() }
-    }
-
-    /// A clipping view.
-    override package init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.masksToBounds = true
-        layer?.cornerCurve = .circular
-        applyCorners()
-    }
-
-    /// Clips are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The leading corners change sides with the direction.
-    override package var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
-        didSet { applyCorners() }
-    }
-
-    /// The layer's corner radius and the corners it rounds (the layer's y runs up, so the top is `maxY`).
-    private func applyCorners() {
-        layer?.cornerRadius = FabricMetric[.cardRadius]
-        let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
-        let leadingTop: CACornerMask = rightToLeft ? .layerMaxXMaxYCorner : .layerMinXMaxYCorner
-        let leadingBottom: CACornerMask = rightToLeft ? .layerMaxXMinYCorner : .layerMinXMinYCorner
-        switch corners {
-        case .floating: layer?.maskedCorners = [leadingTop, leadingBottom]
-        case .edgeToEdge: layer?.maskedCorners = leadingTop
-        }
-    }
-}
-
-/// A clear view whose coordinates run from its top.
-package final class FlippedClearView: NSView {
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-}
-
+/// A top-down container for application views that still use the shell's name for it.
+package typealias FlippedClearView = FabricComponents.FlippedContainerView
