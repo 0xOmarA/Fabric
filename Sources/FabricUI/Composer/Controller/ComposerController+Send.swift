@@ -22,13 +22,14 @@ extension ComposerController {
     /// first (`ComposerKeyRules`), and Send commits it before it calls this. An edit in place is saved once: a press
     /// while its save is recorded does nothing more.
     package func send() {
-        guard !textView.hasMarkedText() else {
+        guard !textView.hasMarkedText(), !draftSendCheckPending else {
             return
         }
         if pollDraft != nil {
             sendPoll()
             return
         }
+        guard attachmentDraftIsSendable() else { return }
         guard model.room != nil else {
             if startingConversation {
                 // The conversation is being started: this press waits for it, as a press waits for a send in progress.
@@ -132,26 +133,36 @@ extension ComposerController {
             read = try await drafts.draft(for: draftKey)
         } catch {
             Log.ui.error("draft not read: \(cases: error)")
+            showDraftRecovery(.draftReadUnavailable)
             return
         }
         let document: RichDocument
         let unsaved: Bool
         switch read {
-        case .none: return
+        case .none:
+            showDraftRecovery(nil, protectsDraft: false)
+            return
         case .saved(let saved): (document, unsaved) = (saved, false)
         case .unsaved(let held): (document, unsaved) = (held, true)
         case .sending(let sending, let transaction):
             // A kill came between the send's record and the draft's deletion: the text comes back only when the account
             // never recorded that send, so Return cannot send it twice; while the account cannot say, it stays unshown.
+            if !changedByPerson, textView.string.isEmpty, !textView.hasMarkedText() {
+                showDraftRecovery(.draftCheckingSend, protectsDraft: true)
+            }
             switch await sent.sentState(of: transaction, in: draftKey.room) {
             case .recorded:
                 Log.ui.notice("a draft whose text was already sent is deleted")
-                await deleteDraft()
+                if !changedByPerson { await deleteDraft() }
+                showDraftRecovery(nil, protectsDraft: false)
                 return
             case .notRecorded: (document, unsaved) = (sending, false)
-            case .unknown: return
+            case .unknown:
+                if draftSendCheckPending { showDraftRecovery(.draftSendUnresolved) }
+                return
             }
         }
+        showDraftRecovery(nil, protectsDraft: false)
         guard !changedByPerson, textView.string.isEmpty, !textView.hasMarkedText() else {
             return
         }
@@ -162,14 +173,36 @@ extension ComposerController {
         stateChanged()
     }
 
+    /// Starts a local recovery without giving an unresolved draft another send or save path.
+    func retryDraftRead() {
+        guard notice?.offersDraftRetry == true else { return }
+        showDraftRecovery(.draftReading)
+        tasks.spawn { [weak self] in await self?.restoreDraft() }
+    }
+
+    /// Updates just the draft recovery message, leaving unrelated composer errors in place.
+    private func showDraftRecovery(_ recovery: ComposerNotice?, protectsDraft: Bool? = nil) {
+        if let protectsDraft, draftSendCheckPending != protectsDraft {
+            draftSendCheckPending = protectsDraft
+            textView.isEditable = !protectsDraft
+        }
+        guard notice == nil || notice?.isDraftRecovery == true else {
+            stateChanged()
+            return
+        }
+        if recovery != notice { setNotice(recovery) }
+    }
+
     /// Puts `text`, a notification's Reply that could not be recorded, into the box after the conversation's draft
     /// (read first, so the draft is never replaced), saves it as the draft, and says it was not sent.
-    package func keepUnsentReply(_ text: UserText) async {
+    package func keepUnsentReply(_ text: UserText) async -> Bool {
         await restoreDraft()
+        guard !draftSendCheckPending, notice != .draftReadUnavailable else { return false }
         let reply = RichDocument(blocks: [.paragraph([.text(text.revealForDisplay())])])
         textView.setDocument(RichDocument(blocks: textView.document.blocks + reply.blocks))
         scheduleDraftSave()
         setNotice(.replyNotSent)
+        return true
     }
 
     /// Saves the draft 2 s after this change unless another change follows (ES 1.8.6 rule 8).
@@ -183,7 +216,7 @@ extension ComposerController {
     /// Saves the composer's document as the draft (2 s after the last change). A save that fails is said in the notice
     /// row and handed to the drafts to be tried again with the newest text; the notice goes once it is saved.
     func saveDraft() async {
-        guard let draftKey, !textView.hasMarkedText() else {
+        guard let draftKey, !textView.hasMarkedText(), !draftSendCheckPending else {
             return
         }
         let document = textView.document
@@ -203,7 +236,7 @@ extension ComposerController {
     /// its draft was even read never empties it. Text in an input method's composition goes as it stands.
     package func keepDraftNow() {
         draftSaver.cancel()
-        guard draftChanged, let draftKey else {
+        guard draftChanged, let draftKey, !draftSendCheckPending else {
             return
         }
         draftChanged = false

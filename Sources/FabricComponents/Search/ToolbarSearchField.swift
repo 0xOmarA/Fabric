@@ -310,7 +310,7 @@ open class ToolbarSearchField: NSSearchField {
 
     /// The fill and the glyph, then the text over them.
     override public func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius)
+        let shape = viewport(in: bounds).outline
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let palette = style.palette(effectiveAppearance)
             if !drawsAsPanelRow {
@@ -333,12 +333,17 @@ open class ToolbarSearchField: NSSearchField {
 
     /// The focus ring hugs the rounded field.
     override public func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+        viewport(in: bounds).outline.fill()
     }
 
     /// The ring's bounds.
     override public var focusRingMaskBounds: NSRect {
         bounds
+    }
+
+    /// The shared C63 outline for the background, query clip and focus ring.
+    private func viewport(in frame: CGRect) -> SearchFieldViewport {
+        SearchFieldViewport(frame: frame, radius: Self.radius)
     }
 
     /// The editor's text changed by any path: it draws the tokens of the text it now holds, and while it edits the field
@@ -447,16 +452,13 @@ open class ToolbarSearchField: NSSearchField {
         storage.addLayoutManager(layout)
         let rect = (cell as? NSSearchFieldCell)?.searchTextRect(forBounds: cellFrame) ?? cellFrame
         let inset = editor.textContainerInset
-        let width = max(rect.width - 2 * inset.width, 0)
-        let container = NSTextContainer(size: NSSize(width: width, height: CGFloat.greatestFiniteMagnitude))
-        container.maximumNumberOfLines = 1
-        container.lineBreakMode = .byTruncatingTail
-        container.lineFragmentPadding = SearchTokenLook.padding
+        let viewport = viewport(in: cellFrame)
+        let container = viewport.idleContainer(in: rect, inset: inset.width, padding: SearchTokenLook.padding)
         layout.addTextContainer(container)
         layout.ensureLayout(for: container)
         let used = layout.usedRect(for: container)
         let origin = CGPoint(x: rect.minX + inset.width, y: rect.minY + inset.height + max((rect.height - used.height) / 2 - inset.height, 0))
-        return (storage, layout, container, origin, rect)
+        return (storage, layout, container, origin, viewport.textClip(in: rect))
     }
 
     /// Draws the idle text, badges and token fills only in the lane between the magnifier and clear button.
@@ -464,11 +466,10 @@ open class ToolbarSearchField: NSSearchField {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let idle = idleLayout(in: frame)
             let glyphs = idle.layout.glyphRange(for: idle.container)
-            NSGraphicsContext.saveGraphicsState()
-            defer { NSGraphicsContext.restoreGraphicsState() }
-            NSBezierPath(rect: idle.viewport).addClip()
-            idle.layout.drawBackground(forGlyphRange: glyphs, at: idle.origin)
-            idle.layout.drawGlyphs(forGlyphRange: glyphs, at: idle.origin)
+            viewport(in: frame).drawIdleText(in: idle.viewport) {
+                idle.layout.drawBackground(forGlyphRange: glyphs, at: idle.origin)
+                idle.layout.drawGlyphs(forGlyphRange: glyphs, at: idle.origin)
+            }
             withExtendedLifetime(idle.storage) {}
         }
     }

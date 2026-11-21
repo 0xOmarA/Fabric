@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 
 /// The pieces the room forms of DESIGN.md 3.15 to 3.18 share, in AppKit: Slack's modal anatomy (a 22 pt Bold title, the
 /// close ×, the controls, the step at the footer's leading end and the buttons at its trailing end), its 36 pt bordered
@@ -502,126 +502,56 @@ package class FormButton: NSButton, PointerHoverable {
     }
 }
 
-/// A flipped, layer-backed view that paints a fill, a 1 pt inside edge and a radius from colour roles, resolved in the
-/// view's own appearance whenever it draws, so it follows light, dark and Increase Contrast.
-package class FormSurfaceView: NSView {
-    /// The fill, nil for none.
+/// Resolves app colour roles for the shared AppKit form surface.
+package class FormSurfaceView: AppKitFormSurface {
+    /// The fill role, when the placement has one.
     package var fill: ColourRole? {
-        didSet { if fill != oldValue { needsDisplay = true } }
+        didSet { if fill != oldValue { updateColours() } }
     }
-    /// The 1 pt edge, nil for none.
+    /// The inside edge role, when the placement has one.
     package var edge: ColourRole? {
-        didSet { if edge != oldValue { needsDisplay = true } }
+        didSet { if edge != oldValue { updateColours() } }
     }
-    /// The edge's width.
-    package var edgeWidth: CGFloat = 1 {
-        didSet { if edgeWidth != oldValue { needsDisplay = true } }
-    }
-    /// The corner radius.
-    package var radius: CGFloat {
-        didSet { if radius != oldValue { needsDisplay = true } }
-    }
-    /// The display options' contrast, which Fabric's own colours follow.
+    /// The display options' contrast.
     package var contrast: ContrastSetting = .standard {
-        didSet { if contrast != oldValue { needsDisplay = true } }
-    }
-    /// The edge, drawn inside the bounds.
-    private let edgeLayer = InsideEdgeLayer()
-    /// Room around the surface for Slack's focus halo (`SlackFocus.halo`), 0 for none: the frame reaches that far past
-    /// the surface on every side while layout places the surface itself (the alignment rectangle), so the halo is drawn
-    /// inside the view's bounds, where every capture of the view draws it.
-    package private(set) var haloOutset: CGFloat = 0
-    /// The fill of a surface with a halo outset, drawn inside the outset.
-    private let fillLayer = CAShapeLayer()
-    /// The halo, shown while `showsHalo`.
-    private let haloLayer = FocusHaloLayer()
-    /// Whether the focus halo shows.
-    package var showsHalo = false {
-        didSet { if showsHalo != oldValue { needsDisplay = true } }
+        didSet { if contrast != oldValue { updateColours() } }
     }
 
-    /// A surface of `fill` and `edge` with corners of `radius`.
+    /// A surface backed by the app's palette.
     package init(fill: ColourRole?, edge: ColourRole?, radius: CGFloat) {
         self.fill = fill
         self.edge = edge
-        self.radius = radius
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.addSublayer(edgeLayer)
-        translatesAutoresizingMaskIntoConstraints = false
+        super.init(radius: radius, colours: { _ in (nil, nil, nil) })
+        updateColours()
     }
 
-    /// Surfaces are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
+    /// Surfaces are built in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// The space reserved by the rendered focus halo.
+    package var haloOutset: CGFloat { focusHaloOutset }
+
+    /// Whether the surface shows its focus halo.
+    package var showsHalo: Bool {
+        get { showsFocusHalo }
+        set { showsFocusHalo = newValue }
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The surface paints its layer.
-    override package var wantsUpdateLayer: Bool {
-        true
-    }
-
-    /// Makes room for Slack's focus halo around the surface (fields and boxes that take focus).
-    package func reserveHaloRoom() {
-        haloOutset = SlackFocus.halo
-        fillLayer.zPosition = -2
-        fillLayer.actions = ["path": NSNull(), "fillColor": NSNull(), "bounds": NSNull(), "position": NSNull()]
-        /* First in the layer's list: captures draw sublayers in list order, whatever their `zPosition`, so the fill
-           stays under the edge and the field. */
-        layer?.insertSublayer(haloLayer, at: 0)
-        layer?.insertSublayer(fillLayer, at: 0)
-        layer?.masksToBounds = false
-        invalidateIntrinsicContentSize()
-        needsDisplay = true
-    }
-
-    /// The surface inside the halo room.
-    override package var alignmentRectInsets: NSEdgeInsets {
-        NSEdgeInsets(top: haloOutset, left: haloOutset, bottom: haloOutset, right: haloOutset)
-    }
-
-    /// The appearance the surface's colours resolve in.
+    /// The app's appearance and configured contrast, also used by custom form decorations.
     package var designAppearance: DesignAppearance {
         DesignAppearance(effectiveAppearance, contrast: contrast)
     }
 
-    /// Paints the fill, the edge and the radius, and the halo while it shows.
-    override package func updateLayer() {
-        let appearance = designAppearance
-        let surface = bounds.insetBy(dx: haloOutset, dy: haloOutset)
-        let fillColour = fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
-        if haloOutset > 0 {
-            layer?.backgroundColor = nil
-            fillLayer.frame = bounds
-            fillLayer.path = Shapes.continuousRoundedRect(surface, radius: radius)
-            fillLayer.fillColor = fillColour
-            haloLayer.place(around: surface, radius: radius, link: FabricColor.resolved(.link, in: appearance).color.cgColor, shown: showsHalo)
-        } else {
-            layer?.cornerRadius = radius
-            layer?.cornerCurve = .continuous
-            layer?.backgroundColor = fillColour
+    /// Supplies appearance-resolved fill, edge and focus roles.
+    private func updateColours() {
+        colours = { [fill, edge, contrast] native in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            return (
+                fill.map { FabricColor.resolved($0, in: appearance).color },
+                edge.map { FabricColor.resolved($0, in: appearance).color },
+                FabricColor.resolved(.link, in: appearance).color
+            )
         }
-        edgeLayer.place(in: surface, radius: radius, width: edge == nil ? 0 : edgeWidth, colour: edge.map { FabricColor.resolved($0, in: appearance).color.cgColor })
-    }
-
-    /// Repaints at a new size.
-    override package func setFrameSize(_ newSize: NSSize) {
-        let changed = newSize != frame.size
-        super.setFrameSize(newSize)
-        if changed {
-            needsDisplay = true
-        }
-    }
-
-    /// Repaints in the new appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
     }
 }
 
@@ -656,64 +586,16 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     package init(text: String = "", placeholder: String, glyph: SymbolName? = nil, lines: Int = 1, height: CGFloat = FormTextBox.sheetHeight) {
         field = lines == 1 ? AccessibleTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
         let font = height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont
-        super.init(fill: .cardBackground, edge: .controlEdge, radius: 8)
-        field.isEditable = true
-        field.isSelectable = true
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.font = font
-        field.textColor = FabricColor.color(.bodyText)
-        field.placeholderAttributedString = NSAttributedString(
-            string: placeholder, attributes: [.font: font, .foregroundColor: FabricColor.color(.placeholder)])
-        // Named by its placeholder until a label over it names it (`FormKit.labelled`): a field without a visible label
-        // (a page's search field) has only its placeholder to say what it asks for.
-        field.setVoiceOverLabel(placeholder)
+        super.init(fill: .cardBackground, edge: .controlEdge, radius: TextFieldChromeVariant.radius)
+        let leadingIcon = glyph.map { FormKit.symbol($0, size: font.pointSize - 2, ink: .metaText) }
+        AppKitFormLayout.installField(
+            in: self, field: field, placeholder: placeholder, font: font,
+            textColour: FabricColor.color(.bodyText), placeholderColour: FabricColor.color(.placeholder),
+            icon: leadingIcon, lines: lines, height: height
+        )
         field.delegate = self
-        // An Accessibility confirm (VoiceOver, Voice Control, a password manager, any client by process id) sends the
-        // field's action: it does what Return does. Return itself is taken in `doCommandBy`, so it never sends both.
         field.target = self
         field.action = #selector(confirmed(_:))
-        // Only Return and an Accessibility confirm act, never the end of editing: Tab or a click elsewhere leaving the
-        // field must not run a page's search again (dropping its rows and the keyboard focus on them) or open the room an
-        // address field names (3.16.6).
-        field.cell?.sendsActionOnEndEditing = false
-        field.translatesAutoresizingMaskIntoConstraints = false
-        if lines > 1 {
-            field.cell?.wraps = true
-            field.cell?.isScrollable = false
-            field.maximumNumberOfLines = 0
-        } else {
-            field.cell?.isScrollable = true
-            field.cell?.usesSingleLineMode = true
-        }
-        reserveHaloRoom()
-        addSubview(field)
-        var leading = leadingAnchor
-        var inset: CGFloat = 12
-        if let glyph {
-            let image = FormKit.symbol(glyph, size: font.pointSize - 2, weight: .regular, ink: .metaText)
-            image.hideFromVoiceOver()
-            addSubview(image)
-            NSLayoutConstraint.activate([
-                image.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-                image.centerYAnchor.constraint(equalTo: topAnchor, constant: lines > 1 ? 22 : height / 2),
-            ])
-            leading = image.trailingAnchor
-            inset = 8
-        }
-        NSLayoutConstraint.activate([
-            field.leadingAnchor.constraint(equalTo: leading, constant: inset),
-            field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-        ])
-        if lines > 1 {
-            AppKitFormLayout.installMultilineHeight(in: self, field: field, lines: lines)
-        } else {
-            NSLayoutConstraint.activate([
-                heightAnchor.constraint(equalToConstant: height),
-                field.centerYAnchor.constraint(equalTo: centerYAnchor),
-            ])
-        }
     }
 
     /// Boxes are never decoded from archives.
@@ -721,9 +603,8 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         nil
     }
 
-    /// A sheet field's height: Slack's dialog input (`channel-management/005`, `016`: 84 px at the captures' 1.85x, 91 px
-    /// in the side-by-sides at 2x).
-    package static let sheetHeight: CGFloat = 45.5
+    /// The standard room sheet field height.
+    package static let sheetHeight = AppKitFormLayout.sheetFieldHeight
 
     /// The text.
     package var text: String {
@@ -1097,10 +978,7 @@ package class FormSheetController: NSViewController {
 
     /// A container that takes the sheet's size.
     override package func loadView() {
-        let container = SheetContainerView()
-        container.translatesAutoresizingMaskIntoConstraints = false
-        container.cancel = { [weak self] in self?.cancel() }
-        view = container
+        view = AppKitFormLayout.sheetContainer(cancel: { [weak self] in self?.cancel() })
     }
 
     /// Shows `sheet` in place of the one shown, making `firstResponder` the first responder when given.
@@ -1176,21 +1054,5 @@ package class FormSheetController: NSViewController {
     /// Cancels the sheet: the owner closes it.
     package func cancel() {
         onCancel?()
-    }
-}
-
-/// The sheet controller's root view, which answers Escape with the controller's cancel.
-private final class SheetContainerView: NSView {
-    /// What Escape does.
-    var cancel: (() -> Void)?
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// Escape cancels the sheet.
-    override func cancelOperation(_ sender: Any?) {
-        cancel?()
     }
 }

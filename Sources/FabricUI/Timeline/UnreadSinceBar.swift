@@ -34,8 +34,6 @@ package final class UnreadSinceBar: NSGlassEffectView {
     package static func cover(gap: CGFloat) -> CGFloat {
         gap + height
     }
-    /// The space between the bar and the sides of the transcript.
-    package static let sideInset: CGFloat = 16
     /// The padding inside the bar at each end.
     package static let padding: CGFloat = 12
 
