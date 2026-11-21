@@ -242,7 +242,10 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Offers the event to commands owned by this window's current focus.
     private func handleRegisteredShortcut(_ event: NSEvent) -> KeyEquivalentAnswer {
-        shortcuts.handle(
+        if !isComposing, !isUnderSheet, MediaViewer.showing(in: self)?.key(event) == true {
+            return .handled
+        }
+        return shortcuts.handle(
             event, textHasFocus: firstResponder is any NSTextInputClient,
             hasMarkedText: isComposing, windowUnderSheet: isUnderSheet)
     }

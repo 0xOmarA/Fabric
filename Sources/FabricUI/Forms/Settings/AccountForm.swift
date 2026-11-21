@@ -649,6 +649,33 @@ package final class AccountFormModel: Observable {
         }
     }
 
+    /// The action the form offers for this command, using the same facts as its controls.
+    package func shortcutAction(_ shortcut: AccountSettingsShortcut, on host: NSWindow?) -> (() -> Void)? {
+        let action: AccountFormAction
+        switch shortcut {
+        case .changePassword where facts.password == .change: action = .changePassword
+        case .manageAccount where facts.password == .accountPage: action = .manageAccount
+        case .signOut where facts.signOut && !facts.removalBlocked: action = .signOut
+        case .signOutAll where facts.signOutAll: action = .signOutAll
+        case .deactivate where facts.deactivate: action = .deactivate
+        case .createAccount where facts.account.isGuest && facts.createAccount: action = .createAccount
+        case .choosePhoto where facts.photoEditable && !facts.photoUploading:
+            return { [weak self, weak host] in self?.choosePhoto(on: host) }
+        case .removePhoto where facts.photoEditable && !facts.photoUploading && facts.hasPhoto: action = .removePhoto
+        case .toggleOnline where !facts.presenceOff:
+            guard let online = facts.showOnline else { return nil }
+            action = .showOnline(!online)
+        case .shareTimeZone:
+            guard let shares = facts.shareTimeZone else { return nil }
+            action = .shareTimeZone(!shares)
+        case .addEmail where facts.contacts != nil && facts.contactChanges == .offered && facts.addsContacts: action = .addContact(.email)
+        case .addPhone where facts.contacts != nil && facts.contactChanges == .offered && facts.addsContacts: action = .addContact(.phone)
+        case .retryContacts where facts.contacts == .failed: action = .readContacts
+        default: return nil
+        }
+        return { [weak self] in self?.perform(action) }
+    }
+
     /// The facts shown.
     package var facts: AccountFormFacts {
         registrar.access(self, keyPath: \.facts)

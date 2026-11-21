@@ -56,36 +56,19 @@ private final class SetupShortcutWindow: NSWindow, ShortcutWindowDispatching {
     /// Commands supplied by the setup page.
     let shortcuts = ShortcutDispatcher()
 
-    /// Whether an input method owns the current keys.
-    var isComposing: Bool {
-        (firstResponder as? any NSTextInputClient)?.hasMarkedText() == true
-    }
-
-    /// Whether a sheet has the keyboard.
-    var isUnderSheet: Bool {
-        attachedSheet != nil
-    }
-
     /// Offers this window's events to the current setup controls.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if isComposing {
             firstResponder?.keyDown(with: event)
             return true
         }
-        return handlesShortcut(event) || super.performKeyEquivalent(with: event)
+        return takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
     }
 
     /// Also handles configured keys that AppKit sends straight to the window.
     override func sendEvent(_ event: NSEvent) {
-        if !handlesShortcut(event) {
+        if !takesRegisteredShortcut(event) {
             super.sendEvent(event)
         }
-    }
-
-    /// Routes a shortcut with the actual focus and sheet state.
-    private func handlesShortcut(_ event: NSEvent) -> Bool {
-        shortcuts.handle(
-            event, textHasFocus: firstResponder is any NSTextInputClient,
-            hasMarkedText: isComposing, windowUnderSheet: isUnderSheet) == .handled
     }
 }

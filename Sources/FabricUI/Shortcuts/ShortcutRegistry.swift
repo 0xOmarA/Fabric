@@ -22,6 +22,8 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable
     case searchResults
     /// A call.
     case call
+    /// The separate call window.
+    case callWindow
     /// The media viewer over the conversation.
     case viewer
     /// The conversation's Files tab.
@@ -38,6 +40,7 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable
         if self == other { return true }
         if self == .sheet || other == .sheet || self == .settings || other == .settings { return false }
         if self == .window || other == .window { return true }
+        if self == .callWindow || other == .callWindow { return self == .call || other == .call }
         if self == .viewer || other == .viewer { return self == .call || other == .call }
         if self == .windowOutsideSearchResults || other == .windowOutsideSearchResults {
             return self != .searchResults && other != .searchResults
@@ -101,7 +104,7 @@ nonisolated package struct ShortcutCommand: Sendable {
         case .message, .thread: return .conversation
         case .composer: return .format
         case .search, .searchResults: return .find
-        case .call, .sheet: return .window
+        case .call, .callWindow, .sheet: return .window
         case .setup: return .file
         }
     }

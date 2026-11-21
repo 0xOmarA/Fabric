@@ -395,6 +395,28 @@ package final class SearchPanelDriver {
         feeds = SearchPanelFeeds()
     }
 
+    /// The row a search shortcut would act on.
+    private var selectedShortcutRow: SearchPanelRow? {
+        guard !panel.isHidden, case .row(let index) = panel.selection, panel.content.rows.indices.contains(index) else { return nil }
+        return panel.content.rows[index]
+    }
+
+    /// The action of an enabled selected suggestion, excluding rows of unrelated kinds.
+    private func selectedShortcutAction(_ shortcut: SearchFieldShortcut) -> SearchPanelAction? {
+        guard let row = selectedShortcutRow else { return nil }
+        let action = SearchPanelRules.action(of: row, reading: reading, now: feeds.now(), calendar: feeds.calendar)
+        switch (shortcut, action) {
+        case (.applySuggestion, .write): return action
+        case (.openSuggestedConversation, .openConversation): return action
+        case (.openSuggestedProfile, .openProfile): return action
+        case (.openSuggestedMessage, .openMessage): return action
+        case (.openSuggestedAddress, .openAddress): return action
+        case (.openSuggestedLink, .openLink): return action
+        case (.messageSuggestedPerson, .message): return action
+        default: return nil
+        }
+    }
+
     /// Whether a suggestion command is currently offered.
     func enablesShortcut(_ action: SearchFieldShortcut) -> Bool {
         switch action {
@@ -412,6 +434,11 @@ package final class SearchPanelDriver {
                 if case .recentSearch = $0 { return true }
                 return false
             }
+        case .removeRecent:
+            if case .recentSearch? = selectedShortcutRow { return true }
+            return false
+        default:
+            return selectedShortcutAction(action) != nil
         }
     }
 
@@ -424,7 +451,11 @@ package final class SearchPanelDriver {
         case .previous: move(by: -1)
         case .complete: _ = complete()
         case .clearRecents: forgetAll()
+        case .removeRecent:
+            if case .recentSearch(let query)? = selectedShortcutRow { forget(query) }
         case .clear: break
+        default:
+            if let selected = selectedShortcutAction(action) { perform(selected) }
         }
     }
 
@@ -830,4 +861,20 @@ nonisolated enum SearchFieldShortcut: Equatable {
     case complete
     /// Remove every recent search.
     case clearRecents
+    /// Remove Selected Recent Search in the search field.
+    case removeRecent
+    /// Apply Selected Search Filter in the search field.
+    case applySuggestion
+    /// Open Suggested Conversation in the search field.
+    case openSuggestedConversation
+    /// Open Suggested Profile in the search field.
+    case openSuggestedProfile
+    /// Open Suggested Message in the search field.
+    case openSuggestedMessage
+    /// Open Suggested Address in the search field.
+    case openSuggestedAddress
+    /// Open Suggested Matrix Link in the search field.
+    case openSuggestedLink
+    /// Message Suggested Person in the search field.
+    case messageSuggestedPerson
 }

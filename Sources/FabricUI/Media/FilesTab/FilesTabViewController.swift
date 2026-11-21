@@ -552,6 +552,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                 menu.addItem(share)
             }
             let item = NSMenuItem(title: action.name, action: #selector(mediaMenuChosen(_:)), keyEquivalent: "")
+            if let command = SearchCallFileShortcuts.fileActions.first(where: { $0.1 == action })?.0 {
+                ShortcutBindings.shared.showKey(for: command, in: item)
+            }
             item.target = self
             item.representedObject = FilesMenuPick(entry: entry, action: action)
             menu.addItem(item)
@@ -719,6 +722,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         let menu = NSMenu()
         for filter in FilesTabVisualFilter.allCases {
             let item = NSMenuItem(title: filter.label, action: #selector(filterChosen(_:)), keyEquivalent: "")
+            if let command = SearchCallFileShortcuts.fileFilters.first(where: { $0.1 == filter })?.0 {
+                ShortcutBindings.shared.showKey(for: command, in: item)
+            }
             item.target = self
             item.representedObject = FilesTabVisualFilter.allCases.firstIndex(of: filter)
             item.state = filter == visualFilter ? .on : .off
@@ -769,6 +775,18 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                 self.perform(action, on: entry)
             })
         }
+        shortcuts.register(SearchCallFileShortcuts.fileMoreActions, isInScope: inTab,
+                           isEnabled: { [weak self] in self?.selectedEntry != nil }, perform: { [weak self] in
+            guard let self, let entry = selectedEntry else { return }
+            perform(.more, on: entry, from: gridArea)
+        })
+        shortcuts.register(SearchCallFileShortcuts.shareFile, isInScope: inTab, isEnabled: { [weak self] in
+            guard let self, let entry = selectedEntry else { return false }
+            return actions.shareItem(entry)?.submenu != nil
+        }, perform: { [weak self] in
+            guard let self, let entry = selectedEntry, let menu = actions.shareItem(entry)?.submenu else { return }
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: gridArea.bounds.maxY), in: gridArea)
+        })
         shortcuts.register(SearchCallFileShortcuts.openFile, isInScope: inTab, isEnabled: { [weak self] in self?.selectedEntry != nil },
                            perform: { [weak self] in self?.openSelection() })
         shortcuts.register(SearchCallFileShortcuts.loadOlderFiles, isInScope: inTab, isEnabled: { [weak self] in self?.olderButton.isHidden == false },

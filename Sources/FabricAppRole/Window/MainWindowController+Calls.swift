@@ -20,12 +20,12 @@ extension MainWindowController {
     /// Binds actions to the same live call controls that the current window draws.
     func installCallShortcuts(in dispatcher: ShortcutDispatcher) {
         dispatcher.register(
-            SearchCallFileShortcuts.toggleCall, isEnabled: { [weak self] in self?.conversationCallShortcut() != nil },
+            SearchCallFileShortcuts.toggleCall, isEnabled: { [weak self] in self?.conversationCallShortcut() != nil }, repetition: .singlePress,
             perform: { [weak self] in self?.conversationCallShortcut()?() })
-        for (command, control) in CallViewController.shortcutControls {
+        for (command, control) in CallViewController.shortcutControls where command.scope == .call {
             dispatcher.register(
                 command, isInScope: { [weak self] in self?.currentCallControl != nil },
-                isEnabled: { [weak self] in self?.currentCallControl?.content.state(of: control)?.isEnabled == true },
+                isEnabled: { [weak self] in self?.currentCallControl?.content.state(of: control)?.isEnabled == true }, repetition: .singlePress,
                 perform: { [weak self] in self?.currentCallControl?.perform(control) })
         }
     }

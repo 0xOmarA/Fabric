@@ -6831,6 +6831,264 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Configurable Shortcuts command to retry a failed search.
     case shortcutRetrySearch
 
+    /// Keyboard command for the 1 MB automatic download limit in Settings.
+    case shortcutMediaDownloadOneMB
+
+    /// Keyboard command for the 5 MB automatic download limit in Settings.
+    case shortcutMediaDownloadFiveMB
+
+    /// Keyboard command for the 20 MB automatic download limit in Settings.
+    case shortcutMediaDownloadTwentyMB
+
+    /// Keyboard command to restore the built-in theme in Settings.
+    case shortcutUseBuiltInTheme
+
+    /// Keyboard command to import a theme in Settings.
+    case shortcutImportTheme
+
+    /// Keyboard command to export a theme in Settings.
+    case shortcutExportTheme
+
+    /// Keyboard command to remove the chosen theme in Settings.
+    case shortcutRemoveTheme
+
+    /// Keyboard command to copy the theme schema in Settings.
+    case shortcutCopyThemeSchema
+
+    /// Keyboard command to save the theme schema in Settings.
+    case shortcutSaveThemeSchema
+
+    /// Keyboard command to open this Mac's microphone privacy settings.
+    case shortcutOpenMicrophonePrivacy
+
+    /// Keyboard command to open this Mac's camera privacy settings.
+    case shortcutOpenCameraPrivacy
+
+    /// Keyboard command for changing the search engine in Advanced Settings.
+    case shortcutSwitchSearchEngine
+
+    /// Configurable command to hold or resume a call.
+    case shortcutToggleHoldCall
+
+    /// Configurable command to dismiss the open call keypad.
+    case shortcutCloseCallKeypad
+
+    /// Configurable command to switch between the small and large call windows.
+    case shortcutResizeCallWindow
+
+    /// Configurable command for telephone keypad 1 during a call.
+    case shortcutCallToneOne
+
+    /// Configurable command for telephone keypad 2 during a call.
+    case shortcutCallToneTwo
+
+    /// Configurable command for telephone keypad 3 during a call.
+    case shortcutCallToneThree
+
+    /// Configurable command for telephone keypad 4 during a call.
+    case shortcutCallToneFour
+
+    /// Configurable command for telephone keypad 5 during a call.
+    case shortcutCallToneFive
+
+    /// Configurable command for telephone keypad 6 during a call.
+    case shortcutCallToneSix
+
+    /// Configurable command for telephone keypad 7 during a call.
+    case shortcutCallToneSeven
+
+    /// Configurable command for telephone keypad 8 during a call.
+    case shortcutCallToneEight
+
+    /// Configurable command for telephone keypad 9 during a call.
+    case shortcutCallToneNine
+
+    /// Configurable command for telephone keypad star during a call.
+    case shortcutCallToneStar
+
+    /// Configurable command for telephone keypad 0 during a call.
+    case shortcutCallToneZero
+
+    /// Configurable command for telephone keypad hash during a call.
+    case shortcutCallTonePound
+
+    /// Configurable command for the Account Information tab of Settings.
+    case shortcutAccountInformation
+
+    /// Configurable command for the Devices tab of Settings.
+    case shortcutAccountDevices
+
+    /// Configurable command for the Server Settings tab of Settings.
+    case shortcutAccountServerSettings
+
+    /// Account Information command for change password.
+    case shortcutAccountChangePassword
+
+    /// Account Information command for manage account.
+    case shortcutAccountManageAccount
+
+    /// Account Information command for sign out of account.
+    case shortcutAccountSignOut
+
+    /// Account Information command for sign out of all devices.
+    case shortcutAccountSignOutAll
+
+    /// Account Information command for deactivate account.
+    case shortcutAccountDeactivate
+
+    /// Account Information command for create an account from guest.
+    case shortcutAccountCreateAccount
+
+    /// Account Information command for choose profile photo.
+    case shortcutAccountChoosePhoto
+
+    /// Account Information command for remove profile photo.
+    case shortcutAccountRemovePhoto
+
+    /// Account Information command for toggle online status.
+    case shortcutAccountToggleOnline
+
+    /// Account Information command for toggle time zone sharing.
+    case shortcutAccountShareTimeZone
+
+    /// Account Information command for add email address.
+    case shortcutAccountAddEmail
+
+    /// Account Information command for add phone number.
+    case shortcutAccountAddPhone
+
+    /// Account Information command for retry loading contacts.
+    case shortcutAccountRetryContacts
+
+    /// Configurable Notifications Settings command for turn all notifications back on.
+    case shortcutNotifyEnableAll
+
+    /// Configurable Notifications Settings command for toggle notifications on this mac.
+    case shortcutNotifyToggleDevice
+
+    /// Configurable Notifications Settings command for toggle background notification delivery.
+    case shortcutNotifyToggleBackground
+
+    /// Configurable Notifications Settings command for resolve background delivery.
+    case shortcutNotifyFixBackground
+
+    /// Configurable Notifications Settings command for open macos notification settings.
+    case shortcutNotifyOpenSystem
+
+    /// Configurable Notifications Settings command for show notification previews.
+    case shortcutNotifyPrivacyFull
+
+    /// Configurable Notifications Settings command for show notification senders only.
+    case shortcutNotifyPrivacySender
+
+    /// Configurable Notifications Settings command for hide notification content.
+    case shortcutNotifyPrivacyHidden
+
+    /// Configurable Notifications Settings command for notify on all group messages.
+    case shortcutNotifyAllGroupMessages
+
+    /// Configurable Notifications Settings command for notify on group mentions and keywords.
+    case shortcutNotifyGroupMentions
+
+    /// Configurable Notifications Settings command for toggle direct chat notifications.
+    case shortcutNotifyToggleDirect
+
+    /// Configurable Notifications Settings command for toggle call notifications.
+    case shortcutNotifyToggleCalls
+
+    /// Configurable Notifications Settings command for toggle invite notifications.
+    case shortcutNotifyToggleInvites
+
+    /// Configurable Notifications Settings command for retry notification change.
+    case shortcutNotifyRetry
+
+    /// Privacy and Security command for toggle invitations.
+    case shortcutPrivacyToggleInvitations
+
+    /// Privacy and Security command for block someone.
+    case shortcutPrivacyBlockUser
+
+    /// Privacy and Security command for retry loading blocked people.
+    case shortcutPrivacyRetryBlocked
+
+    /// Privacy and Security command for retry privacy change.
+    case shortcutPrivacyRetryPrivacyChange
+
+    /// Privacy and Security command for retry loading encryption settings.
+    case shortcutPrivacyReadEncryption
+
+    /// Privacy and Security command for set up recovery.
+    case shortcutPrivacySetUpRecovery
+
+    /// Privacy and Security command for change recovery key.
+    case shortcutPrivacyChangeRecovery
+
+    /// Privacy and Security command for enter recovery key.
+    case shortcutPrivacyEnterRecovery
+
+    /// Privacy and Security command for repair key storage.
+    case shortcutPrivacyRepairRecovery
+
+    /// Privacy and Security command for reset key backup.
+    case shortcutPrivacyResetBackup
+
+    /// Privacy and Security command for export message keys.
+    case shortcutPrivacyExportKeys
+
+    /// Privacy and Security command for import message keys.
+    case shortcutPrivacyImportKeys
+
+    /// Privacy and Security command for toggle key backup.
+    case shortcutPrivacyToggleBackup
+
+    /// Privacy and Security command for create or finish setting up identity.
+    case shortcutPrivacyCreateIdentity
+
+    /// Privacy and Security command for reset identity.
+    case shortcutPrivacyResetIdentity
+
+    /// Privacy and Security command for verify this mac.
+    case shortcutPrivacyVerifyThisMac
+
+    /// Privacy and Security command for show kept recovery key.
+    case shortcutPrivacyShowKeptRecovery
+
+    /// Privacy and Security command for confirm security action.
+    case shortcutPrivacyConfirmSecurity
+
+    /// Privacy and Security command for cancel security confirmation.
+    case shortcutPrivacyDeclineSecurity
+
+    /// Privacy and Security command for dismiss security result.
+    case shortcutPrivacyDismissSecurity
+
+    /// Configurable search command for remove selected recent search.
+    case shortcutRemoveRecent
+
+    /// Configurable search command for apply selected search filter.
+    case shortcutApplySuggestion
+
+    /// Configurable search command for open suggested conversation.
+    case shortcutOpenSuggestedConversation
+
+    /// Configurable search command for open suggested profile.
+    case shortcutOpenSuggestedProfile
+
+    /// Configurable search command for open suggested message.
+    case shortcutOpenSuggestedMessage
+
+    /// Configurable search command for open suggested address.
+    case shortcutOpenSuggestedAddress
+
+    /// Configurable search command for open suggested matrix link.
+    case shortcutOpenSuggestedLink
+
+    /// Configurable search command for message suggested person.
+    case shortcutMessageSuggestedPerson
+
+    /// Configurable command to show more filters on the results page.
+    case shortcutMoreResultFilters
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -16771,6 +17029,350 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutRetrySearch:
             return L10nTemplate(segments: [
                 .literal("Retry Search"),
+            ])
+        case .shortcutMediaDownloadOneMB:
+            return L10nTemplate(segments: [
+                .literal("Automatically Download up to 1 MB"),
+            ])
+        case .shortcutMediaDownloadFiveMB:
+            return L10nTemplate(segments: [
+                .literal("Automatically Download up to 5 MB"),
+            ])
+        case .shortcutMediaDownloadTwentyMB:
+            return L10nTemplate(segments: [
+                .literal("Automatically Download up to 20 MB"),
+            ])
+        case .shortcutUseBuiltInTheme:
+            return L10nTemplate(segments: [
+                .literal("Use Built-in Theme"),
+            ])
+        case .shortcutImportTheme:
+            return L10nTemplate(segments: [
+                .literal("Import Theme"),
+            ])
+        case .shortcutExportTheme:
+            return L10nTemplate(segments: [
+                .literal("Export Theme"),
+            ])
+        case .shortcutRemoveTheme:
+            return L10nTemplate(segments: [
+                .literal("Remove Chosen Theme"),
+            ])
+        case .shortcutCopyThemeSchema:
+            return L10nTemplate(segments: [
+                .literal("Copy Theme Schema"),
+            ])
+        case .shortcutSaveThemeSchema:
+            return L10nTemplate(segments: [
+                .literal("Save Theme Schema"),
+            ])
+        case .shortcutOpenMicrophonePrivacy:
+            return L10nTemplate(segments: [
+                .literal("Open Microphone Privacy Settings"),
+            ])
+        case .shortcutOpenCameraPrivacy:
+            return L10nTemplate(segments: [
+                .literal("Open Camera Privacy Settings"),
+            ])
+        case .shortcutSwitchSearchEngine:
+            return L10nTemplate(segments: [
+                .literal("Switch Search Engine"),
+            ])
+        case .shortcutToggleHoldCall:
+            return L10nTemplate(segments: [
+                .literal("Hold or Resume Call"),
+            ])
+        case .shortcutCloseCallKeypad:
+            return L10nTemplate(segments: [
+                .literal("Close Call Keypad"),
+            ])
+        case .shortcutResizeCallWindow:
+            return L10nTemplate(segments: [
+                .literal("Change Call Window Size"),
+            ])
+        case .shortcutCallToneOne:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad 1"),
+            ])
+        case .shortcutCallToneTwo:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad 2"),
+            ])
+        case .shortcutCallToneThree:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad 3"),
+            ])
+        case .shortcutCallToneFour:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad 4"),
+            ])
+        case .shortcutCallToneFive:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad 5"),
+            ])
+        case .shortcutCallToneSix:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad 6"),
+            ])
+        case .shortcutCallToneSeven:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad 7"),
+            ])
+        case .shortcutCallToneEight:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad 8"),
+            ])
+        case .shortcutCallToneNine:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad 9"),
+            ])
+        case .shortcutCallToneStar:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad Star"),
+            ])
+        case .shortcutCallToneZero:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad 0"),
+            ])
+        case .shortcutCallTonePound:
+            return L10nTemplate(segments: [
+                .literal("Send Keypad Hash"),
+            ])
+        case .shortcutAccountInformation:
+            return L10nTemplate(segments: [
+                .literal("Account Information"),
+            ])
+        case .shortcutAccountDevices:
+            return L10nTemplate(segments: [
+                .literal("Account Devices"),
+            ])
+        case .shortcutAccountServerSettings:
+            return L10nTemplate(segments: [
+                .literal("Account Server Settings"),
+            ])
+        case .shortcutAccountChangePassword:
+            return L10nTemplate(segments: [
+                .literal("Change Password"),
+            ])
+        case .shortcutAccountManageAccount:
+            return L10nTemplate(segments: [
+                .literal("Manage Account"),
+            ])
+        case .shortcutAccountSignOut:
+            return L10nTemplate(segments: [
+                .literal("Sign Out of Account"),
+            ])
+        case .shortcutAccountSignOutAll:
+            return L10nTemplate(segments: [
+                .literal("Sign Out of All Devices"),
+            ])
+        case .shortcutAccountDeactivate:
+            return L10nTemplate(segments: [
+                .literal("Deactivate Account"),
+            ])
+        case .shortcutAccountCreateAccount:
+            return L10nTemplate(segments: [
+                .literal("Create an Account from Guest"),
+            ])
+        case .shortcutAccountChoosePhoto:
+            return L10nTemplate(segments: [
+                .literal("Choose Profile Photo"),
+            ])
+        case .shortcutAccountRemovePhoto:
+            return L10nTemplate(segments: [
+                .literal("Remove Profile Photo"),
+            ])
+        case .shortcutAccountToggleOnline:
+            return L10nTemplate(segments: [
+                .literal("Toggle Online Status"),
+            ])
+        case .shortcutAccountShareTimeZone:
+            return L10nTemplate(segments: [
+                .literal("Toggle Time Zone Sharing"),
+            ])
+        case .shortcutAccountAddEmail:
+            return L10nTemplate(segments: [
+                .literal("Add Email Address"),
+            ])
+        case .shortcutAccountAddPhone:
+            return L10nTemplate(segments: [
+                .literal("Add Phone Number"),
+            ])
+        case .shortcutAccountRetryContacts:
+            return L10nTemplate(segments: [
+                .literal("Retry Loading Contacts"),
+            ])
+        case .shortcutNotifyEnableAll:
+            return L10nTemplate(segments: [
+                .literal("Turn All Notifications Back On"),
+            ])
+        case .shortcutNotifyToggleDevice:
+            return L10nTemplate(segments: [
+                .literal("Toggle Notifications on This Mac"),
+            ])
+        case .shortcutNotifyToggleBackground:
+            return L10nTemplate(segments: [
+                .literal("Toggle Background Notification Delivery"),
+            ])
+        case .shortcutNotifyFixBackground:
+            return L10nTemplate(segments: [
+                .literal("Resolve Background Delivery"),
+            ])
+        case .shortcutNotifyOpenSystem:
+            return L10nTemplate(segments: [
+                .literal("Open macOS Notification Settings"),
+            ])
+        case .shortcutNotifyPrivacyFull:
+            return L10nTemplate(segments: [
+                .literal("Show Notification Previews"),
+            ])
+        case .shortcutNotifyPrivacySender:
+            return L10nTemplate(segments: [
+                .literal("Show Notification Senders Only"),
+            ])
+        case .shortcutNotifyPrivacyHidden:
+            return L10nTemplate(segments: [
+                .literal("Hide Notification Content"),
+            ])
+        case .shortcutNotifyAllGroupMessages:
+            return L10nTemplate(segments: [
+                .literal("Notify on All Group Messages"),
+            ])
+        case .shortcutNotifyGroupMentions:
+            return L10nTemplate(segments: [
+                .literal("Notify on Group Mentions and Keywords"),
+            ])
+        case .shortcutNotifyToggleDirect:
+            return L10nTemplate(segments: [
+                .literal("Toggle Direct Chat Notifications"),
+            ])
+        case .shortcutNotifyToggleCalls:
+            return L10nTemplate(segments: [
+                .literal("Toggle Call Notifications"),
+            ])
+        case .shortcutNotifyToggleInvites:
+            return L10nTemplate(segments: [
+                .literal("Toggle Invite Notifications"),
+            ])
+        case .shortcutNotifyRetry:
+            return L10nTemplate(segments: [
+                .literal("Retry Notification Change"),
+            ])
+        case .shortcutPrivacyToggleInvitations:
+            return L10nTemplate(segments: [
+                .literal("Toggle Invitations"),
+            ])
+        case .shortcutPrivacyBlockUser:
+            return L10nTemplate(segments: [
+                .literal("Block Someone"),
+            ])
+        case .shortcutPrivacyRetryBlocked:
+            return L10nTemplate(segments: [
+                .literal("Retry Loading Blocked People"),
+            ])
+        case .shortcutPrivacyRetryPrivacyChange:
+            return L10nTemplate(segments: [
+                .literal("Retry Privacy Change"),
+            ])
+        case .shortcutPrivacyReadEncryption:
+            return L10nTemplate(segments: [
+                .literal("Retry Loading Encryption Settings"),
+            ])
+        case .shortcutPrivacySetUpRecovery:
+            return L10nTemplate(segments: [
+                .literal("Set Up Recovery"),
+            ])
+        case .shortcutPrivacyChangeRecovery:
+            return L10nTemplate(segments: [
+                .literal("Change Recovery Key"),
+            ])
+        case .shortcutPrivacyEnterRecovery:
+            return L10nTemplate(segments: [
+                .literal("Enter Recovery Key"),
+            ])
+        case .shortcutPrivacyRepairRecovery:
+            return L10nTemplate(segments: [
+                .literal("Repair Key Storage"),
+            ])
+        case .shortcutPrivacyResetBackup:
+            return L10nTemplate(segments: [
+                .literal("Reset Key Backup"),
+            ])
+        case .shortcutPrivacyExportKeys:
+            return L10nTemplate(segments: [
+                .literal("Export Message Keys"),
+            ])
+        case .shortcutPrivacyImportKeys:
+            return L10nTemplate(segments: [
+                .literal("Import Message Keys"),
+            ])
+        case .shortcutPrivacyToggleBackup:
+            return L10nTemplate(segments: [
+                .literal("Toggle Key Backup"),
+            ])
+        case .shortcutPrivacyCreateIdentity:
+            return L10nTemplate(segments: [
+                .literal("Create or Finish Setting Up Identity"),
+            ])
+        case .shortcutPrivacyResetIdentity:
+            return L10nTemplate(segments: [
+                .literal("Reset Identity"),
+            ])
+        case .shortcutPrivacyVerifyThisMac:
+            return L10nTemplate(segments: [
+                .literal("Verify This Mac"),
+            ])
+        case .shortcutPrivacyShowKeptRecovery:
+            return L10nTemplate(segments: [
+                .literal("Show Kept Recovery Key"),
+            ])
+        case .shortcutPrivacyConfirmSecurity:
+            return L10nTemplate(segments: [
+                .literal("Confirm Security Action"),
+            ])
+        case .shortcutPrivacyDeclineSecurity:
+            return L10nTemplate(segments: [
+                .literal("Cancel Security Confirmation"),
+            ])
+        case .shortcutPrivacyDismissSecurity:
+            return L10nTemplate(segments: [
+                .literal("Dismiss Security Result"),
+            ])
+        case .shortcutRemoveRecent:
+            return L10nTemplate(segments: [
+                .literal("Remove Selected Recent Search"),
+            ])
+        case .shortcutApplySuggestion:
+            return L10nTemplate(segments: [
+                .literal("Apply Selected Search Filter"),
+            ])
+        case .shortcutOpenSuggestedConversation:
+            return L10nTemplate(segments: [
+                .literal("Open Suggested Conversation"),
+            ])
+        case .shortcutOpenSuggestedProfile:
+            return L10nTemplate(segments: [
+                .literal("Open Suggested Profile"),
+            ])
+        case .shortcutOpenSuggestedMessage:
+            return L10nTemplate(segments: [
+                .literal("Open Suggested Message"),
+            ])
+        case .shortcutOpenSuggestedAddress:
+            return L10nTemplate(segments: [
+                .literal("Open Suggested Address"),
+            ])
+        case .shortcutOpenSuggestedLink:
+            return L10nTemplate(segments: [
+                .literal("Open Suggested Matrix Link"),
+            ])
+        case .shortcutMessageSuggestedPerson:
+            return L10nTemplate(segments: [
+                .literal("Message Suggested Person"),
+            ])
+        case .shortcutMoreResultFilters:
+            return L10nTemplate(segments: [
+                .literal("More Search Result Filters"),
             ])
         }
     }
@@ -36093,5 +36695,693 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutRetrySearch(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutRetrySearch, arguments: [])
+    }
+
+    /// Keyboard command for the 1 MB automatic download limit in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMediaDownloadOneMB(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMediaDownloadOneMB, arguments: [])
+    }
+
+    /// Keyboard command for the 5 MB automatic download limit in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMediaDownloadFiveMB(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMediaDownloadFiveMB, arguments: [])
+    }
+
+    /// Keyboard command for the 20 MB automatic download limit in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMediaDownloadTwentyMB(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMediaDownloadTwentyMB, arguments: [])
+    }
+
+    /// Keyboard command to restore the built-in theme in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutUseBuiltInTheme(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutUseBuiltInTheme, arguments: [])
+    }
+
+    /// Keyboard command to import a theme in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutImportTheme(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutImportTheme, arguments: [])
+    }
+
+    /// Keyboard command to export a theme in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutExportTheme(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutExportTheme, arguments: [])
+    }
+
+    /// Keyboard command to remove the chosen theme in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRemoveTheme(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRemoveTheme, arguments: [])
+    }
+
+    /// Keyboard command to copy the theme schema in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCopyThemeSchema(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCopyThemeSchema, arguments: [])
+    }
+
+    /// Keyboard command to save the theme schema in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSaveThemeSchema(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSaveThemeSchema, arguments: [])
+    }
+
+    /// Keyboard command to open this Mac's microphone privacy settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenMicrophonePrivacy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenMicrophonePrivacy, arguments: [])
+    }
+
+    /// Keyboard command to open this Mac's camera privacy settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenCameraPrivacy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenCameraPrivacy, arguments: [])
+    }
+
+    /// Keyboard command for changing the search engine in Advanced Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSwitchSearchEngine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSwitchSearchEngine, arguments: [])
+    }
+
+    /// Configurable command to hold or resume a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutToggleHoldCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutToggleHoldCall, arguments: [])
+    }
+
+    /// Configurable command to dismiss the open call keypad.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCloseCallKeypad(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCloseCallKeypad, arguments: [])
+    }
+
+    /// Configurable command to switch between the small and large call windows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutResizeCallWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutResizeCallWindow, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad 1 during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallToneOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallToneOne, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad 2 during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallToneTwo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallToneTwo, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad 3 during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallToneThree(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallToneThree, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad 4 during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallToneFour(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallToneFour, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad 5 during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallToneFive(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallToneFive, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad 6 during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallToneSix(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallToneSix, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad 7 during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallToneSeven(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallToneSeven, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad 8 during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallToneEight(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallToneEight, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad 9 during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallToneNine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallToneNine, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad star during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallToneStar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallToneStar, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad 0 during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallToneZero(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallToneZero, arguments: [])
+    }
+
+    /// Configurable command for telephone keypad hash during a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutCallTonePound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutCallTonePound, arguments: [])
+    }
+
+    /// Configurable command for the Account Information tab of Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountInformation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountInformation, arguments: [])
+    }
+
+    /// Configurable command for the Devices tab of Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountDevices(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountDevices, arguments: [])
+    }
+
+    /// Configurable command for the Server Settings tab of Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountServerSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountServerSettings, arguments: [])
+    }
+
+    /// Account Information command for change password.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountChangePassword(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountChangePassword, arguments: [])
+    }
+
+    /// Account Information command for manage account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountManageAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountManageAccount, arguments: [])
+    }
+
+    /// Account Information command for sign out of account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountSignOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountSignOut, arguments: [])
+    }
+
+    /// Account Information command for sign out of all devices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountSignOutAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountSignOutAll, arguments: [])
+    }
+
+    /// Account Information command for deactivate account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountDeactivate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountDeactivate, arguments: [])
+    }
+
+    /// Account Information command for create an account from guest.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountCreateAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountCreateAccount, arguments: [])
+    }
+
+    /// Account Information command for choose profile photo.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountChoosePhoto(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountChoosePhoto, arguments: [])
+    }
+
+    /// Account Information command for remove profile photo.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountRemovePhoto(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountRemovePhoto, arguments: [])
+    }
+
+    /// Account Information command for toggle online status.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountToggleOnline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountToggleOnline, arguments: [])
+    }
+
+    /// Account Information command for toggle time zone sharing.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountShareTimeZone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountShareTimeZone, arguments: [])
+    }
+
+    /// Account Information command for add email address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountAddEmail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountAddEmail, arguments: [])
+    }
+
+    /// Account Information command for add phone number.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountAddPhone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountAddPhone, arguments: [])
+    }
+
+    /// Account Information command for retry loading contacts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutAccountRetryContacts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutAccountRetryContacts, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for turn all notifications back on.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyEnableAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyEnableAll, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for toggle notifications on this mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyToggleDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyToggleDevice, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for toggle background notification delivery.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyToggleBackground(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyToggleBackground, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for resolve background delivery.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyFixBackground(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyFixBackground, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for open macos notification settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyOpenSystem(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyOpenSystem, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for show notification previews.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyPrivacyFull(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyPrivacyFull, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for show notification senders only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyPrivacySender(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyPrivacySender, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for hide notification content.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyPrivacyHidden(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyPrivacyHidden, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for notify on all group messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyAllGroupMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyAllGroupMessages, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for notify on group mentions and keywords.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyGroupMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyGroupMentions, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for toggle direct chat notifications.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyToggleDirect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyToggleDirect, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for toggle call notifications.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyToggleCalls(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyToggleCalls, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for toggle invite notifications.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyToggleInvites(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyToggleInvites, arguments: [])
+    }
+
+    /// Configurable Notifications Settings command for retry notification change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutNotifyRetry(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutNotifyRetry, arguments: [])
+    }
+
+    /// Privacy and Security command for toggle invitations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyToggleInvitations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyToggleInvitations, arguments: [])
+    }
+
+    /// Privacy and Security command for block someone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyBlockUser(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyBlockUser, arguments: [])
+    }
+
+    /// Privacy and Security command for retry loading blocked people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyRetryBlocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyRetryBlocked, arguments: [])
+    }
+
+    /// Privacy and Security command for retry privacy change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyRetryPrivacyChange(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyRetryPrivacyChange, arguments: [])
+    }
+
+    /// Privacy and Security command for retry loading encryption settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyReadEncryption(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyReadEncryption, arguments: [])
+    }
+
+    /// Privacy and Security command for set up recovery.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacySetUpRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacySetUpRecovery, arguments: [])
+    }
+
+    /// Privacy and Security command for change recovery key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyChangeRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyChangeRecovery, arguments: [])
+    }
+
+    /// Privacy and Security command for enter recovery key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyEnterRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyEnterRecovery, arguments: [])
+    }
+
+    /// Privacy and Security command for repair key storage.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyRepairRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyRepairRecovery, arguments: [])
+    }
+
+    /// Privacy and Security command for reset key backup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyResetBackup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyResetBackup, arguments: [])
+    }
+
+    /// Privacy and Security command for export message keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyExportKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyExportKeys, arguments: [])
+    }
+
+    /// Privacy and Security command for import message keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyImportKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyImportKeys, arguments: [])
+    }
+
+    /// Privacy and Security command for toggle key backup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyToggleBackup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyToggleBackup, arguments: [])
+    }
+
+    /// Privacy and Security command for create or finish setting up identity.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyCreateIdentity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyCreateIdentity, arguments: [])
+    }
+
+    /// Privacy and Security command for reset identity.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyResetIdentity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyResetIdentity, arguments: [])
+    }
+
+    /// Privacy and Security command for verify this mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyVerifyThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyVerifyThisMac, arguments: [])
+    }
+
+    /// Privacy and Security command for show kept recovery key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyShowKeptRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyShowKeptRecovery, arguments: [])
+    }
+
+    /// Privacy and Security command for confirm security action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyConfirmSecurity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyConfirmSecurity, arguments: [])
+    }
+
+    /// Privacy and Security command for cancel security confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyDeclineSecurity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyDeclineSecurity, arguments: [])
+    }
+
+    /// Privacy and Security command for dismiss security result.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutPrivacyDismissSecurity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutPrivacyDismissSecurity, arguments: [])
+    }
+
+    /// Configurable search command for remove selected recent search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutRemoveRecent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutRemoveRecent, arguments: [])
+    }
+
+    /// Configurable search command for apply selected search filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutApplySuggestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutApplySuggestion, arguments: [])
+    }
+
+    /// Configurable search command for open suggested conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenSuggestedConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenSuggestedConversation, arguments: [])
+    }
+
+    /// Configurable search command for open suggested profile.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenSuggestedProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenSuggestedProfile, arguments: [])
+    }
+
+    /// Configurable search command for open suggested message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenSuggestedMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenSuggestedMessage, arguments: [])
+    }
+
+    /// Configurable search command for open suggested address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenSuggestedAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenSuggestedAddress, arguments: [])
+    }
+
+    /// Configurable search command for open suggested matrix link.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutOpenSuggestedLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutOpenSuggestedLink, arguments: [])
+    }
+
+    /// Configurable search command for message suggested person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageSuggestedPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageSuggestedPerson, arguments: [])
+    }
+
+    /// Configurable command to show more filters on the results page.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMoreResultFilters(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMoreResultFilters, arguments: [])
     }
 }

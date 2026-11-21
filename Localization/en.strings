@@ -7327,3 +7327,262 @@
 
 /* Configurable Shortcuts command to retry a failed search. */
 "shortcutRetrySearch" = "Retry Search";
+
+/* Keyboard command for the 1 MB automatic download limit in Settings. */
+"shortcutMediaDownloadOneMB" = "Automatically Download up to 1 MB";
+
+/* Keyboard command for the 5 MB automatic download limit in Settings. */
+"shortcutMediaDownloadFiveMB" = "Automatically Download up to 5 MB";
+
+/* Keyboard command for the 20 MB automatic download limit in Settings. */
+"shortcutMediaDownloadTwentyMB" = "Automatically Download up to 20 MB";
+
+/* Keyboard command to restore the built-in theme in Settings. */
+"shortcutUseBuiltInTheme" = "Use Built-in Theme";
+
+/* Keyboard command to import a theme in Settings. */
+"shortcutImportTheme" = "Import Theme";
+
+/* Keyboard command to export a theme in Settings. */
+"shortcutExportTheme" = "Export Theme";
+
+/* Keyboard command to remove the chosen theme in Settings. */
+"shortcutRemoveTheme" = "Remove Chosen Theme";
+
+/* Keyboard command to copy the theme schema in Settings. */
+"shortcutCopyThemeSchema" = "Copy Theme Schema";
+
+/* Keyboard command to save the theme schema in Settings. */
+"shortcutSaveThemeSchema" = "Save Theme Schema";
+
+/* Keyboard command to open this Mac's microphone privacy settings. */
+"shortcutOpenMicrophonePrivacy" = "Open Microphone Privacy Settings";
+
+/* Keyboard command to open this Mac's camera privacy settings. */
+"shortcutOpenCameraPrivacy" = "Open Camera Privacy Settings";
+
+/* Keyboard command for changing the search engine in Advanced Settings. */
+"shortcutSwitchSearchEngine" = "Switch Search Engine";
+
+/* Configurable command to hold or resume a call. */
+"shortcutToggleHoldCall" = "Hold or Resume Call";
+
+/* Configurable command to dismiss the open call keypad. */
+"shortcutCloseCallKeypad" = "Close Call Keypad";
+
+/* Configurable command to switch between the small and large call windows. */
+"shortcutResizeCallWindow" = "Change Call Window Size";
+
+/* Configurable command for telephone keypad 1 during a call. */
+"shortcutCallToneOne" = "Send Keypad 1";
+
+/* Configurable command for telephone keypad 2 during a call. */
+"shortcutCallToneTwo" = "Send Keypad 2";
+
+/* Configurable command for telephone keypad 3 during a call. */
+"shortcutCallToneThree" = "Send Keypad 3";
+
+/* Configurable command for telephone keypad 4 during a call. */
+"shortcutCallToneFour" = "Send Keypad 4";
+
+/* Configurable command for telephone keypad 5 during a call. */
+"shortcutCallToneFive" = "Send Keypad 5";
+
+/* Configurable command for telephone keypad 6 during a call. */
+"shortcutCallToneSix" = "Send Keypad 6";
+
+/* Configurable command for telephone keypad 7 during a call. */
+"shortcutCallToneSeven" = "Send Keypad 7";
+
+/* Configurable command for telephone keypad 8 during a call. */
+"shortcutCallToneEight" = "Send Keypad 8";
+
+/* Configurable command for telephone keypad 9 during a call. */
+"shortcutCallToneNine" = "Send Keypad 9";
+
+/* Configurable command for telephone keypad star during a call. */
+"shortcutCallToneStar" = "Send Keypad Star";
+
+/* Configurable command for telephone keypad 0 during a call. */
+"shortcutCallToneZero" = "Send Keypad 0";
+
+/* Configurable command for telephone keypad hash during a call. */
+"shortcutCallTonePound" = "Send Keypad Hash";
+
+/* Configurable command for the Account Information tab of Settings. */
+"shortcutAccountInformation" = "Account Information";
+
+/* Configurable command for the Devices tab of Settings. */
+"shortcutAccountDevices" = "Account Devices";
+
+/* Configurable command for the Server Settings tab of Settings. */
+"shortcutAccountServerSettings" = "Account Server Settings";
+
+/* Account Information command for change password. */
+"shortcutAccountChangePassword" = "Change Password";
+
+/* Account Information command for manage account. */
+"shortcutAccountManageAccount" = "Manage Account";
+
+/* Account Information command for sign out of account. */
+"shortcutAccountSignOut" = "Sign Out of Account";
+
+/* Account Information command for sign out of all devices. */
+"shortcutAccountSignOutAll" = "Sign Out of All Devices";
+
+/* Account Information command for deactivate account. */
+"shortcutAccountDeactivate" = "Deactivate Account";
+
+/* Account Information command for create an account from guest. */
+"shortcutAccountCreateAccount" = "Create an Account from Guest";
+
+/* Account Information command for choose profile photo. */
+"shortcutAccountChoosePhoto" = "Choose Profile Photo";
+
+/* Account Information command for remove profile photo. */
+"shortcutAccountRemovePhoto" = "Remove Profile Photo";
+
+/* Account Information command for toggle online status. */
+"shortcutAccountToggleOnline" = "Toggle Online Status";
+
+/* Account Information command for toggle time zone sharing. */
+"shortcutAccountShareTimeZone" = "Toggle Time Zone Sharing";
+
+/* Account Information command for add email address. */
+"shortcutAccountAddEmail" = "Add Email Address";
+
+/* Account Information command for add phone number. */
+"shortcutAccountAddPhone" = "Add Phone Number";
+
+/* Account Information command for retry loading contacts. */
+"shortcutAccountRetryContacts" = "Retry Loading Contacts";
+
+/* Configurable Notifications Settings command for turn all notifications back on. */
+"shortcutNotifyEnableAll" = "Turn All Notifications Back On";
+
+/* Configurable Notifications Settings command for toggle notifications on this mac. */
+"shortcutNotifyToggleDevice" = "Toggle Notifications on This Mac";
+
+/* Configurable Notifications Settings command for toggle background notification delivery. */
+"shortcutNotifyToggleBackground" = "Toggle Background Notification Delivery";
+
+/* Configurable Notifications Settings command for resolve background delivery. */
+"shortcutNotifyFixBackground" = "Resolve Background Delivery";
+
+/* Configurable Notifications Settings command for open macos notification settings. */
+"shortcutNotifyOpenSystem" = "Open macOS Notification Settings";
+
+/* Configurable Notifications Settings command for show notification previews. */
+"shortcutNotifyPrivacyFull" = "Show Notification Previews";
+
+/* Configurable Notifications Settings command for show notification senders only. */
+"shortcutNotifyPrivacySender" = "Show Notification Senders Only";
+
+/* Configurable Notifications Settings command for hide notification content. */
+"shortcutNotifyPrivacyHidden" = "Hide Notification Content";
+
+/* Configurable Notifications Settings command for notify on all group messages. */
+"shortcutNotifyAllGroupMessages" = "Notify on All Group Messages";
+
+/* Configurable Notifications Settings command for notify on group mentions and keywords. */
+"shortcutNotifyGroupMentions" = "Notify on Group Mentions and Keywords";
+
+/* Configurable Notifications Settings command for toggle direct chat notifications. */
+"shortcutNotifyToggleDirect" = "Toggle Direct Chat Notifications";
+
+/* Configurable Notifications Settings command for toggle call notifications. */
+"shortcutNotifyToggleCalls" = "Toggle Call Notifications";
+
+/* Configurable Notifications Settings command for toggle invite notifications. */
+"shortcutNotifyToggleInvites" = "Toggle Invite Notifications";
+
+/* Configurable Notifications Settings command for retry notification change. */
+"shortcutNotifyRetry" = "Retry Notification Change";
+
+/* Privacy and Security command for toggle invitations. */
+"shortcutPrivacyToggleInvitations" = "Toggle Invitations";
+
+/* Privacy and Security command for block someone. */
+"shortcutPrivacyBlockUser" = "Block Someone";
+
+/* Privacy and Security command for retry loading blocked people. */
+"shortcutPrivacyRetryBlocked" = "Retry Loading Blocked People";
+
+/* Privacy and Security command for retry privacy change. */
+"shortcutPrivacyRetryPrivacyChange" = "Retry Privacy Change";
+
+/* Privacy and Security command for retry loading encryption settings. */
+"shortcutPrivacyReadEncryption" = "Retry Loading Encryption Settings";
+
+/* Privacy and Security command for set up recovery. */
+"shortcutPrivacySetUpRecovery" = "Set Up Recovery";
+
+/* Privacy and Security command for change recovery key. */
+"shortcutPrivacyChangeRecovery" = "Change Recovery Key";
+
+/* Privacy and Security command for enter recovery key. */
+"shortcutPrivacyEnterRecovery" = "Enter Recovery Key";
+
+/* Privacy and Security command for repair key storage. */
+"shortcutPrivacyRepairRecovery" = "Repair Key Storage";
+
+/* Privacy and Security command for reset key backup. */
+"shortcutPrivacyResetBackup" = "Reset Key Backup";
+
+/* Privacy and Security command for export message keys. */
+"shortcutPrivacyExportKeys" = "Export Message Keys";
+
+/* Privacy and Security command for import message keys. */
+"shortcutPrivacyImportKeys" = "Import Message Keys";
+
+/* Privacy and Security command for toggle key backup. */
+"shortcutPrivacyToggleBackup" = "Toggle Key Backup";
+
+/* Privacy and Security command for create or finish setting up identity. */
+"shortcutPrivacyCreateIdentity" = "Create or Finish Setting Up Identity";
+
+/* Privacy and Security command for reset identity. */
+"shortcutPrivacyResetIdentity" = "Reset Identity";
+
+/* Privacy and Security command for verify this mac. */
+"shortcutPrivacyVerifyThisMac" = "Verify This Mac";
+
+/* Privacy and Security command for show kept recovery key. */
+"shortcutPrivacyShowKeptRecovery" = "Show Kept Recovery Key";
+
+/* Privacy and Security command for confirm security action. */
+"shortcutPrivacyConfirmSecurity" = "Confirm Security Action";
+
+/* Privacy and Security command for cancel security confirmation. */
+"shortcutPrivacyDeclineSecurity" = "Cancel Security Confirmation";
+
+/* Privacy and Security command for dismiss security result. */
+"shortcutPrivacyDismissSecurity" = "Dismiss Security Result";
+
+
+/* Configurable search command for remove selected recent search. */
+"shortcutRemoveRecent" = "Remove Selected Recent Search";
+
+/* Configurable search command for apply selected search filter. */
+"shortcutApplySuggestion" = "Apply Selected Search Filter";
+
+/* Configurable search command for open suggested conversation. */
+"shortcutOpenSuggestedConversation" = "Open Suggested Conversation";
+
+/* Configurable search command for open suggested profile. */
+"shortcutOpenSuggestedProfile" = "Open Suggested Profile";
+
+/* Configurable search command for open suggested message. */
+"shortcutOpenSuggestedMessage" = "Open Suggested Message";
+
+/* Configurable search command for open suggested address. */
+"shortcutOpenSuggestedAddress" = "Open Suggested Address";
+
+/* Configurable search command for open suggested matrix link. */
+"shortcutOpenSuggestedLink" = "Open Suggested Matrix Link";
+
+/* Configurable search command for message suggested person. */
+"shortcutMessageSuggestedPerson" = "Message Suggested Person";
+
+/* Configurable command to show more filters on the results page. */
+"shortcutMoreResultFilters" = "More Search Result Filters";

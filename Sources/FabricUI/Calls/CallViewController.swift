@@ -338,12 +338,14 @@ package final class CallViewController: NSViewController {
         var items: [NSMenuItem] = []
         if let hold = content.holdItem {
             let item = NSMenuItem(title: hold.title, action: #selector(holdChosen(_:)), keyEquivalent: "")
+            ShortcutBindings.shared.showKey(for: SearchCallFileShortcuts.toggleHold, in: item)
             item.target = self
             item.isEnabled = hold.enabled
             items.append(item)
         }
         if offersKeypad {
             let item = NSMenuItem(title: CallStrings.showKeypad, action: #selector(keypadChosen(_:)), keyEquivalent: "")
+            ShortcutBindings.shared.showKey(for: SearchCallFileShortcuts.callKeypad, in: item)
             item.target = self
             items.append(item)
         }
@@ -491,8 +493,6 @@ package final class CallViewController: NSViewController {
         endedButtons[.callBack] = CallFlatButton(
             state: CallControlState(control: .callBack, availability: .available, reading: .notAToggle), look: .primary, glyph: .headphones, onPress: press)
         endedButtons.values.forEach(endedRow.addSubview)
-        endedButtons[.callBack]?.keyEquivalent = "\r"
-        endedButtons[.close]?.keyEquivalent = "\u{1b}"
         for role in [CallParticipantTile.Role.share, .me, .peer] {
             participantTiles[role] = CallParticipantTile(role: role)
         }
@@ -585,7 +585,7 @@ package final class CallViewController: NSViewController {
     /// Reads the same availability as the button and presses the same action.
     package func registerShortcut(_ command: ShortcutCommand, control: CallControl, in shortcuts: ShortcutDispatcher) {
         shortcuts.register(
-            command, isEnabled: { [weak self] in self?.content.state(of: control)?.isEnabled == true },
+            command, isEnabled: { [weak self] in self?.content.state(of: control)?.isEnabled == true }, repetition: .singlePress,
             perform: { [weak self] in self?.perform(control) })
     }
 
@@ -598,6 +598,24 @@ package final class CallViewController: NSViewController {
         shortcuts.register(
             SearchCallFileShortcuts.callKeypad, isEnabled: { [weak self] in self?.offersKeypad == true },
             perform: { [weak self] in self?.showKeypad() })
+        shortcuts.register(SearchCallFileShortcuts.closeKeypad, isEnabled: { [weak self] in self?.keypad != nil },
+                           perform: { [weak self] in self?.closeKeypad() })
+        shortcuts.register(SearchCallFileShortcuts.toggleHold, isEnabled: { [weak self] in self?.content.holdItem?.enabled == true },
+                           repetition: .singlePress, perform: { [weak self] in self?.holdChosen(nil) })
+        shortcuts.register(SearchCallFileShortcuts.showCallConversation, isEnabled: { true },
+                           perform: { [weak self] in
+            guard let self else { return }
+            showConversation(content.facts.room)
+        })
+        shortcuts.register(SearchCallFileShortcuts.resizeCallWindow, isEnabled: { [weak self] in self.map { $0.content.layout != .ended } ?? false },
+                           perform: { [weak self] in self?.toggleSize() })
+        for (command, tone) in SearchCallFileShortcuts.callTones {
+            shortcuts.register(command, isInScope: { [weak self] in self?.keypad != nil },
+                               isEnabled: { [weak self] in self?.offersKeypad == true }, repetition: .singlePress, perform: { [weak self] in
+                guard let self else { return }
+                press(tone, in: content.facts.room)
+            })
+        }
     }
 
     /// Asks for what a press of `control` means in the current content.

@@ -838,6 +838,14 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Registers this page's controls while it is the current open results page.
     package func installShortcuts(in dispatcher: ShortcutDispatcher, isCurrent: @escaping () -> Bool) {
+        for (command, role) in SearchCallFileShortcuts.searchResultChips {
+            dispatcher.register(command, isInScope: isCurrent, isEnabled: { [weak self] in
+                self?.chips.contains { $0.role == role && !$0.isHidden && $0.isEnabled } == true
+            }, perform: { [weak self] in
+                guard let self, let chip = chips.first(where: { $0.role == role && !$0.isHidden && $0.isEnabled }) else { return }
+                chipPressed(chip)
+            })
+        }
         for (command, sort) in SearchCallFileShortcuts.searchSorts {
             dispatcher.register(command, isInScope: isCurrent, isEnabled: { [weak self] in self?.model.sorts.contains(sort) == true },
                                 perform: { [weak self] in self?.model.choose(sort) })
@@ -966,6 +974,9 @@ package final class SearchResultsPageController: NSViewController {
         let menu = NSMenu()
         for sort in model.sorts {
             let item = NSMenuItem(title: SearchPageWords.sort(sort), action: #selector(sortChosen(_:)), keyEquivalent: "")
+            if let command = SearchCallFileShortcuts.searchSorts.first(where: { $0.1 == sort })?.0 {
+                ShortcutBindings.shared.showKey(for: command, in: item)
+            }
             item.target = self
             item.representedObject = sort
             item.state = sort == model.sort ? .on : .off

@@ -218,26 +218,20 @@ class CallPanel: NSPanel, PlacedFrameKeeping, ShortcutWindowDispatching {
     /// This panel's call controls.
     let shortcuts = ShortcutDispatcher()
 
-    /// Whether the focused input method is composing text.
-    var isComposing: Bool {
-        (firstResponder as? any NSTextInputClient)?.hasMarkedText() == true
-    }
-
-    /// Whether a sheet is taking the call panel's keyboard input.
-    var isUnderSheet: Bool {
-        attachedSheet != nil
-    }
-
     /// Gives the call controls the first chance to answer configured key equivalents.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if isComposing {
             firstResponder?.keyDown(with: event)
             return true
         }
-        let answer = shortcuts.handle(
-            event, textHasFocus: firstResponder is any NSTextInputClient,
-            hasMarkedText: isComposing, windowUnderSheet: isUnderSheet)
-        return answer == .handled || super.performKeyEquivalent(with: event)
+        return takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
+    }
+
+    /// Also routes modifiers whose key-down is delivered directly to the panel.
+    override func sendEvent(_ event: NSEvent) {
+        if !takesRegisteredShortcut(event) {
+            super.sendEvent(event)
+        }
     }
 
     /// The appearance, always a dark one.

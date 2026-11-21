@@ -131,6 +131,71 @@ struct SearchCallShortcutTests {
         #expect(before == after)
     }
 
+    /// Holding the huddle chord still represents one explicit press.
+    @Test func holdingTheHuddleChordInvokesTheControlOnce() throws {
+        // Arrange
+        let command = SearchCallFileShortcuts.toggleCall
+        let key = try #require(command.defaultKeys.first)
+        let bindings = ShortcutBindings(commands: [command])
+        let dispatcher = ShortcutDispatcher(commands: [command], bindings: bindings)
+        var presses = 0
+        dispatcher.register(command, isEnabled: { true }, repetition: .singlePress) { presses += 1 }
+        let initial = try Self.callEvent(key, repeatPress: false)
+        let held = try Self.callEvent(key, repeatPress: true)
+
+        // Act
+        let first = dispatcher.handle(initial, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false)
+        let repeated = dispatcher.handle(held, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false)
+
+        // Assert
+        #expect(first == .handled && repeated == .handled)
+        #expect(presses == 1)
+    }
+
+    /// Assigns an unbound Settings pane command and uses it in the Settings window only.
+    @Test func unboundSettingsPaneTakesAnAssignmentInItsOwnWindow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        open.window.openSettings(.notifications)
+        let settings = try #require(open.window.settings)
+        let window = try #require(settings.window)
+        let main = try #require(open.window.window)
+        let command = try #require(SearchCallFileShortcuts.settingsPanes.first { $0.1 == .appearance }?.0)
+        let bindings = ShortcutBindings.shared
+        let original = bindings.keys(for: command)
+        defer { bindings.set(original, for: command) }
+        let key = MenuKeyEquivalent("j", [.control, .option, .shift])
+        let settingsKey = try #require(MenuReachabilityTests.keyDown(key, in: window))
+        let mainKey = try #require(MenuReachabilityTests.keyDown(key, in: main))
+
+        // Act
+        let assigned = bindings.set([key], for: command)
+        main.sendEvent(mainKey)
+        let afterMain = settings.model.pane
+        window.sendEvent(settingsKey)
+        let afterSettings = settings.model.pane
+        _ = bindings.set([], for: command)
+        settings.model.select(.notifications)
+        window.sendEvent(settingsKey)
+        let afterClear = settings.model.pane
+        await open.close()
+
+        // Assert
+        #expect(original.isEmpty)
+        #expect(assigned == .available)
+        #expect(afterMain == .notifications)
+        #expect(afterSettings == .appearance)
+        #expect(afterClear == .notifications)
+    }
+
+    /// Builds a call chord for the dispatcher's in-process key path.
+    static func callEvent(_ key: MenuKeyEquivalent, repeatPress: Bool) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: 0,
+            windowNumber: 0, context: nil, characters: key.key, charactersIgnoringModifiers: key.key,
+            isARepeat: repeatPress, keyCode: 4))
+    }
+
     /// Delivers the event to the window's views, then to a validated item of its own menu bar.
     static func press(_ key: MenuKeyEquivalent, in controller: MainWindowController) throws -> Bool {
         let window = try #require(controller.window)
