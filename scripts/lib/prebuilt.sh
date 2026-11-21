@@ -1,13 +1,13 @@
-# The record of one whole-package test build (`swift build --build-tests`) and the gui-suite bundle assembled from it,
+# The record of one whole-package test build (`swift build --build-tests`) and its optional gui-suite bundle,
 # made by scripts/prebuild.sh and trusted by `scripts/test.sh --prebuilt`, so the suites of one check build nothing
 # again: the lead's check built the whole package and then each suite built its own targets once more (unit made 34
 # `swift build` calls, 129 to 194 s) and assembled the bundle again (system and gui, 76 to 162 s each), measured over
 # four checks on 2026-11-16.
 #
-# The record is the file <scratch>/prebuilt/record, three lines:
+# The record is the file <scratch>/prebuilt/record:
 #   tree <the tree of HEAD the build was made from>
 #   build-database <modification time, size and inode of the build system's database after the build>
-#   gui-bundle <the bundle's path>
+#   gui-bundle <the bundle's path> (only with --with-bundle)
 # It holds only when, at the time it is read, the working tree is clean (no change and no untracked file that git does
 # not ignore), HEAD's tree is the one recorded, and the build database is the one recorded. Every `swift build` in that
 # folder that does any work writes the database, so a build made since (of another commit, or of the same one with
@@ -18,7 +18,7 @@
 #   prebuilt_folder SCRATCH            prints <scratch>/prebuilt (SCRATCH absolute, or empty for the default .build)
 #   prebuilt_tree                      prints HEAD's tree when the working tree is clean, else fails saying why
 #   prebuilt_database SCRATCH          prints the build database's line, or fails when the folder holds none
-#   prebuilt_holds SCRATCH             prints the gui bundle's path when the record holds; else fails and prints why
+#   prebuilt_holds SCRATCH             succeeds when the build record holds, printing the path if it has a bundle
 
 prebuilt_folder() {
     local scratch="${1:-$REPO_ROOT/.build}"
@@ -49,7 +49,7 @@ prebuilt_database() {
 }
 
 prebuilt_holds() {
-    local scratch="${1:-$REPO_ROOT/.build}" folder record tree database recorded_tree recorded_database bundle key value
+    local scratch="${1:-$REPO_ROOT/.build}" folder record tree database recorded_tree recorded_database bundle="" key value
     folder="$(prebuilt_folder "$scratch")"
     record="$folder/record"
     [[ -f "$record" ]] || { echo "no record of a whole-package build in $folder"; return 1; }
@@ -57,7 +57,9 @@ prebuilt_holds() {
         case "$key" in
             tree) recorded_tree="$value" ;;
             build-database) recorded_database="$value" ;;
-            gui-bundle) bundle="$value" ;;
+            gui-bundle)
+                [[ -n "$value" && -d "$value" ]] || { echo "the recorded gui bundle ${value:-(none)} is missing"; return 1; }
+                bundle="$value" ;;
         esac
     done <"$record"
     tree="$(prebuilt_tree)" || { echo "$tree"; return 1; }
@@ -65,6 +67,5 @@ prebuilt_holds() {
     database="$(prebuilt_database "$scratch")" || { echo "$database"; return 1; }
     [[ "$database" == "${recorded_database:-}" ]] \
         || { echo "the build database changed since the recorded build (a build ran in this folder since)"; return 1; }
-    [[ -n "${bundle:-}" && -d "$bundle" ]] || { echo "the recorded gui bundle ${bundle:-(none)} is missing"; return 1; }
-    echo "$bundle"
+    printf '%s' "$bundle"
 }
