@@ -40,22 +40,7 @@
       "Sources/FabricUI/Shell/KeyStopButton.swift"
     ],
     "call": "(?:\\b|(?<=in)|(?<=return))(?:ActionButtonView|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ContentButtonView)\\s*[:{]",
-    "callers": {
-      "Sources/FabricAppRole/Window/ExportLogsSheet.swift": 1,
-      "Sources/FabricUI/Design/Components/Notices.swift": 4,
-      "Sources/FabricUI/Design/Components/Sheets.swift": 1,
-      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 2,
-      "Sources/FabricUI/Details/DetailsCardView.swift": 1,
-      "Sources/FabricUI/Details/DetailsSheetHeaderView.swift": 2,
-      "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift": 1,
-      "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
-      "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 1,
-      "Sources/FabricUI/Search/SearchCardPresenter.swift": 1,
-      "Sources/FabricUI/Search/SearchResultsHeaderView.swift": 1,
-      "Sources/FabricUI/Shell/SideCardController.swift": 1,
-      "Sources/FabricUI/Timeline/TimelineRowView.swift": 4
-    }
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ContentButtonView)\\s*[:{]"
   },
   {
     "name": "StatusLine",
