@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -37,6 +38,10 @@ package final class ThreadCardController: NSViewController {
     package private(set) var composerTimeline: TimelineModel?
     /// What the card shows.
     package private(set) var content: ThreadCardContent?
+    /// Feedback shown instead of rows until the root can be drawn.
+    private let rootState = ThreadPanelState(inset: FabricMetric[.messageMargin])
+    /// Whether this thread is waiting for its root instead of showing its timeline.
+    package var awaitsRoot: Bool { isViewLoaded && !rootState.isHidden }
     /// Where actions the card does not take itself go: the window's timeline handler.
     package weak var fallback: (any TimelineActionHandling)?
     /// Where the composer's host calls go, other than the card's own (the window's pane).
@@ -112,6 +117,8 @@ package final class ThreadCardController: NSViewController {
             self?.layoutTimelineAndComposer()
         }
         container.addSubview(composerSurface)
+        rootState.isHidden = true
+        container.addSubview(rootState)
         composerSurface.overlayHost = container
         container.dropSurface = composerSurface
         header.onClose = { [weak self] in
@@ -142,6 +149,10 @@ package final class ThreadCardController: NSViewController {
     private func layoutTimelineAndComposer() {
         let bounds = view.bounds
         composerSurface.isHidden = composer == nil
+        if awaitsRoot {
+            rootState.frame = bounds
+            return
+        }
         guard composer != nil else {
             timeline.firstScreenHeight = bounds.height
             timeline.view.frame = bounds
@@ -183,6 +194,9 @@ package final class ThreadCardController: NSViewController {
     ) {
         loadViewIfNeeded()
         leaveInlineEdit()
+        rootState.show(nil)
+        rootState.isHidden = true
+        timeline.view.isHidden = false
         self.content = content
         header.show(content)
         timeline.threadRoot = root
@@ -198,6 +212,37 @@ package final class ThreadCardController: NSViewController {
         view.setAccessibilityLabel(L10n.threadCardLabel(replies: content.repliesWords))
         view.needsLayout = true
         restoreParkedEdit()
+    }
+
+    /// Shows the thread chrome while its root is read, with no message or composer actions.
+    package func showRootPending() {
+        loadViewIfNeeded()
+        clear()
+        header.showAwaitingRoot()
+        timeline.view.isHidden = true
+        composerSurface.isHidden = true
+        rootState.isHidden = false
+        view.setAccessibilityLabel(L10n.threadCardTitle())
+        view.needsLayout = true
+    }
+
+    /// Adds the standard transcript skeleton after the opening has waited through C38's delay.
+    package func showRootLoading() {
+        let shapes = SkeletonView.transcriptRows(count: 1, leading: 0)
+        let height = SkeletonView.transcriptHeight(count: 1)
+        let view = SkeletonView(shapes: shapes, surface: .card, fade: .towardBottom, frame: CGRect(x: 0, y: 0, width: 0, height: height))
+        view.clipsToBounds = true
+        rootState.show(view) { _ in height }
+    }
+
+    /// Shows one reason for a failed read. Only recoverable failures supply a retry.
+    package func showRootFailure(sentence: String, retry: StateAction?) {
+        let line = InlineErrorLineView(sentence: sentence, retry: retry, appearance: DesignAppearance(view.effectiveAppearance))
+        rootState.show(line) { width in
+            line.frame.size.width = width
+            line.layout()
+            return line.contentHeight
+        }
     }
 
     /// Names the thread's room again in the header and the reply box: its facts were read after the card opened, or
@@ -324,6 +369,9 @@ package final class ThreadCardController: NSViewController {
         composer = nil
         composerTimeline = nil
         content = nil
+        rootState.show(nil)
+        rootState.isHidden = true
+        timeline.view.isHidden = false
     }
 
     /// A key typed while the card's timeline has focus: a key that types text moves focus into the thread's composer

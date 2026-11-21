@@ -181,3 +181,7 @@ editor and cancel action inside the measured 36 pt field.
 `ThreadPanelHeader` aligns the title and room link on one baseline. The room and private-room
 lock collapse together before they crowd the 28 pt native menu and close targets. The header
 takes its side insets from the adjoining conversation's header.
+
+`ThreadPanelState` fits the static transcript placeholder and inline read failure below that
+heading at the transcript's margins. The first 150 ms are clear. The header keeps Close
+available and waits for the root before offering the root link or its menu.

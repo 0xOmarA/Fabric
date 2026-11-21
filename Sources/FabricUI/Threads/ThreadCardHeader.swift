@@ -88,11 +88,22 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     /// after "# ", a private room's after the padlock, a one-to-one conversation's alone (Slack never puts a padlock on
     /// a DM); nothing, glyph included, while the room's name is not known.
     package func show(_ content: ThreadCardContent) {
+        more.isHidden = false
         let named = !content.roomName.isEmpty
         isPrivateRoom = content.kind == .privateRoom && named
         room.title = content.kind == .channel && named ? "# " + content.roomName : content.roomName
         room.toolTip = content.roomName
         setAccessibilityValue(content.roomName)
+        needsLayout = true
+    }
+
+    /// Keeps Close visible while there is no root to jump to or act on.
+    package func showAwaitingRoot() {
+        isPrivateRoom = false
+        room.title = ""
+        room.toolTip = nil
+        more.isHidden = true
+        setAccessibilityValue(nil)
         needsLayout = true
     }
 

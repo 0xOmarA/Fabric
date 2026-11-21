@@ -78,7 +78,7 @@ open class ThreadPanelHeader: NSView {
         let top = ((metrics.titleRow - side) / 2).rounded()
         closeControl.frame = CGRect(x: bounds.width - metrics.trailing - side, y: top, width: side, height: side)
         moreControl.frame = CGRect(x: closeControl.frame.minX - ThreadPanelHeaderMetrics.buttonGap - side, y: top, width: side, height: side)
-        let end = moreControl.frame.minX - ThreadPanelHeaderMetrics.roomClearance
+        let end = (moreControl.isHidden ? closeControl : moreControl).frame.minX - ThreadPanelHeaderMetrics.roomClearance
         let titleSize = heading.fittingSize
         heading.frame = CGRect(
             x: metrics.leading, y: ((metrics.titleRow - titleSize.height) / 2).rounded(),
