@@ -246,6 +246,20 @@ struct MenuRulesCompositionTests {
         #expect(openedAfterFavourites == few.rooms[0])
     }
 
+    /// Installs one menu assignment for the duration of an in-process hidden-key check.
+    static func answerHiddenCommand(
+        _ command: ShortcutCommand, key: String, in controller: MainWindowController
+    ) throws -> KeyEquivalentAnswer {
+        let window = try #require(controller.window)
+        let bindings = ShortcutBindings.shared
+        let saved = bindings.keys(for: command)
+        defer { bindings.set(saved, for: command) }
+        let chord = MenuKeyEquivalent(key, [.command, .option, .control])
+        try #require(bindings.set([chord], for: command) == .available)
+        let event = try #require(MenuReachabilityTests.keyDown(chord, in: window))
+        return controller.answerHiddenKey(event)
+    }
+
     /// Custom keys for unavailable Reply, Reaction, Jump to Date and Alerts beep and send nothing.
     /// Reply's key yields to the menu where its item is enabled.
     /// "Nothing sent" is read against the store once sign-in's own work (the identity gate's confirmation, the key
@@ -257,21 +271,6 @@ struct MenuRulesCompositionTests {
         let open = try await OpenWindow.launch(rooms: 3, messages: 1, state: [2: [announcements]]) { scene, account in
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
-        let window = try #require(open.window.window)
-        let bindings = ShortcutBindings.shared
-        let commands = [WindowShortcuts.replyEllipsis, WindowShortcuts.tapback, WindowShortcuts.jumpToDate, WindowShortcuts.hideAlerts]
-        let saved = commands.map { ($0, bindings.keys(for: $0)) }
-        defer { for (command, keys) in saved { bindings.set(keys, for: command) } }
-        /// Assigns an unused chord through the same store the live items observe.
-        func assign(_ command: ShortcutCommand, key: String) throws -> NSEvent {
-            let chord = MenuKeyEquivalent(key, [.command, .option, .control])
-            try #require(bindings.set([chord], for: command) == .available)
-            return try #require(MenuReachabilityTests.keyDown(chord, in: window))
-        }
-        let reply = try assign(WindowShortcuts.replyEllipsis, key: "ꜵ")
-        let react = try assign(WindowShortcuts.tapback, key: "ꜷ")
-        let jump = try assign(WindowShortcuts.jumpToDate, key: "ꜹ")
-        let alerts = try assign(WindowShortcuts.hideAlerts, key: "ꜻ")
         await open.waitUntilOwned()
         let settled = await open.scene.rest()
         try await open.showRoomWithRows(open.rooms[0])
@@ -279,14 +278,14 @@ struct MenuRulesCompositionTests {
         let before = try await open.scene.intentKinds(of: open.account.key)
 
         // Act
-        let replyWhereShown = open.window.answerHiddenKey(reply)
+        let replyWhereShown = try Self.answerHiddenCommand(WindowShortcuts.replyEllipsis, key: "ꜵ", in: open.window)
         try await open.show(open.rooms[1], expecting: .held)
-        let replyOverHeld = open.window.answerHiddenKey(reply)
-        let alertsOverHeld = open.window.answerHiddenKey(alerts)
-        let jumpOnAnOldServer = open.window.answerHiddenKey(jump)
+        let replyOverHeld = try Self.answerHiddenCommand(WindowShortcuts.replyEllipsis, key: "ꜵ", in: open.window)
+        let alertsOverHeld = try Self.answerHiddenCommand(WindowShortcuts.hideAlerts, key: "ꜻ", in: open.window)
+        let jumpOnAnOldServer = try Self.answerHiddenCommand(WindowShortcuts.jumpToDate, key: "ꜹ", in: open.window)
         await Self.showJoined(open.rooms[2], in: open)
         open.selectFirstMessage()
-        let reactInAnnouncements = open.window.answerHiddenKey(react)
+        let reactInAnnouncements = try Self.answerHiddenCommand(WindowShortcuts.tapback, key: "ꜷ", in: open.window)
         let after = try await open.scene.intentKinds(of: open.account.key)
         let played = open.scene.sounds.played
         let explained = open.window.statistics.fullAccountExplanations

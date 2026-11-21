@@ -646,18 +646,15 @@ struct WindowHeaderTests {
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
         try await open.show(open.rooms[0])
-        let window = try #require(open.window.window)
-        let alerts = try MenuRulesCompositionTests.customMenuKey(.toggleAlerts, key: "m", in: open, window: window)
-        let jump = try MenuRulesCompositionTests.customMenuKey(.jumpToDate, key: "j", in: open, window: window)
 
         // Act
-        let explained = open.window.answerHiddenKey(alerts)
+        let explained = try MenuRulesCompositionTests.answerHiddenCommand(WindowShortcuts.hideAlerts, key: "ꜽ", in: open.window)
         let explanations = open.window.statistics.fullAccountExplanations
         let beepsAfterExplaining = open.scene.sounds.played
         try await open.show(open.rooms[1], expecting: .held)
-        let held = open.window.answerHiddenKey(jump)
+        let held = try MenuRulesCompositionTests.answerHiddenCommand(WindowShortcuts.jumpToDate, key: "ꜹ", in: open.window)
         open.session.showNoRoom()
-        let silent = open.window.answerHiddenKey(alerts)
+        let silent = try MenuRulesCompositionTests.answerHiddenCommand(WindowShortcuts.hideAlerts, key: "ꜽ", in: open.window)
         let informed = open.scene.prompts.informations
         let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
