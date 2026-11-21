@@ -29,6 +29,7 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, Custo
     /// Whether an event carries this shortcut on the current keyboard layout.
     package func matches(_ event: NSEvent) -> Bool {
         guard MenuModifiers(event.modifierFlags) == modifiers else { return false }
+        if key == "\t", event.keyCode == 48 { return true }
         let typed = event.characters(byApplyingModifiers: [])?.lowercased()
         let ignoring = event.charactersIgnoringModifiers?.lowercased()
         // Shift can turn a number into punctuation. These are the Mac number-row positions.

@@ -527,11 +527,12 @@ package final class MainWindowController: NSWindowController {
             guard let self else {
                 return .notHandled
             }
+            if self.answerNavigationAlias(event) == .handled {
+                return .handled
+            }
             return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
         }
-        window.regionKeys = { [weak self] direction in
-            self?.cycleRegions(direction) ?? .notHandled
-        }
+        installNavigationShortcuts(on: window)
         window.keyViewRegions = { [weak self] in
             self?.keyViewRegions() ?? []
         }

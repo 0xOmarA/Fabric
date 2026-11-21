@@ -88,7 +88,7 @@ extension MainWindowController: MenuCommandHandling {
         case .nextUnread:
             lockedSlots.state == .active && traversal(.next, rooms: .unread) != .none
         case .space(let slot):
-            lockedSlots.state == .active && (session?.rail.displayed.count ?? 0) >= slot.rawValue
+            workspaceShortcutNames.count >= slot.rawValue && (usesAccountWorkspaces || lockedSlots.state == .active)
         case .reply:
             lockedSlots.state == .active && selectedRowOffers(.reply)
         case .replyInThread:
@@ -167,7 +167,7 @@ extension MainWindowController: MenuCommandHandling {
         case .nextRoom: traverse(.next, rooms: .any)
         case .previousUnread: traverse(.previous, rooms: .unread)
         case .nextUnread: traverse(.next, rooms: .unread)
-        case .space(let slot): session?.selectSpace(slot)
+        case .space(let slot): selectWorkspaceSlot(slot)
         case .reply: messageTimeline.replyToMessage(nil)
         case .replyInThread: messageTimeline.replyInThreadToMessage(nil)
         case .react: messageTimeline.reactToMessage(nil)

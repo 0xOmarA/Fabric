@@ -203,7 +203,7 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.answerCall.menuItem),
             .item(WindowShortcuts.declineCall.menuItem),
             .separator,
-            .item(MenuItemSpec(title: .key(.menuBringAllToFront), key: nil, action: .application("arrangeInFront:"), trace: .platform)),
+            .item(WindowShortcuts.bringAllToFront.menuItem),
         ])
 
     /// Help.
@@ -328,14 +328,6 @@ nonisolated package enum MenuTrace: Sendable, Hashable {
     /// the items that draw no other feature (Settings, Show Details, moving between conversations, Back and Forward,
     /// the main and call windows, Help, Leave Conversation).
     static let windowAndNavigation = MenuTrace.feature("The menu bar in the HIG's order")
-}
-
-/// The View menu's keys of the Filter menu's spaces.
-nonisolated extension SpaceSlot {
-    /// The number key, ⌃⌘2 to ⌃⌘6: the place plus one, since ⌃⌘1 is Messages.
-    package var key: Int {
-        rawValue + 1
-    }
 }
 
 /// Go to Pinned 1 to 9, ⌘1 to ⌘9.

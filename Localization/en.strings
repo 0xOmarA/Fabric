@@ -2389,13 +2389,13 @@
 "sideCardClose" = "Close";
 
 /* Tooltip of the conversation header's title button, which opens the conversation's details. */
-"headerDetailsTooltip" = "Conversation Details ⌥⌘I";
+"headerDetailsTooltip" = "Conversation Details";
 
 /* Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu. */
 "headerAlerts" = "Notifications";
 
 /* Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation. */
-"headerFind" = "Find in Conversation ⌥⌘F";
+"headerFind" = "Find in Conversation";
 
 /* Tooltip and accessibility label of the header's ellipsis, which opens the conversation's menu. */
 "headerMore" = "More";
@@ -7058,3 +7058,93 @@
 "timelineUnreadableSenderIdentityChanged" = "Verified identity changed";
 /* Explanation when a verified sender changes identity. */
 "timelineUndecryptableSenderIdentityChanged" = "You verified this person's identity before it changed. Verify them again to read their messages.";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutConversationSwitcher" = "Jump to Conversation…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutBrowsePeople" = "Browse People…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutCloseRightCard" = "Close Right Panel";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAllUnreads" = "All Unreads";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutNextSection" = "Next Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPreviousSection" = "Previous Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutToggleSpaces" = "Show or Hide Spaces";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPreviousSpace" = "Previous Space";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutNextSpace" = "Next Space";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPreviousTab" = "Previous Conversation Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutNextTab" = "Next Conversation Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutMessagesTab" = "Messages Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPinsTab" = "Pins Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutFilesTab" = "Files Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAllSidebarSections" = "Expand or Collapse All Sidebar Sections";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAccountSettings" = "Account Settings…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAccountMenu" = "Open Account Menu";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutCreateMenu" = "Open Create Menu";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutProfileMenu" = "Open Profile Menu";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutLastHome" = "Return to Last Home View";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarFilter" = "Open Sidebar Filter";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutOpenSidebarRow" = "Open Selected Sidebar Row";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarPreviousRow" = "Previous Sidebar Row";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarNextRow" = "Next Sidebar Row";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutExpandSidebarSection" = "Expand Sidebar Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutCollapseSidebarSection" = "Collapse Sidebar Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarDecline" = "Decline Invitation…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutUnreadMention" = "Scroll to Unread Mention";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarContextMenu" = "Open Sidebar Context Menu";
+
+/* Keyboard command that opens the conversation header’s actions menu. */
+"shortcutConversationActions" = "Open Conversation Actions";

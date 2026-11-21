@@ -87,13 +87,13 @@ struct WindowFocusOrderTests {
 
         // Act
         let ((forward, backward), beeps) = try AppKitBeeps.expecting {
-            (try Self.press(.forward, times: 1, in: window, reading: open.window), try Self.press(.backward, times: 1, in: window, reading: open.window))
+            (try Self.press(.forward, times: 1, in: window, reading: open.window, functionKey: true), try Self.press(.backward, times: 1, in: window, reading: open.window, functionKey: true))
         }
         let responder = window.firstResponder
         let marked = composer.hasMarkedText() ? composer.markedRange() : nil
         let text = composer.string
         composer.unmarkText()
-        let committed = try Self.press(.forward, times: 1, in: window, reading: open.window)
+        let committed = try Self.press(.forward, times: 1, in: window, reading: open.window, functionKey: false)
         await open.close()
 
         // Assert
@@ -578,16 +578,21 @@ struct WindowFocusOrderTests {
             characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: 48)
     }
 
-    /// Presses F6 (or ⇧F6) `times` times, reading the focused region after each.
-    static func press(_ direction: FocusDirection, times: Int, in window: NSWindow, reading controller: MainWindowController) throws -> [FocusRegion?] {
-        let modifiers: NSEvent.ModifierFlags = direction == .forward ? [.function] : [.function, .shift]
-        let f6 = String(UnicodeScalar(UInt32(NSF6FunctionKey)).map(Character.init) ?? " ")
+    /// Presses a region command `times` times and reads the region after each. F6 exercises input method handling.
+    static func press(
+        _ direction: FocusDirection, times: Int, in window: NSWindow, reading controller: MainWindowController, functionKey: Bool = false
+    ) throws -> [FocusRegion?] {
+        let forward = direction == .forward
+        let modifiers: NSEvent.ModifierFlags = functionKey ? (forward ? [.function] : [.function, .shift]) : [.command, .control, .function, .numericPad]
+        let code = functionKey ? NSF6FunctionKey : (forward ? NSRightArrowFunctionKey : NSLeftArrowFunctionKey)
+        let character = String(UnicodeScalar(UInt32(code)).map(Character.init) ?? " ")
+        let keyCode: UInt16 = functionKey ? 97 : (forward ? 124 : 123)
         var visited: [FocusRegion?] = []
         for _ in 0..<times {
             let event = try #require(
                 NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber, context: nil,
-                    characters: f6, charactersIgnoringModifiers: f6, isARepeat: false, keyCode: 97))
+                    characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode))
             window.sendEvent(event)
             visited.append(controller.focusedRegion)
         }

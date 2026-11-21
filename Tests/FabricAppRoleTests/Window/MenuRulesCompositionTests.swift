@@ -197,8 +197,8 @@ struct MenuRulesCompositionTests {
     }
 
     /// `goToFavouriteFollowsTheFavouritesSection` (3.29.3): eleven favourites give nine Go to Favourite items, titled with
-    /// the first nine conversations of the Favourites section in its order, with ⌘1 to ⌘9; ⌘1 opens the first. With
-    /// three favourites the items hold three, ⌘4 beeps and opens nothing, and ⌥⌘1 opens the first row after Favourites.
+    /// the first nine conversations in Favourites order. These actions are unbound by default.
+    /// With three favourites the fourth action is unavailable and the first unpinned action still opens its row.
     @Test func goToFavouriteFollowsTheFavouritesSection() async throws {
         // Arrange
         let many = try await OpenWindow.launch(rooms: 12) { scene, account in
@@ -226,15 +226,8 @@ struct MenuRulesCompositionTests {
             }
         }
         await few.scene.settle { few.window.favouriteRows.count == 3 }
-        let window = try #require(few.window.window)
         let fewItems = try MenuItemsCompositionTests.entries(.goToPinned, in: few)
-        let shownBefore = few.session.shownRoom
-        let fourth = try #require(ConversationMenuTests.key("4", [.command], in: window))
-        let afterFavourites = try #require(ConversationMenuTests.key("1", [.command, .option], in: window))
-        let fourthAnswer = few.window.answerHiddenKey(fourth)
-        let shownAfterFourth = few.session.shownRoom
-        let beeps = few.scene.sounds.played
-        let afterFavouritesAnswer = few.window.answerHiddenKey(afterFavourites)
+        let fourthAvailable = few.window.canPerform(.goToFavourite(.four))
         let unpinned = try MenuItemsCompositionTests.entry(.goToFirstUnpinned, in: few)
         few.window.router.perform(.goToFirstUnpinned, sender: unpinned.item)
         let openedAfterFavourites = few.session.shownRoom
@@ -243,23 +236,27 @@ struct MenuRulesCompositionTests {
         // Assert
         let titles = manyItems.map(\.item.title)
         let keys = manyItems.map { MenuKeyEquivalent(of: $0.item) }
-        let numbered = (1...9).map { MenuKeyEquivalent(String($0), [.command]) }
         let allEnabled = manyItems.allSatisfy(\.enabled)
         #expect(titles == Array(section.prefix(9)))
-        #expect(keys == numbered)
+        #expect(keys.allSatisfy { $0 == nil })
         #expect(allEnabled)
         #expect(openedByFirst == firstFavourite)
         #expect(fewItems.count == 3)
-        #expect(fourthAnswer == .handled)
-        #expect(shownAfterFourth == shownBefore)
-        #expect(beeps == [.beep])
-        #expect(afterFavouritesAnswer == .notHandled)
+        #expect(!fourthAvailable)
         #expect(openedAfterFavourites == few.rooms[0])
     }
 
-    /// `keyOfAHiddenItemBeepsOrExplains` (3.29.5) past its first case: ⌘R over a held conversation, ⌘T in an
-    /// announcement room where the user may send no reaction, ⇧⌘T on a server below v1.6, and ⌥⌘M for a full account
-    /// over a held conversation each beep and send nothing; ⌘R where Reply is shown and enabled is left to the menu.
+    /// Installs a custom menu key in this offscreen bar and makes the event for it.
+    static func customMenuKey(_ action: FabricMenuAction, key: String, in open: OpenWindow, window: NSWindow) throws -> NSEvent {
+        let item = try #require(open.window.menuBar.menu(.conversation)?.items.first { $0.action == action.selector })
+        let modifiers: NSEvent.ModifierFlags = [.command, .option, .control]
+        item.keyEquivalent = key
+        item.keyEquivalentModifierMask = modifiers
+        return try #require(ConversationMenuTests.key(key, modifiers, in: window))
+    }
+
+    /// Custom keys for unavailable Reply, Reaction, Jump to Date and Alerts beep and send nothing.
+    /// Reply's key yields to the menu where its item is enabled.
     /// "Nothing sent" is read against the store once sign-in's own work (the identity gate's confirmation, the key
     /// upload, the backup version's read) has ended or parked, so only what the keys start can differ.
     @Test func keysOfHiddenItemsBeepAndSendNothing() async throws {
@@ -270,10 +267,10 @@ struct MenuRulesCompositionTests {
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
         let window = try #require(open.window.window)
-        let reply = try #require(ConversationMenuTests.key("r", [.command], in: window))
-        let react = try #require(ConversationMenuTests.key("t", [.command], in: window))
-        let jump = try #require(ConversationMenuTests.key("t", [.command, .shift], in: window))
-        let alerts = try #require(ConversationMenuTests.key("m", [.command, .option], in: window))
+        let reply = try Self.customMenuKey(.reply, key: "r", in: open, window: window)
+        let react = try Self.customMenuKey(.tapback, key: "t", in: open, window: window)
+        let jump = try Self.customMenuKey(.jumpToDate, key: "j", in: open, window: window)
+        let alerts = try Self.customMenuKey(.toggleAlerts, key: "m", in: open, window: window)
         await open.waitUntilOwned()
         let settled = await open.scene.rest()
         try await open.showRoomWithRows(open.rooms[0])

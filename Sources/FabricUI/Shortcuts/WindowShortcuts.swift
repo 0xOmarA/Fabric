@@ -15,12 +15,12 @@ nonisolated package enum WindowShortcuts {
 
     /// menuHideFabric command.
     package static let hideFabric = ShortcutCommand(
-        "window.hideFabric", title: .key(.menuHideFabric), keys: [MenuKeyEquivalent("h", [.command])],
+        "window.hideFabric", title: .key(.menuHideFabric), keys: [MenuKeyEquivalent("h", [.command])], slackRows: [104],
         action: .responderChain("hide:", tag: 0))
 
     /// menuHideOthers command.
     package static let hideOthers = ShortcutCommand(
-        "window.hideOthers", title: .key(.menuHideOthers), keys: [MenuKeyEquivalent("h", [.command, .option])],
+        "window.hideOthers", title: .key(.menuHideOthers), keys: [MenuKeyEquivalent("h", [.command, .option])], slackRows: [105],
         action: .responderChain("hideOtherApplications:", tag: 0))
 
     /// menuShowAll command.
@@ -40,7 +40,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuNewGroupOrRoom command.
     package static let newGroupOrRoom = ShortcutCommand(
-        "window.newGroupOrRoom", title: .key(.menuNewGroupOrRoom), keys: [MenuKeyEquivalent("n", [.command, .shift])],
+        "window.newGroupOrRoom", title: .key(.menuNewGroupOrRoom), keys: [],
         action: .fabric(.newGroupOrRoom, tag: 0), trace: .feature("Room creation"))
 
     /// menuCreateSpace command.
@@ -50,12 +50,12 @@ nonisolated package enum WindowShortcuts {
 
     /// menuBrowsePublicRooms command.
     package static let browsePublicRooms = ShortcutCommand(
-        "window.browsePublicRooms", title: .key(.menuBrowsePublicRooms), keys: [MenuKeyEquivalent("j", [.command])],
+        "window.browsePublicRooms", title: .key(.menuBrowsePublicRooms), keys: [MenuKeyEquivalent("l", [.command, .shift])], slackRows: [34],
         action: .fabric(.browsePublicRooms, tag: 0), trace: .feature("Directory and aliases"))
 
     /// menuOpenLink command.
     package static let openLink = ShortcutCommand(
-        "window.openLink", title: .key(.menuOpenLink), keys: [MenuKeyEquivalent("o", [.command])],
+        "window.openLink", title: .key(.menuOpenLink), keys: [],
         action: .fabric(.openLink, tag: 0), trace: .feature("Opening a linked or searched message"))
 
     /// menuCloseWindow command.
@@ -205,37 +205,37 @@ nonisolated package enum WindowShortcuts {
 
     /// menuShowSidebar command.
     package static let showSidebar = ShortcutCommand(
-        "window.showSidebar", title: .key(.menuShowSidebar), keys: [MenuKeyEquivalent("s", [.command, .control])],
+        "window.showSidebar", title: .key(.menuShowSidebar), keys: [MenuKeyEquivalent("d", [.command, .shift]), MenuKeyEquivalent("s", [.command, .control])],
         action: .fabric(.toggleListPane, tag: 0), trace: .windowAndNavigation)
 
     /// menuShowDetails command.
     package static let showDetails = ShortcutCommand(
-        "window.showDetails", title: .key(.menuShowDetails), keys: [MenuKeyEquivalent("i", [.command, .option])],
+        "window.showDetails", title: .key(.menuShowDetails), keys: [],
         action: .fabric(.toggleDetails, tag: 0), trace: .windowAndNavigation)
 
     /// menuMessagesScope command.
     package static let messagesScope = ShortcutCommand(
-        "window.messagesScope", title: .key(.menuMessagesScope), keys: [MenuKeyEquivalent("1", [.command, .control])],
+        "window.messagesScope", title: .key(.menuMessagesScope), keys: [MenuKeyEquivalent("1", [.control]), MenuKeyEquivalent("1", [.command, .control])], scope: .windowOutsideConversationTabs, slackRows: [29],
         action: .fabric(.showMessagesScope, tag: 0), trace: .feature("Spaces"))
 
     /// menuUnreadFilter command.
     package static let unreadFilter = ShortcutCommand(
-        "window.unreadFilter", title: .key(.menuUnreadFilter), keys: [MenuKeyEquivalent("7", [.command, .control])],
+        "window.unreadFilter", title: .key(.menuUnreadFilter), keys: [],
         action: .fabric(.showUnread, tag: 0), trace: .feature("Mark as Unread"))
 
     /// menuPeopleFilter command.
     package static let peopleFilter = ShortcutCommand(
-        "window.peopleFilter", title: .key(.menuPeopleFilter), keys: [MenuKeyEquivalent("8", [.command, .control])],
+        "window.peopleFilter", title: .key(.menuPeopleFilter), keys: [MenuKeyEquivalent("k", [.command, .shift]), MenuKeyEquivalent("8", [.command, .control])], slackRows: [30],
         action: .fabric(.showPeople, tag: 0), trace: .feature("Direct messages, New Message"))
 
     /// menuMentionsFilter command.
     package static let mentionsFilter = ShortcutCommand(
-        "window.mentionsFilter", title: .key(.menuMentionsFilter), keys: [MenuKeyEquivalent("9", [.command, .control])],
+        "window.mentionsFilter", title: .key(.menuMentionsFilter), keys: [MenuKeyEquivalent("m", [.command, .shift]), MenuKeyEquivalent("9", [.command, .control])], slackRows: [31],
         action: .fabric(.showMentions, tag: 0), trace: .feature("Mentions list"))
 
     /// menuThreads command.
     package static let threads = ShortcutCommand(
-        "window.threads", title: .key(.menuThreads), keys: [],
+        "window.threads", title: .key(.menuThreads), keys: [MenuKeyEquivalent("t", [.command, .shift])], slackRows: [33],
         action: .fabric(.showThreads, tag: 0), trace: .feature("Threads and the thread list"))
 
     /// menuShowJoinsAndLeaves command.
@@ -245,17 +245,17 @@ nonisolated package enum WindowShortcuts {
 
     /// menuBigger command.
     package static let bigger = ShortcutCommand(
-        "window.bigger", title: .key(.menuBigger), keys: [MenuKeyEquivalent("+", [.command])],
+        "window.bigger", title: .key(.menuBigger), keys: [MenuKeyEquivalent("+", [.command])], slackRows: [115],
         action: .fabric(.makeTextBigger, tag: 0), trace: .feature("Message text size"))
 
     /// menuSmaller command.
     package static let smaller = ShortcutCommand(
-        "window.smaller", title: .key(.menuSmaller), keys: [MenuKeyEquivalent("-", [.command])],
+        "window.smaller", title: .key(.menuSmaller), keys: [MenuKeyEquivalent("-", [.command])], slackRows: [116],
         action: .fabric(.makeTextSmaller, tag: 0), trace: .feature("Message text size"))
 
     /// menuActualSize command.
     package static let actualSize = ShortcutCommand(
-        "window.actualSize", title: .key(.menuActualSize), keys: [],
+        "window.actualSize", title: .key(.menuActualSize), keys: [MenuKeyEquivalent("0", [.command])], slackRows: [114],
         action: .fabric(.makeTextActualSize, tag: 0), trace: .feature("Message text size"))
 
     /// menuEnterFullScreen command.
@@ -265,17 +265,17 @@ nonisolated package enum WindowShortcuts {
 
     /// menuReplyEllipsis command.
     package static let replyEllipsis = ShortcutCommand(
-        "window.replyEllipsis", title: .key(.menuReplyEllipsis), keys: [MenuKeyEquivalent("r", [.command])],
+        "window.replyEllipsis", title: .key(.menuReplyEllipsis), keys: [],
         action: .fabric(.reply, tag: 0), trace: .feature("Rich replies of every content kind"))
 
     /// menuReplyInThreadEllipsis command.
     package static let replyInThreadEllipsis = ShortcutCommand(
-        "window.replyInThreadEllipsis", title: .key(.menuReplyInThreadEllipsis), keys: [MenuKeyEquivalent("r", [.command, .shift])],
+        "window.replyInThreadEllipsis", title: .key(.menuReplyInThreadEllipsis), keys: [],
         action: .fabric(.replyInThread, tag: 0), trace: .feature("Threads and the thread list"))
 
     /// menuTapback command.
     package static let tapback = ShortcutCommand(
-        "window.tapback", title: .key(.menuTapback), keys: [MenuKeyEquivalent("t", [.command])],
+        "window.tapback", title: .key(.menuTapback), keys: [],
         action: .fabric(.tapback, tag: 0), trace: .feature("Reactions, and taking one back"))
 
     /// menuEditLastMessage command.
@@ -290,7 +290,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuHideAlerts command.
     package static let hideAlerts = ShortcutCommand(
-        "window.hideAlerts", title: .key(.menuHideAlerts), keys: [MenuKeyEquivalent("m", [.command, .option])],
+        "window.hideAlerts", title: .key(.menuHideAlerts), keys: [],
         action: .fabric(.toggleAlerts, tag: 0), trace: .feature("Hide Alerts for any conversation"))
 
     /// menuPin command.
@@ -325,12 +325,12 @@ nonisolated package enum WindowShortcuts {
 
     /// menuNextConversation command.
     package static let nextConversation = ShortcutCommand(
-        "window.nextConversation", title: .key(.menuNextConversation), keys: [MenuKeyEquivalent("\t", [.control])],
+        "window.nextConversation", title: .key(.menuNextConversation), keys: [MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option])], slackRows: [26],
         action: .fabric(.nextConversation, tag: 0), trace: .windowAndNavigation)
 
     /// menuPreviousConversation command.
     package static let previousConversation = ShortcutCommand(
-        "window.previousConversation", title: .key(.menuPreviousConversation), keys: [MenuKeyEquivalent("\t", [.control, .shift])],
+        "window.previousConversation", title: .key(.menuPreviousConversation), keys: [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option])], slackRows: [25],
         action: .fabric(.previousConversation, tag: 0), trace: .windowAndNavigation)
 
     /// menuNextUnread command.
@@ -345,7 +345,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuFirstUnpinned command.
     package static let firstUnpinned = ShortcutCommand(
-        "window.firstUnpinned", title: .key(.menuFirstUnpinned), keys: [MenuKeyEquivalent("1", [.command, .option])],
+        "window.firstUnpinned", title: .key(.menuFirstUnpinned), keys: [],
         action: .fabric(.goToFirstUnpinned, tag: 0), trace: .feature("Favourites and low priority"))
 
     /// menuJumpToLatest command.
@@ -360,7 +360,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuJumpToDate command.
     package static let jumpToDate = ShortcutCommand(
-        "window.jumpToDate", title: .key(.menuJumpToDate), keys: [MenuKeyEquivalent("t", [.command, .shift])],
+        "window.jumpToDate", title: .key(.menuJumpToDate), keys: [],
         action: .fabric(.jumpToDate, tag: 0), trace: .feature("Jump to date"))
 
     /// menuBack command.
@@ -395,7 +395,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuMinimize command.
     package static let minimize = ShortcutCommand(
-        "window.minimize", title: .key(.menuMinimize), keys: [MenuKeyEquivalent("m", [.command])],
+        "window.minimize", title: .key(.menuMinimize), keys: [MenuKeyEquivalent("m", [.command])], slackRows: [117],
         action: .responderChain("performMiniaturize:", tag: 0))
 
     /// menuZoom command.
@@ -405,7 +405,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuFabricWindow command.
     package static let fabricWindow = ShortcutCommand(
-        "window.fabricWindow", title: .key(.menuFabricWindow), keys: [MenuKeyEquivalent("0", [.command])],
+        "window.fabricWindow", title: .key(.menuFabricWindow), keys: [],
         action: .fabric(.showMainWindow, tag: 0), trace: .windowAndNavigation)
 
     /// menuCallWindow command.
@@ -446,16 +446,21 @@ nonisolated package enum WindowShortcuts {
     /// Filter by one of the rail's numbered spaces.
     package static func space(_ slot: SpaceSlot) -> ShortcutCommand {
         ShortcutCommand(
-            "window.space.\(slot.rawValue)", title: .space(slot), keys: [MenuKeyEquivalent(String(slot.key), [.command, .control])],
+            "window.space.\(slot.rawValue)", title: .space(slot), keys: [MenuKeyEquivalent(String(slot.rawValue), [.command])], slackRows: [50],
             action: .fabric(.showSpace, tag: slot.rawValue), trace: .feature("Spaces"))
     }
 
     /// Go to a numbered pinned conversation.
     package static func pinned(_ place: PinnedShortcut) -> ShortcutCommand {
         ShortcutCommand(
-            "window.pinned.\(place.rawValue)", title: .pinned(place), keys: [MenuKeyEquivalent(String(place.rawValue), [.command])],
+            "window.pinned.\(place.rawValue)", title: .pinned(place), keys: [],
             action: .fabric(.goToPinned, tag: place.rawValue), trace: .feature("Favourites and low priority"))
     }
+
+    /// Brings every standard window forward.
+    package static let bringAllToFront = ShortcutCommand(
+        "window.bringAllToFront", title: .key(.menuBringAllToFront), keys: [],
+        action: .application("arrangeInFront:"))
 
     /// The window's menu commands in declaration order.
     package static let commands: [ShortcutCommand] = [
@@ -469,6 +474,6 @@ nonisolated package enum WindowShortcuts {
         startVideoCall, startVoiceCall, shareMyScreen, nextConversation, previousConversation, nextUnread, previousUnread,
         firstUnpinned, jumpToLatest, jumpToFirstUnread, jumpToDate, back, forward, verify, leaveConversation, forgetConversation,
         removeFromList, minimize, zoom, fabricWindow, callWindow, answerCall, declineCall, fabricHelp, exportLogs, reportProblem,
-        contactServerSupport
+        contactServerSupport, bringAllToFront
     ] + SpaceSlot.allCases.map(space) + PinnedShortcut.allCases.map(pinned)
 }

@@ -1,0 +1,195 @@
+import AppKit
+import FabricAppRole
+import FabricTestScratchTesting
+import FabricUI
+import Testing
+
+/// Slack's Mac navigation keys through the production window and its menu.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct NavigationShortcutTests {
+    /// Both switcher keys put the next character into the toolbar's conversation search.
+    @Test(arguments: ["k", "t"])
+    func switcherTakesFocus(_ key: String) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let window = try #require(open.window.window)
+        let composer = try #require(open.window.pane.composer?.textView)
+        window.makeFirstResponder(composer)
+
+        // Act
+        let handled = try Self.press(key, [.command], in: window, controller: open.window)
+        let typed = try #require(ConversationMenuTests.key("r", [], in: window))
+        window.sendEvent(typed)
+        let search = open.window.searchField.field.stringValue
+        let draft = composer.string
+        await open.close()
+
+        // Assert
+        #expect(handled)
+        #expect(search == "r")
+        #expect(draft.isEmpty)
+    }
+
+    /// Option-arrow opens the adjacent conversation and retains the sidebar's navigation focus.
+    @Test func optionArrowsOpenAdjacentConversations() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let original = try #require(open.session.list.displayed.first?.id)
+        let other = try #require(open.session.list.displayed.last?.id)
+        try await open.showRoomWithRows(original)
+        let window = try #require(open.window.window)
+        window.makeFirstResponder(open.session.list.table)
+
+        // Act
+        let next = try Self.press(MenuKeyEquivalent.downArrow, [.option], in: window, controller: open.window)
+        let afterNext = open.session.shownRoom
+        let previous = try Self.press(MenuKeyEquivalent.upArrow, [.option], in: window, controller: open.window)
+        let afterPrevious = open.session.shownRoom
+        let focus = open.window.focusedRegion
+        await open.close()
+
+        // Assert
+        #expect(next && previous)
+        #expect(afterNext == other)
+        #expect(afterPrevious == original)
+        #expect(focus == .list)
+    }
+
+    /// All Unreads turns the unread filter on and leaves it on when pressed again.
+    @Test func allUnreadsIsAnOpenAction() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let window = try #require(open.window.window)
+        let filter = open.session.list.filter.unread
+
+        // Act
+        let first = try Self.press("a", [.command, .shift], in: window, controller: open.window)
+        let shown = open.session.list.filter.unread
+        let second = try Self.press("a", [.command, .shift], in: window, controller: open.window)
+        let stillShown = open.session.list.filter.unread
+        await open.close()
+
+        // Assert
+        #expect(!filter)
+        #expect(first && second)
+        #expect(shown && stillShown)
+    }
+
+    /// A right-panel close key can close an open panel and leaves a closed panel closed.
+    @Test func closeRightPanelDoesNotReopenIt() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let window = try #require(open.window.window)
+        open.window.perform(.members)
+        let startedOpen = open.window.split.isRightCardShown
+
+        // Act
+        let handled = try Self.press(".", [.command], in: window, controller: open.window)
+        let closed = !open.window.split.isRightCardShown
+        _ = try Self.press(".", [.command], in: window, controller: open.window)
+        let stillClosed = !open.window.split.isRightCardShown
+        await open.close()
+
+        // Assert
+        #expect(startedOpen)
+        #expect(handled)
+        #expect(closed && stillClosed)
+    }
+
+    /// A marked composition keeps the keyboard while a window-level shortcut would otherwise take focus.
+    @Test func switcherLeavesMarkedTextInTheComposer() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let window = try #require(open.window.window)
+        let composer = try #require(open.window.pane.composer?.textView)
+        window.makeFirstResponder(composer)
+        composer.setMarkedText("にほんご", selectedRange: NSRange(location: 4, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        // Act
+        _ = try Self.press("k", [.command], in: window, controller: open.window)
+        let focused = window.firstResponder
+        let marked = composer.hasMarkedText()
+        let input = composer.string
+        composer.unmarkText()
+        await open.close()
+
+        // Assert
+        #expect(focused === composer)
+        #expect(marked)
+        #expect(input == "にほんご")
+    }
+
+    /// Control-1 chooses Messages from the conversation's tab strip and Home from elsewhere.
+    @Test func numberedFirstTabUsesItsFocusScope() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let window = try #require(open.window.window)
+        open.session.chooseView(.directMessages)
+        open.window.perform(.threads)
+        let tab = try #require(zip(HeaderTab.allCases, open.window.header.tabs).first { $0.0 == .threads }?.1)
+        window.makeFirstResponder(tab)
+
+        // Act
+        let headerHandled = try Self.press("1", [.control], in: window, controller: open.window)
+        let selected = open.window.shownTab
+        let fromHeader = open.window.shell.rail.chosenTab
+        window.makeFirstResponder(open.session.list.table)
+        let sidebarHandled = try Self.press("1", [.control], in: window, controller: open.window)
+        let fromSidebar = open.window.shell.rail.chosenTab
+        await open.close()
+
+        // Assert
+        #expect(headerHandled && sidebarHandled)
+        #expect(selected == .messages)
+        #expect(fromHeader == .directMessages)
+        #expect(fromSidebar == .home)
+    }
+
+    /// Unmodified F6 stays with the composer and moves focus from the sidebar.
+    @Test func bareFocusShortcutYieldsToTextInput() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let window = try #require(open.window.window)
+        let composer = try #require(open.window.pane.composer?.textView)
+        let character = String(UnicodeScalar(UInt32(NSF6FunctionKey)).map(Character.init) ?? " ")
+        let event = try #require(ConversationMenuTests.key(character, [], in: window))
+        window.makeFirstResponder(composer)
+
+        // Act
+        _ = window.performKeyEquivalent(with: event)
+        let whileTyping = window.firstResponder
+        window.makeFirstResponder(open.session.list.table)
+        _ = window.performKeyEquivalent(with: event)
+        let fromSidebar = open.window.focusedRegion
+        await open.close()
+
+        // Assert
+        #expect(whileTyping === composer)
+        #expect(fromSidebar == .conversation)
+    }
+
+    /// Delivers an in-process window event, then uses the enabled menu target when the offscreen window yields to the menu.
+    @discardableResult
+    private static func press(
+        _ key: String, _ modifiers: NSEvent.ModifierFlags, in window: NSWindow, controller: MainWindowController
+    ) throws -> Bool {
+        let event = try #require(ConversationMenuTests.key(key, modifiers, in: window))
+        if window.performKeyEquivalent(with: event) {
+            return true
+        }
+        let equivalent = MenuKeyEquivalent(key, MenuModifiers(modifiers))
+        let entries = MenuSweep(window: controller).entries(from: window.firstResponder)
+        guard let entry = entries.first(where: { !$0.hidden && $0.enabled && MenuKeyEquivalent(of: $0.item) == equivalent }),
+            let action = entry.item.action
+        else {
+            return false
+        }
+        return NSApp.sendAction(action, to: entry.target, from: entry.item)
+    }
+}

@@ -1,4 +1,3 @@
-package import AppKit
 package import FabricStrings
 
 /// The focus regions a shortcut can own.
@@ -7,6 +6,10 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Sendable {
     case window
     /// Anywhere in the main window except an active composer.
     case windowOutsideComposer
+    /// The conversation header tab strip.
+    case conversationTabs
+    /// The main window except for the conversation header tab strip.
+    case windowOutsideConversationTabs
     /// The conversation sidebar.
     case sidebar
     /// The focused message in the transcript.
@@ -27,6 +30,9 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Sendable {
         if self == other { return true }
         if self == .sheet || other == .sheet { return false }
         if self == .window || other == .window { return true }
+        if self == .windowOutsideConversationTabs || other == .windowOutsideConversationTabs {
+            return self != .conversationTabs && other != .conversationTabs
+        }
         if self == .windowOutsideComposer || other == .windowOutsideComposer {
             return self != .composer && other != .composer
         }
