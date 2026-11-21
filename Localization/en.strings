@@ -6713,6 +6713,21 @@
 /* Detail of the question asked at Quit when a draft could not be saved. */
 "quitDraftNotSavedDetail" = "If you quit now, the text you typed in it will be lost. Cancel to keep Fabric open with the text in its message box.";
 
+/* Title of the Quit question when more than one draft could not be saved. */
+/* @args count:int */
+"quitDraftsNotSavedQuestion" = "%1$d drafts couldn't be saved on your Mac";
+
+/* Detail of the Quit question when several drafts could not be saved. */
+"quitDraftsNotSavedDetail" = "If you quit now, the text in those drafts will be lost. Cancel to keep Fabric open with the drafts.";
+
+/* The room containing an unsaved thread reply. */
+/* @args room:user */
+"quitDraftNotSavedThread" = "Thread in %1$@";
+
+/* Detail of the Quit question when Fabric knows some or all conversations affected. */
+/* @args consequence:text, places:user */
+"quitDraftNotSavedPlaces" = "%1$@ Affected conversations include %2$@.";
+
 /* The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it. */
 "quitDraftNotSavedConfirm" = "Quit Anyway";
 /* The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied. */

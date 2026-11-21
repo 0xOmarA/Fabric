@@ -6234,6 +6234,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Detail of the question asked at Quit when a draft could not be saved.
     case quitDraftNotSavedDetail
 
+    /// Title of the Quit question when more than one draft could not be saved.
+    case quitDraftsNotSavedQuestion
+
+    /// Detail of the Quit question when several drafts could not be saved.
+    case quitDraftsNotSavedDetail
+
+    /// The room containing an unsaved thread reply.
+    case quitDraftNotSavedThread
+
+    /// Detail of the Quit question when Fabric knows some or all conversations affected.
+    case quitDraftNotSavedPlaces
+
     /// The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it.
     case quitDraftNotSavedConfirm
 
@@ -15689,6 +15701,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .quitDraftNotSavedDetail:
             return L10nTemplate(segments: [
                 .literal("If you quit now, the text you typed in it will be lost. Cancel to keep Fabric open with the text in its message box."),
+            ])
+        case .quitDraftsNotSavedQuestion:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" drafts couldn't be saved on your Mac"),
+            ])
+        case .quitDraftsNotSavedDetail:
+            return L10nTemplate(segments: [
+                .literal("If you quit now, the text in those drafts will be lost. Cancel to keep Fabric open with the drafts."),
+            ])
+        case .quitDraftNotSavedThread:
+            return L10nTemplate(segments: [
+                .literal("Thread in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .quitDraftNotSavedPlaces:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" Affected conversations include "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .quitDraftNotSavedConfirm:
             return L10nTemplate(segments: [
@@ -33888,6 +33921,42 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func quitDraftNotSavedDetail(resolver: L10nResolver = .main) -> String {
         resolver.render(.quitDraftNotSavedDetail, arguments: [])
+    }
+
+    /// Title of the Quit question when more than one draft could not be saved.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftsNotSavedQuestion(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftsNotSavedQuestion, arguments: [.integer(count)])
+    }
+
+    /// Detail of the Quit question when several drafts could not be saved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftsNotSavedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftsNotSavedDetail, arguments: [])
+    }
+
+    /// The room containing an unsaved thread reply.
+    ///
+    /// - Parameters:
+    ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedThread(room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedThread, arguments: [.user(room)])
+    }
+
+    /// Detail of the Quit question when Fabric knows some or all conversations affected.
+    ///
+    /// - Parameters:
+    ///   - consequence: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - places: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedPlaces(consequence: String, places: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedPlaces, arguments: [.plain(consequence), .user(places)])
     }
 
     /// The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it.
