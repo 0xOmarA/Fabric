@@ -1,5 +1,23 @@
 public import AppKit
 
+/// The room's permission to show the answer response on an invitation.
+nonisolated package enum RingAnswerRead {
+    /// The first reading is still pending.
+    case pending
+    /// The room does not allow answering.
+    case denied
+    /// The room allows answering.
+    case allowed
+
+    /// Interprets the room's latest confirmed answer permission.
+    package init(_ confirmed: Bool?) {
+        switch confirmed {
+        case nil: self = .pending
+        case let allowed?: self = allowed ? .allowed : .denied
+        }
+    }
+}
+
 /// An incoming-call card with inline identity, a two-line invitation and the available responses.
 open class RingInvitationCard: NSView {
     /// The visible plate, identified separately for the design audit.

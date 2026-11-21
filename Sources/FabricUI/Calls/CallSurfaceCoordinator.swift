@@ -432,7 +432,7 @@ package final class CallSurfaceCoordinator {
                 }
             return InCallItemContent(room: call.room, label: label, peer: labels(in: call.room).name(of: call.counterpart, in: call.room))
         }
-        let ringing = sorted.first { $0.isRinging && isReady($0.room) && roomFacts[$0.room]?.answering != false }
+        let ringing = sorted.first { $0.isRinging && roomFacts[$0.room]?.answering == true }
         return ringing.map { call in
             InCallItemContent(room: call.room, label: .join, peer: labels(in: call.room).name(of: call.counterpart, in: call.room))
         }
