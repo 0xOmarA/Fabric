@@ -67,7 +67,7 @@ package enum FormHosting {
     ) -> NSViewController {
         FormSheetHostingController(
             rootView: VerificationSheetView(model: model, cameras: cameras, avatars: avatars, resolve: resolve, close: close),
-            title: model.title, drawsTitleBar: true)
+            title: model.title, drawsTitleBar: true, observedTitle: { model.title })
     }
 
     /// Settings → Accounts → Sessions.

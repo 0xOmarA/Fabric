@@ -53,7 +53,7 @@ struct VerificationIdentityRenders {
     }
 
     /// The rendering fixture never sends a verification action.
-    private struct NoVerificationWrites: VerificationActing {
+    nonisolated private struct NoVerificationWrites: VerificationActing {
         /// No command from an offscreen render is accepted.
         func submit(_ action: VerificationAction, to flow: FlowID) async -> VerificationSubmission {
             .failed(.internalFault)

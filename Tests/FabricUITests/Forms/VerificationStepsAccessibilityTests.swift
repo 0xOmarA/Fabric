@@ -125,17 +125,22 @@ struct VerificationStepsAccessibilityTests {
             gateway: ScriptedVerificationGateway { .accepted }, languages: ["en"], time: ManualTimeSource().timeSource,
             subject: VerificationSubject(peer: .ownDevice(phone), name: "Work Phone"))
         let firstTitle = model.title
+        let controller = FormHosting.verification(model, cameras: AbsentQRCodeCameras()) {}
+        let window = SheetPointerTests.laidOut(SheetWindow(contentViewController: controller))
+        defer { window.close() }
 
         // Act
         model.updateSubject(VerificationSubject(peer: .ownDevice(laptop)))
         model.resolveSubject(VerificationSubject(peer: .ownDevice(phone), name: "Work Phone"))
         let unresolved = model.title
         model.resolveSubject(VerificationSubject(peer: .ownDevice(laptop), name: "Travel Laptop", verifyingThisMac: true))
+        controller.view.layoutSubtreeIfNeeded()
+        let nativeTitle = window.title
 
         // Assert
         #expect(firstTitle == "Verify “Work Phone”")
         #expect(unresolved == "Verify Your Other Device")
-        #expect(model.title == "Verify This Mac")
+        #expect(model.title == "Verify This Mac" && nativeTitle == model.title)
         #expect(model.state.subject?.identifier == "LAPTOP7")
         #expect(model.state.subject?.displayName == "Travel Laptop")
     }
