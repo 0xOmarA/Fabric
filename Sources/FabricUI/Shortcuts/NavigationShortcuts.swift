@@ -30,12 +30,12 @@ nonisolated package enum NavigationShortcuts {
     /// Moves focus to the next section.
     package static let nextSection = command(
         "nextSection", .shortcutNextSection,
-        [MenuKeyEquivalent(function(NSF6FunctionKey), []), MenuKeyEquivalent(function(NSRightArrowFunctionKey), [.command, .control])], rows: [36])
+        [MenuKeyEquivalent(function(NSF6FunctionKey), []), MenuKeyEquivalent(MenuKeyEquivalent.rightArrow, [.command, .control])], rows: [36])
 
     /// Moves focus to the previous section.
     package static let previousSection = command(
         "previousSection", .shortcutPreviousSection,
-        [MenuKeyEquivalent(function(NSF6FunctionKey), [.shift]), MenuKeyEquivalent(function(NSLeftArrowFunctionKey), [.command, .control])], rows: [37])
+        [MenuKeyEquivalent(function(NSF6FunctionKey), [.shift]), MenuKeyEquivalent(MenuKeyEquivalent.leftArrow, [.command, .control])], rows: [37])
 
     /// Toggles the same workspace rail region the space tiles occupy.
     package static let showSpaces = command("showSpaces", .shortcutToggleSpaces, [MenuKeyEquivalent("s", [.command, .shift])], rows: [47])
@@ -51,7 +51,7 @@ nonisolated package enum NavigationShortcuts {
 
     /// Moves to the following conversation tab.
     package static let nextTab = command(
-        "nextTab", .shortcutNextTab, [MenuKeyEquivalent(function(NSPageDownFunctionKey), [.control])], rows: [52])
+        "nextTab", .shortcutNextTab, [MenuKeyEquivalent(MenuKeyEquivalent.pageDown, [.control])], rows: [52])
 
     /// The conversation tabs in the order their header shows them.
     package static let tabs: [(HeaderTab, ShortcutCommand)] = [

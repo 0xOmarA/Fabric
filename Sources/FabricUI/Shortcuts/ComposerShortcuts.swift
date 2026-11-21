@@ -1,5 +1,5 @@
 package import AppKit
-package import FabricStrings
+internal import FabricStrings
 
 /// Shortcut commands dispatched by the focused composer.
 nonisolated package enum ComposerShortcuts {

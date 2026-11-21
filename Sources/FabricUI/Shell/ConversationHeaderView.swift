@@ -1284,7 +1284,7 @@ package final class ConversationHeaderView: NSView {
     /// Appends the first configured key to a control's label.
     private static func shortcutHint(_ label: String, for command: ShortcutCommand) -> String {
         guard let key = ShortcutBindings.shared.keys(for: command).first else { return label }
-        return "\(label) \(key.description)"
+        return "\(label) \(key.display)"
     }
 
     /// A tab was clicked: it becomes the selected tab, and the window shows its content (`onTab`).

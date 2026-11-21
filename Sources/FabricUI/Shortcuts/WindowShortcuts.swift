@@ -65,22 +65,22 @@ nonisolated package enum WindowShortcuts {
 
     /// menuUndo command.
     package static let undo = ShortcutCommand(
-        "window.undo", title: .key(.menuUndo), keys: [MenuKeyEquivalent("z", [.command])], slackRows: [77],
+        "window.undo", title: .key(.menuUndo), keys: [MenuKeyEquivalent("z", [.command])], slackRows: [77, 106],
         action: .responderChain("undo:", tag: 0))
 
     /// menuRedo command.
     package static let redo = ShortcutCommand(
-        "window.redo", title: .key(.menuRedo), keys: [MenuKeyEquivalent("z", [.command, .shift])],
+        "window.redo", title: .key(.menuRedo), keys: [MenuKeyEquivalent("z", [.command, .shift])], slackRows: [107],
         action: .responderChain("redo:", tag: 0))
 
     /// menuCut command.
     package static let cut = ShortcutCommand(
-        "window.cut", title: .key(.menuCut), keys: [MenuKeyEquivalent("x", [.command])],
+        "window.cut", title: .key(.menuCut), keys: [MenuKeyEquivalent("x", [.command])], slackRows: [108],
         action: .responderChain("cut:", tag: 0))
 
     /// menuCopy command.
     package static let copy = ShortcutCommand(
-        "window.copy", title: .key(.menuCopy), keys: [MenuKeyEquivalent("c", [.command])],
+        "window.copy", title: .key(.menuCopy), keys: [MenuKeyEquivalent("c", [.command])], slackRows: [109],
         action: .responderChain("copy:", tag: 0))
 
     /// menuPaste command.
@@ -90,7 +90,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuPasteAndMatchStyle command.
     package static let pasteAndMatchStyle = ShortcutCommand(
-        "window.pasteAndMatchStyle", title: .key(.menuPasteAndMatchStyle), keys: [MenuKeyEquivalent("v", [.command, .option, .shift])],
+        "window.pasteAndMatchStyle", title: .key(.menuPasteAndMatchStyle), keys: [MenuKeyEquivalent("v", [.command, .option, .shift])], slackRows: [110],
         action: .responderChain("pasteAsPlainText:", tag: 0))
 
     /// menuPasteAsMarkdown command.
@@ -105,7 +105,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuSelectAll command.
     package static let selectAll = ShortcutCommand(
-        "window.selectAll", title: .key(.menuSelectAll), keys: [MenuKeyEquivalent("a", [.command])],
+        "window.selectAll", title: .key(.menuSelectAll), keys: [MenuKeyEquivalent("a", [.command])], slackRows: [111],
         action: .responderChain("selectAll:", tag: 0))
 
     /// menuSearch command.
@@ -425,7 +425,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuFabricHelp command.
     package static let fabricHelp = ShortcutCommand(
-        "window.fabricHelp", title: .key(.menuFabricHelp), keys: [],
+        "window.fabricHelp", title: .key(.menuFabricHelp), keys: [MenuKeyEquivalent("/", [.command])], slackRows: [98],
         action: .fabric(.showFabricHelp, tag: 0), trace: .windowAndNavigation)
 
     /// menuExportLogs command.
@@ -442,6 +442,11 @@ nonisolated package enum WindowShortcuts {
     package static let contactServerSupport = ShortcutCommand(
         "window.contactServerSupport", title: .key(.menuContactServerSupport), keys: [],
         action: .fabric(.contactServerSupport, tag: 0), trace: .feature("Contact Server Support"))
+
+    /// Window › Bring All to Front.
+    package static let bringAllToFront = ShortcutCommand(
+        "window.bringAllToFront", title: .key(.menuBringAllToFront), keys: [],
+        action: .application("arrangeInFront:"))
 
     /// Filter by one of the rail's numbered spaces.
     package static func space(_ slot: SpaceSlot) -> ShortcutCommand {

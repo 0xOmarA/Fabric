@@ -12,6 +12,7 @@ internal import FabricWork
 internal import os
 package import FabricPresentation
 package import FabricUI
+internal import SwiftUI
 internal import FabricVoIP
 
 /// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the pane
@@ -166,6 +167,12 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
 /// The Settings window: a titled window whose titlebar draws no buttons (the content's modal header has Slack's
 /// close ×), so File › Close (⌘W) closes it directly rather than through the close button it no longer shows.
 final class SettingsWindow: NSWindow {
+    /// Gives the active recorder the proposed key before a menu equivalent can use it.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let recorder = firstResponder as? ShortcutRecorderButton, recorder.recordIfActive(event) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
     /// Closes the window, asking its delegate first as the close button would.
     override func performClose(_ sender: Any?) {
         if let delegate, delegate.windowShouldClose?(self) == false {
@@ -503,6 +510,8 @@ package final class SettingsPanes {
                 return SettingsPaneViews.messagesAndMedia(local, activity: .noAccount, settings: settings)
             }
             return SettingsPaneViews.messagesAndMedia(local, activity: .account(models.activityLines), settings: settings)
+        case .shortcuts:
+            return AnyView(ShortcutSettingsView())
         case .calls:
             return SettingsPaneViews.calls(local)
         case .privacyAndSecurity:

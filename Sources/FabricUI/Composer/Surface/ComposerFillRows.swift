@@ -252,6 +252,15 @@ package final class ComposerFormattingRow: ComposerBandView {
         moreRule.isHidden = true
         addSubview(moreRule)
         addSubview(more)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(updateShortcutHints), name: ShortcutBindings.didChange, object: nil)
+    }
+
+    /// Updates the formatting controls' hints when assignments change.
+    @objc private func updateShortcutHints() {
+        for (cell, format) in zip(cells, formats) {
+            cell.toolTip = format.label
+        }
     }
 
     /// Views are built in code only.
@@ -460,8 +469,17 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
         }
     }
 
-    /// The cell's name and key, its tooltip and VoiceOver label.
+    /// The cell's name and current shortcut for its tooltip.
+    @MainActor
     package var label: String {
+        let command = ComposerShortcuts.command(for: self)
+        let keys = ShortcutBindings.shared.keys(for: command)
+        let name = VoiceOverText.withoutKeys(localizedLabel)
+        return keys.isEmpty ? name : name + " " + ShortcutCatalog.keyLabels(keys)
+    }
+
+    /// The localized name from the existing formatting strings.
+    private var localizedLabel: String {
         switch self {
         case .bold: L10n.composerFormatBold()
         case .italic: L10n.composerFormatItalic()

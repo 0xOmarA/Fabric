@@ -370,7 +370,7 @@ nonisolated package struct SettingsBadges: Sendable, Equatable {
         switch kind {
         case .agents: pendingAgentRequests > 0 ? .count(pendingAgentRequests) : nil
         case .privacyAndSecurity: macUnverified ? .dot : nil
-        case .notifications, .appearance, .messagesAndMedia, .calls, .storage, .advanced: nil
+        case .notifications, .appearance, .messagesAndMedia, .shortcuts, .calls, .storage, .advanced: nil
         }
     }
 }
@@ -481,6 +481,7 @@ nonisolated package enum SettingsMemoryCode {
         case .notifications: "notifications"
         case .appearance: "appearance"
         case .messagesAndMedia: "messagesAndMedia"
+        case .shortcuts: "shortcuts"
         case .calls: "calls"
         case .privacyAndSecurity: "privacyAndSecurity"
         case .agents: "agents"

@@ -1,7 +1,7 @@
 package import FabricStrings
 
 /// The focus regions a shortcut can own.
-nonisolated package enum ShortcutScope: String, CaseIterable, Sendable {
+nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
     /// Anywhere in the main window.
     case window
     /// Anywhere in the main window except an active composer.
@@ -81,6 +81,18 @@ nonisolated package struct ShortcutCommand: Sendable {
         self.action = action
         self.trace = trace
         self.menu = menu
+    }
+
+    /// The menu that shows this scoped command when it has modifier keys.
+    package var resolvedMenu: MenuRole {
+        if let menu { return menu }
+        switch scope {
+        case .window, .windowOutsideComposer, .windowOutsideConversationTabs, .conversationTabs, .sidebar: return .view
+        case .message, .thread: return .conversation
+        case .composer: return .format
+        case .search: return .find
+        case .call, .sheet: return .window
+        }
     }
 
     /// The primary menu entry, with an equivalent only when the command carries modifiers.
