@@ -247,15 +247,9 @@ struct ComposerRenders {
             var outputs = try await Self.renderBoth("chip-remove-rest", in: scene, window: window, into: folder)
             let inside = chip.convert(CGPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: nil)
             let overhang = chip.convert(CGPoint(x: chip.bounds.maxX + 3, y: -3), to: nil)
-            let entry = try #require(NSEvent.enterExitEvent(
-                with: .mouseEntered, location: inside, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                eventNumber: 0, trackingNumber: 0, userData: nil))
-            let move = try #require(NSEvent.mouseEvent(
-                with: .mouseMoved, location: overhang, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                eventNumber: 0, clickCount: 0, pressure: 0))
-            let exit = try #require(NSEvent.enterExitEvent(
-                with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                eventNumber: 0, trackingNumber: 0, userData: nil))
+            let entry = try Self.attachmentPointer(at: inside)
+            let move = try Self.attachmentPointer(at: overhang)
+            let exit = try Self.attachmentPointer(at: .zero)
             await scene.operate("scene.hoverAttachmentRemove") {
                 chip.mouseEntered(with: entry)
                 chip.mouseMoved(with: move)
@@ -280,6 +274,13 @@ struct ComposerRenders {
         let (outputs, reached, released, focused) = run.value
         #expect(outputs.count == 10)
         #expect(reached && released && focused)
+    }
+
+    /// Supplies coordinates to the offscreen chip's direct pointer callbacks.
+    private static func attachmentPointer(at point: CGPoint) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            eventNumber: 0, clickCount: 0, pressure: 0))
     }
 
     /// Row 17's paced upload held at 40 percent (DESIGN.md 5.2): Slack's upload pill reads "Uploading" with the file's

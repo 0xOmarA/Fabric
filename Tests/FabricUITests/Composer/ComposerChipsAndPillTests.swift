@@ -96,7 +96,7 @@ struct ComposerChipsAndPillTests {
         #expect(uploading.frame.height == 28 && abs(uploading.frame.maxY - (glass.minY - 14)) < 0.5, "\(uploading.frame) over \(glass)")
         #expect(abs(uploading.frame.midX - glass.midX) <= 1, "\(uploading.frame) over \(glass)")
         #expect(pill.label.stringValue == L10n.composerUploadingOne(name: "launch-plan.pdf") && pill.percentage.stringValue == "40%")
-        #expect(pill.fill == .uploadPill && pill.radius == 14)
+        #expect(pill.colours().fill == FabricColor.color(.uploadPill) && pill.plateRadius == 14)
         #expect(FabricColor.resolved(.uploadPill, in: .light).hex == 0x2E639E)
         #expect(pill.isHidden)
     }

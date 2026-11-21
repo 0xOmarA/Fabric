@@ -163,11 +163,11 @@ struct ComposerButtonStateTests {
         let top = chip.convert(NSPoint(x: chip.remove.frame.midX, y: -3), to: nil)
         let end = chip.convert(NSPoint(x: chip.bounds.maxX + 3, y: chip.remove.frame.midY), to: nil)
         let corner = chip.convert(NSPoint(x: chip.bounds.maxX + 3, y: -3), to: nil)
-        let enter = try Self.hoverEvent(.mouseEntered, at: inside)
-        let topMove = try Self.hoverEvent(.mouseMoved, at: top)
-        let endMove = try Self.hoverEvent(.mouseMoved, at: end)
-        let cornerMove = try Self.hoverEvent(.mouseMoved, at: corner)
-        let exit = try Self.hoverEvent(.mouseExited, at: .zero)
+        let enter = try Self.hoverEvent(at: inside)
+        let topMove = try Self.hoverEvent(at: top)
+        let endMove = try Self.hoverEvent(at: end)
+        let cornerMove = try Self.hoverEvent(at: corner)
+        let exit = try Self.hoverEvent(at: .zero)
 
         // Act
         let hidden = content.hitTest(top) === chip.remove
@@ -190,13 +190,9 @@ struct ComposerButtonStateTests {
     }
 
     /// Supplies pointer locations without moving the mouse or ordering the test window.
-    private static func hoverEvent(_ type: NSEvent.EventType, at point: NSPoint) throws -> NSEvent {
-        if type == .mouseMoved {
-            return try #require(NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
-        }
-        return try #require(NSEvent.enterExitEvent(
-            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+    private static func hoverEvent(at point: NSPoint) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
     }
 
 }
