@@ -2751,5 +2751,13 @@
     ],
     "call": "\\b(?:MessageProfileAction|IntroProfileButtonView)\\s*\\(",
     "bypass": "\\bclass\\s+MessageProfileAction\\b"
+  },
+  {
+    "name": "RowAccessibilityTarget",
+    "owners": [
+      "Sources/FabricComponents/Accessibility/RowAccessibilityTarget.swift"
+    ],
+    "call": "\\b(?:RowAccessibilityTarget|RowPressTarget)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:PressableView|RowPressTarget)\\s*:\\s*NSView\\b"
   }
 ]
