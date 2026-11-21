@@ -89,9 +89,16 @@ struct ContentStateGalleryTests {
     @Test(arguments: Example.allCases, ComponentGalleryAppearance.allCases)
     func stateKeepsItsMeasuredAnchorAndOnlyOfferedControls(_ example: Example, _ appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let title = Self.label(example.heading, bold: true)
-        let description = example.explanation.map { Self.label($0) }
-        let art = example.mark.map { Self.label($0) }
+        let title = Self.label(example.heading, bold: true, lines: 1)
+        let description = example.explanation.map { Self.label($0, lines: 2) }
+        let art: NSView? = example.mark.map { mark in
+            if example.placement == .emojiCard {
+                return ContentStateView.makeEmoji(mark, font: .systemFont(ofSize: 28))
+            }
+            let size: CGFloat = example.placement == .sidebar ? 28 : 48
+            let image = NSImage(systemSymbolName: "lock", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: .regular))
+            return ContentStateView.makeIllustration(image, color: .secondaryLabelColor)
+        }
         let buttons = example.actions.map { name in
             let button = NSButton(title: name, target: nil, action: nil)
             button.sizeToFit()
@@ -113,6 +120,16 @@ struct ContentStateGalleryTests {
         #expect(state.accessibilityRole() == .group && state.accessibilityLabel() == spoken)
         #expect(state.subviews.compactMap { $0 as? NSButton }.map(\.title) == example.actions)
         #expect(art?.isAccessibilityElement() != true)
+        #expect(!title.isSelectable && title.maximumNumberOfLines == 1)
+        if let description {
+            #expect(!description.isSelectable && description.maximumNumberOfLines == 2)
+        }
+        if let emoji = art as? NSTextField {
+            #expect(emoji.font?.pointSize == 28 && emoji.alignment == .center)
+        }
+        if let illustration = art as? NSImageView {
+            #expect(illustration.image != nil && illustration.contentTintColor == .secondaryLabelColor)
+        }
         for pass in passes {
             let lastText = pass.detail ?? pass.title
             let first = pass.art ?? pass.title
@@ -145,10 +162,9 @@ struct ContentStateGalleryTests {
     }
 
     /// A fixture's rendered copy remains distinct from the action label.
-    private static func label(_ text: String, bold: Bool = false) -> NSTextField {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font = bold ? .boldSystemFont(ofSize: 17) : .systemFont(ofSize: 13)
-        label.alignment = .center
-        return label
+    private static func label(_ text: String, bold: Bool = false, lines: Int) -> NSTextField {
+        let font: NSFont = bold ? .boldSystemFont(ofSize: 17) : .systemFont(ofSize: 13)
+        let styled = ContentStateView.styledText(text, attributes: [.font: font, .foregroundColor: NSColor.labelColor], alignment: .center)
+        return ContentStateView.makeLabel(styled, lines: lines)
     }
 }
