@@ -26,10 +26,7 @@
       "Sources/FabricUI/Design/Components/Marks.swift"
     ],
     "call": "\\b(?:CountBadgeView|CountPillView|SettingsCountBadgeView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]|\\b(?:class|struct)\\s+SettingsBadgeView\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Forms/Settings/SettingsPaneList.swift": 1
-    }
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]|\\b(?:class|struct)\\s+(?:SettingsBadgeView|CallCornerBadge)\\s*[:{]"
   },
   {
     "name": "ActionButton",
@@ -119,12 +116,7 @@
       "Sources/FabricUI/Details/DetailsControls.swift"
     ],
     "call": "\\b(?:CommandMenu|CommandSelectView|DetailsSelectBox|MenuPickerView|PrefsSelectButton)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CommandSelectView|\\w*MenuPickerView)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 1,
-      "Sources/FabricUI/Details/DetailsCardView.swift": 2,
-      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1
-    }
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CommandSelectView|\\w*MenuPickerView)\\s*[:{]"
   },
   {
     "name": "InteractionTreatment",
@@ -132,11 +124,7 @@
       "Sources/FabricComponents/Controls/InteractionTreatment.swift"
     ],
     "call": "\\bInteractionTreatmentLayer\\s*(?:\\(|\\.\\s*placeFace\\s*\\()",
-    "bypass": "\\b(?:class|struct)\\s+\\w*InteractionTreatmentLayer\\s*[:{]",
-    "callers": {
-      "Sources/FabricComponents/Controls/ContentButton.swift": 1,
-      "Sources/FabricComponents/Controls/Select.swift": 1
-    }
+    "bypass": "\\b(?:class|struct)\\s+\\w*InteractionTreatmentLayer\\s*[:{]"
   },
   {
     "name": "TextFieldEditor",
@@ -144,10 +132,7 @@
       "Sources/FabricComponents/Controls/TextField.swift"
     ],
     "call": "\\b(?:TextFieldEditor|TextFieldChrome)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Design/Components/PreferencesControls.swift": 4
-    }
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]"
   },
   {
     "name": "ProgressArc",
@@ -259,20 +244,7 @@
       "Sources/FabricUI/Design/Components/LinkButton.swift"
     ],
     "call": "(?:\\b|(?<=in)|(?<=return))(?:LinkButtonPresentation|ContentLinkButton)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Composer/Surface/ComposerTrustRow.swift": 1,
-      "Sources/FabricUI/Design/Components/LinkButton.swift": 1,
-      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 1,
-      "Sources/FabricUI/Details/DetailsCardView.swift": 2,
-      "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift": 1,
-      "Sources/FabricUI/Onboarding/SetupParts.swift": 2,
-      "Sources/FabricUI/Onboarding/SetupRows.swift": 2,
-      "Sources/FabricUI/Search/Page/SearchResultsPageController.swift": 1,
-      "Sources/FabricUI/Search/SearchResultRows.swift": 1,
-      "Sources/FabricUI/Search/SearchSuggestionsView.swift": 1,
-      "Sources/FabricUI/Threads/ThreadCardHeader.swift": 1
-    }
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton)\\s*[:{]"
   },
   {
     "name": "AppKitFormSheet",
@@ -403,5 +375,21 @@
     ],
     "call": "\\b(?:NativeMediaPreviewWindow|DocumentPreviewPane)\\s*\\(",
     "bypass": "\\bclass\\s+QuickLookSeriesWindow\\s*:"
+  },
+  {
+    "name": "CallButtonFace",
+    "owners": [
+      "Sources/FabricComponents/Controls/ContentButton.swift"
+    ],
+    "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
+    "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "ComposerNoticeBand",
+    "owners": [
+      "Sources/FabricComponents/Feedback/ComposerNoticeBand.swift"
+    ],
+    "call": "\\bComposerNoticeBand\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
   }
 ]
