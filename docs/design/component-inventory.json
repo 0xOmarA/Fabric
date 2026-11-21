@@ -63,7 +63,7 @@
       "Sources/FabricComponents/Feedback/StatusLineView.swift",
       "Sources/FabricUI/Forms/Banners/HealthLinesView.swift"
     ],
-    "call": "\\b(?:StatusLineView|HealthLineRowView)\\s*\\(",
+    "call": "\\b(?:StatusLineView|HealthLineRowView|HealthLinesView)\\s*\\(",
     "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|\\w*StatusLineView|WaitingSpinner)\\s*[:{]",
     "callers": {
       "Sources/FabricUI/Forms/Banners/HealthLinesView.swift": 4
