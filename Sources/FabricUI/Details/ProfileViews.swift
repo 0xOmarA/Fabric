@@ -290,6 +290,7 @@ package final class ProfilePanelController: NSViewController {
     package let header = ProfilePanelHeaderView()
     /// The header as a controller for the right card's header slot.
     package private(set) lazy var headerController: NSViewController = {
+        /// Attaches the existing profile header to the right card's header slot.
         let controller = NSViewController()
         controller.view = header
         controller.preferredContentSize.height = DetailsMetrics.panelHeader

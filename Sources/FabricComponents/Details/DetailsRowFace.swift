@@ -332,6 +332,7 @@ open class DetailsRowFace: NSView {
 
     /// Inset just enough that the card’s bounds do not clip the ring.
     override public var focusRingMaskBounds: NSRect {
+        /// Clearance from the card's edges on both axes.
         let inset = DetailsRowMetrics.focusInset
         return bounds.insetBy(dx: inset, dy: inset)
     }

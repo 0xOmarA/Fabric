@@ -134,7 +134,9 @@ open class PillAction: ActionButtonView {
             return CGSize(width: outlined ? Metrics.iconWidth : height, height: height)
         }
         words.sizeToFit()
+        /// Space reserved for a visible glyph and its gap from the title.
         let glyphSpace = glyph.isHidden ? 0 : symbolWidth + Metrics.titleGap
+        /// Space reserved for a visible menu chevron and its gap from the title.
         let menu = chevron.isHidden ? 0 : Metrics.menuGap + Metrics.menuSize.width
         return CGSize(width: (words.frame.width + glyphSpace + menu + 2 * Metrics.padding).rounded(.up), height: height)
     }
