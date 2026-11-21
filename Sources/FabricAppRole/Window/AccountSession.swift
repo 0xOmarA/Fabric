@@ -938,16 +938,18 @@ package final class AccountSession {
         surface.makeMutualRooms(with: user, capabilities: capabilities.current)
     }
 
-    /// Where `room` opens when the person goes to it (the list, Back and Forward, a link to the room, a relaunch): at its
-    /// first unread message, under the New line, while the list counts it unread (R10, as Slack opens a channel), else
-    /// at its live end, where a window shown before is warm. Nothing is marked read by the opening itself.
+    /// A cold room lands from its first timeline snapshot. A recent live-end window can reopen immediately when the
+    /// sidebar reports no unread messages. The opening itself marks nothing read.
     package func openingAnchor(for room: RoomId) -> TimelineAnchor {
         guard let badge = listModel.content.items.first(where: { $0.id == room })?.badge else {
-            return .liveEnd
+            return .readPosition
         }
         switch badge {
-        case .highlight, .notify, .quiet: return .readPosition
-        case .none, .markedUnread, .notCounted: return .liveEnd
+        case .highlight, .notify, .quiet:
+            return .readPosition
+        case .none, .markedUnread, .notCounted:
+            let key = TimelineKey(account: surface.key, room: room, thread: .main)
+            return services.warm.window(for: key) == nil ? .readPosition : .liveEnd
         }
     }
 

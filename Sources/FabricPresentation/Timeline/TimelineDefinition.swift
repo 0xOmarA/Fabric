@@ -88,6 +88,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         output.drawnRowStarts = Self.drawnRowStarts(of: items, in: page.rows)
         output.unreadStart = page.unreadStart
         output.anythingUnread = page.anythingUnread
+        output.openingAnchor = page.openingAnchor
         output.mentionedNames = page.mentionedNames
         output.unknownMentioned = page.unknownMentioned
         output.storedAfter = page.storedAfter
@@ -155,6 +156,8 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     /// What the window holds of where the unread messages start and where it landed, across its reads (R10); nil for
     /// a thread, whose window shows no New line.
     package var unread: UnreadHoldBox? = nil
+    /// A cold opening resolves its first anchor in the same snapshot that supplies the rows.
+    var opening: TimelineOpening? = nil
     /// How many times Mark as Read was pressed in this window: each press reads the window again, without its line.
     package var dismissals = 0
 
@@ -184,6 +187,7 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     func showing(_ visibility: ActivityLineVisibility) -> TimelineParameters {
         var shown = TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility, anchorRow: anchorRow)
         shown.unread = unread
+        shown.opening = opening
         shown.dismissals = dismissals
         return shown
     }
@@ -292,6 +296,8 @@ nonisolated package struct TimelineOutput: Sendable {
     package var unreadStart: UnreadStartPosition = .nothingUnread
     /// Whether the store counts anything of the main timeline unread now.
     package var anythingUnread = false
+    /// The anchor the store used for this opening's rows.
+    var openingAnchor: TimelineAnchor?
     /// The names of the people the window's messages mention, as the store holds them (`TimelinePage.mentionedNames`),
     /// which the list teaches its pills before it lays the rows out.
     package var mentionedNames: [UserId: UserText] = [:]
