@@ -59,6 +59,7 @@ struct ThreadRootFetchCompositionTests {
         await open.scene.settle { Self.feedback(InlineErrorLineView.self, in: card.view) != nil }
         let failure = Self.feedback(InlineErrorLineView.self, in: card.view)
         let keptSkeleton = Self.feedback(SkeletonView.self, in: card.view) != nil
+        let conversationContinued = window.timeline.jumpStatus.isHidden
         await open.close()
 
         // Assert
@@ -70,6 +71,7 @@ struct ThreadRootFetchCompositionTests {
         #expect(failure?.sentence.stringValue == "Message not found.")
         #expect(failure?.retry == nil)
         #expect(!keptSkeleton)
+        #expect(conversationContinued)
     }
 
     /// A temporary server failure can be retried and the requested root takes the feedback's place.
@@ -88,8 +90,9 @@ struct ThreadRootFetchCompositionTests {
 
         // Act
         open.scene.transport.answer(.get, Self.rootPath, status: 200, body: Self.rootJSON)
-        await open.scene.time.advance(by: .seconds(8))
         failure?.retry?.performClick(nil)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: .seconds(8))
         await open.scene.settle { card.content?.root == Self.root }
         let shownRoot = card.content?.root
         let remainingFailure = Self.feedback(InlineErrorLineView.self, in: card.view)
