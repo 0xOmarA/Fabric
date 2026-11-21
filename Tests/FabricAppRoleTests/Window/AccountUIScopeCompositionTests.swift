@@ -337,7 +337,7 @@ struct AccountUIScopeCompositionTests {
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let search = try #require(window.search)
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { search.results.content?.cards.count == 2 }
+        await open.scene.settle { search.page.cards.count == 2 }
         let gate = HeldGate()
         open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
         open.composition.surfaceOpened = { account in
@@ -349,13 +349,13 @@ struct AccountUIScopeCompositionTests {
         let row = try #require(try await registry.accounts().first { $0.key == open.account.key })
         let rail = window.shell.rail
         await open.scene.settle { rail.profileTile.presence != nil }
-        let before = (search.isOpen, field.field.stringValue, field.describer != nil, Self.railNames(rail))
+        let before = (search.isOpen, field.field.stringValue, field.driver.feeds.directory != nil, Self.railNames(rail))
 
         // Act
         _ = try await registry.transition(open.account.key, from: row.sequence, to: .retired(.sealingKeyLost))
         await open.scene.settle { gate.waiting == 1 && window.signedInAccounts.map(\.key) == [AppScene.secondAccount] }
         let held = (
-            window.session == nil, search.isOpen, window.search == nil, field.field.stringValue, field.describer == nil,
+            window.session == nil, search.isOpen, window.search == nil, field.field.stringValue, field.driver.feeds.directory == nil,
             field.field.placeholderString
         )
         let railHeld = (Self.railNames(rail), rail.profileTile.presence)

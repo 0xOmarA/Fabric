@@ -20,13 +20,10 @@ internal import Foundation
 /// ```
 @MainActor
 package final class WindowSearch {
-    /// The search model: the local index first, then server pages, merged by event ID. It is replaced when the
-    /// account's server search availability changes (a guest upgrading to a full account).
-    package internal(set) var model: SearchModel
-    /// The server search availability the model was built for.
-    var availability: ActionAvailability
-    /// The results card.
-    package let results: SearchResultsViewController
+    /// The account's results page.
+    package var page: SearchResultsPageController {
+        presenter.host.page
+    }
     /// Where the results card sits in the split view.
     package let presenter: SearchCardPresenter
     /// What the search surfaces read beyond the hits.
@@ -49,17 +46,11 @@ package final class WindowSearch {
     var landing: ((HistoryEntry?) -> ParkedSearch)?
     /// The close circle of the card beside the results, in the conversation header while that card is beside them.
     package let besideClose = SearchBesideCloseView()
-    /// The new results page, once `useSearchResultsPage` put it in the results card in place of `results`.
-    package internal(set) var page: SearchResultsPageController?
 
-    /// A search of these parts.
+    /// Search over an account's results page and window presentation.
     init(
-        model: SearchModel, availability: ActionAvailability, results: SearchResultsViewController, presenter: SearchCardPresenter,
-        describer: StoreSearchDescriber, open: @escaping (String) -> Void
+        presenter: SearchCardPresenter, describer: StoreSearchDescriber, open: @escaping (String) -> Void
     ) {
-        self.model = model
-        self.availability = availability
-        self.results = results
         self.presenter = presenter
         self.describer = describer
         self.open = open
@@ -93,8 +84,8 @@ struct SearchOrigin {
 
 /// Results kept while they are closed, which Back or Forward shows again as they were (3.6.3, 3.6.5): Return on a result
 /// parks them for Back, and Back from the open results parks them for Forward. The results card keeps its own state while
-/// it is out of the window (the query's results, the tab, the chosen row); the parked record keeps what the window
-/// needs to show them again: the field's text and scope, where they opened from, focus, and the list's scroll.
+/// it is out of the window (the query's results, kind, sort and selected card); the parked record keeps what the window
+/// needs to show them again: the field's query, where they opened from, focus, and the list's scroll.
 package struct ParkedSearch {
     /// Which step shows them again.
     package let way: HistoryDirection
@@ -104,10 +95,6 @@ package struct ParkedSearch {
     let at: HistoryEntry?
     /// The query as typed.
     package let query: String
-    /// Where it looked.
-    package let scope: SearchScopeChoice
-    /// The scoped conversation's name, while scoped.
-    let scopeName: SearchScopeName?
     /// What the content area showed before search opened, which Escape shows again.
     let origin: SearchOrigin?
     /// Where focus was before search opened.
@@ -165,43 +152,12 @@ extension MainWindowController {
         ) { title in
             RoomListText.title(title, locale: locale)
         }
-        let availability = session.capabilities.availability(of: .serverSearch)
-        let (model, reach) = searchModel(of: session, availability: availability, census: census)
         let key = surface.key
-        let results = SearchResultsViewController(account: key, scheduler: scheduler, describer: describer, census: census) { [weak self] destination in
-            self?.openSearchResult(destination)
-        }
-        results.avatars = session.avatars
-        results.server = reach
-        results.poster = parts.poster
-        results.screenReader = parts.screenReader
-        results.clock = parts.clock
-        results.online = { [weak session] in
-            session?.listModel.freshness != .offline
-        }
-        results.show(model)
-        results.files = surface.media.repository
-        results.downloadLimit = downloadLimit.bytes
-        results.committed = { [weak self] destination in
-            self?.commitSearchResult(destination)
-        }
-        results.escaped = { [weak self] in
-            self?.searchField.clear()
-            self?.escapeSearch()
-        }
-        results.spaceChosen = { [weak self] space in
-            self?.chooseSpaceResult(space)
-        }
-        results.quickLook = { [weak self] media, index in
-            self?.openQuickLook(media, at: index, account: key)
-        }
-        results.openViewer = { [weak self] media, room in
-            self?.openSearchResult(media, room: room, account: key) ?? false
-        }
-        let presenter = SearchCardPresenter(split: split, results: results, options: parts.displayOptions)
-        let search = WindowSearch(model: model, availability: availability, results: results, presenter: presenter, describer: describer) { [weak self] text in
+        let page = makeSearchResultsPage(for: session, source: seamResultsSource(of: session))
+        let presenter = SearchCardPresenter(split: split, results: page, options: parts.displayOptions)
+        let search = WindowSearch(presenter: presenter, describer: describer) { [weak self] text in
             self?.searchField.show(text: text)
-            self?.openSearch(text, scope: .everywhere)
+            self?.openSearch(text)
         }
         self.search = search
         presenter.arranged = { [weak self] in
@@ -210,11 +166,7 @@ extension MainWindowController {
         search.besideClose.onClose = { [weak self] in
             self?.closeBesideCard()
         }
-        results.scopeChanged = { [weak self] choice, name in
-            self?.searchField.choose(choice, name: name)
-        }
         let field = searchField
-        field.describer = describer
         field.avatars = session.avatars
         field.canMessage = { [weak session] _ in
             session?.capabilities.offers(.startDirectChat) ?? false
@@ -226,23 +178,8 @@ extension MainWindowController {
         field.focusEntered = { [weak self] previous in
             self?.noteSearchFocus(from: previous)
         }
-        field.recents = { [weak self] in
-            self?.recentRooms(of: key) ?? []
-        }
-        field.recentPhotos = SearchRecentPhotos(
-            reader: surface.readers, own: own, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale))
-        field.files = surface.media.repository
-        field.downloadLimit = downloadLimit.bytes
-        field.onOpenPhotos = { [weak self] photos, index in
-            let openable = photos.filter { $0.media != nil }
-            guard let start = openable.firstIndex(where: { $0.event == photos[index].event }) else {
-                return
-            }
-            self?.searchField.clear()
-            self?.openQuickLook(openable.compactMap(\.media), at: start, account: key)
-        }
-        field.onSubmit = { [weak self] text, scope in
-            self?.openSearch(text, scope: scope)
+        field.onSubmit = { [weak self] text in
+            self?.openSearch(text)
         }
         field.onOpenConversation = { [weak self] room in
             self?.closeSearch(restore: false)
@@ -267,16 +204,14 @@ extension MainWindowController {
             self?.showProfile(user, of: key, click: nil)
         }
         field.onOpenMessage = { [weak self] text, preview in
-            self?.openSearch(text, scope: .everywhere)
-            self?.search?.results.choose(preview.event)
+            guard let self else { return }
+            self.openSearch(text, showing: .messages)
+            self.search?.page.select(preview.event)
+            self.openSearchResult(.event(key, preview.room, preview.event, preview.thread), marks: preview.marks)
         }
         field.driver.feeds = panelFeeds(of: session, describer: describer)
         field.people = peopleLookup(of: session, census: census)
         nameSearchField(for: session)
-        followServerSearch(of: session, census: census)
-        if parts.searchResultsPage {
-            useSearchResultsPage(source: seamResultsSource(of: session))
-        }
     }
 
     /// The results page's source for `session`'s account: its message search through the seam, whichever engine the
@@ -368,18 +303,18 @@ extension MainWindowController {
 
     /// `room` as the list shows it, with its ID for a selected filter.
     private func panelConversation(of room: RoomId, in session: AccountSession) -> SearchPanelConversation {
-        let name = scopeName(of: room, in: session)
         let item = session.list.displayed.first { $0.id == room }
+        let name = item.map { RoomListText.title($0.title, locale: parts.locale) } ?? L10n.searchUnnamedConversation()
         // Whose conversation it is, as the sidebar's row read it (`ConversationFaces`).
         let mark: SearchRoomMark =
             switch item?.face {
             case .person(let person)?: .person(person)
             case .group(let lead, _)?: .group(lead)
             case .personNotKnown?: .personNotKnown
-            case .room?, nil: name.isPrivate ? .privateRoom : .publicRoom
+            case .room?, nil: item?.directness != .direct && item?.access == .closed ? .privateRoom : .publicRoom
             }
         let conversation = SearchConversation(
-            room: room, name: name.name, mark: mark, line: .members(0), membership: .joined, encrypted: nil, photo: item?.personAvatar)
+            room: room, name: name, mark: mark, line: .members(0), membership: .joined, encrypted: nil, photo: item?.personAvatar)
         return SearchPanelConversation(conversation, alias: nil)
     }
 
@@ -397,7 +332,7 @@ extension MainWindowController {
     /// Takes the search of the account shown down (another account is shown, or none: the account left, a status or the
     /// sign-in shows in its place): its results card closes without showing anything again, its parked results and its
     /// close circle go, and the toolbar's field forgets the query, scope, placeholder and everything it read of the
-    /// account (its describer, recents, recent photos and thumbnails, and any read still on its way). Nothing of the
+    /// account (suggestions, recents and any read still on its way). Nothing of the
     /// account's search stays on screen or answers the field.
     func dropSearch() {
         if search != nil {
@@ -409,59 +344,6 @@ extension MainWindowController {
         searchNamings += 1
         searchField.clear()
         searchField.forgetAccount()
-    }
-
-    /// The search model of `session` for its server search `availability`, and how the results card names the server:
-    /// a full account searches its server's history (unless the server does not), a guest never does (DC 9.10).
-    private func searchModel(of session: AccountSession, availability: ActionAvailability, census: ResourceCensus) -> (SearchModel, SearchServerReach) {
-        let surface = session.surface
-        let server: SearchServerSide
-        let reach: SearchServerReach
-        switch availability {
-        case .offered:
-            server = .available(ServerSearchSession(readers: surface.readers, source: surface.serverSearch, plaintext: DecryptedPayloadSearchSource()))
-            reach = .full(server: surface.account.userId.server.rawValue)
-        case .notOfferedByServer:
-            server = .localOnly
-            reach = .full(server: surface.account.userId.server.rawValue)
-        case .needsFullAccount:
-            server = .localOnly
-            reach = .guest
-        }
-        let model = SearchModel(session: surface.messageSearch.view(), server: server, support: session.serverSearchSupport, census: census)
-        return (model, reach)
-    }
-
-    /// Follows `session`'s server search availability, which changes without the window being rebuilt (a guest
-    /// upgrading to a full account, ES 1.4.7): the search takes a model for the new availability, and open results
-    /// search again with it, so the server row and footnote follow at once. Closed results Back or Forward would show
-    /// are no longer shown: they were the old model's.
-    private func followServerSearch(of session: AccountSession, census: ResourceCensus) {
-        let availability = withObservationTracking {
-            session.capabilities.availability(of: .serverSearch)
-        } onChange: { [weak self, weak session] in
-            MainActor.assumeIsolated {
-                self?.tasks.onNextTurn { [weak self, weak session] in
-                    guard let self, let session, self.session === session else {
-                        return
-                    }
-                    self.followServerSearch(of: session, census: census)
-                }
-            }
-        }
-        guard let search, search.availability != availability else {
-            return
-        }
-        let (model, reach) = searchModel(of: session, availability: availability, census: census)
-        search.model = model
-        search.availability = availability
-        search.parked = nil
-        search.results.server = reach
-        search.results.show(model)
-        if search.isOpen {
-            search.results.search(search.results.query, scope: search.results.scope)
-        }
-        refreshNavigation()
     }
 
     /// Names the window's account in the field's placeholder: its server, or its full user ID when another signed-in
@@ -496,10 +378,8 @@ extension MainWindowController {
         nameSearchField(for: session)
     }
 
-    /// Opens the results card for `text` in `scope`, beside the conversation shown. A search scoped to a conversation
-    /// (Find in Conversation, also while the results are open) offers that conversation in the scope control, so the
-    /// control shows the scope searched.
-    func openSearch(_ text: String, scope: SearchScopeChoice) {
+    /// Opens the results page for `text`, using the conversation and other filters written into the query.
+    func openSearch(_ text: String, showing kind: SearchResultKind? = nil) {
         guard let session, let search else {
             return
         }
@@ -507,20 +387,13 @@ extension MainWindowController {
             search.parked = nil
             search.landing = nil
             search.origin = SearchOrigin(account: session.surface.key, room: session.shownRoom, thread: session.shownThread ?? .main, anchor: readingAnchor())
-            search.results.offerScope(scopeConversation(in: session))
             search.presenter.open(windowWidth: window?.frame.width ?? 0)
         } else {
             search.presenter.chose(false, windowWidth: window?.frame.width ?? 0)
         }
-        if case .conversation(let room) = scope, search.results.scopeConversation?.room != room {
-            search.results.offerScope((room, searchField.scopeName ?? scopeName(of: room, in: session)))
-        }
         search.recommit = nil
-        if let page = search.page {
-            page.model.search(text)
-        } else {
-            search.results.search(text, scope: scope)
-        }
+        search.page.select(nil)
+        search.page.model.search(text, showing: kind)
         refreshNavigation()
     }
 
@@ -710,9 +583,9 @@ extension MainWindowController {
     /// Go › Space, the View menu, a conversation in the list, a go-to command, a link, a notification
     /// (`startNavigation()`, which every one of them starts with). The results give way, as Slack's do: they close, what
     /// the content area showed before a result was previewed beside them shows again, and the navigation goes where it
-    /// says; Back from where it lands shows the results again as they were (the field's text and scope, the tab, the
-    /// list's scroll; the results card keeps its own results and tab while it is out of the window). A result previewed
-    /// beside them is no such navigation (`previewing`), and search's own Return and space results close them first.
+    /// says; Back from where it lands shows the results again as they were (the field's query, the tab, the
+    /// list's scroll; the results page keeps its own filters, kind and sort while it is out of the window). A result previewed
+    /// beside them is no such navigation (`previewing`), and committing a result closes the page first.
     func searchGivesWay() {
         guard let search else {
             return
@@ -762,17 +635,19 @@ extension MainWindowController {
         guard let search, search.isOpen else {
             return
         }
-        search.results.resultsReturned()
         search.presenter.closeBeside(windowWidth: window?.frame.width ?? 0)
-        window?.makeFirstResponder(search.results.table)
+        window?.makeFirstResponder(search.page.document)
         refreshNavigation()
     }
 
     /// Back below 980 pt: the results show again in place of the chosen result's conversation, and choosing it again
     /// opens it again.
     func returnToResults() {
-        search?.presenter.chose(false, windowWidth: window?.frame.width ?? 0)
-        search?.results.resultsReturned()
+        guard let search, search.isOpen else {
+            return
+        }
+        search.presenter.chose(false, windowWidth: window?.frame.width ?? 0)
+        window?.makeFirstResponder(search.page.document)
         refreshNavigation()
     }
 
@@ -813,22 +688,19 @@ extension MainWindowController {
     private func park(
         _ search: WindowSearch, way: HistoryDirection, committed: Destination?, account: AccountKey, chosenShown: Bool? = nil
     ) -> (HistoryEntry?) -> ParkedSearch {
-        let results = search.results
-        let query = search.page?.model.text.text ?? results.query
-        let scope = results.scope
-        let scopeName = searchField.scopeName
+        let query = search.page.model.text.text
         let origin = search.origin
         let focus = search.returnFocus
-        let shown = chosenShown ?? search.page?.chosenShown ?? results.chosenShown
-        let scroll = search.page?.scrollOffset ?? results.scrollOffset
+        let shown = chosenShown ?? search.presenter.chosen
+        let scroll = search.page.scrollOffset
         return { at in
             ParkedSearch(
-                way: way, account: account, at: at, query: query, scope: scope, scopeName: scopeName, origin: origin, returnFocus: focus,
+                way: way, account: account, at: at, query: query, origin: origin, returnFocus: focus,
                 chosenShown: shown, scroll: scroll, committed: committed)
         }
     }
 
-    /// Shows parked results again as they were: the field's text and scope, the tab, the chosen result (beside them
+    /// Shows parked results again as they were: the field's query, the tab, the chosen result (beside them
     /// when the window is wide enough, else the results alone, as Back below 980 pt shows them), the scroll and focus in
     /// the list. Escape then shows what the content area showed before search first opened.
     private func reopenSearch(_ parked: ParkedSearch) {
@@ -838,48 +710,27 @@ extension MainWindowController {
         search.parked = nil
         search.origin = parked.origin
         search.returnFocus = parked.returnFocus
-        searchField.choose(parked.scope, name: parked.scopeName)
         searchField.show(text: parked.query)
         let width = window?.frame.width ?? 0
         search.presenter.open(windowWidth: width)
         let wide = width >= SearchLayout.stackBelow
-        switch parked.way {
-        case .back:
-            search.recommit = parked.committed
-            if wide, parked.chosenShown {
-                search.presenter.chose(true, windowWidth: width)
-            } else {
-                search.results.resultsReturned()
-            }
-        case .forward:
-            search.recommit = parked.committed
-            if wide, parked.chosenShown {
-                if let page = search.page {
-                    page.reopenChosen()
-                } else {
-                    search.results.reopenChosen()
-                }
-            } else {
-                search.results.resultsReturned()
+        search.recommit = parked.committed
+        if wide, parked.chosenShown {
+            switch parked.way {
+            case .back: search.presenter.chose(true, windowWidth: width)
+            case .forward: search.page.reopenChosen()
             }
         }
-        if let page = search.page {
-            // The new page keeps its own results, cards and choice while closed: only its scroll is put back.
-            page.view.layoutSubtreeIfNeeded()
-            page.scrollOffset = parked.scroll
-            window?.makeFirstResponder(page.document)
-            return
-        }
-        search.results.view.layoutSubtreeIfNeeded()
-        search.results.scrollOffset = parked.scroll
-        window?.makeFirstResponder(search.results.table)
+        search.page.view.layoutSubtreeIfNeeded()
+        search.page.scrollOffset = parked.scroll
+        window?.makeFirstResponder(search.page.document)
     }
 
     /// A result was chosen: its conversation shows beside the results, which is no visit of Back's history, and no
     /// choice of the list pane: its selected row and the selection kept for the next launch stay the conversation's
     /// search started from until Return makes the result the window's conversation (3.6.5, 3.6.6). It is a preview
     /// until then: nothing another person sees follows from it (`AttentionPublisher.showsSearchPreview`).
-    func openSearchResult(_ destination: Destination) {
+    func openSearchResult(_ destination: Destination, marks: [String]? = nil) {
         guard let search else {
             return
         }
@@ -893,7 +744,7 @@ extension MainWindowController {
         search.previewing = false
         search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
         if case .event(_, _, let event, _) = destination {
-            timeline.flashSearchResult(event, marks: search.marks(of: event))
+            timeline.flashSearchResult(event, marks: marks ?? search.marks(of: event))
         }
         refreshNavigation()
     }
@@ -931,40 +782,12 @@ extension MainWindowController {
         refreshNavigation()
     }
 
-    /// A space result: search closes and the space's rail tile is chosen, the list showing its conversations (3.6.5).
-    private func chooseSpaceResult(_ space: RoomId) {
-        searchField.clear()
-        closeSearch(restore: false)
-        session?.chooseFilter(.space(space))
-    }
-
-    /// The conversation the scope control offers: the one shown, with its name as the composer writes it.
-    private func scopeConversation(in session: AccountSession) -> (room: RoomId, name: SearchScopeName)? {
-        guard let room = session.shownRoom else {
-            return nil
-        }
-        return (room, scopeName(of: room, in: session))
-    }
-
-    /// `room`'s name as the composer's placeholder writes it: "#name" for a room anyone may join, the padlock and the
-    /// name for a private room, the person's name for a direct conversation.
-    func scopeName(of room: RoomId, in session: AccountSession) -> SearchScopeName {
-        guard let item = session.list.displayed.first(where: { $0.id == room }) else {
-            return SearchScopeName(name: L10n.searchUnnamedConversation(), glyph: nil)
-        }
-        let name = RoomListText.title(item.title, locale: parts.locale)
-        guard item.directness != .direct else {
-            return SearchScopeName(name: name, glyph: nil)
-        }
-        return SearchScopeName(name: name, glyph: item.access == .closed ? .lock : .number)
-    }
-
     /// Find in Conversation: the field scoped to the shown conversation, focused.
     package func findInConversation() {
-        guard let session, let room = session.shownRoom else {
+        guard session?.shownRoom != nil else {
             return
         }
-        searchField.scope(to: room, name: scopeName(of: room, in: session))
+        searchField.findInConversation()
     }
 
     /// The account's most recently opened conversations, newest first.

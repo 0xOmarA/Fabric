@@ -361,7 +361,10 @@ enum PeopleReplica {
         await scene.show(room, in: session)
         let search = try #require(window.search)
         await scene.operate("people.search") { search.search(for: query) }
-        try await scene.settle("the results' answer") { search.results.statusText != nil || search.results.content != nil }
+        try await scene.settle("the results' answer") { switch search.page.model.state {
+            case .shown, .failed: true
+            case .idle, .loading: false
+            } }
         var outputs: [RenderOutput] = []
         for appearance in RenderSet.a.appearances {
             try await ShellRenders.appear(appearance, in: scene)

@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricPresentation
@@ -144,7 +145,7 @@ struct MentionsViewCapabilityTests {
                 return
             }
             #expect(reason == shownReason)
-            #expect(sealedWords.body == UndecryptableText.line(of: shownReason))
+            #expect(sealedWords.excerpt == UndecryptableText.line(of: shownReason))
         }
     }
 

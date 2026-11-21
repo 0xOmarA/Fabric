@@ -43,10 +43,9 @@ struct LocaleRenders {
 
         // Act
         let child = try await LocaleChild.run(locale, into: folder.url)
-        let report = try LocaleRenderReport.read(locale, in: folder.url)
-
         // Assert
-        #expect(child.status == 0, "\(child.log)")
+        try #require(child.status == 0, "\(child.log)")
+        let report = try LocaleRenderReport.read(locale, in: folder.url)
         #expect(report.direction == (locale.direction == .rightToLeft ? "rightToLeft" : "leftToRight"))
         #expect(report.untranslated.isEmpty, "\(locale.identifier): states that do not draw the \(locale.table) table's words:\n\(report.untranslated.joined(separator: "\n"))")
         #expect(Set(report.renders) == Set(LocaleRendersChild.states.map(\.name)), "\(report.renders)")
@@ -121,11 +120,17 @@ struct LocaleRendersChild {
                 window.searchField.escape()
                 window.search?.search(for: "glass")
             }
-            let results = try #require(window.search?.results)
-            try await scene.settle("the glass results") { results.items.contains { if case .message = $0 { true } else { false } } }
-            let first = try #require(results.content?.cards.first?.hit.event)
+            let results = try #require(window.search?.page)
+            try await scene.settle("the glass results") { !results.cards.isEmpty }
+            let first = try #require(results.cards.first?.result.record.event)
             await scene.operate("scene.chooseResult") { results.choose(first) }
             try await scene.settle("the chosen result's flash on its row") { SearchRenders.flashes(first, in: window.timeline) }
+            // The sort link draws its own words directly, so the sidecar has no text runs for it.
+            let sortKey = L10nKey.searchPageSortNewest
+            let order = L10nResolver.main.render(sortKey, arguments: [])
+            try #require(order != L10nResolver(translations: [:]).render(sortKey, arguments: []))
+            try #require(results.sortButton.shownWords == order)
+            try #require(!results.sortButton.isHiddenOrHasHiddenAncestor)
             renders.append(try await render(.s4, locale, in: scene, window: try #require(scene.window), into: folder))
 
             await SettingsRenders.answerAccountReads(of: session, in: scene)
@@ -216,7 +221,7 @@ enum LocaleState: String, Sendable, CaseIterable {
         switch self {
         // The header draws the tabs the window serves (Messages and Threads; Threads is the same word in German).
         case .s1: [.railHome, .railMentions, .listSectionDirectMessages, .headerTabMessages]
-        case .s4: [.railHome, .headerTabMessages, .searchOnServer, .searchScopeEverywhere]
+        case .s4: [.railHome, .headerTabMessages, .searchPageSortedBy]
         case .settings:
             [.settingsWindowTitle, .settingsAddAccount, .settingsPaneMessagesAndMedia, .settingsPanePrivacyAndSecurity, .settingsDownloadLabel, .settingsClearMediaCache]
         case .signIn: [.setupSignInTitle, .setupServerBody, .setupServerPlaceholder, .setupContinue]

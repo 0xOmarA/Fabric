@@ -33,7 +33,7 @@ extension TimelineViewController {
             return
         }
         keepingReadingPlace(of: model) {
-            heights[id] = height(of: displayed[index], width: width, key: model.key)
+            rowMeasurements[id] = measure(of: displayed[index], width: width, key: model.key)
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
             reconfigure(rows: IndexSet(integer: index))
         }

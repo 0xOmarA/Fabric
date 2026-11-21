@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import FabricComponents
 @testable import FabricAppRole
 import FabricCore
 import FabricE2EE
@@ -110,7 +111,7 @@ struct MentionsPhotoTests {
     private static func avatar(at index: Int, in table: NSTableView) throws -> AvatarView {
         let row = try checkedRow(index, of: table.numberOfRows, "a mention photo row")
         let view = try #require(table.rowView(atRow: row, makeIfNecessary: true) as? RoomListRowView)
-        return try #require(view.subviews.compactMap { $0 as? AvatarView }.first)
+        return try #require(view.activityMention?.portrait as? AvatarView)
     }
 }
 

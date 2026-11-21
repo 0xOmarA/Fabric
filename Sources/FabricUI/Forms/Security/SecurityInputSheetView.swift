@@ -51,7 +51,7 @@ package enum SecurityInputSheet: Identifiable, Equatable {
 
 /// The input sheet of one security action: it collects what the action needs, starts it through the model and
 /// closes, so the typed progress and result appear in the pane's status strip, never in the sheet. Slack's dialog
-/// (`PrefsSheet`, C67): a sentence-case title with the close ×, Slack's radios (`PrefsRadioGroup`), labelled fields in
+/// (`FormSheet`, C67): a sentence-case title with the close ×, Slack's radios (`PrefsRadioGroup`), labelled fields in
 /// Slack's input chrome (`PrefsSecureInput`), the file as a bordered button with its name, and Cancel and Continue
 /// in Slack's buttons; never the system's radio group, secure field or push button.
 ///
@@ -93,7 +93,7 @@ package struct SecurityInputSheetView: View {
 
     /// The sheet.
     package var body: some View {
-        PrefsSheet(SecurityInputSheet.title(of: sheet), close: close) {
+        FormSheet(SecurityInputSheet.title(of: sheet), close: close) {
             switch sheet {
             case .setUpRecovery, .changeRecoveryKey: recoveryChoice
             case .enterRecovery: recoveryEntry

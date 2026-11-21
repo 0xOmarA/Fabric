@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricStrings
 
@@ -626,7 +627,7 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     /// The rows' column.
     private let column = FormKit.column([], spacing: 0)
     /// The row height.
-    package static let rowHeight: CGFloat = 32
+    package static let rowHeight = CompactListRowVariant.recipient.height
     /// How far the panel reaches past the field at each side.
     package static let overhang: CGFloat = 12
     /// The gap the form's column leaves between the field and the panel, which the panel spans to meet the field.
@@ -772,7 +773,7 @@ package final class PeopleSuggestionsView: FormSurfaceView {
 /// Accessibility press.
 package final class SuggestionRowView: FormSurfaceView {
     /// The avatar's side.
-    static let avatarSide: CGFloat = 20
+    static let avatarSide = CompactListRowVariant.pictureSide
     /// Called on a click or a press.
     var onClick: (() -> Void)?
     /// The avatar.
@@ -780,25 +781,21 @@ package final class SuggestionRowView: FormSurfaceView {
 
     /// A row for `suggestion`, highlighted or not.
     init(_ suggestion: PersonSuggestion, isHighlighted: Bool) {
-        super.init(fill: isHighlighted ? .prefsNavSelected : nil, edge: nil, radius: 0)
+        super.init(fill: nil, edge: nil, radius: 0)
         avatar.show(.defaultAvatar(userID: suggestion.user))
-        avatar.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: 20), avatar.heightAnchor.constraint(equalToConstant: 20)])
-        let nameInk: ColourRole = isHighlighted ? .onPrimary : .bodyText
-        let detailInk: ColourRole = isHighlighted ? .onPrimary : .metaText
-        var views: [NSView] = [avatar, FormKit.label(suggestion.name ?? suggestion.user.rawValue, font: FabricFont.font(size: 15, weight: .bold, design: .standard), ink: nameInk)]
-        if suggestion.showsUserID, suggestion.name != nil {
-            views.append(FormKit.label(suggestion.user.rawValue, font: FormKit.metaFont, ink: detailInk))
-        }
-        let row = FormKit.row(views, spacing: 8)
-        row.setCustomSpacing(6, after: views[1])
-        addSubview(row)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: PeopleSuggestionsView.rowHeight),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PeopleSuggestionsView.rowInset),
-            row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -PeopleSuggestionsView.rowInset),
-            row.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+        let body = CompactListRowView(variant: .recipient, leading: avatar)
+        body.title.stringValue = suggestion.name ?? suggestion.user.rawValue
+        body.title.font = FabricFont.font(size: 15, weight: .bold, design: .standard)
+        body.title.textColor = FabricColor.color(isHighlighted ? .onPrimary : .bodyText)
+        body.detail.stringValue = suggestion.user.rawValue
+        body.detail.font = FormKit.metaFont
+        body.detail.textColor = FabricColor.color(isHighlighted ? .onPrimary : .metaText)
+        body.detail.isHidden = !suggestion.showsUserID || suggestion.name == nil
+        body.selection = isHighlighted ? FabricColor.color(.prefsNavSelected) : nil
+        body.frame = bounds
+        body.autoresizingMask = [.width, .height]
+        addSubview(body)
+        heightAnchor.constraint(equalToConstant: PeopleSuggestionsView.rowHeight).isActive = true
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(suggestion.spoken)

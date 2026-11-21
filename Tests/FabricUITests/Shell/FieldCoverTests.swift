@@ -22,9 +22,9 @@ struct FieldCoverTests {
     }
 
     /// Search's suggestions panel showing one suggestion, placed over the field as its controller places it.
-    static func openSuggestions(over field: NSView) -> SearchSuggestionsView {
-        let suggestions = SearchSuggestionsView()
-        suggestions.show(.typing([.query("noor")]), selection: 0)
+    static func openSuggestions(over field: NSView) -> SearchPanelView {
+        let suggestions = SearchPanelView()
+        suggestions.show(SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, rows: [.query("noor")])], footer: false), selection: .row(0))
         field.addSubview(suggestions, positioned: .above, relativeTo: nil)
         return suggestions
     }
@@ -88,7 +88,7 @@ struct FieldCoverTests {
         field.addSubview(page)
 
         // Act
-        suggestions.show(.hidden, selection: 0)
+        suggestions.show(.hidden, selection: .none)
         closed.isHidden = false
         let openedReachable = Self.reachable(closed, in: field)
         shell.dockBar = nil

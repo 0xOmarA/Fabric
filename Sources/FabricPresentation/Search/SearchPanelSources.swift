@@ -255,14 +255,14 @@ nonisolated package enum SearchNameOrder {
 /// people directory; neither knows addresses yet, so `in:` writes the quoted name.
 nonisolated package struct StoreSearchPanelDirectory: SearchPanelDirectory {
     /// The conversations' facts.
-    private let describer: any SearchResultsDescribing
+    private let describer: any SearchPanelDescribing
     /// The people directory.
     private let directory: DirectorySearch
     /// The most people asked for.
     package static let peopleAsked = 24
 
     /// A directory over `describer` and `directory`.
-    package init(describer: any SearchResultsDescribing, directory: DirectorySearch) {
+    package init(describer: any SearchPanelDescribing, directory: DirectorySearch) {
         self.describer = describer
         self.directory = directory
     }
@@ -388,15 +388,15 @@ nonisolated package struct NoSearchPreviews: SearchMessagePreviewing {
     }
 }
 
-/// Previews from today's index: the plain terms searched everywhere, the newest hits described as cards.
+/// Previews from today's index: the plain terms searched everywhere, the newest hits described as previews.
 nonisolated package struct IndexSearchPreviews: SearchMessagePreviewing {
     /// Where the query runs: a session of the panel's own, so the results page's queries are never superseded by it.
     private let session: any SearchQuerying
     /// What describes the hits.
-    private let describer: any SearchResultsDescribing
+    private let describer: any SearchPanelDescribing
 
     /// Previews over `session`, described by `describer`.
-    package init(session: any SearchQuerying, describer: any SearchResultsDescribing) {
+    package init(session: any SearchQuerying, describer: any SearchPanelDescribing) {
         self.session = session
         self.describer = describer
     }
@@ -412,11 +412,6 @@ nonisolated package struct IndexSearchPreviews: SearchMessagePreviewing {
             return []
         }
         let hits = Array(page.hits.prefix(request.limit))
-        let listing = await describer.listing(of: hits, sources: [:], query: text, scope: .everywhere, now: request.now)
-        return listing.cards.map { card in
-            SearchMessagePreview(
-                event: card.hit.event, room: card.hit.room, sender: card.sender, context: card.context, time: card.time, body: card.hit.text.revealForDisplay(),
-                marks: card.marks, thread: card.thread)
-        }
+        return await describer.previews(of: hits, query: text, now: request.now)
     }
 }

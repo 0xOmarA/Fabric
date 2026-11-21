@@ -60,7 +60,7 @@ nonisolated package enum GuestUpgradeSheetState: Sendable, Hashable {
     case ended(String)
 }
 
-/// The two departure consents (DESIGN 3.30.5), in the Settings sheets' anatomy (`PrefsSheet`, as Change Password):
+/// The two departure consents (DESIGN 3.30.5), in the Settings sheets' anatomy (`FormSheet`, as Change Password):
 /// Sign Out of All Devices? with the keys-at-risk card where this Mac would lose keys, and Deactivate with "Also erase
 /// my messages" where the server takes it. The destructive button sits before Cancel, which is the default and trails;
 /// only the destructive button builds the consent. While the departure runs the buttons give way to the progress row,
@@ -79,7 +79,7 @@ package struct AccountDepartureSheet: View {
     /// The sheet.
     package var body: some View {
         let state = model.departureSheet ?? .outcome(.signOutOfAllDevices, [], cancelRequest: false)
-        PrefsSheet(Self.title(of: state.action, user: model.facts.account.userId.rawValue), close: { model.perform(.closeDepartureSheet) }) {
+        FormSheet(Self.title(of: state.action, user: model.facts.account.userId.rawValue), close: { model.perform(.closeDepartureSheet) }) {
             content(state)
         } footer: {
             footer(state)
@@ -193,7 +193,7 @@ package struct GuestUpgradeSheet: View {
     package var body: some View {
         let state = model.upgradeSheet ?? .editing(problem: nil)
         let creating = state == .creating
-        PrefsSheet(L10n.guestUpgradeTitle(), close: { model.perform(.closeUpgradeSheet) }) {
+        FormSheet(L10n.guestUpgradeTitle(), close: { model.perform(.closeUpgradeSheet) }) {
             switch state {
             case .editing, .creating:
                 fields(state)

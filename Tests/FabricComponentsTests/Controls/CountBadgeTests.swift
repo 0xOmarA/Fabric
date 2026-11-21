@@ -130,6 +130,28 @@ struct CountBadgeTests {
         #expect(ink.minX >= 5.5 && size.width - text.maxX >= 5.5)
     }
 
+    /// Reusing a mention badge as a plain count or dot leaves no vibrant image view in the row.
+    @Test func onlyVisibleGlyphsJoinTheBadgeHierarchy() {
+        // Arrange
+        let badge = CountBadgeView(style: .hidden) { _ in CountBadgeColours(fill: .blue, ink: .white) }
+        let image = NSImage(size: CGSize(width: 8, height: 8))
+        let glyph = CountBadgeGlyph(image: image, ink: CGRect(origin: .zero, size: image.size))
+        let digits = CountBadgeText("4", font: .systemFont(ofSize: 11))
+
+        // Act
+        let initiallyDetached = !badge.subviews.contains { $0 === badge.symbol }
+        badge.show(style: .iconOnly, glyph: glyph)
+        let attached = badge.subviews.contains { $0 === badge.symbol } && !badge.symbol.isHidden
+        badge.show(style: .settingsCount, digits: digits)
+        let plainCountDetached = !badge.subviews.contains { $0 === badge.symbol } && badge.symbol.image == nil
+        badge.show(style: .settingsDot)
+
+        // Assert
+        #expect(initiallyDetached && attached && plainCountDetached)
+        #expect(!badge.subviews.contains { $0 === badge.symbol } && badge.symbol.isHidden)
+        #expect(badge.fittingSize == CGSize(width: 8, height: 8) && !badge.isHidden)
+    }
+
     /// Reads one RGBA pixel without using AppKit's colour-profile conversion.
     private static func pixel(_ bitmap: NSBitmapImageRep, x: Int, y: Int) throws -> [UInt8] {
         let image = try #require(bitmap.cgImage)

@@ -86,24 +86,24 @@ struct SearchDamageCompositionTests {
         await open.waitUntilOwned()
         let owner = try #require(await open.session.surface.owner.runtime())
         let pane = try #require(open.window.search)
-        let probe = SearchProbe.messages(open.scene, open.account.key, open.rooms[0])
+        let probe = SearchProbe.messages(open.scene, open.account.key, try #require(open.rooms.first))
         let before = try await probe.health()
         let commits = owner.feed.subscribeToEveryCommit()
 
         // Act
         pane.search(for: "message")
-        await open.scene.settle { Self.finished(pane.model.state) }
-        let damaged = Self.isIndexDamaged(pane.model.state)
+        await open.scene.settle { Self.finished(pane.page.model.state) }
+        let failed = if case .failed = pane.page.model.state { true } else { false }
         let requests = commits.drain().filter(Self.requestsRebuild).count
         let repaired = await probe.repair(following: owner.feed, in: open.scene)
         pane.search(for: "message")
-        await open.scene.settle { Self.finished(pane.model.state) }
-        let hits = Self.hits(in: pane.model.state)
+        await open.scene.settle { Self.finished(pane.page.model.state) }
+        let hits = pane.page.cards.count
         await open.close()
 
         // Assert
         #expect(before == SearchHealth(requested: [], answer: .damaged))
-        #expect(damaged)
+        #expect(failed)
         #expect(requests > 0)
         #expect(repaired == SearchHealth(requested: [], answer: .found(3)))
         #expect(hits == 3)
@@ -147,27 +147,11 @@ struct SearchDamageCompositionTests {
     }
 
     /// Whether the search pane's query has answered.
-    static func finished(_ state: SearchState) -> Bool {
+    static func finished(_ state: SearchPageState) -> Bool {
         switch state {
-        case .results, .failed: true
-        case .idle, .searching: false
+        case .shown, .failed: true
+        case .idle, .loading: false
         }
-    }
-
-    /// Whether `state` is the failure of FTS5 damage.
-    static func isIndexDamaged(_ state: SearchState) -> Bool {
-        guard case .failed(_, .indexDamaged) = state else {
-            return false
-        }
-        return true
-    }
-
-    /// The number of hits `state` lists, or nil when it lists none.
-    static func hits(in state: SearchState) -> Int? {
-        guard case .results(let results) = state else {
-            return nil
-        }
-        return results.hits.count
     }
 }
 

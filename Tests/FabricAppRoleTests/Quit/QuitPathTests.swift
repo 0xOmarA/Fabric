@@ -117,7 +117,7 @@ enum QuitScenario: String, CaseIterable, Sendable, Codable, CustomTestStringConv
     case firstRunPages
     /// A form with work in it (a `SheetWindow` the interface keeps): ⌘Q asks over it; Quit then reaches the delegate.
     case formWithWork
-    /// A SwiftUI sheet of the Settings window (as `PrefsSheet` is shown): ⌘Q asks over it; Quit then reaches the delegate.
+    /// A SwiftUI sheet of the Settings window (as `FormSheet` is shown): ⌘Q asks over it; Quit then reaches the delegate.
     case settingsSheet
     /// An alert sheet the interface keeps (a question with consequences): ⌘Q asks over it; Quit then reaches the delegate.
     case alertSheet

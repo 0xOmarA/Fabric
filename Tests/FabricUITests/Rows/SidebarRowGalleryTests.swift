@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricUI
 import Testing
@@ -148,19 +149,21 @@ struct SidebarRowGalleryTests {
         let event = try EventId("$current:example.org")
         let before = try EventId("$previous:example.org")
         let uri = try MxcUri("mxc://example.org/tern")
-        let previous = SidebarMentionRow(
-            id: before, context: "Jetty · 08:00", sender: "Gull", body: "The tide has turned.",
-            address: uri, picture: .personNotKnown)
-        let input = SidebarMentionRow(
-            id: event, context: "Landing · 09:00", sender: "Tern", body: "The gravel lane was closed. Follow the path below the bridge.",
-            address: uri, picture: .personNotKnown)
-        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: width, height: SidebarRowMetrics.mentionHeight))
-        let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
+        let previous = ActivityMentionCard.Content(
+            event: before, address: uri, context: "Jetty · 08:00", sender: "Gull", excerpt: "The tide has turned.", picture: .unknown)
+        let input = ActivityMentionCard.Content(
+            event: event, address: uri, context: "Landing · 09:00", sender: "Tern",
+            excerpt: "The gravel lane was closed. Follow the path below the bridge.", picture: .unknown)
+        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: width, height: ActivityCardGeometry.mentionHeight))
+        let port = SurfaceHost(colour: FabricColor.resolved(.tabField, in: appearance), size: row.bounds.size)
         port.appearance = NSAppearance(named: appearance.name)
         port.addSubview(row)
         row.contrast = ContrastSetting(appearance)
         var opened = false
-        let makePicture: (CGFloat) -> AvatarView = { AvatarView(side: $0, surface: .card) }
+        let makePicture: (CGFloat) -> (AvatarView, (PersonPictureState) -> Void) = { side in
+            let portrait = AvatarView(side: side, surface: .card)
+            return (portrait, { state in portrait.show(state.pixels.map(AvatarContent.photo) ?? .personNotKnown) })
+        }
         row.configure(previous, makePicture: makePicture) { false }
 
         // Act
@@ -170,23 +173,22 @@ struct SidebarRowGalleryTests {
             return true
         }
         port.layoutSubtreeIfNeeded()
-        let centre = CGPoint(x: 30, y: 40)
+        let centre = CGPoint(x: 34, y: 48)
         let fallback = try PixelGrid(GalleryRenderer.bitmap(of: port)).colour(atPoint: centre)
         row.showMentionPhoto(SidebarSamples.photo, for: before, address: uri)
-        let afterStale = row.avatarContent
+        let afterStale = row.activityMention?.picture.pixels
         row.showMentionPhoto(SidebarSamples.photo, for: event, address: uri)
         let photo = try PixelGrid(GalleryRenderer.bitmap(of: port)).colour(atPoint: centre)
         let activated = row.pressTarget.accessibilityPerformPress()
 
         // Assert
-        #expect(row.bounds.height == 76)
-        #expect(row.partFrames.avatar == NSRect(x: 16, y: 28, width: 28, height: 28))
-        #expect(row.shownParts.first { $0.part == "snippet" }?.frame == NSRect(x: 52, y: 48, width: width - 68, height: 24))
-        #expect(row.usesNativeSelection)
+        #expect(row.bounds.height == 99)
+        #expect(row.activityMention?.portrait.frame == NSRect(x: 20, y: 34, width: 28, height: 28))
+        #expect(row.isMention)
         #expect(row.pressTarget.accessibilityRole() == .button)
         #expect(row.pressTarget.accessibilityLabel() == "Tern, Landing · 09:00, The gravel lane was closed. Follow the path below the bridge.")
-        #expect(afterStale == .personNotKnown)
-        #expect(row.avatarContent == .photo(SidebarSamples.photo))
+        #expect(afterStale == nil)
+        #expect(row.activityMention?.picture.pixels === SidebarSamples.photo)
         #expect(fallback.deltaE(to: photo) > 10)
         #expect(activated && opened)
     }

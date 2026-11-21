@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricRuntime
 import FabricUI
@@ -6,7 +7,7 @@ import Testing
 
 /// Every sheet names itself for VoiceOver by what it shows (`SheetWindow`): AppKit gives an attached sheet no
 /// accessibility name, so each sheet the app builds is a `SheetWindow` titled by its content, and a SwiftUI sheet names
-/// the window it lands in (`sheetName`, from `PrefsSheet`). What a reader from outside gets is checked on the real app by
+/// the window it lands in (through `SheetShell`). What a reader from outside gets is checked on the real app by
 /// row K6N (scripts/acceptance/rows_k6n_sheets.py); these check the sheets are built that way. No window is shown.
 @MainActor
 @Suite(.serialized)

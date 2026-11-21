@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricStrings
 
 /// A banner's kind (DESIGN.md C37): there is no red banner.
@@ -13,8 +14,8 @@ nonisolated package enum BannerKind: Sendable, Hashable, CaseIterable {
     /// rendering would draw the body at a fraction of the role, about 1.5:1.
     package var symbol: SymbolUse {
         switch self {
-        case .warning: SymbolUse(.exclamationmarkTriangleFill, 20)
-        case .info: SymbolUse(.infoCircleFill, 20)
+        case .warning: SymbolUse(.exclamationmarkTriangleFill, NoticeCardView.glyphSize)
+        case .info: SymbolUse(.infoCircleFill, NoticeCardView.glyphSize)
         }
     }
 
@@ -64,223 +65,86 @@ package enum BannerAnnouncement {
     case onceWhenShown(any AccessibilityPosting)
 }
 
-/// Whether a banner's one announcement has been made.
-private enum BannerAnnouncementState {
-    /// Not yet.
-    case pending
-    /// Made, or never to be made.
-    case done
-}
-
-/// The tier-3 banner card of C37: a 12 pt continuous-corner rectangle in the kind's fill, the glyph at 20 pt, the
-/// title in 13 pt Bold `bodyText`, the body in 13/18 pt `bodyText`, an optional quote in 12.5/17 pt `metaText`, Slack's
-/// outlined buttons trailing (`ContentButton` `.outlined`: 28 pt, radius 6, a 1 pt `controlEdge` on `cardBackground`,
-/// the title in 13 pt Lato Bold, as Slack draws its banners' actions; never glass, no key equivalent, so a banner never
-/// takes Return from the composer), and an optional close button. Below 560 pt of width the buttons move to a row
-/// under the text.
-package final class BannerCardView: NSView {
-    /// The kind.
+/// Supplies C37 with the host's banner roles, controls and optional one-time announcement.
+package final class BannerCardView: NoticeCardView {
+    /// Whether this is a warning or informational card.
     package let kind: BannerKind
-    /// The glyph.
-    package let glyph = NSImageView()
-    /// The title.
-    package let titleLabel: NSTextField
-    /// The body.
-    package let bodyLabel: NSTextField
-    /// The quote.
-    package let quoteLabel: NSTextField?
-    /// The buttons, the main action last.
+    /// The shared primary and secondary buttons.
     package let buttons: [ContentButton]
-    /// The close button, where 3.20 makes the banner dismissible.
+    /// The optional close control.
     package let closeButton: ContentButton?
-    /// The display options' contrast (a 1 pt `hairline` edge under Increase Contrast).
+    /// The configured contrast preference.
     package let contrast: ContrastSetting
-    /// Keeps the buttons' targets alive.
-    private var targets: [ClosureButtonTarget] = []
-    /// The Increase Contrast `hairline` edge, drawn inside the card's outline.
-    private let edge = InsideEdgeLayer()
-    /// Where the glyph's ink lies in its image (y up), so the glyph is placed by what it draws: the image is wider and
-    /// taller than its ink by the symbol's own padding.
-    private let glyphInk: CGRect?
-    /// Whether and through what the card announces itself.
-    private let announcement: BannerAnnouncement
-    /// Whether the card's one announcement is still to come.
-    private var announcementState: BannerAnnouncementState
 
-    /// A banner of `kind`; `announcement` says whether it speaks its title when first shown.
+    /// A resolved account or Settings notice. The kit owns the measured card and binds its actions.
     package init(
         kind: BannerKind, text: BannerText, actions: [StateAction], close: StateAction?, contrast: ContrastSetting = .standard, appearance: DesignAppearance,
         announcement: BannerAnnouncement = .silent
     ) {
         self.kind = kind
         self.contrast = contrast
-        self.announcement = announcement
-        switch announcement {
-        case .silent: announcementState = .done
-        case .onceWhenShown: announcementState = .pending
-        }
         let appearance = DesignAppearance(appearance.appearance, contrast: contrast)
-        titleLabel = stateLabel(text.title, role: .bannerTitle, colour: .fixed(.bodyText), appearance: appearance, lines: 2, alignment: .natural)
-        bodyLabel = stateLabel(text.body, role: .bannerBody, colour: .fixed(.bodyText), appearance: appearance, lines: 3, alignment: .natural)
-        quoteLabel = text.quote.map { stateLabel($0, role: .bannerQuote, colour: .fixed(.metaText), appearance: appearance, lines: 2, alignment: .natural) }
-        var targets: [ClosureButtonTarget] = []
-        buttons = actions.map { action in
+        let buttons = actions.map { action in
             let button = ContentButton(title: action.title, style: action.isDestructive ? .destructive : .outlined, font: Self.buttonFont)
             button.contrast = contrast
-            let target = ClosureButtonTarget(action.perform)
-            targets.append(target)
-            button.target = target
-            button.action = #selector(ClosureButtonTarget.run(_:))
             return button
         }
-        closeButton = close.map { action in
-            let button = ContentButton(symbol: SymbolUse(.xmark, 11), label: action.title, ink: .metaText)
+        self.buttons = buttons
+        let closeButton = close.map { action in
+            let button = ContentButton(symbol: SymbolUse(.xmark, Self.closeGlyphSize), label: action.title, ink: .metaText)
             button.contrast = contrast
-            let target = ClosureButtonTarget(action.perform)
-            targets.append(target)
-            button.target = target
-            button.action = #selector(ClosureButtonTarget.run(_:))
             return button
         }
-        self.targets = targets
+        self.closeButton = closeButton
+        let dismiss: (NSButton, () -> Void)? = close.flatMap { action in closeButton.map { ($0, action.perform) } }
+        let announce: ((String, NSView) -> Void)?
+        switch announcement {
+        case .silent: announce = nil
+        case .onceWhenShown(let poster): announce = { poster.announce($0, priority: .high, from: $1) }
+        }
         let image = FabricSymbol.image(kind.symbol)
-        glyphInk = image.flatMap(SymbolInk.bounds(of:))
-        super.init(frame: CGRect(x: 0, y: 0, width: 640, height: 80))
-        wantsLayer = true
-        glyph.image = image
-        glyph.imageScaling = .scaleNone
-        glyph.hideFromVoiceOver()
-        for view in [glyph, titleLabel, bodyLabel] + [quoteLabel].compactMap({ $0 }) + buttons + ([closeButton].compactMap({ $0 }) as [NSView]) {
-            addSubview(view)
-        }
-        for button in buttons {
-            button.keyEquivalent = ""
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(text.title)
-        applyColours()
+        let edge = InsideEdgeLayer()
+        super.init(
+            title: stateText(text.title, role: .bannerTitle, colour: .fixed(.bodyText), appearance: appearance, alignment: .natural),
+            body: stateText(text.body, role: .bannerBody, colour: .fixed(.bodyText), appearance: appearance, alignment: .natural),
+            quote: text.quote.map { stateText($0, role: .bannerQuote, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) },
+            image: image, glyphInk: image.flatMap(SymbolInk.bounds(of:)), titleCapHeight: FabricFont.font(.bannerTitle).capHeight,
+            actions: zip(buttons, actions).map { ($0.0, $0.1.perform) },
+            close: dismiss,
+            look: { native in
+                let appearance = DesignAppearance(native, contrast: contrast)
+                let card = FabricColor.resolved(.cardBackground, in: appearance)
+                return NoticeCardLook(
+                    fill: FabricColor.resolved(kind.fill, in: appearance).over(card).color,
+                    symbol: FabricColor.resolved(kind.glyph, in: appearance).color,
+                    text: FabricColor.color(.fixed(.bodyText), contrast: ContrastSetting(appearance)),
+                    quote: FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance)),
+                    edge: appearance.isHighContrast ? FabricColor.resolved(.hairline, in: appearance).color : nil)
+            }, edgeLayer: edge,
+            placeEdge: { bounds, radius, ink in
+                edge.place(in: bounds, radius: radius, width: ink == nil ? 0 : 1, colour: ink?.cgColor)
+            }, announce: announce)
     }
 
-    /// Banners are never decoded from archives.
+    /// The displayed title, used by hosts that address a specific account notice.
+    package var titleLabel: NSTextField { headingLabel }
+
+    /// The height contract shared by the account status slot and the Settings representable.
+    package func height(forWidth width: CGFloat) -> CGFloat {
+        fittedHeight(forWidth: width)
+    }
+
+    /// A banner button's C37 title.
+    package static var buttonFont: NSFont {
+        FabricFont.font(.bannerTitle)
+    }
+
+    /// The close symbol's measured point size.
+    private static let closeGlyphSize: CGFloat = 11
+
+    /// This adapter requires a resolved account or Settings card.
     package required init?(coder: NSCoder) {
         nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Announces the title at high priority the first time the card goes into a window (3.20.7: once per fact; the
-    /// host makes one card per fact). Moving between windows, re-laying out and appearance changes say nothing more.
-    override package func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
-        guard newWindow != nil, case .pending = announcementState, case .onceWhenShown(let poster) = announcement else {
-            return
-        }
-        announcementState = .done
-        poster.announce(titleLabel.stringValue, priority: .high, from: self)
-    }
-
-    /// A banner button's title: 13 pt Lato Bold, as Slack's banner actions.
-    package static var buttonFont: NSFont {
-        FabricFont.font(size: 13, weight: .bold, design: .standard)
-    }
-
-    /// Below this width the buttons move under the text (`bannerButtonsMoveUnderTheTextWhenNarrow`).
-    package static let narrowWidth: CGFloat = 560
-
-    /// Whether the buttons sit under the text at the current width.
-    package var buttonsUnderText: Bool {
-        bounds.width < Self.narrowWidth
-    }
-
-    /// The banner's height for its width.
-    package func height(forWidth width: CGFloat) -> CGFloat {
-        setFrameSize(NSSize(width: width, height: frame.height))
-        layoutSubtreeIfNeeded()
-        layout()
-        return contentBottom + 12
-    }
-
-    /// The lowest point of the content, from the last layout.
-    private var contentBottom: CGFloat = 0
-
-    /// Lays out 12 pt top and bottom, 14 pt leading, 12 pt trailing (36 pt with a close button), the glyph, 12 pt,
-    /// then the text column; buttons trailing beside the text, or under it when narrow. The glyph draws at its own
-    /// size, never scaled into a box, its ink centred in the 20 pt column with its top on the title's cap height.
-    override package func layout() {
-        super.layout()
-        let leading: CGFloat = 14, trailing: CGFloat = closeButton == nil ? 12 : 36, top: CGFloat = 12
-        let glyphSide = MetricToken.banner.numbers.last ?? 20
-        let textX = leading + glyphSide + 12
-        let buttonsWidth = buttons.map(\.frame.width).reduce(0, +) + CGFloat(max(0, buttons.count - 1)) * 8
-        let besideText = !buttonsUnderText && !buttons.isEmpty
-        let textWidth = max(40, bounds.width - textX - trailing - (besideText ? buttonsWidth + 12 : 0))
-        var y = top
-        for label in [titleLabel, bodyLabel] + [quoteLabel].compactMap({ $0 }) {
-            // An empty line takes no height and no gap: a banner with no body ends at its title (C37's 10 pt to its
-            // button), not a blank line lower.
-            guard !label.attributedStringValue.string.isEmpty || label === titleLabel else {
-                label.frame = CGRect(x: textX, y: y, width: textWidth, height: 0)
-                continue
-            }
-            let size = label.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude))
-            label.frame = CGRect(x: textX, y: y, width: textWidth, height: size.height.rounded(.up))
-            y += size.height.rounded(.up) + 2
-        }
-        let textBottom = y - 2
-        let imageSize = glyph.image?.size ?? CGSize(width: glyphSide, height: glyphSide)
-        let ink = glyphInk ?? CGRect(origin: .zero, size: imageSize)
-        let capTop = titleLabel.frame.minY + titleLabel.firstBaselineOffsetFromTop - FabricFont.font(.bannerTitle).capHeight
-        glyph.frame = CGRect(
-            x: leading + (glyphSide - ink.width) / 2 - ink.minX, y: capTop - (imageSize.height - ink.maxY),
-            width: imageSize.width, height: imageSize.height)
-        var x = bounds.width - trailing - buttonsWidth
-        let buttonY: CGFloat
-        if besideText {
-            let height = buttons.map(\.frame.height).max() ?? 0
-            buttonY = ((top + textBottom) / 2 - height / 2).rounded()
-            contentBottom = textBottom
-        } else {
-            buttonY = textBottom + 10
-            contentBottom = buttons.isEmpty ? textBottom : buttonY + (buttons.map(\.frame.height).max() ?? 0)
-        }
-        for button in buttons {
-            button.frame.origin = CGPoint(x: x, y: buttonY)
-            x += button.frame.width + 8
-        }
-        closeButton?.frame = CGRect(x: bounds.width - 8 - 20, y: 8, width: 20, height: 20)
-        applyColours()
-    }
-
-    /// Re-resolves colours.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours()
-    }
-
-    /// The fill, the glyph's colour and the Increase Contrast edge.
-    private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        let card = FabricColor.resolved(.cardBackground, in: appearance)
-        layer?.backgroundColor = FabricColor.resolved(kind.fill, in: appearance).over(card).color.cgColor
-        layer?.cornerRadius = FabricMetric[.bannerRadius]
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 0
-        if edge.superlayer == nil {
-            layer?.addSublayer(edge)
-        }
-        edge.place(
-            in: bounds, radius: FabricMetric[.bannerRadius], width: appearance.isHighContrast ? 1 : 0,
-            colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
-        glyph.contentTintColor = FabricColor.resolved(kind.glyph, in: appearance).color
-        recolour(titleLabel, .fixed(.bodyText), in: appearance)
-        recolour(bodyLabel, .fixed(.bodyText), in: appearance)
-        if let quoteLabel {
-            recolour(quoteLabel, .fixed(.metaText), in: appearance)
-        }
     }
 }
 

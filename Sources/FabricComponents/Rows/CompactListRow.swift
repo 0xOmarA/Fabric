@@ -1,0 +1,215 @@
+package import AppKit
+
+/// Measured anatomy shared by the compact people popovers and the editor's linear suggestions.
+nonisolated package enum CompactListRowVariant: Sendable, Equatable {
+    /// C66's 28 pt poll detail row, with detail against the trailing inset.
+    case poll
+    /// C66's reactions row with room for the scroller and a fixed-width time or count.
+    case reaction(scroller: CGFloat)
+    /// Seen By's receipt with a larger portrait and a protected timestamp column.
+    case receipt(scroller: CGFloat)
+    /// The recipient field's 32 pt result, with the address just after the name.
+    case recipient
+    /// The composer completion's 32 pt row, with the match in the title.
+    case completion
+
+    /// The measured row pitch, including the leading picture's vertical clearance.
+    package var height: CGFloat {
+        switch self {
+        case .poll, .reaction: 28
+        case .receipt: 40
+        case .recipient, .completion: 32
+        }
+    }
+
+    /// The shared picture size across these compact people and suggestion rows.
+    package static let pictureSide: CGFloat = 20
+
+    /// The measured leading slot in this placement.
+    package var leadingSide: CGFloat {
+        if case .receipt = self { 28 } else { Self.pictureSide }
+    }
+
+    /// Horizontal distances from the leading and trailing edges.
+    private var insets: (left: CGFloat, right: CGFloat) {
+        switch self {
+        case .poll: (12, 12)
+        case .reaction(let scroller): (14, 14 + scroller)
+        case .receipt(let scroller): (4, 8 + scroller)
+        case .recipient: (24, 24)
+        case .completion: (16, 16)
+        }
+    }
+
+    /// A compact row can be a person's entry, a group heading, or a line that explains an empty group.
+    package enum Role: Sendable, Equatable {
+        /// A named entry, with an optional picture and detail.
+        case entry
+        /// A section heading and its count.
+        case group
+        /// One explanatory line.
+        case notice
+    }
+
+    /// Frames are top-down. Row contents are leading-aligned in the current writing direction.
+    package struct Frames: Equatable {
+        /// The portrait or glyph slot.
+        package let leading: CGRect
+        /// The primary text.
+        package let title: CGRect
+        /// The trailing or inline detail.
+        package let detail: CGRect
+    }
+
+    /// Measures the labels and their picture with one clearance calculation for each variant.
+    package func frames(in bounds: CGRect, role: Role, hasLeading: Bool, titleWidth: CGFloat, detailWidth: CGFloat?, rtl: Bool) -> Frames {
+        let left = bounds.minX + insets.left
+        let right = bounds.maxX - insets.right
+        let pictureSide = leadingSide
+        let pictureGap: CGFloat = if case .receipt = self { 10 } else { 8 }
+        let picture = CGRect(x: left, y: bounds.midY - pictureSide / 2, width: pictureSide, height: pictureSide)
+        let leading = hasLeading ? picture.maxX + pictureGap : left
+        let available = max(right - leading, 0)
+        let (title, detail) = textFrames(leading: leading, width: available, centre: bounds.midY, role: role,
+                                         titleWidth: titleWidth, detailWidth: detailWidth)
+        if rtl {
+            let right = bounds.minX + bounds.maxX
+            return Frames(leading: Self.mirror(picture, about: right), title: Self.mirror(title, about: right), detail: Self.mirror(detail, about: right))
+        }
+        return Frames(leading: picture, title: title, detail: detail)
+    }
+
+    /// Frames the two labels. In the trailing variants the title gives up space before the detail does.
+    private func textFrames(
+        leading: CGFloat, width: CGFloat, centre: CGFloat, role: Role, titleWidth: CGFloat, detailWidth: CGFloat?
+    ) -> (title: CGRect, detail: CGRect) {
+        let titleHeight: CGFloat
+        let detailHeight: CGFloat
+        let gap: CGFloat
+        let titleMeasure: CGFloat
+        let detailMeasure: CGFloat
+        let detailX: CGFloat
+        switch self {
+        case .poll:
+            titleHeight = 18
+            detailHeight = 18
+            gap = 8
+            detailMeasure = min(detailWidth ?? 0, width)
+            titleMeasure = detailWidth == nil ? width : max(width - gap - detailMeasure, 0)
+            detailX = leading + width - detailMeasure
+        case .reaction:
+            titleHeight = role == .entry ? 18 : 17
+            detailHeight = 17
+            gap = 4
+            let reserved: CGFloat = role == .group ? 44 : 106
+            detailMeasure = detailWidth == nil ? 0 : min(reserved, width)
+            titleMeasure = detailWidth == nil ? width : max(width - gap - detailMeasure, 0)
+            detailX = leading + width - detailMeasure
+        case .receipt:
+            titleHeight = 20
+            detailHeight = 17
+            gap = 12
+            detailMeasure = min(detailWidth ?? 0, width)
+            titleMeasure = detailWidth == nil ? width : max(width - gap - detailMeasure, 0)
+            detailX = leading + width - detailMeasure
+        case .recipient, .completion:
+            titleHeight = 20
+            detailHeight = 17
+            gap = self == .recipient ? 6 : 8
+            titleMeasure = min(titleWidth, width)
+            detailX = leading + titleMeasure + gap
+            detailMeasure = min(detailWidth ?? 0, max(width - titleMeasure - gap, 0))
+        }
+        let titleY = self == .completion ? centre - titleHeight / 2 : (centre - titleHeight / 2).rounded(.up)
+        let detailY = self == .completion ? centre - detailHeight / 2 : (centre - detailHeight / 2).rounded(.up)
+        return (
+            CGRect(x: leading, y: titleY, width: titleMeasure, height: titleHeight),
+            CGRect(x: detailX, y: detailY, width: detailMeasure, height: detailHeight)
+        )
+    }
+
+    /// Mirrors a leading-aligned frame without changing its measured width or text column.
+    private static func mirror(_ rect: CGRect, about right: CGFloat) -> CGRect {
+        CGRect(x: right - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
+    }
+}
+
+/// The same passive body or linear option in the poll, reactions and suggestion lists.
+package final class CompactListRowView: NSView {
+    /// The named measured placement.
+    private let variant: CompactListRowVariant
+    /// Whether the row is an entry, a heading, or an empty-group line.
+    private let role: CompactListRowVariant.Role
+    /// The optional decorative picture or glyph, supplied by the caller.
+    private let leading: NSView?
+    /// The main line. Existing match highlighting can supply attributed text.
+    package let title = NSTextField(labelWithString: "")
+    /// Time, count, account address or secondary information.
+    package let detail = NSTextField(labelWithString: "")
+    /// The active option's background, under its labels. Passive lists leave it clear.
+    package var selection: NSColor? {
+        didSet { needsDisplay = true }
+    }
+
+    /// A row with optional decoration. A passive row can expose one spoken name for all its contents.
+    package init(
+        variant: CompactListRowVariant, role: CompactListRowVariant.Role = .entry,
+        leading: NSView? = nil, spoken: String? = nil
+    ) {
+        self.variant = variant
+        self.role = role
+        self.leading = leading
+        super.init(frame: .zero)
+        if let leading {
+            leading.setAccessibilityElement(false)
+            addSubview(leading)
+        }
+        for label in [title, detail] {
+            label.maximumNumberOfLines = 1
+            label.lineBreakMode = .byTruncatingTail
+            label.setAccessibilityElement(false)
+            addSubview(label)
+        }
+        if let spoken {
+            setAccessibilityElement(true)
+            setAccessibilityRole(.staticText)
+            setAccessibilityLabel(spoken)
+        } else {
+            setAccessibilityElement(false)
+        }
+    }
+
+    /// The host supplies row content and presentation.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Labels are positioned using top-down coordinates.
+    package override var isFlipped: Bool { true }
+
+    /// The table's own cell or the list's parent target can supply an activation.
+    package override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Applies the keyboard option's whole-row bar, separate from AppKit's native selection.
+    package override func draw(_ dirtyRect: NSRect) {
+        if let selection {
+            Self.drawSelection(in: bounds, colour: selection)
+        }
+    }
+
+    /// The same full-width keyboard highlight is used by the AppKit table adapter.
+    package static func drawSelection(in bounds: CGRect, colour: NSColor) {
+        colour.setFill()
+        bounds.fill()
+    }
+
+    /// Measures the two labels with the current text's font, so the frames follow appearance updates and reuse.
+    package override func layout() {
+        super.layout()
+        let sizes = variant.frames(
+            in: bounds, role: role, hasLeading: leading != nil,
+            titleWidth: title.intrinsicContentSize.width, detailWidth: detail.isHidden ? nil : detail.intrinsicContentSize.width,
+            rtl: userInterfaceLayoutDirection == .rightToLeft)
+        leading?.frame = sizes.leading
+        title.frame = sizes.title
+        detail.frame = sizes.detail
+    }
+}

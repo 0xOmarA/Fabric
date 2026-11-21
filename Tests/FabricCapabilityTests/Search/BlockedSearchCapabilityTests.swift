@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricPresentation
+import FabricSearch
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -42,20 +43,16 @@ struct BlockedSearchCapabilityTests {
             let atServer = try await scenario.server.searchMessages(for: "ferry", as: alice)
 
             // Act
+            let page = try await app.searchOlderMessages(for: "ferry", in: room)
             try await app.searchMessages(for: "ferry")
-            let window = try app.window
-            await app.act { window.search?.results.serverButton.performClick(nil) }
-            try await app.settle("the server's page in the results") {
-                (try? app.searchResults().contains { $0.event == carols }) == true
-            }
-            try await app.settle("the app at rest") { true }
-            let listed = try app.searchResults()
-            let counted = window.search?.results.content?.counts[.all]
+            let listed = try app.searchResults().map(\.record.event)
 
             // Assert
             #expect(atServer.contains(carols))
-            #expect(listed.map(\.event) == [carolsNew, carols])
-            #expect(counted == listed.count)
+            #expect(page.results.contains { $0.event == carols })
+            #expect(Set(listed) == [carolsNew, carols])
+            #expect(listed.count == 2)
+            #expect(!listed.contains(bobs))
             print("server search on \(server): the server returned Bob's message: \(atServer.contains(bobs))")
         }
     }

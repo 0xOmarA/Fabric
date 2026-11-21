@@ -62,7 +62,7 @@ package enum FormHosting {
 
     /// The verification sheet, scanning with `cameras`' camera.
     package static func verification(_ model: VerificationSheetModel, cameras: any QRCodeCameras, close: @escaping () -> Void) -> NSViewController {
-        NSHostingController(rootView: VerificationSheetView(model: model, cameras: cameras, close: close))
+        FormSheetHostingController(rootView: VerificationSheetView(model: model, cameras: cameras, close: close), title: VerificationCopy.title)
     }
 
     /// Settings → Accounts → Sessions.
@@ -73,11 +73,6 @@ package enum FormHosting {
     /// Settings → Storage.
     package static func storage(_ model: StorageSettingsModel) -> NSViewController {
         NSHostingController(rootView: StoragePane(model: model, accounts: [], keepAll: { _, _ in }, remeasure: { _ in }).padding(32))
-    }
-
-    /// Settings → Advanced.
-    package static func logExport(_ model: LogExportModel, chooser: any FileChoosing) -> NSViewController {
-        NSHostingController(rootView: LogExportRows(model: model, chooser: chooser).frame(width: PreferencesRows.measure, alignment: .leading).padding(20))
     }
 
     /// New Group or Room, or Create Space when `context` says so, opened in `context`, suggesting `people` on its People
@@ -131,12 +126,14 @@ package enum FormHosting {
 
     /// The report form, a Slack dialog in a window titled "Report" whose titlebar shows no second title.
     package static func report(_ model: ReportModel, close: @escaping () -> Void) -> NSViewController {
-        SlackDialogHostingController(rootView: ReportView(model: model, close: close), title: RoomCopy.reportTitle)
+        FormSheetHostingController(rootView: ReportView(model: model, close: close), title: RoomCopy.reportTitle, drawsTitleBar: true)
     }
 
     /// A conversation's Activity sheet (DESIGN 3.8.8.5).
     package static func activityLines(_ model: ConversationActivityModel, close: @escaping () -> Void) -> NSViewController {
-        SlackDialogHostingController(rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle())
+        FormSheetHostingController(
+            rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle(), drawsTitleBar: true
+        )
     }
 
     /// One of Privacy & Security's encryption input sheets (Enter Recovery Key…, Import Keys…, Set Up Recovery…) over the
@@ -145,6 +142,9 @@ package enum FormHosting {
     package static func encryptionSheet(
         _ sheet: EncryptionSheet, actions: SecurityActionModel, chooser: any FileChoosing, close: @escaping () -> Void
     ) -> NSViewController {
-        NSHostingController(rootView: SecurityInputSheetView(sheet: sheet.input, actions: actions, chooser: chooser, close: close))
+        FormSheetHostingController(
+            rootView: SecurityInputSheetView(sheet: sheet.input, actions: actions, chooser: chooser, close: close),
+            title: SecurityInputSheet.title(of: sheet.input)
+        )
     }
 }

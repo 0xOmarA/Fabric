@@ -1,3 +1,4 @@
+internal import FabricComponents
 internal import FabricStrings
 package import Foundation
 package import SwiftUI
@@ -240,8 +241,6 @@ package struct AgentActivitySheet: View {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The sheet's width.
-    static let width: CGFloat = 720
     /// The widths of the columns before Result, in order (Time, App, Account, Action, Conversation).
     static let columns: [CGFloat] = [100, 88, 128, 104, 92]
     /// The most the table grows before it scrolls.
@@ -255,8 +254,8 @@ package struct AgentActivitySheet: View {
     /// The sheet.
     package var body: some View {
         let facts = model.facts.activity ?? AgentActivityFacts(filter: nil, apps: [], rows: .reading)
-        PrefsSheet(
-            AgentActivityCopy.title, width: Self.width,
+        FormSheet(
+            AgentActivityCopy.title, size: .wideTable,
             leading: AnyView(
                 Button(AgentsCopy.clearHistory) { model.perform(.ask(.clearHistory)) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .accessibilityLabel(AgentsCopy.clearHistory).disabled(facts.entries.allSatisfy(\.isReset))),

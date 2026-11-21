@@ -463,7 +463,6 @@ package final class MainWindowController: NSWindowController {
             self?.bringForward()
         }
         pane.hostWindow = window
-        searchField.panelGeneration = parts.searchPanel
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
@@ -1094,7 +1093,7 @@ package final class MainWindowController: NSWindowController {
             return
         }
         bringForward()
-        SheetWindow(contentViewController: sheet).begin(on: window)
+        SheetWindow(fitting: sheet).begin(on: window)
     }
 
     /// Ends the Export Logs sheet.

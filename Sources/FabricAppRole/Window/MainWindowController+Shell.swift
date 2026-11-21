@@ -244,9 +244,6 @@ extension MainWindowController: MenuBarFacts {
         // it was read with while they are read again: clearing them refused View › Show Details and every other
         // conversation item without a word until the read ended, so the first ⌥⌘I after a draft closed did nothing.
         conversation = shownFacts.flatMap { $0.room == session?.shownRoom ? $0.menu : nil } ?? .none
-        if search?.isOpen != true, case .conversation(let scoped) = searchField.scope, scoped != session?.shownRoom {
-            searchField.choose(.everywhere, name: nil)
-        }
         guard let session, let room = session.shownRoom else {
             liftPaneCurtain()
             shownFacts = nil

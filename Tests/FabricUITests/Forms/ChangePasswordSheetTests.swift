@@ -1,5 +1,6 @@
 import AppKit
 import FabricAccount
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricUI
@@ -17,7 +18,7 @@ struct ChangePasswordSheetTests {
         let facts = AccountFormFacts(
             account: account, server: "example.org", displayName: "Sender", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil,
             password: .change, signOut: true, createAccount: false, signOutAll: false, deactivate: false)
-        let proposed = CGSize(width: PrefsSheetWidth.dialog, height: 900)
+        let proposed = CGSize(width: SheetShellSize.standard.width, height: 900)
 
         // Act
         let editing = AccountFormModel(facts: facts) { _ in }

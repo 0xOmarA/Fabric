@@ -109,14 +109,6 @@ package struct InterfaceParts {
     /// and its sheet, and the one-time carry-over of the old per-conversation Show Joins and Leaves switches, whose
     /// stored values stay untouched while it is off. On; a test composition may turn it off.
     package var conversationActivityOffered = true
-    /// Whether the results card shows the results page (DESIGN.md 3.6.3 to 3.6.6) over the account's message search
-    /// through the seam (`SeamResultsSource`), in place of today's results: on in the app, off in a test composition
-    /// unless the test turns it on, so today's results stay testable until they are removed.
-    package var searchResultsPage = false
-    /// Which suggestions panel the toolbar's search field drives (DESIGN.md 3.6.2, C63): the owner's order's
-    /// (`SearchPanelView`: quick filters, recent searches, filters, people, message previews) in the app, today's
-    /// (`SearchSuggestionsView`) in a test composition unless the test turns the new one on, as `searchResultsPage` is.
-    package var searchPanel = SearchPanelGeneration.current
     /// The most stored rows a conversation's window grows to while they draw too few rows: a test copy's
     /// `FABRIC_SUITE_WINDOW_CAP`; nil, as in the shipping app, keeps `TimelineRows.storedCap`.
     package var storedRowCap: Int?
@@ -226,8 +218,6 @@ package struct InterfaceParts {
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
             sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, attention: attention, links: links.opener(), callSurfaces: devices.callSurfaces)
         parts.storedRowCap = storedRowCap
-        parts.searchResultsPage = true
-        parts.searchPanel = .ordered
         return parts
     }
 }
