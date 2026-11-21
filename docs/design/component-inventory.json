@@ -1809,5 +1809,37 @@
     ],
     "call": "\\bFormActionMenu\\s*\\(",
     "bypass": "\\bstruct\\s+\\w*FormActionMenu\\b"
+  },
+  {
+    "name": "NativeFormControl",
+    "owners": [
+      "Sources/FabricComponents/Forms/NativeFormControl.swift"
+    ],
+    "call": "\\bNativeFormControl(?:<[^>]+>)?\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*NativeFormControl\\b"
+  },
+  {
+    "name": "CachedFormIconImageView",
+    "owners": [
+      "Sources/FabricComponents/Forms/NativeFormControl.swift"
+    ],
+    "call": "\\b(?:CachedFormIconImageView|AgentAppIconImageView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*CachedFormIconImageView\\b"
+  },
+  {
+    "name": "SettingsInlineIdentity",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsIdentityRows.swift"
+    ],
+    "call": "\\bSettingsInlineIdentity\\s*(?:\\(|\\{)",
+    "bypass": "\\bstruct\\s+\\w*SettingsInlineIdentity\\b"
+  },
+  {
+    "name": "MessageExampleRow",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsIdentityRows.swift"
+    ],
+    "call": "\\bMessageExampleRow\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*MessageExampleRow\\b"
   }
 ]
