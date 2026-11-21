@@ -290,7 +290,6 @@ struct MenuReachabilityTests {
 
         // Act
         var unexpected: [String] = []
-        var tookAddLink = false
         var keyed: [MenuSweep.Entry] = []
         for (name, view) in owners {
             window.makeFirstResponder(view)
@@ -303,17 +302,22 @@ struct MenuReachabilityTests {
                     keyed.append(entry)
                 }
                 let registered = (entry.item.representedObject as? String).map { (window as? ShellWindow)?.shortcuts.canPerform($0) == true } ?? false
-                if registered { continue }
+                if registered || (name == "composer" && entry.action == .insertComposerLink) { continue }
                 if window.performKeyEquivalent(with: event) {
                     let shared = key == ReservedShortcuts.sharedWithTheMessageBox
                     let composerOwnsKey = name == "composer" && (entry.action?.routing == .focusedText || shared)
                     if !composerOwnsKey {
                         unexpected.append("\(name): \(entry.path) \(key)")
                     }
-                    tookAddLink = tookAddLink || (name == "composer" && entry.action == .insertComposerLink)
                 }
             }
         }
+        let composerView = try #require(owners.first { $0.0 == "composer" }?.1)
+        let addLink = try #require(keyed.first { $0.action == .insertComposerLink })
+        let linkKey = try #require(MenuKeyEquivalent(of: addLink.item))
+        let linkEvent = try #require(Self.keyDown(linkKey, in: window))
+        try #require(window.makeFirstResponder(composerView))
+        let tookAddLink = window.performKeyEquivalent(with: linkEvent)
         await open.close()
 
         // Assert
