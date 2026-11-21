@@ -584,8 +584,8 @@
     "owners": [
       "Sources/FabricComponents/Forms/FormTitleBar.swift"
     ],
-    "call": "\\bFormTitleBar\\s*\\(",
-    "bypass": "\\bstruct\\s+\\w*FormTitleBar\\s*[<:{]"
+    "call": "\\b(?:FormTitleBar|FormTitleCloseButton)\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*(?:FormTitleBar|FormTitleCloseButton)\\s*[<:{]"
   },
   {
     "name": "SettingsWindowLayout",
@@ -654,7 +654,7 @@
       "Sources/FabricComponents/Controls/WindowFieldSurface.swift",
       "Sources/FabricUI/Design/Components/FieldView.swift"
     ],
-    "call": "\\b(?:WindowFieldSurface|FieldView|ListWashView)\\s*\\(",
+    "call": "\\b(?:WindowFieldSurface(?:\\.windowRoot)?|FieldView|ListWashView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*WindowFieldSurface\\s*[:{]"
   },
   {
@@ -938,5 +938,22 @@
     ],
     "call": "\\bAppKitSettingsNavigationCell\\s*\\(",
     "bypass": "\\bclass\\s+(?:AppKitSettingsNavigationCell|SettingsGlyphView|SettingsPlusTile)\\b"
+  },
+  {
+    "name": "TabStrip",
+    "owners": [
+      "Sources/FabricComponents/Controls/SelectionStrip.swift"
+    ],
+    "call": "\\b(?:TabStripView|SegmentedControlView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*(?:TabStripView|SegmentedControlView)\\b"
+  },
+  {
+    "name": "ProfilePictureEditor",
+    "owners": [
+      "Sources/FabricComponents/Pictures/ProfilePictureEditorView.swift",
+      "Sources/FabricComponents/Pictures/ProfilePhotoCropEditor.swift"
+    ],
+    "call": "\\b(?:(?:ProfilePictureEditorView|ProfilePhotoButton|ProfilePhotoCropEditor)\\s*\\(|class\\s+\\w+\\s*:\\s*ProfilePictureEditorView\\b)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ProfilePictureEditorView|ProfilePhotoCropEditor)\\b"
   }
 ]

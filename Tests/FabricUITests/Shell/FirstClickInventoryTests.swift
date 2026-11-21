@@ -253,7 +253,7 @@ struct FirstClickInventoryTests {
         "DeviceListCard.swift": (4, 1, "a device's Sign Out refuses; Get Sign-In Code, Try Again and Rename (opens the name field) take it"),
         "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),
         "FormFeedbackLine.swift": (1, 0, "Try Again reads preferences on this Mac"),
-        "FormSheet.swift": (1, 0, "the sheet’s close × takes the first click except on a verification sheet, where an open flow’s Cancel reaches the other side"),
+        "FormTitleBar.swift": (1, 0, "Closes the Settings window or uses the sheet caller’s dismissal reach"),
         "IdentityServerSection.swift": (5, 3, "Use, Accept Terms and the leave question's Continue (it stops being findable) refuse; both Cancels take it"),
         "IdentityTermsSheet.swift": (2, 1, "Agree refuses; Not Now takes it"),
         "LocalPanes.swift": (3, 0, "Clear Media Cache, Open Privacy Settings and the next-launch search choice act on this Mac only"),
@@ -270,7 +270,6 @@ struct FirstClickInventoryTests {
         "SecurityInputSheetView.swift": (4, 2, "Confirm and Reset Without Key refuse; Not Now and Choose File… take it"),
         "SessionsView.swift": (11, 3, "a session's Sign Out and the strip's Sign Out refuse; Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled; Stop Sign-Out takes it: it withdraws this Mac's own waiting sign-out (or answers its next prompt Cancel) and sends nothing, so no other person and no server sees the press, and the pane says what it did; the Rename sheet's Cancel takes it and Save refuses"),
         "ServerSupportSheet.swift": (5, 0, "Message opens a conversation or draft, Send Email and Open Support Page open their destination, and Done closes"),
-        "SettingsWindowContent.swift": (1, 0, "the Settings window's close ×"),
         "StorageSettingsView.swift": (4, 0, "Recover, Remove (asks first), Cancel and Remove in the strip act on this Mac's files only"),
         "ThemePane.swift": (9, 0, "Appearance's theme rows and the theme file's sheet act on this Mac's own themes only: Import Theme…, Export… and Save Schema… ask for a file first; Copy Schema writes this Mac's clipboard; Remove, Use #RRGGBB, Add Theme, Cancel and OK change nothing another person sees"),
     ]
