@@ -102,6 +102,7 @@
       "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift": 1,
       "Sources/FabricUI/Onboarding/SetupParts.swift": 2,
       "Sources/FabricUI/Onboarding/SetupRows.swift": 2,
+      "Sources/FabricUI/Search/Page/SearchResultsPageController.swift": 1,
       "Sources/FabricUI/Search/SearchResultRows.swift": 1,
       "Sources/FabricUI/Search/SearchSuggestionsView.swift": 1,
       "Sources/FabricUI/Threads/ThreadCardHeader.swift": 1
