@@ -71,7 +71,7 @@ extension MainWindowController {
         }
     }
 
-    /// Gives the selected tab focus before AppKit removes or hides the view that currently holds it.
+    /// Gives the selected tab or its content focus before AppKit removes the old responder.
     private func keepFocusOnTabWhenReplacingContent(_ tab: HeaderTab) {
         guard let window, let responder = window.firstResponder as? NSView else {
             return
@@ -81,7 +81,8 @@ extension MainWindowController {
         guard inOldTab || inMessages, let index = HeaderTab.allCases.firstIndex(of: tab) else {
             return
         }
-        window.makeFirstResponder(header.tabs[index])
+        let button = header.tabs[index]
+        window.makeFirstResponder(button.canBecomeKeyView ? button : pane.body)
     }
 
     /// Shows the Messages tab again: another conversation, or a destination in the same one, is shown (3.7.3).
