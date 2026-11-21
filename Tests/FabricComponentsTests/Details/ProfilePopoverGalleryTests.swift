@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricCore
 import Testing
 
 /// The profile card fits the visible details and actions in every native appearance.
@@ -9,16 +10,19 @@ struct ProfilePopoverGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases, [0, 1, 2])
     func profileCardFitsOnlyAvailableContent(appearance: ComponentGalleryAppearance, detailCount: Int) throws {
         // Arrange
-        let photo = NSView()
+        let photo = PersonPictureView(size: .avatar(ProfilePopoverMetrics.photoSide))
+        photo.show(.generated(try UserId("@mara:example.org")))
         let name = NSTextField(labelWithString: "Mara")
         let user = NSTextField(labelWithString: "@mara:example.org")
         let status = NSTextField(labelWithString: "Away for lunch")
         let time = NSTextField(labelWithString: "4:25 PM local time")
-        let message = NSButton(title: "Message", target: nil, action: nil)
-        let profile = NSButton(title: "View Profile", target: nil, action: nil)
+        let colours = DetailsGalleryPictures.palette(appearance)
+        for label in [name, user, status, time] { label.textColor = colours.ink }
+        let message = DetailsGalleryPictures.button("Message", ink: colours.ink)
+        let profile = DetailsGalleryPictures.button("View Profile", ink: colours.ink)
         let details: [ProfilePopover.Detail] = [
             .init(label: status, glyph: NSTextField(labelWithString: "💬"), fitGlyph: true),
-            .init(label: time, glyph: NSImageView()),
+            .init(label: time, glyph: DetailsGlyphs.decorativeView(DetailsGlyphs.clock(side: ProfilePopoverMetrics.glyphSide))),
         ]
         let card = ProfilePopover(
             portrait: photo, name: name, user: user, details: Array(details.prefix(detailCount)),
@@ -28,9 +32,11 @@ struct ProfilePopoverGalleryTests {
         let size = CGSize(width: 340, height: card.height)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             card.frame.size = size
-            card.layoutPopover(background: .windowBackgroundColor, divider: .separatorColor)
+            card.layoutPopover(background: colours.card, divider: colours.rule)
             return card
         })
+
+        try DetailsGalleryPictures.write(bitmap, named: "profile-popover-\(detailCount)", appearance: appearance)
 
         // Assert
         #expect(bitmap.pixelsWide == 680)

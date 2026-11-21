@@ -216,7 +216,7 @@ editor and cancel action inside the measured 36 pt field.
 
 The shared room row uses the 28 pt `CompactListRowVariant` and a 20 pt tile. An unresolved summary
 takes the same slot with the static skeleton. `DetailsSection` keeps existing room controls mounted
-as later pages arrive. `InlineNoticeLine` gives the Members tab a 13 pt no-results line with one
+as later pages arrive. `InlineNoticeView` gives the Members tab a 13 pt no-results line with one
 clear action and is also the layout for C69's weather line.
 
 `DetailsScrollView` fits the profile, person page and card pages to their native clip widths.

@@ -109,4 +109,33 @@ struct RoomStatusStripGalleryTests {
             #expect(strip.caption.attributedStringValue.string == state.text && strip.caption.maximumNumberOfLines == 0)
         }
     }
+
+    /// The narrow invite keeps its whole sender sentence beside the same three 28 pt actions.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func invitationShowsItsThirdLineAtTheMinimumWidth(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let font = NSFont.systemFont(ofSize: 14)
+        let copy = "Jordan Taylor (@jpt:example.org) invited you"
+        let text = NSAttributedString(string: copy, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
+        let strip = RoomStatusStrip(font: font, ink: .labelColor)
+        let buttons = ["Decline", "Block…", "Join"].map { NSButton(title: $0, target: nil, action: nil) }
+        strip.installControls(buttons.map { .init($0) { CGSize(width: 80, height: 28) } })
+        strip.showCaption(copy, styled: text, expands: false, actions: buttons)
+
+        // Act
+        let wide = strip.barHeight(forWidth: 700)
+        let narrow = strip.barHeight(forWidth: 416)
+        let image = try #require(ComponentGallery.bitmap(
+            size: CGSize(width: 416, height: narrow), appearance: appearance
+        ) { _ in strip })
+        let frame = strip.caption.frame
+
+        // Assert
+        #expect(wide == 44 && narrow == 78)
+        #expect(image.pixelsHigh == 156 && frame == CGRect(x: 12, y: 12, width: 128, height: 54))
+        #expect(strip.caption.attributedStringValue.string == copy && strip.caption.maximumNumberOfLines == 0)
+        #expect(strip.accessibilityLabel() == copy)
+        #expect(buttons.map(\.frame.minX) == [148, 236, 324])
+        #expect(buttons.allSatisfy { $0.frame.height == 28 && $0.frame.midY == 39 })
+    }
 }

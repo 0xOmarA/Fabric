@@ -336,12 +336,8 @@ package final class ThreadCardController: NSViewController {
 
     /// Shows one reason for a failed read. Only recoverable failures supply a retry.
     package func showRootFailure(sentence: String, retry: StateAction?) {
-        let line = InlineErrorLineView(sentence: sentence, retry: retry, appearance: DesignAppearance(view.effectiveAppearance))
-        rootState.show(line) { width in
-            line.frame.size.width = width
-            line.layout()
-            return line.contentHeight
-        }
+        let line = makeInlineRetryNotice(sentence: sentence, retry: retry, appearance: DesignAppearance(view.effectiveAppearance))
+        rootState.show(line) { line.height(forWidth: $0) }
     }
 
     /// Names the thread's room again in the header and the reply box: its facts were read after the card opened, or

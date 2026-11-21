@@ -467,14 +467,6 @@
     "bypass": "\\bclass\\s+ThreadPanelState\\s*:"
   },
   {
-    "name": "InlineNoticeLine",
-    "owners": [
-      "Sources/FabricComponents/Feedback/InlineNoticeLine.swift"
-    ],
-    "call": "\\bInlineNoticeLine\\s*\\(",
-    "bypass": "\\bclass\\s+InlineNoticeLine\\s*:"
-  },
-  {
     "name": "DetailsScrollView",
     "owners": [
       "Sources/FabricComponents/Details/DetailsScrollView.swift"
@@ -669,5 +661,32 @@
     ],
     "call": "\\bDetailsDisclosureMark\\s*\\(",
     "bypass": "\\bclass\\s+DetailsDisclosureMark\\s*:"
+  },
+  {
+    "name": "SupportDirectory",
+    "owners": [
+      "Sources/FabricComponents/Feedback/SupportDirectoryContent.swift"
+    ],
+    "call": "\\b(?:SupportDirectoryContent|SupportDirectoryCard|SupportDirectoryField)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SupportDirectory(?:Content|Card|Field|Skeleton)\\s*[:{<]"
+  },
+  {
+    "name": "InlineNotice",
+    "owners": [
+      "Sources/FabricComponents/Feedback/InlineNoticeView.swift",
+      "Sources/FabricComponents/Feedback/InlineNoticeField.swift",
+      "Sources/FabricComponents/Feedback/RefusalTriangle.swift"
+    ],
+    "call": "\\b(?:InlineNoticeView|InlineNoticeField)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*InlineNoticeView|\\w*InlineNoticeField|InlineErrorLineView)\\s*[:{<]|\\bRefusalTriangle\\.image\\s*\\("
+  },
+  {
+    "name": "LocalNoticeBand",
+    "owners": [
+      "Sources/FabricComponents/Feedback/LocalNoticeBand.swift",
+      "Sources/FabricUI/Design/Components/Notices.swift"
+    ],
+    "call": "\\b(?:LocalNoticeBand|LocalNoticeBandView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*LocalNoticeBand(?:View)?\\s*[:{]"
   }
 ]

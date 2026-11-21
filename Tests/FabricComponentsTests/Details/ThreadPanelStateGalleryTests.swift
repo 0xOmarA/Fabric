@@ -16,6 +16,7 @@ struct ThreadPanelStateGalleryTests {
             shapes: [SkeletonPlaceholderShape(frame: CGRect(x: 0, y: 0, width: 32, height: 32), radius: 6)],
             fade: .none, label: "Loading thread", frame: .zero, ink: { _ in .gray })
         let reason = NSTextField(labelWithString: "The server is unavailable.")
+        reason.textColor = DetailsGalleryPictures.palette(appearance).ink
 
         // Act
         let waiting = state.subviews.isEmpty
@@ -23,7 +24,11 @@ struct ThreadPanelStateGalleryTests {
         state.layout()
         let skeletonFrame = skeleton.frame
         state.show(reason) { _ in reason.fittingSize.height }
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in state })
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            DetailsGalleryPictures.card(state, size: size, appearance: appearance)
+        })
+
+        try DetailsGalleryPictures.write(bitmap, named: "thread-failure-\(Int(width))", appearance: appearance)
 
         // Assert
         #expect(waiting)

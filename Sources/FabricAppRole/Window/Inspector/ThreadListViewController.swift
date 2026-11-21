@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -69,7 +69,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// knows.
     package private(set) var emptyState: EmojiStateView?
     /// The inline weather line replacing an unreadable thread list.
-    package private(set) var readFailure: InlineErrorLineView?
+    package private(set) var readFailure: InlineNoticeView?
     /// The list shown; readable so a caller can tell how its fetch of the server's thread list stands.
     package private(set) var model: ThreadListModel?
     /// The threads the table shows.
@@ -743,7 +743,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             return
         }
         let retry = canRetry ? StateAction(title: L10n.pinsTabTryAgain()) { [weak self] in self?.model?.retryRead() } : nil
-        let line = InlineErrorLineView(sentence: L10n.threadsTabReadFailed(), retry: retry, appearance: DesignAppearance(view.effectiveAppearance))
+        let line = makeInlineRetryNotice(sentence: L10n.threadsTabReadFailed(), retry: retry, appearance: DesignAppearance(view.effectiveAppearance))
         view.addSubview(line)
         readFailure = line
         layoutReadFailure()

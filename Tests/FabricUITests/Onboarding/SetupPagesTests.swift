@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricAPI
 import FabricCore
 import FabricPresentation
@@ -290,19 +291,21 @@ struct SetupPagesTests {
         view.layoutSubtreeIfNeeded()
         let box = try #require(view.box(of: .password)).boxFrame
         let sentence = try #require(refused.notice?.sentence)
-        let label = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupLabel }.first { $0.stringValue == sentence })
+        let notice = try #require(view.column.subviews.compactMap { $0 as? InlineNoticeView }.first { $0.sentence.stringValue == sentence })
+        let label = try #require(notice.sentence as? SetupLabel)
+        let labelFrame = view.column.convert(label.frame, from: notice)
         let font = try #require(Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
         let ink = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]
         var lightInk: CGColor?
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { lightInk = ink?.cgColor }
-        let glyph = try #require(view.column.subviews.lazy.compactMap { $0 as? NSImageView }.first { $0.frame.minY >= box.maxY && $0.frame.maxY <= label.frame.maxY })
+        let glyph = view.column.convert(notice.glyph.frame, from: notice)
 
         // Assert
         #expect(font.pointSize == 13 && font.familyName == "Lato", "\(font)")
         #expect(Self.near(Self.hex(lightInk), 0xB02B46), "\(String(describing: ink))")
-        #expect(abs(label.frame.minX + label.textInset - (box.minX + 17)) <= 0.5, "the sentence starts \(label.frame.minX + label.textInset - box.minX) pt in")
-        #expect(abs(glyph.frame.minX - (box.minX + 1.5)) <= 0.5, "\(glyph.frame) beside \(box)")
-        #expect(glyph.frame.maxX <= box.minX + 16, "\(glyph.frame) beside \(box)")
+        #expect(abs(labelFrame.minX + label.textInset - (box.minX + 17)) <= 0.5, "the sentence starts \(labelFrame.minX + label.textInset - box.minX) pt in")
+        #expect(abs(glyph.minX - (box.minX + 1.5)) <= 0.5, "\(glyph) beside \(box)")
+        #expect(glyph.maxX <= box.minX + 16, "\(glyph) beside \(box)")
         window.close()
     }
 

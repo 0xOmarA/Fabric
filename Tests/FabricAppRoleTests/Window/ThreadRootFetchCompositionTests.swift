@@ -56,8 +56,8 @@ struct ThreadRootFetchCompositionTests {
         await open.scene.settle { Self.feedback(SkeletonView.self, in: card.view) != nil }
         let showedSkeleton = Self.feedback(SkeletonView.self, in: card.view) != nil
         open.scene.transport.answerOnce(.get, Self.rootPath, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"gone"}"#)
-        await open.scene.settle { Self.feedback(InlineErrorLineView.self, in: card.view) != nil }
-        let failure = Self.feedback(InlineErrorLineView.self, in: card.view)
+        await open.scene.settle { Self.feedback(InlineNoticeView.self, in: card.view) != nil }
+        let failure = Self.feedback(InlineNoticeView.self, in: card.view)
         let keptSkeleton = Self.feedback(SkeletonView.self, in: card.view) != nil
         let conversationContinued = window.timeline.jumpStatus.isHidden
         await open.close()
@@ -84,8 +84,8 @@ struct ThreadRootFetchCompositionTests {
         let window = open.window
         let card = window.threadCard
         window.navigate(to: .event(open.account.key, open.rooms[0], Self.reply, .thread(root: Self.root)))
-        await open.scene.settle { Self.feedback(InlineErrorLineView.self, in: card.view) != nil }
-        let failure = Self.feedback(InlineErrorLineView.self, in: card.view)
+        await open.scene.settle { Self.feedback(InlineNoticeView.self, in: card.view) != nil }
+        let failure = Self.feedback(InlineNoticeView.self, in: card.view)
         let sentence = failure?.sentence.stringValue
 
         // Act
@@ -95,7 +95,7 @@ struct ThreadRootFetchCompositionTests {
         await open.scene.time.advance(by: .seconds(8))
         await open.scene.settle { card.content?.root == Self.root }
         let shownRoot = card.content?.root
-        let remainingFailure = Self.feedback(InlineErrorLineView.self, in: card.view)
+        let remainingFailure = Self.feedback(InlineNoticeView.self, in: card.view)
         let showsActions = !card.header.more.isHidden && card.composer != nil
         await open.close()
 

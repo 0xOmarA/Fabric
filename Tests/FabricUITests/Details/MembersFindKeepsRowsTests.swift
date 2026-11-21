@@ -44,7 +44,7 @@ struct MembersFindKeepsRowsTests {
         let line = view.noMatches
         let isBelowFind = if view.isFlipped { line?.frame.minY == view.findField.frame.maxY + 8 } else { line?.frame.maxY == view.findField.frame.minY - 8 }
         let onlySearchFeedback = Self.listed(view).isEmpty && !view.rows.contains(.addPeople) && view.readFailure == nil && view.loadingRow == nil
-        line?.actionControl?.performClick(nil)
+        line?.retry?.performClick(nil)
         await frames.run { Self.listed(view).contains("Anna") && !frames.running }
         let focusRestored = view.findField.currentEditor().map { $0 === window.firstResponder } == true
         withExtendedLifetime(feed) {}
@@ -53,7 +53,7 @@ struct MembersFindKeepsRowsTests {
         // Assert
         #expect(waitedForRead && isBelowFind && onlySearchFeedback)
         #expect(line?.sentence.stringValue == L10n.detailsNoMatchingMembers())
-        #expect(line?.actionControl?.title == L10n.detailsClearMemberSearch())
+        #expect(line?.retry?.title == L10n.detailsClearMemberSearch())
         #expect(view.findField.stringValue.isEmpty && view.noMatches == nil && Self.listed(view).contains("Anna"))
         #expect(focusRestored)
     }

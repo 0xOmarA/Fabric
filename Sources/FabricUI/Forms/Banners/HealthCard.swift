@@ -195,20 +195,26 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     package let progress: Double?
     /// The fact the line's close ✕ dismisses, or nil for a line that goes only when its fact clears.
     package let dismissal: HealthBanner?
+    /// The sidebar may add lines to keep the complete consequence readable.
+    package let wrapsFullText: Bool
 
     /// A line of its parts.
-    package init(glyph: Glyph, text: String, button: (title: String, action: Action)? = nil, progress: Double? = nil, dismissal: HealthBanner? = nil) {
+    package init(
+        glyph: Glyph, text: String, button: (title: String, action: Action)? = nil, progress: Double? = nil,
+        dismissal: HealthBanner? = nil, wrapsFullText: Bool = false
+    ) {
         self.glyph = glyph
         self.text = text
         self.button = button
         self.progress = progress
         self.dismissal = dismissal
+        self.wrapsFullText = wrapsFullText
     }
 
     /// Lines are equal when they draw the same.
     package static func == (lhs: HealthLine, rhs: HealthLine) -> Bool {
         lhs.glyph == rhs.glyph && lhs.text == rhs.text && lhs.button?.title == rhs.button?.title && lhs.button?.action == rhs.button?.action
-            && lhs.progress == rhs.progress && lhs.dismissal == rhs.dismissal
+            && lhs.progress == rhs.progress && lhs.dismissal == rhs.dismissal && lhs.wrapsFullText == rhs.wrapsFullText
     }
 
     /// The line of a fact (MAP §20's wording): a tier-1 or tier-2 fact, or a lower-ranked tier-3 fact with its title and
