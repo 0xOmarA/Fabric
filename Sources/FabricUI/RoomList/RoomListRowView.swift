@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
+internal import FabricPlatform
 package import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
@@ -108,6 +109,80 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// Told when an assistive application presses the row (VoiceOver's VO-Space); answers whether it opened the row's
     /// conversation.
     package var onPress: () -> Bool = { false }
+
+    /// The exposed command strip. A closed row mounts no controls.
+    package private(set) var swipeActionsView: RowSwipeActionsView?
+    /// The writing-relative edge held by the current gesture.
+    private(set) var swipeEdge: NSTableView.RowActionEdge?
+    /// Horizontal drag distance, clamped to the action width.
+    private var swipeReveal: CGFloat = 0
+    /// Restores the platform's original clipping policy when the gesture closes.
+    private var clipsBeforeSwipe: Bool?
+    /// Leaves a portion of the conversation visible on very narrow rows or with long translated actions.
+    private var swipeContentMinimum: CGFloat { FabricMetric.listRowPitch(.large) }
+
+    /// The width the translated commands can occupy without taking over the whole row.
+    var swipeWidth: CGFloat {
+        min(swipeActionsView?.measuredWidth ?? 0, max(bounds.width - swipeContentMinimum, 0))
+    }
+
+    /// Mounts only the commands this room offers, in visual order on the exposed edge.
+    func installSwipe(actions: [RowSwipe], edge: NSTableView.RowActionEdge, perform: @escaping (RowSwipeKind) -> Void) {
+        removeSwipe()
+        swipeEdge = edge
+        let reverse = userInterfaceLayoutDirection == .rightToLeft
+        let ordered = reverse ? Array(actions.reversed()) : actions
+        let strip = RowSwipeActionsView(actions: ordered.map { action in
+            action.buttonAction { perform(action.kind) }
+        })
+        swipeActionsView = strip
+        clipsBeforeSwipe = clipsToBounds
+        clipsToBounds = true
+        addSubview(strip, positioned: .above, relativeTo: nil)
+    }
+
+    /// Moves the content and actions together to the gesture's current reveal position.
+    func revealSwipe(at distance: CGFloat) {
+        swipeReveal = min(max(distance, 0), swipeWidth)
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+    }
+
+    /// Drops action controls and restores the original conversation layout.
+    func removeSwipe() {
+        guard let swipeActionsView else { return }
+        swipeActionsView.removeFromSuperview()
+        self.swipeActionsView = nil
+        swipeEdge = nil
+        swipeReveal = 0
+        if let clipsBeforeSwipe { clipsToBounds = clipsBeforeSwipe }
+        clipsBeforeSwipe = nil
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+    }
+
+    /// A native action button under the point, within the actual visible strip.
+    func swipeButton(atWindowPoint point: CGPoint) -> NSButton? {
+        let local = convert(point, from: nil)
+        guard bounds.contains(local), let strip = swipeActionsView, strip.frame.contains(local) else { return nil }
+        return strip.button(at: strip.convert(local, from: self))
+    }
+
+    /// Slides the existing conversation contents out of the exposed area, including the badge and preview.
+    private func layoutSwipe() {
+        guard let strip = swipeActionsView, let swipeEdge else { return }
+        let leadingAtLeft = userInterfaceLayoutDirection != .rightToLeft
+        let opensLeft = (swipeEdge == .leading) == leadingAtLeft
+        let reveal = min(swipeReveal, swipeWidth)
+        let shift = opensLeft ? reveal : -reveal
+        for view in placed {
+            view.frame.origin.x += shift
+        }
+        let width = swipeWidth
+        let start = opensLeft ? bounds.minX + reveal - width : bounds.maxX - reveal
+        strip.frame = NSRect(x: start, y: bounds.minY, width: width, height: bounds.height)
+        strip.isHidden = reveal == 0
+    }
 
     /// An empty row.
     package override init(frame frameRect: NSRect) {
@@ -769,6 +844,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             }
         }
         LayoutMirror(self).apply(to: placed)
+        layoutSwipe()
         placed = []
     }
 
@@ -913,6 +989,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// Forgets the item and its avatar before reuse.
     package override func prepareForReuse() {
         super.prepareForReuse()
+        removeSwipe()
         releaseAvatar()
         if isMention {
             activityMention?.isHidden = true
@@ -1041,6 +1118,15 @@ package struct RowPartFrames: Equatable {
     package let trailing: [NSRect]
     /// The selection and hover pill.
     package let selection: NSRect
+}
+
+/// Reports actual mounted view frames to the background-window driver.
+extension RoomListRowView: SuiteSwipeRow {
+    /// The title after the same slide that all visible row content follows.
+    package var suiteSwipeTitleFrame: CGRect { partFrames.name }
+
+    /// The current action targets in the row's native view hierarchy.
+    package var suiteSwipeButtons: [NSButton] { swipeActionsView?.buttons ?? [] }
 }
 
 /// A one-line label of a row: not editable, not an accessibility element (the row speaks for itself), truncating.
