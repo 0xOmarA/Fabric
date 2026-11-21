@@ -82,8 +82,8 @@ struct GeneratedPictureInventoryTests {
         #expect(found.isEmpty, "decide a conversation's face with ConversationFaces.face, never by a rule of your own: \(found)")
     }
 
-    /// The search panels' files: today's suggestions panel and the panel behind the switch.
-    static let searchPanels = ["Sources/FabricUI/Search/SearchSuggestionsView.swift", "Sources/FabricUI/Search/SearchPanelView.swift"]
+    /// The toolbar's suggestions panel.
+    static let searchPanels = ["Sources/FabricUI/Search/SearchPanelView.swift"]
 
     /// Every line of the search panels that draws a person's default avatar without asking for their photo.
     static func panelAvatarsWithoutPhoto() throws -> [String] {
@@ -109,7 +109,7 @@ struct GeneratedPictureInventoryTests {
         let found = try Self.panelAvatarsWithoutPhoto()
 
         // Assert
-        #expect(panels.count == 2)
+        #expect(panels.count == 1)
         #expect(found.isEmpty, "show a person with show(_:photo:from:), never their default avatar alone: \(found)")
     }
 
@@ -176,8 +176,6 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Search/Page/SearchPageCardView.swift": [2, 0, 0, 2, 0],
         "FabricUI/Search/SearchConversationQuery.swift": [0, 0, 1, 0, 0],
         "FabricUI/Search/SearchPanelView.swift": [1, 0, 0, 4, 0],
-        "FabricUI/Search/SearchResultRows.swift": [3, 0, 0, 3, 0],
-        "FabricUI/Search/SearchSuggestionsView.swift": [2, 0, 0, 3, 0],
         "FabricUI/Shell/ConversationHeaderView.swift": [2, 0, 1, 0, 0],
         "FabricUI/Shell/RailView.swift": [1, 0, 1, 0, 0],
         "FabricUI/Timeline/Interactions/MessageMenuReceipts.swift": [0, 1, 0, 0, 0],

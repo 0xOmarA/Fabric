@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricAccount
 package import FabricCore
 package import FabricPresentation
@@ -62,15 +63,15 @@ nonisolated package enum SettingsListMetrics {
     /// and a row's selection sits 2 pt inside the row.
     package static let top: CGFloat = 14
     /// A row's height: Slack's 32 pt pitch.
-    package static let rowHeight: CGFloat = 32
+    package static let rowHeight = SettingsRowPlate.Variant.navigationHeight
     /// The band under Add Account… that holds the hairline between the accounts and the panes: 8 pt, the 1 pt line, 8 pt.
     package static let hairlineBand: CGFloat = 17
     /// The selection's inset from the list's leading edge: Slack's 16 pt. Its trailing end is the list's own.
-    package static let selectionInset: CGFloat = 16
+    package static let selectionInset = SettingsRowPlate.Variant.navigationInset
     /// The selection's vertical inset inside a row, so the 28 pt selections of neighbouring rows sit 4 pt apart.
-    package static let selectionGap: CGFloat = 2
+    package static let selectionGap = SettingsRowPlate.Variant.verticalInset
     /// The selection's and the hover's corner radius: Slack's 4 pt (8 px at 2x).
-    package static let selectionRadius: CGFloat = 4
+    package static let selectionRadius = SettingsRowPlate.Variant.navigation.radius
     /// The centre of the glyph column from the selection's leading edge: Slack's glyphs centre 16.5 pt in.
     package static let glyphCentre: CGFloat = 16.5
     /// A pane row's symbol size: Slack's outline glyphs are 13 to 14 pt across and 13 pt tall.
@@ -89,13 +90,13 @@ nonisolated package enum SettingsListMetrics {
     /// The badges' trailing inset inside the selection.
     package static let badgeInset: CGFloat = 8
     /// The keyboard focus ring's width and its inset inside the selection.
-    package static let focusRing: CGFloat = 2
+    package static let focusRing = SettingsRowPlate.Variant.selectedOutline
     /// Slack's focus look on Add Account…: the 1 pt `prefsNavFocusRing` line, inside a `prefsNavFocusHalo` halo of this
     /// width that runs out to the pill's edge (`channel-management/032`: a 7 px halo round a 2 px line at 2x;
     /// `channel-management/042`: 3 px and a fading pixel round a 1 px line at 1x).
-    package static let focusHalo: CGFloat = 3
+    package static let focusHalo = SettingsRowPlate.Variant.commandHalo
     /// The focus line's width.
-    package static let focusLine: CGFloat = 1
+    package static let focusLine = SettingsRowPlate.Variant.commandLine
 }
 
 /// The Settings window's pane list (3.24): a view-based table drawn flat on the window's card surface, with no
@@ -513,10 +514,7 @@ final class SettingsPaneRowView: NSTableRowView {
 
     /// The rounded rectangle the selection and hover fill.
     var pill: NSRect {
-        let inset = SettingsListMetrics.selectionInset
-        return NSRect(
-            x: inset, y: SettingsListMetrics.selectionGap, width: max(0, bounds.width - inset),
-            height: max(0, min(bounds.height, SettingsListMetrics.rowHeight) - 2 * SettingsListMetrics.selectionGap))
+        SettingsRowPlate.Variant.navigation.frame(in: bounds)
     }
 
     /// The window's key state, which the list hands every row: the selection is `prefsNavSelected` while the window is
@@ -638,62 +636,32 @@ final class SettingsPaneRowView: NSTableRowView {
         false
     }
 
-    /// Fabric draws the selection, and the focus ring inside it.
-    override func drawSelection(in dirtyRect: NSRect) {
-        let radius = SettingsListMetrics.selectionRadius
-        let fill: NSColor = emphasised ? FabricColor.color(.prefsNavSelected) : NSColor.unemphasizedSelectedContentBackgroundColor
-        fill.setFill()
-        NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
-        if showsFocusRing {
-            let width = SettingsListMetrics.focusRing
-            let ring = NSBezierPath(
-                roundedRect: pill.insetBy(dx: width, dy: width), xRadius: max(radius - width, 1), yRadius: max(radius - width, 1))
-            ring.lineWidth = width
-            FabricColor.color(.prefsNavSelectedText).setStroke()
-            ring.stroke()
-        }
+    /// The list's roles are shared by the selected row and the standalone Add Account focus.
+    private var platePalette: SettingsRowPlate.Palette {
+        SettingsRowPlate.Palette(
+            hover: FabricColor.color(.prefsNavHover), selected: FabricColor.color(.prefsNavSelected),
+            inactive: .unemphasizedSelectedContentBackgroundColor, selectedFocus: FabricColor.color(.prefsNavSelectedText),
+            commandHalo: FabricColor.color(.prefsNavFocusHalo), commandLine: FabricColor.color(.prefsNavFocusRing))
     }
 
-    /// Hover draws `prefsNavHover` behind an unselected row; the keyboard resting on Add Account… draws Slack's focus
-    /// look on its pill, since the row is never filled: a 1 pt `prefsNavFocusRing` line in a 3 pt `prefsNavFocusHalo`
-    /// halo that reaches the pill's edge, so it reads as focus and never as a second selection beside the chosen row's
-    /// fill (the selection's dark blue would also be under 3:1 on the dark card).
+    /// The kit draws the active or inactive plate and any keyboard outline in one measured shape.
+    override func drawSelection(in dirtyRect: NSRect) {
+        let state = SettingsRowPlate.State.pick(chosen: true, active: emphasised, hovered: false, focused: showsFocusRing)
+        SettingsRowPlate.draw(in: bounds, variant: .navigation, state: state, palette: platePalette)
+    }
+
+    /// The kit draws hover and command focus. Add Account's separator still divides the two menu sections.
     override func drawBackground(in dirtyRect: NSRect) {
-        let radius = SettingsListMetrics.selectionRadius
-        if hovering, !isSelected, takesClick {
-            FabricColor.color(.prefsNavHover).setFill()
-            NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
-        }
+        let hover = hovering && !isSelected && takesClick
+        let state = SettingsRowPlate.State.pick(chosen: false, hovered: hover, command: showsCommandRing)
+        SettingsRowPlate.draw(in: bounds, variant: .navigation, state: state, palette: platePalette)
         if row == .addAccount {
-            // The 1 pt `hairline` between the accounts and the panes, in the band at the row's foot, inset 16 pt at the
-            // leading end as the selection is.
             FabricColor.color(.hairline).setFill()
             let band = SettingsListMetrics.hairlineBand
             let top = isFlipped ? SettingsListMetrics.rowHeight + (band - 1) / 2 : (band - 1) / 2
             let inset = SettingsListMetrics.selectionInset
             NSRect(x: inset, y: top, width: max(0, bounds.width - inset), height: 1).fill()
         }
-        if showsCommandRing {
-            Self.drawFocusLook(round: pill)
-        }
-    }
-
-    /// Slack's focus look round `box` (C69, `SlackFocus`): the halo from the box's edge `focusHalo` inwards, its outer
-    /// corners `focusHalo` rounder than the line's, then the 1 pt line just inside it at the selection's radius.
-    static func drawFocusLook(round box: NSRect) {
-        let radius = SettingsListMetrics.selectionRadius
-        let halo = SettingsListMetrics.focusHalo
-        let line = SettingsListMetrics.focusLine
-        let inner = box.insetBy(dx: halo, dy: halo)
-        let ring = NSBezierPath(roundedRect: box, xRadius: radius + halo, yRadius: radius + halo)
-        ring.append(NSBezierPath(roundedRect: inner, xRadius: radius, yRadius: radius))
-        ring.windingRule = .evenOdd
-        FabricColor.color(.prefsNavFocusHalo).setFill()
-        ring.fill()
-        let stroke = NSBezierPath(roundedRect: inner.insetBy(dx: line / 2, dy: line / 2), xRadius: radius - line / 2, yRadius: radius - line / 2)
-        stroke.lineWidth = line
-        FabricColor.color(.prefsNavFocusRing).setStroke()
-        stroke.stroke()
     }
 
     /// No separators between rows.
@@ -938,7 +906,7 @@ final class SettingsPaneCell: SettingsRowCell {
     /// The badge.
     private let badge: SettingsBadge?
     /// The badge's view.
-    private let badgeView = SettingsBadgeView()
+    private let badgeView = SettingsCountBadgeView()
     /// The symbol's name.
     private let symbolName: SymbolName
     /// The name's text.
@@ -970,7 +938,7 @@ final class SettingsPaneCell: SettingsRowCell {
         symbol.frame = NSRect(x: glyphCentre.x - size / 2, y: glyphCentre.y - size / 2, width: size, height: size)
         var right = textTrailing
         if let badge {
-            badgeView.show(badge, on: chosen)
+            badgeView.show(badge, onSelectedRow: chosen == .key)
             let badgeSize = badgeView.fittingSize
             right -= badgeSize.width
             badgeView.frame = NSRect(x: right, y: (bounds.height - badgeSize.height) / 2, width: badgeSize.width, height: badgeSize.height)
@@ -1222,85 +1190,5 @@ final class SettingsNoticeCell: SettingsRowCell {
         line.frame = NSRect(x: left, y: top, width: width, height: textHeight)
         let buttonY = isFlipped ? top + textHeight + 4 : top - 4 - buttonSize.height
         button.frame = NSRect(x: left - 6, y: buttonY, width: buttonSize.width, height: buttonSize.height)
-    }
-}
-
-/// A pane row's badge, in Slack's own blues and never the system accent: the Agents count as a capsule in
-/// `prefsNavSelected` with white digits (4.5:1 in both modes), the Privacy & security dot as an 8 pt `securityMark`
-/// dot. On the chosen row both turn `prefsNavSelectedText`.
-final class SettingsBadgeView: NSView {
-    /// The font of the count digits.
-    private static let countFont = FabricFont.font(size: 11, weight: .bold, design: .standard)
-    /// The label used to measure the capsule's width.
-    private let countLabel = NSTextField(labelWithString: "")
-    /// The badge shown.
-    private var badge: SettingsBadge?
-    /// The row's state.
-    private var state = SettingsRowState.none
-
-    /// An empty badge.
-    init() {
-        super.init(frame: .zero)
-        countLabel.alignment = .center
-        setAccessibilityElement(false)
-    }
-
-    /// Badges are never decoded from archives.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows `badge` for a row in `state`.
-    func show(_ badge: SettingsBadge, on state: SettingsRowState) {
-        self.badge = badge
-        self.state = state
-        if case .count(let count) = badge {
-            // Keep the original label measurement for the capsule's width.
-            var attributes = FabricFont.attributes(.prefsNavAccountDetail)
-            attributes[.font] = Self.countFont
-            countLabel.attributedStringValue = NSAttributedString(string: "\(count)", attributes: attributes)
-        }
-        needsDisplay = true
-    }
-
-    /// The pill's or dot's size.
-    override var fittingSize: NSSize {
-        switch badge {
-        case .count:
-            return NSSize(width: max(18, countLabel.intrinsicContentSize.width + 10), height: 18)
-        case .dot: return NSSize(width: 8, height: 8)
-        case nil: return .zero
-        }
-    }
-
-    /// The badge draws flat.
-    override var allowsVibrancy: Bool {
-        false
-    }
-
-    /// Draws the dot or the capsule and its count.
-    override func draw(_ dirtyRect: NSRect) {
-        let fill: NSColor =
-            switch (state, badge) {
-            case (.key, _): FabricColor.color(.prefsNavSelectedText)
-            case (_, .count): FabricColor.color(.prefsNavSelected)
-            default: FabricColor.color(.securityMark)
-            }
-        fill.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
-
-        guard case .count = badge, let context = NSGraphicsContext.current?.cgContext else {
-            return
-        }
-        let role: ColourRole = state == .key ? .prefsNavSelected : .prefsNavSelectedText
-        let ink = FabricColor.resolved(role, in: DesignAppearance(effectiveAppearance)).color
-        let string = NSAttributedString(string: countLabel.stringValue, attributes: [.font: Self.countFont, .foregroundColor: ink])
-        let line = CTLineCreateWithAttributedString(string)
-        let glyphBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-        context.saveGState()
-        context.textMatrix = .identity
-        context.textPosition = CGPoint(x: bounds.midX - glyphBounds.midX, y: bounds.midY - Self.countFont.capHeight / 2)
-        CTLineDraw(line, context)
-        context.restoreGState()
     }
 }

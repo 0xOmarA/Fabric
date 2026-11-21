@@ -91,8 +91,8 @@ enum WindowGuestAction: CaseIterable, Sendable, CustomTestStringConvertible {
         case .localSearch:
             let pane = try #require(open.window.search)
             pane.search(for: "message")
-            await ServerSearchListingCompositionTests.untilResults(of: pane.model, in: open) { _ in true }
-            let events = ServerSearchListingCompositionTests.events(of: pane.model)
+            await open.scene.settle { if case .shown = pane.page.model.state { true } else { false } }
+            let events = pane.page.cards.map(\.result.record.event)
             return WindowGuestEffect(reached: !events.isEmpty, detail: "local search found \(events)")
         case .localNotificationSettings:
             let settings = open.session.settings

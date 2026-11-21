@@ -108,7 +108,7 @@ struct GalleryContentTests {
         await store.release()
     }
 
-    /// Both grids keep the play mark after the picture arrives and omit it when the tile cannot play a video.
+    /// The gallery keeps the play mark after the picture arrives and omits it for photos.
     @Test(arguments: [DesignAppearance.light, .dark])
     func playableVideoKeepsItsMarkOverTheThumbnail(appearance: DesignAppearance) async throws {
         // Arrange
@@ -127,12 +127,6 @@ struct GalleryContentTests {
         let thumbnail = try PictureKeepingTests.image(side: 16)
         let files = try CountingMediaFiles.overRepository(named: "video-marks")
         let appearanceName: NSAppearance.Name = appearance == .dark ? .darkAqua : .aqua
-        let result = SearchFileResult(
-            event: playable.id, room: Self.room, name: playable.shownName, kind: .visual, sender: SearchSender(user: nil, name: ""),
-            roomName: "", date: "", media: playable.item)
-        let unavailable = SearchFileResult(
-            event: try EventId("$unavailable"), room: Self.room, name: "Unavailable", kind: .visual, sender: SearchSender(user: nil, name: ""),
-            roomName: "", date: "")
 
         // Act
         let tile = FilesTileItem()
@@ -151,25 +145,13 @@ struct GalleryContentTests {
         tile.stopThumbnail()
         let photoHasMark = !filesMark.isHidden
 
-        let search = SearchVisualsRowView(files: [result, unavailable], pictures: [:])
-        search.appearance = NSAppearance(named: appearanceName)
-        search.setFrameSize(NSSize(width: 400, height: 120))
-        search.layout()
-        let searchMark = try #require(search.tile(at: 0)?.subviews.compactMap { $0 as? VideoPlayMark }.first)
-        let beforeSearch = !searchMark.isHidden
-        search.show(thumbnail, for: playable.id)
-        let unavailableMark = search.tile(at: 1)?.subviews.compactMap { $0 as? VideoPlayMark }.first
-        searchMark.updateLayer()
         await store.release()
 
         // Assert
         #expect(beforeFiles && afterFiles && !photoHasMark)
-        #expect(beforeSearch && !searchMark.isHidden && unavailableMark?.isHidden == true)
-        #expect(filesMark.image != nil && searchMark.image != nil)
+        #expect(filesMark.image != nil)
         #expect(filesFrame == NSRect(x: 38, y: 38, width: 44, height: 44))
-        #expect(searchMark.frame == NSRect(x: 26, y: 26, width: 44, height: 44))
         #expect(filesTint == FabricColor.resolved(.mediaDim, in: appearance).color.cgColor)
-        #expect(searchMark.layer?.backgroundColor == filesTint)
     }
 
     /// The automatic download limit Settings › Media chose is the limit an image without a sender thumbnail is drawn

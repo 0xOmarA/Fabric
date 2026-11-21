@@ -31,16 +31,17 @@ extension CapabilityApp {
             field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
         }
         try await settle("the query row under the field") {
-            if case .typing(let rows) = field.content, case .query(text)? = rows.first { true } else { false }
+            field.driver.panel.content.rows.contains(.query(text))
         }
         await act {
             _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
         }
         try await settle("the results card for \(text)") {
-            guard let search = window.search, search.isOpen, search.results.query == text else {
+            guard let search = window.search, search.isOpen, search.page.model.text.text == text else {
                 return false
             }
-            return search.results.statusText == nil || !search.results.displayed.isEmpty
+            if case .shown = search.page.model.state { return true }
+            return false
         }
     }
 
@@ -52,19 +53,29 @@ extension CapabilityApp {
         guard let search = window.search else {
             throw CapabilityFailure.rested("a search", report: "the window has no search")
         }
-        await act { search.results.choose(event) }
+        await act { search.page.choose(event) }
         try await settle("the conversation of \(event.rawValue) beside the results, jumping to it") {
             window.timeline.searchJump?.event == event && TimelineItem.contains(row: .item(.event(event)), in: window.timeline.displayed)
         }
         return try rowView(of: event, in: .conversation)
     }
 
-    /// The results card's rows: each hit's event and where it was found.
-    func searchResults() throws -> [ShownSearchResult] {
+    /// The result cards from the composed results page.
+    func searchResults() throws -> [SearchMessageResult] {
         guard let search = try window.search else {
             throw CapabilityFailure.rested("a search", report: "the window has no search")
         }
-        return search.results.displayed.map { ShownSearchResult(event: $0.hit.event, room: $0.hit.room, source: $0.source) }
+        return search.page.cards.map(\.result)
+    }
+
+    /// Asks the composed account's older-history service for one page in `room`.
+    func searchOlderMessages(for text: String, in room: RoomId) async throws -> ServerSearchPage {
+        let session = try session
+        guard case .offered = session.capabilities.availability(of: .serverSearch) else {
+            throw CapabilityFailure.rested("older-message search", report: "the account does not offer server search")
+        }
+        try await settle("the account's search lease") { await session.surface.owner.runtime() != nil }
+        return try await session.surface.serverSearch.search(ServerSearchRequest(term: UserText(text), rooms: [room], batch: nil))
     }
 
     // MARK: Forms
@@ -204,14 +215,4 @@ extension CapabilityApp {
             return message.header
         }.first
     }
-}
-
-/// One row of the results card, as a capability test compares it with what tuwunel's own search finds.
-struct ShownSearchResult: Sendable, Equatable {
-    /// The hit's event.
-    let event: EventId
-    /// Its room.
-    let room: RoomId
-    /// Where it was found.
-    let source: SearchResultSource
 }

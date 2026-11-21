@@ -1,4 +1,5 @@
 package import FabricPresentation
+internal import FabricComponents
 internal import FabricCore
 package import Foundation
 package import SwiftUI
@@ -137,7 +138,7 @@ package struct DeviceListCard: View {
     }
 
     /// A row's height (3.14.13).
-    package static let rowHeight: CGFloat = 52
+    package static let rowHeight = SettingsRowPlate.Variant.securityHeight
     /// The tile's side.
     package static let tileSide: CGFloat = 32
     /// The hairlines' leading inset: the text's leading edge.
@@ -233,8 +234,9 @@ package struct DeviceListCard: View {
         .padding(.horizontal, 12)
         .frame(height: Self.rowHeight)
         .background(
-            RoundedRectangle(cornerRadius: Self.selectionRadius, style: .continuous).fill(selected ? colour(.prefsNavSelected) : Color.clear)
-                .padding(.horizontal, Self.selectionInset).padding(.vertical, 2))
+            SettingsRowPlateHost(
+                variant: .securityDevice, state: .pick(chosen: selected, hovered: false),
+                palette: .init(hover: .clear, selected: NSColor(colour(.prefsNavSelected)))))
         .contentShape(Rectangle())
         .onTapGesture {
             selection = row.id
@@ -247,9 +249,9 @@ package struct DeviceListCard: View {
     }
 
     /// The selection's inset from the card's sides, as Slack's Preferences list selection sits inside its column.
-    package static let selectionInset: CGFloat = 4
+    package static let selectionInset = SettingsRowPlate.Variant.securityInset
     /// The selection's corner radius.
-    package static let selectionRadius: CGFloat = 8
+    package static let selectionRadius = SettingsRowPlate.Variant.securityDevice.radius
     /// The device glyph's size (3.14.13).
     package static let glyphSize: CGFloat = 17
     /// The seal's size (3.14.5).

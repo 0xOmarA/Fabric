@@ -204,8 +204,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var rowHeightsChanged: @MainActor () -> Void = {}
     /// The message edited in place over its row, if any (DESIGN.md C61).
     var inlineEdit: InlineEditPlacement?
-    /// The height of each shown row.
-    var heights: [TimelineRowID: CGFloat] = [:]
+    /// The table height and footer geometry of each shown row.
+    var rowMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
     /// The people whose name the pills learned since the rows were last applied: the rows naming them read anew.
     var renamedPending: Set<UserId> = []
     /// The width heights were computed for.
@@ -502,7 +502,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             loopAlarm = ListLoopAlarm()
             repeatedRowsReported = false
             displayed = []
-            heights = [:]
+            rowMeasurements = [:]
             visibility.reset()
             focus = .none
             pendingOriginal = nil
@@ -562,7 +562,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func clear() {
         model = nil
         displayed = []
-        heights = [:]
+        rowMeasurements = [:]
         visibility.reset()
         focus = .none
         pendingOriginal = nil
@@ -977,8 +977,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package func height(
         of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none
     ) -> CGFloat {
-        if let edited = inlineEditHeight(of: item.id) {
-            return edited
+        measure(of: item, width: width, key: key, intro: intro, historyKeys: historyKeys).height
+    }
+
+    /// Measures the row's height and reactions at the width the table will apply.
+    func measure(
+        of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none
+    ) -> TimelineRowMeasurement {
+        if let edited = inlineEditHeight(of: item.id), var measured = rowMeasurements[item.id] {
+            measured.height = edited
+            return measured
         }
         let layout = environment.textLayout
         let text: Double
@@ -990,7 +998,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else {
             text = 0
         }
-        return TimelineRowMetrics.height(
+        return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
             previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil })
     }
@@ -1018,7 +1026,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         keepingReadingPlace(of: model) {
-            heights[row] = height(of: displayed[index], width: width, key: model.key)
+            rowMeasurements[row] = measure(of: displayed[index], width: width, key: model.key)
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
             reconfigure(rows: IndexSet(integer: index))
         }
@@ -1028,16 +1036,23 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The configuration of the row at `index`.
     func configuration(at index: Int) -> TimelineRowConfiguration? {
-        guard displayed.indices.contains(index), let model, let width = layoutWidth else {
+        guard displayed.indices.contains(index), let model, let proposed = layoutWidth else {
             return nil
         }
         let item = displayed[index]
+        let measurement = rowMeasurements[item.id]
+        let width = measuredWidth(of: item.id, fallback: proposed)
         return TimelineRowConfiguration(
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
             previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale, columnWidth: CGFloat(width.points),
-            tile: mediaTile(of: item))
+            tile: mediaTile(of: item), measurement: measurement)
+    }
+
+    /// The column whose height and child frames were installed for `row`.
+    func measuredWidth(of row: TimelineRowID, fallback: LayoutWidth) -> LayoutWidth {
+        rowMeasurements[row].flatMap { try? LayoutWidth(points: Double($0.textWidth)) } ?? fallback
     }
 
     /// Keeps the pictures the shown rows and intro want subscribed, and lets go of the others (C28).
@@ -1478,10 +1493,10 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// A lookup: every row's height was computed before it was inserted.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         statistics.heightLookups += 1
-        guard displayed.indices.contains(row), let height = heights[displayed[row].id] else {
+        guard displayed.indices.contains(row), let measurement = rowMeasurements[displayed[row].id] else {
             return TimelineRowMetrics.compactHeight
         }
-        return height
+        return measurement.height
     }
 
     /// A reused row view of the row's kind, configured with precomputed values.

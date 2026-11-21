@@ -1,5 +1,6 @@
 import AppKit
 import FabricAccount
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricTestScratchTesting
@@ -421,7 +422,7 @@ struct SettingsPaneListLookTests {
         defer { hosted.window.close() }
 
         // Act
-        let badges = Self.descendants(of: hosted.columns.list.table).filter { NSStringFromClass(type(of: $0)).contains("SettingsBadgeView") && $0.frame.width > 0 }
+        let badges = Self.descendants(of: hosted.columns.list.table).compactMap { $0 as? SettingsCountBadgeView }.filter { !$0.isHidden }
         let dot = try #require(badges.first { $0.frame.width == 8 })
         let capsule = try #require(badges.first { $0.frame.width > 8 })
         let dotCentre = try PixelGrid(try GalleryRenderer.bitmap(of: dot)).colour(atPoint: CGPoint(x: 4, y: 4)).hex
@@ -437,6 +438,42 @@ struct SettingsPaneListLookTests {
         // Assert
         #expect(Self.near(dotCentre, FabricColor.resolved(.securityMark, in: appearance).hex, within: 3), "\(String(dotCentre, radix: 16))")
         #expect(capsuleInk.contains { Self.near($0, capsuleBlue, within: 3) }, "\(Set(capsuleInk).map { String($0, radix: 16) })")
+    }
+
+    /// Only the chosen row in a key window inverts its count. An absent count leaves the label and badge hidden.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func selectedCountKeepsItsFullValueAndFollowsTheWindowKeyState(appearance: DesignAppearance) throws {
+        // Arrange
+        let model = Self.model(accounts: [ava], choosing: .agents(request: nil))
+        model.showBadges(SettingsBadges(pendingAgentRequests: 1234, macUnverified: false))
+        let hosted = Hosted(model: model, appearance: appearance)
+        defer { hosted.window.close() }
+        let list = hosted.columns.list
+        let point = CGPoint(x: 3, y: 9)
+
+        // Act
+        let selected = try #require(Self.descendants(of: list.table).compactMap { $0 as? SettingsCountBadgeView }.first { !$0.isHidden })
+        let selectedFrame = selected.frame
+        let selectedFill = try PixelGrid(GalleryRenderer.bitmap(of: selected)).colour(atPoint: point)
+        let selectedText = selected.digitsLabel.stringValue
+        let spoken = hosted.elements.compactMap { $0.accessibilityLabel() }.first { $0.hasPrefix("Agents,") }
+        list.keyState = .notKey
+        hosted.root.layoutSubtreeIfNeeded()
+        let inactiveFill = try PixelGrid(GalleryRenderer.bitmap(of: selected)).colour(atPoint: point)
+        model.showBadges(.none)
+        list.refresh()
+        hosted.root.layoutSubtreeIfNeeded()
+        let hasBadgeAfterClearing = Self.descendants(of: list.table).contains { $0 is SettingsCountBadgeView && !$0.isHidden }
+        let spokenAfterClearing = hosted.elements.compactMap { $0.accessibilityLabel() }.first { $0.hasPrefix("Agents") }
+
+        // Assert
+        #expect(selectedFrame.height == 18 && selectedFrame.width > 18)
+        #expect(selectedText == "1234")
+        #expect(spoken?.contains("1234") == true)
+        #expect(selectedFill.deltaE(to: FabricColor.resolved(.prefsNavSelectedText, in: appearance)) < 3)
+        #expect(inactiveFill.deltaE(to: FabricColor.resolved(.prefsNavSelected, in: appearance)) < 3)
+        #expect(!hasBadgeAfterClearing)
+        #expect(spokenAfterClearing == "Agents")
     }
 
     /// The hairline between the accounts and the panes is drawn in the 17 pt band at the foot of Add Account…, 8 pt under

@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricCore
 package import FabricNotify
 package import FabricPresentation
@@ -24,7 +25,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     /// The header's height.
     static let headerHeight: CGFloat = 46
     /// A row's height.
-    static let rowHeight = SidebarRowMetrics.mentionHeight
+    static let rowHeight = ActivityCardGeometry.mentionHeight
     /// The end line's height.
     static let endHeight: CGFloat = 52
 
@@ -104,6 +105,8 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         table.addTableColumn(column)
         table.headerView = nil
         table.style = .plain
+        table.intercellSpacing = .zero
+        table.selectionHighlightStyle = .none
         table.backgroundColor = .clear
         table.rowHeight = Self.rowHeight
         table.dataSource = self
@@ -123,7 +126,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         emptyTitle.alignment = .center
         emptyLine.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
         emptyLine.alignment = .center
-        let container = NSView()
+        let container = ActivityCardField(fill: FabricColor.color(.tabField))
         for part in [header, scrollView, emptyTitle, emptyLine] as [NSView] {
             container.addSubview(part)
         }
@@ -282,11 +285,11 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     }
 
     /// The mention's identity, shown text and pictures already decoded by the account.
-    package func words(of row: MentionRow) -> SidebarMentionRow {
+    package func words(of row: MentionRow) -> ActivityMentionCard.Content {
         let room = row.roomName.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? row.room.rawValue
         let context = L10n.mentionsContext(room: room, time: row.time)
         guard case .shown(let content) = row.event, let header = Self.senderHeader(of: row) else {
-            return SidebarMentionRow(id: row.id, context: context, sender: "", body: "", address: nil, picture: .personNotKnown)
+            return ActivityMentionCard.Content(event: row.id, address: nil, context: context, sender: "", excerpt: "", picture: .unknown)
         }
         let body = TimelineText.summary(
             of: content, context: TimelineRowContext(
@@ -294,9 +297,9 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         let image = header.senderAvatar.flatMap { uri in
             people?.images[PersonPhoto(uri: uri, pixels: TimelinePeoplePhotos.rowPixels)] ?? keptPictures?.picture(of: uri)
         }
-        return SidebarMentionRow(
-            id: row.id, context: context, sender: TimelineText.senderName(header.senderLabel), body: body,
-            address: header.senderAvatar, picture: image.map(AvatarContent.photo) ?? .defaultAvatar(userID: header.sender))
+        return ActivityMentionCard.Content(
+            event: row.id, address: header.senderAvatar, context: context, sender: TimelineText.senderName(header.senderLabel),
+            excerpt: body, picture: image.map { .photo(header.sender, $0) } ?? .generated(header.sender))
     }
 
     /// Activates the row chosen by AppKit's click or Return handling.
@@ -322,9 +325,9 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     /// The header's and the empty state's colours in the current appearance.
     private func refreshColours() {
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
-            header.textColor = FabricColor.color(.listTextUnread)
-            emptyTitle.textColor = FabricColor.color(.listTextUnread)
-            emptyLine.textColor = FabricColor.color(.listMeta)
+            header.textColor = FabricColor.color(.nameText)
+            emptyTitle.textColor = FabricColor.color(.nameText)
+            emptyLine.textColor = FabricColor.color(.metaText)
         }
     }
 
@@ -345,7 +348,7 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
         displayed.count + (endLine == nil ? 0 : 1)
     }
 
-    /// A message row is 76 pt, the end line 52.
+    /// The kit sets each card's pitch. The pagination footer retains its own height.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         displayed.indices.contains(row) ? Self.rowHeight : Self.endHeight
     }
@@ -374,8 +377,17 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
     }
 
     /// Creates the picture at the shared row's requested size with the account's existing renderer.
-    private static func makePicture(side: CGFloat) -> AvatarView {
-        AvatarView(side: side, surface: .card)
+    private static func makePicture(side: CGFloat) -> (view: AvatarView, display: (PersonPictureState) -> Void) {
+        let portrait = AvatarView(side: side, surface: .card)
+        return (portrait, { [weak portrait] state in
+            if let image = state.pixels {
+                portrait?.show(.photo(image))
+            } else if let user = state.user {
+                portrait?.show(.defaultAvatar(userID: user))
+            } else {
+                portrait?.show(.personNotKnown)
+            }
+        })
     }
 
     /// AppKit supplies the cell for the sidebar row. The footer has its own controls and starts the next read.
@@ -409,7 +421,7 @@ package final class MentionsTable: NSTableView {
     }
 }
 
-/// The Mentions list's end line (DESIGN.md 3.5.6): what the server may still hold, centred in 12 pt `listMeta`, with Try
+/// The Mentions list's end line (DESIGN.md 3.5.6): what the server may still hold, centred in 12 pt `metaText`, with Try
 /// Again under it after a request failed.
 package final class MentionsEndCell: NSTableCellView {
     /// The line.
@@ -439,9 +451,9 @@ package final class MentionsEndCell: NSTableCellView {
     /// The line centred, Try Again under it.
     override package func layout() {
         super.layout()
-        let width = max(bounds.width - SidebarRowMetrics.mentionInset * 2, 0)
+        let width = max(bounds.width - ActivityCardGeometry.mentionFooterInset * 2, 0)
         let lineTop = retry.isHidden ? bounds.midY + 8 : bounds.height - 6
-        line.frame = CGRect(x: SidebarRowMetrics.mentionInset, y: lineTop - 16, width: width, height: 16)
+        line.frame = CGRect(x: ActivityCardGeometry.mentionFooterInset, y: lineTop - 16, width: width, height: 16)
         let size = retry.fittingSize
         retry.frame = CGRect(x: (bounds.width - size.width) / 2, y: 4, width: size.width, height: size.height)
     }
@@ -455,7 +467,7 @@ package final class MentionsEndCell: NSTableCellView {
     /// The line's colour in the current appearance.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            line.textColor = FabricColor.color(.listMeta)
+            line.textColor = FabricColor.color(.metaText)
         }
     }
 }

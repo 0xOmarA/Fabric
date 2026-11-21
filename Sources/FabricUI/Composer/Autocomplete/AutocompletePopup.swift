@@ -1,4 +1,5 @@
 internal import FabricRichText
+internal import FabricComponents
 internal import FabricTextLayout
 package import AppKit
 package import FabricCore
@@ -205,8 +206,7 @@ package final class AutocompleteRowView: NSTableRowView {
         guard chosen else {
             return
         }
-        FabricColor.color(.suggestionSelection).setFill()
-        bounds.fill()
+        CompactListRowView.drawSelection(in: bounds, colour: FabricColor.color(.suggestionSelection))
     }
 
     /// The table's own selection is never drawn.
@@ -226,6 +226,8 @@ package final class SuggestionCell: NSView {
     package static let pictureGap: CGFloat = 8
     /// The title to the detail.
     package static let detailGap: CGFloat = 8
+    /// Space the label cell needs in addition to the measured title.
+    private static let labelClearance: CGFloat = 4
     /// The title's font.
     package static let titleFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
     /// The detail's font.
@@ -381,18 +383,16 @@ package final class SuggestionCell: NSView {
     /// The picture 16 pt in, the title after it and the detail after the title, laid out at whatever width the list gives.
     override package func layout() {
         super.layout()
-        let centre = bounds.height / 2
-        let hasPicture = suggestion.leading != .none
-        let picture = CGRect(x: Self.inset, y: centre - Self.picture / 2, width: Self.picture, height: Self.picture)
-        avatar?.frame = picture
-        packImage?.frame = picture
-        emoji.frame = picture.insetBy(dx: -4, dy: -3)
-        let leading = hasPicture ? picture.maxX + Self.pictureGap : Self.inset
-        let available = max(bounds.width - leading - Self.inset, 0)
-        let titleWidth = min(label.attributedStringValue.size().width.rounded(.up) + 4, available)
-        label.frame = CGRect(x: leading, y: centre - 10, width: titleWidth, height: 20)
-        let detailLeading = label.frame.maxX + Self.detailGap
-        detail.frame = CGRect(x: detailLeading, y: centre - 8.5, width: max(bounds.width - detailLeading - Self.inset, 0), height: 17)
+        let layout = CompactListRowVariant.completion
+        let frames = layout.frames(
+            in: bounds, role: .entry, hasLeading: suggestion.leading != .none,
+            titleWidth: label.attributedStringValue.size().width.rounded(.up) + Self.labelClearance,
+            detailWidth: bounds.width, rtl: userInterfaceLayoutDirection == .rightToLeft)
+        avatar?.frame = frames.leading
+        packImage?.frame = frames.leading
+        emoji.frame = frames.leading.insetBy(dx: -4, dy: -3)
+        label.frame = frames.title
+        detail.frame = frames.detail
     }
 }
 
@@ -410,7 +410,7 @@ nonisolated package struct SuggestionPlacement: Sendable, Equatable {
     package static let commandWidth: CGFloat = 380
     /// A row's height, Slack's: `composer/030` (2x) measures 64 px a row, and `message-actions/060` 57.6 px at the 1.76x
     /// its 15 pt `:large_blue_circle:` (204 px) gives.
-    package static let rowHeight: CGFloat = 32
+    package static let rowHeight = CompactListRowVariant.completion.height
     /// The rows shown before the list scrolls.
     package static let visibleRows = 8
     /// The panel's corner radius, Slack's.

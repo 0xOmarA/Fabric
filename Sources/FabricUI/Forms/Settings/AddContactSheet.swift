@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import Foundation
 internal import SwiftUI
@@ -43,13 +44,10 @@ struct AddContactSheet: View {
     /// The typed code.
     @State private var code = ""
 
-    /// The sheet's width.
-    static let width: CGFloat = 420
-
     /// The sheet.
     var body: some View {
         let state = model.contactSheet ?? .entering(.email, problem: nil)
-        PrefsSheet(title(state), width: Self.width, leading: resendButton(state), close: { model.perform(.closeContactSheet) }) {
+        FormSheet(title(state), size: .compact, leading: resendButton(state), close: { model.perform(.closeContactSheet) }) {
             pageBody(state)
         } footer: {
             footer(state)

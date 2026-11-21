@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 
 /// A button of the main window that joins the key-view loop as AppKit's buttons do, only with Keyboard Navigation on
 /// (DESIGN.md 3.0, 3.32.5), reading the setting from its window (`ShellWindow.keyboardNavigation`) rather than from the
@@ -13,23 +14,24 @@ package import AppKit
 /// let star = KeyStopButton()
 /// window.keyboardNavigation = { true }   // the star now joins the loop
 /// ```
-package class KeyStopButton: NSButton {
+package class KeyStopButton: ActionButtonView {
     /// The pointing hand while the pointer is over the enabled button where a click reaches it.
     package let pointerHand = PointerHand()
 
     /// A button with its hand.
     override package init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        keyboardNavigation = { [weak self] in
+            guard let self else {
+                return false
+            }
+            return ShellWindow.keyboardNavigation(for: self)
+        }
         pointerHand.install(on: self)
     }
 
     /// Buttons are built in code only.
     package required init?(coder: NSCoder) {
         nil
-    }
-
-    /// A stop of the key-view loop while it is enabled, drawn and takes focus, and Keyboard Navigation is on.
-    override package var canBecomeKeyView: Bool {
-        isEnabled && !isHiddenOrHasHiddenAncestor && acceptsFirstResponder && ShellWindow.keyboardNavigation(for: self)
     }
 }

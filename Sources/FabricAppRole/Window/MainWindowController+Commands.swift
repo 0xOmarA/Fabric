@@ -571,7 +571,6 @@ extension MainWindowController: MenuCommandHandling {
         guard session != nil else {
             return
         }
-        searchField.choose(.everywhere, name: nil)
         focus.focus(.searchField)
         searchField.noteFocus()
     }
@@ -695,7 +694,7 @@ extension MainWindowController: MenuCommandHandling {
         if let title {
             controller.title = title
         }
-        let sheet = SheetWindow(contentViewController: controller)
+        let sheet = SheetWindow(fitting: controller)
         let size = sheet.contentRect(forFrameRect: sheet.frame).size
         sheet.styleMask = [.titled, .fullSizeContentView]
         sheet.titleVisibility = .hidden

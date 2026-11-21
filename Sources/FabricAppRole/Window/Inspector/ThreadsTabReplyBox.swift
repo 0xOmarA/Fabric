@@ -85,7 +85,7 @@ extension ThreadListViewController {
         guard let index = rows.firstIndex(where: { $0.id.root == root && $0.id.place == .reply }), let width = layoutWidth else {
             return
         }
-        heights[rows[index].id] = height(of: rows[index], width: width)
+        rowMeasurements[rows[index].id] = measure(of: rows[index], width: width)
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
         if let view = table.rowView(atRow: index, makeIfNecessary: false) {
             configure(view, at: index)

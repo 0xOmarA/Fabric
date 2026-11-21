@@ -20,14 +20,17 @@ struct CountBadgeAdapterTests {
         // Act
         badge.show(.count(1234), onSelectedRow: selected, contrast: contrast)
         let count = badge.digitsLabel.stringValue
+        let countHasSymbol = badge.subviews.contains { $0 is NSImageView }
         let capsule = try PixelGrid(GalleryRenderer.bitmap(of: badge))
         badge.show(.dot, onSelectedRow: selected, contrast: contrast)
         let dot = try PixelGrid(GalleryRenderer.bitmap(of: badge))
         let dotText = badge.digitsLabel.stringValue
+        let dotHasSymbol = badge.subviews.contains { $0 is NSImageView }
         badge.show(nil, onSelectedRow: selected, contrast: contrast)
 
         // Assert
         #expect(count == "1234" && capsule.height == 36)
+        #expect(!countHasSymbol && !dotHasSymbol)
         #expect(dot.width == 16 && dot.height == 16 && dotText.isEmpty)
         #expect(capsule.colour(atPoint: CGPoint(x: 2, y: 9)).deltaE(to: FabricColor.resolved(selected ? selectionRole : .prefsNavSelected, in: appearance)) < 3)
         #expect(dot.colour(atPoint: sample).deltaE(to: FabricColor.resolved(selected ? selectionRole : .securityMark, in: appearance)) < 3)

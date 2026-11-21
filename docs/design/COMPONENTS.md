@@ -30,6 +30,14 @@ An implementation edit should compile one family and link one test bundle in the
 
 Keep the single JSON list so existing hand-ins can merge with their inventory edits intact. Run `/usr/bin/python3 scripts/lib/merge-component-inventory.py --install` once in a fresh clone. The driver merges by component name, combines independent owner and caller changes, and reports incompatible edits as Git conflicts. Admission uses the tracked driver for its merges, and the inventory tests check the merged counts against the source.
 
+## AppKit form layout
+
+`AppKitFormLayout` supplies the vertically aligned column and the C67 sheet arrangement. The app passes
+its title and optional subtitle, close control, body, refusal, step and ordered actions. The sheet keeps
+the 24 pt edges, the 28 pt close, 10 pt between actions and 24 pt from the final content to the footer.
+The step stays at the leading edge and the actions go at the trailing edge. A body or refusal change
+publishes a new preferred size on the existing controller. The app supplies control policy and styled text.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
@@ -37,6 +45,19 @@ Pass typed identity, display facts, a measured variant, and the actions the curr
 AppKit callers attach the kit view directly and update it with new inputs as cells are reused. SwiftUI callers embed the same view through its representable with the same sizing rule. Give a component the name of the thing a person sees or uses. Give its role variants semantic names and cite their DESIGN.md C/SM measurements. Avoid caller overrides for appearance or internal spacing. Keep platform-owned fields and menus on their native editing and navigation paths.
 
 Declare every reachable state, including the precedence of combined states. A passive picture has no hover, pressed, selected, focused, or disabled state. Its enclosing action may have those states. An interactive control owns the click target, keyboard activation, focus treatment, accessibility label, role and actions. A host registers a key stop when needed. An absent action takes no hit area or key stop.
+
+## Settings sections and labeled rows
+
+`FormSection` takes a heading, an optional description, and the available rows. A section with no rows takes no
+space. The whole row stack starts 12 pt after the heading or description, even when it has several children.
+The description starts 4 pt after the heading. `FormSectionBreak` takes the hairline colour between sections
+and reserves 24 pt on each side. Within a section it reserves a 24 pt gap.
+
+`LabeledFormRow` takes a measured select or read-only value style, the optional visible label, the control or
+value, and optional help. A select's label sits 6 pt above the control and its help 4 pt below. Settings' identity
+server and the other section-named selects omit the row label. A read-only value sits 2 pt below its label
+and remains selectable. Both row roles keep the 10 pt bottom inset. The app supplies control behavior,
+accessibility names and text colours.
 
 ## Person picture
 
@@ -52,6 +73,27 @@ Declare every reachable state, including the precedence of combined states. A pa
 
 Room monograms and presence/count marks have separate semantic roles. `AvatarView` composes those around the picture tile. A member stack or a reply summary owns the positions and ordering of its individual portraits. The account profile photo button owns editor actions, capability and progress chrome around the same picture.
 
+## SwiftUI sheet
+
+`SheetShell` takes a title, a measured size, the current body, and actions in reading order. The app adapter supplies the
+dialog title style, close control, and card surface. Verification supplies its native heading and phase actions.
+The dialog preserves the 24 pt edge inset, 20 pt header-to-body gap, 24 pt body-to-footer gap, and 12 pt action
+spacing. Resend and progress sit at the leading edge. Cancel precedes the primary action at the trailing edge.
+Verification uses 14 pt vertical gaps and divides its actions across the footer.
+
+| Width | Use |
+| --- | --- |
+| 420 pt | Contact, photo, discovery, and identity forms |
+| 440 pt | Verification |
+| 460 pt | Room report |
+| 480 pt | Export Logs with a native window title and trailing Close |
+| 520 pt | Password, account departure, privacy and recovery, theme, device rename, agent approval, and conversation activity |
+| 720 pt | Agent activity with a bounded table |
+
+The shell takes the natural height of its current content. Validation, waiting and result states can grow or shrink
+the same sheet. A caller with scrolling content supplies the bounded viewport. AppKit-hosted SwiftUI sheets publish
+their current preferred size through a single host. The shell names the sheet window for accessibility.
+
 ## Family catalogue and ownership
 
 These are the contracts for subsequent landings. A row or shell owns its arrangement of child components, and the owner of the caller file makes the integration edit. Each landing moves the whole migrated contract, its current and legacy callers, and the applicable views and tests. Delete each displaced implementation with its last caller.
@@ -66,6 +108,14 @@ These are the contracts for subsequent landings. A row or shell owns its arrange
 | Search and shell | Search field and suggestion panel, result navigation and cards, toolbar band, rail and shell card. Start with `Search/`, `Shell/`, `Window/InterfaceParts.swift` and search routing. Keep results, selection, capability checks and editor state on the shipped path when deleting earlier generations. | Move every suggestion caller onto the ordered panel. |
 
 Shared manifest, inventory, and gallery infrastructure belong to the foundation. Rows owns the Mentions list, SearchShell owns its frame and route, and Feedback owns its footer contract. Messages owns reply summary and attachment contracts, and SearchShell edits the search card that consumes them. Settings row files remain with Forms and use the row and mark APIs.
+
+## Settings choice rows
+
+`ChoiceRowLayout` places the native choice mark on the first text line and aligns help under the label. The
+Preferences adapter supplies the mark's 13 pt side and title gap, the label's activation, and the current value.
+Settings rows place single-line choices on a 26 pt pitch. Inline choices let their containing stack set the gap.
+A dependent placement indents 24 pt and disables the mark and title together while its parent is off.
+The native mark retains the keyboard stop and spoken state.
 
 ## Gallery, lint and inventory
 

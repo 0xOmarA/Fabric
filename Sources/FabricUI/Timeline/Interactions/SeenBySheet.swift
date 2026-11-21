@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -50,7 +51,7 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
     /// How many readers one page holds.
     package static let pageSize = 200
     /// One row's height.
-    static let rowHeight: CGFloat = 40
+    static let rowHeight = CompactListRowVariant.receipt(scroller: FormKit.listScrollerWidth).height
     /// The list's height.
     static let listHeight: CGFloat = 360
     /// The sheet's width.
@@ -410,30 +411,20 @@ final class SeenByRowView: NSTableCellView {
     init(name: String, time: String, face: AvatarContent) {
         self.face = face
         super.init(frame: .zero)
-        let avatar = AvatarView(side: 28, surface: .card)
-        avatar.show(face)
-        avatar.translatesAutoresizingMaskIntoConstraints = false
-        avatar.setAccessibilityElement(false)
-        let nameLabel = FormKit.label(name, font: FabricFont.font(size: 15, weight: .bold, design: .standard), ink: .nameText)
-        nameLabel.lineBreakMode = .byTruncatingTail
-        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let timeLabel = FormKit.label(time, font: FormKit.metaFont, ink: .metaText)
-        timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        for view in [avatar, nameLabel, timeLabel] as [NSView] {
-            view.setAccessibilityElement(false)
-            addSubview(view)
-        }
-        NSLayoutConstraint.activate([
-            avatar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-            avatar.centerYAnchor.constraint(equalTo: centerYAnchor),
-            avatar.widthAnchor.constraint(equalToConstant: 28),
-            avatar.heightAnchor.constraint(equalToConstant: 28),
-            nameLabel.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 10),
-            nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            timeLabel.leadingAnchor.constraint(greaterThanOrEqualTo: nameLabel.trailingAnchor, constant: 12),
-            timeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8 - FormKit.listScrollerWidth),
-            timeLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+        let variant = CompactListRowVariant.receipt(scroller: FormKit.listScrollerWidth)
+        let portrait = AvatarView(side: variant.leadingSide, surface: .card)
+        portrait.show(face)
+        let body = CompactListRowView(variant: variant, leading: portrait)
+        body.title.stringValue = name
+        body.title.font = FabricFont.font(size: 15, weight: .bold, design: .standard)
+        body.title.textColor = FabricColor.color(.nameText)
+        body.detail.stringValue = time
+        body.detail.font = FormKit.metaFont
+        body.detail.textColor = FabricColor.color(.metaText)
+        body.detail.isHidden = time.isEmpty
+        body.frame = bounds
+        body.autoresizingMask = [.width, .height]
+        addSubview(body)
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
         setAccessibilityLabel(time.isEmpty ? name : L10n.actionsMenuSeenByPerson(person: UserText(name), time: time))

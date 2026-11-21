@@ -41,16 +41,13 @@ struct SearchSenderNamesCapabilityTests {
             try await app.settle("the room in the list, never opened") { session.listModel.content.items.contains { $0.id == room } }
 
             // Act
+            let page = try await app.searchOlderMessages(for: "ferry", in: room)
             try await app.searchMessages(for: "ferry")
-            let window = try app.window
-            await app.act { window.search?.results.serverButton.performClick(nil) }
-            try await app.settle("Bob's message on the server's page, described") {
-                window.search?.results.content?.cards.contains { $0.hit.event == bobs } == true
-            }
-            let card = window.search?.results.content?.cards.first { $0.hit.event == bobs }
+            let result = try app.searchResults().first { $0.record.event == bobs }
 
             // Assert
-            #expect(card?.sender.name == "Robert Ross")
+            #expect(page.results.contains { $0.event == bobs })
+            #expect(result?.senderName == "Robert Ross")
         }
     }
 }

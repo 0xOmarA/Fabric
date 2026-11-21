@@ -59,6 +59,8 @@ nonisolated package struct TimelinePage: Sendable {
     package var unreadStart: UnreadStartPosition = .nothingUnread
     /// Whether the store counts anything of the main timeline unread now, whatever the window holds.
     package var anythingUnread = false
+    /// Where the first timeline snapshot would open a cold room.
+    var openingAnchor: TimelineAnchor?
 }
 
 /// One row of a page.
@@ -372,6 +374,27 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
     }
 }
 
+/// The opening anchor committed with the first applied page of a cold conversation.
+nonisolated final class TimelineOpening: Sendable, Equatable {
+    /// The chosen anchor, shared by the reader and the main-actor model.
+    private let choice = Mutex<TimelineAnchor?>(nil)
+
+    /// The anchor already applied, if any.
+    var applied: TimelineAnchor? { choice.withLock { $0 } }
+
+    /// Records the anchor once the model accepts the page that used it.
+    func apply(_ anchor: TimelineAnchor) {
+        choice.withLock { choice in
+            if choice == nil {
+                choice = anchor
+            }
+        }
+    }
+
+    /// The identity of this opening travels with the timeline's parameters.
+    static func == (lhs: TimelineOpening, rhs: TimelineOpening) -> Bool { lhs === rhs }
+}
+
 /// Reads a timeline page inside one snapshot (DC 7.8, PERF-07): the window statement, then per event row the
 /// point reads of DC's relations, summaries and EI's decryption results, never a second hop.
 nonisolated struct TimelineSnapshot {
@@ -407,9 +430,11 @@ nonisolated struct TimelineSnapshot {
         // Where unread starts, as the sidebar's count reads it (R10), held as the window holds it: the New line, the bar
         // and the landing follow it.
         let live = try UnreadStart.first(room: roomNid, roomId: parameters.room, account: account, in: snapshot)
-        let held = parameters.unread?.take(live: live, opensAtReadPosition: parameters.anchor == .readPosition) ?? (shown: live, landing: nil)
+        let opening = parameters.opening.map { $0.applied ?? (live == .nothingUnread ? .liveEnd : .readPosition) }
+        let anchor = opening ?? parameters.anchor
+        let held = parameters.unread?.take(live: live, opensAtReadPosition: anchor == .readPosition) ?? (shown: live, landing: nil)
         let unreadStart = held.shown
-        switch parameters.anchor {
+        switch anchor {
         case .liveEnd:
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
         case .before(let cursor):
@@ -490,6 +515,7 @@ nonisolated struct TimelineSnapshot {
             ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot), directness: directness)
         page.unreadStart = unreadStart
         page.anythingUnread = live != .nothingUnread
+        page.openingAnchor = opening
         (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(
             in: MentionedPeople.events(of: rows), room: parameters.room, names: &names, snapshot: snapshot)
         page.storedBefore = storedBefore

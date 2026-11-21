@@ -1,4 +1,5 @@
 package import FabricPresentation
+internal import FabricComponents
 package import FabricAccount
 internal import FabricAPI
 package import FabricCore
@@ -277,7 +278,7 @@ struct RenameDeviceSheet: View {
 
     /// The sheet.
     var body: some View {
-        PrefsSheet(SessionsCopy.renameTitle, close: close) {
+        FormSheet(SessionsCopy.renameTitle, close: close) {
             VStack(alignment: .leading, spacing: 6) {
                 PrefsText(SessionsCopy.nameField, role: .prefsLabel, colour: .fixed(.bodyText))
                 PrefsTextField(
@@ -319,26 +320,16 @@ struct PrefsCardRow: ViewModifier {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The row on its plate, hearing the pointer.
+    /// The kit paints behind the current row without changing its actions or hit area.
     func body(content: Content) -> some View {
-        content
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Self.fill(chosen: chosen, hovered: hovered, contrast: contrast))
-                    .padding(.horizontal, -6).padding(.vertical, 2)
-            )
+        let state = SettingsRowPlate.State.pick(chosen: chosen, hovered: hovered)
+        let palette = SettingsRowPlate.Palette(
+            hover: FabricColor.color(.fixed(.rowHover), contrast: contrast),
+            selected: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast))
+        return content
+            .background(SettingsRowPlateHost(variant: .listCard, state: state, palette: palette))
             .contentShape(Rectangle())
             .prefsPointer { hovered = $0 }
-    }
-
-    /// The plate: the chosen tint over the hover tint over nothing.
-    static func fill(chosen: Bool, hovered: Bool, contrast: ContrastSetting) -> Color {
-        if chosen {
-            Color(nsColor: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast))
-        } else if hovered {
-            Color(nsColor: FabricColor.color(.fixed(.rowHover), contrast: contrast))
-        } else {
-            .clear
-        }
     }
 }
 

@@ -1,3 +1,4 @@
+internal import FabricComponents
 internal import FabricE2EE
 package import FabricPresentation
 package import SwiftUI
@@ -226,7 +227,9 @@ package struct KeyBackupSlot: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                PrefsCheckbox(KeyBackupRowContent.title, isOn: Binding(get: { row.isChecked }, set: { perform(.setKeyBackup($0)) }))
+                PrefsCheckboxRow(
+                    KeyBackupRowContent.title, isOn: Binding(get: { row.isChecked }, set: { perform(.setKeyBackup($0)) }), placement: .inline
+                )
                 if busy {
                     SlackSpinner()
                 }

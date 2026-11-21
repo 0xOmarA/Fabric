@@ -26,7 +26,346 @@
       "Sources/FabricUI/Design/Components/Marks.swift"
     ],
     "call": "\\b(?:CountBadgeView|CountPillView|SettingsCountBadgeView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]"
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CountPillView|\\w*CountBadgeView)\\s*[:{]|\\b(?:class|struct)\\s+SettingsBadgeView\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Forms/Settings/SettingsPaneList.swift": 1
+    }
+  },
+  {
+    "name": "ActionButton",
+    "owners": [
+      "Sources/FabricComponents/Controls/ActionButton.swift",
+      "Sources/FabricComponents/Controls/ContentButton.swift",
+      "Sources/FabricUI/Design/Components/Buttons.swift",
+      "Sources/FabricUI/Shell/KeyStopButton.swift"
+    ],
+    "call": "(?:\\b|(?<=in)|(?<=return))(?:ActionButtonView|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ContentButtonView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricAppRole/Window/ExportLogsSheet.swift": 1,
+      "Sources/FabricUI/Design/Components/Notices.swift": 4,
+      "Sources/FabricUI/Design/Components/Sheets.swift": 1,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 2,
+      "Sources/FabricUI/Details/DetailsCardView.swift": 1,
+      "Sources/FabricUI/Details/DetailsSheetHeaderView.swift": 2,
+      "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift": 1,
+      "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
+      "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 4,
+      "Sources/FabricUI/Search/SearchCardPresenter.swift": 1,
+      "Sources/FabricUI/Search/SearchResultsHeaderView.swift": 1,
+      "Sources/FabricUI/Shell/SideCardController.swift": 1,
+      "Sources/FabricUI/Timeline/TimelineRowView.swift": 4
+    }
+  },
+  {
+    "name": "StatusLine",
+    "owners": [
+      "Sources/FabricComponents/Feedback/StatusLineView.swift",
+      "Sources/FabricUI/Forms/Banners/HealthLinesView.swift"
+    ],
+    "call": "\\b(?:StatusLineView|HealthLineRowView|HealthLinesView)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|\\w*StatusLineView|WaitingSpinner)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Forms/Banners/HealthLinesView.swift": 4
+    }
+  },
+  {
+    "name": "NoticeCard",
+    "owners": [
+      "Sources/FabricComponents/Feedback/NoticeCardView.swift",
+      "Sources/FabricUI/Design/Components/Notices.swift"
+    ],
+    "call": "(?:\\b|(?<=return))(?:NoticeCardView|BannerCardView)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*NoticeCardView|\\w*BannerCardView)\\s*[:{]|(?:FabricColor\\.resolved\\(\\s*)\\.banner(?:Warning|Info)Fill",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesControlRows.swift": 1,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 1,
+      "Sources/FabricUI/Forms/Banners/HealthBannerView.swift": 1
+    }
+  },
+  {
+    "name": "ChoiceRow",
+    "owners": [
+      "Sources/FabricComponents/Forms/ChoiceRowLayout.swift",
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift"
+    ],
+    "call": "\\b(?:ChoiceRowLayout|PrefsChoiceLine|PrefsCheckboxRow)\\s*\\(",
+    "bypass": "\\b(?:PrefsCheckboxToggleStyle|PrefsCheckbox)\\s*[<(]|\\.frame\\(width:\\s*PrefsChoiceMark\\.side,\\s*height:\\s*PrefsChoiceMark\\.side\\)\\.padding\\(\\.top",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesControlRows.swift": 1,
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 2,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 4,
+      "Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift": 5,
+      "Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 3,
+      "Sources/FabricUI/Forms/Settings/ActivityLinesSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift": 3,
+      "Sources/FabricUI/Forms/Settings/AgentsPane.swift": 6,
+      "Sources/FabricUI/Forms/Settings/FindMeRows.swift": 1,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/IdentityTermsSheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/LocalPanes.swift": 2,
+      "Sources/FabricUI/Forms/Settings/PrivacyPane.swift": 2,
+      "Sources/FabricUI/Forms/Storage/StorageSettingsView.swift": 1
+    }
+  },
+  {
+    "name": "Select",
+    "owners": [
+      "Sources/FabricComponents/Controls/Select.swift",
+      "Sources/FabricComponents/Controls/CommandMenu.swift",
+      "Sources/FabricUI/Design/Components/PreferencesControls.swift",
+      "Sources/FabricUI/Details/DetailsControls.swift"
+    ],
+    "call": "\\b(?:CommandMenu|CommandSelectView|DetailsSelectBox|MenuPickerView|PrefsSelectButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CommandSelectView|\\w*MenuPickerView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 1,
+      "Sources/FabricUI/Details/DetailsCardView.swift": 2,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1
+    }
+  },
+  {
+    "name": "InteractionTreatment",
+    "owners": [
+      "Sources/FabricComponents/Controls/InteractionTreatment.swift"
+    ],
+    "call": "\\bInteractionTreatmentLayer\\s*(?:\\(|\\.\\s*placeFace\\s*\\()",
+    "bypass": "\\b(?:class|struct)\\s+\\w*InteractionTreatmentLayer\\s*[:{]",
+    "callers": {
+      "Sources/FabricComponents/Controls/ContentButton.swift": 1,
+      "Sources/FabricComponents/Controls/Select.swift": 1
+    }
+  },
+  {
+    "name": "TextFieldEditor",
+    "owners": [
+      "Sources/FabricComponents/Controls/TextField.swift"
+    ],
+    "call": "\\b(?:TextFieldEditor|TextFieldChrome)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesControls.swift": 4
+    }
+  },
+  {
+    "name": "ProgressArc",
+    "owners": [
+      "Sources/FabricComponents/Feedback/ProgressArcView.swift",
+      "Sources/FabricUI/Design/Components/SlackSpinner.swift"
+    ],
+    "call": "(?:\\b|(?<=return))(?:ProgressArcView|SlackSpinnerView|SlackSpinner)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*ProgressArcView|\\w*SlackSpinnerView)\\s*[:{]|fabric\\.spinner\\.turn",
+    "callers": {
+      "Sources/FabricUI/Compose/PeopleTokenField.swift": 1,
+      "Sources/FabricUI/Design/Components/SlackSpinner.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/ReportView.swift": 2,
+      "Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift": 3,
+      "Sources/FabricUI/Forms/Sessions/SessionsView.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 2,
+      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AddContactSheet.swift": 2,
+      "Sources/FabricUI/Forms/Settings/FindMeRows.swift": 1,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 2,
+      "Sources/FabricUI/Forms/Settings/PrivacyPane.swift": 2,
+      "Sources/FabricUI/Search/SearchResultRows.swift": 1
+    }
+  },
+  {
+    "name": "SkeletonPlaceholder",
+    "owners": [
+      "Sources/FabricComponents/Feedback/SkeletonPlaceholderView.swift",
+      "Sources/FabricUI/Design/Components/ContentStates.swift"
+    ],
+    "call": "(?:\\b|(?<=return))(?:SkeletonPlaceholderView|SkeletonView)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*SkeletonPlaceholderView|\\w*SkeletonView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricAppRole/Window/Inspector/ThreadListViewController.swift": 1,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 3,
+      "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
+      "Sources/FabricUI/Timeline/PinsTab/PinsTabViewController.swift": 2
+    }
+  },
+  {
+    "name": "ContentState",
+    "owners": [
+      "Sources/FabricComponents/Feedback/ContentStateView.swift",
+      "Sources/FabricUI/Design/Components/ContentStates.swift"
+    ],
+    "call": "(?:\\b|(?<=return))(?:ContentStateView|TextStateView|EmojiStateView|ListStateView|FullPageStateView)\\s*\\(|\\bFullPageStateView\\s*\\.\\s*(?:lockedAccount|storeCannotOpen)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*ContentStateView|\\w*TextStateView|\\w*EmojiStateView|\\w*ListStateView|\\w*FullPageStateView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricAppRole/Window/Health/WindowHealth.swift": 1,
+      "Sources/FabricAppRole/Window/Inspector/ThreadListViewController.swift": 1,
+      "Sources/FabricAppRole/Window/MainWindowController.swift": 1,
+      "Sources/FabricUI/Design/Components/ContentStates.swift": 2,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 11,
+      "Sources/FabricUI/Forms/Banners/HealthCard.swift": 1,
+      "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 3,
+      "Sources/FabricUI/Timeline/PinsTab/PinsTabViewController.swift": 2
+    }
+  },
+  {
+    "name": "FormSection",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormSection.swift",
+      "Sources/FabricUI/Design/Components/SettingsFormRows.swift"
+    ],
+    "call": "\\b(?:FormSection|FormSectionBreak|PrefsSection|PrefsSectionDivider|PrefsGroupGap)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*PrefsSectionDivider|\\w*PrefsGroupGap|\\w*FormSectionBreak)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Components/SettingsFormRows.swift": 3,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 5,
+      "Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift": 10,
+      "Sources/FabricUI/Forms/Sessions/SessionsView.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 18,
+      "Sources/FabricUI/Forms/Settings/ActivityLinesSection.swift": 2,
+      "Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AgentStepsSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AgentsPane.swift": 9,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/LocalPanes.swift": 14,
+      "Sources/FabricUI/Forms/Settings/PrivacyPane.swift": 5,
+      "Sources/FabricUI/Forms/Settings/ThemePane.swift": 1,
+      "Sources/FabricUI/Forms/Storage/StorageSettingsView.swift": 3
+    }
+  },
+  {
+    "name": "LabeledFormRow",
+    "owners": [
+      "Sources/FabricComponents/Forms/LabeledFormRow.swift",
+      "Sources/FabricUI/Design/Components/SettingsFormRows.swift"
+    ],
+    "call": "\\b(?:LabeledFormRow|PrefsValueRow|PrefsPopUpRow|SectionPopUpRow)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*PrefsValueRow|\\w*PrefsPopUpRow|\\w*SectionPopUpRow)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesControlRows.swift": 1,
+      "Sources/FabricUI/Design/Components/SettingsFormRows.swift": 2,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 4,
+      "Sources/FabricUI/Forms/Rooms/ConversationActivitySheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 3,
+      "Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift": 6,
+      "Sources/FabricUI/Forms/Settings/AgentStepsSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1,
+      "Sources/FabricUI/Forms/Settings/LocalPanes.swift": 2,
+      "Sources/FabricUI/Forms/Settings/ThemePane.swift": 1
+    }
+  },
+  {
+    "name": "LinkButton",
+    "owners": [
+      "Sources/FabricComponents/Controls/LinkButton.swift",
+      "Sources/FabricUI/Design/Components/LinkButton.swift"
+    ],
+    "call": "(?:\\b|(?<=in)|(?<=return))(?:LinkButtonPresentation|ContentLinkButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Composer/Surface/ComposerTrustRow.swift": 1,
+      "Sources/FabricUI/Design/Components/LinkButton.swift": 1,
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 1,
+      "Sources/FabricUI/Details/DetailsCardView.swift": 2,
+      "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift": 1,
+      "Sources/FabricUI/Onboarding/SetupParts.swift": 2,
+      "Sources/FabricUI/Onboarding/SetupRows.swift": 2,
+      "Sources/FabricUI/Search/Page/SearchResultsPageController.swift": 1,
+      "Sources/FabricUI/Search/SearchResultRows.swift": 1,
+      "Sources/FabricUI/Search/SearchSuggestionsView.swift": 1,
+      "Sources/FabricUI/Threads/ThreadCardHeader.swift": 1
+    }
+  },
+  {
+    "name": "AppKitFormSheet",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitFormLayout.swift",
+      "Sources/FabricUI/Forms/Rooms/FormKit.swift"
+    ],
+    "call": "\\b(?:FormSheetView|AppKitFormLayout\\.installSheet)\\s*\\(",
+    "bypass": "close\\.centerYAnchor\\.constraint\\(equalTo:\\s*title(?:Row)?\\.centerYAnchor\\)",
+    "callers": {
+      "Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift": 1,
+      "Sources/FabricUI/Forms/Banners/QuitAlert.swift": 1,
+      "Sources/FabricUI/Forms/Prompts/PromptSheet.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/CreateRoomSheet.swift": 3,
+      "Sources/FabricUI/Forms/Rooms/FormKit.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/InviteSheet.swift": 2,
+      "Sources/FabricUI/Forms/Rooms/JoinSheet.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/PolicyServerSheet.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift": 1,
+      "Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift": 1
+    }
+  },
+  {
+    "name": "SheetShell",
+    "owners": [
+      "Sources/FabricComponents/Forms/SheetShell.swift",
+      "Sources/FabricUI/Design/Components/FormSheet.swift"
+    ],
+    "call": "\\b(?:SheetShell|FormSheet)\\s*\\(",
+    "bypass": "\\b(?:PrefsSheet\\w*|SlackDialogHostingController)\\s*[<(]|\\bSheetNameMarker\\s*\\(|\\.sheetName\\s*\\(",
+    "callers": {
+      "Sources/FabricUI/Design/Components/FormSheet.swift": 1,
+      "Sources/FabricUI/Forms/Advanced/ExportLogsSheet.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/ConversationActivitySheet.swift": 1,
+      "Sources/FabricUI/Forms/Rooms/ReportView.swift": 1,
+      "Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift": 1,
+      "Sources/FabricUI/Forms/Security/VerificationSheetView.swift": 1,
+      "Sources/FabricUI/Forms/Sessions/SessionsView.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 2,
+      "Sources/FabricUI/Forms/Settings/AccountForm.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AddContactSheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/AgentsPane.swift": 1,
+      "Sources/FabricUI/Forms/Settings/FindMeRows.swift": 1,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 2,
+      "Sources/FabricUI/Forms/Settings/IdentityTermsSheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/PrivacyPane.swift": 3,
+      "Sources/FabricUI/Forms/Settings/ProfilePhotoSheet.swift": 1,
+      "Sources/FabricUI/Forms/Settings/ThemePane.swift": 2
+    }
+  },
+  {
+    "name": "DotBadge",
+    "owners": [
+      "Sources/FabricComponents/Controls/DotBadge.swift",
+      "Sources/FabricComponents/Controls/CountBadge.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "(?:\\b|(?<=in)|(?<=return))(?:DotBadgeView|UnreadDotView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*DotBadgeView|UnreadDotView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 3,
+      "Sources/FabricUI/RoomList/RoomListRowView.swift": 1
+    }
+  },
+  {
+    "name": "ReactionLayout",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionLayout.swift",
+      "Sources/FabricComponents/Messages/ReactionPillFace.swift"
+    ],
+    "call": "\\b(?:(?:ReactionLayout|ReactionPillView)\\s*\\(|ReactionPillFace\\s*\\.\\s*drawAddBackground\\s*\\()",
+    "bypass": "\\bfunc\\s+(?:reactionsHeight|pillFrames|pillWidth)\\s*\\(",
+    "callers": {
+      "Sources/FabricUI/Timeline/Interactions/ReactionPillsView.swift": 2,
+      "Sources/FabricUI/Timeline/Interactions/RowInteractionsLayout.swift": 1
+    }
+  },
+  {
+    "name": "SearchCategoryPicker",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchCategoryPicker.swift"
+    ],
+    "call": "\\bSearchCategoryPicker\\s*\\(",
+    "bypass": "\\bcase\\s+kind\\s*\\(SearchResultKind\\)|(?:class|struct)\\s*\\w*SearchCategoryPicker\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchSuggestionsSurface",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionsSurface.swift"
+    ],
+    "call": "\\bSearchSuggestionsSurface\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:SearchSuggestionsSurface|SearchSuggestionsView)\\s*[:{]|\\bfieldRowHeight\\b"
   },
   {
     "name": "ReplySummary",

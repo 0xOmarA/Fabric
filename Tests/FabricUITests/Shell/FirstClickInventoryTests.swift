@@ -43,19 +43,23 @@ struct FirstClickInventoryTests {
     static let allowed: [String: String] = [
         "AccessibleSecureField": "a password field: the click puts the caret in it",
         "AccessibleTextField": "a text field: the click puts the caret in it",
+        "ActionButtonView": "decides by the action's reach: local actions may take it and actions others see refuse",
         "AddReactionPill": "opens the emoji picker",
         "BandGlyphButton": "the toolbar band's back, forward and history",
-        "BandSearchField": "the toolbar's search field",
+        "BandSearchField": "the toolbar's token search field puts the caret in the query",
         "CallControlButton": "decides by its control: the lead's exception, a live call's Mute, Camera, Share Screen, More and Leave, the incoming call's Join and Not Now and the ended window's Close take it; Call Back and any control not yet decided refuse",
         "CallFlatButton": "decides (a CallControlButton): the incoming call's Join and Not Now, Leave, and the ended window's Close take it, its Call Back refuses",
         "CallPressableButton": "inside a live call (the lead's exception): a device chevron, the size button, a keypad key, the docked bar's Show Call Window",
+        "CommandSelectView": "opens a native command menu",
         "ComposerBarButton": "decides: the invitation bar's Accept, Decline, Block…, Ask Again and Join New Room refuse, Go To New Room takes it",
         "ComposerBoxContentView": "the message box: the click puts the caret in it",
         "ComposerPlaceholderLabel": "the message box's placeholder, inside the box",
         "ComposerSymbolButton": "the composer's emoji, mention and formatting toggles",
         "ComposerTextView": "the message box's text: the click puts the caret in it",
         "SelectableDetailsLabel": "the profile card's name, ID, status and local time: the click starts a text selection on this Mac, nothing is sent",
+        "SegmentedControlView": "chooses an available local section",
         "ContentButton": "a banner's or state's action that opens or reloads something here (Open Settings…, Sign In Again, Try Again on a list the person reads), a details row's Try Again on the shared conversations, a sheet's and a banner's close",
+        "ContentButtonView": "decides by the action's reach: an action others see waits for the window to become key",
         "ContentLinkButton": "a link that opens or copies something here: a details row's Edit, Copy link and Show More, the thread card's room name, the set-up pages' and Settings' links",
         "DetailsFindField": "the members page's find field",
         "DetailsHeaderIconButton": "the profile panel's back and close",
@@ -93,6 +97,7 @@ struct FirstClickInventoryTests {
         "ListHeaderButton": "the list header's Filter and New Message",
         "ListScopeButton": "the list header's scope name, opening its menu",
         "MediaViewerPlayButton": "the media viewer's Play over a picture Reduce Motion keeps still, playing it here only (C71)",
+        "MenuPickerView": "opens the native picker menu",
         "MentionsTable": "the Mentions list, selecting a row",
         "MessageTextView": "decides: a link or pill takes it, the words do not",
         "ModalCloseButton": "a modal's close",
@@ -107,9 +112,6 @@ struct FirstClickInventoryTests {
         "RowFixButton": "decides by its act: a failed message's Review Devices…, Learn More, Contact Administrator… and Dismiss take it; Try Again, Send as File and any act not yet decided (Send Now) refuse",
         "RowLabel": "a conversation list row's label",
         "SearchOutlinedButton": "a search result's button",
-        "SearchResultsTableView": "the search results",
-        "SearchScopeChip": "a search scope chip",
-        "SearchTokenField": "the search field whose query's modifier clauses are drawn as tokens (a BandSearchField): the click puts the caret in it",
         "SeenByTableView": "the Seen by sheet's list: a person opens their profile card on this Mac and reaches nobody",
         "SenderTargetView": "a sender's name or avatar, opening their profile",
         "SettingsPaneRowView": "a Settings pane list row, choosing the pane",
@@ -130,6 +132,7 @@ struct FirstClickInventoryTests {
         "SpaceRowButton": "decides (a FormButton): the space browser's Join and Ask to Join refuse",
         "StickerDisclosureButton": "the sticker picker's encryption line, showing or hiding the text under it",
         "StickerTabButton": "a sticker picker tab, showing its pack's stickers",
+        "StripTabButton": "selects and opens a tab here",
         "SuggestionCell": "an autocomplete suggestion, choosing it",
         "ThreadsTabReplyRest": "a Threads card's reply box at rest, putting the thread's composer there (sends nothing)",
         "ThreadsTabTable": "the Threads tab's cards, selecting a row (opens nothing)",
@@ -228,7 +231,7 @@ struct FirstClickInventoryTests {
 
         // Assert
         #expect(answers.count > 150, "the scan found \(answers.count) view types")
-        #expect(answers["KeyStopButton"] == .takes && answers["ReactionPill"] == .refuses && answers["FormButton"] == .decides)
+        #expect(answers["KeyStopButton"] == .decides && answers["ReactionPill"] == .refuses && answers["FormButton"] == .decides)
         #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["SpaceRowButton"] == .decides && answers["RoomListRowView"] == .takes)
         #expect(answers["CallFlatButton"] == .decides && answers["DetailsCheckbox"] == .refuses && answers["RowFixButton"] == .decides && answers["SlackModalButton"] == .decides && answers["HoverCellButton"] == .decides && answers["DetailsRowView"] == .decides)
         #expect(unlisted.isEmpty, "view types that take the first click and are not on the list: \(unlisted)")
@@ -248,6 +251,7 @@ struct FirstClickInventoryTests {
         "ConversationActivitySheet.swift": (3, 0, "Reset to Settings, Cancel and Save Changes: a conversation's activity choices are the account's own data, which nobody else sees"),
         "DeviceListCard.swift": (4, 1, "a device's Sign Out refuses; Get Sign-In Code, Try Again and Rename (opens the name field) take it"),
         "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),
+        "FormSheet.swift": (1, 0, "the sheet's close ×"),
         "IdentityServerSection.swift": (5, 3, "Use, Accept Terms and the leave question's Continue (it stops being findable) refuse; both Cancels take it"),
         "IdentityTermsSheet.swift": (2, 1, "Agree refuses; Not Now takes it"),
         "LocalPanes.swift": (3, 0, "Clear Media Cache, Open Privacy Settings and the next-launch search choice act on this Mac only"),
@@ -255,7 +259,6 @@ struct FirstClickInventoryTests {
         "NotificationSettingsView.swift": (2, 0, "the delivery fix and Open Notification Settings open something on this Mac"),
         "OwnDeviceRequestLineView.swift": (1, 0, "answers a request of the account's own device"),
         "PreferencesControlRows.swift": (5, 2, "the generic button row (each `PrefsButton` carries its own reach); a field's Save and the empty name's Remove write what everyone sees and refuse; both Cancels take it"),
-        "PreferencesControls.swift": (1, 0, "the plain icon button: a sheet's and the window's close ×, a list's remove × (asks first)"),
         "PreferencesRows.swift": (2, 0, "the status line's and the list card's buttons: each `PrefsButton` carries its own reach"),
         "PrivacyPane.swift": (17, 7, "Block, every encryption control (Create Identity, Reset…), the repair's Confirm, Reset Without Key, the strip's Confirm and Reset Anyway refuse; Cancel, Not Now, Done, Block Someone… and the shown recovery key's Copy (it puts the key on this Mac's pasteboard), Later and I Saved It (they only tell this Mac whether to keep the key) take it"),
         "ProfilePhotoSheet.swift": (2, 1, "Save of the photo refuses; Cancel takes it"),

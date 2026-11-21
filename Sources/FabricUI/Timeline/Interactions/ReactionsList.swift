@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -23,7 +24,7 @@ package final class ReactionsListController: NSViewController {
     /// The title row's height.
     static let titleHeight: CGFloat = 36
     /// A header or person row's height.
-    static let rowHeight: CGFloat = 28
+    static let rowHeight = CompactListRowVariant.reaction(scroller: FormKit.listScrollerWidth).height
     /// The gap between groups.
     static let groupGap: CGFloat = 8
 
@@ -171,77 +172,44 @@ final class ReactionsListDocument: NSView {
             if case .header = row, index > 0 {
                 y += ReactionsListController.groupGap
             }
-            let view = ReactionsListRowView(row: row, photos: photos, avatars: avatars)
+            let view = Self.view(for: row, photos: photos, avatars: avatars)
             view.frame = CGRect(x: 0, y: y, width: ReactionsListController.width, height: ReactionsListController.rowHeight)
             addSubview(view)
             y += ReactionsListController.rowHeight
         }
         setFrameSize(CGSize(width: ReactionsListController.width, height: y + ReactionsListController.groupGap))
     }
-}
 
-/// One row: a header's emoji, name and count, or a person's avatar, name and time.
-final class ReactionsListRowView: NSView {
-    /// The row shown.
-    let row: ReactionsListRow
-
-    /// A view of `row`.
-    init(row: ReactionsListRow, photos: [UserId: MxcUri] = [:], avatars: (any RoomAvatarImages)? = nil) {
-        self.row = row
-        super.init(frame: CGRect(x: 0, y: 0, width: ReactionsListController.width, height: ReactionsListController.rowHeight))
-        let leading: CGFloat = 14
-        let trailing = 14 + FormKit.listScrollerWidth
+    /// Supplies the data and typography of a reaction row to the compact kit.
+    private static func view(for row: ReactionsListRow, photos: [UserId: MxcUri], avatars: (any RoomAvatarImages)?) -> CompactListRowView {
+        let variant = CompactListRowVariant.reaction(scroller: FormKit.listScrollerWidth)
         switch row {
         case .header(let key, let name, let count):
-            let title = Self.label("\(key)  \(name)", font: FabricFont.font(size: 12.5, weight: .semibold, design: .standard), colour: .bodyText)
-            let number = Self.label(RowInteractionsLayout.countText(count), font: FabricFont.font(size: 12, weight: .regular, design: .monospacedDigits), colour: .metaText)
-            number.alignment = .right
-            title.frame = CGRect(x: leading, y: 6, width: bounds.width - leading - trailing - 48, height: 17)
-            number.frame = CGRect(x: bounds.width - trailing - 44, y: 6, width: 44, height: 17)
-            addSubview(title)
-            addSubview(number)
+            let view = CompactListRowView(variant: variant, role: .group, spoken: row.spoken)
+            show("\(key)  \(name)", font: FabricFont.font(.popoverGroup), ink: .bodyText, in: view.title)
+            show(RowInteractionsLayout.countText(count), font: FabricFont.font(size: 12, weight: .regular, design: .monospacedDigits), ink: .metaText, in: view.detail)
+            view.detail.alignment = .right
+            return view
         case .person(let user, let name, let time):
-            let avatar = AvatarView(side: 20, surface: .card)
-            avatar.show(person: user, photo: photos[user], from: avatars)
-            avatar.frame = CGRect(x: leading, y: 4, width: 20, height: 20)
-            avatar.setAccessibilityElement(false)
-            let title = Self.label(name, font: FabricFont.font(size: 13, weight: .regular, design: .standard), colour: .bodyText)
-            let when = Self.label(time, font: FabricFont.font(size: 12, weight: .regular, design: .standard), colour: .metaText)
-            when.alignment = .right
-            title.frame = CGRect(x: leading + 28, y: 5, width: bounds.width - leading - 28 - trailing - 110, height: 18)
-            when.frame = CGRect(x: bounds.width - trailing - 106, y: 6, width: 106, height: 17)
-            addSubview(avatar)
-            addSubview(title)
-            addSubview(when)
+            let portrait = AvatarView(side: CompactListRowVariant.pictureSide, surface: .card)
+            portrait.show(person: user, photo: photos[user], from: avatars)
+            let view = CompactListRowView(variant: variant, leading: portrait, spoken: row.spoken)
+            show(name, font: FabricFont.font(.popoverRow), ink: .bodyText, in: view.title)
+            show(time, font: FabricFont.font(.popoverDetail), ink: .metaText, in: view.detail)
+            view.detail.alignment = .right
+            return view
         case .notice(let text):
-            let line = Self.label(text, font: FabricFont.font(size: 12, weight: .regular, design: .standard), colour: .metaText)
-            line.frame = CGRect(x: leading, y: 6, width: bounds.width - leading - trailing, height: 17)
-            addSubview(line)
+            let view = CompactListRowView(variant: variant, role: .notice, spoken: row.spoken)
+            show(text, font: FabricFont.font(.popoverDetail), ink: .metaText, in: view.title)
+            view.detail.isHidden = true
+            return view
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(row.spoken)
     }
 
-    /// Built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Drawn from the top.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// A one-line label of `text`.
-    private static func label(_ text: String, font: NSFont, colour: ColourRole) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
+    /// Applies a role to one text slot of the reusable body.
+    private static func show(_ text: String, font: NSFont, ink: ColourRole, in label: NSTextField) {
+        label.stringValue = text
         label.font = font
-        label.textColor = FabricColor.color(colour)
-        label.lineBreakMode = .byTruncatingTail
-        label.maximumNumberOfLines = 1
-        // The row reads as one element; its words are not read twice.
-        label.hideFromVoiceOver()
-        return label
+        label.textColor = FabricColor.color(ink)
     }
 }

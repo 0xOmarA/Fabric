@@ -229,6 +229,9 @@ package final class TimelineModel: Observable {
             visibility: visibility)
         if case .main = thread {
             parameters.unread = UnreadHoldBox()
+            if anchor == .readPosition {
+                parameters.opening = TimelineOpening()
+            }
         }
         query = LiveQuery(
             definition: TimelineDefinition(own: context.own),
@@ -600,7 +603,7 @@ package final class TimelineModel: Observable {
 
     /// Where the window sits.
     package var anchor: TimelineAnchor {
-        query.parameters.anchor
+        query.parameters.opening?.applied ?? query.parameters.anchor
     }
 
     /// How many reads of the window the model has taken, failed ones too: a list that draws the same rows from a new
@@ -789,7 +792,7 @@ package final class TimelineModel: Observable {
         switch loaded.output.older {
         case .gap(let gap):
             return Self.stalled(storedBackward, at: gap) ? .failed : .coming
-        case .stored where query.parameters.rows != .maximum && query.parameters.anchor == .liveEnd:
+        case .stored where query.parameters.rows != .maximum && anchor == .liveEnd:
             return .coming
         case .stored:
             return Self.olderAnchor(in: loaded.output.cursors, at: TimelineRows.kept) != nil ? .coming : .none
@@ -972,6 +975,15 @@ package final class TimelineModel: Observable {
         }
         setFocus(.none)
         query.update(query.parameters.moved(to: .readPosition, rows: .page))
+    }
+
+    /// Follows the live end once the viewport has reached it after opening at the read position.
+    package func followLiveEndAfterOpening() {
+        let parameters = query.parameters
+        guard parameters.opening?.applied == .readPosition, case .loaded(let loaded) = content, Self.reachesLiveEnd(loaded.output.liveEdge) else {
+            return
+        }
+        query.update(parameters.moved(to: .liveEnd, rows: parameters.rows))
     }
 
     /// Shows the newest rows again (Jump to Latest).
@@ -1324,6 +1336,9 @@ package final class TimelineModel: Observable {
             case (.failure(let failure), .failedKeeping(let loaded, _)): .failedKeeping(loaded, failure)
             case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
             }
+        if case .loaded(let loaded) = next, let anchor = loaded.output.openingAnchor {
+            query.parameters.opening?.apply(anchor)
+        }
         if case .failing = storedBackward, case .loaded(let loaded) = next, case .gap = loaded.output.older {
             setBackward(.idle)
         }
@@ -1332,7 +1347,7 @@ package final class TimelineModel: Observable {
         }
         windowReads &+= 1
         letGoOfPlacedEchoes(shownBy: next)
-        if case .loaded(let loaded) = next, query.parameters.anchor == .liveEnd {
+        if case .loaded(let loaded) = next, anchor == .liveEnd {
             warm.remember(loaded, for: key)
         }
         if case .loaded(let loaded) = next {

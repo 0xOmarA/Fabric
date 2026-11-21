@@ -383,6 +383,14 @@ nonisolated package struct SearchAttachment: Sendable, Hashable {
     }
 }
 
+/// How a result presents a message's attached file.
+nonisolated package enum SearchFileKind: Sendable, Hashable {
+    /// A photo or video shown with a thumbnail.
+    case visual
+    /// A document shown with its name and file mark.
+    case document
+}
+
 /// A thread's replies under its root's card.
 nonisolated package struct SearchReplies: Sendable, Hashable {
     /// How many replies.

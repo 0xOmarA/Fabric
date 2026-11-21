@@ -40,11 +40,11 @@ struct SearchCardMentionTests {
             text: UserText("Alice (IT) @dana:example.org and Alice (IT) @erin:example.org, done"), kind: .message, emphasis: .queryTerms)
 
         // Act
-        let listing = await describer.listing(of: [hit], sources: [:], query: "done", scope: .everywhere, now: Date(timeIntervalSince1970: 1_700_000_200))
+        let previews = await describer.previews(of: [hit], query: "done", now: Date(timeIntervalSince1970: 1_700_000_200))
         await store.release()
 
         // Assert
-        #expect(listing.cards.map { $0.hit.text.revealForDisplay() } == ["Dana Scully and @erin:example.org, done"])
+        #expect(previews.map(\.body) == ["Dana Scully and @erin:example.org, done"])
     }
 }
 

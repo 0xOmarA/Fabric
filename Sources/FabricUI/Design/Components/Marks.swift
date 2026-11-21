@@ -297,24 +297,20 @@ nonisolated package enum DotKind: Sendable, Hashable, CaseIterable {
     }
 }
 
-/// One dot of C29, drawn as a shape layer.
-package final class UnreadDotView: NSView {
+/// Adapts the measured C29 dot roles to the kit's geometric dot badge.
+package final class UnreadDotView: DotBadgeView {
     /// The dot's kind.
     package let kind: DotKind
     /// The display options (Increase Contrast thickens the hollow ring).
     package let contrast: ContrastSetting
-    /// The dot's shape.
-    private let shape = CAShapeLayer()
-
     /// A dot of `kind`.
     package init(kind: DotKind, contrast: ContrastSetting = .standard) {
         self.kind = kind
         self.contrast = contrast
-        super.init(frame: CGRect(x: 0, y: 0, width: kind.diameter, height: kind.diameter))
-        wantsLayer = true
-        layer?.addSublayer(shape)
-        setAccessibilityElement(false)
-        applyLook()
+        let width = DotBadgeShape.unreadRing(increasedContrast: contrast == .increased)
+        super.init(diameter: kind.diameter, shape: kind.isHollow ? .ring(width: width) : .disc) { native in
+            FabricColor.resolved(kind.role, in: DesignAppearance(native, contrast: contrast)).color
+        }
     }
 
     /// Dots are never decoded from archives.
@@ -324,29 +320,7 @@ package final class UnreadDotView: NSView {
 
     /// The hollow ring's stroke.
     package var strokeWidth: CGFloat {
-        contrast == .increased ? 2 : 1.5
-    }
-
-    /// Re-resolves the colour.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyLook()
-    }
-
-    /// Draws the dot.
-    private func applyLook() {
-        let colour = FabricColor.resolved(kind.role, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.cgColor
-        shape.frame = bounds
-        if kind.isHollow {
-            shape.path = Shapes.ellipse(bounds.insetBy(dx: strokeWidth / 2, dy: strokeWidth / 2))
-            shape.fillColor = nil
-            shape.strokeColor = colour
-            shape.lineWidth = strokeWidth
-        } else {
-            shape.path = Shapes.ellipse(bounds)
-            shape.fillColor = colour
-            shape.strokeColor = nil
-        }
+        DotBadgeShape.unreadRing(increasedContrast: contrast == .increased)
     }
 }
 
