@@ -45,12 +45,17 @@ def open_preferences(t: Row, app: kit.App) -> None:
 
 def assignment(t: Row, app: kit.App, keys: str) -> None:
     """Read the named command's current key from its native record control."""
-    found = t.wait("the Fabric Help shortcut control", lambda: next((
-        node for node in app.tree() if node.get("id") == RECORDER_ID or node.get("identifier") == RECORDER_ID
-    ), None), 20)
-    words = kit.tree_texts([found])
-    direct = [found.get(field, "") for field in ("label", "title", "description", "value")]
-    t.check(any(keys in str(text) for text in words + direct), f"Settings shows {keys} for Fabric Help")
+    def showing() -> bool:
+        found = next((
+            node for node in app.tree() if node.get("id") == RECORDER_ID or node.get("identifier") == RECORDER_ID
+        ), None)
+        if found is None:
+            return False
+        words = kit.tree_texts([found]) + [found.get("label", "")]
+        return any(keys in str(text) for text in words)
+
+    t.wait(f"Settings to show {keys} for Fabric Help", showing, 20)
+    t.note(f"Settings shows {keys} for Fabric Help")
 
 
 def select_room(t: Row, app: kit.App, name: str) -> None:
