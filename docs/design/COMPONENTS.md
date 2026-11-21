@@ -28,6 +28,8 @@ An implementation edit should compile one family and link one test bundle in the
 - Add a rule in `scripts/lint/rules/L<n>.pm` and document it in section 1.7 of `docs/architecture/00-backbone.md`. Add `bad-*` and `good-*` roots under `Tests/FabricToolingTests/Fixtures/lint/L<n>/`. The fixture runner discovers both by folder name. Set the rule's `bases` to the source folders it can inspect so lint's zero-files guard also works on smaller fixture repositories.
 - For a component migration, update `docs/design/component-inventory.json` with owners, callers, and bypass patterns. Remove migrated literals from `scripts/debt/component-style.tsv`.
 
+Keep the single JSON list so existing hand-ins can merge with their inventory edits intact. Run `/usr/bin/python3 scripts/lib/merge-component-inventory.py --install` once in a fresh clone. The driver merges by component name, combines independent owner and caller changes, and reports incompatible edits as Git conflicts. Admission uses the tracked driver for its merges, and the inventory tests check the merged counts against the source.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.

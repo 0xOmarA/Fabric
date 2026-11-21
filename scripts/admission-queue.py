@@ -16,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import signal
 from statistics import median
@@ -401,7 +402,10 @@ class Queue:
         git(self.scratch, "checkout", "--quiet", "--detach", commit)
 
     def merge_tree(self, base, request):
-        result = git(self.repo, "merge-tree", "--write-tree", base, request.head, check=False)
+        driver = HERE / "lib/merge-component-inventory.py"
+        command = shlex.join((PYTHON, str(driver), "%O", "%A", "%B"))
+        result = git(self.repo, "-c", f"merge.component-inventory.driver={command}",
+                     "merge-tree", "--write-tree", base, request.head, check=False)
         if result.returncode == 1:
             conflicts = [line for line in result.stdout.splitlines() if "CONFLICT" in line]
             raise Refused("merge-tree conflict: " + (" ".join(conflicts) or result.stdout[:300]))
