@@ -1,3 +1,4 @@
+import FabricJSON
 import FabricTestHarness
 import Testing
 
@@ -11,8 +12,8 @@ import Testing
 /// a status the intent row or the kept end allows, the shared failure reason the intent committed, and a success of
 /// the command's kind naming what the server holds. Every registered kind a catalog tool or fixture prepares is driven,
 /// with every value of it a `ToolCase` reaches (`fixture_moderate`'s four moderation values of `sync.membership`). A
-/// tool that only reads or waits prepares no kind, so its case checks that from the catalog and builds no world. A new
-/// scenario file adds its cases here with no edit.
+/// tool that only reads or waits is called and must leave no new command. The fixture whose input raises its effect
+/// must leave one command of the expected kind. A new scenario file adds its cases here.
 ///
 /// The functions take `toolCase` and `era` first and become generated tests of each suite; `test` and `file` default to
 /// the generated test's, which names its tenant and its rig report.
@@ -45,9 +46,8 @@ enum OperationStatusGeneric {
     /// AA-G23 for one case, era and owner.
     private static func matches(toolCase: ToolCase, era: MCPClientEra, owner: MCPOwner, test: String, file: String) async throws {
         try GenericCaseSlots.required()
-        guard try OperationStatusCases.submitsACommand(toolCase.tool) else {
-            return
-        }
+        let catalogSubmits = try OperationStatusCases.submitsACommand(toolCase.tool)
+        let raisedFixture = toolCase.tool == "fixture_raise" && toolCase.arguments["act"] == .literal(true)
         try await GenericWorlds.with(toolCase, owner: owner, test: test, file: file) { kit in
             // Arrange
             let client = try await kit.client(.readAndSend, era: era, asks: .nothing)
@@ -58,9 +58,16 @@ enum OperationStatusGeneric {
             await client.stop()
 
             // Assert
+            let expectedCommands: Bool
+            if raisedFixture {
+                expectedCommands = run.commandIDs.count == 1 && run.readings.last?.commands.first?.kind == "fixture.access.step"
+            } else {
+                expectedCommands = catalogSubmits || run.commandIDs.isEmpty
+            }
+            #expect(expectedCommands, "\(toolCase.testDescription) produced commands \(run.commandIDs)")
             #expect(run.findings == [])
             #expect(kit.owner == owner)
-            return run.findings.isEmpty && kit.owner == owner
+            return expectedCommands && run.findings.isEmpty && kit.owner == owner
         }
     }
 }
