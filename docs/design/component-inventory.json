@@ -195,5 +195,24 @@
       "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
       "Sources/FabricUI/Timeline/PinsTab/PinsTabViewController.swift": 2
     }
+  },
+  {
+    "name": "ContentState",
+    "owners": [
+      "Sources/FabricComponents/Feedback/ContentStateView.swift",
+      "Sources/FabricUI/Design/Components/ContentStates.swift"
+    ],
+    "call": "(?:\\b|(?<=return))(?:ContentStateView|TextStateView|EmojiStateView|ListStateView|FullPageStateView)\\s*\\(|\\bFullPageStateView\\s*\\.\\s*(?:lockedAccount|storeCannotOpen)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*ContentStateView|\\w*TextStateView|\\w*EmojiStateView|\\w*ListStateView|\\w*FullPageStateView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricAppRole/Window/Health/WindowHealth.swift": 1,
+      "Sources/FabricAppRole/Window/Inspector/ThreadListViewController.swift": 1,
+      "Sources/FabricAppRole/Window/MainWindowController.swift": 1,
+      "Sources/FabricUI/Design/Components/ContentStates.swift": 2,
+      "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 11,
+      "Sources/FabricUI/Forms/Banners/HealthCard.swift": 1,
+      "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 3,
+      "Sources/FabricUI/Timeline/PinsTab/PinsTabViewController.swift": 2
+    }
   }
 ]

@@ -1,0 +1,206 @@
+public import AppKit
+
+/// C38's empty, failed and blocked content on the measured card, sidebar and whole-page placements.
+open class ContentStateView: NSView {
+    /// The placement determines fit, spacing and action alignment. The host supplies the visible facts.
+    nonisolated package enum Placement: Sendable {
+        /// An ordinary empty, failed or explanatory card.
+        case card
+        /// A card anchored at the height used by Pins.
+        case upperCard
+        /// A centered empty card with a decorative emoji.
+        case emojiCard
+        /// A list-pane state with vertically stacked actions.
+        case sidebar
+        /// An account lock or an unavailable store.
+        case blockingPage
+
+        /// Inset from the placement's left and right edges.
+        fileprivate var inset: CGFloat {
+            switch self {
+            case .card, .upperCard, .emojiCard: 16
+            case .sidebar, .blockingPage: ContentStateView.sidebarInset
+            }
+        }
+
+        /// Maximum text measure. The sidebar uses its full available measure.
+        fileprivate var maximumWidth: CGFloat {
+            switch self {
+            case .card, .upperCard, .emojiCard: ContentStateView.cardMeasure
+            case .sidebar: .greatestFiniteMagnitude
+            case .blockingPage: ContentStateView.blockingMeasure
+            }
+        }
+
+        /// Space from an illustration to the first line.
+        fileprivate var titleGap: CGFloat {
+            switch self {
+            case .emojiCard: ContentStateView.emojiGap
+            case .sidebar: 10
+            case .blockingPage: 16
+            case .card, .upperCard: 0
+            }
+        }
+
+        /// Space between the title, explanation and optional subsequent lines.
+        fileprivate var detailGap: CGFloat {
+            self == .sidebar ? 6 : 8
+        }
+
+        /// The gap from the final description to the offered actions.
+        fileprivate var actionGap: CGFloat {
+            switch self {
+            case .sidebar: 12
+            case .blockingPage: 20
+            case .card, .upperCard, .emojiCard: 16
+            }
+        }
+
+        /// The stack is centered, top-aligned or anchored in the upper part of the card.
+        fileprivate func top(height: CGFloat, contentHeight: CGFloat) -> CGFloat {
+            switch self {
+            case .sidebar: inset
+            case .upperCard: max((height * ContentStateView.upperAnchor - contentHeight / 2).rounded(), inset)
+            case .card, .emojiCard, .blockingPage: ((height - contentHeight) / 2).rounded()
+            }
+        }
+
+        /// Native proposal until the host supplies its bounds.
+        fileprivate func initialSize(hasIllustration: Bool) -> CGSize {
+            switch self {
+            case .card, .upperCard, .emojiCard: CGSize(width: 480, height: 200)
+            case .sidebar: CGSize(width: 260, height: hasIllustration ? 260 : 120)
+            case .blockingPage: CGSize(width: 800, height: 600)
+            }
+        }
+    }
+
+    /// The maximum center-card measure.
+    nonisolated package static let cardMeasure: CGFloat = 360
+    /// The maximum blocking-page measure.
+    nonisolated package static let blockingMeasure: CGFloat = 420
+    /// The gap between the Threads emoji and caption.
+    nonisolated package static let emojiGap: CGFloat = 12
+    /// A sidebar status starts this far from the header and edges.
+    nonisolated package static let sidebarInset: CGFloat = 24
+    /// Fraction of height to the midpoint of a Pins card's stack.
+    private nonisolated static let upperAnchor: CGFloat = 0.26
+    /// Between controls in either an action row or a vertical list.
+    private static let controlSpacing: CGFloat = 8
+
+    /// An optional decorative image or emoji.
+    private let illustration: NSView?
+    /// The heading when the state has one.
+    private let heading: NSView?
+    /// The sentences explaining the current state.
+    private let details: [NSView]
+    /// The offered controls. No space is reserved for an absent action.
+    private let controls: [NSButton]
+    /// The host selects a measured semantic placement before installation.
+    package var statePlacement: Placement {
+        didSet { needsLayout = true }
+    }
+
+    /// Hosts provide the resolved artwork, labels, and controls. This view measures and presents the whole state.
+    package init(
+        placement: Placement, spokenText: String, illustration: NSView? = nil, heading: NSView? = nil,
+        details: [NSView] = [], actions: [NSButton] = []
+    ) {
+        self.statePlacement = placement
+        self.illustration = illustration
+        self.heading = heading
+        self.details = details
+        self.controls = actions
+        super.init(frame: CGRect(origin: .zero, size: placement.initialSize(hasIllustration: illustration != nil)))
+        illustration?.setAccessibilityElement(false)
+        (illustration as? NSControl)?.cell?.setAccessibilityElement(false)
+        [illustration, heading].compactMap { $0 }.forEach(addSubview)
+        details.forEach(addSubview)
+        actions.forEach(addSubview)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(spokenText)
+    }
+
+    /// States require resolved presentation data.
+    public required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Uses top-left coordinates in each of the measured placements.
+    override public var isFlipped: Bool { true }
+
+    /// One sized child in the text and action stack.
+    private struct Part {
+        /// The actual view hosted by the state.
+        let view: NSView
+        /// The measure used for placement.
+        let size: CGSize
+        /// Space before this child.
+        let gap: CGFloat
+    }
+
+    /// Uses the same vertical flow for the centered cards, top-aligned sidebar and blocking page.
+    override public func layout() {
+        super.layout()
+        let placement = statePlacement
+        let width = min(placement.maximumWidth, max(bounds.width - 2 * placement.inset, 0))
+        var parts: [Part] = []
+        if let illustration {
+            parts.append(part(illustration, width: width, gap: 0))
+        }
+        if let heading {
+            parts.append(part(heading, width: width, gap: parts.isEmpty ? 0 : placement.titleGap))
+        }
+        for detail in details {
+            parts.append(part(detail, width: width, gap: parts.isEmpty ? 0 : placement.detailGap))
+        }
+        let verticalActions = placement == .sidebar
+        if verticalActions {
+            for (index, control) in controls.enumerated() {
+                parts.append(Part(view: control, size: control.fittingSize, gap: index == 0 ? placement.actionGap : Self.controlSpacing))
+            }
+        }
+        let rowHeight = verticalActions || controls.isEmpty ? 0 : placement.actionGap + (controls.map(\.frame.height).max() ?? 0)
+        let totalHeight = parts.reduce(rowHeight) { $0 + $1.gap + $1.size.height }
+        var y = placement.top(height: bounds.height, contentHeight: totalHeight)
+        for part in parts {
+            y += part.gap
+            let height = placement == .card || placement == .upperCard ? part.size.height.rounded(.up) : part.size.height
+            let size = CGSize(width: part.size.width, height: height)
+            part.view.frame = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: y, width: size.width, height: size.height)
+            y += size.height
+        }
+        if !verticalActions && !controls.isEmpty {
+            placeActionRow(top: y + placement.actionGap)
+        }
+    }
+
+    /// Each placement measures its text in the same width it draws.
+    private func part(_ view: NSView, width: CGFloat, gap: CGFloat) -> Part {
+        guard let label = view as? NSTextField else {
+            return Part(view: view, size: view.fittingSize, gap: gap)
+        }
+        let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        let measured: CGSize
+        switch statePlacement {
+        case .card, .upperCard:
+            measured = CGSize(width: width, height: size.height)
+        case .emojiCard:
+            measured = CGSize(width: width, height: size.height.rounded(.up))
+        case .blockingPage, .sidebar:
+            measured = CGSize(width: min(width, size.width.rounded(.up)), height: size.height.rounded(.up))
+        }
+        return Part(view: view, size: measured, gap: gap)
+    }
+
+    /// Keeps a native control's fitting width and centers the ordered action row.
+    private func placeActionRow(top: CGFloat) {
+        let width = controls.map(\.frame.width).reduce(0, +) + CGFloat(max(0, controls.count - 1)) * Self.controlSpacing
+        var x = ((bounds.width - width) / 2).rounded()
+        for control in controls {
+            control.frame.origin = CGPoint(x: x, y: top)
+            x += control.frame.width + Self.controlSpacing
+        }
+    }
+}
