@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import FabricComponents
 import FabricCrypto
 import Foundation
 import Testing
@@ -19,7 +20,7 @@ struct QRPayloadTests {
 
     /// The image the sheet shows for `bytes`, as a CoreImage image the detector can read.
     private static func shownImage(_ bytes: [UInt8]) throws -> CIImage {
-        let image = try #require(QRCodeImage.image(for: Data(bytes)))
+        let image = try #require(FabricComponents.QRCodeImage.image(for: Data(bytes)))
         let data = try #require(image.tiffRepresentation)
         return try #require(CIImage(data: data))
     }

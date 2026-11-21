@@ -558,7 +558,8 @@ struct SettingsPaneListLookTests {
         let benElement = try #require(list.table.element(ofRow: benRow))
         let acceptedBen = benElement.accessibilityPerformPress()
         model.showAccounts([ben, otherAva])
-        (try #require(answered.first))()
+        let answerAfterShift = try #require(answered.first)
+        answerAfterShift()
         answered.removeFirst()
         let afterShift = model.pane.row
         model.select(.appearance)
@@ -567,14 +568,16 @@ struct SettingsPaneListLookTests {
         let otherElement = try #require(list.table.element(ofRow: otherRow))
         otherElement.setAccessibilitySelected(true)
         model.showAccounts([ben])
-        (try #require(answered.first))()
+        let answerAfterRemoval = try #require(answered.first)
+        answerAfterRemoval()
         answered.removeFirst()
         let afterRemoval = model.pane.row
         let callsRow = try hosted.row(.pane(.calls))
         let callsElement = try #require(list.table.element(ofRow: callsRow))
         let acceptedCalls = callsElement.accessibilityPerformPress()
         model.showAccounts([ava, ben])
-        (try #require(answered.first))()
+        let answerAfterCallsMoved = try #require(answered.first)
+        answerAfterCallsMoved()
         answered.removeFirst()
         let afterCallsMoved = model.pane.row
 
