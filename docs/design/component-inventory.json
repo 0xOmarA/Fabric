@@ -1,5 +1,13 @@
 [
   {
+    "name": "ConsentNoticeInset",
+    "owners": [
+      "Sources/FabricComponents/Forms/ConsentNoticeInset.swift"
+    ],
+    "call": "\\bConsentNoticeInset\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*ConsentNoticeInset\\b"
+  },
+  {
     "name": "FormFeedbackLine",
     "owners": [
       "Sources/FabricComponents/Forms/FormFeedbackLine.swift"
