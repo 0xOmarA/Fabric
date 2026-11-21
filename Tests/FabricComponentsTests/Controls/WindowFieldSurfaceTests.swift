@@ -47,6 +47,33 @@ struct WindowFieldSurfaceTests {
         #expect(field.drawCount > 0 && wash.drawCount > 0)
     }
 
+    /// The sidebar rim appears on its exposed edge and follows the reading direction.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
+    func sidebarRimFollowsTheExposedEdge(appearance: ComponentGalleryAppearance, leftToRight: Bool) throws {
+        // Arrange
+        let pane = CGRect(x: 0, y: 0, width: 24, height: 16)
+        let wash = WindowFieldSurface(opaque: false)
+        let blue = NSColor.blue.cgColor
+        let rim = WindowFieldRim(leftToRight: leftToRight, radius: 3, width: 2, colour: NSColor.red.cgColor)
+        let foreground = WindowFieldPane(frame: pane, clip: CGPath(rect: pane, transform: nil), rim: rim) { _, _, _ in }
+        wash.artwork = {
+            WindowFieldArtwork(
+                background: { context, _ in
+                    context.setFillColor(blue)
+                    context.fill(pane)
+                }, pane: foreground)
+        }
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: pane.size, appearance: appearance) { _ in wash })
+        let left = try Self.pixel(bitmap, at: 1)
+        let right = try Self.pixel(bitmap, at: 23)
+
+        // Assert
+        #expect(left == (leftToRight ? [1, 0, 0] : [0, 0, 1]))
+        #expect(right == (leftToRight ? [0, 0, 1] : [1, 0, 0]))
+    }
+
     /// Reads the three channels away from either clipped edge.
     private static func pixel(_ image: NSBitmapImageRep, at x: Int) throws -> [CGFloat] {
         let colour = try #require(image.colorAt(x: 2 * x, y: image.pixelsHigh / 2)?.usingColorSpace(.sRGB))

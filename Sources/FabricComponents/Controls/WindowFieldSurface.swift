@@ -138,7 +138,9 @@ open class WindowFieldSurface: NSView {
         defer { context.restoreGState() }
         context.translateBy(x: -pane.frame.minX, y: -pane.frame.minY)
         artwork.background(context, pane.frame)
+        context.saveGState()
         pane.paint(context, pane.frame, pane.clip)
+        context.restoreGState()
         pane.rim?.draw(in: pane.frame, context: context)
     }
 }
