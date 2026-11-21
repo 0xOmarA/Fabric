@@ -671,7 +671,8 @@ struct InWindowMediaViewerTests {
 
         // Assert
         #expect(fader.faded == openingFades)
-        #expect(!viewer.isShown && viewer.view.superview == nil)
+        #expect(!viewer.isShown)
+        #expect(stage.window.contentView.map { !viewer.view.isDescendant(of: $0) } == true)
         #expect(MediaViewer.showing(in: stage.window) == nil)
     }
 

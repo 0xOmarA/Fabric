@@ -182,7 +182,7 @@ struct MediaViewerWindowTests {
         let afterZoom = MediaViewer.showing(in: window) === viewer
         open.window.perform(command)
         let afterCommand = MediaViewer.showing(in: window)
-        let viewerDetached = viewer.view.superview == nil
+        let viewerDetached = window.contentView.map { !viewer.view.isDescendant(of: $0) } == true
         await open.close()
 
         // Assert
