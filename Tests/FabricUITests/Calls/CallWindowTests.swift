@@ -166,7 +166,7 @@ struct CallWindowTests {
     }
 
     /// Reassigned call controls use their real window action and each produces its own call request.
-    @Test(arguments: [
+    @Test(.serialized, arguments: [
         SearchCallFileShortcuts.toggleCamera.id, SearchCallFileShortcuts.toggleScreenShare.id,
         SearchCallFileShortcuts.endCall.id, SearchCallFileShortcuts.toggleCall.id,
     ])

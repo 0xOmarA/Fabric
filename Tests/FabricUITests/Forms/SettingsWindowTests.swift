@@ -162,7 +162,7 @@ struct SettingsWindowTests {
         let hidden = SettingsPaneKind.allCases.compactMap { none.badge(of: $0) }
 
         // Assert
-        #expect(shown == [nil, nil, nil, nil, nil, .dot, .count(2), nil, nil])
+        #expect(shown == [nil, nil, nil, nil, .dot, .count(2), nil, nil])
         #expect(hidden.isEmpty)
         #expect(SettingsCopy.accessibilityLabel(.agents, badge: .count(1)) == "Agents, 1 request waiting")
     }
