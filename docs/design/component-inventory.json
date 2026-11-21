@@ -250,6 +250,12 @@
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton)\\s*[:{]"
   },
   {
+    "name": "AppKitRoomPhotoEditorLayout",
+    "owners": ["Sources/FabricComponents/Forms/AppKitRoomPhotoEditorLayout.swift"],
+    "call": "\\bAppKitRoomPhotoEditorLayout\\.make\\s*\\(",
+    "bypass": "class\\s+\\w+RoomPhotoEditorLayout\\s*[:{]"
+  },
+  {
     "name": "AppKitFormSheet",
     "owners": [
       "Sources/FabricComponents/Forms/AppKitFormLayout.swift",

@@ -1041,35 +1041,7 @@ package final class SettingsEditSheet: FormSheetController {
         case .name:
             title = FormsCopy.nameAndPhoto
             width = SheetShellSize.compact.width
-            let avatar = AvatarView(side: 96, surface: .card)
-            avatar.show(chosenImage().map(AvatarContent.photo) ?? .roomMonogram(roomID: model.room.rawValue, name: draft.name))
-            avatar.translatesAutoresizingMaskIntoConstraints = false
-            let photo = NSView()
-            photo.translatesAutoresizingMaskIntoConstraints = false
-            photo.addSubview(avatar)
-            NSLayoutConstraint.activate([
-                avatar.widthAnchor.constraint(equalToConstant: 96),
-                avatar.heightAnchor.constraint(equalToConstant: 96),
-                avatar.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
-                avatar.topAnchor.constraint(equalTo: photo.topAnchor),
-            ])
-            // Edit over the avatar only where the account may set the room's photo (second audit S12).
-            if model.photoOffered {
-                let editPhoto = RoomPhotoEditButton.make()
-                editPhoto.isEnabled = !saving
-                editPhoto.target = self
-                editPhoto.action = #selector(editPhotoPressed(_:))
-                editPhoto.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
-                editPhotoButton = editPhoto
-                photo.addSubview(editPhoto)
-                NSLayoutConstraint.activate([
-                    editPhoto.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
-                    editPhoto.centerYAnchor.constraint(equalTo: avatar.bottomAnchor),
-                    photo.bottomAnchor.constraint(equalTo: editPhoto.bottomAnchor),
-                ])
-            } else {
-                photo.bottomAnchor.constraint(equalTo: avatar.bottomAnchor).isActive = true
-            }
+            let photo = photoEditor(saving: saving)
             let field = FormTextBox(text: draft.name, placeholder: FormsCopy.namePlaceholder)
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(name: text)) }
             field.field.isEditable = !saving
@@ -1132,6 +1104,44 @@ package final class SettingsEditSheet: FormSheetController {
         show(sheet, firstResponder: saving ? nil : first)
     }
 
+    /// The saved portrait, a prospective file, or the fallback preview of a removal.
+    private func photoEditor(saving: Bool) -> NSView {
+        let avatar = AvatarView(side: AppKitRoomPhotoEditorLayout.portraitSide, surface: .card)
+        let fallback = AvatarContent.roomMonogram(roomID: model.room.rawValue, name: draft.name)
+        switch photo {
+        case .unchanged:
+            let address = model.settingsShown.avatar
+            avatar.show(fallback, photo: address, from: address == nil ? nil : model.avatarSource)
+        case .choose:
+            avatar.show(chosenPicture.map(AvatarContent.photo) ?? fallback)
+        case .remove:
+            avatar.show(fallback)
+        }
+        guard model.photoOffered else {
+            editPhotoButton = nil
+            return AppKitRoomPhotoEditorLayout.make(portrait: avatar, edit: nil)
+        }
+        let edit = RoomPhotoEditButton.make()
+        edit.isEnabled = !saving
+        edit.target = self
+        edit.action = #selector(editPhotoPressed(_:))
+        edit.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
+        if offersPhotoRemoval {
+            edit.removePhoto = { [weak self] in self?.removePhotoChosen() }
+        }
+        editPhotoButton = edit
+        return AppKitRoomPhotoEditorLayout.make(portrait: avatar, edit: edit)
+    }
+
+    /// Shows Remove Photo only while there is a current or newly selected image that can be removed.
+    private var offersPhotoRemoval: Bool {
+        switch photo {
+        case .unchanged: model.settingsShown.avatar != nil
+        case .choose: true
+        case .remove: false
+        }
+    }
+
     /// Whether the sheet holds something to save: its section changed or a chosen photo.
     private var hasChanges: Bool {
         edited != model.settingsShown || photoToSubmit != .unchanged
@@ -1172,20 +1182,17 @@ package final class SettingsEditSheet: FormSheetController {
         await photoReads.settled()
     }
 
-    /// The picture of the chosen photo, nil while none is chosen.
-    private func chosenImage() -> CGImage? {
-        guard case .choose = photo else {
-            return nil
-        }
-        return chosenPicture
-    }
-
-    /// The photo's Edit menu (3.18.2): Choose Photo…, which opens the image panel.
+    /// The photo's Edit menu offers Choose Photo and the currently available removal.
     package func photoMenu() -> NSMenu {
         let menu = NSMenu()
         let choose = NSMenuItem(title: FormsCopy.choosePhoto, action: #selector(choosePhotoChosen), keyEquivalent: "")
         choose.target = self
         menu.addItem(choose)
+        if offersPhotoRemoval {
+            let remove = NSMenuItem(title: AccountFormCopy.removePhoto, action: #selector(removePhotoChosen), keyEquivalent: "")
+            remove.target = self
+            menu.addItem(remove)
+        }
         return menu
     }
 
@@ -1197,11 +1204,25 @@ package final class SettingsEditSheet: FormSheetController {
     /// Choose Photo… was chosen: the open panel runs as a sheet on the sheet's own window, which shows where the room's
     /// window was placed; the chosen image shows in the avatar and Save Changes saves it with the name.
     @objc private func choosePhotoChosen() {
+        guard !saving else { return }
         chooser.choosePicture(on: FormKit.window(of: view)) { [weak self] file in
             if let file {
                 self?.choose(file)
             }
         }
+    }
+
+    /// Removes the draft picture, leaving the actual room unchanged until Save Changes.
+    @objc private func removePhotoChosen() {
+        guard !saving, offersPhotoRemoval else { return }
+        keepTypedText()
+        photoAttempt += 1
+        photoReads.cancelAll()
+        chosenPicture = nil
+        photoProblem = nil
+        let alreadyUploaded = if case .choose = appliedPhoto { true } else { false }
+        photo = model.settingsShown.avatar != nil || alreadyUploaded ? .remove : .unchanged
+        build()
     }
 
     /// `file` was chosen: its picture is read once, away from the main actor, and taken when the read ends.
@@ -1335,36 +1356,36 @@ package final class SettingsEditSheet: FormSheetController {
 extension RoomSettings {
     /// These settings with `name`.
     package func with(name: String) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `topic`.
     package func with(topic: String) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `joinRule`.
     package func with(joinRule: RoomJoinRule) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `history`.
     package func with(history: RoomHistory) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `encrypted`.
     package func with(encrypted: Bool) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `encryptionChangeFailed`.
     package func with(encryptionChangeFailed: Bool) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 
     /// These settings with `guests`.
     package func with(guests: RoomGuests) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 }

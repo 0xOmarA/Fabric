@@ -163,10 +163,17 @@ nonisolated package struct RoomFormBackends: Sendable {
                     case .known(.canJoin): .allowed
                     case .known(.forbidden), .known(.unrecognised), .confirmedAbsent, .unknown, .unavailable: .notAllowed
                     }
+                let avatar: MxcUri?
+                if case .content(let content) = try facts.state("m.room.avatar", of: room, in: snapshot) {
+                    avatar = (try? RoomAvatarContent(json: content))?.url
+                } else {
+                    avatar = nil
+                }
                 let failedChange = try FailedEncryptionChange.failure(in: room, in: snapshot) != nil
                 return .settings(
                     RoomSettings(
-                        name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: failedChange))
+                        name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: failedChange,
+                        avatar: avatar))
             }.value
         } catch {
             Log.ui.error("a room's settings could not be read: \(cases: error)")
@@ -549,6 +556,11 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
     let follower: IntentFollower
     /// Takes a refused state write off the room's lane once its refusal was read.
     let dismissal: FailedIntentDismissal
+
+    /// Uses the account's existing repository and the shared portrait subscription path.
+    @MainActor func roomPhotoSource() -> (any RoomAvatarImages)? {
+        RepositoryRoomAvatars(repository: media.repository, readers: readers)
+    }
 
     /// Queues `change` and, for a state write, follows it until the server took or refused it (second audit S8): a
     /// refusal is the change's answer, so the tab says it and stops showing the value, and the refused write is taken
