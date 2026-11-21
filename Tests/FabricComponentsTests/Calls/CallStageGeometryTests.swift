@@ -18,6 +18,23 @@ struct CallStageGeometryTests {
         #expect(fades == [false, false, false, true])
     }
 
+    /// At 480 pt the whole toolbar is centered, while the 960 pt window can separate Leave.
+    @Test func videoToolbarCentersTheFullRowWhenSpaceIsTight() {
+        // Arrange
+        let controls: [CGFloat] = [77, 77, 47, 47]
+        let leaveWidth: CGFloat = 72
+
+        // Act
+        let minimum = CallWindowMetrics.videoToolbar(in: 480, controls: controls, leave: leaveWidth)
+        let expanded = CallWindowMetrics.videoToolbar(in: 960, controls: controls, leave: leaveWidth)
+
+        // Assert
+        #expect(minimum.controls == 59)
+        #expect(minimum.leave - minimum.controls - 275 == 16)
+        #expect(abs(minimum.controls - (480 - minimum.leave - leaveWidth)) == 1)
+        #expect(expanded.controls == 343 && expanded.leave == 872)
+    }
+
     /// Camera and local share keep their aspect ratio and both fit in the minimum window's live stage.
     @Test func twoPreviewsFitBetweenTheMinimumWindowsBands() throws {
         // Arrange

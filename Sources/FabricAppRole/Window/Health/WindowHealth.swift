@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricAPI
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
@@ -30,7 +31,7 @@ package final class WindowHealth {
     /// The status slot's controller.
     private let cardController: HealthCardController
     /// The list pane's bottom accessory.
-    private let footerController: HealthLinesViewController
+    private let footerController: StatusLineAccessoryController
     /// Where the buttons of the card and the lines lead: the shown session's fixes.
     private let relay = BannerActionRelay()
     /// The window.
@@ -55,7 +56,7 @@ package final class WindowHealth {
         card = HealthBannerView(actions: relay, poster: poster)
         footer = HealthLinesView(actions: relay, options: window.shell.options)
         cardController = HealthCardController(host: card)
-        footerController = HealthLinesViewController(footer: footer)
+        footerController = StatusLineAccessoryController(footer: footer, initialWidth: MainSplitViewController.listWidth)
         card.dismissed = { [weak self] card in
             self?.dismiss(card)
         }

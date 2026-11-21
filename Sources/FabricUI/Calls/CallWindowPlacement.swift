@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// Where a call window opens and how its frame is kept from one call to the next (DESIGN.md 3.25.4).
 ///
@@ -16,7 +17,7 @@ package import AppKit
 /// ```
 package struct CallWindowPlacement {
     /// The inset of the audio window from the visible frame's top trailing corner.
-    package static let audioInset: CGFloat = 16
+    package static let audioInset = CallVisualMetrics.miniWindowInset
     /// Where frames are kept.
     package let frames: any CallWindowFrames
     /// The visible frame of the main window's screen, when a main window is open.
@@ -39,7 +40,7 @@ package struct CallWindowPlacement {
     /// The visible frame windows open in: the main window's screen's, else the built-in screen's when the run asks for
     /// it (`WindowScreenPlacement`), else the main screen's.
     package var visibleFrame: CGRect {
-        screen() ?? runScreen.targetVisibleFrame ?? NSScreen.main?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        screen() ?? runScreen.targetVisibleFrame ?? NSScreen.main?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? CallVisualMetrics.fallbackVisibleFrame
     }
 
     /// The frame a window of `layout` whose frame is `size` first opens at in the visible frame `visible`: the video

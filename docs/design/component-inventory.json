@@ -110,19 +110,20 @@
       "Sources/FabricUI/Shell/KeyStopButton.swift"
     ],
     "call": "(?:\\b|(?<=in)|(?<=return))(?:ActionButtonView|ButtonBackground(?:View)?|ContentButtonView|ContentButton|KeyStopButton)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ButtonBackgroundView|\\w*ContentButtonView)\\s*[:{]"
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ActionButtonView|\\w*ButtonBackgroundView|\\w*ContentButtonView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Media/Viewer/MediaViewerView.swift": 1
+    }
   },
   {
     "name": "StatusLine",
     "owners": [
       "Sources/FabricComponents/Feedback/StatusLineView.swift",
+      "Sources/FabricComponents/Feedback/StatusLineStackView.swift",
       "Sources/FabricUI/Forms/Banners/HealthLinesView.swift"
     ],
-    "call": "\\b(?:StatusLineView|HealthLineRowView|HealthLinesView)\\s*\\(",
-    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|\\w*StatusLineView|WaitingSpinner)\\s*[:{]",
-    "callers": {
-      "Sources/FabricUI/Forms/Banners/HealthLinesView.swift": 4
-    }
+    "call": "\\b(?:StatusLineView|StatusLineStackView|StatusLineAccessoryController|HealthLineRowView|HealthLinesView)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|\\w*StatusLineView|WaitingSpinner)\\s*[:{]"
   },
   {
     "name": "NoticeCard",
@@ -290,7 +291,7 @@
       "Sources/FabricUI/Design/Components/LinkButton.swift"
     ],
     "call": "(?:\\b|(?<=in)|(?<=return))(?:LinkButtonPresentation|ContentLinkButton)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton)\\s*[:{]"
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*LinkButtonPresentation|ContentLinkButton|HealthLineLink)\\s*[:{]"
   },
   {
     "name": "AppKitFormSheet",
@@ -731,5 +732,179 @@
     ],
     "call": "\\bSidebarEmptyFilterView\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*SidebarEmptyFilterView\\w*\\b"
+  },
+  {
+    "name": "MessageHoverClearance",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageHoverClearance.swift"
+    ],
+    "call": "\\bMessageHoverClearance\\.place\\s*\\(",
+    "bypass": "\\benum\\s+MessageHoverClearance\\b"
+  },
+  {
+    "name": "UnreadBannerClearance",
+    "owners": [
+      "Sources/FabricComponents/Messages/UnreadBannerClearance.swift"
+    ],
+    "call": "\\b(?:UnreadBannerClearance\\.(?:frame|markerOffset|coveredBand|coverFrame)|UnreadBannerCoverView)\\s*\\(",
+    "bypass": "\\b(?:enum\\s+UnreadBannerClearance|class\\s+UnreadBannerCoverView)\\b"
+  },
+  {
+    "name": "MessageRowMark",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageRowMark.swift"
+    ],
+    "call": "\\bMessageRowMark\\s*\\(",
+    "bypass": "private\\s+let\\s+(?:threadBar|jumpBar)\\s*=\\s*NSView\\s*\\("
+  },
+  {
+    "name": "CallStage",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallStageView.swift",
+      "Sources/FabricComponents/Calls/CallWindowFrame.swift",
+      "Sources/FabricComponents/Calls/CallOverlayView.swift",
+      "Sources/FabricComponents/Calls/CallTitleView.swift",
+      "Sources/FabricComponents/Calls/CallBandView.swift"
+    ],
+    "call": "\\b(?:(?:CallStageView|CallOverlayView|CallTitleView|CallBandView)\\s*\\(|CallWindowFrame\\s*\\.\\s*install\\s*\\()",
+    "bypass": "\\bclass\\s+ScrimView\\s*:"
+  },
+  {
+    "name": "CallParticipantTile",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallParticipantTileView.swift",
+      "Sources/FabricComponents/Calls/CallPreviewTileView.swift"
+    ],
+    "call": "\\b(?:CallParticipantTileView|CallPreviewTileView|CallParticipantTile|CallTileView)\\s*\\(",
+    "bypass": "\\bclass\\s+CallTileView\\s*:\\s*NSView"
+  },
+  {
+    "name": "CallSplitControl",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallSplitControl.swift"
+    ],
+    "call": "\\b(?:CallSplitControl|CallControlCircle)\\s*\\(",
+    "bypass": "\\bclass\\s+CallControlCircle\\s*:\\s*NSView"
+  },
+  {
+    "name": "DockedCallBar",
+    "owners": [
+      "Sources/FabricComponents/Calls/DockedCallBar.swift"
+    ],
+    "call": "\\b(?:DockedCallBar|CallCapsuleView)\\s*\\(",
+    "bypass": "\\bclass\\s+CallCapsuleView\\s*:\\s*NSView"
+  },
+  {
+    "name": "StatusPlate",
+    "owners": [
+      "Sources/FabricComponents/Feedback/StatusPlateButton.swift"
+    ],
+    "call": "\\b(?:StatusPlateButton|HealthPlateButton)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*StatusPlateButton\\s*[:{]"
+  },
+  {
+    "name": "HealthDetail",
+    "owners": [
+      "Sources/FabricComponents/Feedback/HealthDetailSurface.swift",
+      "Sources/FabricComponents/Feedback/HealthDetailBody.swift"
+    ],
+    "call": "\\b(?:HealthDetailSurface|HealthDetailBody)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:HealthDetailSurface|HealthDetailBody)\\s*[:{]"
+  },
+  {
+    "name": "ListContentHost",
+    "owners": [
+      "Sources/FabricComponents/Rows/ListContentHost.swift"
+    ],
+    "call": "\\bListContentHost\\s*\\(",
+    "bypass": "\\bclass\\s+ListContentHost\\b"
+  },
+  {
+    "name": "MentionsListPane",
+    "owners": [
+      "Sources/FabricComponents/Rows/MentionsListPane.swift"
+    ],
+    "call": "\\b(?:MentionsListPane|MentionsTable)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:MentionsListPane|MentionsTable)\\b"
+  },
+  {
+    "name": "MentionsEndCell",
+    "owners": [
+      "Sources/FabricComponents/Rows/MentionsEndCell.swift"
+    ],
+    "call": "\\bMentionsEndCell\\s*\\(",
+    "bypass": "\\bclass\\s+MentionsEndCell\\b"
+  },
+  {
+    "name": "InlineMentionPill",
+    "owners": [
+      "Sources/FabricComponents/Messages/InlineMentionPill.swift"
+    ],
+    "call": "\\bInlineMentionPill\\.(?:fill|attachment)\\s*\\(",
+    "bypass": "\\benum\\s+InlineMentionPill\\b"
+  },
+  {
+    "name": "SearchSuggestionChip",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionChip.swift"
+    ],
+    "call": "\\bSearchSuggestionChip\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionChip\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionChipRow",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionChip.swift"
+    ],
+    "call": "\\bSearchSuggestionChipRow\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionChipRow\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionHeader",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
+    ],
+    "call": "\\b(?:SearchSuggestionHeader|SearchPanelHeaderView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionHeader\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionLink",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLink.swift"
+    ],
+    "call": "\\bSearchSuggestionLink\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionLink\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionNotice",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
+    ],
+    "call": "\\b(?:SearchSuggestionNotice|SearchPanelNoticeView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionNotice\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionFooter",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
+    ],
+    "call": "\\bSearchSuggestionFooter\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionFooter\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionRow",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionRow.swift"
+    ],
+    "call": "\\b(?:SearchSuggestionRow|SearchPanelRowView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionRow\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionRemoveButton",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionRemoveButton.swift"
+    ],
+    "call": "\\bSearchSuggestionRemoveButton\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionRemoveButton\\s*[:<{]"
   }
 ]

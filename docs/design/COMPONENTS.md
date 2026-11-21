@@ -215,11 +215,6 @@ read. The opener owns temporary plaintext, selection checks and retry eligibilit
 - L52 checks catalogue-defined ways to draw a component or bind its private data outside the owning files. The inventory requires one entry per component, existing owner files, and at least one call outside those files. For a new component, add its entry point and bypass patterns. Review neighbouring drawing code for changes a source pattern cannot infer.
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
 
-
-A view that draws its own visual surface belongs in the kit even when it has one caller. Give it typed inputs, the states it needs, and a gallery case. A screen can remain in its family module when it assembles catalogue components.
-
-A critic finding changes the visual result on purpose. Pin the corrected state in the gallery and put its finding id in the hand-in. Keep the id in the signed merge body so the keeper can verify it from develop.
-
 ## How far the kit reaches
 
 On 21 November 2026, at develop `d572ae0143`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
@@ -264,3 +259,15 @@ The full output gives the qualified name, family, category, matched evidence and
 - `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
 - `FabricUI.SpecimenHolder` · tokens only · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:714`
 - `FabricUI.Swatch` · by itself · `Sources/FabricUI/Design/Gallery/GallerySamples.swift:753`
+
+## Detached and docked calls
+
+The call stage takes the current participants, camera or share surfaces, waiting, held and ended state, and the
+available actions. Its separate title and control bands, participant and share tiles, captions and split controls
+own the drawing. The native window frame keeps the dark appearance and honors Increase Contrast. The docked bar
+uses the supplied title, Show Call Window and Leave actions. The account continues to own capabilities and the
+call's media and window placement.
+
+The mini audio stage keeps its 78 pt portraits above 24 pt identity lines in the 14 pt name role. The compact
+control row reserves the camera's measure while the call reads its capabilities, so the surrounding controls
+keep their positions as the camera becomes available.
