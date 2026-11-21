@@ -54,6 +54,9 @@ package final class RoomPaneController: NSViewController {
     /// it shows something, so no frame shows an empty tab.
     private var tabWaits = false
 
+    /// Whether the recipient editor covers the room without replacing its transcript or composer.
+    private var newMessageCoversPane = false
+
     /// Whether the tab's content shows in place of the message list and the composer.
     private var tabShows: Bool {
         tabContent != nil && !tabWaits
@@ -348,6 +351,19 @@ package final class RoomPaneController: NSViewController {
         return composer
     }
 
+    /// Hides or reveals the existing pane without resetting its timeline, draft or selected tab.
+    func setNewMessageCover(_ covered: Bool) {
+        guard newMessageCoversPane != covered else { return }
+        newMessageCoversPane = covered
+        view.isHidden = covered
+        updateTimelineAttention()
+    }
+
+    /// The transcript reports visible rows only when neither an alternate tab nor the recipient editor covers it.
+    private func updateTimelineAttention() {
+        timeline.setAttention(newMessageCoversPane || tabContent != nil ? .setAside : .reported)
+    }
+
     /// Shows `text` instead of a room.
     package func showStatus(_ text: String) {
         showTabContent(nil)
@@ -388,7 +404,7 @@ package final class RoomPaneController: NSViewController {
                 }
             }
         }
-        timeline.setAttention(controller == nil ? .reported : .setAside)
+        updateTimelineAttention()
         showTabOrMessages()
     }
 
