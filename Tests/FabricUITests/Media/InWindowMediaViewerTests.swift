@@ -275,7 +275,7 @@ struct InWindowMediaViewerTests {
         // Act
         source.answer(.success(file.file))
         await source.playerRequests.until(1)
-        let loading = (viewer.view.showsPicture, viewer.view.spinner.isHidden, viewer.view.progressBar.isHidden, viewer.playerView == nil)
+        let loading = (viewer.view.showsPicture, viewer.view.spinner.isHidden, viewer.view.progressBar.isHidden, viewer.videoPlays == nil)
         let player = try #require(source.players.last)
         player.resolveReadiness(false)
         await arrivals.until(1)
