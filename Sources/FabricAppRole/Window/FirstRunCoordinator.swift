@@ -10,7 +10,7 @@ internal import os
 /// First run after a sign-in on this Mac (DESIGN 3.23; `end_to_end_encryption.md`: clients "SHOULD encourage users to
 /// cross-sign their devices ... when logging in a new device" and "SHOULD encourage users to set up their Secret
 /// Storage"): once the account's security overview says where it stands, the window shows the pages that apply as a
-/// sheet. An account that has an identity gets Verify This Mac (another device, or its recovery key); one without
+/// sheet after the current first sign-in progress page. An account that has an identity gets Verify This Mac (another device, or its recovery key); one without
 /// recovery gets Keep Your Messages Safe, whose Set Up Recovery makes the recovery key and shows it; every account gets Get
 /// Notified and Done. Each button runs the account's own security action, the one Settings › Privacy & Security runs,
 /// so a key entered here cross-signs this Mac, takes the backup key from secret storage and restores history exactly as
@@ -29,6 +29,8 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private weak var window: MainWindowController?
     /// The account just signed in.
     private let session: AccountSession
+    /// The same cover that held step one of an accountless sign-in.
+    private weak var inline: SignInContainer?
 
     /// The account the pages are for.
     package var account: AccountKey {
@@ -63,9 +65,10 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private let tasks = ModelTasks()
 
     /// First run of `session`'s account in `window`.
-    package init(window: MainWindowController, session: AccountSession) {
+    package init(window: MainWindowController, session: AccountSession, inline: SignInContainer? = nil) {
         self.window = window
         self.session = session
+        self.inline = inline
     }
 
     /// Follows the account's security overview and presents the available pages.
@@ -206,6 +209,9 @@ package final class FirstRunCoordinator: FirstRunHandling {
         sheet = holder
         parent = window.window
         self.presentation = presentation
+        if let inline {
+            window.finishFirstRun(in: inline)
+        }
     }
 
     /// Hands the end of the action this first run waits for to its page.
@@ -346,6 +352,9 @@ package final class FirstRunCoordinator: FirstRunHandling {
         // The pages and whatever secret they held go with the sheet, and the window lets first run go.
         controller?.forgetSecrets()
         controller = nil
+        if let inline {
+            window?.finishFirstRun(in: inline)
+        }
         if let window, window.firstRun === self {
             window.firstRun = nil
         }

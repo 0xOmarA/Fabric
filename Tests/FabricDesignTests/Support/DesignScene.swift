@@ -265,7 +265,7 @@ final class DesignScene {
     /// Launches the app role and signs Noor in through the window's sign-in form with her password, then settles until
     /// the window shows her account and `example.org` holds her device's keys, so peers encrypt for it. `atItsForm` is
     /// called with the form showing the server's methods, just before the password is submitted.
-    func signIn(atItsForm: (SignInSurface) async throws -> Void = { _ in }) async throws -> AccountSession {
+    func signIn(keepingFirstRun: Bool = false, atItsForm: (SignInSurface) async throws -> Void = { _ in }) async throws -> AccountSession {
         launch()
         let composition = composition
         try await settle("the sign-in form") { [milestones] in milestones.index(of: "firstFrame") != nil && composition.signIn != nil }
@@ -285,6 +285,9 @@ final class DesignScene {
         let user = try UserId(Self.noor.userID)
         let model = worlds.org.model
         try await settle("Noor's device keys on example.org") { model.devices(of: user).contains { $0.hasKeys } }
+        if !keepingFirstRun {
+            await finishFirstRunForSignedInScene()
+        }
         return session
     }
 
@@ -307,7 +310,15 @@ final class DesignScene {
         guard let session = composition.window?.session else {
             throw DesignSceneFailure.notSignedIn
         }
+        await finishFirstRunForSignedInScene()
         return session
+    }
+
+    /// Signed-in fixtures dismiss onboarding explicitly before rendering the account's other surfaces.
+    func finishFirstRunForSignedInScene() async {
+        await operate("scene.finishFirstRun") { [composition] in
+            composition.window?.firstRun?.finished()
+        }
     }
 
     /// The users of the accounts the registry holds that the runtime owns.

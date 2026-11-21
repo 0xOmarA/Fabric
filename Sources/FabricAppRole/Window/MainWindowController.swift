@@ -503,6 +503,7 @@ package final class MainWindowController: NSWindowController {
         router.register(responder, for: MenuCommandResponder.answered)
         window.delegate = router
         router.closing = { [weak self] in
+            self?.firstRun?.finished()
             self?.releaseTyping()
             // The ring mirrors leave the closing window for the screen's corner (3.25.3).
             self?.placeRingMirrors(at: .screen)
@@ -803,8 +804,12 @@ package final class MainWindowController: NSWindowController {
     /// A session whose account left (its UI scope is dead, `AccountUIScope.isLive`) is refused: nothing of it is drawn
     /// (its room list, rail, search or health), the window stays as it is, and false is returned; a session handed back
     /// after a wait its account left during cannot reach the window.
+    ///
+    /// While first run is pending, the matching sign-in container still covers the readying account.
     @discardableResult
-    package func show(session: AccountSession, restoring: Bool = true, initialRoom: RoomId? = nil) -> Bool {
+    package func show(
+        session: AccountSession, restoring: Bool = true, initialRoom: RoomId? = nil, keepingSignIn inline: SignInContainer? = nil
+    ) -> Bool {
         guard session.ui.isLive else {
             statistics.departedSessionsRefused += 1
             Log.ui.notice("a session whose account left was not shown")
@@ -817,9 +822,12 @@ package final class MainWindowController: NSWindowController {
         self.session = session
         departedShownAccount = nil
         dismissStorePage()
-        dismissSignInPage()
-        if case .hidden = toolbar.state {
-            toolbar.apply(.shown)
+        let keepsSetupVisible = signInPage != nil && (signInPage === inline || firstRun?.account == session.surface.key)
+        if !keepsSetupVisible {
+            dismissSignInPage()
+            if case .hidden = toolbar.state {
+                toolbar.apply(.shown)
+            }
         }
         followCallCapability(of: session)
         session.list.heldStrip.onOpen = { [weak self, weak session] index in
@@ -987,6 +995,9 @@ package final class MainWindowController: NSWindowController {
         }
         if case .addAccount? = form?.kind {
             closeForm(presentingHeld: false)
+        }
+        if firstRun?.account == leaving.surface.key {
+            firstRun?.finished()
         }
         leaving.composing.releaseAll()
         shownFacts = nil
@@ -1166,6 +1177,18 @@ package final class MainWindowController: NSWindowController {
         shell.view.addSubview(page)
         signInPage = controller
         followShownConversation()
+    }
+
+    /// Reveals the mounted account in the same window when its inline first run finishes.
+    func finishFirstRun(in container: SignInContainer) {
+        guard signInPage === container else {
+            return
+        }
+        dismissSignInPage()
+        if session?.ui.isLive == true {
+            toolbar.apply(.shown)
+            followShownConversation()
+        }
     }
 
     /// Takes the sign-in page down, if it is up; the shell's views it covered are back, each as its owner left it.
