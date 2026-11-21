@@ -322,6 +322,14 @@
     "bypass": "\\bNSTableViewRowAction\\s*\\("
   },
   {
+    "name": "MessageHoverClearance",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageHoverClearance.swift"
+    ],
+    "call": "\\bMessageHoverClearance\\.place\\s*\\(",
+    "bypass": "\\benum\\s+MessageHoverClearance\\b"
+  },
+  {
     "name": "ReplySummary",
     "owners": [
       "Sources/FabricComponents/Messages/ReplySummaryLayout.swift",

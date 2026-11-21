@@ -57,28 +57,40 @@ struct LinkCursorTests {
         #expect(underScrim == [.arrow, .arrow, .arrow], "\(underScrim)")
     }
 
-    /// With the next message hovered, its bar rises over the bottom of this message's text: the link under the bar
-    /// declares the arrow, the same link beside the bar the hand.
+    /// Natural placement keeps the link clear. An action strip placed over the link still has click and cursor priority.
     @Test func noHandUnderTheNextMessagesBar() async throws {
         // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight, contents: [0: Self.rich])
         let pointer = PointerPath(window: scene.window.window)
         pointer.move(to: scene.inLowerRowAwayFromBar)
-        let bar = scene.barFrame()
+        let normalFrame = scene.barFrame()
         let text = try #require(scene.row(scene.upper)).textView
         let linkRects = text.regionFrames.filter { if case .link = $0.target { true } else { false } }.flatMap { $0.rects.map { text.convert($0, to: nil) } }
         let clip = scene.window.timeline.scrollView.contentView
         let shown = clip.convert(clip.bounds, to: nil)
         let samples = linkRects.flatMap { rect in stride(from: rect.minX + 2, to: rect.maxX - 2, by: 4).map { CGPoint(x: $0, y: rect.midY) } }
-        let covered = try #require(samples.first { bar.contains($0) }, "a point of the link lies under the bar: \(linkRects), \(bar)")
-        let beside = try #require(samples.first { !bar.contains($0) && shown.contains($0) }, "a point of the link lies clear of the bar")
+            .filter { shown.contains($0) }
+        let covered = try #require(samples.last)
+        let beside = try #require(samples.first)
+        let timeline = scene.window.timeline
+        let bar = timeline.hoverBar
+        let host = timeline.view
+        let overlap = CGRect(
+            x: covered.x - normalFrame.width / 2, y: covered.y - normalFrame.height / 2,
+            width: normalFrame.width, height: normalFrame.height)
 
         // Act
+        let atRest = text.cursor(at: covered)
+        bar.frame = host.convert(overlap, from: nil)
+        bar.layoutSubtreeIfNeeded()
         let underBar = text.cursor(at: covered)
         let clear = text.cursor(at: beside)
         await scene.close()
 
         // Assert
+        #expect(!samples.contains { normalFrame.contains($0) })
+        #expect(atRest == .pointingHand)
+        #expect(overlap.contains(covered) && !overlap.contains(beside))
         #expect(underBar == .arrow)
         #expect(clear == .pointingHand)
     }

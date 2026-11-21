@@ -1468,7 +1468,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The words of the loaded rows that `rect` (in the table) crosses, in the table's coordinates; a day divider's own
     /// pill is the one the sticky pill stands for, so a divider's label never counts.
-    private func visibleTextFrames(near rect: NSRect) -> [NSRect] {
+    func visibleTextFrames(near rect: NSRect) -> [NSRect] {
         let rows = table.rows(in: rect)
         guard rows.length > 0 else {
             return []
