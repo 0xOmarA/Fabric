@@ -14,6 +14,8 @@ open class AppKitFormSurface: NSView {
     package var radius: CGFloat {
         didSet { if radius != oldValue { needsDisplay = true } }
     }
+    /// The corner curve the plate and its edge share.
+    private let cornerCurve: CALayerCornerCurve
     /// The edge, drawn inside the bounds.
     private let edgeLayer = ComponentInsideEdgeLayer()
     /// Room around the surface for Slack's focus halo (`ComponentSlackFocus.halo`), 0 for none: the frame reaches that far past
@@ -30,8 +32,12 @@ open class AppKitFormSurface: NSView {
     }
 
     /// Starts a surface whose palette the host supplies.
-    package init(radius: CGFloat, colours: @escaping (NSAppearance) -> (fill: NSColor?, edge: NSColor?, focus: NSColor?)) {
+    package init(
+        radius: CGFloat, cornerCurve: CALayerCornerCurve = .continuous,
+        colours: @escaping (NSAppearance) -> (fill: NSColor?, edge: NSColor?, focus: NSColor?)
+    ) {
         self.radius = radius
+        self.cornerCurve = cornerCurve
         self.colours = colours
         super.init(frame: .zero)
         wantsLayer = true
@@ -81,15 +87,24 @@ open class AppKitFormSurface: NSView {
         if focusHaloOutset > 0 {
             layer?.backgroundColor = nil
             fillLayer.frame = bounds
-            fillLayer.path = ComponentShapes.continuousRoundedRect(surface, radius: radius)
+            fillLayer.path = outline(in: surface, radius: radius)
             fillLayer.fillColor = colours.fill?.cgColor
             haloLayer.placeHalo(around: surface, radius: radius, link: colours.focus?.cgColor, shown: showsFocusHalo)
         } else {
             layer?.cornerRadius = radius
-            layer?.cornerCurve = .continuous
+            layer?.cornerCurve = cornerCurve
             layer?.backgroundColor = colours.fill?.cgColor
         }
-        edgeLayer.placeEdge(in: surface, radius: radius, width: edgeWidth, colour: colours.edge?.cgColor)
+        edgeLayer.placeEdge(in: surface, width: edgeWidth, colour: colours.edge?.cgColor) { inset, half in
+            outline(in: inset, radius: max(0, radius - half))
+        }
+    }
+
+    /// Uses the same curve for the fill and its inside edge.
+    private func outline(in rect: CGRect, radius: CGFloat) -> CGPath {
+        cornerCurve == .continuous
+            ? ComponentShapes.continuousRoundedRect(rect, radius: radius)
+            : ComponentShapes.roundedRect(rect, radius: radius)
     }
 
     /// Repaints at a new size.

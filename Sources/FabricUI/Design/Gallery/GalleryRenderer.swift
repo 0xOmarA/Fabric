@@ -25,6 +25,8 @@ package enum GalleryRenderer {
     package static let padding: CGFloat = 12
     /// The height of a cell's caption.
     package static let captionHeight: CGFloat = 16
+    /// The corner radius of a cell's background.
+    private static let cellRadius: CGFloat = 8
     /// Pixels per point of every render (DESIGN.md 5.4): fixed, so a render is the same on every display.
     package static let scale = 2
 
@@ -173,8 +175,9 @@ package enum GalleryRenderer {
         let options = options(for: appearance)
         let cells = ComponentGallery.cells(of: sheet, appearance: appearance, options: options)
         let layout = SheetLayout(cells: cells, width: sheetWidth, cellWidth: cellWidth, padding: padding, captionHeight: captionHeight)
-        let sheetView = GallerySheetView(frame: CGRect(origin: .zero, size: layout.size))
-        sheetView.contrast = options.contrast
+        let sheetView = GallerySheetLayoutView(frame: CGRect(origin: .zero, size: layout.size), padding: padding, captionHeight: captionHeight) { _ in
+            FabricColor.color(.cardBackground)
+        }
         let window = NSWindow(contentRect: sheetView.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = appearance.appearance
@@ -184,7 +187,15 @@ package enum GalleryRenderer {
             window.close()
         }
         for (cell, frame) in zip(cells, layout.cellFrames) {
-            sheetView.add(cell, in: frame)
+            let contrast = options.contrast
+            let surface = cell.background.colour(in: DesignAppearance(sheetView.effectiveAppearance, contrast: contrast))
+            let captionInk = surface.relativeLuminance < 0.18
+                ? FabricColor.resolved(.listMeta, in: .dark).color : FabricColor.color(.metaText)
+            let background = AppKitFormSurface(radius: Self.cellRadius, cornerCurve: .circular) { native in
+                let style = DesignAppearance(native, contrast: contrast)
+                return (cell.background.colour(in: style).color, cell.background.edge(in: style)?.color, nil)
+            }
+            sheetView.add(cell.view, caption: cell.state, font: FabricFont.font(.popoverDetail), ink: captionInk, background: background, in: frame)
         }
         window.layoutIfNeeded()
         sheetView.layoutSubtreeIfNeeded()
@@ -471,76 +482,4 @@ private struct SheetLayout {
         // sheet taller than its sidecar and its file name says.
         size = CGSize(width: width, height: (y + rowHeight + padding).rounded(.up))
     }
-}
-
-/// The sheet: the window background with every cell's background, caption and component.
-private final class GallerySheetView: NSView {
-    /// The contrast the sheet is drawn with, for the cells' surfaces.
-    var contrast: ContrastSetting = .standard
-
-    /// Sheets lay out top to bottom.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// Adds `cell` in `frame`: its background, its caption above, its component centred below.
-    func add(_ cell: GalleryCell, in frame: CGRect) {
-        let background = GalleryCellBackground(frame: frame, background: cell.background, contrast: contrast)
-        addSubview(background)
-        let caption = NSTextField(labelWithString: cell.state)
-        caption.font = FabricFont.font(.popoverDetail)
-        let surface = cell.background.colour(in: DesignAppearance(effectiveAppearance, contrast: contrast))
-        caption.textColor = surface.relativeLuminance < 0.18 ? FabricColor.resolved(.listMeta, in: .dark).color : FabricColor.color(.metaText)
-        caption.frame = CGRect(x: frame.minX + 8, y: frame.minY + 4, width: frame.width - 16, height: GalleryRenderer.captionHeight)
-        addSubview(caption)
-        let content = cell.view.frame.size
-        cell.view.frame = CGRect(
-            x: frame.midX - content.width / 2, y: frame.minY + GalleryRenderer.captionHeight + GalleryRenderer.padding, width: content.width,
-            height: content.height)
-        addSubview(cell.view)
-    }
-
-    /// Fills the window background.
-    override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.cardBackground).setFill()
-        dirtyRect.fill()
-    }
-}
-
-/// A cell's background.
-private final class GalleryCellBackground: NSView {
-    /// What it stands for.
-    let background: GalleryBackground
-    /// The contrast the sheet is drawn with.
-    let contrast: ContrastSetting
-
-    /// A background of `background`.
-    init(frame: CGRect, background: GalleryBackground, contrast: ContrastSetting) {
-        self.background = background
-        self.contrast = contrast
-        super.init(frame: frame)
-    }
-
-    /// Backgrounds are never decoded from archives.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Fills the cell, and on a selected-pill cell draws the pill's 1 pt `listSelectedEdge` inside it where the
-    /// appearance has one (Increase Contrast, 2.6.5 and 2.9.9), so the stand-in is the pill its marks belong to.
-    override func draw(_ dirtyRect: NSRect) {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        background.colour(in: appearance).color.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
-        guard let edge = background.edge(in: appearance) else {
-            return
-        }
-        edge.color.setStroke()
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius - 0.5, yRadius: Self.radius - 0.5)
-        path.lineWidth = 1
-        path.stroke()
-    }
-
-    /// The cell's corner radius.
-    static let radius: CGFloat = 8
 }

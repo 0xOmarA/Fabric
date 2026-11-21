@@ -1232,6 +1232,14 @@
     "bypass": "\\b(?:class|struct)\\s+\\w*AppKitFormSurface\\w*\\s*[:{]"
   },
   {
+    "name": "GallerySheetLayoutView",
+    "owners": [
+      "Sources/FabricComponents/Design/GallerySheetLayoutView.swift"
+    ],
+    "call": "\\bGallerySheetLayoutView\\s*\\(",
+    "bypass": "\\bclass\\s+(?:GallerySheetView|GalleryCellBackground|SpecimenHolder|Swatch)\\s*:"
+  },
+  {
     "name": "MessageHoverClearance",
     "owners": [
       "Sources/FabricComponents/Messages/MessageHoverClearance.swift"
