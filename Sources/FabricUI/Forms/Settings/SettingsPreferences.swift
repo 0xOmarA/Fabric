@@ -218,7 +218,7 @@ struct PrefsErrorLine: View {
     var body: some View {
         InlineNoticeField(
             tint: Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast)),
-            symbol: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) ?? NSImage(), retry: retry.map(button)
+            symbol: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) ?? NSImage(), retry: retry.map { button($0) }
         ) {
             PrefsText(sentence, role: .prefsCaption, colour: .fixed(.metaText))
         }

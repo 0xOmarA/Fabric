@@ -33,7 +33,7 @@ package struct InlineNoticeField<Sentence: View, Action: View>: View {
         self.sentence = sentence
     }
 
-    /// A field warning is passive. A replyable read or write failure places its recoverable action beside or beneath it.
+    /// A field warning is passive. A retryable read or write failure places its recoverable action beside or beneath it.
     @ViewBuilder package var body: some View {
         if groupsContents {
             ViewThatFits(in: .horizontal) {

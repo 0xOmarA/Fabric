@@ -95,17 +95,30 @@ struct InlineNoticeGalleryTests {
         let plain = NSHostingView(rootView: sentence)
         let field = InlineNoticeField(tint: Color(nsColor: .secondaryLabelColor)) { sentence }.fixedSize()
         let warning = NSHostingView(rootView: field)
+        let mark = NSImage(size: CGSize(width: 13, height: 12))
+        let failure = InlineNoticeField(
+            tint: Color(nsColor: .secondaryLabelColor), symbol: mark, retry: Button("Try Again") {}.buttonStyle(.bordered).fixedSize()
+        ) { sentence }
+        let wide = NSHostingView(rootView: failure.frame(width: 420, alignment: .leading))
+        let narrow = NSHostingView(rootView: failure.frame(width: 140, alignment: .leading))
         let native = try #require(NSAppearance(named: appearance.appearance))
         warning.appearance = native
         plain.appearance = native
+        wide.appearance = native
+        narrow.appearance = native
 
         // Act
         let size = warning.fittingSize
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in warning })
         let added = size.width - plain.fittingSize.width
+        let wideHeight = wide.fittingSize.height
+        let narrowHeight = narrow.fittingSize.height
+        let wrapped = try #require(ComponentGallery.bitmap(size: narrow.fittingSize, appearance: appearance) { _ in narrow })
 
         // Assert
         #expect(image.pixelsWide > 0 && image.pixelsHigh > 0)
         #expect(abs(added - 18) <= 0.5)
+        #expect(wrapped.pixelsWide == 280)
+        #expect(narrowHeight > wideHeight + 8)
     }
 }
