@@ -153,11 +153,11 @@ struct SearchCallShortcutTests {
         await open.close()
 
         // Assert
-        #expect(assignedNext == .available && afterOld == originalSelection, next.id)
-        #expect(movedNext && afterNext == first, next.id)
-        #expect(!cleared && afterClear == first, next.id)
-        #expect(assignedPrevious == .available && movedPrevious && afterPrevious == last, previous.id)
-        #expect(!reset && afterReset == first, next.id)
+        #expect(assignedNext == .available && afterOld == originalSelection, "\(next.id)")
+        #expect(movedNext && afterNext == first, "\(next.id)")
+        #expect(!cleared && afterClear == first, "\(next.id)")
+        #expect(assignedPrevious == .available && movedPrevious && afterPrevious == last, "\(previous.id)")
+        #expect(!reset && afterReset == first, "\(next.id)")
     }
 
     /// A room where the call button is unavailable refuses the call shortcut.
@@ -239,12 +239,12 @@ struct SearchCallShortcutTests {
         await open.close()
 
         // Assert
-        #expect(original.isEmpty, command.id)
-        #expect(assigned == .available, command.id)
-        #expect(!takenByMain && afterMain == initial, command.id)
-        #expect(afterSettings == pane.pane, command.id)
-        #expect(!takenAfterClear && afterClear == initial, command.id)
-        #expect(!takenAfterReset && afterReset == initial, command.id)
+        #expect(original.isEmpty, "\(command.id)")
+        #expect(assigned == .available, "\(command.id)")
+        #expect(!takenByMain && afterMain == initial, "\(command.id)")
+        #expect(afterSettings == pane.pane, "\(command.id)")
+        #expect(!takenAfterClear && afterClear == initial, "\(command.id)")
+        #expect(!takenAfterReset && afterReset == initial, "\(command.id)")
     }
 
     /// An assigned account tab key selects the correct tab while keeping the same account.
@@ -276,10 +276,10 @@ struct SearchCallShortcutTests {
         await open.close()
 
         // Assert
-        #expect(original.isEmpty && assigned == .available, command.id)
-        #expect(taken && shown == .account(open.account.key, tab: tab), command.id)
-        #expect(!cleared && afterClear == initial, command.id)
-        #expect(!reset && !bindings.hasOverride(for: command), command.id)
+        #expect(original.isEmpty && assigned == .available, "\(command.id)")
+        #expect(taken && shown == .account(open.account.key, tab: tab), "\(command.id)")
+        #expect(!cleared && afterClear == initial, "\(command.id)")
+        #expect(!reset && !bindings.hasOverride(for: command), "\(command.id)")
     }
 
     /// Reassigned media preferences write the same values as the visible controls in Settings.
@@ -326,7 +326,7 @@ struct SearchCallShortcutTests {
         // Assert
         #expect(values == [0, 1_048_576, 5_242_880, 20_971_520])
         #expect(missed.isEmpty, "\(missed)")
-        #expect(assignedSpelling == .available && tookSpelling && !spelled && !afterClear, spelling.id)
+        #expect(assignedSpelling == .available && tookSpelling && !spelled && !afterClear, "\(spelling.id)")
     }
 
     /// Builds a call chord for the dispatcher's in-process key path.
