@@ -69,13 +69,14 @@ struct AgentAsksPressTests {
             id: 14, at: nil, app: "First App", account: "Test Account", action: "Read Messages",
             conversation: "Previously visible room", result: "Done")
         let apps = [AgentActivityApp(id: "first", name: "First App"), AgentActivityApp(id: "second", name: "Second App")]
-        var facts = AgentsFacts(access: .known(true), apps: .listed([]), helperPath: DesignScene.agentHelperPath)
+        let known = AgentAppRow(id: "second", name: "Second App", status: AgentsCopy.canRead)
+        var facts = AgentsFacts(access: .known(true), apps: .listed([known]), helperPath: DesignScene.agentHelperPath)
         facts.activity = AgentActivityFacts(filter: "first", apps: apps, rows: .listed([entry], more: true))
         let oldPage = Self.window(AgentActivitySheet(model: AgentsPaneModel(facts: facts) { _ in }))
         oldPage.appearance = appearance.appearance
 
         // Act
-        facts.activity = AgentActivityFacts(filter: "second", apps: apps, rows: .reading)
+        facts.activity = AgentActivityFacts(filter: "second", apps: Array(apps.prefix(1)), rows: .reading)
         let waiting = Self.window(AgentActivitySheet(model: AgentsPaneModel(facts: facts) { _ in }))
         waiting.appearance = appearance.appearance
         let oldLabels = Self.labels(in: oldPage)
@@ -87,6 +88,7 @@ struct AgentAsksPressTests {
         #expect(oldLabels.contains { $0.contains("Previously visible room") })
         #expect(oldLabels.contains(AgentActivityCopy.showMore))
         #expect(waitingLabels.contains(AgentActivityCopy.reading), "\(waitingLabels)")
+        #expect(waitingLabels.contains("Second App"), "\(waitingLabels)")
         #expect(!waitingLabels.contains { $0.contains("Previously visible room") || $0 == AgentActivityCopy.showMore })
     }
 

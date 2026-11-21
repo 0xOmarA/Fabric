@@ -259,6 +259,7 @@ package struct AgentActivitySheet: View {
     /// The sheet.
     package var body: some View {
         let facts = model.facts.activity ?? AgentActivityFacts(filter: nil, apps: [], rows: .reading)
+        let apps = filterOptions(facts)
         FormSheet(
             AgentActivityCopy.title, size: .wideTable,
             leading: AnyView(
@@ -266,7 +267,7 @@ package struct AgentActivitySheet: View {
                     .accessibilityLabel(AgentsCopy.clearHistory).disabled(facts.entries.allSatisfy(\.isReset))),
             close: { model.perform(.closeActivity) }
         ) {
-            PrefsPopUpRow(AgentActivityCopy.app, items: [AgentActivityCopy.allApps] + facts.apps.map(\.name), selection: filter(facts))
+            PrefsPopUpRow(AgentActivityCopy.app, items: [AgentActivityCopy.allApps] + apps.map(\.name), selection: filter(facts.filter, apps: apps))
             table(facts)
             if model.facts.changeFailed {
                 PrefsStatusLine(AgentsCopy.changeFailed)
@@ -278,13 +279,25 @@ package struct AgentActivitySheet: View {
         .agentsConfirmation(model) { $0 == .clearHistory }
     }
 
-    /// The App pop-up's binding: All Apps first, then each app.
-    private func filter(_ facts: AgentActivityFacts) -> Binding<Int> {
+    /// The current filter stays named while its app list is still arriving or the selected app was removed.
+    private func filterOptions(_ facts: AgentActivityFacts) -> [AgentActivityApp] {
+        guard let selected = facts.filter, !facts.apps.contains(where: { $0.id == selected }) else { return facts.apps }
+        let knownName: String?
+        if case .listed(let known) = model.facts.apps {
+            knownName = known.first(where: { $0.id == selected })?.name
+        } else {
+            knownName = nil
+        }
+        return facts.apps + [AgentActivityApp(id: selected, name: knownName ?? AgentActivityCopy.removedApp)]
+    }
+
+    /// The App pop-up's binding: All Apps first, then the currently available identities.
+    private func filter(_ selected: String?, apps: [AgentActivityApp]) -> Binding<Int> {
         Binding(get: {
-            facts.filter.flatMap { id in facts.apps.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
+            selected.flatMap { id in apps.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
         }, set: { index in
-            let chosen = index == 0 ? nil : facts.apps[safe: index - 1]?.id
-            if chosen != facts.filter {
+            let chosen = index == 0 ? nil : apps[safe: index - 1]?.id
+            if chosen != selected {
                 model.perform(.filterActivity(chosen))
             }
         })
