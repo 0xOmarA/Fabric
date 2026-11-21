@@ -153,6 +153,10 @@ nonisolated package enum FormsCopy {
     package static let addPeopleTo = "Add people to"
     /// Invited.
     package static let invited = "Invited"
+    /// The active person's result while its invitation is submitted.
+    package static let invitingPerson = "Inviting…"
+    /// The remaining people wait behind the active invitation.
+    package static let invitationQueued = "Queued"
     /// Already a member.
     package static let alreadyMember = "Already a member"
     /// The guest's hint for a person on another server.

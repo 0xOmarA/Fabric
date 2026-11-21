@@ -18,6 +18,20 @@ package enum AppKitFormLayout {
     /// Distance between footer actions in reading order.
     private static let actionGap: CGFloat = 10
 
+    /// The pitch of an 18 pt wrapping input.
+    private static let multilinePitch: CGFloat = 24
+    /// The space above and below the full multiline editor.
+    private static let multilineInset: CGFloat = 10
+
+    /// Gives the native field that opens the field editor its full height before it takes focus.
+    package static func installMultilineHeight(in box: NSView, field: NSView, lines: Int) {
+        NSLayoutConstraint.activate([
+            box.heightAnchor.constraint(equalToConstant: CGFloat(lines) * multilinePitch + 2 * multilineInset),
+            field.topAnchor.constraint(equalTo: box.topAnchor, constant: multilineInset),
+            field.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -multilineInset),
+        ])
+    }
+
     /// A vertical stack whose children align at the leading edge.
     package static func column(_ views: [NSView], spacing: CGFloat) -> NSStackView {
         let stack = NSStackView(views: views)
