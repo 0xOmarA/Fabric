@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
@@ -1372,7 +1373,7 @@ nonisolated package struct RowHeightCache: Sendable {
     }
 }
 
-/// The lines each standard row's preview lays out on at one width (`StandardRowGeometry.previewLines`), by room; empty
+/// The lines each standard row's preview lays out on at one width (`PreviewLines.count`), by room; empty
 /// for compact rows, which have no preview.
 ///
 /// Each preview is typeset once for its text: its one-line width is kept, and the lines at any width are read from it
@@ -1429,10 +1430,10 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
                 typeset += 1
             }
             let lines: Int
-            if let decided = PreviewLines.lines(extent: extent, isEmpty: text.isEmpty, width: width) {
+            if let decided = StandardRowGeometry.previewLines(extent: extent, isEmpty: text.isEmpty, width: width) {
                 lines = decided
             } else {
-                lines = StandardRowGeometry.previewLines(text, font: font, width: width)
+                lines = PreviewLines.count(text, font: font, width: width)
                 typeset += 1
             }
             counts[item.id] = MeasuredPreview(text: text, extent: extent, width: width, lines: lines)

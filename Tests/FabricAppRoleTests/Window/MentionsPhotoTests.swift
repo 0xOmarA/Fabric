@@ -64,6 +64,35 @@ struct MentionsPhotoTests {
         #expect(lateAvatar.content == .photo(lateImage))
     }
 
+    /// Keyboard and VoiceOver share the configured row's open action after the list changes.
+    @Test func openingUsesTheConfiguredEvent() throws {
+        // Arrange
+        let sender = try UserId("@gull:example.org")
+        let first = try Self.row(from: sender, photo: nil, id: "$first:example.org")
+        let next = try Self.row(from: sender, photo: nil, id: "$next:example.org")
+        var opened: [Destination] = []
+        let list = MentionsListViewController(scheduler: FrameScheduler(source: HandFrameSource()), locale: Locale(identifier: "en_US")) {
+            opened.append($0)
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = list
+        defer { window.close() }
+
+        // Act
+        list.apply([first], older: .none, history: .readable, loaded: true)
+        list.apply([next], older: .none, history: .readable, loaded: true)
+        list.view.layoutSubtreeIfNeeded()
+        let index = try checkedRow(0, of: list.table.numberOfRows, "the updated mention")
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)
+        list.table.onReturn(index)
+        let pressed = row.pressTarget.accessibilityPerformPress()
+
+        // Assert
+        #expect(pressed)
+        #expect(opened == [next.destination, next.destination])
+    }
+
     /// A fixture row whose sender has the given picture.
     private static func row(from sender: UserId, photo: MxcUri?, id: String) throws -> MentionRow {
         let event = try EventId(id)
@@ -80,8 +109,8 @@ struct MentionsPhotoTests {
     /// The live photo view in the table's row.
     private static func avatar(at index: Int, in table: NSTableView) throws -> AvatarView {
         let row = try checkedRow(index, of: table.numberOfRows, "a mention photo row")
-        let cell = try #require(table.view(atColumn: 0, row: row, makeIfNecessary: true))
-        return try #require(cell.subviews.compactMap { $0 as? AvatarView }.first)
+        let view = try #require(table.rowView(atRow: row, makeIfNecessary: true) as? RoomListRowView)
+        return try #require(view.subviews.compactMap { $0 as? AvatarView }.first)
     }
 }
 

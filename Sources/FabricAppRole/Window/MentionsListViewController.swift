@@ -24,7 +24,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     /// The header's height.
     static let headerHeight: CGFloat = 46
     /// A row's height.
-    static let rowHeight: CGFloat = 76
+    static let rowHeight = SidebarRowMetrics.mentionHeight
     /// The end line's height.
     static let endHeight: CGFloat = 52
 
@@ -217,13 +217,11 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         guard let image = people?.images[photo] else {
             return
         }
-        table.enumerateAvailableRowViews { _, index in
-            guard displayed.indices.contains(index), Self.senderHeader(of: displayed[index])?.senderAvatar == photo.uri,
-                let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? MentionRowCell
-            else {
+        table.enumerateAvailableRowViews { view, index in
+            guard displayed.indices.contains(index), let row = view as? RoomListRowView else {
                 return
             }
-            cell.showAvatar(.photo(image))
+            row.showMentionPhoto(image, for: displayed[index].id, address: photo.uri)
         }
     }
 
@@ -283,37 +281,30 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         model?.loadMore()
     }
 
-    /// What a row shows: the context line, the sender, the message and the sender's face.
-    package func words(of row: MentionRow) -> MentionRowWords {
+    /// The mention's identity, shown text and pictures already decoded by the account.
+    package func words(of row: MentionRow) -> SidebarMentionRow {
         let room = row.roomName.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? row.room.rawValue
         let context = L10n.mentionsContext(room: room, time: row.time)
         guard case .shown(let content) = row.event, let header = Self.senderHeader(of: row) else {
-            return MentionRowWords(context: context, sender: "", body: "", avatar: .personNotKnown)
+            return SidebarMentionRow(id: row.id, context: context, sender: "", body: "", address: nil, picture: .personNotKnown)
         }
         let body = TimelineText.summary(
             of: content, context: TimelineRowContext(
                 backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, remedies: undecryptableRemedies))
-        return MentionRowWords(
-            context: context, sender: TimelineText.senderName(header.senderLabel), body: body,
-            avatar: avatar(of: header))
-    }
-
-    /// The window's already decoded picture, or the sender's generated picture until the photo arrives.
-    private func avatar(of header: EventHeader) -> AvatarContent {
-        if let uri = header.senderAvatar,
-            let image = people?.images[PersonPhoto(uri: uri, pixels: TimelinePeoplePhotos.rowPixels)] ?? keptPictures?.picture(of: uri)
-        {
-            return .photo(image)
+        let image = header.senderAvatar.flatMap { uri in
+            people?.images[PersonPhoto(uri: uri, pixels: TimelinePeoplePhotos.rowPixels)] ?? keptPictures?.picture(of: uri)
         }
-        return .defaultAvatar(userID: header.sender)
+        return SidebarMentionRow(
+            id: row.id, context: context, sender: TimelineText.senderName(header.senderLabel), body: body,
+            address: header.senderAvatar, picture: image.map(AvatarContent.photo) ?? .defaultAvatar(userID: header.sender))
     }
 
-    /// Opens the message of the row at `row`.
+    /// Activates the row chosen by AppKit's click or Return handling.
     func open(row: Int) {
-        guard displayed.indices.contains(row) else {
+        guard displayed.indices.contains(row), let view = table.rowView(atRow: row, makeIfNecessary: true) as? RoomListRowView else {
             return
         }
-        open(displayed[row].destination)
+        _ = view.onPress()
     }
 
     /// A click on a row opens its message.
@@ -347,18 +338,6 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     }
 }
 
-/// What one Mentions row shows.
-package struct MentionRowWords: Equatable {
-    /// The conversation's name and the message's time.
-    package let context: String
-    /// The sender's name.
-    package let sender: String
-    /// The message's text.
-    package let body: String
-    /// The sender's avatar.
-    package let avatar: AvatarContent
-}
-
 /// The rows.
 extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// The rows shown, then the end line.
@@ -376,7 +355,30 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
         displayed.indices.contains(row)
     }
 
-    /// A row's cell: one element VoiceOver reads and presses; the end line, which asks for the next page.
+    /// Each mention uses the sidebar row component and captures the event destination at configuration time.
+    package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        guard displayed.indices.contains(row) else {
+            return nil
+        }
+        let view = tableView.makeView(withIdentifier: RoomListRowView.mentionReuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
+        view.identifier = RoomListRowView.mentionReuseIdentifier
+        let mention = displayed[row]
+        view.configure(words(of: mention), makePicture: Self.makePicture) { [weak self] in
+            guard let self, displayed.contains(where: { $0.id == mention.id }) else {
+                return false
+            }
+            open(mention.destination)
+            return true
+        }
+        return view
+    }
+
+    /// Creates the picture at the shared row's requested size with the account's existing renderer.
+    private static func makePicture(side: CGFloat) -> AvatarView {
+        AvatarView(side: side, surface: .card)
+    }
+
+    /// AppKit supplies the cell for the sidebar row. The footer has its own controls and starts the next read.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard displayed.indices.contains(row) else {
             guard row == displayed.count, let line = endLine else {
@@ -388,11 +390,7 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
             end.retry.action = #selector(retryOlder(_:))
             return end
         }
-        let cell = MentionRowCell(words: words(of: displayed[row]))
-        cell.press = { [weak self] in
-            self?.open(row: row)
-        }
-        return cell
+        return NSTableCellView()
     }
 }
 
@@ -408,102 +406,6 @@ package final class MentionsTable: NSTableView {
             return
         }
         super.keyDown(with: event)
-    }
-}
-
-/// One Mentions row (DESIGN.md 3.5.6, 76 pt): the context line in 12 pt `listMeta`, then the sender's 28 pt avatar, the
-/// sender's name in 14 pt Bold `listTextUnread` and the message in 13/18 pt `listText`, at most two lines. The cell is the
-/// one element VoiceOver reads ("Ava Chen, design-review · 9:41 AM, the message") and presses.
-final class MentionRowCell: NSTableCellView {
-    /// The leading and trailing inset.
-    static let inset: CGFloat = 16
-    /// The avatar's side.
-    static let avatarSide: CGFloat = 28
-
-    /// The context line.
-    private let context = NSTextField(labelWithString: "")
-    /// The sender's avatar.
-    private let avatar = AvatarView(side: MentionRowCell.avatarSide, surface: .card)
-    /// The sender's name.
-    private let sender = NSTextField(labelWithString: "")
-    /// The message.
-    private let body = NSTextField(wrappingLabelWithString: "")
-    /// What a press does.
-    var press: () -> Void = {}
-
-    /// A row showing `words`.
-    init(words: MentionRowWords) {
-        super.init(frame: .zero)
-        context.stringValue = words.context
-        context.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-        context.lineBreakMode = .byTruncatingTail
-        sender.stringValue = words.sender
-        sender.font = FabricFont.font(size: 14, weight: .bold, design: .standard)
-        sender.lineBreakMode = .byTruncatingTail
-        body.stringValue = words.body
-        body.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        body.maximumNumberOfLines = 2
-        body.lineBreakMode = .byTruncatingTail
-        avatar.show(words.avatar)
-        for part in [context, sender, body] {
-            part.hideFromVoiceOver()
-            addSubview(part)
-        }
-        avatar.setAccessibilityElement(false)
-        addSubview(avatar)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-        setAccessibilityLabel([words.sender, words.context, words.body].filter { !$0.isEmpty }.joined(separator: ", "))
-        refreshColours()
-    }
-
-    /// Rows are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Updates the picture in place without invalidating the row's layout or selection.
-    func showAvatar(_ content: AvatarContent) {
-        guard avatar.content != content else {
-            return
-        }
-        avatar.show(content)
-    }
-
-    /// VoiceOver's press opens the message.
-    override func accessibilityPerformPress() -> Bool {
-        press()
-        return true
-    }
-
-    /// The context line on top, the avatar and the sender under it, the message under the sender; mirrored in a
-    /// right-to-left language.
-    override func layout() {
-        super.layout()
-        let mirror = LayoutMirror(self)
-        let width = max(bounds.width - Self.inset * 2, 0)
-        let top = bounds.height - 8
-        context.frame = mirror(CGRect(x: Self.inset, y: top - 16, width: width, height: 16))
-        avatar.frame = mirror(CGRect(x: Self.inset, y: top - 20 - Self.avatarSide, width: Self.avatarSide, height: Self.avatarSide))
-        let textX = Self.inset + Self.avatarSide + 8
-        let textWidth = max(bounds.width - textX - Self.inset, 0)
-        sender.frame = mirror(CGRect(x: textX, y: top - 38, width: textWidth, height: 18))
-        body.frame = mirror(CGRect(x: textX, y: 4, width: textWidth, height: max(top - 40 - 4, 0)))
-    }
-
-    /// Colours follow the appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshColours()
-    }
-
-    /// The row's colours in the current appearance.
-    private func refreshColours() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            context.textColor = FabricColor.color(.listMeta)
-            sender.textColor = FabricColor.color(.listTextUnread)
-            body.textColor = FabricColor.color(.listText)
-        }
     }
 }
 
@@ -537,9 +439,9 @@ package final class MentionsEndCell: NSTableCellView {
     /// The line centred, Try Again under it.
     override package func layout() {
         super.layout()
-        let width = max(bounds.width - MentionRowCell.inset * 2, 0)
+        let width = max(bounds.width - SidebarRowMetrics.mentionInset * 2, 0)
         let lineTop = retry.isHidden ? bounds.midY + 8 : bounds.height - 6
-        line.frame = CGRect(x: MentionRowCell.inset, y: lineTop - 16, width: width, height: 16)
+        line.frame = CGRect(x: SidebarRowMetrics.mentionInset, y: lineTop - 16, width: width, height: 16)
         let size = retry.fittingSize
         retry.frame = CGRect(x: (bounds.width - size.width) / 2, y: 4, width: size.width, height: size.height)
     }
