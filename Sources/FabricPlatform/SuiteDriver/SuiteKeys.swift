@@ -33,6 +33,8 @@ package enum SuiteKeys {
         "right": (function(NSRightArrowFunctionKey), 124, [.numericPad, .function]),
         "down": (function(NSDownArrowFunctionKey), 125, [.numericPad, .function]),
         "up": (function(NSUpArrowFunctionKey), 126, [.numericPad, .function]),
+        "home": (function(NSHomeFunctionKey), 115, [.function]), "end": (function(NSEndFunctionKey), 119, [.function]),
+        "pageup": (function(NSPageUpFunctionKey), 116, [.function]), "pagedown": (function(NSPageDownFunctionKey), 121, [.function]),
     ]
 
     /// The key codes of the US layout's characters, for a key equivalent's event.
@@ -90,7 +92,7 @@ package enum SuiteKeys {
         var presses: [(String, [Key])] = []
         for token in tokens {
             guard let keys = keys(token) else {
-                return .failed(64, "keys: cannot read the key “\(token)” (text:<characters>, or [shift+][cmd+][opt+][ctrl+] and return, tab, backspace, escape, space, left, right, up, down or one character)")
+                return .failed(64, "keys: cannot read the key “\(token)” (text:<characters>, or [shift+][cmd+][opt+][ctrl+] and return, tab, backspace, escape, space, left, right, up, down, home, end, pageup, pagedown or one character)")
             }
             presses.append((token, keys))
         }

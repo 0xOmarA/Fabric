@@ -44,7 +44,7 @@ def b54(t: Row) -> None:
             raise kit.Fail("the open room has no message list")
         return f"path={table}"
 
-    keys(app, transcript(), "down", "e")
+    keys(app, transcript(), "end", "e")
     t.wait("the focused message's inline editor", lambda: editor(app, words), 15)
     app.press("role=AXButton;exact=Cancel")
     t.check(steps.transcript_shows(app, t.room_name, words), "E opened the selected message for editing")
@@ -54,7 +54,7 @@ def b54(t: Row) -> None:
     app.press("role=AXButton;exact=Cancel")
     t.check(steps.transcript_shows(app, t.room_name, words), "Up in the empty composer opened the last sent message")
 
-    keys(app, transcript(), "down", "t")
+    keys(app, transcript(), "end", "t")
     t.wait("the selected message in its thread card", lambda: threads.card_shows(app, words), 15)
     t.check(steps.conversation(app).is_of(t.room_name), "T opened the selected message's thread in the same conversation")
 
@@ -62,7 +62,7 @@ def b54(t: Row) -> None:
     keys(app, f"role=AXTable;within={card['path']}", "escape")
     t.wait("Escape to close the thread", lambda: threads.thread_card(app) is None, 15)
 
-    keys(app, transcript(), "down", "backspace")
+    keys(app, transcript(), "end", "backspace")
     t.wait("the message deletion confirmation", lambda: app.find(role="AXButton", exact="Delete"), 15)
     t.check(not messages.redacted(bob, t.room, event), "Delete opened the confirmation before redacting the message")
     app.press("role=AXButton;exact=Cancel")
