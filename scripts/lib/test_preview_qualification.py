@@ -1,0 +1,227 @@
+"""Release and delivery controls exercised in a temporary repository with fake receipts."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS / "preview"))
+import certificate
+import qualification
+
+PLAN = "B45 | - | - | - | keeps the row still\nA8 | - | - | - | quits\n"
+FRAME_PASS = "PASS B45 (rows read in-app at every frame)"
+BASIC_PASS = "PASS A8 (outside driver)"
+GATE = f"""== B45 (group 1)
+{FRAME_PASS}
+== A8 (group 1)
+{BASIC_PASS}
+== the gate, one line per row
+B45   PASS     as expected
+A8    PASS     as expected
+"""
+
+
+class PreviewQualificationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q")
+        self.git("config", "user.name", "Release Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        (self.repo / "source.txt").write_text("A")
+        self.git("add", "source.txt")
+        self.a = self.git("commit-tree", self.git("write-tree"), "-m", "A")
+        (self.repo / "source.txt").write_text("B")
+        self.git("add", "source.txt")
+        self.b = self.git("commit-tree", self.git("write-tree"), "-p", self.a, "-m", "B")
+        self.git("update-ref", "refs/heads/develop", self.b)
+        self.git("update-ref", "refs/heads/green", self.a)
+
+        signer = patch.object(qualification, "signed_bundle", side_effect=self.fake_signature)
+        signer.start()
+        self.addCleanup(signer.stop)
+        self.older = self.make_bundle("first build", "a")
+        self.newer = self.make_bundle("second build", "b")
+        self.house = self.root / "delivery"
+        self.house.mkdir()
+        self.old_delivery = self.house / "Fabric A.app"
+        self.new_delivery = self.house / "Fabric B.app"
+        self.record_a = self.root / "qualification-a.json"
+        self.record_b = self.root / "qualification-b.json"
+        certificate.write_json(self.record_a, self.qualify(self.a, self.older))
+        qualification.copy(self.older, self.record_a, self.old_delivery, self.repo)
+
+    def git(self, *args):
+        return certificate.git(self.repo, *args).stdout.strip()
+
+    def make_bundle(self, content, build_id):
+        app = self.root / f"source-{build_id}" / "Fabric.app"
+        app.mkdir(parents=True)
+        (app / "binary").write_text(content)
+        (app / "build-id").write_text(build_id * 32)
+        (app / "link").symlink_to("binary")
+        return app
+
+    @staticmethod
+    def fake_signature(app):
+        return {"sha256": qualification.bundle_digest(app),
+                "build_id": (app / "build-id").read_text(),
+                "signing": {"verified": True, "cdhash": "0" * 40}}
+
+    def qualify(self, commit, app, *, runs=11, summary=11, gate=GATE, gate_bound=True):
+        identity = qualification.artifact(self.repo, commit, app)
+        repeats = [f"at {commit[:10]}, started 10:00:00"]
+        repeats.extend(f"RUN B45 {run} {FRAME_PASS}" for run in range(1, runs + 1))
+        repeats.append(f"ROW B45: {summary} passed, 0 failed, 0 without a result, of 11")
+        repeats.append("ended 10:02:00")
+        repeats_log = "\n".join(repeats) + "\n"
+
+        def receipt(prefix, body):
+            return prefix + json.dumps({
+                "artifact": identity,
+                "plan_sha256": qualification.sha256(PLAN),
+                "log_sha256": qualification.sha256(body),
+            }) + "\n"
+
+        build = (
+            "PASS bundle.sh verify: codesign --verify --deep --strict\n"
+            f"all checks passed\ncommit:  {commit}\n"
+            f"bundle:  app.fabric.mac 0.1.0 (1), build ID {identity['build_id']}\n"
+            f"{qualification.BUILD_RECEIPT}{json.dumps(identity)}\n"
+        )
+        log_paths = []
+        for name, contents in (
+            ("plan", PLAN),
+            ("gate", gate + receipt(qualification.GATE_RECEIPT, gate) if gate_bound else gate),
+            ("repeats", repeats_log + receipt(qualification.REPEAT_RECEIPT, repeats_log)),
+            ("build", build),
+        ):
+            path = self.root / name
+            path.write_text(contents)
+            log_paths.append(path)
+        return qualification.qualify(self.repo, commit, app, *log_paths)
+
+    def advance_green(self):
+        self.git("update-ref", "refs/heads/green", self.b)
+
+    def assert_older_kept(self):
+        self.assertEqual((self.old_delivery / "binary").read_text(), "first build")
+        self.assertFalse(self.new_delivery.exists())
+
+    def test_pending_build_cannot_displace_qualified_build(self):
+        self.advance_green()
+        with self.assertRaises(FileNotFoundError):
+            qualification.copy(self.newer, self.record_b, self.new_delivery, self.repo)
+        self.assert_older_kept()
+
+        # Show that receiving the complete record allows an independent delivery.
+        certificate.write_json(self.record_b, self.qualify(self.b, self.newer))
+        qualification.copy(self.newer, self.record_b, self.new_delivery, self.repo)
+        self.assertEqual((self.new_delivery / "binary").read_text(), "second build")
+        self.assertEqual((self.old_delivery / "binary").read_text(), "first build")
+
+    def test_missing_twelfth_run_is_refused_even_with_a_passing_summary(self):
+        self.advance_green()
+        with self.assertRaisesRegex(certificate.Refusal, "eleven individually"):
+            self.qualify(self.b, self.newer, runs=10)
+        with self.assertRaisesRegex(certificate.Refusal, "eleven additional"):
+            self.qualify(self.b, self.newer, runs=10, summary=10)
+
+        record = self.qualify(self.b, self.newer)
+        record["repeat_runs"]["B45"].pop()
+        certificate.write_json(self.record_b, record)
+        with self.assertRaisesRegex(certificate.Refusal, "eleven individually"):
+            qualification.copy(self.newer, self.record_b, self.new_delivery, self.repo)
+        self.assert_older_kept()
+
+    def test_swapped_artifact_is_refused_at_source_and_incoming(self):
+        self.advance_green()
+        certificate.write_json(self.record_b, self.qualify(self.b, self.newer))
+        (self.newer / "binary").write_text("different bundle with the same build ID")
+        with self.assertRaisesRegex(certificate.Refusal, "differs from the qualification"):
+            qualification.copy(self.newer, self.record_b, self.new_delivery, self.repo)
+
+        incoming = qualification.incoming_path(self.new_delivery)
+        incoming.mkdir()
+        shutil.copyfile(self.record_b, incoming / "qualification.json")
+        shutil.copytree(self.newer, incoming / "Fabric.app", symlinks=True)
+        with self.assertRaisesRegex(certificate.Refusal, "differs from the qualification"):
+            qualification.publish(self.new_delivery)
+        self.assert_older_kept()
+
+    def test_certificate_for_another_commit_stops_release_before_checkout(self):
+        self.git("update-ref", "-d", "refs/heads/green")
+        report = self.root / "whole-check.log"
+        report.write_text("fixture whole check passed\n")
+        certificate.certify(self.repo, self.a, report)
+        certificate.require(self.repo, self.a)
+        fixture_scripts = self.repo / "scripts"
+        (fixture_scripts / "preview").mkdir(parents=True)
+        shutil.copy(SCRIPTS / "preview.sh", fixture_scripts)
+        shutil.copy(SCRIPTS / "preview/certificate.py", fixture_scripts / "preview")
+        for flags in ([], ["--proof"]):
+            result = subprocess.run(
+                ["/bin/bash", str(fixture_scripts / "preview.sh"), "build",
+                 "--channel", "release", "--ref", self.b, *flags],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("whole-check certificate does not certify", result.stderr)
+            self.assertFalse((self.repo / ".build" / "preview-source").exists())
+        self.assert_older_kept()
+
+    def test_green_takes_precedence_and_allows_its_ancestors(self):
+        report = self.root / "whole-check.log"
+        report.write_text("fixture whole check passed\n")
+        certificate.certify(self.repo, self.b, report)
+        with self.assertRaisesRegex(certificate.Refusal, "outside green"):
+            certificate.require(self.repo, self.b)
+        self.advance_green()
+        self.assertEqual(certificate.require(self.repo, self.a), {"green": self.b})
+        self.assertEqual(certificate.require(self.repo, self.b), {"green": self.b})
+
+    def test_unbound_gate_and_missing_planned_row_are_refused(self):
+        self.advance_green()
+        with self.assertRaisesRegex(certificate.Refusal, "gate log does not bind"):
+            self.qualify(self.b, self.newer, gate_bound=False)
+        with self.assertRaisesRegex(certificate.Refusal, "gate results differ"):
+            self.qualify(self.b, self.newer, gate=GATE.replace(BASIC_PASS + "\n", ""))
+        self.assert_older_kept()
+
+    def test_restart_refuses_interrupted_copy_and_partial_payload(self):
+        self.advance_green()
+        certificate.write_json(self.record_b, self.qualify(self.b, self.newer))
+
+        def interrupt(_source, destination, **_):
+            destination.mkdir()
+            (destination / "binary").write_text("part of the second build")
+            (destination / "build-id").write_text("b" * 32)
+            raise KeyboardInterrupt
+
+        with patch.object(qualification.shutil, "copytree", side_effect=interrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                qualification.copy(self.newer, self.record_b, self.new_delivery, self.repo)
+        result = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "preview/qualification.py"),
+             "--repo", str(self.repo), "copy", "--app", str(self.newer),
+             "--record", str(self.record_b), "--destination", str(self.new_delivery)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(".incoming already exists", result.stderr)
+        with self.assertRaisesRegex(certificate.Refusal, "differs from the qualification"):
+            qualification.publish(self.new_delivery)
+        self.assert_older_kept()
+
+
+if __name__ == "__main__":
+    unittest.main()
