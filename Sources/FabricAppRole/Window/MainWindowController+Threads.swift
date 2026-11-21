@@ -292,7 +292,7 @@ extension MainWindowController {
         }
         opening.preparingPlace = true
         let card = threadCard.timeline
-        let width = split.isRightCardShown ? card.scrollView.frame.width : MainSplitViewController.rightCardWidth
+        let width = split.isRightCardShown ? shell.rightCard.card.frame.width : split.rightCardOpeningWidth
         tasks.spawn { [weak self, weak opening, weak session] in
             guard let opening else { return }
             await card.prepareThreadReturn(opening.model, root: item, to: place, cardWidth: width)
