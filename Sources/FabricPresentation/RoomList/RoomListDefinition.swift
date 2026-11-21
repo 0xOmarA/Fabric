@@ -221,13 +221,19 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     private static func sections(of space: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SpaceSectionsRead {
         let children = try SpaceChildren.ordered(of: space, in: snapshot)
         var subspaces: [SubspaceRead] = []
+        var unjoined = 0
         for child in children {
+            if case .interned(let nid) = try snapshot.lookup(child), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot) {
+                if meta.ownMembership != .joined, meta.ownMembership != .banned { unjoined += 1 }
+            } else {
+                unjoined += 1
+            }
             guard case .summarised(let summary) = try RoomSummaryRead.summary(of: child, in: snapshot), summary.kind == .space else {
                 continue
             }
             subspaces.append(SubspaceRead(space: child, name: summary.displayName, rooms: Set(try SpaceChildren.descendants(of: child, in: snapshot))))
         }
-        return SpaceSectionsRead(children: Set(children), subspaces: subspaces)
+        return SpaceSectionsRead(children: Set(children), subspaces: subspaces, unjoined: unjoined)
     }
 
     /// The items of `page` and the diff from what the list shows.
@@ -252,7 +258,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             scope = .space(space, name: name.map { RoomTitle($0, locale: parameters.locale) }, topic: topic)
             sections = SpaceSections(
                 children: read.children,
-                subspaces: read.subspaces.map { SubspaceSection(space: $0.space, name: $0.name.map { RoomTitle($0, locale: parameters.locale) }, rooms: $0.rooms) })
+                subspaces: read.subspaces.map { SubspaceSection(space: $0.space, name: $0.name.map { RoomTitle($0, locale: parameters.locale) }, rooms: $0.rooms) },
+                unjoined: read.unjoined)
         }
         return RoomListOutput(items: items, diff: diff, more: more, scope: scope, sections: sections)
     }
@@ -407,6 +414,15 @@ nonisolated package struct SpaceSectionsRead: Sendable {
     package let children: Set<RoomId>
     /// Its direct subspaces, in its `m.space.child` order.
     package let subspaces: [SubspaceRead]
+    /// Direct children the account has yet to join, excluding known bans.
+    package let unjoined: Int
+
+    /// The space sections and unjoined count from one snapshot.
+    package init(children: Set<RoomId>, subspaces: [SubspaceRead], unjoined: Int = 0) {
+        self.children = children
+        self.subspaces = subspaces
+        self.unjoined = unjoined
+    }
 }
 
 /// A direct subspace as read.
@@ -430,11 +446,14 @@ nonisolated package struct SpaceSections: Sendable, Equatable {
     package let children: Set<RoomId>
     /// Its direct subspaces, in its order.
     package let subspaces: [SubspaceSection]
+    /// Direct children the account has not joined and could explore in the space browser.
+    package let unjoined: Int
 
     /// Sections from their parts.
-    package init(children: Set<RoomId>, subspaces: [SubspaceSection]) {
+    package init(children: Set<RoomId>, subspaces: [SubspaceSection], unjoined: Int = 0) {
         self.children = children
         self.subspaces = subspaces
+        self.unjoined = unjoined
     }
 }
 

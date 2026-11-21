@@ -51,4 +51,20 @@ struct SetupHostGalleryTests {
         #expect(filled == CGRect(x: 0, y: 0, width: 760, height: 490))
         #expect(sheet == CGSize(width: 520, height: 434))
     }
+
+    /// A 760 × 480 pt parent keeps its side and bottom edges visible around Add Account.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func addAccountFitsInsideItsParent(_ appearance: ComponentGalleryAppearance) {
+        // Arrange
+        let parent = CGSize(width: 760, height: 480)
+        let page = SetupPageHost.container()
+
+        // Act
+        let size = SetupPageHost.addAccountSize(in: parent, width: 520)
+        let bitmap = ComponentGallery.bitmap(size: size, appearance: appearance) { _ in page }
+
+        // Assert
+        #expect(bitmap?.size == CGSize(width: 520, height: 448))
+        #expect(page.bounds.size == CGSize(width: 520, height: 448))
+    }
 }

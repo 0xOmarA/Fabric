@@ -210,8 +210,12 @@ open class CommandSelectView: NSButton {
     private let glyph = NSImageView()
     /// The host's inside-edge decoration.
     private let placeEdge: (CGRect, CGFloat, NSColor) -> Void
-    /// Resolves the palette while the command menu is open or closed.
-    private let colours: (NSAppearance, Bool) -> SelectColours
+    /// Resolves the palette from the same hover and press states as a content button.
+    private let colours: (NSAppearance, ButtonFaceState) -> SelectColours
+    /// Whether the pointer has reach to the native action.
+    private var isHovering = false
+    /// Whether AppKit is holding the button's face down before activation.
+    private var isHeld = false
     /// The command menu is being tracked.
     package private(set) var menuIsOpen = false
     /// The menu's native presenter, replaceable by an offscreen gallery probe.
@@ -221,11 +225,17 @@ open class CommandSelectView: NSButton {
     /// The vertical space between the select and its menu (channel-header/043).
     private static let menuGap: CGFloat = 4
 
+    /// The cell reports held changes during native menu-button tracking.
+    override public class var cellClass: AnyClass? {
+        get { NativeHeldButtonCell.self }
+        set {}
+    }
+
     /// Creates the menu trigger and its announced choice and label.
     package init(
         choice: String, choices: NSMenu, label: String, title: NSTextField, glyph: NSImage?,
         edgeLayer: CALayer? = nil, placeEdge: @escaping (CGRect, CGFloat, NSColor) -> Void = { _, _, _ in },
-        colours: @escaping (NSAppearance, Bool) -> SelectColours
+        colours: @escaping (NSAppearance, ButtonFaceState) -> SelectColours
     ) {
         committedChoice = choice
         commandMenu = choices
@@ -253,6 +263,7 @@ open class CommandSelectView: NSButton {
         cell?.setAccessibilityRole(.popUpButton)
         setAccessibilityLabel(label)
         cell?.setAccessibilityLabel(label)
+        (cell as? NativeHeldButtonCell)?.heldDidChange = { [weak self] held in self?.setHeld(held) }
     }
 
     /// Selects are built in code only.
@@ -289,6 +300,43 @@ open class CommandSelectView: NSButton {
         CATransaction.commit()
     }
 
+    /// The pointer reached or left this native control.
+    package func setHovered(_ hovered: Bool) {
+        let reached = hovered && isEnabled
+        guard isHovering != reached else {
+            return
+        }
+        isHovering = reached
+        refreshFace()
+    }
+
+    /// Updates the face immediately when native tracking holds or cancels the press.
+    private func setHeld(_ held: Bool) {
+        let pressed = held && isEnabled
+        guard isHeld != pressed else {
+            return
+        }
+        isHeld = pressed
+        refreshFace()
+    }
+
+    /// A disabled select immediately stops painting reach and press.
+    override public var isEnabled: Bool {
+        didSet {
+            if !isEnabled {
+                isHovering = false
+                isHeld = false
+            }
+            refreshFace()
+        }
+    }
+
+    /// Menu tracking keeps the pressed face even after the mouse press itself has ended.
+    package var faceState: ButtonFaceState {
+        ButtonFaceState(interaction: InteractionState(
+            isEnabled: isEnabled, isHovered: isHovering, isPressed: menuIsOpen || isHeld))
+    }
+
     /// The native focus mask uses the visible outline.
     override public func drawFocusRingMask() {
         NSBezierPath(roundedRect: bounds, xRadius: metrics.radius, yRadius: metrics.radius).fill()
@@ -301,6 +349,12 @@ open class CommandSelectView: NSButton {
     override public func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsLayout = true
+    }
+
+    /// Native programmatic activation ends its own highlight after the menu action returns.
+    override public func performClick(_ sender: Any?) {
+        defer { setHeld(false) }
+        super.performClick(sender)
     }
 
     /// Native mouse, key and accessible activation open one command menu and unwind its pressed look.
@@ -316,17 +370,24 @@ open class CommandSelectView: NSButton {
     /// Changes only the face while the command menu is being tracked.
     private func setPressed(_ pressed: Bool) {
         menuIsOpen = pressed
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        placePlate(currentColours().fill)
-        CATransaction.commit()
+        if !pressed {
+            isHeld = false
+        }
+        refreshFace()
         onPressChange()
     }
 
     /// Uses the shared plate phase without changing the menu's native tracking.
     private func currentColours() -> SelectColours {
-        let state = InteractionState(isEnabled: isEnabled, isPressed: menuIsOpen)
-        return colours(effectiveAppearance, state.plate == .pressed)
+        colours(effectiveAppearance, faceState)
+    }
+
+    /// Applies the current model immediately. The shared pointer tracking component owns the hover fade.
+    private func refreshFace() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        placePlate(currentColours().fill)
+        CATransaction.commit()
     }
 
     /// Applies the same interaction plate used on AppKit content buttons.

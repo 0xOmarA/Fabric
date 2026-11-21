@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricPresentation
@@ -15,6 +16,25 @@ import Testing
 /// and Escape record nothing, and the editor is Slack's box with its bar on top and Cancel and Save inside at the bottom.
 @MainActor
 struct InlineEditorTests {
+    /// Disabled Save keeps the C61 target and the readable C67 disabled-primary pair.
+    @Test func disabledSaveUsesTheReadablePrimaryPair() {
+        // Arrange
+        let button = InlineEditorButton(title: "Save", style: .primary)
+        button.appearance = NSAppearance(named: .aqua)
+        let design = DesignAppearance.light
+        let fill = FabricColor.resolved(.primaryDisabledFill, in: design)
+        let ink = FabricColor.resolved(.primaryDisabledText, in: design)
+
+        // Act
+        button.isEnabled = false
+
+        // Assert
+        #expect(button.intrinsicContentSize.height == 28)
+        #expect(button.layer?.backgroundColor == fill.color.cgColor)
+        #expect(button.contentTintColor?.cgColor == ink.color.cgColor)
+        #expect(ink.contrast(with: fill) >= 4.5)
+    }
+
     /// The main timeline of the fixture's room, where the message shows.
     static let key = TimelineKey(account: ComposerFixture.account, room: ComposerFixture.room, thread: .main)
 
@@ -115,7 +135,7 @@ struct InlineEditorTests {
         let box = view.boxHeight(cardHeight: 700)
         #expect(abs(box - 117) < 0.001, "\(box)")
         #expect(abs(view.frame.height - 117) < 0.001, "\(view.frame.height)")
-        #expect(view.edge.frame == CGRect(x: 0, y: 0, width: 500, height: 117) && view.edge.radius == 8 && view.box.radius == 8)
+        #expect(view.edge.frame == CGRect(x: 0, y: 0, width: 500, height: 117) && view.edge.plateRadius == 8 && view.box.radius == 8)
         #expect(view.formattingRow.frame == CGRect(x: 0, y: 0, width: 500, height: 39) && !view.formattingRow.isHidden)
         #expect(text?.minX == 13 && text?.minY == 47 && text?.width == 474)
         #expect(view.formattingButton.frame == CGRect(x: 8, y: 81, width: 28, height: 28))
@@ -171,17 +191,17 @@ struct InlineEditorTests {
 
         // Act
         window.makeFirstResponder(editor.composer.textView)
-        let focused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.edge, state: view.textFocused)
+        let focused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.focus, state: view.textFocused)
         window.makeFirstResponder(nil)
-        let unfocused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.edge, state: view.textFocused)
+        let unfocused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.focus, state: view.textFocused)
         window.close()
         let alphas = [ColourRole.composerEditEdge, .composerEdgeFocused].flatMap { role in
             [DesignAppearance.light, .dark].map { FabricColor.resolved(role, in: $0).alpha }
         }
 
         // Assert
-        #expect(focused.state && focused.tints.allSatisfy { $0 == .composerFormatGlyph } && focused.edge == .composerEdgeFocused, "\(focused)")
-        #expect(!unfocused.state && unfocused.tints.allSatisfy { $0 == .composerGlyphIdle } && unfocused.edge == .composerEditEdge, "\(unfocused)")
+        #expect(focused.state && focused.tints.allSatisfy { $0 == .composerFormatGlyph } && focused.edge == .editing, "\(focused)")
+        #expect(!unfocused.state && unfocused.tints.allSatisfy { $0 == .composerFormatQuietGlyph } && unfocused.edge == .resting, "\(unfocused)")
         #expect(alphas.allSatisfy { $0 == 1 }, "\(alphas)")
     }
 

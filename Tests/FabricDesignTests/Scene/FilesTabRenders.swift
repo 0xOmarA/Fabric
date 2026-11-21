@@ -62,7 +62,7 @@ struct FilesTabRenders {
             #expect(tabs.contains { $0.hasPrefix("Messages") } && tabs.contains { $0.hasPrefix("Threads") } && tabs.contains { $0.hasPrefix("Pins") }, "\(tabs)")
             #expect(tabs.contains { $0.hasPrefix("Files") }, "\(output.sidecar.render): \(tabs)")
             if index < RenderSet.a.appearances.count {
-                let tiles = views.filter { $0.className.contains("FilesItemView") }
+                let tiles = views.filter { $0.className.contains("FilePreviewTile") }
                 #expect(tiles.count >= 4, "\(output.sidecar.render): \(tiles.count) tiles")
             } else {
                 let words = views.flatMap(\.textRuns).map(\.text).joined(separator: " ")

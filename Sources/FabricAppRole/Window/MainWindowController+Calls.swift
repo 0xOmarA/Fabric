@@ -4,6 +4,7 @@ package import FabricCore
 internal import FabricPresentation
 package import FabricUI
 internal import FabricStrings
+internal import FabricSync
 internal import FabricVoIP
 internal import os
 
@@ -121,18 +122,31 @@ extension MainWindowController {
         }
     }
 
-    /// Tells the person why the call button's press placed no call, in the words the window has for the call rule's
-    /// reason: a guest that is not offered calls, another call under way, no network. Every other refusal (the room is
-    /// not one to one, its power levels refuse the invite, its state is not read yet) is shown by the button itself,
-    /// which the press redrew hidden or disabled, as the rule now reads.
-    func explainRefusedCall(_ rules: ConversationMenuRules) {
+    /// Explains why a press of the previously visible Call control placed nothing.
+    package func explainRefusedCall(_ rules: ConversationMenuRules) {
+        guard let session else {
+            return
+        }
         if rules.facts.capabilities.availability(of: .placeCall) == .needsFullAccount {
             explainNeedsFullAccount(.placeCall)
-        } else if case .elsewhere = rules.facts.calls {
-            session?.ui.inform(L10n.callAnotherCallReason(), on: window)
-        } else if rules.facts.connection == .offline {
-            session?.ui.inform(BannerCopy.text(of: .offline), on: window)
+            return
         }
+        let reason: String
+        if case .elsewhere = rules.facts.calls {
+            reason = L10n.callAnotherCallReason()
+        } else if rules.facts.connection == .offline {
+            reason = BannerCopy.text(of: .offline)
+        } else if case .joined(let joined) = rules.facts.conversation, case .refused(let refusal) = joined.placing {
+            reason = switch refusal {
+            case .notTwoMembers: L10n.callNotOneToOne()
+            case .belowSendLevel: L10n.callBelowInviteLevel()
+            }
+        } else if case .known(_, .notOneToOne) = session.callPeer {
+            reason = L10n.callNotOneToOne()
+        } else {
+            reason = L10n.callPeerUnreadable()
+        }
+        session.ui.inform(reason, on: window)
     }
 
     /// A missed call's Call Back, once its room is shown: places a voice call there as Start Voice Call does, every refusal

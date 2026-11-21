@@ -51,6 +51,8 @@ package final class WindowDetails {
     /// The number of the latest profile card asked for: the store read of a card that lands after a later card was asked
     /// for shows nothing, so a quick second click never ends on the first person's card.
     var cardReading = 0
+    /// The account and conversation the window was showing at the click.
+    var cardOrigin: ProfileCardOrigin?
     /// The conversation the open details belong to.
     package internal(set) var room: RoomId?
     /// The account the open or opening details belong to.
@@ -80,13 +82,16 @@ package final class WindowDetails {
     weak var personPage: ProfileBodyView?
     /// The Encryption page, which follows the facts while it is pushed.
     package internal(set) weak var encryptionPage: DetailsCardsPageView?
-    /// The Shared Conversations page's list, while the page is pushed.
+    /// The shared list for the current person, from the profile opening through its disclosure.
     var shared: SharedConversationsFeed?
-    /// The memberships of the people whose page or panel opened, as last read: what their menu's Remove, Ban and Unban
-    /// follow.
-    var memberships: [UserId: Membership] = [:]
-    /// Unbans whose command has not reached a result, including when their Settings tab is reopened.
-    var pendingUnbans: Set<RoomUnbanOperation> = []
+    /// Membership reads for the open details' moderation menus.
+    var memberships: [DetailsModerationSubject: Membership] = [:]
+    /// Moderation attempts still being recorded or awaiting the server's decision.
+    var pendingModerations: Set<DetailsModerationSubject> = []
+    /// Existing direct chats a guest can open from the details, once read for a person.
+    var guestMessageAvailability: [UserId: Bool] = [:]
+    /// People in an outstanding direct chat lookup.
+    var guestMessageReads: Set<UserId> = []
     /// The number of the newest load of Room Settings' window cards, the only one that draws (`loadRoomAdmin`).
     var adminLoads = 0
     /// Runs when a load of Room Settings' window cards has read and before it draws, with its number: a test's way to
@@ -418,6 +423,9 @@ extension MainWindowController {
         details.sheet = sheet
         details.sheetWindow = sheetWindow
         if let feed {
+            if let shown = feed.shown {
+                readGuestMessageAvailability(for: Set(shown.groups.flatMap(\.members).map(\.id)), in: session)
+            }
             details.presenceWatch = EphemeralWatch(session: session) { [weak self, weak feed, weak session] in
                 feed?.presenceChanged()
                 if let self, let session, self.session === session {
@@ -459,7 +467,8 @@ extension MainWindowController {
     private func membersFeed(
         of model: MemberListModel, room: RoomId, facts: DetailsRoomFacts, sheet: DetailsSheetController, session: AccountSession
     ) -> DetailsMembersFeed {
-        let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler) { [weak self, weak sheet, weak session] rows in
+        let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler, clock: parts.time.continuous) {
+            [weak self, weak sheet, weak session] rows in
             guard let self, let sheet, let session else {
                 return
             }
@@ -467,8 +476,12 @@ extension MainWindowController {
             let current = self.details.room == room ? self.details.facts ?? facts : facts
             sheet.showMembers(rows)
             sheet.show(self.sheetContent(of: room, facts: current, members: rows, settings: sheet.settings != nil, in: session))
+            if self.details.sheet === sheet {
+                self.readGuestMessageAvailability(for: Set(rows.groups.flatMap(\.members).map(\.id)), in: session)
+            }
         }
         sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
+        sheet.members.onRetry = { [weak feed] in feed?.retry() }
         sheet.members.onFind = { [weak feed] text in feed?.find(text) }
         sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
         feed.withoutKeys = { [weak self] in
@@ -510,7 +523,7 @@ extension MainWindowController {
     private func memberFacts(_ facts: DetailsRoomFacts, in session: AccountSession) -> DetailsMemberFacts {
         DetailsMemberFacts(
             own: session.surface.account.userId, canInvite: DetailsPlan.canInvite(facts: facts, account: session.capabilities.current),
-            capabilities: facts.capabilities)
+            capabilities: facts.capabilities, knownJoined: facts.joinedCount)
     }
 
     /// Opens the profile panel of `peer` for the one-to-one conversation `room` in the right card slot, registered with
@@ -531,7 +544,11 @@ extension MainWindowController {
         details.owner = session
         details.facts = facts
         details.presentation = presentation
-        let panel = ProfilePanelController(content: panelContent(of: peer, in: room, facts: facts, session: session), embedsHeader: false) {
+        prepareSharedConversations(with: peer, in: session)
+        let panel = ProfilePanelController(
+            content: panelContent(of: peer, in: room, facts: facts, session: session), embedsHeader: false,
+            focusConversation: profileConversationFocus(in: room, session: session)
+        ) {
             [weak self] command in
             self?.handleDetails(command, room: room)
         }
@@ -545,7 +562,7 @@ extension MainWindowController {
         releaseThreadForOtherContent()
         inspector.show(.profile(peer), controller: panel)
         sideCard.slots.fill(.header, with: panel.headerController)
-        split.showRightCard(true)
+        split.showRightCard(true, animated: true)
         followPanelPresence(of: peer, in: session)
         readServerAdministration(in: session)
         readTimeZone(of: peer, in: session)
@@ -554,6 +571,32 @@ extension MainWindowController {
         }
         details.watch = DetailsWatch(session: session, room: room, first: facts) { [weak self] facts in
             self?.detailsChanged(facts, of: room)
+        }
+    }
+
+    /// Names a profile's source conversation using the same name and kind as the conversation header.
+    func profileContext(in room: RoomId) -> ProfileContext? {
+        guard let shown = header.content, shown.conversation == room.rawValue else {
+            return nil
+        }
+        switch shown.kind {
+        case .person: return .person(shown.name)
+        case .publicRoom: return .room(name: shown.name, isPublic: true)
+        case .privateRoom: return .room(name: shown.name, isPublic: false)
+        }
+    }
+
+    /// A context link can return to the composer only while its conversation and account still own the panel.
+    func profileConversationFocus(in room: RoomId, session: AccountSession) -> (@MainActor () -> Void)? {
+        guard session.shownRoom == room, pane.composer != nil else {
+            return nil
+        }
+        return { [weak self, weak session] in
+            guard let self, let session, self.session === session, session.shownRoom == room else {
+                return
+            }
+            self.showMessagesTab()
+            self.focus.focus(.mainComposer(room))
         }
     }
 
@@ -566,7 +609,7 @@ extension MainWindowController {
             of: peer, name: facts.peer?.name ?? peer.rawValue, conversation: detailsName(of: room, facts: facts, in: session), facts: facts,
             account: session.capabilities.current, photo: photo, switches: switches(of: room, facts: facts, in: session),
             call: profileCall(of: room, in: session), presence: presence.line, status: presence.status, localTime: localTime(of: peer),
-            trust: trust(of: peer))
+            trust: trust(of: peer)).with(sharedConversationsCount: sharedConversationsCount(for: peer))
     }
 
     /// The trust of `person` as the window last read it from EI (3.14.5): unverified until read.
@@ -705,7 +748,7 @@ extension MainWindowController {
     /// Closes the open sheet or panel, and gives up an open still reading; their account's scope forgets them. A sheet still
     /// queued behind another of the window's sheets (an alert that was up when it began) ends too, so it never shows
     /// later with no details behind it.
-    func closeDetails() {
+    func closeDetails(animated: Bool = false) {
         details.ticket &+= 1
         endOpening()
         details.presentation?.end()
@@ -719,10 +762,10 @@ extension MainWindowController {
         details.feed = nil
         details.membersFilter = nil
         if details.panel != nil {
+            split.showRightCard(false, animated: animated)
             details.panel = nil
             sideCard.slots.clear(.header)
             inspector.clear()
-            split.showRightCard(false)
         }
         endDetails()
         closePromptsOfAnotherConversation()
@@ -748,6 +791,9 @@ extension MainWindowController {
         details.watch = nil
         details.settingsWatch = nil
         details.personPage = nil
+        details.memberships.removeAll()
+        details.guestMessageAvailability.removeAll()
+        details.guestMessageReads.removeAll()
         details.encryptionPage = nil
         details.shared = nil
         details.addPage = nil
@@ -779,6 +825,9 @@ extension MainWindowController {
     /// Another conversation was selected: the details of the one they belong to close (3.13.3), and so do the details
     /// of another account than the one shown, a space's included, whatever room they name (two accounts can share one).
     func closeDetailsOfAnotherConversation() {
+        if let origin = details.cardOrigin, origin.account != session?.surface.key || origin.room != session?.shownRoom {
+            closeProfileCard()
+        }
         guard details.form != .none else {
             return
         }
@@ -1038,11 +1087,17 @@ nonisolated package struct DetailsConversationEntry: Sendable, Equatable {
     package let room: RoomId
     /// Its name.
     package let name: String
+    /// The decoded room picture when it has arrived.
+    package let avatar: AvatarContent?
+    /// The compact shared result's summary state.
+    package let style: DetailsConversationRow.Style
 
     /// An entry of these parts.
-    package init(room: RoomId, name: String) {
+    package init(room: RoomId, name: String, avatar: AvatarContent? = nil, style: DetailsConversationRow.Style = .shared) {
         self.room = room
         self.name = name
+        self.avatar = avatar
+        self.style = style
     }
 }
 
@@ -1246,7 +1301,7 @@ package enum DetailsPlan {
         let star: HeaderStar = joined && !facts.isSpace && account.availability(of: .tagRoom) == .offered ? (facts.favourite ? .on : .off) : .absent
         let level = facts.notifications.map(notifications)
         let notifies = joined && !facts.isSpace && account.availability(of: .setRoomNotificationLevel) == .offered
-        let membersTab = facts.isSpace ? nil : DetailsMembersTab(count: members?.count ?? 0, requests: members?.requests ?? 0)
+        let membersTab = facts.isSpace ? nil : DetailsMembersTab(count: members?.count ?? facts.joinedCount, requests: members?.requests ?? 0)
         let about =
             facts.isSpace
             ? spaceCards(name: name, room: room, facts: facts, account: account, photo: photo)
@@ -1539,12 +1594,18 @@ package enum DetailsPlan {
     /// The person rows every profile of another person holds: Verify… while the account has not verified them, the
     /// static Verified row with the seal once it has (no second verification is offered), a row saying how many of their
     /// devices their server lists wrongly when it lists any (EI 1.14; nothing to press), and Shared Conversations.
-    package static func personCards(name: String, account: AccountCapabilities, trust: PersonTrust = .unverified) -> [DetailsCard] {
+    package static func personCards(
+        name: String, account: AccountCapabilities, trust: PersonTrust = .unverified, serverUnavailable: Bool = false
+    ) -> [DetailsCard] {
         var rows: [DetailsRow] = []
         if trust.isVerified {
             rows.append(.staticValue(symbol: .checkmarkSealFill, title: L10n.detailsVerified(), value: nil))
         } else if account.availability(of: .verifyOtherDevice) == .offered {
-            rows.append(.action(title: L10n.detailsVerifyPerson(name: UserText(name)), symbol: .personBadgeShieldCheckmark, isDestructive: false, command: .verify))
+            if serverUnavailable {
+                rows.append(.note(L10n.detailsProfileVerifyUnavailable()))
+            } else {
+                rows.append(.action(title: L10n.detailsVerifyPerson(name: UserText(name)), symbol: .personBadgeShieldCheckmark, isDestructive: false, command: .verify))
+            }
         }
         if trust.wronglyListed > 0 {
             // No control beside it: nothing the user does changes a device the server lists wrongly (EI 1.14).
@@ -1552,7 +1613,7 @@ package enum DetailsPlan {
             rows.append(.staticValue(symbol: .exclamationmarkShield, title: words, value: nil))
         }
         if account.availability(of: .mutualRooms) != .needsFullAccount {
-            rows.append(.disclosure(DetailsDisclosureRow(title: L10n.detailsSharedConversations(), command: .sharedConversations)))
+            rows.append(.disclosure(DetailsDisclosureRow(symbol: .bubbleLeftAndBubbleRight, title: L10n.detailsSharedConversations(), command: .sharedConversations)))
         }
         return rows.isEmpty ? [] : [DetailsCard(rows: rows)]
     }
@@ -1562,13 +1623,16 @@ package enum DetailsPlan {
     /// `offersMessage`; the user's own page holds the identity alone.
     package static func personPage(
         of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true,
-        presence: DetailsPresence? = nil, status: String? = nil, localTime: ProfileLocalTime? = nil, trust: PersonTrust = .unverified
+        presence: DetailsPresence? = nil, status: String? = nil, localTime: ProfileLocalTime? = nil, trust: PersonTrust = .unverified,
+        serverUnavailable: Bool = false
     ) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(
             context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user), name: name, userID: user.rawValue,
             isVerified: !isOwn && trust.isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow], cards: isOwn ? [] : personCards(name: name, account: account, trust: trust))
+            buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
+            cards: isOwn ? [] : personCards(name: name, account: account, trust: trust, serverUnavailable: serverUnavailable),
+            serverUnavailable: !isOwn && serverUnavailable)
     }
 
     /// The Encryption page (3.13.15) of an encrypted conversation: the row again with what it means, then, while the
@@ -1641,30 +1705,37 @@ package enum DetailsPlan {
         ]
     }
 
-    /// The Shared Conversations page (3.13.11): the rows in the order shown, each opening its conversation; Show More while
-    /// the server has more; the caption while the list may be incomplete, with Try Again after the server did not answer;
-    /// a line when nothing is shared.
-    static func sharedCards(_ rows: [DetailsConversationEntry], more: Bool, caption: MutualRoomsCaption) -> [DetailsCard] {
+    /// The Shared Conversations page (3.13.11) projects what both sources can establish for this read.
+    package static func sharedCards(_ rows: [DetailsConversationEntry], server: MutualServerList, caption: MutualRoomsCaption) -> [DetailsCard] {
         var list: [DetailsRow] = rows.map { entry in
-            .conversation(
-                DetailsConversationRow(name: entry.name, avatar: .roomMonogram(roomID: entry.room.rawValue, name: entry.name), command: .openConversation(entry.room)))
+            .conversation(DetailsConversationRow(
+                name: entry.name, avatar: entry.avatar ?? .roomMonogram(roomID: entry.room.rawValue, name: entry.name),
+                command: .openConversation(entry.room), style: entry.style))
         }
-        if list.isEmpty {
-            list.append(.note(L10n.detailsSharedNone()))
-        }
-        if more {
+        switch server {
+        case .loading:
+            return list.isEmpty ? [] : [DetailsCard(rows: list)]
+        case .more:
             list.append(.link(title: L10n.detailsShowMore(), command: .showMore))
+        case .complete(let total) where list.isEmpty && total > 0:
+            return [DetailsCard(rows: [.note(L10n.detailsSharedOnThisMac())])]
+        case .complete, .notServed:
+            if list.isEmpty, caption == .none {
+                list.append(.note(L10n.detailsSharedNone()))
+            }
+        case .unavailable:
+            break
         }
-        var cards = [DetailsCard(rows: list)]
+        var cards = list.isEmpty ? [] : [DetailsCard(rows: list)]
         switch caption {
         case .none: break
         case .thisMacOnly: cards.append(DetailsCard(rows: [.note(L10n.detailsSharedOnThisMac())]))
         case .serverDidNotList:
-            cards.append(
-                DetailsCard(rows: [
-                    .note(L10n.detailsSharedServerFailed()), .button(title: L10n.detailsTryAgain(), command: .tryAgain),
-                ]))
+            let explanation: DetailsRow = .note(L10n.detailsSharedServerFailed())
+            let retry: [DetailsRow] = server.canRetry ? [.button(title: L10n.detailsTryAgain(), command: .tryAgain)] : []
+            cards.append(DetailsCard(rows: [explanation] + retry))
         }
         return cards
     }
+
 }

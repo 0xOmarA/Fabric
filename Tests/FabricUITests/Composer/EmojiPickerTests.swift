@@ -33,6 +33,49 @@ struct EmojiPickerTests {
         #expect(!fixture.surfaces.isVisible(.emojiPicker) && !picker.isShown && fixture.controller.emojiPicker == nil)
     }
 
+    /// A pointer press holds the emoji until release, and going outside cancels the choice.
+    @Test func emojiPressCanBeCancelledBeforeRelease() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        fixture.type("party ")
+        surface.emojiButton.performClick(nil)
+        let picker = try #require(fixture.controller.emojiPicker)
+        picker.pickerView.filter("tada")
+        picker.pickerView.layoutSubtreeIfNeeded()
+        let grid = picker.pickerView.grid
+        let item = try #require(grid.layout.items.first { $0.entry.shortNames.contains("tada") })
+        let inside = grid.convert(CGPoint(x: item.frame.midX, y: item.frame.midY), to: nil)
+        let outside = grid.convert(CGPoint(x: item.frame.midX, y: grid.bounds.minY - 1), to: nil)
+        let down = try Self.emojiPointer(.leftMouseDown, point: inside)
+        let drag = try Self.emojiPointer(.leftMouseDragged, point: outside)
+        let cancelled = try Self.emojiPointer(.leftMouseUp, point: outside)
+        let accepted = try Self.emojiPointer(.leftMouseUp, point: inside)
+
+        // Act
+        grid.mouseDown(with: down)
+        let held = (fixture.controller.textView.string, picker.isShown)
+        grid.mouseDragged(with: drag)
+        grid.mouseUp(with: cancelled)
+        let afterCancel = (fixture.controller.textView.string, picker.isShown)
+        grid.mouseUp(with: accepted)
+        let unmatchedRelease = fixture.controller.textView.string
+        grid.mouseDown(with: down)
+        grid.mouseUp(with: accepted)
+
+        // Assert
+        #expect(held.0 == "party " && held.1)
+        #expect(afterCancel.0 == "party " && afterCancel.1)
+        #expect(unmatchedRelease == "party ")
+        #expect(fixture.controller.textView.string == "party 🎉" && !picker.isShown)
+    }
+
+    /// Delivers a test-only event to the offscreen grid.
+    private static func emojiPointer(_ type: NSEvent.EventType, point: CGPoint) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
     /// The edit's Emoji opens the same picker for the edit's own composer: the emoji goes into the edit, never into the
     /// conversation's box.
     @Test func editorEmojiInsertsIntoTheEdit() throws {

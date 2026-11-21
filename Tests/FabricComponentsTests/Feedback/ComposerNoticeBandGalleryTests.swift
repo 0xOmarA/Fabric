@@ -118,4 +118,29 @@ struct ComposerNoticeBandGalleryTests {
             #expect(close.frame.maxX == variant.width - first.close.minX)
         }
     }
+
+    /// The recovery action stays inside a narrow validation band beside its wrapping sentence.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func draftReadRetryKeepsAReachableTarget(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let retry = NSButton(title: "Try Again", target: nil, action: nil)
+        let band = ComposerNoticeBand(
+            kind: .validation, inset: 13, image: NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil),
+            font: .systemFont(ofSize: 13), look: { ComposerNoticeBand.Look(fill: .clear, rule: .separatorColor, glyph: .secondaryLabelColor, text: .labelColor) },
+            review: retry)
+        let width: CGFloat = 224
+
+        // Act
+        band.show("Fabric couldn't read your saved draft on this Mac.", actionTitle: "Try Again")
+        let height = ComposerNoticeBand.height(lines: band.lines(forWidth: width))
+        let picture = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: height), appearance: appearance) { _ in band })
+        let reaches = band.bounds.contains(retry.frame) && !retry.isHidden
+        let separation = retry.frame.minX - band.sentence.frame.maxX
+        band.show("Reading your saved draft…")
+
+        // Assert
+        #expect(height == 52 && picture.pixelsWide == 448)
+        #expect(reaches && separation == 12)
+        #expect(retry.isHidden)
+    }
 }

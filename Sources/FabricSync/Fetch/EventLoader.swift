@@ -63,12 +63,12 @@ package actor EventLoader {
     }
 
     /// The stored event, or the outcome of fetching it once.
-    package func load(_ event: EventId, in room: RoomId, trace: TraceID) async -> EventLoad {
+    package func load(_ event: EventId, in room: RoomId, trace: TraceID, waitsForRetry: Bool = false) async -> EventLoad {
         let key = LoadKey(room: room, event: event)
         guard case .leading = flights.lead(key) else {
             return await TrackedContinuation.wait { flights.wait(for: key, $0) }
         }
-        let result = await resolve(key, trace: trace)
+        let result = await resolve(key, trace: trace, waitsForRetry: waitsForRetry)
         flights.finish(key, with: result)
         return result
     }
@@ -79,7 +79,7 @@ package actor EventLoader {
     }
 
     /// The store's answer, or a request when the store has none.
-    private func resolve(_ key: LoadKey, trace: TraceID) async -> EventLoad {
+    private func resolve(_ key: LoadKey, trace: TraceID, waitsForRetry: Bool) async -> EventLoad {
         let known: KnownFetch
         do {
             known = try await readers.read { snapshot throws(StoreFailure) in try KnownFetch.read(key.event, in: key.room, snapshot) }.value
@@ -95,7 +95,12 @@ package actor EventLoader {
             return .forbidden
         case .remembered(.failing):
             if let pending = retryAt[key], now() < pending.at {
-                return .unavailable(pending.failure)
+                guard waitsForRetry else { return .unavailable(pending.failure) }
+                let clock = OpenedClock.continuous(of: time)
+                guard (try? await clock.sleep(for: now().duration(to: pending.at))) != nil else {
+                    return .unavailable(pending.failure)
+                }
+                return await resolve(key, trace: trace, waitsForRetry: false)
             }
             return await fetch(key, trace: trace)
         case .unknown:

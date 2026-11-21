@@ -35,6 +35,29 @@ struct LinkButtonTests {
         #expect(link.accessibilityRole() == .link && link.cell?.accessibilityRole() == .link)
     }
 
+    /// A status remedy reserves its 16 pt target and stays underlined until it is disabled.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func statusLinkKeepsItsTargetAndRestUnderline(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let font = NSFont.systemFont(ofSize: 11, weight: .bold)
+        let link = GalleryLinkButton(title: "Verify this Mac", font: font, role: .status)
+        link.presentation.setUnderlinedAtRest(true, on: link)
+        let size = link.intrinsicContentSize
+        let local = link.acceptsFirstMouse(for: nil)
+
+        // Act
+        let rest = try Self.pixels(of: link, size: size, appearance: appearance)
+        link.isEnabled = false
+        let disabled = try Self.pixels(of: link, size: size, appearance: appearance)
+        link.isEnabled = true
+        let restored = try Self.pixels(of: link, size: size, appearance: appearance)
+
+        // Assert
+        #expect(size.height == 16 && size == link.intrinsicContentSize)
+        #expect(local && link.cell?.accessibilityRole() == .link)
+        #expect(rest != disabled && rest == restored)
+    }
+
     /// Releasing outside the link or disabling while it is pressed cancels the native target action.
     @Test(arguments: [true, false])
     func pointerReleaseFiresOnlyInsideAnAvailableLink(takesFirstClick: Bool) throws {
@@ -113,8 +136,8 @@ private final class GalleryLinkButton: ActionButtonView {
     let presentation: LinkButtonPresentation
 
     /// Supplies a deterministic link palette and glyph to native AppKit.
-    init(title: String, font: NSFont, symbol: NSImage? = nil, reach: ActionButtonReach = .local) {
-        presentation = LinkButtonPresentation(font: font, showsUnderlineAtRest: false, ink: { .blue }, trailingImage: { _ in symbol })
+    init(title: String, font: NSFont, symbol: NSImage? = nil, reach: ActionButtonReach = .local, role: LinkButtonPresentation.Role = .content) {
+        presentation = LinkButtonPresentation(font: font, showsUnderlineAtRest: false, role: role, ink: { .blue }, trailingImage: { _ in symbol })
         super.init(frame: .zero)
         presentation.install(on: self, title: title, reach: reach)
     }

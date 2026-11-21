@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricCore
 package import FabricUI
 
@@ -40,11 +41,11 @@ extension MainWindowController {
         }
         if details.panel != nil {
             let focusWasInCard = focusedRegion == .rightCard
-            closeDetails()
+            closeDetails(animated: true)
             releaseRightCardFocus(otherwise: focusWasInCard && timeline.model != nil ? timeline.table : nil)
             return
         }
-        split.showRightCard(false)
+        split.showRightCard(false, animated: true)
         releaseRightCardFocus(otherwise: nil)
     }
 
@@ -142,7 +143,7 @@ extension MainWindowController {
             if let headerStop {
                 targets[.rightCard] = headerStop
             } else if case .thread = inspector.content {
-                targets[.rightCard] = drawn(threadCard.timeline.table)
+                targets[.rightCard] = drawn(threadCard.awaitsRoot ? threadCard.header.close : threadCard.timeline.table)
             } else {
                 targets[.rightCard] = Self.firstKeyView(in: shell.rightCard.view).flatMap(drawn)
             }

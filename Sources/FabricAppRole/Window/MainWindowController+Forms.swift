@@ -116,6 +116,7 @@ extension MainWindowController {
             return ReportSubject(target: target, server: server, name: inviteTitle(of: room, in: session)?.name)
         case .user(let user):
             let profile = details.personPage?.content
+            let displayedPanel = details.panel?.content
             let panel = details.panelPerson
             let member = details.feed?.shown?.groups.lazy.flatMap(\.members).first { $0.id == user }
             let name: String?
@@ -123,8 +124,8 @@ extension MainWindowController {
                 name = profile.name
             } else if let panel, panel.user == user {
                 name = panel.name
-            } else if let inspected = inspector.shown as? UserProfileController, inspected.user == user {
-                name = inspected.nameField.stringValue
+            } else if let displayedPanel, displayedPanel.userID == user.rawValue {
+                name = displayedPanel.name
             } else if let peer = details.facts?.peer, peer.user == user {
                 name = member?.name ?? peer.name
             } else {
@@ -174,6 +175,7 @@ extension MainWindowController {
             AccountUIScope.end(shown.window, on: parent)
         }
         shown.window.close()
+        shown.onClose?()
         if presentingHeld {
             presentHeldStage()
         }

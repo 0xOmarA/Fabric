@@ -623,15 +623,14 @@ extension MainWindowController {
 
     /// All Unban inputs share this guard, including actions created before the row changed.
     private func unbanFromSettings(_ user: UserId, in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
-        let operation = RoomUnbanOperation(session: ObjectIdentifier(session), room: room, user: user)
         guard self.session === session, details.room == room, self.details.sheet?.settings === tab,
-            let presentation = tab.adminActions as? RoomAdminCardsPresentation, presentation.bans?.members.contains(where: { $0.user == user }) == true,
-            details.pendingUnbans.insert(operation).inserted
+            let presentation = tab.adminActions as? RoomAdminCardsPresentation,
+            presentation.bans?.members.contains(where: { $0.user == user }) == true
         else { return }
-        showBannedPeople(presentation, in: tab, room: room, session: session)
-        moderate(user, .unban, reason: UserText(""), in: room) { [weak self, weak session] accepted in
+        moderate(user, .unban, reason: UserText(""), in: room, started: {
+            self.showBannedPeople(presentation, in: tab, room: room, session: session)
+        }) { [weak self, weak session] accepted in
             guard let self else { return }
-            self.details.pendingUnbans.remove(operation)
             guard let session, self.session === session, self.details.room == room,
                 let tab = self.details.sheet?.settings as? RoomSettingsTabController, let presentation = tab.adminActions as? RoomAdminCardsPresentation
             else { return }
@@ -678,8 +677,8 @@ extension MainWindowController {
                 spoken = L10n.roomAdminBannedSpoken(name: name, by: UserText(by), date: spokenDay)
             }
             lines.append(L10n.roomAdminBannedBy(name: UserText(by), date: shown))
-            let operation = RoomUnbanOperation(session: ObjectIdentifier(session), room: room, user: member.user)
-            let pending = details.pendingUnbans.contains(operation)
+            let subject = DetailsModerationSubject(account: session.surface.key, room: room, user: member.user)
+            let pending = details.pendingModerations.contains(subject)
             let mayUnban = !pending && capabilities?.unban(member.user) == .allowed
             rows.append(
                 .person(
@@ -969,16 +968,6 @@ struct BannedPeople: Sendable {
     let members: [BannedMember]
     /// Where the next read starts, when older bans follow.
     let next: BannedCursor?
-}
-
-/// A particular membership write, tied to the window's live session and room.
-nonisolated struct RoomUnbanOperation: Hashable {
-    /// The session that owns this work.
-    let session: ObjectIdentifier
-    /// The room being moderated.
-    let room: RoomId
-    /// The affected member.
-    let user: UserId
 }
 
 /// One choice of a level, by its words.

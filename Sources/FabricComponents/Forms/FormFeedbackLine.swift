@@ -1,3 +1,5 @@
+package import AppKit
+package import AppKit
 package import SwiftUI
 
 /// The compact mark and text in a form's refusal or pending state.
@@ -13,8 +15,28 @@ nonisolated package enum FormFeedbackStyle: Equatable, Sendable {
     /// Distance between the explanatory copy and its mark.
     fileprivate var markGap: CGFloat { self == .refusal ? 6 : 8 }
 
+    /// The weather symbol's measured size.
+    package static let refusalMarkSide: CGFloat = 13
+    /// The compact outlined remedy in an AppKit form.
+    package static let remedyHeight: CGFloat = 24
+
     /// Moves a remedy below the explanation when the row wraps.
     package static let remedyGap: CGFloat = 8
+
+    /// Places the notice and its available action in AppKit's native reading and key-view order.
+    @MainActor package func install(in stack: NSStackView, mark: NSView, words: NSTextField, action: NSButton?) {
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = markGap
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(mark)
+        stack.addArrangedSubview(words)
+        if let action {
+            stack.addArrangedSubview(action)
+            stack.setCustomSpacing(Self.remedyGap, after: words)
+            action.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+    }
 }
 
 /// A form's pending or refused line with the remedy kept after its explanatory words.
@@ -57,5 +79,64 @@ package struct FormFeedbackLine<Mark: View, Words: View, Action: View>: View {
             mark.accessibilityHidden(true)
             words
         }
+    }
+}
+
+/// A verification refusal with a decorative system symbol and a wrapping explanation.
+package struct FormRefusalLine: View {
+    /// The explanation shown to the person.
+    private let text: String
+    /// The system symbol named by the form.
+    private let symbol: String
+
+    /// Places the form's warning symbol beside its explanation.
+    package init(_ text: String, symbol: String) {
+        self.text = text
+        self.symbol = symbol
+    }
+
+    /// Uses the same refusal measure as other forms.
+    package var body: some View {
+        FormFeedbackLine(.refusal) {
+            Image(systemName: symbol)
+        } words: {
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        } action: {
+            EmptyView()
+        }
+        .foregroundStyle(.secondary)
+    }
+}
+
+/// The native retry control shown beside a recoverable form error.
+package struct FormFeedbackRetry: View {
+    /// The space between the arrow and the title.
+    private static let symbolGap: CGFloat = 4
+    /// The translated action title.
+    private let title: String
+    /// The decorative retry arrow.
+    private let symbol: NSImage
+    /// Retries the form's read or update.
+    private let retry: () -> Void
+    /// The existing native control size for this placement.
+    private let size: ControlSize
+
+    /// Uses the caller's translated action and the form's symbol role.
+    package init(_ title: String, symbol: NSImage, size: ControlSize = .regular, retry: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.size = size
+        self.retry = retry
+    }
+
+    /// Keeps the original native prominence, size and accessible title.
+    package var body: some View {
+        Button(action: retry) {
+            HStack(spacing: Self.symbolGap) {
+                Image(nsImage: symbol).renderingMode(.template).accessibilityHidden(true)
+                Text(title)
+            }
+        }
+        .buttonStyle(.bordered).controlSize(size).fixedSize().accessibilityLabel(title)
     }
 }

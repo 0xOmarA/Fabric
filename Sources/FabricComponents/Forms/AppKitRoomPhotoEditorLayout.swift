@@ -5,9 +5,6 @@ package import AppKit
 package enum AppKitRoomPhotoEditorLayout {
     /// The room portrait uses the shared 96 pt profile role.
     package static let portraitSide: CGFloat = 96
-    /// The existing outlined edit action overlaps the bottom edge of the portrait.
-    package static let editHeight: CGFloat = 22
-
     /// Centres the portrait in the form and includes the edit action only while editing is allowed.
     package static func make(portrait: NSView, edit: NSView?) -> NSView {
         let group = NSView()

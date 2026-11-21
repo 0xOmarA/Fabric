@@ -10,6 +10,16 @@ internal import FabricUI
 internal import FabricWork
 internal import os
 
+/// The exact membership a details moderation action reads or changes.
+nonisolated struct DetailsModerationSubject: Hashable, Sendable {
+    /// The account performing the action.
+    let account: AccountKey
+    /// The conversation whose membership changes.
+    let room: RoomId
+    /// The member of that conversation.
+    let user: UserId
+}
+
 /// Remove (Cancel Invitation for an invited person), Ban and Unban on a person (DESIGN 3.13.3's ⋯ menu, as Slack's member
 /// menu offers "Remove from channel"): the
 /// person page of the details' member list and the profile panel carry them. Each is offered only where the room's rules
@@ -21,12 +31,15 @@ extension MainWindowController {
     /// The moderation items of `user`'s menu in `room`, for the account of `session`; none where the open details do not
     /// say the account may.
     func moderationItems(of user: UserId, name: String, in room: RoomId, session: AccountSession) -> [NSMenuItem] {
-        guard user != session.surface.account.userId, let facts = details.facts, details.room == room else {
+        let subject = DetailsModerationSubject(account: session.surface.key, room: room, user: user)
+        guard user != session.surface.account.userId, let facts = details.facts, details.room == room,
+            details.account == subject.account, details.owner === session, !details.pendingModerations.contains(subject)
+        else {
             return []
         }
         let capabilities = facts.capabilities
         var items: [NSMenuItem] = []
-        switch details.memberships[user] {
+        switch membershipForModeration(subject) {
         case .invite?:
             // Withdrawing an invitation is the same kick, said as what it does to an invited person (3.13.5).
             if capabilities.kick(user) == .allowed {
@@ -58,42 +71,58 @@ extension MainWindowController {
         return items
     }
 
+    /// The shown row is authoritative when present. A profile without a row uses its scoped store read.
+    private func membershipForModeration(_ subject: DetailsModerationSubject) -> Membership? {
+        let kind = details.feed?.shown?.groups.first { $0.members.contains { $0.id == subject.user } }?.kind
+        return switch kind {
+        case .joined?: .join
+        case .invited?: .invite
+        case .askedToJoin?: .knock
+        case nil: details.memberships[subject]
+        }
+    }
+
     /// Reads `user`'s membership in `room` for their menu, once the page or panel that offers it opens.
     func readMembership(of user: UserId, in room: RoomId, session: AccountSession) {
         let readers = session.surface.readers
-        session.ui.spawn { [weak self] _ in
+        let ticket = details.ticket
+        let subject = DetailsModerationSubject(account: session.surface.key, room: room, user: user)
+        session.ui.spawn { [weak self, weak session] _ in
             let read = try? await readers.read { snapshot throws(StoreFailure) in
                 try MemberMembershipRead.membership(of: user, in: room, snapshot: snapshot)
             }.value
-            guard let self, self.details.room == room else {
+            guard let self, let session, self.details.room == room, self.details.account == subject.account,
+                self.details.owner === session, self.details.ticket == ticket
+            else {
                 return
             }
-            self.details.memberships[user] = read ?? nil
+            self.details.memberships[subject] = read
         }
     }
 
     /// Asks the question of `moderation` with a reason field, then submits it; a kick of an `invitation` asks whether to
     /// cancel it.
     func askToModerate(_ user: UserId, _ moderation: Moderation, name: String, in room: RoomId, invitation: Bool = false) {
-        guard let session else {
+        guard let session, details.room == room, details.account == session.surface.key, details.owner === session else {
             return
         }
         // The reason travels in the person's membership event, which the server must read (DC 9.4's fifth named
         // exception): in a conversation that is or may be encrypted, the field says so.
-        let reasonLine = Self.reasonLine(details.room == room ? details.facts?.encryption : nil)
+        let reasonLine = Self.reasonLine(details.facts?.encryption)
+        let roomName = UserText(detailsName(of: room, facts: details.facts, in: session))
         let question: Confirmation =
             switch moderation {
             case .kick where invitation:
                 Confirmation(
-                    message: L10n.moderationCancelInvitationQuestion(name: UserText(name)), detail: L10n.moderationCancelInvitationDetail(),
+                    message: L10n.moderationCancelInvitationQuestion(name: UserText(name), room: roomName), detail: L10n.moderationCancelInvitationDetail(),
                     confirmTitle: L10n.moderationCancelInvitationConfirm(), destructive: true)
             case .kick:
                 Confirmation(
-                    message: L10n.moderationRemoveQuestion(name: UserText(name)), detail: L10n.moderationRemoveDetail(),
+                    message: L10n.moderationRemoveQuestion(name: UserText(name), room: roomName), detail: L10n.moderationRemoveDetail(),
                     confirmTitle: L10n.moderationRemoveConfirm(), destructive: true, fieldLine: reasonLine)
             case .ban:
                 Confirmation(
-                    message: L10n.moderationBanQuestion(name: UserText(name)), detail: L10n.moderationBanDetail(),
+                    message: L10n.moderationBanQuestion(name: UserText(name), room: roomName), detail: L10n.moderationBanDetail(),
                     confirmTitle: L10n.moderationBanConfirm(), destructive: true, fieldLine: reasonLine)
             case .unban:
                 Confirmation(
@@ -118,7 +147,7 @@ extension MainWindowController {
     /// whether the server took the change or the attempt ended without applying it.
     func moderate(
         _ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId,
-        completed: (@MainActor (Bool) -> Void)? = nil
+        started: (@MainActor () -> Void)? = nil, completed: (@MainActor (Bool) -> Void)? = nil
     ) {
         guard let session else {
             completed?(false)
@@ -130,21 +159,36 @@ extension MainWindowController {
         let dismissal = FailedIntentDismissal(owner: surface.owner)
         let landed = MemberMembershipLanded(moderation, of: user, in: room, account: surface.account.userId)
         let slash = RoomSlashCommands(user: surface.account.userId, commands: surface.commands, readers: surface.readers, settings: surface.forms.settings)
-        moderations.run { [weak self] in
+        let subject = DetailsModerationSubject(account: surface.key, room: room, user: user)
+        guard details.pendingModerations.insert(subject).inserted else {
+            completed?(false)
+            return
+        }
+        started?()
+        moderations.run { [weak self, weak session] in
             do throws(ModerationFailure) {
                 let receipt = try await slash.moderate(user, moderation, reason: reason, in: room)
-                self?.details.memberships[user] = moderation == .ban ? .ban : .leave
-                ui.spawn { [weak self] ui in
+                guard ui.isLive else {
+                    self?.details.pendingModerations.remove(subject)
+                    completed?(false)
+                    return
+                }
+                ui.spawn { [weak self, weak session] ui in
                     let intent = IntentID(receipt.id)
-                    let outcome = await follower.end(of: intent, shownBy: landed)
-                    if case .failed(let failure) = outcome {
+                    let result = await follower.end(of: intent, shownBy: landed)
+                    self?.details.pendingModerations.remove(subject)
+                    if let session, self?.details.owner === session, self?.details.room == room {
+                        self?.readMembership(of: user, in: room, session: session)
+                    }
+                    if case .failed(let failure) = result {
                         ui.inform(RoomAdminCopy.failure(failure), on: self?.detailsQuestionWindow)
                         // Said once: the failed change leaves the room's lane, so it holds no later change of the room.
                         await dismissal.dismiss(intent)
                     }
-                    completed?(outcome == .accepted)
+                    completed?(result == .accepted)
                 }
             } catch {
+                self?.details.pendingModerations.remove(subject)
                 switch error {
                 case .notPermitted(let refused, let denial):
                     ui.inform(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence, on: self?.detailsQuestionWindow)

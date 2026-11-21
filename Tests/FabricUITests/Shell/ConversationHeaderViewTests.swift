@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricUI
 import Testing
@@ -920,8 +921,7 @@ struct RailGeometryTests {
 /// conversation), the top leading one alone edge to edge.
 @MainActor
 struct ListPaneClipTests {
-    /// The clip rounds 6 pt corners and masks what it holds, the two leading ones in the container and the top leading one
-    /// edge to edge.
+    /// The clip follows the two leading corners, then keeps only the top curve edge to edge.
     @Test func listPaneClipsItsContentToItsCorners() throws {
         // Arrange
         let options = DisplayOptionsSource.shared
@@ -931,18 +931,20 @@ struct ListPaneClipTests {
         content.view = NSView()
         let pane = ListPaneController(content: content, state: state, field: field)
         _ = pane.view
+        pane.clip.frame = CGRect(x: 0, y: 0, width: 260, height: 400)
+        let mask = try #require(pane.clip.layer?.mask as? CAShapeLayer)
+        let nearTop = CGPoint(x: 1, y: 399)
+        let nearBottom = CGPoint(x: 1, y: 1)
 
         // Act
-        let layer = try #require(pane.clip.layer)
-        let floating = layer.maskedCorners
+        let floating = try #require(mask.path)
         pane.corners = .edgeToEdge
-        let edgeToEdge = layer.maskedCorners
+        let edgeToEdge = try #require(mask.path)
 
         // Assert
         #expect(content.view.isDescendant(of: pane.clip))
-        #expect(layer.masksToBounds)
-        #expect(layer.cornerRadius == 6)
-        #expect(floating == [.layerMinXMinYCorner, .layerMinXMaxYCorner])
-        #expect(edgeToEdge == .layerMinXMaxYCorner)
+        #expect(!floating.contains(nearTop) && !floating.contains(nearBottom))
+        #expect(!edgeToEdge.contains(nearTop) && edgeToEdge.contains(nearBottom))
+        #expect(edgeToEdge.contains(CGPoint(x: 259, y: 399)))
     }
 }

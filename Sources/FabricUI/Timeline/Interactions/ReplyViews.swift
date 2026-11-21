@@ -51,45 +51,24 @@ package final class ReplyContextView: NSView {
         needsDisplay = true
     }
 
-    /// The width the context needs.
+    /// The width the name row reserves for the kit's text and reply icon.
     package var fittingWidth: CGFloat {
-        guard let words else {
-            return 0
-        }
-        return ceil(Self.symbolSide + 4 + Self.attributed(words).size().width)
+        words.map { Self.ink($0).fittingWidth } ?? 0
     }
 
-    /// The symbol's side.
-    static let symbolSide: CGFloat = 13
-
-    /// The context's attributed words: the name in Semibold body ink.
-    static func attributed(_ words: ReplyQuoteText) -> NSAttributedString {
-        let text = words.context
-        let result = NSMutableAttributedString(
-            string: text, attributes: [.font: FabricFont.font(.replyContext), .foregroundColor: FabricColor.color(.metaText)])
-        if let name = words.name?.revealForDisplay(), let range = text.range(of: name, options: .backwards) {
-            result.addAttributes(
-                [.font: FabricFont.font(size: 12.5, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.bodyText)],
-                range: NSRange(range, in: text))
-        }
-        return result
+    /// Supplies the common painter with the current app palette and the localized words.
+    private static func ink(_ words: ReplyQuoteText) -> MessageReplyInk.Context {
+        .init(
+            text: words.context, name: words.name?.revealForDisplay(), font: FabricFont.font(.replyContext),
+            emphasis: FabricFont.font(size: MessageReplyInk.emphasizedPointSize, weight: .semibold, design: .standard),
+            main: FabricColor.color(.bodyText), secondary: FabricColor.color(.metaText))
     }
 
-    /// The symbol and the words, centred on the name row, from the leading edge (the right one in a right-to-left
-    /// language).
+    /// Paints the part without changing the row's click policy or measured name lane.
     override package func draw(_ dirtyRect: NSRect) {
-        guard let words else {
-            return
-        }
-        let mirror = LayoutMirror(self)
-        let text = Self.attributed(words)
-        let size = text.size()
-        if let image = FabricSymbol.image(SymbolUse(.arrowshapeTurnUpLeft, 11)) {
-            let tinted = InteractionInk.tinted(image, FabricColor.color(.metaText))
-            let symbolSize = tinted.size
-            tinted.draw(in: mirror(CGRect(x: 0, y: (bounds.height - symbolSize.height) / 2, width: symbolSize.width, height: symbolSize.height)))
-        }
-        text.draw(at: CGPoint(x: mirror.x(Self.symbolSide + 4, width: size.width), y: (bounds.height - size.height) / 2))
+        guard let words else { return }
+        let arrow = FabricSymbol.image(SymbolUse(.arrowshapeTurnUpLeft, MessageReplyInk.symbolPointSize)).map { InteractionInk.tinted($0, FabricColor.color(.metaText)) }
+        Self.ink(words).draw(in: bounds, direction: userInterfaceLayoutDirection, arrow: arrow)
     }
 
     /// A press on it: it takes the click rather than the row under it.
@@ -159,34 +138,15 @@ package final class ReplyQuoteView: NSView {
         needsDisplay = true
     }
 
-    /// The bar, the symbol and the line, from the leading edge (the right one in a right-to-left language).
+    /// Passes the quote's resolved state and palette to the C52 painter.
     override package func draw(_ dirtyRect: NSRect) {
-        guard let words else {
-            return
-        }
-        let mirror = LayoutMirror(self)
-        let bar = MetricToken.quoteBar.numbers[0]
-        FabricColor.color(.quoteBar).setFill()
-        NSBezierPath(roundedRect: mirror(CGRect(x: 0, y: 0, width: bar, height: bounds.height)), xRadius: bar / 2, yRadius: bar / 2).fill()
-        var x = bar + FabricMetric[.quoteBarGap]
+        guard let words else { return }
         let colour = FabricColor.color(.metaText)
-        if let symbol = words.symbol, let image = FabricSymbol.image(SymbolUse(symbol, 11)) {
-            let tinted = InteractionInk.tinted(image, colour)
-            tinted.draw(in: mirror(CGRect(x: x, y: (bounds.height - tinted.size.height) / 2, width: tinted.size.width, height: tinted.size.height)))
-            x += tinted.size.width + 4
-        }
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
-        paragraph.alignment = mirror.rightToLeft ? .right : .natural
-        var font = FabricFont.font(.replyQuote)
-        if words.style == .state {
-            font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
-        }
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: colour, .paragraphStyle: paragraph]
-        let height = (words.line as NSString).size(withAttributes: attributes).height
-        (words.line as NSString).draw(
-            with: mirror(CGRect(x: x, y: (bounds.height - height) / 2, width: max(bounds.width - x, 0), height: height)),
-            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
+        let icon = words.symbol.flatMap { FabricSymbol.image(SymbolUse($0, MessageReplyInk.symbolPointSize)) }.map { InteractionInk.tinted($0, colour) }
+        MessageReplyInk.Quote(
+            line: words.line, font: FabricFont.font(.replyQuote), state: words.style == .state,
+            ink: colour, rule: FabricColor.color(.quoteBar), image: icon
+        ).draw(in: bounds, direction: userInterfaceLayoutDirection)
     }
 
     /// A press on it: it takes the click rather than the row under it.
@@ -322,17 +282,14 @@ package final class RepliesBarView: NSView, PointerFollowing {
         let countFont = FabricFont.font(style == .divider ? .threadDivider : .replyCount)
         let countRole: ColourRole = style == .divider ? .metaText : (unread.count > 0 ? .bodyText : .link)
         let meta = FabricColor.color(.metaText)
-        let count = NSAttributedString(string: countText, attributes: [.font: countFont, .foregroundColor: FabricColor.color(countRole)])
-        let last = NSAttributedString(string: lastReplyText, attributes: [.font: FabricFont.font(.lastReply), .foregroundColor: meta])
-        let cue = NSAttributedString(string: L10n.actionsViewThread(), attributes: [.font: FabricFont.font(.viewThread), .foregroundColor: meta])
-        let chevron = FabricSymbol.image(SymbolUse(rightToLeft ? .chevronLeft : .chevronRight, Self.cueChevronSide))
+        let chevron = FabricSymbol.image(SymbolUse(rightToLeft ? .chevronLeft : .chevronRight, ReplySummaryLayout.cueChevronSide))
         return ReplySummaryInk(
-            count: count, last: last, cue: cue, chevron: chevron.map { InteractionInk.tinted($0, meta) },
-            edge: FabricColor.color(.hairline), background: FabricColor.color(.cardBackground), dot: FabricColor.color(unread.mentions ? .newLine : .link))
+            labels: (countText, lastReplyText, L10n.actionsViewThread()),
+            type: (countFont, FabricFont.font(.lastReply), FabricFont.font(.viewThread)),
+            countColour: FabricColor.color(countRole), secondary: meta, chevron: chevron.map { InteractionInk.tinted($0, meta) },
+            edge: FabricColor.color(.hairline), background: FabricColor.color(.cardBackground),
+            dot: FabricColor.color(unread.mentions ? .newLine : .link), rightToLeft: rightToLeft)
     }
-
-    /// C53's chevron beside View Thread.
-    private static let cueChevronSide = ReplySummaryLayout.cueChevronSide
 
     /// Shows or hides the hover state.
     package func setHovered(_ hovered: Bool) {

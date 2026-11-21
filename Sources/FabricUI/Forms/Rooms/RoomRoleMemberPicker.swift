@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricCore
 
 /// The Add Role step chooses one eligible room member through the shared people field and suggestions.

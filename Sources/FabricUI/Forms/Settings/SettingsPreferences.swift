@@ -228,20 +228,17 @@ struct PrefsErrorLine: View {
     var body: some View {
         InlineNoticeField(
             tint: Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast)),
-            symbol: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) ?? NSImage(), retry: retry.map { button($0) }
+            symbol: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) ?? NSImage(), retry: retryButton
         ) {
             PrefsText(sentence, role: .prefsCaption, colour: .fixed(.metaText))
         }
     }
 
     /// The native Settings retry control with its original image and accessible name.
-    private func button(_ retry: @escaping () -> Void) -> some View {
-        Button(action: retry) {
-            HStack(spacing: 4) {
-                Image(nsImage: FabricSymbol.image(SymbolUse(.arrowClockwise, 12)) ?? NSImage()).renderingMode(.template).accessibilityHidden(true)
-                Text(AccountFormCopy.tryAgain)
-            }
+    private var retryButton: FormFeedbackRetry? {
+        retry.map { action in
+            FormFeedbackRetry(
+                AccountFormCopy.tryAgain, symbol: FabricSymbol.image(SymbolUse(.arrowClockwise, 12)) ?? NSImage(), size: retrySize, retry: action)
         }
-        .buttonStyle(.bordered).controlSize(retrySize).fixedSize().accessibilityLabel(AccountFormCopy.tryAgain)
     }
 }

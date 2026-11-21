@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricTextLayout
 package import FabricCore
 package import FabricRichText
@@ -655,7 +656,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                 FabricColor.color(.inlineCodeEdge).setStroke()
                 chip.lineWidth = InlineCodeLayout.border
                 chip.stroke()
-            case .pill, .highlight, .spoiler, .inlineImage:
+            case .pill:
+                InlineMentionPill.fill(in: rect.cgRect)
+            case .highlight, .spoiler, .inlineImage:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
             case .quoteBar:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: rect.cgRect.width / 2, yRadius: rect.cgRect.width / 2).fill()

@@ -136,6 +136,8 @@ nonisolated package enum AppCopy {
     package static let threadRootForbidden = "You can't see this message"
     /// A thread whose root's fetch keeps failing; it is retried.
     package static let threadRootUnavailable = "Message can't be loaded right now"
+    /// The root could not be read or written on this Mac.
+    package static let threadRootStoreUnavailable = "Fabric couldn't read this message on this Mac"
 
     /// The question of a row's Delete.
     package static let deleteQuestion = "Delete this message?"

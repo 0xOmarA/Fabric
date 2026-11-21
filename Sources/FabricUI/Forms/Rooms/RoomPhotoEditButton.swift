@@ -25,7 +25,7 @@ package final class RoomPhotoEditButton: FormButton {
         (button.cell as? RoomPhotoEditCell)?.button = button
         button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            button.heightAnchor.constraint(equalToConstant: AppKitRoomPhotoEditorLayout.editHeight),
+            button.heightAnchor.constraint(equalToConstant: ContentButtonMetrics.roomPhotoEditHeight),
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: button.intrinsicContentSize.width),
         ])
         button.setContentHuggingPriority(.required, for: .horizontal)

@@ -115,7 +115,7 @@ open class AccountReminderView: NSView {
         true
     }
 
-    /// Centres the bell, sentence and link in one line, leaving room for the trailing ✕.
+    /// Anchors the remedy at the dismiss control and abbreviates the sentence in its own space.
     override public func layout() {
         super.layout()
         let height = bounds.height
@@ -123,21 +123,19 @@ open class AccountReminderView: NSView {
         dismissButton.frame = CGRect(x: closeX, y: ((height - Self.dismissSide) / 2).rounded(), width: Self.dismissSide, height: Self.dismissSide)
         let bellSize = bell.fittingSize
         let linkSize = actionButton.intrinsicContentSize
-        let groupEnd = closeX - Self.actionClearance
-        let fixed = bellSize.width + 2 * Self.gap + linkSize.width
-        let room = max(0, groupEnd - Self.leadingInset - fixed)
+        let linkX = closeX - Self.actionClearance - linkSize.width
+        sentenceLabel.stringValue = text
+        let naturalWidth = ceil(sentenceLabel.fittingSize.width)
+        let bellX = max(Self.leadingInset, linkX - bellSize.width - 2 * Self.gap - naturalWidth)
+        let sentenceX = bellX + bellSize.width + Self.gap
+        let room = max(0, linkX - Self.gap - sentenceX)
         let shown = sentenceFitting(width: room)
         sentenceLabel.stringValue = shown
         sentenceLabel.toolTip = shown == text ? nil : text
         let sentenceSize = sentenceLabel.fittingSize
-        let sentenceWidth = min(ceil(sentenceSize.width), room)
-        let total = fixed + sentenceWidth
-        var x = min(((bounds.width - total) / 2).rounded(), groupEnd - total)
-        bell.frame = CGRect(x: x, y: ((height - bellSize.height) / 2).rounded(), width: bellSize.width, height: bellSize.height)
-        x = bell.frame.maxX + Self.gap
-        sentenceLabel.frame = CGRect(x: x, y: ((height - sentenceSize.height) / 2).rounded(), width: sentenceWidth, height: sentenceSize.height)
-        x = sentenceLabel.frame.maxX + Self.gap
-        actionButton.frame = CGRect(x: x, y: ((height - linkSize.height) / 2).rounded(), width: linkSize.width, height: linkSize.height)
+        bell.frame = CGRect(x: bellX, y: ((height - bellSize.height) / 2).rounded(), width: bellSize.width, height: bellSize.height)
+        sentenceLabel.frame = CGRect(x: sentenceX, y: ((height - sentenceSize.height) / 2).rounded(), width: room, height: sentenceSize.height)
+        actionButton.frame = CGRect(x: linkX, y: ((height - linkSize.height) / 2).rounded(), width: linkSize.width, height: linkSize.height)
     }
 
     /// The full sentence or its longest fitting prefix of whole words followed by an ellipsis.

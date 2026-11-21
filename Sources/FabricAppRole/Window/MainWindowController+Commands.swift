@@ -105,10 +105,13 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Carries out `command`.
+    /// Gives a shell destination the main window before opening its focus layer.
     package func perform(_ command: MenuCommand) {
         guard canPerform(command) else {
             return
+        }
+        if !command.keepsMediaViewerOpen {
+            closeViewer()
         }
         switch command {
         case .settings: openSettings(settingsModel.pane)
@@ -456,9 +459,7 @@ extension MainWindowController: MenuCommandHandling {
     /// searched for or selected something). A store that cannot be read opens nothing and says so. The read is work of
     /// the account's scope: an answer that comes after the account left, or after the window moved on, shows nothing.
     func openDirectMessage(with user: UserId, in session: AccountSession) {
-        guard offered(.startDirectChat, in: session) else {
-            return
-        }
+        guard session.drawsInWindow else { return }
         let shownBefore = session.shownRoom
         let links = session.surface.links
         session.ui.spawn { [weak self, weak session] _ in
@@ -473,7 +474,9 @@ extension MainWindowController: MenuCommandHandling {
             case .unreadable:
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
             case .none:
-                self.showNewMessage(to: [user], in: session)
+                if self.offered(.startDirectChat, in: session) {
+                    self.showNewMessage(to: [user], in: session)
+                }
             }
         }
     }
@@ -490,7 +493,7 @@ extension MainWindowController: MenuCommandHandling {
         releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content))
-        split.showRightCard(true)
+        split.showRightCard(true, animated: true)
     }
 
     /// The account was locked: the right card closes and lets go of the thread, profile or details it showed, since a
@@ -661,7 +664,8 @@ extension MainWindowController: MenuCommandHandling {
     /// of the account's sheets and ends when the account leaves. Once the account left, nothing opens and the form shown
     /// before stays.
     func present(
-        _ kind: PresentedFormKind, titled title: String? = nil, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil
+        _ kind: PresentedFormKind, titled title: String? = nil, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil,
+        onClose: (() -> Void)? = nil
     ) {
         if ui.isLive {
             // A password or sign-in sheet another form replaces is answered Cancel first: closing it alone left its
@@ -677,13 +681,14 @@ extension MainWindowController: MenuCommandHandling {
         let presentation = ui.attach(sheet, to: holder, as: .form) { [weak self, weak sheet] in
             if let sheet, self?.form?.window === sheet {
                 self?.form = nil
+                onClose?()
                 self?.presentHeldStage()
             }
         }
         guard let presentation else {
             return
         }
-        form = PresentedForm(kind: kind, window: sheet, parent: holder, account: ui.account, presentation: presentation)
+        form = PresentedForm(kind: kind, window: sheet, parent: holder, account: ui.account, presentation: presentation, onClose: onClose)
         statistics.formsPresented += 1
     }
 
@@ -808,6 +813,8 @@ package struct PresentedForm {
     package let account: AccountKey
     /// Its registration with the account's scope, which closes it when the account leaves.
     let presentation: AccountPresentation
+    /// Releases a flow owned by the composition when this sheet goes away.
+    let onClose: (() -> Void)?
 
     /// The window the sheet is on; the same as `parent`.
     package var sheetParent: NSWindow? { parent }
@@ -845,6 +852,8 @@ package enum PresentedFormKind {
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
     case reauthentication(ReauthenticationModel)
+    /// Adding an account while keeping the initiating account's conversation mounted.
+    case addAccount(SignInModel)
     /// A conversation's Activity sheet (DESIGN 3.8.8.5).
     case activityLines(ConversationActivityModel, room: RoomId)
     /// The packs the account uses in all conversations (DESIGN.md C57 "Manage Packs…").
@@ -863,7 +872,7 @@ package enum PresentedFormKind {
         case .createRoom: AppCopy.quitLosesNewRoom
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
-        case .authentication, .reauthentication: AppCopy.quitCancelsAuthentication
+        case .authentication, .reauthentication, .addAccount: AppCopy.quitCancelsAuthentication
         case .directory, .spaceExplorer, .roomPreview, .activityLines, .managePacks, .encryption, .serverSupport: nil
         }
     }
@@ -872,7 +881,7 @@ package enum PresentedFormKind {
     /// People, Report): another sheet waits for it instead of closing it (S-B1).
     var holdsTypedText: Bool {
         switch self {
-        case .createRoom, .invite, .report: true
+        case .createRoom, .invite, .report, .addAccount: true
         case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport: false
         }
     }
@@ -881,35 +890,10 @@ package enum PresentedFormKind {
     /// page asks for (`FormHosting.dialogWindow`).
     var isSignInPage: Bool {
         switch self {
-        case .authentication, .reauthentication:
+        case .authentication, .reauthentication, .addAccount:
             true
         default:
             false
         }
-    }
-}
-
-/// A controller showing one line of text (a state in place of a form).
-final class StatusLineController: NSViewController {
-    /// The line.
-    private let text: String
-
-    /// A controller showing `text`.
-    init(text: String) {
-        self.text = text
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The label.
-    override func loadView() {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.alignment = .center
-        label.textColor = LegacyStyle.color(.secondaryLabel)
-        view = label
     }
 }
