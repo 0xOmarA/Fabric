@@ -45,22 +45,41 @@ nonisolated package enum VerificationCopy {
     }
 
     /// What the screen says.
-    package static func text(of step: VerificationStep) -> String {
+    package static func text(of step: VerificationStep, subject: VerificationSubject? = nil) -> String {
         switch step {
-        case .incomingRequest: "The other device wants to verify with you."
+        case .incomingRequest: subject.map { "\($0.displayName) wants to verify." } ?? "The other device wants to verify with you."
         case .incomingRequestWithoutSupportedMethod:
             "The other device asked to verify, but offers no method Fabric supports. You can decline, or verify from another device."
-        case .waitingForPeer: "Waiting for the other device to accept…"
+        case .waitingForPeer: "Waiting for \(subject?.displayName ?? "the other device") to accept…"
         case .choosingMethod(let choices):
             choices.canCompare || choices.canScan || choices.shownCode != nil
                 ? "Choose how to verify." : "The other device offers no way to verify that Fabric supports."
         case .negotiating: "Preparing the comparison…"
         case .comparing(let comparison):
             comparison.symbols.isEmpty ? "Check that these numbers are the same on the other device." : "Check that these symbols are the same, in the same order, on the other device."
-        case .waitingForPeerToConfirm: "Waiting for the other device to confirm…"
+        case .waitingForPeerToConfirm: "Waiting for \(subject?.displayName ?? "the other device") to confirm…"
         case .peerScanned: "The other device scanned your code. Did it show that the scan worked?"
         case .finishing: "Finishing verification…"
         case .finished(let result): end(result)
+        }
+    }
+
+    /// The instruction for the method currently visible in the sheet.
+    static func instruction(of step: VerificationStep, subject: VerificationSubject?, camera: VerificationCamera, showsNumbers: Bool) -> String {
+        let name = subject?.displayName ?? "the other device"
+        switch step {
+        case .comparing(let comparison):
+            let numeric = comparison.symbols.isEmpty || (showsNumbers && !comparison.numbers.isEmpty)
+            return "Check that these \(numeric ? "numbers" : "symbols") are the same on \(name)'s screen."
+        case .choosingMethod where camera == .scanning:
+            return "Point this Mac's camera at the code on \(name)'s screen."
+        case .choosingMethod(let choices) where choices.shownCode != nil:
+            if case .person = subject?.peer {
+                return "Scan this code with \(name)'s device."
+            }
+            return "Scan this code with your other device."
+        default:
+            return text(of: step, subject: subject)
         }
     }
 

@@ -10,9 +10,9 @@ struct TranscriptOverlayGalleryTests {
     func compactBannerAndTypingUseAvailableWidth(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let unread = UnreadSinceBar(markReadTitle: "Mark as Read", font: .systemFont(ofSize: 13), ink: .labelColor)
-        let indicator = NSTextField(labelWithString: "•••")
-        indicator.sizeToFit()
-        let typing = TypingIndicatorView(frame: .zero, indicator: indicator, font: .systemFont(ofSize: 12), ink: .secondaryLabelColor)
+        let motion = TypingDotMotion(duration: 1.2, phases: [0, 0.2, 0.4], opacity: 0.35...1, stillOpacity: 0.6)
+        let indicator = TypingIndicatorView(diameter: 4, timing: motion, isMotionReduced: true) { _ in .labelColor }
+        let typing = TypingStatusLineView(frame: .zero, indicator: indicator, font: .systemFont(ofSize: 12), ink: .secondaryLabelColor)
         let full = "Mara Willowbrook-Holloway-Riverstone is typing…"
         let long = NSAttributedString(string: full, attributes: [.font: NSFont.systemFont(ofSize: 12)])
 
@@ -95,34 +95,27 @@ struct TranscriptOverlayGalleryTests {
         try examples.forEach { try Self.write($0.1, name: "explanation-\($0.0)", appearance: appearance) }
     }
 
-    /// The clip hides the banner's covered region without scrolling the document.
+    /// A short transcript stays against the bottom edge while its rows are being measured.
     @Test(arguments: ComponentGalleryAppearance.allCases)
-    func unreadCoverKeepsTheDocumentOffset(_ appearance: ComponentGalleryAppearance) throws {
+    func shortTranscriptKeepsItsBottomEdge(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let clip = TimelineClipView(frame: CGRect(x: 0, y: 0, width: 320, height: 180))
-        let document = NSView(frame: CGRect(x: 0, y: 0, width: 320, height: 500))
-        let preceding = NSTextField(labelWithString: "This line is behind the unread banner.")
-        preceding.frame = CGRect(x: 30, y: 245, width: 260, height: 20)
-        let first = NSTextField(labelWithString: "The first unread message stays visible.")
-        first.frame = CGRect(x: 30, y: 185, width: 260, height: 20)
-        document.addSubview(preceding)
-        document.addSubview(first)
+        let size = CGSize(width: 320, height: 180)
+        let clip = TimelineClipView(frame: CGRect(origin: .zero, size: size))
+        let document = NSView(frame: CGRect(origin: .zero, size: size))
+        let message = NSTextField(labelWithString: "The newest message stays visible.")
+        message.frame = CGRect(x: 30, y: 4, width: 260, height: 20)
+        document.addSubview(message)
         clip.documentView = document
-        clip.scroll(to: CGPoint(x: 0, y: 100))
-        let before = clip.bounds.origin
+        clip.rowsHeight = { 24 }
 
         // Act
-        clip.coverTop(56)
-        clip.layoutSubtreeIfNeeded()
-        let occupied = clip.layer?.mask?.frame.height
-        let bitmap = try #require(ComponentGallery.bitmap(size: clip.bounds.size, appearance: appearance) { _ in clip })
-        clip.coverTop(0)
+        let constrained = clip.constrainBoundsRect(clip.bounds)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in clip })
 
         // Assert
-        #expect(clip.bounds.origin == before)
-        #expect(occupied == 124)
-        #expect(clip.layer?.mask == nil)
-        try Self.write(bitmap, name: "unread-clip", appearance: appearance)
+        #expect(constrained.minY == -156)
+        #expect(constrained.maxY == 24)
+        try Self.write(bitmap, name: "short-transcript", appearance: appearance)
     }
 
     /// Saves offscreen pictures when the local gallery requests an output directory.

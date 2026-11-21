@@ -30,6 +30,7 @@ extension MainWindowController {
         guard let session else {
             return
         }
+        defer { windowHealth.refreshSidebarPalette() }
         guard shown else {
             session.sidebar.showReplacement(nil)
             return

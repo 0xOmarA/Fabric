@@ -463,16 +463,49 @@ package final class AppComposition {
         awaitingAccounts = nil
     }
 
-    /// Shows the sign-in in place of an account (no account is signed in on this Mac, or Add Account…).
-    private func presentSignIn(_ process: AppProcess, in window: MainWindowController) {
+    /// Shows the first sign-in in the main window, or Add Account on the window that opened it.
+    private func presentSignIn(
+        _ process: AppProcess, in window: MainWindowController, addingAccount: Bool = false, on parent: NSWindow? = nil
+    ) {
+        if addingAccount, signIn != nil {
+            return
+        }
+        let origin = addingAccount ? window.session : nil
+        if case .addAccount? = window.form?.kind, origin == nil {
+            window.closeForm()
+        }
         awaitingAccounts = nil
+        let cancel: (() -> Void)? = origin.map { _ in
+            { [weak window] in
+                guard let window, case .addAccount? = window.form?.kind else {
+                    return
+                }
+                window.closeForm()
+            }
+        }
         let surface = SignInSurface(
-            process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale, options: parts.displayOptions
+            process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale, options: parts.displayOptions, cancel: cancel
         ) { [weak self] account in
             await self?.signedIn(account)
         }
         signIn = surface
-        window.showForm(surface.controller)
+        if let origin {
+            let holder = parent ?? window.window
+            let available = holder?.contentView?.bounds.size ?? ShellWindow.minimumSize
+            surface.fitAddAccountSheet(in: available)
+            window.present(.addAccount(surface.model), in: origin.ui, controller: surface.controller, on: holder) { [weak self, weak surface] in
+                guard self?.signIn === surface else {
+                    return
+                }
+                self?.signIn = nil
+            }
+            guard case .addAccount(let shown)? = window.form?.kind, shown === surface.model else {
+                signIn = nil
+                return
+            }
+        } else {
+            window.showForm(surface.controller)
+        }
         if case .oauth(let server) = suiteSignIn {
             surface.startOAuth(on: server)
         }
@@ -483,6 +516,9 @@ package final class AppComposition {
     private func signedIn(_ account: AccountKey) async {
         guard let window, let process else {
             return
+        }
+        if let flow = signIn, case .addAccount(let model)? = window.form?.kind, model === flow.model {
+            window.closeForm()
         }
         signIn = nil
         await signInFinished(account)
@@ -611,7 +647,12 @@ package final class AppComposition {
             openSession: { [weak self] account in await self?.openSession(for: account) },
             addAccount: { [weak self, weak window] in
                 if let self, let window {
-                    self.presentSignIn(process, in: window)
+                    self.presentSignIn(process, in: window, addingAccount: true)
+                }
+            },
+            addAccountFromSettings: { [weak self, weak window] in
+                if let self, let window {
+                    self.presentSignIn(process, in: window, addingAccount: true, on: window.settings?.window)
                 }
             },
             leaveAccount: { [weak self] account, departure in

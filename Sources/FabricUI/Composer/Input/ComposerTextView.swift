@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricRichText
 internal import FabricCore
 
@@ -98,14 +99,9 @@ package final class ComposerTextView: NSTextView {
     package init(typography: ComposerTypography) {
         self.typography = typography
         inlineCodeLayout = ComposerInlineCode(typography: typography)
-        let container = NSTextContainer(size: NSSize(width: 400, height: Double.greatestFiniteMagnitude))
-        container.widthTracksTextView = true
-        container.lineFragmentPadding = 0
-        let layoutManager = NSTextLayoutManager()
-        layoutManager.textContainer = container
-        contentStorage = NSTextContentStorage()
-        contentStorage.addTextLayoutManager(layoutManager)
-        super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 60), textContainer: container)
+        let system = ComposerNativeEditor.textSystem()
+        contentStorage = system.storage
+        super.init(frame: system.frame, textContainer: system.container)
         contentStorage.delegate = inlineCodeLayout
         configureTextSystem()
     }
@@ -294,22 +290,7 @@ package final class ComposerTextView: NSTextView {
     /// person's spelling choices say (`applySpelling`), dictation and Writing Tools on; smart quotes and dashes off,
     /// because they corrupt code; link detection off, because what is shown is what is sent.
     private func configureTextSystem() {
-        isRichText = true
-        importsGraphics = false
-        allowsUndo = true
-        isEditable = true
-        isSelectable = true
-        applySpelling()
-        isAutomaticQuoteSubstitutionEnabled = false
-        isAutomaticDashSubstitutionEnabled = false
-        isAutomaticLinkDetectionEnabled = false
-        isAutomaticDataDetectionEnabled = false
-        writingToolsBehavior = .complete
-        isVerticallyResizable = true
-        isHorizontallyResizable = false
-        autoresizingMask = [.width]
-        typingAttributes = typography.plainAttributes
-        setAccessibilityIdentifier("composer")
+        ComposerNativeEditor.configure(self, typingAttributes: typography.plainAttributes, applySpelling: applySpelling)
         followSpelling()
     }
 

@@ -13,44 +13,6 @@ package final class TimelineClipView: NSClipView {
     /// The document's occupied height, or nil when there are no rows to align.
     package var rowsHeight: () -> CGFloat? = { nil }
 
-    /// A mask for the rows behind the floating unread banner.
-    private let visibleRows = CALayer()
-
-    /// The amount hidden at the top, in viewport points.
-    private var coveredTop: CGFloat = 0
-
-    /// Keeps message ink behind the banner out of the glass and preserves the current scroll position.
-    package func coverTop(_ height: CGFloat) {
-        guard coveredTop > 0 || height > 0 else { return }
-        if height > 0, coveredTop == 0 { wantsLayer = true }
-        coveredTop = height
-        updateCover()
-    }
-
-    /// Updates the mask when the viewport resizes.
-    package override func layout() {
-        super.layout()
-        updateCover()
-    }
-
-    /// A hard edge at the next fully visible row prevents fragments above and below the glass.
-    private func updateCover() {
-        guard let layer else { return }
-        guard coveredTop > 0 else {
-            layer.mask = nil
-            return
-        }
-        let height = min(coveredTop, layer.bounds.height)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        visibleRows.backgroundColor = NSColor.black.cgColor
-        visibleRows.frame = CGRect(
-            x: layer.bounds.minX, y: layer.bounds.minY + (layer.isGeometryFlipped ? height : 0),
-            width: layer.bounds.width, height: layer.bounds.height - height)
-        layer.mask = visibleRows
-        CATransaction.commit()
-    }
-
     /// The bounds AppKit proposes, moved up by the height the rows leave free when there are rows and they are shorter
     /// than the pane.
     package override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {

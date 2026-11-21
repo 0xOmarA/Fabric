@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricPresentation
 
 /// The split view of the main window (DESIGN.md 3.3.3, 2.9.6): a clear divider 0 pt thick whose drag area covers the
@@ -250,14 +251,19 @@ package final class MainSplitViewController: NSSplitViewController {
         }
     }
 
+    /// Whether opening both cards would fit in the person's current window.
+    private func rightCardFitsBesideConversation(in width: CGFloat, ignoringList: Bool = false) -> Bool {
+        let placement = RightCardPlacement(conversationMinimum: Self.contentMinimum, cardMinimum: Self.rightCardMinimum, gutter: trailingGutter)
+        return placement.fitsBesideConversation(in: width, preceding: leadingWidth(ignoringList: ignoringList, atMinimum: true))
+    }
+
     /// The card width to prepare for before opening. Small windows first hide the list, then show the card in the
     /// conversation's place if the two cannot fit together.
     package var rightCardOpeningWidth: CGFloat {
         let hideList = windowWidth < Self.listCollapseWidth
         let width = splitView.bounds.width - trailingGutter
         let openWidth = width - leadingWidth(ignoringList: hideList)
-        let availableAtMinimum = width - leadingWidth(ignoringList: hideList, atMinimum: true)
-        guard availableAtMinimum >= Self.contentMinimum + Self.rightCardMinimum else {
+        guard rightCardFitsBesideConversation(in: splitView.bounds.width, ignoringList: hideList) else {
             return max(Self.contentMinimum, openWidth)
         }
         return max(Self.rightCardMinimum, min(openWidth - Self.contentMinimum, preferredRightCardWidth))
@@ -304,8 +310,7 @@ package final class MainSplitViewController: NSSplitViewController {
         let card = Self.rightCardMinimum + trailingGutter
         let content = Self.contentMinimum
         let list = Self.listMinimum
-        let alongsideWidth = leadingWidth(atMinimum: true) + content + card
-        if !rightCardItem.isCollapsed, !rightCardStacked, width < alongsideWidth {
+        if !rightCardItem.isCollapsed, !rightCardStacked, !rightCardFitsBesideConversation(in: width) {
             stackRightCard(true)
         }
         if !listItem.isCollapsed, width < list + content {
@@ -316,7 +321,7 @@ package final class MainSplitViewController: NSSplitViewController {
             listCollapse = .shown
             listItem.isCollapsed = false
         }
-        if rightCardStacked, width >= leadingWidth(atMinimum: true) + content + card {
+        if rightCardStacked, rightCardFitsBesideConversation(in: width) {
             stackRightCard(false)
         }
     }
@@ -330,15 +335,15 @@ package final class MainSplitViewController: NSSplitViewController {
         if stacked {
             // In the conversation card's place the card is held as the conversation card is: at least 400 pt, and the
             // pane that takes the window's extra width rather than the list pane.
-            applyRightCardLimits()
-            rightCardItem.holdingPriority = conversationItem.holdingPriority
             conversationItem.canCollapse = true
             conversationItem.isCollapsed = true
+            rightCardItem.holdingPriority = conversationItem.holdingPriority
+            applyRightCardLimits()
         } else {
-            conversationItem.isCollapsed = false
-            conversationItem.canCollapse = false
             rightCardItem.holdingPriority = Self.rightCardHolding
             applyRightCardLimits()
+            conversationItem.isCollapsed = false
+            conversationItem.canCollapse = false
         }
     }
 
@@ -353,8 +358,9 @@ package final class MainSplitViewController: NSSplitViewController {
             return
         }
         guard shown else {
-            stackRightCard(false)
+            // Otherwise AppKit briefly requires space for both cards when the window only fits one.
             rightCardItem.isCollapsed = true
+            stackRightCard(false)
             if listCollapse == .automatic {
                 listCollapse = .shown
                 listItem.isCollapsed = false
@@ -366,8 +372,15 @@ package final class MainSplitViewController: NSSplitViewController {
             listCollapse = .automatic
             listItem.isCollapsed = true
         }
+        let width = splitView.bounds.width
+        let stacks = width > 0 && !rightCardFitsBesideConversation(in: width)
+        if stacks {
+            // Give AppKit an item it can insert before removing the conversation's minimum.
+            rightCardItem.minimumThickness = 0
+        }
         rightCardItem.isCollapsed = false
-        fitPanes(width: splitView.bounds.width)
+        if stacks { stackRightCard(true) }
+        fitPanes(width: width)
         fitRightCardWidth()
     }
 

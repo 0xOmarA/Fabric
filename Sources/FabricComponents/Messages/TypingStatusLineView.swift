@@ -1,7 +1,7 @@
 public import AppKit
 
 /// A passive typing line with a mark, a compact fallback, and a full description for VoiceOver.
-open class TypingIndicatorView: NSView {
+open class TypingStatusLineView: NSView {
     /// The animated or still mark.
     package private(set) var indicator: NSView
     /// The named line before width fitting.

@@ -39,6 +39,8 @@ package final class TimelineTableView: NSTableView {
         addTableColumn(column)
         headerView = nil
         style = .plain
+        // TimelineRowView owns the C40 paint for keyboard selection.
+        selectionHighlightStyle = .none
         intercellSpacing = .zero
         backgroundColor = .clear
         gridStyleMask = []

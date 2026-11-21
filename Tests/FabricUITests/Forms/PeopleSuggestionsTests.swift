@@ -1,6 +1,9 @@
+import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSearch
+import FabricStrings
 import FabricTestTime
 import Testing
 
@@ -13,6 +16,40 @@ import Testing
 struct PeopleSuggestionsTests {
     /// A room of the scenarios.
     nonisolated private static let room = try! RoomId("!lobby:example.org")
+
+    /// The picker used by room forms retains known people and offers a real retry on directory failure.
+    @Test func directoryFailureKeepsKnownPeopleAndCanRetryInForms() async throws {
+        // Arrange
+        let local = try UserId("@ava:example.org")
+        var script = ScriptedRoomGateways.Script()
+        script.people = { _ in
+            PeopleSearchResult(people: [PersonResult(user: local, displayName: UserText("Ava Chen"), source: .local)], serverFailure: .failed(.serverTransient))
+        }
+        let gateways = ScriptedRoomGateways(script)
+        let model = PeopleSuggestionsModel(finder: gateways, time: ManualTimeSource().timeSource)
+        let box = PeopleFieldBox(placeholder: "Add people")
+        let picker = PeoplePicker(box: box, people: model, server: "example.org")
+        let stack = NSStackView(views: [box, picker.panel])
+        stack.orientation = .vertical
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = stack
+
+        // Act
+        box.tokens.text = "ava"
+        box.tokens.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: box.tokens.input))
+        await model.settled()
+        stack.layoutSubtreeIfNeeded()
+        let visible = (picker.panel.notice, picker.panel.suggestions.map(\.user), picker.panel.isHidden)
+        let button = try #require(picker.panel.column.arrangedSubviews.last?.subviews.compactMap { $0 as? NSButton }.first)
+        _ = button.accessibilityPerformPress()
+        await model.settled()
+
+        // Assert
+        #expect(visible.0 == L10n.peopleSearchDirectoryFailed(server: "example.org"))
+        #expect(visible.1 == [local] && !visible.2)
+        #expect(gateways.asked == ["people ava", "people ava"])
+        #expect(box.tokens.text == "ava" && box.tokens.tokens.isEmpty)
+    }
 
     /// A pasted user ID after an earlier entry is searched on its own; the people search's profile lookup suggests the
     /// user, and choosing them replaces the entry with their ID, ready for the next one.

@@ -90,7 +90,7 @@ nonisolated package enum TypingLine {
 }
 
 /// Adapts the room's typing membership and display options to the typing indicator.
-package final class TypingLineView: TypingIndicatorView {
+package final class TypingLineView: TypingStatusLineView {
     /// The dots follow the room's motion and contrast settings.
     package var options = DisplayOptions.standard {
         didSet {
