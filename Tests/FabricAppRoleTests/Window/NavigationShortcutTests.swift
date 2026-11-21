@@ -102,6 +102,7 @@ struct NavigationShortcutTests {
     }
 
     /// A marked composition keeps the keyboard while a window-level shortcut would otherwise take focus.
+    /// The test process has no input method, so AppKit reports the unhandled text command.
     @Test func switcherLeavesMarkedTextInTheComposer() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -112,7 +113,9 @@ struct NavigationShortcutTests {
         composer.setMarkedText("にほんご", selectedRange: NSRange(location: 4, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
 
         // Act
-        _ = try Self.press("k", [.command], in: window, controller: open.window)
+        let (handled, beeps) = try AppKitBeeps.expecting {
+            try Self.press("k", [.command], in: window, controller: open.window)
+        }
         let focused = window.firstResponder
         let marked = composer.hasMarkedText()
         let input = composer.string
@@ -120,6 +123,8 @@ struct NavigationShortcutTests {
         await open.close()
 
         // Assert
+        #expect(handled)
+        #expect(beeps.count == 1 && beeps.first?.contains("noop:") == true)
         #expect(focused === composer)
         #expect(marked)
         #expect(input == "にほんご")

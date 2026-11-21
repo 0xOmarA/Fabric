@@ -99,9 +99,6 @@ extension MainWindowController {
             var parts: [NSView] = [item.viewController.view]
             if item === split.listItem {
                 parts += item.bottomAlignedAccessoryViewControllers.map(\.view)
-                if (window as? ShellWindow)?.keyboardNavigation() == true {
-                    parts.append(shell.sidebarDivider)
-                }
             } else if item === split.conversationItem {
                 parts += Self.composerParts(text: pane.composer?.textView, box: pane.composerSurface)
             } else if item === split.rightCardItem {

@@ -187,7 +187,10 @@ struct WindowFocusOrderTests {
         #expect(otherTabs.allSatisfy { tab in !forward.contains { $0 === tab } })
         #expect(buttons.count > 20)
         #expect(missed.isEmpty, "\(missed.map { "\(type(of: $0)) \($0.toolTip ?? "")" })")
-        #expect(forward.dropLast().map(ObjectIdentifier.init) == backward.dropLast().reversed().map(ObjectIdentifier.init))
+        #expect(
+            forward.dropLast().map(ObjectIdentifier.init) == backward.dropLast().reversed().map(ObjectIdentifier.init),
+            "\(forward.map { type(of: $0) }) vs \(backward.map { type(of: $0) })"
+        )
         #expect(withoutNavigation.last === composer)
         #expect(withoutNavigation.allSatisfy { !($0 is NSButton) }, "\(withoutNavigation.map { type(of: $0) })")
     }
