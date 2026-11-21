@@ -18,6 +18,18 @@ struct TabContentFocusGalleryTests {
         let tookFocus = window.makeFirstResponder(content) && window.firstResponder === content
         let joinsLoop = content.canBecomeKeyView
         content.isHidden = true
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 360, height: 120), appearance: .light) { _ in
+            let sample = TabContentFocusView()
+            sample.wantsLayer = true
+            NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
+                sample.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            }
+            let label = NSTextField(labelWithString: "No files yet")
+            label.frame = CGRect(x: 24, y: 46, width: 312, height: 24)
+            sample.addSubview(label)
+            return sample
+        })
+        try FrameGalleryPicture.write(bitmap, named: "empty-tab-focus-surface")
 
         // Assert
         #expect(tookFocus)

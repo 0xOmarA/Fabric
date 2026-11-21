@@ -22,11 +22,12 @@ struct SearchFieldViewportGalleryTests {
         NSGraphicsContext.current = graphics
         native.performAsCurrentDrawingAppearance {
             viewport.drawIdleText(in: text) {
-                NSColor.labelColor.setFill()
+                NSColor.labelColor.withAlphaComponent(1).setFill()
                 CGRect(x: 0, y: 10, width: 116, height: 12).fill()
             }
         }
         NSGraphicsContext.restoreGraphicsState()
+        try FrameGalleryPicture.write(bitmap, named: "idle-search-viewport-\(appearance)")
 
         // Assert
         #expect(container.size.width == 41)
