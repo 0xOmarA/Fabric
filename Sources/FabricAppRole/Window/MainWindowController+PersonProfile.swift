@@ -114,6 +114,7 @@ extension MainWindowController {
             details.images[DetailsPhotoKey(uri: photo, size: .full)] = image
         }
         peopleTrust?.follow(user)
+        prepareSharedConversations(with: user, in: session)
         let panel = ProfilePanelController(content: personPanelContent(of: user, name: firstName, in: session), embedsHeader: false) {
             [weak self, weak session] command in
             guard let self, let session else {
@@ -263,6 +264,7 @@ extension MainWindowController {
                 of: user, name: next.name, own: session.surface.account.userId, account: session.capabilities.current,
                 offersMessage: next.buttons.contains(.message), presence: next.presence, status: next.status, localTime: next.localTime,
                 trust: trust(of: user), serverUnavailable: unavailable).with(photo: next.photo)
+                .with(sharedConversationsCount: sharedConversationsCount(for: user))
         }
         if next != page.content {
             page.show(next)
@@ -286,6 +288,8 @@ extension MainWindowController {
                 return
             }
             verify(user, name: details.panelPerson.map { $0.user == user ? $0.name : user.rawValue } ?? user.rawValue, in: session)
+        case .sharedConversations:
+            pushSharedConversations(with: user, in: session)
         default:
             if let room = details.room {
                 handleDetails(command, room: room, person: user)
@@ -304,6 +308,7 @@ extension MainWindowController {
             of: user, name: name, own: session.surface.account.userId, account: account, photo: photo,
             offersMessage: account.availability(of: .startDirectChat) == .offered, presence: presence.line, status: presence.status,
             localTime: localTime(of: user), trust: trust(of: user), serverUnavailable: details.panelPerson?.serverUnavailable ?? false)
+            .with(sharedConversationsCount: sharedConversationsCount(for: user))
     }
 
     /// Follows the account's presence reports while the profile panel of `user` is open: a change of their presence or
@@ -576,7 +581,7 @@ extension MainWindowController {
             of: user, name: shown.name, own: session.surface.account.userId, account: account,
             offersMessage: shown.buttons.contains(.message), presence: shown.presence, status: shown.status, localTime: shown.localTime,
             trust: trust(of: user), serverUnavailable: shown.serverUnavailable)
-        page.show(rebuilt.with(photo: shown.photo))
+        page.show(rebuilt.with(photo: shown.photo).with(sharedConversationsCount: sharedConversationsCount(for: user)))
     }
 
     /// The mark a person's presence `report` draws (C29): Slack's dot while online, its ring while away, nothing while

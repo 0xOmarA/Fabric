@@ -170,7 +170,8 @@ edit policy and commands. `FragmentLinkControl` follows the measured fragments o
 topic link and leaves the surrounding words selectable.
 
 `ProfileDocument` shares the photo, identity, actions and section placement between the pane and
-the pushed person page. `ProfileSplitAction` uses a 24 pt menu slot in the 30 pt profile call
+the pushed person page. The first bordered card sits 20 pt below the actions and each later
+card starts 12 pt after the previous one. `ProfileSplitAction` uses a 24 pt menu slot in the 30 pt profile call
 face. A direct Join or Show Call fills both slots. `MemberLookupField` uses the native search
 editor and cancel action inside the measured 36 pt field.
 

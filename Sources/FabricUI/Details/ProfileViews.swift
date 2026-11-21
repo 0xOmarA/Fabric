@@ -6,9 +6,9 @@ internal import FabricStrings
 
 /// A profile's scrolling body (DESIGN.md 3.13.3), shared by the profile panel and the person page pushed inside the
 /// details sheet, as Slack's profile pane: the square photo, the identity block (the name in 22 pt Black with the seal,
-/// then the user ID, the presence line, the status message and the Local Time line in 15 pt on 22 pt lines 4 pt apart),
+/// then the user ID, presence and status in 15 pt and Local Time in 13 pt, on 22 pt lines 4 pt apart),
 /// the row of outlined 30 pt buttons (radius 8, 15 pt Bold words), each half the row less the square overflow, then the
-/// sections, each under a hairline across the pane.
+/// bordered cards.
 package final class ProfileBodyView: ProfileDocument {
     /// What it shows.
     package private(set) var content: ProfileContent
@@ -35,7 +35,7 @@ package final class ProfileBodyView: ProfileDocument {
             name: detailsLabel("", font: DetailsType.profileName, lines: 2),
             userID: detailsLabel("", font: DetailsType.identity), presence: detailsLabel("", font: DetailsType.identity),
             status: detailsLabel("", font: DetailsType.identity, lines: 2), clock: NSImageView(),
-            localTime: detailsLabel("", font: DetailsType.identity),
+            localTime: detailsLabel("", font: DetailsType.meta),
             serverStatus: detailsLabel(L10n.detailsProfileServerUnavailable(), font: DetailsType.meta, lines: 2))
         userID.isSelectable = true
         userID.lineBreakMode = .byTruncatingMiddle
@@ -101,7 +101,7 @@ package final class ProfileBodyView: ProfileDocument {
             return .init(button, overflow: role == .overflow)
         }
         cardViews.forEach { $0.removeFromSuperview() }
-        cardViews = content.cards.map { DetailsCardView(card: $0, style: .section(inset: inset), command: command) }
+        cardViews = content.cards.map { DetailsCardView(card: $0, command: command) }
         cardViews.forEach(addSubview)
         sections = cardViews
         // The seal is a picture inside the name, which VoiceOver cannot read: the name says "Verified" in words, its
@@ -168,9 +168,9 @@ package final class ProfileBodyView: ProfileDocument {
         userID.textColor = ink(.metaText)
         presence.textColor = ink(.bodyText)
         status.textColor = ink(.bodyText)
-        localTime.textColor = ink(.bodyText)
+        localTime.textColor = ink(.metaText)
         serverStatus.textColor = ink(.metaText)
-        clock.contentTintColor = ink(.bodyText)
+        clock.contentTintColor = ink(.metaText)
         let look: ProfileDocument.PresenceLook =
             switch content.presence {
             case .online: .online

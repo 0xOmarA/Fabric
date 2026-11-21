@@ -289,6 +289,7 @@ struct DetailsSheetTests {
         #expect(profile.presence.frame.minX == profile.localTime.frame.minX)
         #expect(profile.localTime.frame.midY - profile.presence.frame.midY == 26)
         #expect(clock?.frame.size == CGSize(width: 12, height: 12))
+        #expect(profile.localTime.font?.pointSize == 13)
     }
 
     /// The profile panel's body is as wide as its clip view through every change of the scroll view made without the

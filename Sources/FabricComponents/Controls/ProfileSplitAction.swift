@@ -21,7 +21,7 @@ open class ProfileSplitAction: NSView {
     /// The primary native action.
     private let primary: NSButton
     /// Its menu button, hidden when the current action has no menu.
-    private let menu: NSButton
+    private let menuButton: NSButton
     /// The divider between the two click targets.
     private let divider = CALayer()
     /// The inside edge used by both variants.
@@ -35,7 +35,7 @@ open class ProfileSplitAction: NSView {
         colours: @escaping (NSAppearance) -> (fill: NSColor, outline: NSColor)
     ) {
         self.primary = primary
-        self.menu = menu
+        menuButton = menu
         self.placeEdge = placeEdge
         self.colours = colours
         super.init(frame: CGRect(x: 0, y: 0, width: Metrics.initialWidth, height: Metrics.height))
@@ -59,16 +59,16 @@ open class ProfileSplitAction: NSView {
     override public func layout() {
         super.layout()
         let palette = colours(effectiveAppearance)
-        let menuWidth = menu.isHidden ? 0 : min(Metrics.menuWidth, bounds.width)
+        let menuWidth = menuButton.isHidden ? 0 : min(Metrics.menuWidth, bounds.width)
         let mainWidth = bounds.width - menuWidth
         primary.frame = CGRect(x: 0, y: 0, width: mainWidth, height: bounds.height)
-        menu.frame = CGRect(x: mainWidth, y: 0, width: menuWidth, height: bounds.height)
+        menuButton.frame = CGRect(x: mainWidth, y: 0, width: menuWidth, height: bounds.height)
         let stroke = PillActionMetrics.outline
         let inset = Metrics.dividerInset
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer?.backgroundColor = palette.fill.cgColor
-        divider.isHidden = menu.isHidden
+        divider.isHidden = menuButton.isHidden
         divider.frame = CGRect(x: mainWidth - stroke / 2, y: inset, width: stroke, height: max(bounds.height - 2 * inset, 0))
         divider.backgroundColor = palette.outline.cgColor
         placeEdge(bounds, Metrics.radius, stroke, palette.outline.cgColor)

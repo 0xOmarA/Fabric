@@ -9,7 +9,9 @@ nonisolated package enum ProfileDocumentMetrics {
     /// Space between the identity lines and commands.
     package static let actionGap: CGFloat = 16
     /// Space from identity or commands to the first detail section.
-    package static let sectionsGap: CGFloat = 16
+    package static let sectionsGap: CGFloat = 20
+    /// Between the bordered cards beneath a profile's actions.
+    package static let cardGap: CGFloat = 12
     /// Always allow two full-width button shares after the overflow slot.
     package static let actionShares = 2
     /// Initial document proposal before it is placed in a clip view.
@@ -185,10 +187,11 @@ open class ProfileDocument: NSView {
             y += ProfileSplitActionMetrics.height
         }
         y += sections.isEmpty ? 0 : ProfileDocumentMetrics.sectionsGap
-        for section in sections {
-            let height = section.height(forWidth: width)
+        for (index, section) in sections.enumerated() {
+            if index > 0 { y += ProfileDocumentMetrics.cardGap }
+            let height = section.height(forWidth: textWidth)
             if apply {
-                section.frame = CGRect(x: 0, y: y, width: width, height: height)
+                section.frame = CGRect(x: inset, y: y, width: textWidth, height: height)
             }
             y += height
         }

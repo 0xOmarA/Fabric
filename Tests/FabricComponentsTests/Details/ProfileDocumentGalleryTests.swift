@@ -22,6 +22,13 @@ struct ProfileDocumentGalleryTests {
         profile.addSubview(primary)
         profile.addSubview(more)
         profile.actionSlots = [.init(primary, overflow: false), .init(more, overflow: true)]
+        let cards = (0..<2).map { _ in
+            DetailsSection(
+                style: .card, caption: nil, rows: [.init(NSView()) { _ in 54 }], edgeLayer: CALayer(),
+                placeEdge: { _, _, _, _ in })
+        }
+        cards.forEach(profile.addSubview)
+        profile.sections = cards
 
         // Act
         let height = profile.layoutProfile(width: width, apply: false)
@@ -38,6 +45,9 @@ struct ProfileDocumentGalleryTests {
         #expect(name.frame.minY - photo.frame.maxY == 16)
         #expect(primary.frame.minX == 14 && primary.frame.height == 30)
         #expect(more.frame.minX - primary.frame.maxX == 8 && more.frame.width == 30)
-        #expect(height - more.frame.maxY == 24)
+        #expect(cards[0].frame.minY - more.frame.maxY == 20)
+        #expect(cards[1].frame.minY - cards[0].frame.maxY == 12)
+        #expect(cards[0].frame.minX == 14 && cards[0].frame.width == width - 28)
+        #expect(height - cards[1].frame.maxY == 24)
     }
 }
