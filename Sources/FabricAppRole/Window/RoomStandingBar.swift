@@ -75,7 +75,7 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     /// A bar whose buttons do `actions`.
     package init(actions: RoomStandingActions) {
         self.actions = actions
-        super.init(font: FabricFont.font(size: 14, weight: .regular, design: .standard), ink: FabricColor.color(.glassLabel))
+        super.init(font: FabricFont.font(size: RoomStatusStrip.captionFontSize, weight: .regular, design: .standard), ink: FabricColor.color(.glassLabel))
         acceptButton.target = self
         acceptButton.action = #selector(accept(_:))
         declineButton.target = self
@@ -194,7 +194,7 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         let text = isAccepting ? L10n.timelineWaitingJoin() : content.line
         let invitation = isAccepting ? nil : content.invitation
         let controls = orderedButtons.compactMap { action, button in content.buttons.contains(action) ? button as NSButton : nil }
-        let pendingGlyph = content.pending ? FabricSymbol.image(SymbolUse(.clock, 16)) : nil
+        let pendingGlyph = content.pending ? FabricSymbol.image(SymbolUse(.clock, RoomStatusStrip.pendingMarkSize)) : nil
         showCaption(text, styled: invitation?.attributed(), expands: invitation?.hasNotes == true, actions: controls,
                     pendingGlyph: pendingGlyph, actionsEnabled: !isAccepting)
     }
@@ -379,37 +379,20 @@ package struct InvitationCaption: Equatable {
         [caption] + [warning, firstContact ? L10n.invitationFirstContact() : nil].compactMap { $0 }
     }
 
-    /// The lines as the bar draws them: the caption in 14 pt with the name Semibold and the ID in the secondary colour;
-    /// the warning after `exclamationmark.triangle.fill` in `warningGlyph`, and the first-contact line, in 13 pt.
+    /// Resolves the invitation copy and appearance roles for the strip.
     @MainActor
     package func attributed() -> NSAttributedString {
-        let label = FabricColor.color(.glassLabel)
-        let secondary = FabricColor.color(.glassSecondary)
-        let text = NSMutableAttributedString(string: caption, attributes: [.font: FabricFont.font(size: 14, weight: .regular, design: .standard), .foregroundColor: label])
-        let whole = caption as NSString
-        if let name = InviterText.shownName(of: inviter) {
-            let range = whole.range(of: name)
-            if range.location != NSNotFound {
-                text.addAttribute(.font, value: FabricFont.font(size: 14, weight: .semibold, design: .standard), range: range)
-            }
-        }
-        let id = whole.range(of: inviter.user.rawValue, options: .backwards)
-        if id.location != NSNotFound {
-            text.addAttribute(.foregroundColor, value: secondary, range: id)
-        }
-        let note = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        if let warning {
-            text.append(NSAttributedString(string: "\n"))
-            let glyph = NSTextAttachment()
-            glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 12))?
-                .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [FabricColor.color(.warningGlyph)]))
-            text.append(NSAttributedString(attachment: glyph))
-            text.append(NSAttributedString(string: " " + warning, attributes: [.font: note, .foregroundColor: label]))
-        }
-        if firstContact {
-            text.append(NSAttributedString(string: "\n" + L10n.invitationFirstContact(), attributes: [.font: note, .foregroundColor: secondary]))
-        }
-        return text
+        let warningGlyph = warning == nil ? nil : FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, RoomStatusStrip.invitationWarningSize))?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [FabricColor.color(.warningGlyph)]))
+        return RoomStatusStrip.invitationCaption(
+            caption, name: InviterText.shownName(of: inviter), identifier: inviter.user.rawValue,
+            warning: warning, firstContact: firstContact ? L10n.invitationFirstContact() : nil,
+            fonts: (
+                caption: FabricFont.font(size: RoomStatusStrip.captionFontSize, weight: .regular, design: .standard),
+                name: FabricFont.font(size: RoomStatusStrip.captionFontSize, weight: .semibold, design: .standard),
+                note: FabricFont.font(size: RoomStatusStrip.invitationNoteFontSize, weight: .regular, design: .standard)
+            ),
+            inks: (label: FabricColor.color(.glassLabel), secondary: FabricColor.color(.glassSecondary)), warningGlyph: warningGlyph)
     }
 }
 
