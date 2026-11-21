@@ -48,7 +48,7 @@ struct MainMenuTests {
             "File",
             [
                 item("New Message", MenuKeyEquivalent("n", [.command])), item("New Group or Room…", MenuKeyEquivalent("n", [.command, .shift])),
-                item("Create Space…"), item("Browse Public Rooms…", MenuKeyEquivalent("j", [.command])),
+                item("Create Space…"), item("Browse Public Rooms…"),
                 item("Open Link…", MenuKeyEquivalent("o", [.command])), item("Close Window", MenuKeyEquivalent("w", [.command])),
             ]
         ),
@@ -81,8 +81,8 @@ struct MainMenuTests {
         (
             "Conversation",
             [
-                item("Reply…", MenuKeyEquivalent("r", [.command])), item("Reply in Thread…", MenuKeyEquivalent("r", [.command, .shift])),
-                item("Tapback…", MenuKeyEquivalent("t", [.command])), item("Edit Last Message", MenuKeyEquivalent("e", [.command])),
+                item("Reply…"), item("Reply in Thread…"),
+                item("Tapback…"), item("Edit Last Message", MessageShortcuts.editLast.defaultKeys.first { !$0.modifiers.isEmpty }),
                 item("Mark as Read", MenuKeyEquivalent("u", [.command, .shift])), item("Hide Alerts", MenuKeyEquivalent("m", [.command, .option])),
                 item("Pin"), item("Move to Low Priority"), item("Tags"), item("Copy Link to Conversation"), item("Start Video Call"),
                 item("Start Voice Call"), item("Share My Screen…"), item("Next Conversation", MenuKeyEquivalent("\t", [.control])),
@@ -92,7 +92,7 @@ struct MainMenuTests {
             ] + (1...9).map { item("Go to Pinned \($0)", MenuKeyEquivalent(String($0), [.command])) } + [
                 item("First Unpinned", MenuKeyEquivalent("1", [.command, .option])),
                 item("Jump to Latest", MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.command])),
-                item("Jump to First Unread", MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift])),
+                item("Jump to First Unread", MessageShortcuts.jumpToFirstUnread.defaultKeys.first),
                 item("Jump to Date…", MenuKeyEquivalent("t", [.command, .shift])), item("Back", MenuKeyEquivalent("[", [.command])),
                 item("Forward", MenuKeyEquivalent("]", [.command])), item("Verify…"), item("Leave Conversation…"), item("Forget Conversation…"),
                 item("Remove from List…"),
@@ -121,7 +121,11 @@ struct MainMenuTests {
 
     /// The items of one menu as the test compares them: no separators, and only Find's submenu opened.
     static func compared(_ menu: NSMenu) -> [Expected] {
-        menu.items.filter { !$0.isSeparatorItem }.flatMap { item -> [Expected] in
+        menu.items.filter { item in
+            guard !item.isSeparatorItem else { return false }
+            guard let id = item.representedObject as? String else { return true }
+            return !ShortcutRegistry.registered.contains { $0.id == id }
+        }.flatMap { item -> [Expected] in
             let own = Expected(title: item.title, key: MenuKeyEquivalent(of: item)?.description)
             guard let submenu = item.submenu, item.title == "Find" else {
                 return [own]
@@ -183,16 +187,22 @@ struct MainMenuTests {
         }
     }
 
-    /// No two items share a key equivalent but the one pair DESIGN.md 3.29.8 names (⇧⌘U: Add Link… in the message box,
-    /// Mark as Read or Unread elsewhere), and no item uses a reserved shortcut except the one system action it stands for.
+    /// A shared key requires disjoint registry scopes. Reserved keys remain with their system actions.
     @Test func keyEquivalentsAreUniqueAndNeverReserved() {
         // Arrange
         let items = Self.items(of: MainMenuBuilder.build().menu)
 
         // Act
-        let shortcuts = items.compactMap { item in MenuKeyEquivalent(of: item).map { (shortcut: $0, action: item.action.map(NSStringFromSelector)) } }
+        let shortcuts = items.compactMap { item in
+            MenuKeyEquivalent(of: item).map { (shortcut: $0, action: item.action.map(NSStringFromSelector), id: item.representedObject as? String) }
+        }
         let grouped = Dictionary(grouping: shortcuts, by: \.shortcut)
-        let duplicates = grouped.filter { $0.value.count > 1 && $0.key != ReservedShortcuts.sharedWithTheMessageBox }.keys.map(\.description).sorted()
+        let duplicates = grouped.filter { pair in
+            guard pair.value.count > 1 else { return false }
+            let ids = pair.value.compactMap(\.id)
+            let commands = ShortcutRegistry.commands.filter { ids.contains($0.id) }
+            return commands.count != pair.value.count || !ShortcutRegistry.conflicts(in: commands).isEmpty
+        }.keys.map(\.description).sorted()
         let shared = (grouped[ReservedShortcuts.sharedWithTheMessageBox] ?? []).compactMap(\.action).sorted()
         let misused = ReservedShortcuts.all.flatMap { entry in
             (grouped[entry.shortcut] ?? []).filter { $0.action != entry.allowedAction }.map { "\(entry.shortcut) → \($0.action ?? "none")" }
