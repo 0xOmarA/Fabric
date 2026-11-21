@@ -121,6 +121,13 @@ struct MediaViewerRenders {
             if output.sidecar.render.state == "failed" {
                 #expect(words.contains(MediaOpenFailure.unavailable(.network(.serverUnavailable(status: 503))).explanation), "\(output.sidecar.render)")
             }
+            if ["fitted", "failed"].contains(output.sidecar.render.state) {
+                let scale = output.pixels.scale
+                let backdrop = try #require(output.pixels.colour(x: 49 * scale, y: 310 * scale))
+                #expect(abs(backdrop.red - 29.0 / 255) < 0.015)
+                #expect(abs(backdrop.green - 28.0 / 255) < 0.015)
+                #expect(abs(backdrop.blue - 29.0 / 255) < 0.015)
+            }
             if output.sidecar.render.state == "failed-bright-permanent" {
                 #expect(words.contains("original size."))
                 #expect(!words.contains("Try Again"))
