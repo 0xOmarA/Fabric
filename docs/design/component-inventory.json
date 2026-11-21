@@ -510,7 +510,7 @@
     "owners": [
       "Sources/FabricComponents/Forms/VerificationContent.swift"
     ],
-    "call": "\\b(?:VerificationSubjectRow|VerificationDeviceTile)\\s*(?:\\(|\\{)",
+    "call": "\\b(?:VerificationSubjectRow|VerificationDeviceTile|VerificationContent)\\s*(?:\\(|\\{)",
     "bypass": "\\bstruct\\s+\\w*Verification(?:SubjectRow|DeviceTile)\\b"
   },
   {
@@ -707,5 +707,37 @@
     ],
     "call": "\\bVideoPlayMark(?:View)?\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*VideoPlayMark(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "VerificationComparisonCard",
+    "owners": [
+      "Sources/FabricComponents/Forms/VerificationContent.swift"
+    ],
+    "call": "\\b(?:VerificationComparisonCard)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:VerificationComparisonCard)\\s*[:<{]"
+  },
+  {
+    "name": "CameraScan",
+    "owners": [
+      "Sources/FabricComponents/Forms/CameraScanView.swift"
+    ],
+    "call": "\\b(?:CameraScanView|CameraScanHostView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:CameraScanView|CameraScanHostView)\\s*[:<{]"
+  },
+  {
+    "name": "NativeFormAction",
+    "owners": [
+      "Sources/FabricComponents/Controls/NativeFormAction.swift"
+    ],
+    "call": "\\b(?:NativeFormAction)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:NativeFormAction)\\s*[:<{]"
+  },
+  {
+    "name": "FormSectionBody",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormSection.swift"
+    ],
+    "call": "\\b(?:FormSectionBody)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:FormSectionBody)\\s*[:<{]"
   }
 ]

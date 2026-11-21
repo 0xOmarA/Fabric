@@ -726,12 +726,6 @@ Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:2
 Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:4
 Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:6
 Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	4	spacing:8
-Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	1	spacing:12
-Sources/FabricUI/Forms/Security/SecurityInputSheetView.swift	2	spacing:8
-Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	height:210
-Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	spacing:10
-Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	spacing:8
-Sources/FabricUI/Forms/Security/VerificationSheetView.swift	1	width:280
 Sources/FabricUI/Forms/Sessions/SessionsView.swift	1	cornerRadius:6
 Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift	1	cornerRadius:8
 Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift	1	padding(12
@@ -757,8 +751,7 @@ Sources/FabricUI/Forms/Settings/LocalPanes.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	height:28
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	spacing:10
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	3	spacing:4
-Sources/FabricUI/Forms/Settings/PrivacyPane.swift	3	spacing:6
-Sources/FabricUI/Forms/Settings/PrivacyPane.swift	2	spacing:8
+Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/PrivacyPane.swift	1	width:28
 Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	height:16
 Sources/FabricUI/Forms/Settings/ProfilePhotoButton.swift	1	letside:CGFloat=64
