@@ -2563,5 +2563,45 @@
     ],
     "call": "\\b(?:MessagePicturePlayButton|PicturePlayButton)\\s*\\(",
     "bypass": "\\bclass\\s+MessagePicturePlayButton\\b"
+  },
+  {
+    "name": "ReactionPickerChrome",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionPickerChrome.swift"
+    ],
+    "call": "\\bReactionPickerChrome\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ReactionPickerChrome\\s*[:<{]"
+  },
+  {
+    "name": "ReactionPickerCategories",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionPickerChrome.swift"
+    ],
+    "call": "\\bReactionPickerCategories\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ReactionPickerCategories\\s*[:<{]"
+  },
+  {
+    "name": "ReactionPickerFooter",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionPickerChrome.swift"
+    ],
+    "call": "\\bReactionPickerFooter\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ReactionPickerFooter\\s*[:<{]"
+  },
+  {
+    "name": "ReactionEmojiGrid",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionEmojiGrid.swift"
+    ],
+    "call": "\\b(?:ReactionEmojiGrid|EmojiGridView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ReactionEmojiGrid\\s*[:<{]"
+  },
+  {
+    "name": "ReactionSearchField",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionSearchField.swift"
+    ],
+    "call": "\\bReactionSearchField\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ReactionSearchField\\s*[:<{]"
   }
 ]

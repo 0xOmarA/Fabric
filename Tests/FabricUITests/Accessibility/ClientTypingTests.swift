@@ -144,11 +144,11 @@ struct ClientTypingTests {
         #expect(typed == .working, "\(typed)")
     }
 
-    /// The reaction picker's search field (`FirstClickTextField`).
+    /// The reaction picker's search field (`ReactionSearchField`).
     @Test func emojiPickerSearchField() throws {
         // Arrange
         let heard = Heard()
-        let field = FirstClickTextField(string: "")
+        let field = ReactionSearchField(string: "")
         field.isEditable = true
         field.delegate = heard
         let window = Self.window(holding: field)
