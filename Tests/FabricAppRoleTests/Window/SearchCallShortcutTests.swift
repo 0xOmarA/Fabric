@@ -234,6 +234,53 @@ struct SearchCallShortcutTests {
         #expect(!reset && !bindings.hasOverride(for: command), command.id)
     }
 
+    /// Reassigned media preferences write the same values as the visible controls in Settings.
+    @Test func changedKeysWriteTheVisibleMediaPreferences() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.messagesAndMedia)
+        let settings = try #require(open.window.settings)
+        let window = try #require(settings.window)
+        _ = settings.panes.view(for: .messagesAndMedia)
+        let local = settings.panes.local
+        local.change { values in
+            values.correctsSpelling = true
+            values.downloadLimit = 123
+        }
+        let settingsIDs = ["settings.downloadNever", "settings.downloadOneMB", "settings.downloadFiveMB", "settings.downloadTwentyMB"]
+        let commands = try settingsIDs.map { id in try #require(ShortcutRegistry.commands.first { $0.id == id }) }
+        let spelling = try #require(ShortcutRegistry.commands.first { $0.id == "settings.toggleAutomaticSpelling" })
+        let bindings = ShortcutBindings.shared
+        let saved = (commands + [spelling]).map { command in (command, bindings.keys(for: command)) }
+        defer { for (command, keys) in saved { bindings.set(keys, for: command) } }
+        let custom = MenuKeyEquivalent("j", [.command, .control, .option])
+        let key = try #require(MenuReachabilityTests.keyDown(custom, in: window))
+        var values: [Int64] = []
+        var missed: [String] = []
+
+        // Act
+        for command in commands {
+            let assigned = bindings.set([custom], for: command)
+            let taken = window.performKeyEquivalent(with: key)
+            values.append(local.values.downloadLimit)
+            bindings.set([], for: command)
+            if assigned != .available || !taken || window.performKeyEquivalent(with: key) { missed.append(command.id) }
+            bindings.set(command.defaultKeys, for: command)
+        }
+        let assignedSpelling = bindings.set([custom], for: spelling)
+        let tookSpelling = window.performKeyEquivalent(with: key)
+        let spelled = local.values.correctsSpelling
+        bindings.set([], for: spelling)
+        _ = window.performKeyEquivalent(with: key)
+        let afterClear = local.values.correctsSpelling
+        await open.close()
+
+        // Assert
+        #expect(values == [0, 1_048_576, 5_242_880, 20_971_520])
+        #expect(missed.isEmpty, "\(missed)")
+        #expect(assignedSpelling == .available && tookSpelling && !spelled && !afterClear, spelling.id)
+    }
+
     /// Builds a call chord for the dispatcher's in-process key path.
     static func callEvent(_ key: MenuKeyEquivalent, repeatPress: Bool) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
