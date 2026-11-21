@@ -808,6 +808,9 @@
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
 
+/* A late call result kept for the conversation that already has a call. */
+"callExistingInConversation" = "A call is already in progress in this conversation";
+
 /* Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere. */
 "callInviteUnreadable" = "Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices";
 

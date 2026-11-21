@@ -742,6 +742,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
 
+    /// A late call result kept for the conversation that already has a call.
+    case callExistingInConversation
+
     /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
     case callInviteUnreadable
 
@@ -7736,6 +7739,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callAnotherCallReason:
             return L10nTemplate(segments: [
                 .literal("You're in another call"),
+            ])
+        case .callExistingInConversation:
+            return L10nTemplate(segments: [
+                .literal("A call is already in progress in this conversation"),
             ])
         case .callInviteUnreadable:
             return L10nTemplate(segments: [
@@ -18956,6 +18963,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAnotherCallReason(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAnotherCallReason, arguments: [])
+    }
+
+    /// A late call result kept for the conversation that already has a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callExistingInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callExistingInConversation, arguments: [])
     }
 
     /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
