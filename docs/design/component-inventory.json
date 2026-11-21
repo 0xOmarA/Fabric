@@ -150,15 +150,6 @@
     }
   },
   {
-    "name": "SelectionStrip",
-    "owners": [
-      "Sources/FabricComponents/Controls/SelectionStrip.swift"
-    ],
-    "call": "\\b(?:SegmentedControlView|TabStripView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*SegmentedControlView|\\w*TabStripView)\\s*[:{]",
-    "callers": {}
-  },
-  {
     "name": "ProgressArc",
     "owners": [
       "Sources/FabricComponents/Feedback/ProgressArcView.swift",
