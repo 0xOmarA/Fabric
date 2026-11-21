@@ -145,6 +145,32 @@ struct NavigationShortcutTests {
         #expect(afterPane == pane)
     }
 
+    /// A custom Show When I'm Online shortcut acts on the current presence setting.
+    @Test func reboundPresenceShortcutTogglesItsCurrentValue() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let presence = open.session.settings.presence
+        await open.scene.settle { presence.showOnline == .shown }
+        let bindings = ShortcutBindings.shared
+        let command = NavigationShortcuts.onlineVisibility
+        let key = MenuKeyEquivalent("g", [.command, .option, .control])
+        defer { bindings.set(command.defaultKeys, for: command) }
+        let assigned = bindings.set([key], for: command)
+        let window = try #require(open.window.window)
+
+        // Act
+        let handled = try Self.press(key.key, key.modifiers.mask, in: window, controller: open.window)
+        await open.scene.settle { presence.showOnline == .hidden }
+        let after = presence.showOnline
+        await open.close()
+
+        // Assert
+        #expect(assigned == .available)
+        #expect(handled)
+        #expect(after == .hidden)
+    }
+
     /// Control-1 chooses Messages from the conversation's tab strip and Home from elsewhere.
     @Test func numberedFirstTabUsesItsFocusScope() async throws {
         // Arrange

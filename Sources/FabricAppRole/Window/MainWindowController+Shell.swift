@@ -697,6 +697,7 @@ extension MainWindowController: MenuBarFacts {
         }
         let add = NSMenuItem(title: L10n.accountMenuAddAccount(), action: #selector(MainWindowController.addAccountFromMenu(_:)), keyEquivalent: "")
         add.target = self
+        Self.applyShortcut(NavigationShortcuts.addAccount, to: add)
         menu.addItem(add)
         let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
         settings.target = self
@@ -883,10 +884,12 @@ extension MainWindowController: MenuBarFacts {
             show.target = self
             show.state = presence.checked ? .on : .off
             show.isEnabled = presence.isKnown
+            Self.applyShortcut(NavigationShortcuts.onlineVisibility, to: show)
             menu.addItem(show)
         }
         let profile = NSMenuItem(title: L10n.profileMenuViewProfile(), action: #selector(MainWindowController.viewOwnProfile(_:)), keyEquivalent: "")
         profile.target = self
+        Self.applyShortcut(NavigationShortcuts.ownProfile, to: profile)
         menu.addItem(profile)
         let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
         settings.target = self
@@ -897,6 +900,7 @@ extension MainWindowController: MenuBarFacts {
             title: guest ? L10n.profileMenuRemoveGuest() : L10n.profileMenuSignOut(), action: #selector(MainWindowController.openDepartureSettings(_:)),
             keyEquivalent: "")
         leave.target = self
+        Self.applyShortcut(NavigationShortcuts.signOut, to: leave)
         menu.addItem(leave)
         return menu
     }
@@ -921,15 +925,19 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// Show When I'm Online: sends what the Settings checkbox sends when clicked as the item showed it, the opposite of
-    /// its checkmark, whatever was read since the menu opened.
+    /// Show When I'm Online uses the checkmark shown by the menu, or the current reading for a keyboard shortcut.
     @objc func toggleShowOnline(_ sender: Any?) {
-        guard let session, let item = sender as? NSMenuItem else {
-            return
-        }
+        guard let session else { return }
         let presence = session.settings.presence
+        let show: Bool
+        if let item = sender as? NSMenuItem {
+            show = item.state != .on
+        } else {
+            let reading = Self.profilePresence(presence.showOnline)
+            guard reading.isKnown else { return }
+            show = !reading.checked
+        }
         let ui = session.ui
-        let show = item.state != .on
         tasks.spawn { [weak self] in
             if case .notRecorded(let failure) = await presence.setShowOnline(show) {
                 PressRecording.refused(.showOnline, failure, inform: { ui.inform($0, on: self?.window) })
