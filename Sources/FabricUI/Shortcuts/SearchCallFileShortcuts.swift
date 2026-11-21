@@ -563,9 +563,9 @@ nonisolated package enum SettingsUtilityShortcut: Sendable {
     case remeasureStorage
     /// Changes whether the chosen account keeps all encrypted history.
     case keepEncryptedHistory
-    /// Reads drafts from the only damaged file shown.
+    /// Reads drafts from the focused damaged file or the sole file shown.
     case recoverKeptDrafts
-    /// Offers to remove the only damaged file shown.
+    /// Offers to remove the focused damaged file or the sole file shown.
     case removeDamagedFile
     /// Cancels the outstanding removal confirmation.
     case cancelRemoval

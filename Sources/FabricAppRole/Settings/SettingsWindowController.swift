@@ -650,8 +650,10 @@ package final class SettingsPanes {
             guard let key = settings.chosenAccount?.key, case .measured(let facts)? = retention[key]?.value.reading else { return nil }
             return { [weak self] in self?.keepAllEncryptedHistory(!facts.keepsAll, for: key) }
         case .recoverKeptDrafts, .removeDamagedFile:
-            guard let storageModel, storageModel.state.activity == .idle,
-                  storageModel.state.files.count == 1, let file = storageModel.state.files.first else { return nil }
+            guard let storageModel, storageModel.state.activity == .idle else { return nil }
+            let files = storageModel.state.files
+            let focus = storageModel.focusedFile.value
+            guard let file = files.first(where: { $0.name == focus }) ?? (files.count == 1 ? files.first : nil) else { return nil }
             switch action {
             case .recoverKeptDrafts: return { storageModel.recoverDrafts(from: file) }
             default: return { storageModel.requestRemoval(of: file) }
