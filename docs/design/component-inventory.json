@@ -619,5 +619,29 @@
     ],
     "call": "\\b(?:RecipientFieldChrome\\s*\\(|PeopleFieldBox\\s*\\()",
     "bypass": "\\b(?:class|struct|enum)\\s+RecipientFieldChrome\\b"
+  },
+  {
+    "name": "ComposerPickerCard",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerPickerCard.swift"
+    ],
+    "call": "\\b(?:ComposerPickerCard\\s*\\(|StickerPickerView\\s*\\()",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerPickerCard\\b"
+  },
+  {
+    "name": "ComposerPickerText",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerPickerCard.swift"
+    ],
+    "call": "\\bComposerPickerText\\.(?:label|configureSearch|configureDisclosure)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerPickerText\\b"
+  },
+  {
+    "name": "ComposerStickerFrames",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerStickerFrames.swift"
+    ],
+    "call": "\\bComposerStickerFrames\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerStickerFrames\\b"
   }
 ]

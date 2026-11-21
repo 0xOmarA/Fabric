@@ -279,7 +279,7 @@ package final class StickerPickerController: NSViewController, NSTextFieldDelega
 
 /// The picker's content, laid out as DESIGN.md C57 gives it: a 32 pt tab strip, the search field, the 44 pt pack
 /// header, the grid, and a 32 pt footer, with the encryption line under it in an encrypted conversation.
-package final class StickerPickerView: ComposerFlippedView {
+package final class StickerPickerView: ComposerPickerCard {
     /// The picker's width.
     package static let width = ComposerStickerMetrics.width
     /// The tallest the picker is with its footer closed.
@@ -287,19 +287,24 @@ package final class StickerPickerView: ComposerFlippedView {
     /// The tab strip's height.
     package static let stripHeight = ComposerPackTabs.pitch
     /// A pack tab's avatar.
-    package static let tabAvatar: CGFloat = 20
+    package static let tabAvatar = ComposerStickerFrames.tabAvatar
     /// The search band's height.
-    package static let searchHeight: CGFloat = 40
+    package static let searchHeight = ComposerStickerFrames.searchHeight
     /// The pack header's height.
-    package static let headerHeight: CGFloat = 44
+    package static let headerHeight = ComposerStickerFrames.headerHeight
     /// The header's avatar.
-    package static let headerAvatar: CGFloat = 28
+    package static let headerAvatar = ComposerStickerFrames.headerAvatar
     /// The footer's height.
-    package static let footerHeight: CGFloat = 32
+    package static let footerHeight = ComposerStickerFrames.footerHeight
     /// The encryption line's height.
-    package static let encryptionLineHeight: CGFloat = 28
+    package static let encryptionLineHeight = ComposerStickerFrames.encryptionLineHeight
     /// The side inset.
     package static let inset = ComposerPackTabs.inset
+
+    /// Semibold titles and regular supporting text keep distinct roles.
+    private static let titleFont = FabricFont.font(size: ComposerPickerText.titleSize, weight: .semibold, design: .standard)
+    /// Supporting text uses the compact picker detail size.
+    private static let detailFont = FabricFont.font(size: ComposerPickerText.detailSize, weight: .regular, design: .standard)
 
     /// What the picker shows.
     package private(set) var content: StickerPickerContent
@@ -312,33 +317,34 @@ package final class StickerPickerView: ComposerFlippedView {
     /// The hairline under the strip.
     private let stripRule = ComposerFillView(fill: .hairline, radius: 0)
     /// The search field's box.
-    private let searchBox = ComposerFillView(fill: nil, radius: 6, edge: .pickerSearchEdge)
+    private let searchBox = ComposerFillView(fill: nil, radius: ComposerPickerText.searchRadius, edge: .pickerSearchEdge)
     /// The search field.
     package let search = AccessibleTextField(string: "")
     /// The header's avatar.
     package let headerAvatar = StickerImageView()
     /// The header's pack name.
-    package let headerName = NSTextField(labelWithString: "")
+    package let headerName = ComposerPickerText.label(font: StickerPickerView.titleFont, ink: FabricColor.color(.bodyText))
     /// The header's room and counts.
-    package let headerSource = NSTextField(labelWithString: "")
+    package let headerSource = ComposerPickerText.label(font: StickerPickerView.detailFont, ink: FabricColor.color(.metaText))
     /// The grid's scroll view.
     private let scroll = NSScrollView()
     /// The grid.
     package let grid: StickerGridView
     /// Shown in the grid's place when there is nothing to show.
-    package let emptyTitle = NSTextField(labelWithString: "")
+    package let emptyTitle = ComposerPickerText.label(font: StickerPickerView.titleFont, ink: FabricColor.color(.bodyText), centered: true)
     /// Under the empty title.
-    package let emptyDetail = NSTextField(wrappingLabelWithString: "")
+    package let emptyDetail = ComposerPickerText.label(font: StickerPickerView.detailFont, ink: FabricColor.color(.metaText), wrapping: true, centered: true)
     /// The footer's hairline.
     private let footerRule = ComposerFillView(fill: .hairline, radius: 0)
     /// The hovered or selected sticker's body.
-    package let footerBody = NSTextField(labelWithString: "")
+    package let footerBody = ComposerPickerText.label(font: StickerPickerView.detailFont, ink: FabricColor.color(.metaText))
     /// The encryption line's hairline.
     private let encryptionRule = ComposerFillView(fill: .hairline, radius: 0)
     /// "Stickers aren't encrypted, so your server can see them.": a disclosure button, in an encrypted conversation only.
     package let encryptionLine = StickerDisclosureButton()
     /// What the encryption line opens.
-    package let encryptionDetail = NSTextField(wrappingLabelWithString: L10n.stickerPickerUnencryptedDetail())
+    package let encryptionDetail = ComposerPickerText.label(
+        font: StickerPickerView.detailFont, ink: FabricColor.color(.metaText), wrapping: true, text: L10n.stickerPickerUnencryptedDetail())
     /// The tab shown.
     package private(set) var activeTab: StickerTab
     /// Called with the sticker the user chose.
@@ -364,10 +370,8 @@ package final class StickerPickerView: ComposerFlippedView {
         self.images = images
         grid = StickerGridView(images: images)
         activeTab = content.recents.isEmpty && !content.shelf.packs.isEmpty ? .pack(0) : .recents
-        super.init(frame: CGRect(origin: .zero, size: CGSize(width: Self.width, height: Self.maximumHeight)))
+        super.init(size: CGSize(width: Self.width, height: Self.maximumHeight), shadow: MenuCardLayout.shadow()) { FabricColor.color(.menuCardFill) }
         identifier = NSUserInterfaceItemIdentifier("fabric.sticker-picker")
-        wantsLayer = true
-        shadow = MenuCardLayout.shadow()
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(L10n.stickerPickerLabel())
@@ -379,13 +383,6 @@ package final class StickerPickerView: ComposerFlippedView {
     /// Views are built in code only.
     package required init?(coder: NSCoder) {
         nil
-    }
-
-    /// The card under the picker's parts: the reaction picker's `menuCardFill` with its radius, since it is drawn inside the
-    /// window rather than in a popover's chrome.
-    override package func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.menuCardFill).setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8).fill()
     }
 
     /// Whether any pack offers stickers here.
@@ -517,27 +514,12 @@ package final class StickerPickerView: ComposerFlippedView {
         packTabs.strip.addSubview(tabUnderline)
         addSubview(packTabs)
         addSubview(stripRule)
-        search.isBordered = false
-        search.drawsBackground = false
-        search.focusRingType = .none
-        search.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        search.textColor = FabricColor.color(.composerText)
-        search.placeholderAttributedString = NSAttributedString(
-            string: L10n.stickerPickerSearch(),
-            attributes: [.font: FabricFont.font(size: 13, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.composerPlaceholder)])
-        search.setVoiceOverLabel(L10n.stickerPickerSearch())
-        search.cell?.isScrollable = true
+        ComposerPickerText.configureSearch(
+            search, placeholder: L10n.stickerPickerSearch(), font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard),
+            ink: FabricColor.color(.composerText), placeholderInk: FabricColor.color(.composerPlaceholder))
         searchBox.addSubview(search)
         addSubview(searchBox)
-        headerName.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
-        headerName.textColor = FabricColor.color(.bodyText)
-        headerSource.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-        headerSource.textColor = FabricColor.color(.metaText)
-        for label in [headerName, headerSource, footerBody] {
-            label.lineBreakMode = .byTruncatingTail
-            label.maximumNumberOfLines = 1
-        }
-        headerAvatar.radius = 6
+        headerAvatar.radius = ComposerStickerFrames.avatarRadius
         headerAvatar.hideFromVoiceOver()
         [headerAvatar, headerName, headerSource].forEach(addSubview)
         scroll.drawsBackground = false
@@ -552,15 +534,7 @@ package final class StickerPickerView: ComposerFlippedView {
             grid?.viewportDidScroll()
         }
         addSubview(scroll)
-        emptyTitle.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
-        emptyTitle.textColor = FabricColor.color(.bodyText)
-        emptyTitle.alignment = .center
-        emptyDetail.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-        emptyDetail.textColor = FabricColor.color(.metaText)
-        emptyDetail.alignment = .center
         [emptyTitle, emptyDetail].forEach(addSubview)
-        footerBody.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-        footerBody.textColor = FabricColor.color(.metaText)
         addSubview(footerRule)
         addSubview(footerBody)
         if content.encrypted {
@@ -568,8 +542,6 @@ package final class StickerPickerView: ComposerFlippedView {
             encryptionLine.action = #selector(toggleEncryptionDetail(_:))
             addSubview(encryptionRule)
             addSubview(encryptionLine)
-            encryptionDetail.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-            encryptionDetail.textColor = FabricColor.color(.metaText)
             encryptionDetail.isHidden = true
             detailScroll.drawsBackground = false
             detailScroll.scrollerStyle = .overlay
@@ -718,47 +690,35 @@ package final class StickerPickerView: ComposerFlippedView {
         needsLayout = true
     }
 
-    /// Places the strip, the search, the header, the grid and the footer.
+    /// Places the mounted controls using the kit's picker geometry.
     override package func layout() {
         super.layout()
         let width = bounds.width
         packTabs.place(in: width, tabs: tabs, active: tabs.first(where: \.isActive), underline: tabUnderline)
-        stripRule.frame = CGRect(x: 0, y: Self.stripHeight - 1, width: width, height: 1)
-        var y = Self.stripHeight + 6
-        searchBox.frame = CGRect(x: Self.inset, y: y, width: width - 2 * Self.inset, height: Self.searchHeight - 12)
-        search.frame = CGRect(x: 8, y: (searchBox.frame.height - 18) / 2, width: searchBox.frame.width - 16, height: 18)
-        y = Self.stripHeight + Self.searchHeight
-        let textX = headerAvatar.isHidden ? Self.inset : Self.inset + Self.headerAvatar + 8
-        headerAvatar.frame = CGRect(x: Self.inset, y: y + (Self.headerHeight - Self.headerAvatar) / 2, width: Self.headerAvatar, height: Self.headerAvatar)
-        if headerSource.stringValue.isEmpty {
-            headerName.frame = CGRect(x: textX, y: y + 13, width: width - textX - Self.inset, height: 18)
-        } else {
-            headerName.frame = CGRect(x: textX, y: y + 5, width: width - textX - Self.inset, height: 17)
-            headerSource.frame = CGRect(x: textX, y: y + 23, width: width - textX - Self.inset, height: 16)
-        }
+        let open = content.encrypted && encryptionLine.isOpen
+        let frames = ComposerStickerFrames(
+            size: bounds.size, hasAvatar: !headerAvatar.isHidden, hasSource: !headerSource.stringValue.isEmpty,
+            disclosureHeight: content.encrypted ? lineHeight : 0, detailHeight: open ? detailHeight : 0, detailOpen: open)
+        stripRule.frame = frames.stripRule
+        searchBox.frame = frames.searchBox
+        search.frame = frames.search
+        headerAvatar.frame = frames.avatar
+        headerName.frame = frames.title
+        headerSource.frame = frames.source
         headerSource.isHidden = headerSource.stringValue.isEmpty
-        y += Self.headerHeight
-        let heading = content.encrypted ? lineHeight : 0
-        let gridAndDetail = max(bounds.height - y - Self.footerHeight - heading, 0)
-        let explanation = content.encrypted && encryptionLine.isOpen
-            ? ComposerStickerPlacement.disclosureHeight(available: gridAndDetail, desired: detailHeight + ComposerStickerMetrics.anchorGap)
-            : 0
-        let footerTop = y + gridAndDetail - explanation
-        scroll.frame = CGRect(x: Self.inset - 4, y: y, width: width - 2 * Self.inset + 8, height: gridAndDetail - explanation)
+        scroll.frame = frames.grid
         grid.layoutCells(width: scroll.contentSize.width)
-        emptyTitle.frame = CGRect(x: Self.inset, y: y + 40, width: width - 2 * Self.inset, height: 18)
-        emptyDetail.preferredMaxLayoutWidth = width - 4 * Self.inset
-        emptyDetail.frame = CGRect(x: 2 * Self.inset, y: y + 62, width: width - 4 * Self.inset, height: 34)
-        footerRule.frame = CGRect(x: 0, y: footerTop, width: width, height: 1)
-        footerBody.frame = CGRect(x: Self.inset, y: footerTop + 8, width: width - 2 * Self.inset, height: 16)
+        emptyTitle.frame = frames.emptyTitle
+        emptyDetail.preferredMaxLayoutWidth = frames.emptyDetail.width
+        emptyDetail.frame = frames.emptyDetail
+        footerRule.frame = frames.footerRule
+        footerBody.frame = frames.footer
         if content.encrypted {
-            let lineTop = footerTop + Self.footerHeight
-            encryptionRule.frame = CGRect(x: 0, y: lineTop, width: width, height: 1)
-            encryptionLine.frame = CGRect(x: Self.inset, y: lineTop + 1, width: width - 2 * Self.inset, height: lineHeight - 1)
-            detailScroll.isHidden = !encryptionLine.isOpen || explanation == 0
-            let detailWidth = max(width - 2 * Self.inset, 0)
-            detailScroll.frame = CGRect(x: Self.inset, y: lineTop + lineHeight, width: detailWidth, height: explanation)
-            detailDocument.frame = CGRect(x: 0, y: 0, width: detailWidth, height: detailHeight)
+            encryptionRule.frame = frames.encryptionRule
+            encryptionLine.frame = frames.disclosure
+            detailScroll.isHidden = !open || frames.explanation.height == 0
+            detailScroll.frame = frames.explanation
+            detailDocument.frame = frames.document
             encryptionDetail.frame = detailDocument.bounds
         }
     }
@@ -1050,7 +1010,7 @@ package final class StickerTabButton: KeyStopButton {
         super.init(frame: .zero)
         configure(label: label)
         imagePosition = .noImage
-        avatar.radius = 4
+        avatar.radius = ComposerStickerFrames.tabAvatarRadius
         avatar.hideFromVoiceOver()
         addSubview(avatar)
         if let source = pack.avatar {
@@ -1063,7 +1023,7 @@ package final class StickerTabButton: KeyStopButton {
             }
         } else {
             title = label.first.map { String($0).uppercased() } ?? ""
-            font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
+            font = FabricFont.font(size: ComposerPickerText.titleSize, weight: .semibold, design: .standard)
             imagePosition = .noImage
         }
     }
@@ -1103,9 +1063,9 @@ package final class StickerTabButton: KeyStopButton {
 /// a disclosure, "collapsed" or "expanded", with help saying what it shows.
 package final class StickerDisclosureButton: KeyStopButton {
     /// The words' font, 12 pt.
-    static let font = FabricFont.font(size: 12, weight: .regular, design: .standard)
+    static let font = FabricFont.font(size: ComposerPickerText.detailSize, weight: .regular, design: .standard)
     /// The words' leading inset, after the shield.
-    static let textLeading: CGFloat = 18
+    static let textLeading = ComposerPickerText.disclosureLeading
 
     /// Whether the text under it shows.
     package var isOpen = false {
@@ -1115,20 +1075,9 @@ package final class StickerDisclosureButton: KeyStopButton {
     /// The line.
     init() {
         super.init(frame: .zero)
-        isBordered = false
-        setButtonType(.momentaryChange)
-        let words = L10n.stickerPickerUnencrypted()
-        attributedTitle = NSAttributedString(
-            string: words, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.metaText)])
-        cell?.wraps = true
-        cell?.lineBreakMode = .byWordWrapping
-        image = FabricSymbol.image(SymbolUse(.shieldSlash, 11))
-        imagePosition = .imageLeading
-        alignment = .left
-        contentTintColor = FabricColor.color(.metaText)
-        setVoiceOverLabel(words)
-        setVoiceOverRole(.disclosureTriangle)
-        setVoiceOverHelp(L10n.stickerPickerUnencryptedHelp())
+        ComposerPickerText.configureDisclosure(
+            self, text: L10n.stickerPickerUnencrypted(), font: Self.font, ink: FabricColor.color(.metaText),
+            image: FabricSymbol.image(SymbolUse(.shieldSlash, ComposerPickerText.disclosureSymbolSize)), help: L10n.stickerPickerUnencryptedHelp())
         setVoiceOverValue(L10n.a11yDisclosureCollapsed())
     }
 

@@ -532,6 +532,28 @@ struct ComposerFieldGalleryTests {
         #expect(try #require(resting.colorAt(x: 3, y: 54)).alphaComponent == 0)
     }
 
+    /// The smallest sticker pane keeps both grid rows, the search and the scrollable disclosure visible.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func stickerCardFitsAndReservesTwoRowsWhenDisclosureOpens(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let anchor = CGRect(x: 260, y: 44, width: 28, height: 24)
+        let pane = CGRect(x: 0, y: 0, width: 320, height: 448)
+        let placed = ComposerStickerPlacement.frame(size: CGSize(width: 344, height: 640), anchor: anchor, pane: pane)
+        let card = ComposerPickerCard(size: placed.size, shadow: NSShadow()) { .purple }
+
+        // Act
+        let frames = ComposerStickerFrames(size: placed.size, hasAvatar: true, hasSource: true, disclosureHeight: 28, detailHeight: 160, detailOpen: true)
+        let image = try #require(ComponentGallery.bitmap(size: placed.size, appearance: appearance) { _ in card })
+
+        // Assert
+        #expect(placed.width == 288 && placed.maxY == 440)
+        #expect(image.pixelsWide == 576)
+        #expect(ComposerStickerPlacement.columns(for: frames.grid.width) == 3)
+        #expect(frames.grid.height == 152 && frames.searchBox.minY == 38)
+        #expect(frames.disclosure.maxY == frames.explanation.minY && frames.explanation.height > 0)
+        #expect(frames.explanation.maxY == card.bounds.maxY && frames.document.height == 160)
+    }
+
 }
 
 /// Draws the native quote, block, inline-code and list-marker parts at distinct sample points.

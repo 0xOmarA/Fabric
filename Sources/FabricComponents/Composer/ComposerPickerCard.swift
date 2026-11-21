@@ -1,0 +1,98 @@
+public import AppKit
+
+/// The rounded in-window card used by a composer's grid picker.
+open class ComposerPickerCard: NSView {
+    /// Sharpens the outside edge on the half-point grid.
+    private static let inset: CGFloat = 0.5
+    /// Matches the compact menu card.
+    private static let radius: CGFloat = 8
+    /// Resolves the card's existing role as the picker changes appearance.
+    private let fill: () -> NSColor
+
+    /// Surrounds a picker with a card and its native shadow.
+    package init(size: CGSize, shadow: NSShadow, fill: @escaping () -> NSColor) {
+        self.fill = fill
+        super.init(frame: CGRect(origin: .zero, size: size))
+        wantsLayer = true
+        self.shadow = shadow
+    }
+
+    /// Pickers install this card in code.
+    public required init?(coder: NSCoder) { nil }
+
+    /// Lays out the picker's bands from the top.
+    override public var isFlipped: Bool { true }
+
+    /// Draws one card beneath the live grid and controls.
+    override public func draw(_ dirtyRect: NSRect) {
+        fill().setFill()
+        let frame = bounds.insetBy(dx: Self.inset, dy: Self.inset)
+        NSBezierPath(roundedRect: frame, xRadius: Self.radius, yRadius: Self.radius).fill()
+    }
+
+    /// Repaints the card when its appearance changes.
+    override public func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// Assembles the native labels and search chrome used by the grid picker.
+package enum ComposerPickerText {
+    /// The title and search point size.
+    package static let titleSize: CGFloat = 13
+    /// The metadata, preview and explanation point size.
+    package static let detailSize: CGFloat = 12
+    /// The search field's outer corners.
+    package static let searchRadius: CGFloat = 6
+    /// The disclosure's shield symbol fits beside the sentence.
+    package static let disclosureSymbolSize: CGFloat = 11
+    /// The measured space taken by the disclosure's shield and its gap.
+    package static let disclosureLeading: CGFloat = 18
+
+    /// A native label keeps the picker's ink, line and alignment together.
+    package static func label(font: NSFont, ink: NSColor, wrapping: Bool = false, centered: Bool = false, text: String = "") -> NSTextField {
+        let label = wrapping ? NSTextField(wrappingLabelWithString: text) : NSTextField(labelWithString: text)
+        label.font = font
+        label.textColor = ink
+        if !wrapping {
+            label.maximumNumberOfLines = 1
+            label.lineBreakMode = .byTruncatingTail
+        }
+        if centered { label.alignment = .center }
+        return label
+    }
+
+    /// Styles the host's native search control without replacing its accessibility routing.
+    package static func configureSearch(_ field: NSTextField, placeholder: String, font: NSFont, ink: NSColor, placeholderInk: NSColor) {
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = font
+        field.textColor = ink
+        field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: font, .foregroundColor: placeholderInk])
+        field.setAccessibilityLabel(placeholder)
+        field.cell?.setAccessibilityLabel(placeholder)
+        field.cell?.isScrollable = true
+    }
+
+    /// Applies the disclosure face to the host's existing native key-loop action.
+    package static func configureDisclosure(_ button: NSButton, text: String, font: NSFont, ink: NSColor, image: NSImage?, help: String) {
+        button.isBordered = false
+        button.setButtonType(.momentaryChange)
+        button.attributedTitle = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: ink])
+        button.cell?.wraps = true
+        button.cell?.lineBreakMode = .byWordWrapping
+        button.image = image
+        button.imagePosition = .imageLeading
+        button.alignment = .left
+        button.contentTintColor = ink
+        button.setAccessibilityElement(true)
+        button.setAccessibilityLabel(text)
+        button.setAccessibilityRole(.disclosureTriangle)
+        button.setAccessibilityHelp(help)
+        button.cell?.setAccessibilityLabel(text)
+        button.cell?.setAccessibilityRole(.disclosureTriangle)
+        button.cell?.setAccessibilityHelp(help)
+    }
+}
