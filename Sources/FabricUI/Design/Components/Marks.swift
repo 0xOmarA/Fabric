@@ -385,6 +385,11 @@ final class VideoPlayMark: VideoPlayMarkView {
         }
     }
 
+    /// Gives the transcript and Files tile the same placement entry point.
+    func centre(in area: CGRect) {
+        fit(in: area)
+    }
+
     /// Marks are built in code only.
     required init?(coder: NSCoder) {
         nil
