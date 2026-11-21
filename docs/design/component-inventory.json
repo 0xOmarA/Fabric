@@ -1648,5 +1648,13 @@
     ],
     "call": "\\bSetupButtonFace\\.show\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+SetupButtonFace\\s*[:{]"
+  },
+  {
+    "name": "MessageReplyInk",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageReplyInk.swift"
+    ],
+    "call": "\\bMessageReplyInk\\.(?:Context|Quote)\\b",
+    "bypass": "\\b(?:struct|class|enum)\\s+\\w*MessageReplyInk\\b"
   }
 ]
