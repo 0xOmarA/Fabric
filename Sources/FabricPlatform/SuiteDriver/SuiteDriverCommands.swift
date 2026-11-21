@@ -346,6 +346,9 @@ package enum SuiteDriverCommands {
         entry["identifier"] = element.identifier
         entry["enabled"] = element.enabled
         entry["focused"] = element.focused
+        if element.role == "AXCell", element.selected {
+            entry["selected"] = true
+        }
         entry["actions"] = element.actions
         entry["valueSettable"] = element.valueSettable
         entry["children"] = element.children.count

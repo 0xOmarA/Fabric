@@ -51,7 +51,7 @@ def h24(t: Row) -> None:
     first, second, last = order
     for token, wanted in (("cmd+g", first), ("cmd+g", second), ("shift+cmd+g", first), ("shift+cmd+g", last)):
         keys(app, search.SEARCH_FIELD, token)
-        t.wait(f"{token} to select {wanted}", lambda: find.selected_cards(app, said) == [wanted], 10)
+        t.wait(f"{token} to select {wanted}", lambda: selected_results(app, said) == [wanted], 10)
         t.note(f"{token} selected {wanted}")
 
     keys(app, search.SEARCH_FIELD, "escape", "escape")
@@ -76,3 +76,9 @@ def ordered_results(app: kit.App, messages: dict[str, str]) -> list[str] | None:
     """Read the three search results in their displayed order."""
     order = find.card_rooms(app.tree(), messages)
     return order if len(order) == len(messages) else None
+
+
+def selected_results(app: kit.App, messages: dict[str, str]) -> list[str]:
+    """Read the chosen result from selection in the in-app accessibility tree."""
+    selected = [find.label(node) for node in app.tree() if node["role"] == "AXCell" and node.get("selected")]
+    return [name for name, words in messages.items() if any(words in label for label in selected)]
