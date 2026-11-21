@@ -149,13 +149,24 @@ struct TimelineClickSelectionTests {
 
         // Act
         let table = window.timeline.table
+        let message = try #require(Self.index(of: "$m0", in: window))
+        let arrow = try #require(Self.downArrow(in: window.window))
         window.window.makeFirstResponder(table)
-        table.keyDown(with: try #require(Self.downArrow(in: window.window)))
-        let row = try #require(table.selectedRowIndexes.first.flatMap { table.rowView(atRow: $0, makeIfNecessary: false) as? TimelineRowView })
+        for _ in 0...message {
+            if table.selectedRow == message { break }
+            table.keyDown(with: arrow)
+        }
+        try #require(table.selectedRow == message)
+        let row = try #require(table.rowView(atRow: message, makeIfNecessary: false) as? TimelineRowView)
         let look = row.selectionLook
         let ringFrame = row.bounds.insetBy(dx: 2, dy: 2)
         let point = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: host)
-        let bitmap = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let render = try GalleryRenderer.bitmap(of: host)
+        if let destination = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
+            let url = URL(fileURLWithPath: destination).appendingPathComponent("message-selection-\(appearance.rawValue).png")
+            try #require(render.representation(using: .png, properties: [:])).write(to: url)
+        }
+        let bitmap = try PixelGrid(render)
         let background = bitmap.colour(atPoint: CGPoint(x: point.x, y: host.bounds.height - point.y))
         let mode = table.selectionHighlightStyle
         window.close()

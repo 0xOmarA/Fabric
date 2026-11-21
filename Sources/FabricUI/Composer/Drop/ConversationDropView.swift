@@ -19,19 +19,6 @@ internal import FabricStrings
 /// body.dropSurface = composerSurface
 /// ```
 package class ConversationDropView: NSView {
-    /// Whether a host can transfer focus here while replacing its focused editor.
-    package var acceptsContentFocus = false
-
-    /// The pane can accept a direct handoff when its buttons are outside Keyboard Navigation.
-    override package var acceptsFirstResponder: Bool {
-        acceptsContentFocus || super.acceptsFirstResponder
-    }
-
-    /// The pane's own controls supply the Tab stops.
-    override package var canBecomeKeyView: Bool {
-        !acceptsContentFocus && super.canBecomeKeyView
-    }
-
     /// The surface whose composer a drop goes to; its message box passes drags of files to this card.
     package weak var dropSurface: ComposerSurfaceView? {
         didSet {

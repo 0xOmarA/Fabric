@@ -350,14 +350,16 @@ final class SearchTokenFieldCell: AccessibleSearchFieldCell {
         if let cancel = cancelButtonCell {
             cancel.draw(withFrame: cancelButtonRect(forBounds: cellFrame), in: controlView)
         }
-        let idle = field.idleLayout(in: cellFrame)
-        let glyphs = idle.layout.glyphRange(for: idle.container)
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        NSBezierPath(rect: idle.viewport).addClip()
-        idle.layout.drawBackground(forGlyphRange: glyphs, at: idle.origin)
-        idle.layout.drawGlyphs(forGlyphRange: glyphs, at: idle.origin)
-        withExtendedLifetime(idle.storage) {}
+        field.effectiveAppearance.performAsCurrentDrawingAppearance {
+            let idle = field.idleLayout(in: cellFrame)
+            let glyphs = idle.layout.glyphRange(for: idle.container)
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSBezierPath(rect: idle.viewport).addClip()
+            idle.layout.drawBackground(forGlyphRange: glyphs, at: idle.origin)
+            idle.layout.drawGlyphs(forGlyphRange: glyphs, at: idle.origin)
+            withExtendedLifetime(idle.storage) {}
+        }
     }
 }
 
