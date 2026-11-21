@@ -45,7 +45,7 @@ package final class ThreadCardController: NSViewController {
     /// The count reported by the root while its initial replies are still being prepared.
     private var preparingReplies = 0
     /// The delay before the waiting reply viewport shows its placeholders.
-    private var replyDelay: Task<Void, Never>?
+    private let replyDelay = ModelTasks()
     /// Whether a caller asked to focus the composer as soon as it has a real frame.
     private var wantsReplyFocus = false
     /// Where focus was when opening asked for it, so revealing the editor cannot take focus back from another control.
@@ -243,9 +243,10 @@ package final class ThreadCardController: NSViewController {
             return
         }
         let clock = OpenedClock.continuous(of: time)
-        replyDelay = time.activity.root("thread.replySkeleton") { @MainActor [weak self, weak model] in
+        let modelID = ObjectIdentifier(model)
+        replyDelay.spawn(tracked: time.activity, "thread.replySkeleton") { [weak self] in
             guard (try? await clock.sleep(for: MotionToken.loadingDelay.duration)) != nil,
-                let self, let model, self.composerTimeline === model, self.preparingReplies > 0
+                let self, self.composerTimeline.map(ObjectIdentifier.init) == modelID, self.preparingReplies > 0
             else {
                 return
             }
@@ -305,8 +306,7 @@ package final class ThreadCardController: NSViewController {
     /// Forget the previous thread's delay, placeholder and unfulfilled focus request together.
     private func clearReplyPreparation() {
         preparingReplies = 0
-        replyDelay?.cancel()
-        replyDelay = nil
+        replyDelay.cancelAll()
         wantsReplyFocus = false
         replyFocusOrigin = nil
         replyState.show(nil)
