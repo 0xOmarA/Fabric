@@ -25,7 +25,7 @@ struct AnimatedMediaCompositionTests {
         let thumbnail = try Self.picture(animated: false)
         let message = SceneMessage(
             room: try RoomId("!room0:fabric.test"), id: "$dance:fabric.test", type: "m.room.message",
-            content: #"{"msgtype":"m.image","body":"dance.gif","url":"mxc://fabric.test/dance","info":{"mimetype":"image/gif","w":64,"h":48,"size":\#(gif.count)}}"#,
+            content: Self.messageContent(size: gif.count),
             timestamp: 1_700_000_100_000)
         let open = try await OpenWindow.launch(rooms: 1, extra: [message]) { scene, account in
             try await scene.recordFacts(versions: ["v1.11"], of: account.key)
@@ -59,9 +59,9 @@ struct AnimatedMediaCompositionTests {
         let root = try EventId("$dance:fabric.test")
         let room = try RoomId("!room0:fabric.test")
         let gif = try Self.picture(animated: true)
-        let content =
-            #"{"msgtype":"m.image","body":"dance.gif","url":"mxc://fabric.test/dance","info":{"mimetype":"image/gif","w":64,"h":48,"size":\#(gif.count)}}"#
-        let message = SceneMessage(room: room, id: root.rawValue, type: "m.room.message", content: content, timestamp: 1_700_000_100_000)
+        let message = SceneMessage(
+            room: room, id: root.rawValue, type: "m.room.message", content: Self.messageContent(size: gif.count),
+            timestamp: 1_700_000_100_000)
         let open = try await OpenWindow.launch(rooms: 1, extra: [message])
         open.scene.transport.answer(
             .get, pathPrefix: "/_matrix/client/v1/media/thumbnail/fabric.test/dance", status: 200, bytes: Array(gif))
@@ -85,6 +85,11 @@ struct AnimatedMediaCompositionTests {
         // Assert
         #expect(firstFrame != nil)
         #expect(nextFrame != nil && nextFrame !== firstFrame)
+    }
+
+    /// The image event body shared by the conversation and the thread fixture.
+    private static func messageContent(size: Int) -> String {
+        #"{"msgtype":"m.image","body":"dance.gif","url":"mxc://fabric.test/dance","info":{"mimetype":"image/gif","w":64,"h":48,"size":\#(size)}}"#
     }
 
     /// The media row placed by AppKit in the composed window.

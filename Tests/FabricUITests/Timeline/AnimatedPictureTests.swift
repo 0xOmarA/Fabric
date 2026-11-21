@@ -286,7 +286,6 @@ struct AnimatedPictureTests {
         await stage.time.settle()
 
         // Act
-        let start = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
         var peak = 0
         for _ in 0..<20 {
             await stage.advance(100)
@@ -296,13 +295,12 @@ struct AnimatedPictureTests {
             }
             peak = max(peak, bytes)
         }
-        let cpu = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - start
         let frames = boxes.compactMap { $0.player?.frame }
         boxes.forEach { $0.removeFromSuperview() }
         stage.end()
 
         // Assert
-        print("20 GIFs, 192×144, 400 advances: \(peak) peak retained pixel bytes, \(cpu) ns process CPU")
+        print("20 GIFs, 192×144, 400 advances: \(peak) peak retained pixel bytes")
         #expect(frames == Array(repeating: 20, count: 20))
         #expect(peak > 0 && peak <= 4_423_680)
     }

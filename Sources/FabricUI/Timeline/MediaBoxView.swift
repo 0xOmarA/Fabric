@@ -307,9 +307,9 @@ package final class MediaBoxView: NSView {
 
     /// The tile's parts, centred.
     private func layoutTile() {
-        // The play circle sits 6 pt inside the bottom trailing corner; the view is not flipped, so the bottom is y = 6.
+        // The play circle sits inside the bottom trailing corner of this unflipped view.
         let side = PicturePlayButton.side
-        let playInset: CGFloat = 6
+        let playInset = FabricMetric[.space6]
         let needed = side + 2 * playInset
         let edge: NSRect
         if let frame = pictureFrame, frame.width >= needed, frame.height >= needed {
