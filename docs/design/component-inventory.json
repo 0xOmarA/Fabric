@@ -286,6 +286,30 @@
     }
   },
   {
+    "name": "MessageHoverCard",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageHoverCardView.swift"
+    ],
+    "call": "\\bMessageHoverCardView\\s*\\(",
+    "bypass": "(?:struct|class)\\s+\\w*HoverCardView\\b"
+  },
+  {
+    "name": "MessageReactionStripView",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageReactionStripView.swift"
+    ],
+    "call": "\\bMessageReactionStripView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*MessageReactionStripView\\s*[:<{]"
+  },
+  {
+    "name": "ReactionsPopoverView",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionsPopoverView.swift"
+    ],
+    "call": "\\bReactionsPopoverView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:ReactionsPopoverView|ReactionsListDocument)\\s*[:{]"
+  },
+  {
     "name": "ReactionLayout",
     "owners": [
       "Sources/FabricComponents/Messages/ReactionLayout.swift",
