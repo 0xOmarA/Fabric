@@ -106,5 +106,53 @@
       "Sources/FabricUI/Forms/Settings/PrivacyPane.swift": 2,
       "Sources/FabricUI/Forms/Storage/StorageSettingsView.swift": 1
     }
+  },
+  {
+    "name": "Select",
+    "owners": [
+      "Sources/FabricComponents/Controls/Select.swift",
+      "Sources/FabricComponents/Controls/CommandMenu.swift",
+      "Sources/FabricUI/Design/Components/PreferencesControls.swift",
+      "Sources/FabricUI/Details/DetailsControls.swift"
+    ],
+    "call": "\\b(?:CommandMenu|CommandSelectView|DetailsSelectBox|MenuPickerView|PrefsSelectButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*CommandSelectView|\\w*MenuPickerView)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesRows.swift": 1,
+      "Sources/FabricUI/Details/DetailsCardView.swift": 2,
+      "Sources/FabricUI/Forms/Settings/IdentityServerSection.swift": 1
+    }
+  },
+  {
+    "name": "InteractionTreatment",
+    "owners": [
+      "Sources/FabricComponents/Controls/InteractionTreatment.swift"
+    ],
+    "call": "\\bInteractionTreatmentLayer\\s*(?:\\(|\\.\\s*placeFace\\s*\\()",
+    "bypass": "\\b(?:class|struct)\\s+\\w*InteractionTreatmentLayer\\s*[:{]",
+    "callers": {
+      "Sources/FabricComponents/Controls/ContentButton.swift": 1,
+      "Sources/FabricComponents/Controls/Select.swift": 1
+    }
+  },
+  {
+    "name": "TextFieldEditor",
+    "owners": [
+      "Sources/FabricComponents/Controls/TextField.swift"
+    ],
+    "call": "\\b(?:TextFieldEditor|TextFieldChrome)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]",
+    "callers": {
+      "Sources/FabricUI/Design/Components/PreferencesControls.swift": 4
+    }
+  },
+  {
+    "name": "SelectionStrip",
+    "owners": [
+      "Sources/FabricComponents/Controls/SelectionStrip.swift"
+    ],
+    "call": "\\b(?:SegmentedControlView|TabStripView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*SegmentedControlView|\\w*TabStripView)\\s*[:{]",
+    "callers": {}
   }
 ]
