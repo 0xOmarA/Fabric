@@ -665,6 +665,34 @@ private final class SetupEditorStyle {
 
 /// The setup field with Fabric's roles and its authentic native field editor already installed.
 package final class SetupFieldBox: SetupFieldBoxView {
+    /// The measured setup field height.
+    static let height = SetupEditorMetrics.height
+    /// The measured sign-in corner.
+    static let radius = SetupEditorMetrics.radius
+    /// The measured onboarding corner.
+    static let stepRadius = SetupEditorMetrics.stepRadius
+    /// The field's horizontal text inset.
+    static let textInset = SetupEditorMetrics.inset
+    /// The room for the focus or refusal halo.
+    static let outset = SetupEditorMetrics.halo
+    /// The native field the setup page installs.
+    package var field: NSTextField { textField }
+    /// The visible field face within its own bounds.
+    package var boxRect: CGRect { controlRect }
+    /// The visible field face in the column.
+    package var boxFrame: CGRect { controlFrame }
+    /// The edge ink in the current editor state.
+    package var edgeColour: CGColor? { borderColour }
+    /// The halo ink in the current editor state.
+    package var haloColour: CGColor? { focusHaloColour }
+    /// The current corner radius of the field face.
+    package var plateRadius: CGFloat { faceRadius }
+
+    /// The distance from a native field's frame to its resting text.
+    static func fieldTextInset(_ field: NSTextField) -> CGFloat {
+        SetupEditorLine.textInset(of: field)
+    }
+
     /// Which setup editor appearance the current sign-in state supplies.
     nonisolated package enum Look: Sendable, Equatable {
         /// The field is idle.
@@ -729,6 +757,17 @@ package final class SetupFieldBox: SetupFieldBoxView {
 
 /// The setup country select with the sign-in palette and the menu the account already uses.
 package final class SetupSelectBox: SetupSelectBoxView {
+    /// The kit's inset for the menu indicator.
+    static let chevronInset = SetupEditorMetrics.chevronInset
+    /// The native menu already populated by the page.
+    package var popUp: NSPopUpButton { regionMenu }
+    /// The passive indicator at the menu's trailing edge.
+    package var chevron: NSImageView { chevronImageView }
+    /// The visible menu face in the column.
+    package var boxFrame: CGRect { controlFrame }
+    /// The edge ink in the current menu state.
+    package var edgeColour: CGColor? { borderColour }
+
     /// The appearance requested by the sign-in page for the region menu.
     package var look: SetupFieldBox.Look {
         get { SetupFieldBox.Look(editorLook) }
@@ -751,7 +790,7 @@ package final class SetupSelectBox: SetupSelectBoxView {
         let style = SetupEditorStyle()
         self.style = style
         super.init(
-            popUp: popUp, chrome: SetupEditorStyle.chrome(), image: FabricSymbol.image(SymbolUse(.chevronDown, Self.chevronSize, .medium)),
+            popUp: popUp, chrome: SetupEditorStyle.chrome(), image: FabricSymbol.image(SymbolUse(.chevronDown, SetupEditorMetrics.chevronPointSize, .medium)),
             imageTint: FabricColor.color(.nameText), colours: style.palette)
     }
 

@@ -23,12 +23,12 @@ struct SetupEditorGalleryTests {
 
         // Assert
         #expect(image != nil)
-        #expect(box.boxRect == CGRect(x: 4, y: 4, width: 320, height: 46))
-        #expect(box.plateRadius == 12)
+        #expect(box.controlRect == CGRect(x: 4, y: 4, width: 320, height: 46))
+        #expect(box.faceRadius == 12)
         #expect(field.frame.minX == 16)
         #expect(suffix.frame.width <= 148)
-        #expect(box.haloColour == palette(look, box.effectiveAppearance).halo?.cgColor)
-        #expect(box.edgeColour == palette(look, box.effectiveAppearance).edge.cgColor)
+        #expect(box.focusHaloColour == palette(look, box.effectiveAppearance).halo?.cgColor)
+        #expect(box.borderColour == palette(look, box.effectiveAppearance).edge.cgColor)
     }
 
     /// A secure step uses its smaller corner and leaves the supplied native secure control unmounted.
@@ -47,8 +47,8 @@ struct SetupEditorGalleryTests {
 
         // Assert
         #expect(rendered != nil)
-        #expect(box.field === field && box.editorSuffixLabel == nil)
-        #expect(box.plateRadius == 8 && box.boxRect.height == 46)
+        #expect(box.textField === field && box.editorSuffixLabel == nil)
+        #expect(box.faceRadius == 8 && box.controlRect.height == 46)
         #expect(field.currentEditor() == nil)
     }
 
@@ -69,11 +69,11 @@ struct SetupEditorGalleryTests {
 
         // Assert
         #expect(pixels != nil)
-        #expect(box.popUp === menu && menu.titleOfSelectedItem == "Japan")
-        #expect(box.boxFrame == CGRect(x: 4, y: 4, width: 400, height: 46))
-        #expect(box.chevron.frame.maxX == 395 && box.chevron.frame.midY == 27)
-        #expect(box.chevron.alphaValue == (enabled ? 1 : 0.45))
-        #expect(box.edgeColour == palette(box.editorLook, box.effectiveAppearance).edge.cgColor)
+        #expect(box.regionMenu === menu && menu.titleOfSelectedItem == "Japan")
+        #expect(box.controlFrame == CGRect(x: 4, y: 4, width: 400, height: 46))
+        #expect(box.chevronImageView.frame.maxX == 395 && box.chevronImageView.frame.midY == 27)
+        #expect(box.chevronImageView.alphaValue == (enabled ? 1 : 0.45))
+        #expect(box.borderColour == palette(box.editorLook, box.effectiveAppearance).edge.cgColor)
     }
 
     /// Supplies an appearance-independent palette for geometry and a distinct ink for each edge state.
