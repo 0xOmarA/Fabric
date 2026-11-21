@@ -110,7 +110,8 @@ nonisolated struct MethodPage {
         } else if let refusal = shownPasswordRefusal {
             parts.append(.notice(.refusal(refusal)))
         }
-        switch options.passwordReset {
+        let resetOffer = context.withdrawnResetServer == server.name ? .notOffered : options.passwordReset
+        switch resetOffer {
         case .offered:
             parts.append(.trailingLink(SetupLink(SetupCopy.forgotPassword, action: .forgotPassword, isEnabled: !isBusy)))
         case .notOffered:
