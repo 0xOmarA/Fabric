@@ -66,18 +66,4 @@ struct SearchCountsTests {
         #expect(under.count == 40 && under.exact)
         #expect(over.count == 30 && !over.exact)
     }
-
-    /// Corrections are another branch's: until they land the reader refuses by name instead of answering an empty
-    /// list that reads as "no corrections". Mistake caught: an empty answer.
-    @Test func correctionsRefuseByName() throws {
-        // Arrange
-        let fixture = try ReaderFixture()
-        let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
-
-        // Act
-        let result = Result { () throws(SearchReaderFailure) in try reader.corrections(of: UserText("bugdet")) }
-
-        // Assert
-        #expect(throws: SearchReaderFailure.notBuilt(.corrections)) { try result.get() }
-    }
 }

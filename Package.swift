@@ -226,8 +226,7 @@ require(
 /// The search engine under construction changes its interface many times a day (G10): nothing above FabricSearch
 /// rebuilds with it. No target of the graph depends on FabricSearchEngine, directly or through another module; only
 /// its tests do, in FabricSearchTests. How the runtime comes to use it is the search seam's to decide, in FabricSearch.
-/// One more test target depends on it for now: FabricSearchQualityTests, whose direct adapter `ReaderEngine` measures
-/// the reader with the yardstick until the seam-based engine under test replaces it (the lead's decision of 2026-11-17).
+/// FabricSearchQualityTests also links the real writer to move its synthetic events into a sealed search file.
 /// The search file's engine comes to the processes through one wiring module above the engine (`FabricSearchWiring`,
 /// the seam's `SearchFileEngineMaking`); it is the one node that depends on the engine, and only the two roles that
 /// compose a process depend on it, so an engine change rebuilds the wiring, the roles and the executable, never the
@@ -380,7 +379,11 @@ func unitTestDependencies(of library: String) -> [String] {
 
 /// Test support a library's unit tests take beyond what its reach calls for: the search writer's tests drive the
 /// generated corpus of the search yardstick (`FabricTestSearchQuality`).
-let unitTestExtras: [String: [String]] = ["FabricUI": ["FabricComponents"], "FabricSearch": ["FabricTestSearchQuality", "FabricAccount", "FabricCrypto", "FabricNotify", "FabricE2EE"]]
+let unitTestExtras: [String: [String]] = [
+    "FabricCallMedia": ["FabricTestHarness"],
+    "FabricUI": ["FabricComponents"],
+    "FabricSearch": ["FabricTestSearchQuality", "FabricAccount", "FabricCrypto", "FabricNotify", "FabricE2EE"],
+]
 
 let unitTests: [Target] = nodes.filter(hasUnitTests).map {
     testTarget("\($0.name)Tests", depending: unitTestDependencies(of: $0.name), exclude: unitTestExcludes[$0.name] ?? [])
@@ -407,7 +410,12 @@ let suiteTests: [Target] = [
             "FabricTestSearchQuality",
         ],
         exclude: ["Fixtures"]),
-    testTarget("FabricSearchQualityTests", depending: ["FabricTestSearchQuality", "FabricSearch", "FabricSearchEngine", "FabricStore", "FabricSQLite", "FabricTestStore", "FabricCore", "FabricWork"]),
+    testTarget(
+        "FabricSearchQualityTests",
+        depending: [
+            "FabricAccount", "FabricCore", "FabricE2EE", "FabricNotify", "FabricSearch", "FabricSearchEngine", "FabricSearchWiring",
+            "FabricStore", "FabricTestSearchQuality", "FabricTestStore", "FabricWork",
+        ]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),
     testTarget("FabricTestScratchTests", depending: scratchSupport),
     testTarget("FabricPlatformChecks", depending: ["FabricCore", "FabricPlatform"], path: "Tests/Platform", exclude: ["Fixtures", "Tools", "ManualChecks.md"]),
