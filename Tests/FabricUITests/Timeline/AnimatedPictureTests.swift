@@ -21,7 +21,7 @@ import UniformTypeIdentifiers
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AnimatedPictureTests {
-    /// A box in a window of its own, playing on a manual clock with `options`, its window key and the app active.
+    /// A box in a visible test window, playing on a manual clock with `options`.
     @MainActor
     struct Stage {
         /// The clocks.
@@ -183,8 +183,8 @@ struct AnimatedPictureTests {
         stage.end()
     }
 
-    /// Turning a setting on while the picture plays brings it back to its first frame with the play circle.
-    @Test func aSettingTurnedOnWhileItPlaysStillsItOnItsFirstFrame() async throws {
+    /// Turning autoplay off brings the picture back to its first frame with Play.
+    @Test func turningAutoplayOffRestoresTheFirstFrame() async throws {
         // Arrange
         let stage = Stage()
         let animation = try await Self.animation(frames: 4)

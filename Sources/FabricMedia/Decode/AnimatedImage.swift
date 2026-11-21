@@ -126,7 +126,7 @@ package actor AnimatedImage {
         guard let seconds, seconds.isFinite, seconds >= 0 else {
             return slowDelay
         }
-        let delay = Duration.milliseconds(Int64(min(seconds, 60) * 1_000))
+        let delay = Duration.milliseconds(Int64((min(seconds, 60) * 1_000).rounded()))
         return delay < fastestDelay ? slowDelay : delay
     }
 }

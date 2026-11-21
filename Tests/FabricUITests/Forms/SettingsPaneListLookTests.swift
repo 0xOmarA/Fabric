@@ -157,7 +157,7 @@ struct SettingsPaneListLookTests {
         let avatar = Self.descendants(of: table.view(atColumn: 0, row: try checkedRow(0, of: table.numberOfRows, "the list"), makeIfNecessary: true) ?? NSView()).first { $0 is AvatarView }?.frame
 
         // Assert
-        #expect(heights == [32, 32, 49, 32, 32, 32, 32, 32, 32, 32, 32])
+        #expect(heights == [32, 32, 49] + Array(repeating: 32, count: 9))
         #expect((glyph.min() ?? 0) >= 24 && (glyph.max() ?? 0) <= 41, "\(glyph)")
         #expect(abs(((glyph.min() ?? 0) + (glyph.max() ?? 0)) / 2 - 32.5) <= 1, "\(glyph)")
         #expect((label.min() ?? 0) >= 48 && (label.min() ?? 0) <= 50, "\(label)")
@@ -209,7 +209,7 @@ struct SettingsPaneListLookTests {
         }
         let atBottom = model.pane.row
         hosted.columns.list.keyState = .notKey
-        let notKey = try hosted.snapshot().colour(at: ringPoint(try hosted.row(.pane(.advanced))))
+        let notKey = try hosted.snapshot().colour(at: ringPoint(try hosted.row(.pane(.accessibility))))
 
         // Assert
         #expect(onAddAccount.pane == .account(ava.key))
@@ -224,7 +224,7 @@ struct SettingsPaneListLookTests {
         #expect(backOnAddAccount.rested == addAccount)
         #expect(afterUp == .account(ava.key))
         #expect(atTop == .account(ava.key))
-        #expect(atBottom == .pane(.advanced))
+        #expect(atBottom == .pane(.accessibility))
         #expect(Self.near(before, blue))
         #expect(Self.near(ringed, 0xFFFFFF))
         #expect(!Self.near(notKey, 0xFFFFFF))
@@ -504,7 +504,7 @@ struct SettingsPaneListLookTests {
         #expect(!Self.near(line, card, within: 8), "no hairline drawn: its pixel \(String(line, radix: 16)) is the card's")
         #expect(Self.near(above, card, within: 12) && Self.near(below, card, within: 12), "\(above) \(below)")
         #expect(!read.contains(false), "rows that read nothing: \(read.enumerated().filter { !$0.element }.map { $0.offset })")
-        #expect(table.numberOfRows == 10)
+        #expect(table.numberOfRows == 11)
     }
 
     /// VoiceOver reads the list as "Settings sections" with one row for each account, Add Account… and each pane, in
@@ -540,9 +540,9 @@ struct SettingsPaneListLookTests {
         #expect(
             labels == [
                 "Ava Chen, @ava:example.org, account", "Ben Ortiz, @ben:matrix.example.net, account", "Add Account…", "Notifications", "Appearance",
-                "Messages & media", "Calls", "Privacy & security, this Mac isn't verified", "Agents, 1 request waiting", "Storage", "Advanced",
+                "Messages & media", "Calls", "Privacy & security, this Mac isn't verified", "Agents, 1 request waiting", "Storage", "Advanced", "Accessibility",
             ])
-        #expect(roles == [.cell, .cell, .button] + Array(repeating: .cell, count: 8))
+        #expect(roles == [.cell, .cell, .button] + Array(repeating: .cell, count: 9))
         #expect(selected == ["Agents, 1 request waiting"])
         #expect(pressed == true)
         #expect(added == 1)
