@@ -1,7 +1,7 @@
 package import AppKit
 
 /// Slack's outline warning triangle, drawn as a vector to its measurements, before every field error and inline error
-/// line of the app (DESIGN 3.22.2, C69): the sign-in pages' refusals and weather lines, `InlineErrorLineView` and a
+/// line of the app (DESIGN 3.22.2, C69): the sign-in pages' refusals and weather lines, `InlineNoticeView` and a
 /// Settings field's entry error, so each draws the same 12 × 10 pt mark Slack's field error line draws. SF Symbols'
 /// `exclamationmark.triangle` is taller for its width, so at Slack's 12 pt of width its ink stands 11 pt tall where
 /// Slack's stands 10 (`states/030` at 2x: 24 × 20 px). The ink is 12 × 10 pt with no padding, so the image's frame is its
