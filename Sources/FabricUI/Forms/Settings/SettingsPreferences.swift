@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 package import FabricMedia
 package import FabricSearch
 internal import SwiftUI
@@ -213,43 +214,24 @@ struct PrefsErrorLine: View {
         self.retry = retry
     }
 
-    /// The gap between the sentence and Try Again (3.21.1).
-    static let gap: CGFloat = 8
-
-    /// The line; Try Again moves under the sentence when both do not fit the measure.
+    /// Applies the Settings notice's copy, measured symbol and optional native retry.
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: Self.gap) {
-                line
-                button
-            }
-            VStack(alignment: .leading, spacing: Self.gap) {
-                line
-                button
-            }
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    /// The glyph and the sentence.
-    private var line: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(nsImage: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
+        InlineNoticeField(
+            tint: Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast)),
+            symbol: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) ?? NSImage(), retry: retry.map(button)
+        ) {
             PrefsText(sentence, role: .prefsCaption, colour: .fixed(.metaText))
         }
     }
 
-    /// Try Again, when the failure can be retried.
-    @ViewBuilder private var button: some View {
-        if let retry {
-            Button(action: retry) {
-                HStack(spacing: 4) {
-                    Image(nsImage: FabricSymbol.image(SymbolUse(.arrowClockwise, 12)) ?? NSImage()).renderingMode(.template).accessibilityHidden(true)
-                    Text(AccountFormCopy.tryAgain)
-                }
+    /// The native Settings retry control with its original image and accessible name.
+    private func button(_ retry: @escaping () -> Void) -> some View {
+        Button(action: retry) {
+            HStack(spacing: 4) {
+                Image(nsImage: FabricSymbol.image(SymbolUse(.arrowClockwise, 12)) ?? NSImage()).renderingMode(.template).accessibilityHidden(true)
+                Text(AccountFormCopy.tryAgain)
             }
-            .buttonStyle(.bordered).controlSize(.regular).fixedSize().accessibilityLabel(AccountFormCopy.tryAgain)
         }
+        .buttonStyle(.bordered).controlSize(.regular).fixedSize().accessibilityLabel(AccountFormCopy.tryAgain)
     }
 }
