@@ -161,16 +161,9 @@ Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:2
 Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	1	spacing:6
 Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift	4	spacing:8
 Sources/FabricUI/Forms/Sessions/SessionsView.swift	1	cornerRadius:6
-Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift	1	cornerRadius:8
-Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift	1	padding(12
-Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/AccountForm.swift	1	spacing:16
 Sources/FabricUI/Forms/Settings/AccountForm.swift	1	spacing:6
 Sources/FabricUI/Forms/Settings/AccountForm.swift	1	spacing:8
-Sources/FabricUI/Forms/Settings/AddContactSheet.swift	1	spacing:6
-Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift	1	height:1
-Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift	1	lettableHeight:CGFloat=340
-Sources/FabricUI/Forms/Settings/AgentActivitySheet.swift	1	spacing:8
 Sources/FabricUI/Forms/Settings/AgentStepsSection.swift	1	spacing:4
 Sources/FabricUI/Forms/Settings/AgentsPane.swift	1	leticonSide:CGFloat=48
 Sources/FabricUI/Forms/Settings/AgentsPane.swift	1	minWidth:240

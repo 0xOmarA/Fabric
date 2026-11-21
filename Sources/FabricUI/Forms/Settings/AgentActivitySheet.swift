@@ -241,11 +241,6 @@ package struct AgentActivitySheet: View {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The widths of the columns before Result, in order (Time, App, Account, Action, Conversation).
-    static let columns: [CGFloat] = [100, 88, 128, 104, 92]
-    /// The most the table grows before it scrolls.
-    static let tableHeight: CGFloat = 340
-
     /// The sheet of `model`'s activity facts.
     package init(model: AgentsPaneModel) {
         self.model = model
@@ -296,66 +291,28 @@ package struct AgentActivitySheet: View {
             if entries.isEmpty {
                 PrefsEmptyWell(AgentActivityCopy.empty)
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                    hairline
-                    ScrollView {
-                        // Every listed row is built, not only those on screen: a lazy stack gives Accessibility only the
-                        // rows in view, so VoiceOver's list and an outside reader saw the newest dozen of a page. A page
-                        // holds at most `AgentActivityReader.pageSize` rows until Show More.
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(entries) { entry in
-                                row(entry)
-                                hairline
-                            }
-                            if more {
-                                Button(AgentActivityCopy.showMore) { model.perform(.moreActivity) }.buttonStyle(PrefsButtonStyle()).fixedSize()
-                                    .accessibilityLabel(AgentActivityCopy.showMore).padding(.vertical, 10)
-                            }
-                        }
-                    }
-                    .frame(maxHeight: Self.tableHeight)
+                FormActivityTable(
+                    headings: [AgentActivityCopy.time, AgentActivityCopy.app, AgentActivityCopy.account, AgentActivityCopy.action,
+                               AgentActivityCopy.conversation, AgentActivityCopy.result],
+                    rows: entries, rule: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast)), hasMore: more,
+                    values: values, accessibleRow: { AgentActivityCopy.spoken($0, locale: locale) }
+                ) { text, heading in
+                    PrefsText(text, role: heading ? .prefsLabel : .prefsDescription, colour: .fixed(heading ? .bodyText : .prefsDescriptionText))
+                } reset: {
+                    PrefsText(AgentActivityCopy.historyReset, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                } more: {
+                    Button(AgentActivityCopy.showMore) { model.perform(.moreActivity) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                        .accessibilityLabel(AgentActivityCopy.showMore)
                 }
             }
         }
     }
 
-    /// The column headings; VoiceOver reads them in each row instead.
-    private var header: some View {
-        cells([AgentActivityCopy.time, AgentActivityCopy.app, AgentActivityCopy.account, AgentActivityCopy.action, AgentActivityCopy.conversation, AgentActivityCopy.result], role: .prefsLabel, colour: .bodyText)
-            .padding(.bottom, 6).accessibilityHidden(true)
-    }
-
-    /// One row: the reset line across the table, or one cell per column.
-    @ViewBuilder private func row(_ entry: AgentActivityEntry) -> some View {
-        Group {
-            if entry.isReset {
-                PrefsText(AgentActivityCopy.historyReset, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                cells(
-                    [entry.at.map { AgentsCopy.time($0, locale: locale) } ?? AgentActivityCopy.noTime, entry.app, entry.account, entry.action, entry.conversation, entry.result],
-                    role: .prefsDescription, colour: .prefsDescriptionText)
-            }
-        }
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AgentActivityCopy.spoken(entry, locale: locale))
-    }
-
-    /// One line of cells at the columns' widths, Result taking the rest.
-    private func cells(_ texts: [String], role: TextRole, colour: ColourRole) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            ForEach(Array(texts.enumerated()), id: \.offset) { index, text in
-                PrefsText(text, role: role, colour: .fixed(colour)).lineLimit(2)
-                    .frame(width: Self.columns[safe: index], alignment: .leading)
-                    .frame(maxWidth: index < Self.columns.count ? nil : .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    /// A hairline between rows.
-    private var hairline: some View {
-        Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast))).frame(height: 1)
+    /// Ordinary entries have six cells. Reset rows use the table's one-line note.
+    private func values(_ entry: AgentActivityEntry) -> [String]? {
+        guard !entry.isReset else { return nil }
+        return [entry.at.map { AgentsCopy.time($0, locale: locale) } ?? AgentActivityCopy.noTime,
+                entry.app, entry.account, entry.action, entry.conversation, entry.result]
     }
 }
 
