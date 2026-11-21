@@ -12,7 +12,6 @@ internal import FabricSync
 package import FabricAccount
 internal import FabricTextLayout
 package import FabricUI
-internal import Observation
 internal import os
 
 /// The main window (ES 1.8.2, 1.8.10, 1.9): created in `applicationWillFinishLaunching` with the effective appearance,
