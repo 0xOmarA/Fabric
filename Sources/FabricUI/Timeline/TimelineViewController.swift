@@ -426,7 +426,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.onKeyboardFocus = { [weak self] focus in
             self?.keyboardFocusChanged(focus)
         }
-        let container = TimelineContainerView()
+        let container = TimelineResizeHost()
         container.onEndLiveResize = { [weak self] in
             self?.requestFrame()
         }
@@ -1767,28 +1767,6 @@ nonisolated enum OriginalSeek: Sendable, Equatable {
     case byTheUser
     /// An update looks again.
     case again
-}
-
-/// The timeline's root view: it re-measures every row at the final width when a live resize ends (ES 1.8.5).
-final class TimelineContainerView: NSView {
-    /// Called when a live resize ends.
-    var onEndLiveResize: () -> Void = {}
-    /// Whether a live resize reached the view: from `viewWillStartLiveResize` until `viewDidEndLiveResize`, which AppKit
-    /// sends every view of a window resized by its edge. `inLiveResize` also answers for a split view's divider drag.
-    private(set) var liveResizing = false
-
-    /// Notes that a live resize started.
-    override func viewWillStartLiveResize() {
-        super.viewWillStartLiveResize()
-        liveResizing = true
-    }
-
-    /// Notes the end of a live resize and hands it to the controller.
-    override func viewDidEndLiveResize() {
-        super.viewDidEndLiveResize()
-        liveResizing = false
-        onEndLiveResize()
-    }
 }
 
 /// Counts of one timeline view, so tests check the update rules with numbers.

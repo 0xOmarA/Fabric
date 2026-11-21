@@ -2767,5 +2767,22 @@
     ],
     "call": "\\b(?:ReceiptReaderList\\.(?:table|viewport|Cell))\\s*\\(",
     "bypass": "\\bclass\\s+(?:SeenByTableView|SeenByRowView)\\b"
+  },
+  {
+    "name": "DeliveryFeedbackLayout",
+    "owners": [
+      "Sources/FabricComponents/Feedback/DeliveryFeedbackLayout.swift"
+    ],
+    "call": "\\bDeliveryFeedbackLayout\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*DeliveryFeedbackLayout\\s*[:{]"
+  },
+  {
+    "name": "TimelineViewport",
+    "owners": [
+      "Sources/FabricComponents/Messages/TimelineViewport.swift",
+      "Sources/FabricUI/Timeline/TimelineTableView.swift"
+    ],
+    "call": "\\b(?:TimelineTableSurface|TimelineTableView|TimelineResizeHost)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:TimelineTableSurface|TimelineTableView|TimelineResizeHost|TimelineContainerView)\\s*[:{]"
   }
 ]
