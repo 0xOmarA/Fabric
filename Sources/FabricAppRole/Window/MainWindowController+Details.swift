@@ -92,8 +92,6 @@ package final class WindowDetails {
     var guestMessageAvailability: [UserId: Bool] = [:]
     /// People in an outstanding direct chat lookup.
     var guestMessageReads: Set<UserId> = []
-    /// How many bans Room Settings' Banned People lists: one page, and one more for each Show More.
-    var bannedLimit = BannedPeople.pageStep
     /// The number of the newest load of Room Settings' window cards, the only one that draws (`loadRoomAdmin`).
     var adminLoads = 0
     /// Runs when a load of Room Settings' window cards has read and before it draws, with its number: a test's way to
@@ -564,7 +562,7 @@ extension MainWindowController {
         releaseThreadForOtherContent()
         inspector.show(.profile(peer), controller: panel)
         sideCard.slots.fill(.header, with: panel.headerController)
-        split.showRightCard(true)
+        split.showRightCard(true, animated: true)
         followPanelPresence(of: peer, in: session)
         readServerAdministration(in: session)
         readTimeZone(of: peer, in: session)
@@ -750,7 +748,7 @@ extension MainWindowController {
     /// Closes the open sheet or panel, and gives up an open still reading; their account's scope forgets them. A sheet still
     /// queued behind another of the window's sheets (an alert that was up when it began) ends too, so it never shows
     /// later with no details behind it.
-    func closeDetails() {
+    func closeDetails(animated: Bool = false) {
         details.ticket &+= 1
         endOpening()
         details.presentation?.end()
@@ -764,10 +762,10 @@ extension MainWindowController {
         details.feed = nil
         details.membersFilter = nil
         if details.panel != nil {
+            split.showRightCard(false, animated: animated)
             details.panel = nil
             sideCard.slots.clear(.header)
             inspector.clear()
-            split.showRightCard(false)
         }
         endDetails()
         closePromptsOfAnotherConversation()
@@ -792,7 +790,6 @@ extension MainWindowController {
         details.earlierOffer = nil
         details.watch = nil
         details.settingsWatch = nil
-        details.bannedLimit = BannedPeople.pageStep
         details.personPage = nil
         details.memberships.removeAll()
         details.guestMessageAvailability.removeAll()

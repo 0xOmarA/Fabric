@@ -113,7 +113,7 @@ struct ShellIncreaseContrastTests {
     /// What the header draws that 3.7.4 changes under Increase Contrast: the underline's colour, the badge's edge and
     /// words, and the facepile's edge pixels.
     static func drawn(_ header: ConversationHeaderView) throws -> (underline: SRGBValue?, badgeEdge: CGFloat, badgeEdgeColour: SRGBValue?, badgeWords: SRGBValue?, facepile: [SRGBValue]) {
-        let badge = try #require(header.subviews.compactMap { $0 as? NotEncryptedBadge }.first)
+        let badge = try #require(header.subviews.compactMap { $0 as? HeaderPrivacyBadge }.first)
         badge.updateLayer()
         let words = badge.subviews.compactMap { $0 as? NSTextField }.first?.textColor
         var wordsValue: SRGBValue?

@@ -42,6 +42,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private let footerEdge = SidebarFooterEdge {
         FabricColor.resolved(.listRule, in: DesignAppearance($0)).color
     }
+    /// First-sync decoration fills the space after the last committed native row.
+    private var loadingRows: SidebarLoadingRows?
+    /// Keeps short loads from showing placeholders at all.
+    private let loadingDelay = ModelTasks()
+    /// Whether the first-sync grace period has started.
+    private var awaitsFirstSync = false
+    /// Retains the actionable failure of one scoped store read beside the last usable list.
+    private var failedScope: (space: RoomId, notice: InlineNoticeView)?
+    /// The scoped Retry target, when a space read failed.
+    package var scopeRetryButton: NSButton? { failedScope?.notice.retry }
     /// The C38 view occupying an empty list body.
     private var emptyView: NSView?
     /// The visible empty state of this scope.
@@ -103,6 +113,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var filter = SidebarFilter()
     /// The scope the model's page was read in.
     package private(set) var scope = ListScopeTitle.account
+    /// Lets the shell present a change between the Home list and DMs with the destination's rows ready.
+    package var presentScope: (_ scope: ListScopeTitle, _ apply: () -> Void) -> Void = { _, apply in apply() }
     /// A space scope's own children and subspace sections (3.5.4).
     package private(set) var space = SidebarSpace.none
     /// The space menu of a space (3.5.2), which the list header's name and chevron open in its scope; the window sets it.
@@ -211,19 +223,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
             }
         }
         hover.changed = { [weak self] _, _ in self?.showHover() }
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .overlay
-        scrollView.drawsBackground = false
-        // The list takes no inset, the window's own or the footer lines': it ends where the lines begin (`frameList`).
-        scrollView.automaticallyAdjustsContentInsets = false
-        scrollView.documentView = table
+        scrollView.show(table)
         scrollView.contentView.postsBoundsChangedNotifications = true
-        table.backgroundColor = .clear
-        table.selectionHighlightStyle = .regular
-        // Letters typed while the list has the keyboard never pick a conversation by name, as Slack's sidebar never does:
-        // the window hands them to the composer (`ShellWindow.typing`).
-        table.allowsTypeSelect = false
+        table.useConversationAppearance()
         table.dataSource = self
         table.delegate = self
         table.onRowSwipe = { [weak self] horizontal, vertical, phase, index in
@@ -314,12 +316,6 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// and tracks the pointer over the list.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        let bounds = view.bounds
-        let headerHeight = header.height
-        header.frame = NSRect(x: 0, y: bounds.height - headerHeight, width: bounds.width, height: headerHeight)
-        let ruleHeight = headerRuleHeight
-        headerRule.isHidden = ruleHeight == 0
-        headerRule.frame = NSRect(x: 0, y: bounds.height - headerHeight - ruleHeight, width: bounds.width, height: ruleHeight)
         frameList()
         remeasurePreviews()
         if let tracking {
@@ -343,19 +339,35 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Frames the list from the footer lines' top edge (`footerHeight`, the pane's foot while none show) up to the
     /// header's rule: the footer has no backdrop, so a list that ran on under it would draw its rows under the lines.
     private func frameList() {
-        let bounds = view.bounds
-        let stripTop = bounds.height - header.height - headerRuleHeight
-        heldStrip.frame = NSRect(x: 0, y: stripTop - heldStrip.height, width: bounds.width, height: heldStrip.height)
-        let top = stripTop - heldStrip.height
-        let reserve = footerHeight > 0 ? SidebarFooterEdge.reserve : 0
-        let height = max(top - footerHeight - reserve, 0)
-        let pair = footerHeight > 0 && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: height) : nil
-        let visibleHeight = SidebarFooterEdge.initialHeight(height, section: pair)
-        let frame = NSRect(x: 0, y: top - visibleHeight, width: bounds.width, height: visibleHeight)
+        let inset = FabricMetric[.listRowInset]
+        let width = max(view.bounds.width - inset * 2, 0)
+        let noticeHeight = failedScope?.notice.height(forWidth: width) ?? 0
+        let layout = SidebarViewportLayout(
+            in: view.bounds, headerHeight: header.height, ruleHeight: headerRuleHeight, heldHeight: heldStrip.height,
+            footerHeight: footerHeight, liveListHeight: 2 * rowDensity.rowHeight(environment.listSize),
+            noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0)
+        failedScope?.notice.frame = CGRect(x: inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
+        header.frame = layout.header
+        headerRule.frame = layout.headerRule
+        headerRule.isHidden = layout.headerRule.height == 0
+        heldStrip.frame = layout.held
+        let pair = footerHeight > 0 && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: layout.availableListHeight) : nil
+        let frame = layout.listFrame(endingIn: pair)
         if scrollView.frame != frame { scrollView.frame = frame }
-        footerEdge.isHidden = footerHeight == 0 || height == 0
-        footerEdge.frame = NSRect(x: 0, y: footerHeight + SidebarFooterEdge.breathingSpace, width: bounds.width, height: SidebarFooterEdge.ruleHeight)
+        footerEdge.frame = layout.footerRule
+        footerEdge.isHidden = !layout.showsFooterRule
         emptyView?.frame = scrollView.frame
+        placeLoadingRows()
+    }
+
+    /// Gives the visible part of the first-sync placeholder the space beyond the last committed row.
+    private func placeLoadingRows() {
+        guard let loadingRows else { return }
+        let bottom = rows.isEmpty ? 0 : table.rect(ofRow: rows.count - 1).maxY
+        let visible = scrollView.contentView.documentVisibleRect
+        let occupied = max(bottom - visible.minY, 0)
+        let frame = scrollView.frame
+        loadingRows.frame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(frame.height - occupied, 0))
     }
 
     /// A cutoff inside a section heading or its first room returns the range they occupy together.
@@ -385,6 +397,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.model = model
+        stopLoadingRows()
+        updateScopedRetry(nil)
         showEmptyView(nil, as: nil)
         model.setUnreadRows(needsUnreadRows)
         displayed = []
@@ -401,23 +415,29 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard let model else {
             return
         }
-        defer { updateEmptyList() }
-        let (target, scope, sections) = observedItems(of: model)
-        if scope != self.scope {
-            let viewChanged = (scope == .directMessages) != (self.scope == .directMessages)
-            self.scope = scope
-            model.setUnreadRows(needsUnreadRows)
-            header.show(headerContent)
-            view.needsLayout = true
-            if viewChanged {
-                rows = []
-                table.reloadData()
-                reloadRows()
-            }
+        defer {
+            updateEmptyList()
+            updateLoadingRows(model)
+            updateScopedRetry(model.failedSpace)
         }
-        let space = SidebarSpace(sections, locale: environment.locale)
-        if space != self.space {
-            self.space = space
+        let (target, scope, sections) = observedItems(of: model)
+        let nextSpace = SidebarSpace(sections, locale: environment.locale)
+        if (scope == .directMessages) != (self.scope == .directMessages) {
+            presentScope(scope) {
+                self.takeScope(scope, of: model)
+                self.space = nextSpace
+                self.rows = []
+                self.table.reloadData()
+                self.apply(target)
+                self.pending = .none
+            }
+            return
+        }
+        if scope != self.scope {
+            takeScope(scope, of: model)
+        }
+        if nextSpace != space {
+            space = nextSpace
             if target == displayed {
                 reloadRows()
             }
@@ -457,6 +477,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
             apply(frozen)
             pending = .frozen(since: since)
         }
+    }
+
+    /// Presents the title and row configuration for the scope that delivered this page.
+    private func takeScope(_ scope: ListScopeTitle, of model: RoomListModel) {
+        self.scope = scope
+        model.setUnreadRows(needsUnreadRows)
+        header.show(headerContent)
+        view.needsLayout = true
     }
 
     /// The pointer entered the list.
@@ -658,6 +686,59 @@ package final class RoomListViewController: NSViewController, FrameClient {
         reloadRows()
     }
 
+    /// Shows the compact placeholder during first sync, as outstanding rows commit into its slots.
+    private func updateLoadingRows(_ model: RoomListModel) {
+        let loading: Bool = switch model.content {
+        case .loading: rows.isEmpty || model.freshness == .neverLoaded
+        case .loaded: model.freshness == .neverLoaded
+        case .failedKeeping, .failed: false
+        }
+        guard isViewLoaded, scope == .account, loading else {
+            stopLoadingRows()
+            return
+        }
+        placeLoadingRows()
+        guard !awaitsFirstSync else { return }
+        awaitsFirstSync = true
+        let clock = environment.clock
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        loadingDelay.spawn { [weak self] in
+            guard (try? await clock.sleep(until: deadline)) != nil, let self, awaitsFirstSync else { return }
+            let loading = SidebarLoadingRows(listSize: environment.listSize, label: L10n.roomListLoading())
+            loadingRows = loading
+            loading.showsRows = true
+            view.addSubview(loading, positioned: .below, relativeTo: scrollView)
+            placeLoadingRows()
+        }
+    }
+
+    /// Removes the decoration when the first load finishes or another scope takes its place.
+    private func stopLoadingRows() {
+        guard awaitsFirstSync else { return }
+        awaitsFirstSync = false
+        loadingDelay.cancelAll()
+        loadingRows?.removeFromSuperview()
+        loadingRows = nil
+    }
+
+    /// Keeps the previous results usable and puts the retry above them when the requested space fails.
+    private func updateScopedRetry(_ space: RoomId?) {
+        guard isViewLoaded, failedScope?.space != space else { return }
+        failedScope?.notice.removeFromSuperview()
+        failedScope = nil
+        if let space {
+            let retry = StateAction.tryAgain { [weak self] in
+                guard let self, model?.failedSpace == space else { return }
+                model?.refresh()
+            }
+            let notice = makeInlineRetryNotice(sentence: "Conversations in this space couldn’t be loaded.", retry: retry,
+                appearance: DesignAppearance(view.effectiveAppearance))
+            failedScope = (space, notice)
+            view.addSubview(notice)
+        }
+        frameList()
+    }
+
     /// The inputs retained while the empty view remains the same.
     private enum EmptyListState: Equatable {
         /// A new account's Home, with the available action titles.
@@ -718,7 +799,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return .init(title: title, kind: .joinableRooms, perform: explore)
         }
         if scope == .directMessages, !filter.unread, let action = emptyAccountActions().first(where: { $0.title == L10n.menuNewMessage() }) {
-            return .init(title: NSAttributedString(string: action.title), kind: .push, perform: action.perform)
+            return .init(pushTitle: action.title, perform: action.perform)
         }
         return nil
     }
@@ -808,6 +889,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         withObservationTracking {
             let content = model.content
             _ = model.freshness
+            _ = model.failedSpace
             switch content {
             case .loaded(let loaded), .failedKeeping(let loaded, _): return (content.items, loaded.output.scope, loaded.output.sections)
             case .loading, .failed: return (content.items, .account, .none)
@@ -1243,7 +1325,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Loads more rows when the viewport nears the end.
     private func scrolled() {
         swipe.close()
-        if footerHeight > 0, isViewLoaded { frameList() }
+        if footerHeight > 0, isViewLoaded { frameList() } else { placeLoadingRows() }
         hover.recompute(.scroll)
         updateMentionsCapsule()
         let visible = scrollView.contentView.documentVisibleRect
@@ -1470,16 +1552,6 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         let origin: OpenOrigin = table.keyboardFocus == .focused ? .keyboard : .pointer
         environment.open(item.id, origin)
         reloadRows()
-    }
-}
-
-/// The list's scroll view: overlay scrollers whatever the pointing device, as Slack's sidebar never gives a scroller
-/// track any of its width, so rows keep their geometry (3.4.4) on every Mac.
-private final class ListScrollView: NSScrollView {
-    /// Always overlay: the system's style changes (a mouse plugged in) do not narrow the rows.
-    override var scrollerStyle: NSScroller.Style {
-        get { super.scrollerStyle }
-        set { super.scrollerStyle = .overlay }
     }
 }
 

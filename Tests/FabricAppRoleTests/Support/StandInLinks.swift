@@ -10,8 +10,16 @@ final class StandInLinks: ExternalLinkOpening {
     /// The files opened in an app, with the app's bundle identifier, in order.
     private(set) var files: [(file: URL, application: String)] = []
 
+    /// The files selected in Finder, in order.
+    private(set) var revealed: [URL] = []
+
     /// A stand-in with nothing opened.
     init() {}
+
+    /// Records a file selection.
+    func revealInFinder(_ file: URL) {
+        revealed.append(file)
+    }
 
     /// Records `url`.
     func open(_ url: URL) {

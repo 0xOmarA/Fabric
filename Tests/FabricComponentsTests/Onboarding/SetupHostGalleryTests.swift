@@ -43,7 +43,7 @@ struct SetupHostGalleryTests {
         })
         SetupPageHost.fill(page, in: container)
         let filled = page.frame
-        let sheet = SetupPageHost.sheetSize(for: page, width: 520, measuringAt: 800) { 433.25 }
+        let sheet = SetupPageHost.sheetSize(for: page, width: SetupPageMetrics.authenticationSheetWidth, measuringAt: 800) { 433.25 }
 
         // Assert
         #expect(controller.view === page)

@@ -45,12 +45,18 @@ package struct BannerText {
     package let body: String
     /// The server's own words ("example.org says: …"), two lines at most.
     package let quote: String?
+    /// A plain contact the reader can select.
+    package let administrator: String?
+    /// The number of other active notices, when present.
+    package let additionalNotices: String?
 
     /// A banner's text.
-    package init(title: String, body: String, quote: String? = nil) {
+    package init(title: String, body: String, quote: String? = nil, administrator: String? = nil, additionalNotices: String? = nil) {
         self.title = title
         self.body = body
         self.quote = quote
+        self.administrator = administrator
+        self.additionalNotices = additionalNotices
     }
 }
 
@@ -108,6 +114,8 @@ package final class BannerCardView: NoticeCardView {
             title: stateText(text.title, role: .bannerTitle, colour: .fixed(.bodyText), appearance: appearance, alignment: .natural),
             body: stateText(text.body, role: .bannerBody, colour: .fixed(.bodyText), appearance: appearance, alignment: .natural),
             quote: text.quote.map { stateText($0, role: .bannerQuote, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) },
+            administrator: text.administrator.map { stateText($0, role: .bannerQuote, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) },
+            additionalNotices: text.additionalNotices.map { stateText($0, role: .bannerQuote, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) },
             image: image, glyphInk: image.flatMap(SymbolInk.bounds(of:)), titleCapHeight: FabricFont.font(.bannerTitle).capHeight,
             actions: zip(buttons, actions).map { ($0.0, $0.1.perform) },
             close: dismiss,

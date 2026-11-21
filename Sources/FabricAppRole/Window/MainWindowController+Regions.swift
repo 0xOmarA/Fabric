@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricCore
 package import FabricUI
 
@@ -40,11 +41,11 @@ extension MainWindowController {
         }
         if details.panel != nil {
             let focusWasInCard = focusedRegion == .rightCard
-            closeDetails()
+            closeDetails(animated: true)
             releaseRightCardFocus(otherwise: focusWasInCard && timeline.model != nil ? timeline.table : nil)
             return
         }
-        split.showRightCard(false)
+        split.showRightCard(false, animated: true)
         releaseRightCardFocus(otherwise: nil)
     }
 

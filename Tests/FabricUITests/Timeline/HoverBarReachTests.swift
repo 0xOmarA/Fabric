@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSync
@@ -143,6 +144,8 @@ struct HoverBarReachTests {
         let barAbove = scene.barFrame()
         pointer.move(to: CGPoint(x: barAbove.midX, y: barAbove.midY))
         pointer.move(to: CGPoint(x: beyondWindow, y: barAbove.midY))
+        let lingering = scene.state()
+        await scene.window.run { scene.window.timeline.hoverBar.isHidden }
         let gone = (scene.state(), scene.window.timeline.hoverBar.isHidden)
         await scene.close()
 
@@ -150,6 +153,7 @@ struct HoverBarReachTests {
         #expect(besideOwnRow.0 == scene.hoveredLower && besideOwnRow.1 == bar, "\(besideOwnRow)")
         #expect(overRowAbove.0 == scene.hoveredLower && overRowAbove.1 == bar, "in the bar over the row above: \(overRowAbove)")
         #expect(besideRowAbove == scene.hoveredUpper, "\(besideRowAbove)")
+        #expect(lingering == scene.hoveredUpper)
         #expect(gone.0 == "none hovered" && gone.1, "\(gone)")
     }
 

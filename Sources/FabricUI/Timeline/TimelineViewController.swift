@@ -134,6 +134,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// What the pointer is over as the last enter or exit reported it (`pointerPlace(at:crossing:)`); nil until the
     /// pointer first crossed into the transcript.
     var pointerOver: PointerPlace?
+    /// Pending removal after the pointer leaves the row and action strip.
+    var hoverExit: Task<Void, Never>?
     /// Where the pointer was last reported, which the hover is decided again from when the message menu card goes.
     var pointerReport: PointerReport?
     /// The row views that took a hover look, weakly: the ones the hover takes it from again, never every loaded row.
@@ -328,7 +330,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Whether rows with a repeated identity were reported for the timeline shown.
     var repeatedRowsReported = false
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
-    package let jumpStatus = TimelineJumpStatusView()
+    package let jumpStatus = TimelineJumpStatusView(retryTitle: L10n.timelineJumpTryAgain(), ink: FabricColor.color(.metaText))
     /// The custom rotors, retained for the table.
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.
@@ -356,7 +358,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Builds the scroll view, the table and the pill.
     package override func loadView() {
         // A list shorter than its pane sits at the pane's bottom edge (`TimelineClipView`).
-        scrollView.contentView = TimelineClipView()
+        let clip = TimelineClipView()
+        clip.rowsHeight = { [weak table] in
+            guard let table, table.numberOfRows > 0 else { return nil }
+            return table.rowsHeight
+        }
+        scrollView.contentView = clip
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
@@ -737,7 +744,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // An unreadable row's sentence follows the account's remedies, and its height with it.
             let remediesChanged = context.remedies != rowContext.remedies
             refreshContext(context)
-            if heightsWidth != .width(width) || isRestyled {
+            if measurementsNeedWidth(width) || isRestyled {
                 refreshHeights(width: width, model: model)
             } else if introChanged || remediesChanged {
                 // Only the rows that show the intro or a remedy take their new heights and drawing: every other row stays
@@ -1016,7 +1023,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
-            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil })
+            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil },
+            scale: previewScale)
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
@@ -1028,7 +1036,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return LinkPreviewCardLayout.height(of: cards, column: textWidth, scale: previewScale)
     }
 
-    /// The text size of the cards: the step nearest the transcript's body size.
+    /// The sender and preview cards use the step nearest the transcript's body size.
     var previewScale: TranscriptScale {
         let points = environment.textLayout.style.textSize.points
         return TranscriptScale.allCases.min { abs(Double($0.bodyPointSize) - points) < abs(Double($1.bodyPointSize) - points) } ?? .standard
@@ -1176,7 +1184,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 in: view.bounds, height: UnreadSinceBar.height, gap: gap, flipped: view.isFlipped)
         }
         // The pills sit under the bar while it shows.
-        let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + 8
+        let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + TranscriptOverlayMetrics.gap
         let shown = [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
         let sizes = shown.map(\.intrinsicContentSize)
         let total = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(shown.count - 1, 0)) * 8

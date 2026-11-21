@@ -97,6 +97,8 @@ struct ConversationMenuTests {
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.invite(to: invite, name: "Invited", in: account.key)
         }
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let menu = try open.conversationMenu()
 
         // Act

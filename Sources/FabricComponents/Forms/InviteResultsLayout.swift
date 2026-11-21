@@ -42,27 +42,56 @@ package enum InviteResultRowLayout {
     }
 }
 
-/// A native scrolling body inside a C67 sheet. The title and actions stay outside its viewport.
-package final class AppKitFormResultsViewport: NSScrollView {
+/// A native scrolling body inside a C67 sheet. Editing, progress and results keep the title and actions visible.
+package final class AppKitFormViewport: NSScrollView {
+    /// The height of a create room sheet across all three steps.
+    package static let steppedSheetHeight: CGFloat = 440
+    /// The viewport's height contract in the surrounding C67 sheet.
+    package enum Sizing {
+        /// Short content determines the height up to the parent-window limit.
+        case fitParent
+        /// The sheet fixes its outer height and lets the viewport take the space between title and actions.
+        case fillSheet
+    }
+
+    /// The overflow a visible form control needs inside its scrolling clip.
+    package enum Contents {
+        /// Ordinary rows fit their alignment rectangles.
+        case rows
+        /// Editors preserve their focus halos and the attached suggestions' overhang.
+        case fields
+    }
+
+    /// Horizontal room outside a field's alignment rectangle for its attached suggestions.
+    private let fieldOverhang: CGFloat
+    /// Vertical room around the first and last field's focus halo.
+    private let fieldHalo: CGFloat
+
     /// The initial parent height while a result sheet has no window.
     package static let defaultParentHeight: CGFloat = 640
     /// The form never takes more than this fraction of the parent window's content height.
     private static let parentFraction: CGFloat = 0.8
     /// The scrolling column is measured independently from the title and actions.
-    private let column = AppKitFormLayout.column([], spacing: 0)
+    private let column: NSStackView
     /// The constraint recording the current viewport height.
     private var heightRule: NSLayoutConstraint?
     /// C67's non-scrolling height, measured from the containing sheet before it is shown.
     package var sheetChromeHeight: CGFloat = 0
 
-    /// An empty result column.
-    package init() {
+    /// An empty scrolling column with the spacing and sizing of its placement.
+    package init(spacing: CGFloat = 0, sizing: Sizing = .fitParent, contents: Contents = .rows) {
+        column = AppKitFormLayout.column([], spacing: spacing)
+        fieldOverhang = contents == .fields ? RecipientSuggestionsSurface.overhang : 0
+        fieldHalo = contents == .fields ? ComponentSlackFocus.halo : 0
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         drawsBackground = false
+        if contents == .fields {
+            scrollerStyle = .overlay
+        }
         hasVerticalScroller = true
         autohidesScrollers = true
-        let document = Document()
+        let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         documentView = document
         document.addSubview(column)
@@ -70,18 +99,25 @@ package final class AppKitFormResultsViewport: NSScrollView {
             document.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             document.topAnchor.constraint(equalTo: contentView.topAnchor),
-            column.leadingAnchor.constraint(equalTo: document.leadingAnchor),
-            column.trailingAnchor.constraint(equalTo: document.trailingAnchor),
-            column.topAnchor.constraint(equalTo: document.topAnchor),
-            column.bottomAnchor.constraint(equalTo: document.bottomAnchor)
+            column.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: fieldOverhang),
+            column.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -fieldOverhang),
+            column.topAnchor.constraint(equalTo: document.topAnchor, constant: fieldHalo),
+            column.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -fieldHalo)
         ])
-        let heightRule = heightAnchor.constraint(equalToConstant: 0)
-        heightRule.isActive = true
-        self.heightRule = heightRule
+        if case .fitParent = sizing {
+            let heightRule = heightAnchor.constraint(equalToConstant: 0)
+            heightRule.isActive = true
+            self.heightRule = heightRule
+        }
     }
 
     /// Result bodies are built from the current form's rows.
     package required init?(coder: NSCoder) { nil }
+
+    /// The column aligns with the sheet while the clipping boundary leaves room for the field decoration.
+    override package var alignmentRectInsets: NSEdgeInsets {
+        NSEdgeInsets(top: 0, left: fieldOverhang, bottom: 0, right: fieldOverhang)
+    }
 
     /// The body height measured by the hosting form.
     package var visibleHeight: CGFloat { heightRule?.constant ?? 0 }
@@ -108,16 +144,17 @@ package final class AppKitFormResultsViewport: NSScrollView {
 
     /// Fits short results naturally and keeps the final row reachable when the body exceeds the available height.
     package func fit(inParent height: CGFloat) {
+        guard let heightRule else { return }
         let available = max(0, floor(height * Self.parentFraction) - sheetChromeHeight)
-        let nextHeight = min(available, column.fittingSize.height)
-        if nextHeight != heightRule?.constant {
-            heightRule?.constant = nextHeight
+        let nextHeight = min(available, column.fittingSize.height + 2 * fieldHalo)
+        if nextHeight != heightRule.constant {
+            heightRule.constant = nextHeight
         }
     }
+}
 
-    /// The list scrolls from its first result toward the last.
-    private final class Document: NSView {
-        /// Top-left coordinates for the document.
-        override var isFlipped: Bool { true }
-    }
+/// A flipped scroll document that starts with its first row at the top.
+package final class FlippedFormDocumentView: NSView {
+    /// Places the content in reading order.
+    override package var isFlipped: Bool { true }
 }

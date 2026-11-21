@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct ChoiceMarkTests {
     /// The measured checkbox and radio sizes.
-    nonisolated static let variants: [ChoiceMarkVariant] = [.preferences(.checkbox), .preferences(.radio), .details]
+    nonisolated static let variants: [ChoiceMarkVariant] = [.preferences(.checkbox), .preferences(.radio), .details, .setup]
 
     /// A missing check, swapped colour, wrong size or square radio changes a measured pixel.
     @Test(arguments: ChoiceMarkTests.variants, ComponentGalleryAppearance.allCases)
@@ -19,9 +19,15 @@ struct ChoiceMarkTests {
         let measuredSide = variant == .details ? 14 : 13
 
         // Act
-        let off = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button }))
+        let offImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
+        let off = try MarkPixels(offImage)
         button.show(isOn: true, label: "Allow replies", palette: palette)
-        let on = try MarkPixels(#require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button }))
+        let onImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
+        let on = try MarkPixels(onImage)
+        if variant == .setup {
+            try SetupGalleryPNG.write(offImage, name: "choice-off-\(appearance)")
+            try SetupGalleryPNG.write(onImage, name: "choice-on-\(appearance)")
+        }
         let midpoint = measuredSide
         let checkY = variant == .details ? 19 : 18
         let checkX = variant == .details ? 12 : 11

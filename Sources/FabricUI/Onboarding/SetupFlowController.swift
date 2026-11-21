@@ -27,6 +27,8 @@ package final class SetupFlowController: NSViewController {
     private var isStale = false
     /// Forgot Password?'s reset, while its pages show.
     package private(set) var reset: PasswordResetModel?
+    /// Whether the currently displayed reset submitted its final password.
+    private var showsFinalResetRequest = false
     /// Whether the reset's Verify Password differed at the last Continue.
     private var resetMismatch = false
     /// What step 1's field held at its last Continue, trimmed.
@@ -98,8 +100,13 @@ package final class SetupFlowController: NSViewController {
             context.route = .methods
             context.retry = nil
             context.unfilled = nil
+            context.withdrawnResetServer = nil
             self.reset = nil
         }
+        if context.route == .reset, showsFinalResetRequest, let reset, case .askingContact(.notOffered) = reset.state {
+            context.withdrawnResetServer = context.serverName
+        }
+        showsFinalResetRequest = Self.isSubmittingNewPassword(reset?.state)
         pageView.show(page(for: state))
     }
 
@@ -231,8 +238,12 @@ package final class SetupFlowController: NSViewController {
     private func performReset(_ action: SetupAction) {
         switch action {
         case .forgotPassword:
+            if let withdrawn = context.withdrawnResetServer, withdrawn == context.serverName {
+                return
+            }
             reset = model.makePasswordReset()
             resetMismatch = false
+            showsFinalResetRequest = false
             if reset != nil {
                 show(.reset)
             }
@@ -265,6 +276,7 @@ package final class SetupFlowController: NSViewController {
                 pageView.show(page(for: model.state))
             } else {
                 reset?.reset(newPassword: typed, otherSessions: context.signsOutOtherDevices ? .signOut : .keep)
+                showsFinalResetRequest = Self.isSubmittingNewPassword(reset?.state)
             }
         case .resend:
             reset?.resend()
@@ -302,6 +314,14 @@ package final class SetupFlowController: NSViewController {
         case nil:
             break
         }
+    }
+
+    /// Whether the displayed reset is awaiting the final password submission response.
+    private static func isSubmittingNewPassword(_ state: PasswordResetState?) -> Bool {
+        if case .resetting? = state {
+            return true
+        }
+        return false
     }
 
     /// Whether `state` is the reset's first page.

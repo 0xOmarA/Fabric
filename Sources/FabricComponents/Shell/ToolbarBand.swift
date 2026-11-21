@@ -1,0 +1,176 @@
+public import AppKit
+
+/// Measured placement of the history controls, search field and Help in the window's toolbar (DESIGN 3.3.2).
+nonisolated package struct ToolbarBandMetrics: Sendable {
+    /// The height and square hit size of the native controls.
+    package let controlHeight: CGFloat
+    /// The earliest leading edge of Back, clear of the window controls.
+    package let arrowsFloor: CGFloat
+    /// Help's centre measured from the window's trailing edge.
+    package let helpTrailing: CGFloat
+    /// The centre of Forward measured back from the search field's leading edge.
+    package let forwardBeforeSearch: CGFloat
+    /// The distance from the centre of Back to the centre of Forward.
+    package let arrowPitch: CGFloat
+    /// The lower and upper measured search-field widths.
+    package let searchWidths: ClosedRange<CGFloat>
+    /// The gap between the expanded search field and Help.
+    package let searchBeforeHelp: CGFloat
+    /// The initial conversation leading edge before the window reports its layout.
+    package let defaultLeading: CGFloat
+    /// The band's provisional width before the native toolbar measures it.
+    static let provisionalWidth: CGFloat = 800
+
+    /// Uses the design table's values for both the view and its host's coordinate queries.
+    package init(
+        controlHeight: CGFloat, arrowsFloor: CGFloat, helpTrailing: CGFloat, forwardBeforeSearch: CGFloat, arrowPitch: CGFloat,
+        searchWidths: ClosedRange<CGFloat>, searchBeforeHelp: CGFloat, defaultLeading: CGFloat
+    ) {
+        self.controlHeight = controlHeight
+        self.arrowsFloor = arrowsFloor
+        self.helpTrailing = helpTrailing
+        self.forwardBeforeSearch = forwardBeforeSearch
+        self.arrowPitch = arrowPitch
+        self.searchWidths = searchWidths
+        self.searchBeforeHelp = searchBeforeHelp
+        self.defaultLeading = defaultLeading
+    }
+
+    /// The conversation leading edge, or the first position that also clears the title bar's window controls.
+    package func searchLeading(contentLeading: CGFloat) -> CGFloat {
+        max(contentLeading, arrowsFloor + forwardBeforeSearch + arrowPitch + controlHeight / 2)
+    }
+
+    /// The search field takes half the width beyond its leading edge within the measured limits.
+    package func searchWidth(leading: CGFloat, windowWidth: CGFloat) -> CGFloat {
+        min(max((windowWidth - leading) / 2, searchWidths.lowerBound), searchWidths.upperBound).rounded()
+    }
+}
+
+/// The mounted toolbar band. The host supplies its native controls, measured tokens, actions and history images.
+open class ToolbarBand: NSView {
+    /// The mounted history controls keep their native actions and focus state during layout.
+    private let history: (back: NSButton, forward: NSButton)
+    /// The existing search field remains mounted when the suggestions panel opens.
+    private let searchControl: NSSearchField
+    /// The existing Help control.
+    private let helpControl: NSButton
+    /// The same measured layout in each writing direction.
+    private let metrics: ToolbarBandMetrics
+    /// Supplies the existing forward and back symbols, pointed in the current reading direction.
+    private let arrowImages: @MainActor (NSUserInterfaceLayoutDirection) -> (back: NSImage?, forward: NSImage?)
+    /// The last direction applied to the history controls.
+    private var arrowsDirection: NSUserInterfaceLayoutDirection?
+
+    /// The conversation's leading edge, expressed in window coordinates in its layout direction.
+    package var contentLeading: CGFloat {
+        didSet { if contentLeading != oldValue { needsLayout = true } }
+    }
+    /// The full width the host reports, or zero until the toolbar is laid out for the first time.
+    package var windowWidth: CGFloat = 0 {
+        didSet { if windowWidth != oldValue { needsLayout = true } }
+    }
+    /// The requested search width while the live editor is the first row of the suggestions panel.
+    package var expandedSearchWidth: CGFloat? {
+        didSet { if expandedSearchWidth != oldValue { needsLayout = true } }
+    }
+    /// Lets the host attach its window-specific search routing when AppKit mounts the toolbar item.
+    package var onMove: () -> Void = {}
+
+    /// Mounts the native controls in their reading and accessibility order.
+    package init(
+        back: NSButton, forward: NSButton, search: NSSearchField, help: NSButton, metrics: ToolbarBandMetrics,
+        arrowImages: @escaping @MainActor (NSUserInterfaceLayoutDirection) -> (back: NSImage?, forward: NSImage?)
+    ) {
+        history = (back, forward)
+        searchControl = search
+        helpControl = help
+        self.metrics = metrics
+        self.arrowImages = arrowImages
+        contentLeading = metrics.defaultLeading
+        super.init(frame: CGRect(x: 0, y: 0, width: ToolbarBandMetrics.provisionalWidth, height: metrics.controlHeight))
+        setAccessibilityElement(false)
+        for view in [back, forward, search, help] as [NSView] { addSubview(view) }
+        pointArrows()
+    }
+
+    /// The native controls and actions are attached when the band is composed.
+    public required init?(coder: NSCoder) { nil }
+
+    /// The controls are placed from the top of the band.
+    override public var isFlipped: Bool { true }
+
+    /// The native toolbar chooses the width, and the measured controls define the band's height.
+    override public var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: metrics.controlHeight) }
+
+    /// The band moved into a window.
+    override public func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onMove()
+    }
+
+    /// The band moved into the toolbar's item viewer.
+    override public func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        onMove()
+    }
+
+    /// Mirrors the existing native search field with the rest of the band.
+    override public var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            searchControl.userInterfaceLayoutDirection = userInterfaceLayoutDirection
+            needsLayout = true
+        }
+    }
+
+    /// The space between controls retains the window's native title-bar drag behavior.
+    override public var mouseDownCanMoveWindow: Bool { true }
+
+    /// Positions the live controls inside the toolbar, keeping the window controls and Help clear.
+    override public func layout() {
+        super.layout()
+        pointArrows()
+        let rtl = userInterfaceLayoutDirection == .rightToLeft
+        let left = convert(CGPoint.zero, to: nil).x
+        let windowWidth = windowWidth > 0 ? windowWidth : left + bounds.width
+        let origin = rtl ? windowWidth - (left + bounds.width) : left
+        let height = metrics.controlHeight
+        let top = ((bounds.height - height) / 2).rounded()
+        /// Converts a leading coordinate in the full window into this toolbar item.
+        func local(_ windowX: CGFloat) -> CGFloat { (windowX - origin).rounded() }
+        /// Places a control using the same hit rectangle in either writing direction.
+        func place(_ view: NSView, at leading: CGFloat, width: CGFloat) {
+            let x = rtl ? bounds.width - leading - width : leading
+            view.frame = CGRect(x: x.rounded(), y: top, width: max(width, 0), height: height)
+        }
+        let helpLeading = min(local(windowWidth - metrics.helpTrailing - height / 2), bounds.width - height)
+        place(helpControl, at: helpLeading, width: height)
+        let leading = metrics.searchLeading(contentLeading: contentLeading)
+        let end = helpLeading - metrics.searchBeforeHelp
+        let floor = local(metrics.searchLeading(contentLeading: 0))
+        var start = local(leading)
+        let wanted = expandedSearchWidth ?? metrics.searchWidth(leading: leading, windowWidth: windowWidth)
+        var width = min(wanted, end - start)
+        let least = max(min(metrics.searchWidths.lowerBound, end - floor), 0)
+        if width < least {
+            start = max(floor, end - least)
+            width = end - start
+        }
+        let forwardCentre = start - metrics.forwardBeforeSearch
+        place(history.forward, at: forwardCentre - height / 2, width: height)
+        place(history.back, at: forwardCentre - metrics.arrowPitch - height / 2, width: height)
+        place(searchControl, at: start, width: width)
+    }
+
+    /// Points Back toward the leading edge and Forward toward the trailing edge.
+    private func pointArrows() {
+        let direction = userInterfaceLayoutDirection
+        guard direction != arrowsDirection else { return }
+        arrowsDirection = direction
+        let images = arrowImages(direction)
+        history.back.image = images.back
+        history.forward.image = images.forward
+        history.back.needsDisplay = true
+        history.forward.needsDisplay = true
+    }
+}

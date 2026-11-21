@@ -10,10 +10,13 @@ struct ThreadPanelHeaderGalleryTests {
     func roomLinkAndCloseShareTheTitleRow(width: Double, appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let heading = NSTextField(labelWithString: "Thread")
-        let room = NSButton(title: "Design review", target: nil, action: nil)
-        let lock = NSImageView()
-        let more = NSButton()
-        let close = NSButton()
+        let colours = DetailsGalleryPictures.palette(appearance)
+        heading.textColor = colours.ink
+        let room = DetailsGalleryPictures.button("Design review", ink: colours.ink)
+        let lock = DetailsGlyphs.decorativeView(NSImage(systemSymbolName: "lock", accessibilityDescription: nil))
+        lock.contentTintColor = colours.ink
+        let more = DetailsGalleryPictures.button("⋯", ink: colours.ink)
+        let close = DetailsGalleryPictures.button("×", ink: colours.ink)
         let metrics = ThreadPanelHeaderMetrics(titleRow: 50, leading: 18, trailing: 11, buttonSide: 28)
         let header = ThreadPanelHeader(metrics: metrics, heading: heading, room: room, lock: lock, more: more, close: close)
         let size = CGSize(width: width, height: 51)
@@ -22,8 +25,10 @@ struct ThreadPanelHeaderGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             header.frame.size = size
             header.layoutHeader(titleInkEnd: 48, roomInkStart: 0, showsLock: true)
-            return header
+            return DetailsGalleryPictures.card(header, size: size, appearance: appearance)
         })
+
+        try DetailsGalleryPictures.write(bitmap, named: "thread-heading-\(Int(width))", appearance: appearance)
 
         // Assert
         #expect(bitmap.pixelsHigh == 102)

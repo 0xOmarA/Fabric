@@ -45,6 +45,14 @@ publishes a new preferred size on the existing controller. The app supplies cont
 `AppKitConfirmationLayout` fits the C68 Delete Message confirmation from its measured question, preview and
 actions. It shares the C67 close size and distance above the actions, while keeping its 520 pt measure, 12 pt
 action gap and capped preview. Drawing, control placement and VoiceOver all read the same preview frames.
+The layout also draws the card and question. Its destructive action uses the shared native button face and the
+C68 focus halo. The host keeps the modal key cycle and the confirmation callback.
+
+## Space browser and Join All
+
+`SpaceBrowserLayout` keeps the header, scrollable directory and footer on one measure. `SpaceGroupDisclosure`
+handles pointer, keyboard and VoiceOver activation and keeps hover and focus on the same plate. `SpaceJoinAllLayout`
+fits the pending and confirmation cards and caps the scrollable room list at eight visible rows.
 
 ## Message action preview
 
@@ -53,6 +61,13 @@ and the app's typography and colour roles. Report Message and Delete use its bor
 66 pt excerpt cap at their own widths. The view names the complete excerpt once for VoiceOver. Report Room
 and Report Person keep the same C67 shell and name their respective target and receiving server.
 
+## Room administration cards
+
+`AppKitSettingsCardSection` aligns the heading, current card and optional footer. The card keeps its place in the
+tab while an independent fact arrives. A cold read shows progress after 150 ms. An unavailable section uses the
+same card with one retry, a confirmed empty section has a passive note, and an unsupported section takes no space.
+The app supplies account permissions, reads and button actions.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
@@ -60,6 +75,12 @@ Pass typed identity, display facts, a measured variant, and the actions the curr
 AppKit callers attach the kit view directly and update it with new inputs as cells are reused. SwiftUI callers embed the same view through its representable with the same sizing rule. Give a component the name of the thing a person sees or uses. Give its role variants semantic names and cite their DESIGN.md C/SM measurements. Avoid caller overrides for appearance or internal spacing. Keep platform-owned fields and menus on their native editing and navigation paths.
 
 Declare every reachable state, including the precedence of combined states. A passive picture has no hover, pressed, selected, focused, or disabled state. Its enclosing action may have those states. An interactive control owns the click target, keyboard activation, focus treatment, accessibility label, role and actions. A host registers a key stop when needed. An absent action takes no hit area or key stop.
+
+## Grouped Settings controls
+
+`FormGroupList` fits the Privacy & Security groups at the Settings measure. Groups start 20 pt after the
+previous group, with a 10 pt final inset. `LabeledFormGroup` places each available control 4 pt after the
+title or previous control. The account supplies its live security status, actions and capability gates.
 
 ## Settings sections and labeled rows
 
@@ -85,6 +106,17 @@ form before fitting the display name. The name and ID stay in one 40 pt row, and
 
 `FormSectionBody` keeps the measured gaps between a form's related fields, status or help. Recovery confirmation
 keeps its entry and actions together, and the shown recovery key uses monospaced text.
+
+Settings Storage repeats the main window's active C37 storage warning above **On this Mac**. Both
+placements render the same `HealthCard` and `BannerCardView` and route its action through `BannerActions`.
+Settings uses the silent notice placement and clears it when the main window's storage warning clears.
+
+## Settings list cards
+
+`SettingsListCard` fits the rows, inset dividers, and available removal actions. An empty list fits the empty well
+without a frame. An available add action follows the card. Devices use `DeviceListFrame` and `SecurityDeviceLabel`
+for the device tile, name, last-seen line and verification seal.
+Device selection, keyboard navigation and server capability checks stay with the live Devices pane.
 
 ## Person picture
 
@@ -136,6 +168,14 @@ The verification body keeps the subject above the instructions and active phase.
 seven 64 pt emoji tiles with their names or a field of decimal groups. A segmented control appears when both methods
 were agreed. The 232 pt QR card stays white across appearances and the 320 × 240 pt camera starts its injected scan
 only while the preview is mounted. `NativeFormAction` hosts the same native button and first-click policy in SwiftUI.
+
+The account departure warning uses the inset card placement of `FormFeedbackLine`. `FormActionMenu` preserves
+the native contact actions and the dialog's button role. `FormActivityTable` keeps fixed columns and a readable
+heading above its bounded scrolling rows. A reset note spans the columns and each activity is announced as one row.
+
+`NativeFormControl` mounts a measured AppKit control in SwiftUI, including the profile photo editor and the
+approval sheet's `CachedFormIconImageView`. `SettingsInlineIdentity` keeps the blocked person's picture, name,
+and optional ID together. `MessageExampleRow` aligns the sample sender and time above its wrapped message.
 
 ## Family catalogue and ownership
 
@@ -228,6 +268,10 @@ clear action and is also the layout for C69's weather line.
 
 ## Thread panel header
 
+`ThreadCardsTable` paints the Threads tab’s cards and their unread bands. `ThreadCardRowFace`
+fits the heading, More link and reply slot to the message columns. `ThreadReplyRestButton`
+uses the composer’s hairline and placeholder when a card has no mounted editor.
+
 `ThreadPanelHeader` aligns the title and room link on one baseline. The room and private-room
 lock collapse together before they crowd the 28 pt native menu and close targets. The header
 takes its side insets from the adjoining conversation's header.
@@ -249,6 +293,13 @@ Settings rows place single-line choices on a 26 pt pitch. Inline choices let the
 A dependent placement indents 24 pt and disables the mark and title together while its parent is off.
 The native mark retains the keyboard stop and spoken state.
 
+## Devices and encryption settings
+
+`DeviceListFrame` and `SecurityDeviceLabel` share the device card, selected rows, skeletons and refusal measure
+between Settings and the verification review. The `SettingsRowPlate` gives both the same 4 pt inset and 8 pt radius.
+`DeviceRequestLayout` fits the health line's name and action in available space while retaining the full spoken message.
+The encryption card uses `FormSectionBody` for its measured headings and groups.
+
 ## Sign-in and onboarding page layout
 
 `SetupPageLayoutView` lays out the rows supplied by the sign-in and first-run hosts. The centred page has a
@@ -256,6 +307,13 @@ The native mark retains the keyboard stop and spoken state.
 has a 660 pt column starting 77 pt from the leading edge where it fits. Both keep 20 pt side clearance when
 space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
 overlay scroller. The host supplies the rows and owns editing, focus, and actions.
+
+The step layout can reserve the measured row for a pending operation. The empty row is silent and has no children.
+A short notice can appear or clear without moving the field or actions, and a longer refusal can take the space it needs.
+
+The device grant keeps the manual code and address next to its QR plate. At 480 pt tall it fits the plate to the
+remaining space. If the page still needs scrolling, the visible scroller leads to the rest of the content and the
+status and Cancel stay in the footer.
 
 `SetupWindowChrome` supplies the native launch window. `SetupPageHost` fits the same page in an embedded
 container or in a sheet. On a short registration page, Continue and Back stay visible while the fields scroll.
@@ -277,6 +335,39 @@ The face uses 12 pt corners in sign-in and 8 pt in first run. Focus and refusal 
 The field's suffix stays on the same line and gives up space at half the available width. Native fields keep editing
 and input limits. The region menu keeps the system picker and aligns its title and chevron with the editor face.
 
+## Setup quiet actions
+
+`SetupQuietActionPlate` uses one rounded outline for the hover, press and focus surfaces. On a setup page its 10 pt
+horizontal and 4 pt vertical extension are included in the native hit target.
+
+## Setup actions
+
+`SetupButtonFace` draws the 44 pt primary and provider actions with the measured hover, press and disabled treatments.
+The primary retains its fill and renders a progress arc during its own request. Setup checkboxes share the kit's
+13 pt choice mark.
+
+## Recovery key card
+
+`RecoveryKeyCardView` displays the already formatted key in first run and Settings. It draws four groups per line
+in 16 pt monospaced type at 16 pt insets, with a 1 pt edge inside its 12 pt corners. The host continues to supply
+the display roles and own the key lifecycle and actions.
+
+## Setup decorative rows
+
+`SetupDecorativeRows` measures and assembles the page header, divided alternatives and action row. Header symbols
+are decorative. The divider preserves the clear space on both sides of its label. Step actions stay in reading order
+as the component moves controls onto successive lines at narrower widths.
+
+## Setup notices, inline rows and type
+
+`SetupNoticeLayout` assembles the status sentence and its optional progress arc, the field refusal and weather line,
+and the field-attached callout. It aligns the warning symbol with the first line of copy and keeps callout links in
+reading order when they wrap. The app supplies the sentence, current ink, contrast and native link actions.
+
+`SetupInlineRows` lays out helper text and its links, the registration lead-in and its action, and a checkbox with
+its policy link. `SetupTextLayout` fits the title to two lines and aligns inline glyphs with the body. The page owns
+which controls and strings each step needs.
+
 ## Media viewer
 
 `MediaViewerPane` owns C71's picture viewport, glass controls, progress and failure layout. Its host supplies the sender
@@ -293,11 +384,27 @@ card from §3.25.3. When long identities compete for space, it measures the loca
 shortens the display names before drawing. The card keeps the full caller name for VoiceOver. A room without permission
 to answer gets a single response in the trailing position.
 
+## File cards
+
+Photo and video tiles and the document row share opening, context menus and VoiceOver actions. Document rows
+reserve their action measure at rest and while the bar is visible, keeping the filename and metadata in place.
+A filename can use two lines when it exceeds the available measure. The host supplies each file's thumbnail,
+actions and opening command.
+
 ## Files action bar
 
 The Files action bar arranges the current file's native controls on a shared glass surface. Its measured outline
 and inset interaction treatment stay the same across hover and press. The file host supplies available actions and
 their keyboard and accessibility behavior.
+
+`OriginalFileActionState` applies the same pending reason to the Save button and native menu items. The menu subtitle,
+button tooltip and accessibility help follow the same original download.
+
+## Files tab layout
+
+`FilesTabSurface` fits the gallery, waiting placeholders and content states under the same 44 pt navigation row.
+Document placeholders share the loaded rows' 64 pt pitch. `FilesCollectionView` keeps the leading visible tile
+anchored through a column change, and the current filter supplies the count and empty-state wording.
 
 ## Native media preview
 
@@ -368,13 +475,19 @@ places saved or unavailable packs beside their Remove actions in a bounded list.
 the shared C67 title, close control and primary Done action.
 
 `ComposerNativeEditor` installs the TextKit 2 storage and native controls for both editor placements.
-Each host supplies its typing font and spelling policy.
+`ComposerNativeEditorView` paints the document marks behind the native text and caret. Each host supplies its typing
+font, spelling policy, and measured document marks.
 `ComposerAccessoryText` fits the placeholder and Return hint, `ComposerInlineNotice` places edit failures beneath
 the draft, and `ComposerPollHeader` keeps the choices' options and Cancel above the scrolling fields.
 
 A view that draws its own visual surface belongs in the kit even when it has one caller. Give it typed inputs, the states it needs, and a gallery case. A screen can remain in its family module when it assembles catalogue components.
 
 Pin each critic finding in the gallery and include its ID in the signed commit title.
+
+`TimelineJumpStatusView` centres the current linked-message status and keeps the transcript reachable around it.
+Only a visible retry takes clicks. `HistoryGapWeather` reserves separate space for the history failure reason and Retry.
+`MessageOverlayTarget` gives transcript files and linked timestamps their native hit area. `PassThroughView.tooltip`
+carries the inline image and link help while leaving the message text reachable.
 
 ## How far the kit reaches
 

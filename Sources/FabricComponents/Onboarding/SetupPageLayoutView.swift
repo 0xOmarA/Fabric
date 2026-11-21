@@ -89,7 +89,7 @@ package struct SetupRow {
     /// The gap above the row.
     package var gap: CGFloat = 0
     /// The row's height.
-    package let height: CGFloat
+    package fileprivate(set) var height: CGFloat
     /// The row's views.
     package let views: [NSView]
     /// Frames the views in the row's frame.
@@ -102,6 +102,13 @@ package struct SetupRow {
         self.views = views
         self.place = place
     }
+
+    /// Keeps the measured slot in the column while its content appears, clears or grows.
+    package func reservingSpace(for content: SetupRow?) -> SetupRow {
+        SetupRow(kind: kind, height: max(height, content?.height ?? 0), views: content?.views ?? []) { frame in
+            content?.place(frame)
+        }
+    }
 }
 
 
@@ -111,12 +118,18 @@ open class SetupPageLayoutView: NSView {
     package var arrangement: SetupPageArrangement
     /// The placed rows, in reading order.
     package private(set) var rows: [SetupRow] = []
+    /// The QR row when this page shows the device grant and its manual entry code.
+    private var deviceGrantIndex: Int?
     /// The top-down container for the page's rows.
     package let contentColumn = SetupColumnView()
     /// Keeps the registration actions visible when the entry form must scroll.
     package var keepsFooterInView = false
+    /// Host-supplied copy for the scroll hint on a device sign-in that overflows.
+    package var deviceGrantScrollHint: NSAttributedString?
     /// Holds only the pinned actions. It does not cover the scrollable fields.
     private let footer = SetupColumnView()
+    /// The quiet continuation line above the reserved footer or viewport margin.
+    private let scrollHint = SetupFormLabel(text: NSAttributedString(string: ""), lines: 1)
     /// The viewport, present while the page needs vertical scrolling.
     package private(set) var viewport: NSScrollView?
 
@@ -138,12 +151,17 @@ open class SetupPageLayoutView: NSView {
     /// Replaces the rows while retaining native controls and the existing decorations that move with them.
     package func install(_ rows: [SetupRow], retaining decorations: [NSView] = []) {
         self.rows = rows
+        deviceGrantIndex = rows.firstIndex { $0.kind == .qrCode }
         var previous: SetupRowKind?
         for index in self.rows.indices {
             let kind = self.rows[index].kind
-            self.rows[index].gap = arrangement == .step
-                ? SetupPageMetrics.stepGap(before: kind, after: previous)
-                : SetupPageMetrics.gap(before: kind, after: previous)
+            self.rows[index].gap = if arrangement == .step {
+                SetupPageMetrics.stepGap(before: kind, after: previous)
+            } else if deviceGrantIndex != nil {
+                SetupPageMetrics.deviceGrantGap(before: kind, after: previous)
+            } else {
+                SetupPageMetrics.gap(before: kind, after: previous)
+            }
             previous = kind
         }
         if arrangement == .centred, let header = self.rows.first, header.kind == .header,
@@ -164,12 +182,9 @@ open class SetupPageLayoutView: NSView {
         }
     }
 
-    /// Applies the resolved surface and decorative fills without rebuilding the page's native controls.
-    package func applySurface(background: NSColor, fills: [(view: NSView, colour: NSColor)]) {
+    /// Applies the resolved page surface without rebuilding the native controls.
+    package func applySurface(background: NSColor) {
         layer?.backgroundColor = background.cgColor
-        for (view, colour) in fills {
-            view.layer?.backgroundColor = colour.cgColor
-        }
     }
 
     /// Position of the first row, anchored by the header centre or the title line.
@@ -186,7 +201,25 @@ open class SetupPageLayoutView: NSView {
 
     /// Full column height, including the clearance below the final row.
     package var requiredColumnHeight: CGFloat {
-        columnTop + rows.reduce(0) { $0 + $1.gap + $1.height } + SetupPageMetrics.columnMargin
+        columnTop + height(of: fittedRows) + columnClearance
+    }
+
+    /// The margin below the final row or pinned actions.
+    private var columnClearance: CGFloat {
+        deviceGrantIndex == nil ? SetupPageMetrics.columnMargin : SetupPageMetrics.deviceGrantBottomMargin
+    }
+
+    /// Gives the manual code and its address space before fitting the QR plate to a short window.
+    private var fittedRows: [SetupRow] {
+        guard let index = deviceGrantIndex else {
+            return rows
+        }
+        var fitted = rows
+        let preferred = rows[index].height
+        let minimum = min(preferred, SetupPageMetrics.minimumDeviceGrantSide)
+        let occupied = columnTop + height(of: rows) - preferred + columnClearance
+        fitted[index].height = min(preferred, max(minimum, bounds.height - occupied))
+        return fitted
     }
 
     /// The column width after applying its variant's margins and cap.
@@ -213,20 +246,28 @@ open class SetupPageLayoutView: NSView {
 
     /// Fits the column and places each row. The callbacks bracket any move that could end field editing.
     package func layoutRows(willMoveColumn: () -> Void = {}, didMoveColumn: (Bool) -> Void = { _ in }) {
-        let needed = requiredColumnHeight
+        let rows = fittedRows
+        let needed = columnTop + height(of: rows) + columnClearance
         let overflows = needed > bounds.height
-        let actionRows = rows.reversed().prefix { $0.kind == .primary || $0.kind == .leading }.reversed()
+        let hasDeviceGrant = deviceGrantIndex != nil
+        let actionRows = rows.reversed().prefix {
+            $0.kind == .primary || $0.kind == .leading || (hasDeviceGrant && $0.kind == .notice)
+        }.reversed()
         let actionHeight = height(of: actionRows)
-        let pinsFooter = keepsFooterInView && overflows && !actionRows.isEmpty
+        let pinsFooter = (keepsFooterInView || hasDeviceGrant) && overflows && !actionRows.isEmpty
             && bounds.height >= actionHeight + SetupPageMetrics.minimumRegistrationViewport
-        let footerHeight = pinsFooter ? actionHeight + SetupPageMetrics.columnMargin : 0
+        let showsHint = overflows && hasDeviceGrant && deviceGrantScrollHint != nil
+            && bounds.height >= SetupPageMetrics.minimumRegistrationViewport + SetupPageMetrics.deviceGrantScrollHintHeight
+        let hintHeight = showsHint ? SetupPageMetrics.deviceGrantScrollHintHeight : 0
+        let footerHeight = (pinsFooter ? actionHeight + columnClearance : 0) + hintHeight
         let movesColumn = overflows != (viewport != nil)
         if movesColumn {
             willMoveColumn()
             moveColumn(scrolling: overflows)
         }
-        if pinsFooter != subviews.contains(footer) {
-            if pinsFooter {
+        let needsFooter = pinsFooter || showsHint
+        if needsFooter != subviews.contains(footer) {
+            if needsFooter {
                 addSubview(footer)
             } else {
                 footer.removeFromSuperview()
@@ -237,19 +278,30 @@ open class SetupPageLayoutView: NSView {
         move(column, into: contentColumn)
         move(pinned, into: footer)
         if let viewport {
+            viewport.scrollerStyle = hasDeviceGrant ? .legacy : .overlay
+            viewport.autohidesScrollers = !hasDeviceGrant
             viewport.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - footerHeight)
             let bodyHeight = pinsFooter ? needed - actionHeight : needed
             contentColumn.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bodyHeight)
         } else {
             contentColumn.frame = bounds
         }
-        if pinsFooter {
+        if needsFooter {
             footer.frame = CGRect(x: 0, y: bounds.height - footerHeight, width: bounds.width, height: footerHeight)
         }
         let width = fittedColumnWidth
         let x = arrangement == .step ? stepInset : ((bounds.width - width) / 2).rounded()
+        if showsHint, let deviceGrantScrollHint {
+            if !footer.subviews.contains(scrollHint) {
+                footer.addSubview(scrollHint)
+            }
+            scrollHint.attributedStringValue = deviceGrantScrollHint
+            scrollHint.frame = CGRect(x: x, y: 0, width: width, height: hintHeight)
+        } else {
+            scrollHint.removeFromSuperview()
+        }
         place(column, at: columnTop, x: x, width: width)
-        place(pinned, at: 0, x: x, width: width)
+        place(pinned, at: hintHeight, x: x, width: width)
         if movesColumn {
             didMoveColumn(overflows)
         }

@@ -115,7 +115,8 @@ extension MainWindowController: MenuCommandHandling {
         }
         switch command {
         case .settings: openSettings(settingsModel.pane)
-        case .exportLogs, .reportProblem: presentExportLogs()
+        case .exportLogs: presentExportLogs()
+        case .reportProblem: presentExportLogs(purpose: .report)
         case .showMainWindow: bringForward()
         case .toggleSidebar: split.toggleListPane()
         case .jumpToLatest: messageTimeline.jumpToLatestRows(nil)
@@ -129,7 +130,11 @@ extension MainWindowController: MenuCommandHandling {
             focus.focus(.searchField)
             searchField.noteFocus()
         case .findInConversation: findInConversation()
-        case .home: session?.chooseScope(.all)
+        case .home:
+            if let session {
+                session.chooseScope(.all)
+                openFirstHomeIfNeeded(in: session)
+            }
         case .directMessages: session?.chooseView(.directMessages)
         case .mentions: showMentionsView()
         case .toggleInspector: toggleDetails()
@@ -219,6 +224,11 @@ extension MainWindowController: MenuCommandHandling {
         guard case .moved(let entry) = history.step(direction) else {
             return
         }
+        showHistoryEntry(entry, direction: direction)
+    }
+
+    /// Shows an account's retained history entry without recording a new visit.
+    func showHistoryEntry(_ entry: HistoryEntry, direction: HistoryDirection) {
         // The show this step starts lands on the entry it moved to: it visits nothing (`visit(_:leaving:)`).
         stepping = entry
         // One landing at a time: Forward to a message lands on it with its flash; anything else that kept a place
@@ -493,7 +503,7 @@ extension MainWindowController: MenuCommandHandling {
         releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content))
-        split.showRightCard(true)
+        split.showRightCard(true, animated: true)
     }
 
     /// The account was locked: the right card closes and lets go of the thread, profile or details it showed, since a

@@ -122,26 +122,6 @@ nonisolated struct ComposerListPlace: Equatable {
     let count: Int
 }
 
-/// One mark as drawn: what it is and where, in the text view's coordinates.
-nonisolated package struct ComposerDrawnMark: Equatable {
-    /// What is drawn.
-    package let kind: ComposerMarkKind
-    /// Where.
-    package let rect: CGRect
-}
-
-/// The kinds of mark.
-nonisolated package enum ComposerMarkKind: Equatable {
-    /// A list item's bullet or number, drawn in the text's colour.
-    case marker(String)
-    /// A quote's bar, the message list's `quoteBar`.
-    case quoteBar
-    /// A code block's box behind its lines, the message list's `codeBlockFill` with its `codeBlockEdge`.
-    case codeBox
-    /// Inline code's chip behind its run, the message list's `inlineCodeFill` with its `inlineCodeEdge`.
-    case inlineCode
-}
-
 /// The composer's marks laid out over the view's TextKit 2 layout and drawn.
 @MainActor
 enum ComposerMarkPainter {
@@ -263,22 +243,5 @@ enum ComposerMarkPainter {
             }
         }
         return marks
-    }
-
-    /// Draws `marks`: boxes, bars and chips behind the text, markers in the text's colour in the indent.
-    static func draw(_ marks: [ComposerDrawnMark], typography: ComposerTypography) {
-        for mark in marks {
-            switch mark.kind {
-            case .codeBox:
-                ComposerDocumentMark.codeBlock(in: mark.rect, fill: FabricColor.color(.codeBlockFill), edge: FabricColor.color(.codeBlockEdge))
-            case .inlineCode:
-                ComposerDocumentMark.inlineCode(in: mark.rect, fill: FabricColor.color(.inlineCodeFill), edge: FabricColor.color(.inlineCodeEdge))
-            case .quoteBar:
-                ComposerDocumentMark.quote(in: mark.rect, ink: FabricColor.color(.quoteBar))
-            case .marker(let marker):
-                let font = typography.font(for: .plain, in: nil)
-                ComposerDocumentMark.marker(marker, in: mark.rect, font: font, ink: FabricColor.color(.composerText))
-            }
-        }
     }
 }

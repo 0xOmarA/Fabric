@@ -178,18 +178,6 @@ extension SlackModalButton {
     }
 }
 
-extension HoverCellButton {
-    /// A quick reaction on the bar over a message sends the reaction, which everyone in the room sees: its first click
-    /// only brings the window forward, as a reaction pill's does. The bar's other cells only open something (the emoji
-    /// picker, the reply, the thread, Forward's chooser, the message menu) and take it.
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        if case .emoji = barCell {
-            return false
-        }
-        return true
-    }
-}
-
 extension CallControlButton {
     /// The call window's controls (the lead's decision, written above): in a live call Mute, Camera, Share Screen, More
     /// and Leave act on the first click, the incoming call's Join and Not Now and the ended window's Close too; Call Back

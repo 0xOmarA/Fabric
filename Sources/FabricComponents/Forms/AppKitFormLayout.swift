@@ -18,6 +18,25 @@ package enum AppKitFormLayout {
     /// Distance between footer actions in reading order.
     private static let actionGap: CGFloat = 10
 
+    /// The room creation field's help begins close to its input.
+    package static let roomNameHelpGap: CGFloat = 2
+    /// The measured gap between two lines of room creation help.
+    package static let roomNameHelpPitch: CGFloat = 18.5
+    /// The distance among the recipient field, its suggestions and hints.
+    package static let fieldBodyGap: CGFloat = 8
+
+    /// Keeps the room creation hint on its measured line pitch.
+    package static func applyRoomNameHelpPitch(to label: NSTextField) {
+        guard let font = label.font, let ink = label.textColor else { return }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = roomNameHelpPitch
+        paragraph.maximumLineHeight = roomNameHelpPitch
+        paragraph.lineBreakMode = .byWordWrapping
+        label.attributedStringValue = NSAttributedString(
+            string: label.stringValue, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]
+        )
+    }
+
     /// The pitch of an 18 pt wrapping input.
     private static let multilinePitch: CGFloat = 24
     /// The space above and below the full multiline editor.
@@ -105,10 +124,20 @@ package enum AppKitFormLayout {
         return stack
     }
 
+    /// A field and the accessory that adjusts its value, sharing one input row.
+    package static func inputRow(field: NSView, accessory: NSView) -> NSStackView {
+        let row = NSStackView(views: [field, accessory])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 8
+        row.translatesAutoresizingMaskIntoConstraints = false
+        return row
+    }
+
     /// Arranges the title, close, body, notice and footer on a sheet surface of the requested width.
     package static func installSheet(
         in surface: NSView, width: CGFloat, inset: CGFloat, title: NSView, subtitle: NSView?, close: NSView,
-        body: NSStackView, titleGap: CGFloat, notice: NSView?, leading: NSView?, actions: [NSView]
+        body: NSStackView, titleGap: CGFloat, notice: NSView?, leading: NSView?, actions: [NSView], height: CGFloat? = nil
     ) {
         let header = column([title] + [subtitle].compactMap { $0 }, spacing: subtitleGap)
         let footer = makeFooter(leading: leading, actions: actions)
@@ -132,6 +161,9 @@ package enum AppKitFormLayout {
             close.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -inset + closeOverhang),
             close.centerYAnchor.constraint(equalTo: title.centerYAnchor),
         ])
+        if let height {
+            surface.heightAnchor.constraint(equalToConstant: height).isActive = true
+        }
         if let notice {
             notice.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor).isActive = true
         }
@@ -170,6 +202,23 @@ package enum AppKitFormLayout {
         line.spacing = 8
         line.translatesAutoresizingMaskIntoConstraints = false
         return line
+    }
+
+    /// Places the progress sign in the existing primary action while preserving its spoken title.
+    package static func installPendingIndicator(_ indicator: NSView, in action: NSButton, label: String) {
+        action.title = ""
+        action.setAccessibilityLabel(label)
+        action.cell?.setAccessibilityLabel(label)
+        action.toolTip = label
+        indicator.translatesAutoresizingMaskIntoConstraints = false
+        action.addSubview(indicator)
+        let side = FormFeedbackStyle.progressSide
+        NSLayoutConstraint.activate([
+            indicator.widthAnchor.constraint(equalToConstant: side),
+            indicator.heightAnchor.constraint(equalToConstant: side),
+            indicator.centerXAnchor.constraint(equalTo: action.centerXAnchor),
+            indicator.centerYAnchor.constraint(equalTo: action.centerYAnchor),
+        ])
     }
 
     /// Publishes a fitting size only when the current body asks for a different one.

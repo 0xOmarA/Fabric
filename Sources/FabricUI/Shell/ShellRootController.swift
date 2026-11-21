@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 
 /// The main window's content view controller (DESIGN.md 3.3.1, 3.3.3, C30): its view is the field, the window's root,
 /// holding the rail, 72 pt along the window's leading edge below the band, and the split view from the rail to the
@@ -38,9 +39,13 @@ package final class ShellRootController: NSViewController {
     package let split: MainSplitViewController
     /// The layout applied last.
     package private(set) var layout = CardLayout.floating
+    /// The presentation of the split's trailing divider.
+    private let rightCardTransition = RightCardTransition()
     /// Called with the window x at which the conversation starts, and the window's width, whenever the list pane or the
     /// layout changes, so the toolbar's search field starts there and takes its share, as Slack's does.
     package var contentLeadingChanged: (_ leading: CGFloat, _ windowWidth: CGFloat) -> Void = { _, _ in }
+    /// Moves the divider between the list pane and conversation.
+    private let listWidthTransition = ListWidthTransition()
     /// The docked call bar along the window's foot, under the rail, the list pane and the cards, while a call's window
     /// is hidden (DESIGN.md 3.25.2, Slack's docked huddle bar): the rail and the split view stop above it.
     package var dockBar: NSView? {
@@ -95,10 +100,47 @@ package final class ShellRootController: NSViewController {
         rightCard = CardHostController(content: right, options: options, identifier: ShellIdentifier.rightCard)
         split = MainSplitViewController(list: listPane, conversation: conversationCard, right: rightCard)
         super.init(nibName: nil, bundle: nil)
+        split.listWidthPresentation = { [weak self] apply in
+            guard let self else {
+                apply()
+                return
+            }
+            self.listWidthTransition.perform(
+                reduced: self.options.options.motion == .reduced, duration: MotionToken.standard.seconds, host: self.field,
+                list: self.listPane.view, conversation: self.conversationCard.card, conversationFill: self.conversationCard.card.contentView,
+                apply: apply)
+        }
         rail.attach(field: field, options: options)
         split.layoutChanged = { [weak self] in
             self?.placeCards()
         }
+        split.rightCardPresentation = { [weak self] opening, animated, apply in
+            guard let self else {
+                apply()
+                return
+            }
+            self.presentRightCard(opening: opening, animated: animated, apply: apply)
+        }
+    }
+
+    /// Removes transient conversation pictures before a room or account changes.
+    package func cancelRightCardTransition() {
+        rightCardTransition.cancel()
+    }
+
+    /// Presents the two widths around the live divider while the transcript keeps its reading position.
+    private func presentRightCard(opening: Bool, animated: Bool, apply: () -> Void) {
+        guard animated else {
+            cancelRightCardTransition()
+            apply()
+            return
+        }
+        let reduced = options.options.motion == .reduced
+        rightCardTransition.perform(
+            opening: opening, reduced: reduced, duration: reduced ? MotionToken.quick.seconds : MotionToken.standard.seconds,
+            rightToLeft: field.userInterfaceLayoutDirection == .rightToLeft, gutter: split.trailingGutter, split: split.view, host: field,
+            conversation: conversationCard.card, conversationFill: conversationCard.card.contentView, side: rightCard.card,
+            stackedWhenOpen: { self.split.rightCardStacked }, apply: apply)
     }
 
     /// Controllers are built in code only.
@@ -126,23 +168,20 @@ package final class ShellRootController: NSViewController {
         split.windowWidth = bounds.width
         fieldState.direction = rightToLeft ? .rightToLeft : .leftToRight
         let gutter = layout == .edgeToEdge ? 0 : FabricMetric[.cardGutter]
-        let bar = dockBar == nil ? 0 : Self.dockBarHeight
-        let banner = footBanner == nil ? 0 : Self.footBannerHeight + gutter
-        // One column: the rail holds the spaces under its tabs, and nothing lies before it (the owner's word, 2026-11-13).
-        rail.frame = CGRect(x: rightToLeft ? bounds.width - railWidth : 0, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
-        let splitWidth = max(bounds.width - railWidth, 0)
-        let widthChanged = split.view.frame.width != splitWidth || split.trailingGutter != gutter
+        let placement = WindowFieldSurface.ShellPlacement(
+            in: bounds, toolbar: band, railWidth: railWidth, gutter: gutter, rightToLeft: rightToLeft,
+            accountNoticeHeight: footBanner == nil ? 0 : Self.footBannerHeight,
+            callStripHeight: dockBar == nil ? 0 : Self.dockBarHeight)
+        rail.frame = placement.rail
+        let widthChanged = split.view.frame.width != placement.split.width || split.trailingGutter != gutter
         split.trailingGutter = gutter
-        split.fitPanes(width: splitWidth)
-        split.view.frame = CGRect(
-            x: rightToLeft ? 0 : railWidth, y: band, width: splitWidth, height: max(bounds.height - band - gutter - bar - banner, 0))
+        split.fitPanes(width: placement.split.width)
+        split.view.frame = placement.split
         if widthChanged {
             split.fitRightCardWidth()
         }
-        footBanner?.frame = CGRect(
-            x: rightToLeft ? gutter : railWidth, y: bounds.height - bar - gutter - Self.footBannerHeight, width: max(splitWidth - gutter, 0),
-            height: Self.footBannerHeight)
-        dockBar?.frame = CGRect(x: 0, y: bounds.height - bar, width: bounds.width, height: bar)
+        if let notice = placement.accountNotice { footBanner?.frame = notice }
+        if let call = placement.callStrip { dockBar?.frame = call }
         placeCards()
     }
 
@@ -258,9 +297,9 @@ package final class CardHostController: NSViewController {
     /// Frames the card by the insets at once, so a change of what is open never waits for another layout pass. The
     /// leading inset is on the right in a right-to-left language, where the split view lays its items out mirrored.
     private func placeCard() {
-        let bounds = view.bounds
-        let left = view.userInterfaceLayoutDirection == .rightToLeft ? insets.trailing : insets.leading
-        card.frame = CGRect(x: left, y: 0, width: max(bounds.width - insets.leading - insets.trailing, 0), height: bounds.height)
+        card.frame = SideCardFrame.cardBounds(
+            in: view.bounds, leading: insets.leading, trailing: insets.trailing,
+            rightToLeft: view.userInterfaceLayoutDirection == .rightToLeft)
         content.view.frame = card.contentView.bounds
     }
 }
@@ -274,13 +313,13 @@ package final class ListPaneController: NSViewController {
     /// The wash.
     package let wash: ListWashView
     /// The content's clip, in the pane's corner shape.
-    package let clip = PaneClipView()
+    package let clip = SidebarFrameClip()
     /// The pane's corners: floating or edge to edge.
     package var corners: PaneCorners {
         get { wash.corners }
         set {
             wash.corners = newValue
-            clip.corners = newValue
+            clipToPane(newValue)
         }
     }
 
@@ -290,6 +329,12 @@ package final class ListPaneController: NSViewController {
         wash = ListWashView(state: state, field: field, frame: CGRect(x: 0, y: 0, width: MainSplitViewController.listWidth, height: 600))
         wash.identifier = ShellIdentifier.listPane
         super.init(nibName: nil, bundle: nil)
+        clipToPane(wash.corners)
+    }
+
+    /// Shares the backing pane's leading-edge outline with the view that clips its content.
+    private func clipToPane(_ corners: PaneCorners) {
+        clip.outline = { bounds, leftToRight in corners.path(in: bounds, leftToRight: leftToRight) }
     }
 
     /// Controllers are built in code only.
@@ -317,51 +362,5 @@ package final class ListPaneController: NSViewController {
     }
 }
 
-/// A view that clips its subviews to the list pane's corners (2.4): the two leading corners in Slack's container, the
-/// top leading corner only edge to edge, the circular corners `PaneCorners.path(in:leftToRight:)` draws the wash in.
-package final class PaneClipView: NSView {
-    /// The corners clipped.
-    package var corners = PaneCorners.floating {
-        didSet { applyCorners() }
-    }
-
-    /// A clipping view.
-    override package init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.masksToBounds = true
-        layer?.cornerCurve = .circular
-        applyCorners()
-    }
-
-    /// Clips are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The leading corners change sides with the direction.
-    override package var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
-        didSet { applyCorners() }
-    }
-
-    /// The layer's corner radius and the corners it rounds (the layer's y runs up, so the top is `maxY`).
-    private func applyCorners() {
-        layer?.cornerRadius = FabricMetric[.cardRadius]
-        let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
-        let leadingTop: CACornerMask = rightToLeft ? .layerMaxXMaxYCorner : .layerMinXMaxYCorner
-        let leadingBottom: CACornerMask = rightToLeft ? .layerMaxXMinYCorner : .layerMinXMinYCorner
-        switch corners {
-        case .floating: layer?.maskedCorners = [leadingTop, leadingBottom]
-        case .edgeToEdge: layer?.maskedCorners = leadingTop
-        }
-    }
-}
-
-/// A clear view whose coordinates run from its top.
-package final class FlippedClearView: NSView {
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-}
-
+/// A top-down container for application views that still use the shell's name for it.
+package typealias FlippedClearView = FabricComponents.FlippedContainerView

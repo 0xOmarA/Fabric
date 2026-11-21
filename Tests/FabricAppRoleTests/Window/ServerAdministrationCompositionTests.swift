@@ -19,6 +19,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ServerAdministrationCompositionTests {
+    /// The endpoint that grants each administration action to this account.
+    static let capabilitiesPath = "/_matrix/client/v3/capabilities"
+
     /// Alice's suspension path.
     static let suspendPath = "/_matrix/client/v1/admin/suspend/@alice:fabric.test"
     /// Alice's lock path.
@@ -33,6 +36,7 @@ struct ServerAdministrationCompositionTests {
     static func launch(capabilities: String = granting, prepare: @escaping (AppScene) -> Void = { _ in }) async throws -> OpenWindow {
         try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [MemberMenuCompositionTests.levels(#"{"@me:fabric.test":100}"#)]]) { scene, account in
             try await scene.recordFacts(versions: ["v1.18"], capabilities: capabilities, of: account.key)
+            scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: capabilities)
             scene.transport.answer(.get, Self.suspendPath, status: 200, body: #"{"suspended":false}"#)
             scene.transport.answer(.get, Self.lockPath, status: 200, body: #"{"locked":false}"#)
             scene.transport.answer(
@@ -43,7 +47,7 @@ struct ServerAdministrationCompositionTests {
     }
 
     /// Opens the Members tab and the sheet of Alice through her member menu, once the server's grant is read.
-    static func openAdministration(of open: OpenWindow) async throws -> ServerAdministrationSheet {
+    static func openAdministration(of open: OpenWindow, waitForReads: Bool = true) async throws -> ServerAdministrationSheet {
         let sheet = try await MemberMenuCompositionTests.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
         await open.scene.settle { !open.window.details.administered.isEmpty }
@@ -51,7 +55,9 @@ struct ServerAdministrationCompositionTests {
         let index = try #require(menu.items.firstIndex { $0.title == L10n.serverAdminTitle() }, "\(MemberMenuCompositionTests.titles(menu))")
         menu.performActionForItem(at: index)
         let administration = try #require(open.window.details.administration)
-        await open.scene.settle { administration.content.suspend != .reading && administration.content.devices != nil }
+        if waitForReads {
+            await open.scene.settle { !administration.content.checkingAccess && administration.content.devices != nil }
+        }
         return administration
     }
 
@@ -83,6 +89,35 @@ struct ServerAdministrationCompositionTests {
         #expect(content.devices?.map(\.caption) == ["DEVONE"])
         #expect(content.devices?.first?.connections.map(\.address) == ["10.0.0.1"])
         #expect(content.server == "fabric.test")
+    }
+
+    /// Opening refreshes the cached grant. A temporary failed read exposes Retry before any administrator request.
+    @Test func anAdministratorReadWaitsForTheRefreshedGrant() async throws {
+        // Arrange
+        let open = try await Self.launch { scene in
+            scene.transport.answer(.get, Self.capabilitiesPath, status: 503, body: #"{"errcode":"M_UNKNOWN","error":"Busy"}"#)
+        }
+        let requestsBefore = open.scene.transport.requests(.get, Self.capabilitiesPath).count
+
+        // Act
+        let sheet = try await Self.openAdministration(of: open, waitForReads: false)
+        await open.scene.settle { sheet.content.retryRead }
+        let requestCountAfterFailure = open.scene.transport.requests(.get, Self.capabilitiesPath).count
+        let readBeforeRetry = open.scene.transport.requests(.get, Self.lockPath)
+        let fieldsBeforeRetry = [sheet.content.lock, sheet.content.suspend]
+        let retry = try #require(MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { ($0 as? FormWeatherLine)?.button }.first)
+        open.scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: Self.granting)
+        retry.performClick(nil)
+        await open.scene.settle { sheet.content.lock == .shown(isOn: false) }
+        let readAfterRetry = open.scene.transport.requests(.get, Self.lockPath)
+        let content = sheet.content
+        await open.close()
+
+        // Assert
+        #expect(requestCountAfterFailure > requestsBefore)
+        #expect(fieldsBeforeRetry == [.absent, .absent] && readBeforeRetry.isEmpty)
+        #expect(retry.title == FormsCopy.tryAgain && readAfterRetry.count == 1)
+        #expect(content.lock == .shown(isOn: false) && content.problem == nil && !content.retryRead)
     }
 
     /// A server that grants nothing (`m.account_moderation` absent): no Server Administration on Alice.

@@ -292,7 +292,7 @@ struct TranscriptSendingTests {
         #expect(shown[0].button == "Load missing messages" && shown[0].line == nil && !shown[0].spins)
         #expect(shown[1].button == nil && shown[1].line == "Loading messages…" && shown[1].spins)
         #expect(shown[2].button == nil && shown[2].line == "Offline" && !shown[2].spins)
-        #expect(shown[3].button == "Couldn't load messages. Try again" && shown[3].line == nil && !shown[3].spins)
+        #expect(shown[3].button == "Try Again" && shown[3].line == "Couldn't load messages." && !shown[3].spins)
     }
 
     /// While the New line is above the visible rows, the unread pill counts the messages after it, and it goes for good
