@@ -195,13 +195,14 @@ extension MainWindowController {
     private func askNewRole(levels: RoomPowerLevels, permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let question = Confirmation(message: L10n.roomAdminAddRoleQuestion(), detail: L10n.roomAdminAddRoleDetail(), confirmTitle: L10n.roomAdminNext())
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.askForText(question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: detailsQuestionWindow, answer: $0)
+            session.ui.askForText(
+                question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: detailsQuestionWindow,
+                validating: { (try? UserId($0)) == nil ? L10n.roomAdminNotAPerson() : nil }, answer: $0)
         } answer: { [weak self] answer in
             guard case .confirmed(let text) = answer, let self else {
                 return
             }
             guard let user = try? UserId(text) else {
-                session.ui.inform(L10n.roomAdminNotAPerson(), on: self.detailsQuestionWindow)
                 return
             }
             let choices = RoomAdminWords.roleChoices(levels: levels).filter { $0.level > levels.usersDefault && Self.allows(permissions, .user(user), $0.level) }
@@ -278,13 +279,14 @@ extension MainWindowController {
             message: main ? L10n.roomAdminPublishedAddress() : L10n.roomAdminAddAlternativeQuestion(), detail: L10n.roomAdminAddressDetail(),
             confirmTitle: FormsCopy.saveChanges)
         ask(about: room, of: session.surface.key, details: true) {
-            session.ui.askForText(question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: detailsQuestionWindow, answer: $0)
+            session.ui.askForText(
+                question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: detailsQuestionWindow,
+                validating: { (try? RoomAlias($0)) == nil ? L10n.roomAdminNotAnAddress() : nil }, answer: $0)
         } answer: { [weak self] answer in
             guard case .confirmed(let text) = answer, let self, text != current else {
                 return
             }
             guard let alias = try? RoomAlias(text) else {
-                session.ui.inform(L10n.roomAdminNotAnAddress(), on: self.detailsQuestionWindow)
                 return
             }
             let admin = session.surface.admin.roomSettings

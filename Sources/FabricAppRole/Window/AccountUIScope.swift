@@ -437,6 +437,19 @@ package final class AccountUIScope {
         }
     }
 
+    /// Asks for a room address or other validated text within the account's question lifetime.
+    @discardableResult
+    package func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        validating validation: @escaping @MainActor (String) -> String?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt? {
+        ask(.question) { [prompts] answered in
+            prompts.askForText(question, placeholder: placeholder, initial: initial, on: window, validating: validation) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Asks on `window` for a link to open for the account (File › Open Link…); as `confirm`.
     package func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) {
         ask(.question) { [prompts] answered in

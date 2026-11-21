@@ -79,6 +79,12 @@ package protocol WindowPrompting: AnyObject {
     func askForText(
         _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
     ) -> ShownPrompt
+    /// Asks for one value, using `validation` to explain invalid text before the question can close.
+    @discardableResult
+    func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        validating validation: @escaping @MainActor (String) -> String?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt
 }
 
 /// A question or message a `WindowPrompting` shows, until it is answered or dismissed.
@@ -184,6 +190,21 @@ extension WindowPrompting {
     ) -> ShownPrompt {
         answer(.cancelled)
         return .gone
+    }
+
+    /// Asks through an existing test or headless presenter and handles only a valid answer.
+    @discardableResult
+    package func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        validating validation: @escaping @MainActor (String) -> String?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
+        askForText(question, placeholder: placeholder, initial: initial, on: window) { result in
+            if case .confirmed(let text) = result, validation(text) != nil {
+                answer(.cancelled)
+            } else {
+                answer(result)
+            }
+        }
     }
 
     /// Opens no link (askers that draw no field).

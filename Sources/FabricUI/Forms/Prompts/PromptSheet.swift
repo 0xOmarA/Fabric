@@ -52,6 +52,9 @@ package final class PromptSheet: FormSheetController {
     /// sentence that asks again when it is not one.
     package var confirms: @MainActor (PromptSheet) -> Bool = { _ in true }
 
+    /// The rule for a single-value prompt, if it has input to validate before closing.
+    private let inputRule: (@MainActor (String) -> String?)?
+
     /// What the sheet asks.
     private let kind: PromptSheetKind
     /// The sheet's window: what the window's sheets begin, and what renders draw.
@@ -60,13 +63,15 @@ package final class PromptSheet: FormSheetController {
     /// A sheet asking `question`, with `option`'s checkbox when given.
     package init(question: PromptQuestion, option: PromptOption? = nil) {
         kind = .question(question, option)
+        inputRule = nil
         super.init()
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
     /// A sheet asking `question` with `control` under its detail (New Message's field, Forward…'s menu).
-    package init(question: PromptQuestion, field: FormTextBox) {
+    package init(question: PromptQuestion, field: FormTextBox, validation: (@MainActor (String) -> String?)? = nil) {
         kind = .field(question)
+        inputRule = validation
         super.init()
         self.field = field
         onCancel = { [weak self] in self?.onEnd(.cancel) }
@@ -76,6 +81,7 @@ package final class PromptSheet: FormSheetController {
     /// taking the focus (Add Link: Text, then Link).
     package init(question: PromptQuestion, fields: [(label: String, box: FormTextBox)], focused: Int = 0) {
         kind = .fields(question, labels: fields.map(\.label), focused: focused)
+        inputRule = nil
         super.init()
         self.fields = fields.map(\.box)
         onCancel = { [weak self] in self?.onEnd(.cancel) }
@@ -84,6 +90,7 @@ package final class PromptSheet: FormSheetController {
     /// A sheet asking `question` with the conversations of `choices` in a menu under its detail.
     package init(question: PromptQuestion, chooser: NSPopUpButton) {
         kind = .chooser(question)
+        inputRule = nil
         super.init()
         self.chooser = chooser
         onCancel = { [weak self] in self?.onEnd(.cancel) }
@@ -92,6 +99,7 @@ package final class PromptSheet: FormSheetController {
     /// A sheet asking `question` with `control` under its detail (Jump to Date…'s calendar).
     package init(question: PromptQuestion, control: NSView) {
         kind = .control(question)
+        inputRule = nil
         super.init()
         self.control = control
         onCancel = { [weak self] in self?.onEnd(.cancel) }
@@ -100,6 +108,7 @@ package final class PromptSheet: FormSheetController {
     /// A sheet telling `message`, with one OK.
     package init(message: String, ok: String) {
         kind = .message(message, ok)
+        inputRule = nil
         super.init()
         onCancel = { [weak self] in self?.onEnd(.alertFirstButtonReturn) }
     }
@@ -108,6 +117,7 @@ package final class PromptSheet: FormSheetController {
     /// outlined button before OK that ends the sheet with `.alertSecondButtonReturn`. Escape answers OK.
     package init(alert title: String, detail: String, ok: String, other: String?) {
         kind = .alert(title, detail, ok, other)
+        inputRule = nil
         super.init()
         onCancel = { [weak self] in self?.onEnd(.alertFirstButtonReturn) }
     }
@@ -158,14 +168,14 @@ package final class PromptSheet: FormSheetController {
                 fieldLine = line
                 body.append(line)
             }
+            if inputRule != nil {
+                body.append(makeErrorLine())
+            }
             footer(question)
         case .fields(let question, let labels, _):
             title = question.title
             closeLabel = FormsCopy.close
-            let error = FormKit.label("", font: FormKit.helpFont, ink: .inputError, lines: 0)
-            error.isHidden = true
-            errorLabel = error
-            body = detail(question.detail) + zip(labels, fields).map { FormKit.labelled($0, $1) } + [error]
+            body = detail(question.detail) + zip(labels, fields).map { FormKit.labelled($0, $1) } + [makeErrorLine()]
             footer(question)
         case .chooser(let question):
             title = question.title
@@ -214,6 +224,10 @@ package final class PromptSheet: FormSheetController {
         show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: openingResponder)
         // The sheet's window takes this title, which names it for VoiceOver (`SheetWindow`).
         self.title = title
+        if let field, inputRule != nil {
+            refreshInput(field.text, edited: false)
+            field.onChange = { [weak self] in self?.refreshInput($0, edited: true) }
+        }
         if case .message = kind {
             sheet?.close.isHidden = true
         }
@@ -236,7 +250,30 @@ package final class PromptSheet: FormSheetController {
         return field?.field
     }
 
-    /// Shows `text` under the fields of a question that asks for several values, where the user looks for why the
+    /// The sentence after the field or fields, initially hidden.
+    private func makeErrorLine() -> NSTextField {
+        let line = FormKit.label("", font: FormKit.helpFont, ink: .inputError, lines: 0)
+        errorLabel = line
+        line.isHidden = true
+        return line
+    }
+
+    /// Reflects an edit's validity in the original prompt. An untouched empty field does not start with an error.
+    private func refreshInput(_ raw: String, edited: Bool) {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let refusal = inputRule?(value)
+        confirmButton?.isEnabled = refusal == nil
+        if let refusal, edited || !value.isEmpty {
+            if errorLabel?.isHidden == true || errorLabel?.stringValue != refusal {
+                showError(refusal)
+            }
+        } else {
+            errorLabel?.isHidden = true
+            view.layoutSubtreeIfNeeded()
+        }
+    }
+
+    /// Shows `text` under the fields of a question, where the user looks for why the
     /// values can't be used; VoiceOver announces it.
     package func showError(_ text: String) {
         guard let errorLabel else {
@@ -300,7 +337,10 @@ package final class PromptSheet: FormSheetController {
 
     /// The confirming button: ends the sheet confirmed, where `confirms` lets it.
     @objc private func confirmPressed() {
-        guard confirms(self) else {
+        if let field, inputRule != nil {
+            refreshInput(field.text, edited: true)
+        }
+        guard confirmButton?.isEnabled == true, confirms(self) else {
             return
         }
         onEnd(.alertFirstButtonReturn)

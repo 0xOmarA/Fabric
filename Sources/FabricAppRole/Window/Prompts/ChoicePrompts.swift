@@ -39,6 +39,23 @@ extension SheetPrompts {
     package func askForText(
         _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
     ) -> ShownPrompt {
+        textPrompt(question, placeholder: placeholder, initial: initial, on: window, validation: nil, answer: answer)
+    }
+
+    /// Keeps invalid text and the reason under the field until the user corrects it or cancels.
+    @discardableResult
+    package func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        validating validation: @escaping @MainActor (String) -> String?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
+        textPrompt(question, placeholder: placeholder, initial: initial, on: window, validation: validation, answer: answer)
+    }
+
+    /// Presents the same field and footer with or without a validation rule.
+    private func textPrompt(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        validation: (@MainActor (String) -> String?)?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
         guard let window else {
             answer(.cancelled)
             return .gone
@@ -46,7 +63,7 @@ extension SheetPrompts {
         let field = FormTextBox(placeholder: placeholder)
         field.text = initial
         field.field.setAccessibilityLabel(question.message)
-        let sheet = PromptSheet(question: Self.words(of: question), field: field)
+        let sheet = PromptSheet(question: Self.words(of: question), field: field, validation: validation)
         _ = sheet.view
         field.onReturn = { [weak sheet] in
             sheet?.confirmButton?.performClick(nil)
