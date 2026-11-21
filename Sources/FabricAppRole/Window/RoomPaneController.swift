@@ -39,7 +39,7 @@ package final class RoomPaneController: NSViewController {
     /// line), filling the pane; the locked account's state hides it whole (`LockedAccountSlots`), so a room shown while
     /// the lock holds stays out of sight, and the pane never hides it itself. Files dropped anywhere on it go to the
     /// shown room's message box (`ConversationDropView`).
-    package let body: ConversationDropView = RoomPaneBody()
+    package let body = ConversationDropView()
     /// The bar shown in the composer's place while the account cannot send in the shown room (an invite, a left room).
     package private(set) var standingBar: RoomStandingBar?
     /// What the shown room's bottom area shows.
@@ -184,6 +184,7 @@ package final class RoomPaneController: NSViewController {
     /// Builds the views: the body, and in it the timeline, the composer area and the status line.
     package override func loadView() {
         let container = NSView()
+        body.acceptsContentFocus = true
         body.autoresizingMask = [.width, .height]
         container.addSubview(body)
         timeline.table.target = self
@@ -978,15 +979,6 @@ package enum PaneContent {
     case status(String)
     /// New Message's conversation before it exists (DESIGN.md 3.17.1): an empty body with this composer at its foot.
     case newConversation(ComposerController, line: String)
-}
-
-/// The conversation content holds focus during a tab change when buttons are outside the key-view loop.
-private final class RoomPaneBody: ConversationDropView {
-    /// Accepts a direct focus transfer from an outgoing editor even while the next tab is loading.
-    override var acceptsFirstResponder: Bool { true }
-
-    /// The content's controls supply the usual Tab stops.
-    override var canBecomeKeyView: Bool { false }
 }
 
 /// Which way a row's pin action changes the room's pinned list.

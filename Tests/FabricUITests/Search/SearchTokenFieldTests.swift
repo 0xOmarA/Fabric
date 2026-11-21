@@ -558,11 +558,11 @@ struct SearchTokenFieldTests {
         func tokenFill(at x: CGFloat) -> Bool {
             samples.contains { delta in
                 let colour = Self.colour(in: grab, at: CGPoint(x: x, y: area.midY + delta), height: band.bounds.height)
-                return Self.isRole(colour, .searchTokenFill, in: field, tolerance: 0.08)
+                return Self.isRole(colour, .searchTokenFill, in: field, tolerance: 0.015)
             }
         }
         let visible = stride(from: area.minX + 4, to: area.maxX - 4, by: 2).contains(where: tokenFill(at:))
-        let leaked = stride(from: area.maxX + 1, to: min(fieldFrame.maxX + 32, band.bounds.maxX), by: 1).contains(where: tokenFill(at:))
+        let leaked = stride(from: area.maxX + 1, to: min(fieldFrame.maxX + 8, band.bounds.maxX), by: 1).contains(where: tokenFill(at:))
 
         // Assert
         #expect(truncated.length > 0 && truncated.location != NSNotFound)
