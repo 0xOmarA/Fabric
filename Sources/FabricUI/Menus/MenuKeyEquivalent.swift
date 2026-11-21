@@ -42,6 +42,28 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, Custo
         return glyphs.filter { modifiers.contains($0.0) }.map(\.1).joined() + key
     }
 
+    /// The key as a readable, menu-style label in the panel or Settings.
+    package var display: String {
+        let keyLabel: String
+        switch key {
+        case "\t": keyLabel = "Tab"
+        case "\r": keyLabel = "Return"
+        case "\u{1b}": keyLabel = "Esc"
+        case "\u{7f}": keyLabel = "Delete"
+        case " ": keyLabel = "Space"
+        case Self.upArrow: keyLabel = "↑"
+        case Self.downArrow: keyLabel = "↓"
+        case Self.pageUp: keyLabel = "Page Up"
+        default:
+            if let raw = key.unicodeScalars.first?.value, (UInt32(NSF1FunctionKey)...UInt32(NSF35FunctionKey)).contains(raw) {
+                keyLabel = "F\(raw - UInt32(NSF1FunctionKey) + 1)"
+            } else {
+                keyLabel = key.uppercased()
+            }
+        }
+        return String(description.dropLast(key.count)) + keyLabel
+    }
+
     /// The up arrow's key character.
     package static let upArrow = String(UnicodeScalar(UInt32(NSUpArrowFunctionKey)).map(Character.init) ?? " ")
     /// The down arrow's key character.

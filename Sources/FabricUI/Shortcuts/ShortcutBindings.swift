@@ -1,4 +1,5 @@
 package import AppKit
+internal import Observation
 
 /// The result of proposing a binding.
 nonisolated package enum ShortcutBindingCheck: Equatable, Sendable {
@@ -14,6 +15,7 @@ nonisolated package enum ShortcutBindingCheck: Equatable, Sendable {
 
 /// The local choices layered over the command registry's defaults.
 @MainActor
+@Observable
 package final class ShortcutBindings {
     /// The live app's settings.
     package static let shared = ShortcutBindings(defaults: .standard)

@@ -6564,6 +6564,90 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Explanation when a verified sender changes identity.
     case timelineUndecryptableSenderIdentityChanged
 
+    /// Keyboard shortcut settings and help.
+    case shortcutsTitle
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsSearch
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsReset
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsRestoreDefaults
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsRestoreConfirm
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsRestoreTitle
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsRestoreMessage
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsUnbound
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsDefault
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsRecord
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsClear
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsCancel
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsMove
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsClashTitle
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsClashMessage
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsReserved
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsModifierRequired
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsInvalidTitle
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsScopeWindow
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsScopeSidebar
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsScopeMessage
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsScopeComposer
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsScopeThread
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsScopeSearch
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsScopeCall
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsScopeSheet
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsFurther
+
+    /// Keyboard shortcut settings and help.
+    case shortcutsUnsupported
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -16144,6 +16228,122 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineUndecryptableSenderIdentityChanged:
             return L10nTemplate(segments: [
                 .literal("You verified this person's identity before it changed. Verify them again to read their messages."),
+            ])
+        case .shortcutsTitle:
+            return L10nTemplate(segments: [
+                .literal("Keyboard Shortcuts"),
+            ])
+        case .shortcutsSearch:
+            return L10nTemplate(segments: [
+                .literal("Search commands or keys"),
+            ])
+        case .shortcutsReset:
+            return L10nTemplate(segments: [
+                .literal("Reset"),
+            ])
+        case .shortcutsRestoreDefaults:
+            return L10nTemplate(segments: [
+                .literal("Restore Defaults…"),
+            ])
+        case .shortcutsRestoreConfirm:
+            return L10nTemplate(segments: [
+                .literal("Restore Defaults"),
+            ])
+        case .shortcutsRestoreTitle:
+            return L10nTemplate(segments: [
+                .literal("Restore default keyboard shortcuts?"),
+            ])
+        case .shortcutsRestoreMessage:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" customized commands will return to their defaults."),
+            ])
+        case .shortcutsUnbound:
+            return L10nTemplate(segments: [
+                .literal("Unassigned"),
+            ])
+        case .shortcutsDefault:
+            return L10nTemplate(segments: [
+                .literal("Default: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .shortcutsRecord:
+            return L10nTemplate(segments: [
+                .literal("Press the new shortcut"),
+            ])
+        case .shortcutsClear:
+            return L10nTemplate(segments: [
+                .literal("Clear"),
+            ])
+        case .shortcutsCancel:
+            return L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .shortcutsMove:
+            return L10nTemplate(segments: [
+                .literal("Move Shortcut"),
+            ])
+        case .shortcutsClashTitle:
+            return L10nTemplate(segments: [
+                .literal("Shortcut already assigned"),
+            ])
+        case .shortcutsClashMessage:
+            return L10nTemplate(segments: [
+                .literal("Currently used by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(". Moving it clears the other assignment."),
+            ])
+        case .shortcutsReserved:
+            return L10nTemplate(segments: [
+                .literal("macOS reserves this key combination."),
+            ])
+        case .shortcutsModifierRequired:
+            return L10nTemplate(segments: [
+                .literal("Add a modifier key for this command."),
+            ])
+        case .shortcutsInvalidTitle:
+            return L10nTemplate(segments: [
+                .literal("Choose another shortcut"),
+            ])
+        case .shortcutsScopeWindow:
+            return L10nTemplate(segments: [
+                .literal("Window"),
+            ])
+        case .shortcutsScopeSidebar:
+            return L10nTemplate(segments: [
+                .literal("Sidebar"),
+            ])
+        case .shortcutsScopeMessage:
+            return L10nTemplate(segments: [
+                .literal("Messages"),
+            ])
+        case .shortcutsScopeComposer:
+            return L10nTemplate(segments: [
+                .literal("Composer"),
+            ])
+        case .shortcutsScopeThread:
+            return L10nTemplate(segments: [
+                .literal("Thread"),
+            ])
+        case .shortcutsScopeSearch:
+            return L10nTemplate(segments: [
+                .literal("Search"),
+            ])
+        case .shortcutsScopeCall:
+            return L10nTemplate(segments: [
+                .literal("Call"),
+            ])
+        case .shortcutsScopeSheet:
+            return L10nTemplate(segments: [
+                .literal("Sheet"),
+            ])
+        case .shortcutsFurther:
+            return L10nTemplate(segments: [
+                .literal("Fabric commands"),
+            ])
+        case .shortcutsUnsupported:
+            return L10nTemplate(segments: [
+                .literal("Unavailable"),
             ])
         }
     }
@@ -34751,5 +34951,232 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUndecryptableSenderIdentityChanged(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUndecryptableSenderIdentityChanged, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsTitle, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsSearch, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsReset(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsReset, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsRestoreDefaults(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsRestoreDefaults, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsRestoreConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsRestoreConfirm, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsRestoreTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsRestoreTitle, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsRestoreMessage(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsRestoreMessage, arguments: [.integer(count)])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsUnbound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsUnbound, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - keys: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsDefault(keys: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsDefault, arguments: [.plain(keys)])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsRecord(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsRecord, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsClear(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsClear, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsCancel, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsMove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsMove, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsClashTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsClashTitle, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - commands: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsClashMessage(commands: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsClashMessage, arguments: [.plain(commands)])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsReserved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsReserved, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsModifierRequired(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsModifierRequired, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsInvalidTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsInvalidTitle, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsScopeWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsScopeWindow, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsScopeSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsScopeSidebar, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsScopeMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsScopeMessage, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsScopeComposer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsScopeComposer, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsScopeThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsScopeThread, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsScopeSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsScopeSearch, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsScopeCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsScopeCall, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsScopeSheet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsScopeSheet, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsFurther(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsFurther, arguments: [])
+    }
+
+    /// Keyboard shortcut settings and help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsUnsupported, arguments: [])
     }
 }
