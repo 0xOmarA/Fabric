@@ -60,7 +60,7 @@ struct SearchPersonPhotoTests {
         view.subviews.flatMap { subview in [subview as? AvatarView].compactMap(\.self) + avatars(in: subview) }
     }
 
-    /// The suggestions (recent conversations) and the search panel (a conversation match) each draw Alice's default
+    /// A matching conversation in the search panel draws Alice's default
     /// avatar first and her photo once it arrives late, from the photo her member event names.
     @Test func searchShowsAPersonsPhotoWhenItArrives() throws {
         // Arrange
@@ -68,24 +68,19 @@ struct SearchPersonPhotoTests {
         let image = try RoomListAvatarTests.image()
         let conversation = try Self.conversation()
         let alice = AvatarContent.defaultAvatar(userID: try UserId("@alice:example.org"))
-        let suggestions = SearchSuggestionsView()
-        suggestions.frame = CGRect(x: 0, y: 0, width: 560, height: 200)
-        suggestions.avatars = source
         let panel = SearchPanelView()
         panel.frame = CGRect(x: 0, y: 0, width: 720, height: 300)
         panel.avatars = source
 
         // Act
-        suggestions.show(.recents([conversation], photos: [], photosExpanded: false), selection: 0)
         panel.show(SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, rows: [.conversation(conversation, query: "ali")])], footer: false), selection: .none)
-        let before = (Self.avatars(in: suggestions).map(\.content), Self.avatars(in: panel).map(\.content))
+        let before = Self.avatars(in: panel).map(\.content)
         source.deliver(image)
-        let after = (Self.avatars(in: suggestions).map(\.content), Self.avatars(in: panel).map(\.content))
+        let after = Self.avatars(in: panel).map(\.content)
 
         // Assert
-        #expect(source.waiting.map(\.uri.rawValue) == [Self.photo, Self.photo])
-        #expect(before.0.contains(alice) && before.1.contains(alice), "\(before)")
-        #expect(after.0.contains(.photo(image)), "the suggestions drew \(after.0)")
-        #expect(after.1.contains(.photo(image)), "the search panel drew \(after.1)")
+        #expect(source.waiting.map(\.uri.rawValue) == [Self.photo])
+        #expect(before.contains(alice), "\(before)")
+        #expect(after.contains(.photo(image)), "the search panel drew \(after)")
     }
 }

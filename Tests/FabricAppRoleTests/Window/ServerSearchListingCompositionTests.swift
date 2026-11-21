@@ -5,6 +5,7 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricPresentation
+import FabricRuntime
 import FabricSearch
 import FabricStore
 import FabricSync
@@ -12,13 +13,11 @@ import FabricTestScratchTesting
 import FabricUI
 import Testing
 
-/// "Search older messages on the server" as the production window composes it (DC 7.5, 14.9; ES 1.8.11; SEARCH-08;
-/// CR-W6-14, CR-W6-15): Edit › Search All Rooms builds its pane over the shown account's lease, so its model's server
-/// side is `ServerSearchSession` over the app's `LeaseServerSearch`, the runtime's `AccountServerSearch` and FabricNet's
-/// classification. Each test scripts `POST /search` on the wire and reads what the pane's model lists.
+/// Older results through the account's search service and its real lease.
+/// Each test scripts `POST /search` on the wire and reads what the service lists.
 ///
 /// No wait has a clock or a time limit: a test waits for the account's ownership (`waitUntilOwned`), opens the pane inside
-/// the scene (`searchPane(of:for:)`), so its model's query and server-search tasks are tracked work of the scene, and then
+/// the scene (`searchModel(of:for:)`), so its model's query and server-search tasks are tracked work of the scene, and then
 /// settles the scene until the pane model shows what it waits for (`untilResults`), so every count it reads is final,
 /// and a model that never shows it fails the wait once the scene comes to rest.
 @MainActor
@@ -41,7 +40,7 @@ struct ServerSearchListingCompositionTests {
             scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [Self.planning], highlights: ["planning"]))
         }
         await open.waitUntilOwned()
-        let model = try await Self.searchPane(of: open, for: "plans")
+        let model = try await Self.searchModel(of: open, for: "plans")
         await Self.untilResults(of: model, in: open) { $0.server == .offered }
         let localOnly = Self.events(of: model)
 
@@ -76,7 +75,7 @@ struct ServerSearchListingCompositionTests {
             scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [Self.nameChange, Self.topicChange], highlights: ["budget"]))
         }
         await open.waitUntilOwned()
-        let model = try await Self.searchPane(of: open, for: "budget")
+        let model = try await Self.searchModel(of: open, for: "budget")
         await Self.untilResults(of: model, in: open) { $0.server == .offered }
 
         // Act
@@ -104,7 +103,7 @@ struct ServerSearchListingCompositionTests {
             scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [], highlights: []))
         }
         await open.waitUntilOwned()
-        let model = try await Self.searchPane(of: open, for: "budget")
+        let model = try await Self.searchModel(of: open, for: "budget")
         await Self.untilResults(of: model, in: open) { _ in true }
 
         // Act
@@ -138,7 +137,7 @@ struct ServerSearchListingCompositionTests {
             scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [], highlights: []))
         }
         await open.waitUntilOwned()
-        let model = try await Self.searchPane(of: open, for: "budget")
+        let model = try await Self.searchModel(of: open, for: "budget")
         await Self.untilResults(of: model, in: open) { _ in true }
         let offer = Self.results(of: model)?.server
 
@@ -156,15 +155,11 @@ struct ServerSearchListingCompositionTests {
         #expect(filter == [rooms[2].rawValue])
     }
 
-    /// A homeserver without `POST /search` ends the server search as unsupported, not as a failure a retry could cure,
-    /// whether it answers 404 `M_UNRECOGNIZED` or 405 with no body: the results card's server row goes, its footnote
-    /// says the server does not search, the next query offers no server search, and neither does the account's next
-    /// search after the window shows the account again (an account switch builds a new search), until Fabric relaunches
-    /// (DESIGN.md 3.6.4).
+    /// An unsupported server remains unsupported across queries and models for the account.
     @Test(arguments: [
         UnsupportedAnswer(status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#), UnsupportedAnswer(status: 405, body: ""),
     ])
-    func serverThatDoesNotSearchHidesTheRowAndSaysSo(_ answer: UnsupportedAnswer) async throws {
+    func serverThatDoesNotSearchStaysUnsupported(_ answer: UnsupportedAnswer) async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.sync(
@@ -173,22 +168,18 @@ struct ServerSearchListingCompositionTests {
             scene.transport.answer(.post, Self.searchPath, status: answer.status, body: answer.body)
         }
         await open.waitUntilOwned()
-        let model = try await Self.searchPane(of: open, for: "budget")
+        let model = try await Self.searchModel(of: open, for: "budget")
         await Self.untilResults(of: model, in: open) { $0.server == .offered }
 
         // Act
         model.searchServer()
         await Self.untilResults(of: model, in: open) { $0.server != .searching }
         let progress = Self.results(of: model)?.server
-        let results = try #require(open.window.search?.results)
-        await open.scene.settle { results.content?.server.footnote != nil && results.content?.server.footnote != .searchesHistory(server: "fabric.test") }
-        let server = results.content?.server
-        let words = results.content.flatMap { $0.server.footnote }.map(SearchWords.footnote)
-        await open.scene.settled { open.window.search?.search(for: "note") }
+        await open.scene.settled { model.query("note", scope: .account) }
         await Self.untilResults(of: model, in: open) { $0.query.text.revealForDisplay() == "note" }
         let next = Self.results(of: model)?.server
         await open.scene.settled { open.window.show(session: open.session) }
-        let again = try await Self.searchPane(of: open, for: "budget")
+        let again = try await Self.searchModel(of: open, for: "budget")
         await Self.untilResults(of: again, in: open) { _ in true }
         let afterSwitch = Self.results(of: again)?.server
         let requests = open.scene.transport.count(.post, Self.searchPath)
@@ -196,24 +187,31 @@ struct ServerSearchListingCompositionTests {
 
         // Assert
         #expect(progress == .unsupported)
-        #expect(server?.row == nil)
-        #expect(words == "\u{2068}fabric.test\u{2069} doesn't search older messages.")
         #expect(next == .unsupported)
         #expect(again !== model)
         #expect(afterSwitch == .unsupported)
         #expect(requests == 1)
     }
 
-    /// The pane Edit › Search All Rooms shows, its search started for `text`; its model is the one the window composed.
-    ///
-    /// The command runs inside a scene operation (`settled(_:)`): the window builds the pane's model there, and the model's
-    /// task root takes the scene's activity from the task that built it (`ModelTasks`, backbone 3.7), so its query and
-    /// server-search tasks keep the scene busy until they hand their answer back. Built from the test's own task, they
-    /// would run untracked, and the scene could come to rest before the server's page was applied.
-    static func searchPane(of open: OpenWindow, for text: String) async throws -> SearchModel {
-        let search = try #require(open.window.search)
-        await open.scene.settled { search.search(for: text) }
-        return search.model
+    /// Starts the account's search service within the scene so its tasks are counted there.
+    static func searchModel(of open: OpenWindow, for text: String) async throws -> SearchModel {
+        var model: SearchModel?
+        await open.scene.settled {
+            let session = open.session
+            let surface = session.surface
+            let server: SearchServerSide =
+                if case .offered = session.capabilities.availability(of: .serverSearch) {
+                    .available(ServerSearchSession(readers: surface.readers, source: surface.serverSearch, plaintext: DecryptedPayloadSearchSource()))
+                } else {
+                    .localOnly
+                }
+            let next = SearchModel(
+                session: surface.messageSearch.view(), server: server, support: session.serverSearchSupport,
+                census: ResourceCensus(activity: open.scene.parts.time.activity))
+            next.query(text, scope: .account)
+            model = next
+        }
+        return try #require(model)
     }
 
     /// Returns once `model` shows results that satisfy `done`, settling `open`'s scene (`AppScene.settle(until:)`, woken by

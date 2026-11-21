@@ -144,13 +144,19 @@ package final class SearchPageModel: Observable {
         today()
     }
 
-    /// Searches `text`, as typed in the field (Return). Words the person chose to search as typed stay chosen while the
-    /// text is the same (T9).
-    package func search(_ text: String) {
+    /// Searches the field's text. An explicit kind replaces the current kind before the query runs.
+    /// Words chosen as typed stay chosen while the text is the same (T9).
+    package func search(_ text: String, showing kind: SearchResultKind? = nil) {
         if text != chosenAsTyped {
             chosenAsTyped = nil
         }
-        if turnedToPeople {
+        if let kind {
+            kindChosen = true
+            turnedToPeople = false
+            if kind != storedKind {
+                mutate(\.kind) { storedKind = kind }
+            }
+        } else if turnedToPeople {
             turnedToPeople = false
             mutate(\.kind) { storedKind = .messages }
         }
@@ -624,6 +630,14 @@ package struct SearchPageShown {
 
     /// Whether any page currently listed contains an approximate older mention.
     package let olderMention: Bool
+
+    /// The source's count when available. Loaded results are only a lower bound while more pages may exist.
+    package var resultCount: SearchCount {
+        if let count = counts[request.kind] {
+            return count
+        }
+        return page.next == nil && page.ranked == .everyMatch ? .exact(items.count) : .atLeast(items.count)
+    }
 
     /// The same page, loading more or not.
     func loading(more: Bool) -> SearchPageShown {

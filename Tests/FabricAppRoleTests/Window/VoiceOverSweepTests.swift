@@ -203,33 +203,31 @@ struct VoiceOverSweepTests {
         #expect(lists == [L10n.roomListLabel(), L10n.timelineLabel()], "\(lists) \(texts)")
     }
 
-    /// Search results read as a named list whose rows VoiceOver reaches, the tabs as "Result Types" with All
-    /// selected and the scope as its radio group; the result count is announced once for the query, at medium priority,
-    /// once typing has paused (the window's clock reaches the pause).
+    /// The cards and category menu are reachable in the composed page. The count is announced once for the query.
     @Test func searchResultsAreReachableAndTheirCountIsAnnouncedOnce() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let search = try #require(open.window.search)
         let window = open.window.window
-        let count = SearchWords.count(2)
+        let count = SearchPageWords.count(.exact(2), locale: search.page.locale)
 
         // Act
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { search.results.content?.cards.count == 2 && open.scene.announcements.spoken.contains(count) }
+        await open.scene.settle { search.page.cards.count == 2 && open.scene.announcements.spoken.contains(count) }
         window?.layoutIfNeeded()
         let findings = VoiceOverSweep.findings(of: window)
-        let tabs = Self.selection(in: L10n.a11ySearchTabs(), of: window)
-        let scope = Self.selection(in: L10n.searchScopeLabel(), of: window)
-        let rows = VoiceOverSweep.report(of: window).elements.filter { $0.role == .cell && $0.path.contains { $0.hasPrefix("SearchResultsTableView") } }
+        let elements = VoiceOverSweep.report(of: window).elements
+        let category = elements.filter { $0.role == .menuButton && $0.label == L10n.searchPageKindSpoken() }
+        let rows = elements.filter { $0.role == .cell && $0.path.contains { $0.hasPrefix("SearchPageCardView") } }
         let spoken = open.scene.announcements.spoken
         await open.close()
 
         // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(rows.count >= 2, "\(rows.map(\.label))")
-        #expect(tabs.map(\.selected) == [true, false, false, false], "\(tabs.map(\.label))")
-        #expect(scope.map(\.selected) == [true, false], "\(scope.map(\.label))")
+        #expect(category.count == 1)
+        #expect(category.first?.element.accessibilityValue() as? String == SearchPageWords.kind(.messages))
         #expect(spoken.filter { $0 == count }.count == 1, "\(spoken)")
         #expect(open.scene.announcements.priorities.last == .medium)
     }

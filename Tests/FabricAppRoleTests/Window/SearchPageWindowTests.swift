@@ -150,7 +150,7 @@ struct SearchPageWindowTests {
             open.window.useSearchResultsPage(source: source, today: { Date(timeIntervalSince1970: 1_700_100_000) }, calendar: Self.utc)
         }
         let search = try #require(open.window.search)
-        let page = try #require(search.page)
+        let page = search.page
         page.model.itemReader = nil
         await open.scene.settled { search.search(for: "message") }
         await open.scene.settle { page.cards.count == 30 }
@@ -207,7 +207,7 @@ struct SearchPageWindowTests {
             controller.useSearchResultsPage(source: controller.seamResultsSource(of: open.session), today: { now }, calendar: calendar)
         }
         let search = try #require(controller.search)
-        let page = try #require(search.page)
+        let page = search.page
         let reader = try #require(page.model.itemReader)
         page.model.itemReader = HeldSearchItems(reader: reader, gate: gate)
         await open.scene.settled { search.search(for: "message") }
@@ -478,7 +478,7 @@ struct SearchPageWindowTests {
         }
         let search = try #require(controller.search)
         await open.scene.settled { search.search(for: query) }
-        let page = try #require(search.page)
+        let page = search.page
         await open.scene.settle { ready(page) }
         return page
     }

@@ -463,7 +463,6 @@ package final class MainWindowController: NSWindowController {
             self?.bringForward()
         }
         pane.hostWindow = window
-        searchField.panelGeneration = parts.searchPanel
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell

@@ -61,10 +61,10 @@ struct ComposingCommandsTests {
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let search = try #require(controller.search)
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { search.results.content?.cards.count == 6 }
-        search.results.choose(tab: .messages)
-        let card = try #require(search.results.content?.cards.first { $0.hit.room == open.rooms[1] })
-        await open.scene.settled { search.results.choose(card.hit.event) }
+        await open.scene.settle { search.page.cards.count == 6 }
+        search.page.model.choose(.messages)
+        let card = try #require(search.page.cards.first { $0.result.record.room == open.rooms.last })
+        await open.scene.settled { search.page.choose(card.result.record.event) }
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
         let previewed = open.rooms[1]
         let account = open.account.key
@@ -75,7 +75,7 @@ struct ComposingCommandsTests {
         await open.session.composing.recorded()
         let whilePreviewed = try await open.scene.recordedTypingState(of: previewed, account: account)
         let kindsWhilePreviewed = try await open.scene.intentKinds(of: account)
-        await open.scene.settled { search.results.insertNewline(nil) }
+        await open.scene.settled { search.page.commitChosen() }
         await open.scene.settle { !search.isOpen && open.session.shownRoom == previewed }
         let opened = try #require(controller.pane.composer)
         opened.textView.insertText("i", replacementRange: NSRange(location: NSNotFound, length: 0))

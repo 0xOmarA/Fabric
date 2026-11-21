@@ -2,6 +2,7 @@ import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
@@ -33,7 +34,7 @@ struct HeadingsCompositionTests {
         let profile = HeadingCheck.headings(in: window.window)
         let search = try #require(window.search)
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { search.results.content != nil }
+        await open.scene.settle { if case .shown = search.page.model.state { true } else { false } }
         window.window?.layoutIfNeeded()
         let results = HeadingCheck.headings(in: window.window)
         _ = await RoomFormsCompositionTests.form(in: open) { $0.perform(.newRoom) }

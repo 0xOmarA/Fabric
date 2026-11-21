@@ -359,5 +359,21 @@
       "Sources/FabricUI/Timeline/Interactions/ReactionPillsView.swift": 2,
       "Sources/FabricUI/Timeline/Interactions/RowInteractionsLayout.swift": 1
     }
+  },
+  {
+    "name": "SearchCategoryPicker",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchCategoryPicker.swift"
+    ],
+    "call": "\\bSearchCategoryPicker\\s*\\(",
+    "bypass": "\\bcase\\s+kind\\s*\\(SearchResultKind\\)|(?:class|struct)\\s*\\w*SearchCategoryPicker\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchSuggestionsSurface",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionsSurface.swift"
+    ],
+    "call": "\\bSearchSuggestionsSurface\\s*\\(",
+    "bypass": "(?:class|struct)\\s*(?:SearchSuggestionsSurface|SearchSuggestionsView)\\s*[:{]|\\bfieldRowHeight\\b"
   }
 ]
