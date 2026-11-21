@@ -327,7 +327,7 @@ struct MemberMenuCompositionTests {
         try Self.choose(L10n.detailsBanPerson(), in: menu)
         await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
         let whilePending = Self.titles(sheet.members.memberMenu?(Self.carol))
-        open.scene.transport.answer(.post, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"refused"}"#)
+        open.scene.transport.answerOnce(.post, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"refused"}"#)
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         let afterRefusal = Self.titles(sheet.members.memberMenu?(Self.carol))
         await open.close()

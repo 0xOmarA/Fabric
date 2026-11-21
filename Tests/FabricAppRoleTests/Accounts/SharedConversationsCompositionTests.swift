@@ -47,7 +47,7 @@ struct SharedConversationsCompositionTests {
         let shared = { panel.body.cardViews.flatMap(\.rowViews).first { $0.rowCommand == .sharedConversations } }
         let prefetched = panel.pages.isEmpty
         let localCount = shared()?.detail?.stringValue
-        open.scene.transport.answer(.get, Self.path, status: 200, body: #"{"joined":["!room0:fabric.test"],"count":2,"next_batch":"more"}"#)
+        open.scene.transport.answerOnce(.get, Self.path, status: 200, body: #"{"joined":["!room0:fabric.test"],"count":2,"next_batch":"more"}"#)
         await open.scene.settle { shared()?.detail?.stringValue == "2" }
         _ = shared()?.accessibilityPerformPress()
         let page = try #require(panel.pages.last?.cards)
@@ -59,7 +59,7 @@ struct SharedConversationsCompositionTests {
         let focused = window.makeFirstResponder(first)
 
         // Act
-        open.scene.transport.answer(.get, Self.path, status: 200, body: #"{"joined":["!b:fabric.test"],"count":2}"#)
+        open.scene.transport.answerOnce(.get, Self.path, status: 200, body: #"{"joined":["!b:fabric.test"],"count":2}"#)
         let more = page.cardViews.first?.rowViews.first { row in
             if case .link(_, .showMore) = row.row { return true }
             return false
@@ -69,7 +69,7 @@ struct SharedConversationsCompositionTests {
         let pending = page.cardViews.first?.rowViews.last
         let showedSkeleton = pending?.subviews.contains { $0 is SkeletonView } == true
         let hidPendingAction = pending?.rowCommand == nil
-        open.scene.transport.answer(.get, Self.summary, status: 200, body:
+        open.scene.transport.answerOnce(.get, Self.summary, status: 200, body:
             #"{"room_id":"!b:fabric.test","name":"Elsewhere","num_joined_members":3,"world_readable":false,"guest_can_join":false,"join_rule":"public"}"#)
         await open.scene.settle { page.cardViews.first?.rowViews.last?.title.stringValue == "Elsewhere" }
         let resolved = page.cardViews.first?.rowViews.last

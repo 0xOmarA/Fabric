@@ -425,6 +425,9 @@ extension MainWindowController {
         details.sheet = sheet
         details.sheetWindow = sheetWindow
         if let feed {
+            if let shown = feed.shown {
+                readGuestMessageAvailability(for: Set(shown.groups.flatMap(\.members).map(\.id)), in: session)
+            }
             details.presenceWatch = EphemeralWatch(session: session) { [weak self, weak feed, weak session] in
                 feed?.presenceChanged()
                 if let self, let session, self.session === session {

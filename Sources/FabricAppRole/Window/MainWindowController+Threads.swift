@@ -264,22 +264,24 @@ extension MainWindowController {
             return
         }
         waitForThreadRoot(thread.model)
-        if heldRoot == nil, threadCardOpening === opening, !opening.preparingPlace {
-            let focusWasInCard = focusedRegion == .rightCard
-            saveThreadDraft()
-            yieldProfilePanel()
-            threadCard.showRootPending()
-            inspector.show(.thread(timeline.room, root: root), controller: threadCard)
-            sideCard.slots.fill(.header, with: threadCard.headerSlot)
-            self.timeline.openThreadRoot = nil
-            if !split.isRightCardShown {
-                split.showRightCard(true)
-            }
-            if focusWasInCard {
-                window?.makeFirstResponder(threadCard.header.close)
-            }
-            fetchThreadRoot(opening, in: session)
+    }
+
+    /// Once the local read has no root, the requested thread's right card takes over while the event is fetched.
+    private func showPendingThreadRoot(_ opening: ThreadCardOpening, in session: AccountSession) {
+        let focusWasInCard = focusedRegion == .rightCard
+        saveThreadDraft()
+        yieldProfilePanel()
+        threadCard.showRootPending()
+        inspector.show(.thread(opening.conversation.room, root: opening.root), controller: threadCard)
+        sideCard.slots.fill(.header, with: threadCard.headerSlot)
+        timeline.openThreadRoot = nil
+        if !split.isRightCardShown {
+            split.showRightCard(true)
         }
+        if focusWasInCard {
+            window?.makeFirstResponder(threadCard.header.close)
+        }
+        fetchThreadRoot(opening, in: session)
     }
 
     /// Runs the root read and shows its placeholder only when the same attempt is still unresolved after 150 ms.
@@ -376,7 +378,12 @@ extension MainWindowController {
             }
         }
         guard case .read(let item?) = model.threadRoot else {
-            if let reads = opening.readAfterFetch, model.windowReads > reads {
+            if opening.attempt == 0 {
+                switch content {
+                case .loaded, .failedKeeping, .failed: showPendingThreadRoot(opening, in: session)
+                case .loading: break
+                }
+            } else if let reads = opening.readAfterFetch, model.windowReads > reads {
                 switch content {
                 case .failed(let failure), .failedKeeping(_, let failure):
                     showThreadRootStoreFailure(opening, failure: failure)

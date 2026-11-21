@@ -56,7 +56,7 @@ struct ThreadRootFetchCompositionTests {
         await open.scene.time.advance(by: .milliseconds(1))
         await open.scene.settle { Self.feedback(SkeletonView.self, in: card.view) != nil }
         let showedSkeleton = Self.feedback(SkeletonView.self, in: card.view) != nil
-        open.scene.transport.answer(.get, Self.rootPath, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"gone"}"#)
+        open.scene.transport.answerOnce(.get, Self.rootPath, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"gone"}"#)
         await open.scene.settle { Self.feedback(InlineErrorLineView.self, in: card.view) != nil }
         let failure = Self.feedback(InlineErrorLineView.self, in: card.view)
         let keptSkeleton = Self.feedback(SkeletonView.self, in: card.view) != nil
@@ -183,7 +183,7 @@ struct ThreadRootFetchCompositionTests {
     /// empty and `script` applied to the wire.
     static func launch(_ script: @escaping (HeldTransport) -> Void) async throws -> OpenWindow {
         let replyMessage = SceneMessage(room: room, id: reply.rawValue, type: "m.room.message", content: threadReply("the cafe", to: root), timestamp: 1_700_000_200_000)
-        let open = try await OpenWindow.launch(rooms: 1, extra: [replyMessage]) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [replyMessage]) { scene, _ in
             scene.transport.answer(.get, Self.threadsPath, status: 200, body: #"{"chunk":[]}"#)
             script(scene.transport)
         }

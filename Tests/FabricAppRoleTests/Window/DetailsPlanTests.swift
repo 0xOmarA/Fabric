@@ -319,7 +319,7 @@ struct DetailsPlanTests {
         #expect(allowed)
         #expect(!oldGuest)
         #expect(rows(allowed).rows.first == .addPeople)
-        #expect(rows(denied).rows.isEmpty)
+        #expect(rows(denied).rows == [.loadingAll])
     }
 
     /// A space's Invite People… shows where the user's power reaches its `invite` level and not below.
