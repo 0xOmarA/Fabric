@@ -453,5 +453,13 @@
     ],
     "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
     "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "UnreadBannerClearance",
+    "owners": [
+      "Sources/FabricComponents/Messages/UnreadBannerClearance.swift"
+    ],
+    "call": "\\b(?:UnreadBannerClearance\\.(?:frame|markerOffset|coveredBand|coverFrame)|UnreadBannerCoverView)\\s*\\(",
+    "bypass": "\\b(?:enum\\s+UnreadBannerClearance|class\\s+UnreadBannerCoverView)\\b"
   }
 ]
