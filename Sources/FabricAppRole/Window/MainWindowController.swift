@@ -783,6 +783,7 @@ package final class MainWindowController: NSWindowController {
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
             typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.conversationActivityOffered,
             storedRowCap: parts.storedRowCap,
+            sidebarDisclosure: { [preferences = parts.preferences] in preferences.sidebarDisclosure(for: $0) },
             rejoinHeldRoom: { [weak self] room, session in self?.joinPreviewed(room, via: [], guests: false, in: session) },
             withdrawRoomRequest: { [weak self] room, session in self?.cancelRequest(room, in: session) },
             previewSuccessor: { [weak self] room, via, session in self?.presentRoomPreview(.room(room), via: via, in: session) },
