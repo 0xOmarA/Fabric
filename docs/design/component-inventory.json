@@ -2032,5 +2032,53 @@
     ],
     "call": "\\bHistoryGapWeather\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+HistoryGapWeather\\s*[:{]"
+  },
+  {
+    "name": "FormReadingText",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormReadingText.swift"
+    ],
+    "call": "\\b(?:FormReadingText|PrefsText)\\s*\\(",
+    "bypass": "\\bstruct\\s+FormReadingText\\b"
+  },
+  {
+    "name": "FormShortcutKey",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormReadingText.swift"
+    ],
+    "call": "\\bFormShortcutKey\\s*\\(",
+    "bypass": "\\bstruct\\s+FormShortcutKey\\b"
+  },
+  {
+    "name": "SettingsListCard",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsListCard.swift"
+    ],
+    "call": "\\bSettingsListCard\\s*\\(",
+    "bypass": "\\bstruct\\s+SettingsListCard\\b"
+  },
+  {
+    "name": "SettingsListRemoveMark",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsListCard.swift"
+    ],
+    "call": "\\bSettingsListRemoveMark\\s*\\(",
+    "bypass": "\\bstruct\\s+SettingsListRemoveMark\\b"
+  },
+  {
+    "name": "SettingsEmptyList",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsListCard.swift"
+    ],
+    "call": "\\bSettingsEmptyList\\s*\\(",
+    "bypass": "\\bstruct\\s+SettingsEmptyList\\b"
+  },
+  {
+    "name": "ChoiceRowTitle",
+    "owners": [
+      "Sources/FabricComponents/Forms/ChoiceRowLayout.swift"
+    ],
+    "call": "\\bChoiceRowTitle\\s*\\(",
+    "bypass": "\\bstruct\\s+ChoiceRowTitle\\b"
   }
 ]

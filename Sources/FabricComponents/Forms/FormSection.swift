@@ -11,7 +11,7 @@ nonisolated package enum FormSectionMetrics {
     /// Space before and after a divider, or between undivided groups.
     package static let breakGap: CGFloat = 24
     /// The divider's stroke height.
-    fileprivate static let ruleHeight: CGFloat = 1
+    static let ruleHeight: CGFloat = 1
 }
 
 /// A form section places its description and rows below its heading. A section without rows takes no space and
