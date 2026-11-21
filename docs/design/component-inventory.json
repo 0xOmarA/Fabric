@@ -707,5 +707,13 @@
     ],
     "call": "\\bVideoPlayMark(?:View)?\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*VideoPlayMark(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "RightCardTransition",
+    "owners": [
+      "Sources/FabricComponents/Shell/RightCardTransition.swift"
+    ],
+    "call": "\\bRightCardTransition\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*RightCardTransition\\w*\\s*[:{]"
   }
 ]

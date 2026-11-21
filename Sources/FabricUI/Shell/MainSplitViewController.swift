@@ -81,6 +81,8 @@ package final class MainSplitViewController: NSSplitViewController {
     package private(set) var listWidthBeforeSearch: CGFloat = 0
     /// Called after the layout changed, so the shell places its cards and corners again.
     package var layoutChanged: () -> Void = {}
+    /// Lets the shell present a right-card change over the committed native split.
+    package var rightCardPresentation: (_ opening: Bool, _ animated: Bool, _ apply: () -> Void) -> Void = { _, _, apply in apply() }
     /// The window's width, which the shell gives the split at each layout (the 1100 pt rule reads it).
     package var windowWidth: CGFloat = 0
     /// The field the trailing card leaves before the window's trailing edge, which the shell gives the split at each
@@ -353,7 +355,13 @@ package final class MainSplitViewController: NSSplitViewController {
     /// only when that collapse was the shell's. Either way the split is laid out at once, so the conversation takes its
     /// new width while the caller still knows which message it opened or closed a thread for (the conversation keeps
     /// that message where it was, the owner's report of 2026-11-17).
-    package func showRightCard(_ shown: Bool) {
+    package func showRightCard(_ shown: Bool, animated: Bool = false) {
+        if animated, shown == isRightCardShown { return }
+        rightCardPresentation(shown, animated) { self.setRightCardShown(shown) }
+    }
+
+    /// Commits the native divider while the caller still holds the anchor it opened or closed the card from.
+    private func setRightCardShown(_ shown: Bool) {
         guard shown != isRightCardShown else {
             return
         }
