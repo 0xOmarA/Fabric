@@ -247,6 +247,7 @@ package final class RepliesBarView: NSView, PointerFollowing {
         super.init(frame: .zero)
         wantsLayer = true
         clipsToBounds = false
+        drawing.appearanceHost = self
         addSubview(drawing)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
