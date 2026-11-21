@@ -663,45 +663,38 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// full height, as Slack's sidebar (C34, `listPill`: 0 to 28 pt); on a standard row the whole row, as Slack's list
     /// with previews.
     package var selectionRect: NSRect {
-        guard !isMention, density == .compact else {
-            return bounds
-        }
-        let inset = FabricMetric[.listRowInset]
-        return NSRect(x: inset, y: 0, width: max(bounds.width - 2 * inset, 0), height: bounds.height)
+        isMention ? bounds : conversationPlate.fillRect
     }
 
     /// The hairline at a standard row's foot, across the whole row, as between the rows of Slack's list with previews
     /// (nil on a compact row; tests read it back).
     package var separatorRect: NSRect? {
-        guard !isMention, density == .standard else {
-            return nil
-        }
-        let line = SidebarRowMetrics.dmSeparatorHeight
-        return NSRect(x: 0, y: bounds.height - line, width: bounds.width, height: line)
+        isMention ? nil : conversationPlate.separatorRect
+    }
+
+    /// Home and DMs use the kit's measured conversation plates.
+    private var conversationPlate: SidebarRowPlate {
+        SidebarRowPlate(density == .compact ? .compactConversation : .directMessage, in: bounds, metrics: SidebarRowMetrics.plate)
     }
 
     /// Draws the row, then a standard row's hairline over its fills, then the keyboard focus ring.
     package override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        guard !isMention else { return }
+        let plate = conversationPlate
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        if let separatorRect {
-            FabricColor.resolved(.listTile, in: appearance).color.setFill()
-            separatorRect.fill()
+        if plate.separatorRect != nil {
+            plate.drawSeparator(FabricColor.resolved(.listTile, in: appearance).color)
         }
-        if let focusRingRect {
-            FabricColor.resolved(isSelected ? .listSelectedText : .listFocusRing, in: appearance).color.setStroke()
-            let radius = SidebarRowMetrics.focusStrokeRadius
-            let ring = NSBezierPath(roundedRect: focusRingRect, xRadius: radius, yRadius: radius)
-            ring.lineWidth = SidebarRowMetrics.focusStrokeWidth
-            ring.stroke()
+        if keyboardFocused {
+            plate.drawFocus(FabricColor.resolved(isSelected ? .listSelectedText : .listFocusRing, in: appearance).color)
         }
     }
 
     /// The line the keyboard focus ring is stroked along while the row holds the keyboard cursor: 2 pt wide, its outer
     /// edge 2 pt inside the pill, radius 6 (C34, 3.32.5); nil otherwise (tests read it back).
     package var focusRingRect: NSRect? {
-        let inset = SidebarRowMetrics.focusStrokeInset
-        return !isMention && keyboardFocused ? selectionRect.insetBy(dx: inset, dy: inset) : nil
+        !isMention && keyboardFocused ? conversationPlate.focusRect : nil
     }
 
     /// Conversation rows use the list theme. The kit's card draws Mentions selection.
@@ -710,8 +703,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        FabricColor.resolved(windowKey == .key ? .listSelected : .listSelectedInactive, in: appearance).color.setFill()
-        NSBezierPath(roundedRect: selectionRect, xRadius: pillRadius, yRadius: pillRadius).fill()
+        conversationPlate.drawFill(FabricColor.resolved(windowKey == .key ? .listSelected : .listSelectedInactive, in: appearance).color)
     }
 
     /// The conversation row's hover pill when it has no selection. The kit draws the mention card.
@@ -723,8 +715,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        FabricColor.resolved(.listHover, in: appearance).color.setFill()
-        NSBezierPath(roundedRect: selectionRect, xRadius: pillRadius, yRadius: pillRadius).fill()
+        conversationPlate.drawFill(FabricColor.resolved(.listHover, in: appearance).color)
     }
 
     /// No separators between rows.
@@ -734,7 +725,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// as Slack's list with previews (C34).
     static func pillRadius(_ density: RoomListDensity) -> CGFloat {
         switch density {
-        case .compact: MetricToken.listPillRadius.numbers[0]
+        case .compact: SidebarRowMetrics.compactPlateRadius
         case .standard: 0
         }
     }

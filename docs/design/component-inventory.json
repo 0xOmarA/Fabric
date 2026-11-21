@@ -368,6 +368,14 @@
     "bypass": "(?:class|struct)\\s*(?:SearchSuggestionsSurface|SearchSuggestionsView)\\s*[:{]|\\bfieldRowHeight\\b"
   },
   {
+    "name": "SidebarRowPlate",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowPlate.swift"
+    ],
+    "call": "\\bSidebarRowPlate\\s*\\(",
+    "bypass": "\\bNSBezierPath\\s*\\(\\s*roundedRect:\\s*(?:selectionRect|focusRingRect)\\b|\\bpill\\.lineWidth\\s*=\\s*2\\b"
+  },
+  {
     "name": "ReplySummary",
     "owners": [
       "Sources/FabricComponents/Messages/ReplySummaryLayout.swift",

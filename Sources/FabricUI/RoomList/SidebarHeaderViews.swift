@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricStrings
 
 /// A section header row of the list pane ([C33 Section header], DESIGN.md 3.4.3), Slack's: 28 pt, with 10 pt of space
@@ -166,7 +167,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         let side = SectionCaretView.side
         let caretCentre = FabricMetric[.listChevronCentre]
         chevron.frame = NSRect(x: caretCentre - side / 2, y: (centreY - side / 2).rounded(), width: side, height: side)
-        let x = FabricMetric[.listSectionLabel] - Self.labelPadding
+        let x = FabricMetric[.listSectionLabel] - SidebarRowMetrics.labelPadding
         label.sizeToFit()
         label.frame = NSRect(
             x: x, y: (centreY - label.frame.height / 2).rounded(), width: min(label.frame.width, max(bounds.width - x - FabricMetric[.listTrailingInset], 0)),
@@ -179,18 +180,13 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
             return
         }
         let gap = header.first ? 0 : FabricMetric[.listSectionGap]
-        let inset = FabricMetric[.listRowInset]
-        let rect = NSRect(x: inset, y: gap, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - gap, 0))
+        let plate = SidebarRowPlate(.section(gap: gap), in: bounds, metrics: SidebarRowMetrics.plate)
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
-        let pill = NSBezierPath(roundedRect: rect, xRadius: RoomListRowView.pillRadius(.compact), yRadius: RoomListRowView.pillRadius(.compact))
         if hovered {
-            FabricColor.resolved(.listHover, in: appearance).color.setFill()
-            pill.fill()
+            plate.drawFill(FabricColor.resolved(.listHover, in: appearance).color)
         }
         if keyboardFocused {
-            FabricColor.resolved(.focusRing, in: appearance).color.setStroke()
-            pill.lineWidth = 2
-            pill.stroke()
+            plate.drawFocus(FabricColor.resolved(.focusRing, in: appearance).color)
         }
     }
 
@@ -223,9 +219,6 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         keyboardFocused = false
         onToggle = { _ in }
     }
-
-    /// The padding a label's cell keeps before its text, so the text itself starts at `listSectionLabel`.
-    private static let labelPadding: CGFloat = 2
 }
 
 /// Slack's section caret: a filled triangle 7 pt wide and 4.5 pt deep pointing down, or the same pointing toward the
