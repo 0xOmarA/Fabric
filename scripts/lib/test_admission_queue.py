@@ -39,7 +39,10 @@ if verb == 'submit':
     id = f'1120-170000-{len(list(jobs.glob("*.json"))):04x}'
     cwd = opts['--cwd']
     call = args[boundary + 1:]
-    if opts.get('--label', '').endswith(': manifest'):
+    label = opts.get('--label', '')
+    rehearsal = label.startswith('OWNER speed act ')
+    step = label.removeprefix('OWNER speed act ') if rehearsal else label.rpartition(': ')[2]
+    if step == 'manifest':
         call = [sys.executable, '-c',
                 "import shutil,sys; shutil.copyfile('Package.swift', sys.argv[1])", call[-1]]
     start = time.time()
@@ -49,10 +52,10 @@ if verb == 'submit':
             time.sleep(0.05)
     with (logs / (id + '.log')).open('wb') as log:
         child = subprocess.Popen(call, cwd=cwd, stdout=log, stderr=subprocess.STDOUT,
-                                 env={**os.environ, 'TOY_LIMITER_LABEL': opts.get('--label', '')})
+                                 env={**os.environ, 'TOY_LIMITER_LABEL': f'admission rehearsal: {step}' if rehearsal else label})
         status = child.wait()
     fields = dict(child_pid=child.pid, cwd=cwd, started=start, ended=time.time(),
-                  status='done', exit=status, cmd=call)
+                  status='done', exit=status, cmd=call, label=label)
     (jobs / (id + '.json')).write_text(json.dumps(fields))
     print(id)
 elif verb in ('wait', 'status', 'log'):
@@ -154,7 +157,7 @@ def git(*arguments):
 
 root = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir')).parent
 candidate = git('rev-parse', 'HEAD')
-plans = [json.loads(plan.read_text()) for plan in root.glob('.build/admission-queue/run-*/selection.json')]
+plans = [json.loads(plan.read_text()) for plan in root.glob('.build/admission-*/run-*/selection.json')]
 stage = f'selected-{suite}' if narrow else f'retry-report-{suite}' if repeat else reports.name
 trace = dict(suite=suite, stage=stage, main=git('rev-parse', 'develop'),
              origin=git('ls-remote', 'origin', 'refs/heads/develop').split()[0], candidate=candidate,
@@ -508,6 +511,56 @@ done
         self.assertEqual(row["files"], {"MathTests": ["Four.swift"]})
         self.assertEqual(row["disposition"], "audit-green")
         self.assertTrue(row["published_before_full_check"])
+
+    def test_fast_selector_proves_a_batch_before_either_head_lands(self):
+        self.selector_setup()
+        first = self.submit("first", "Tests/MathTests/Four.swift", "@Test func four() {} // check\n")
+        second = self.submit("second", "Tests/OtherTests/Other.swift", "@Test func unrelated() {} // check\n")
+        self.queue("--fast-selector")
+        row, = self.shadow_rows()
+        self.assertEqual(set(row["heads"]), {first, second})
+        self.assertEqual(row["files"], {"MathTests": ["Four.swift"], "OtherTests": ["Other.swift"]})
+        traces = self.selector_trace()
+        self.assertEqual({trace["stage"] for trace in traces if trace["origin"] == self.base},
+                         {"selected-integration", "selected-unit"})
+        self.assertEqual(self.git("rev-parse", "develop"), row["candidate"])
+
+    def test_fast_rehearsal_prints_changed_test_file_and_never_publishes(self):
+        self.selector_setup()
+        paired_job = """#!/usr/bin/python3
+from pathlib import Path
+import time
+Path('.build').mkdir(exist_ok=True)
+Path('.build/{launched}').touch()
+until = time.monotonic() + 5
+while not Path('.build/{other}').exists() and time.monotonic() < until:
+    time.sleep(0.01)
+assert Path('.build/{other}').exists(), 'static lint and the build must overlap'
+"""
+        self.write("scripts/prebuild.sh", paired_job.format(launched="building", other="linting"), executable=True)
+        self.write("scripts/lint.sh", paired_job.format(launched="linting", other="building"), executable=True)
+        self.base = self.commit("Require static lint to overlap the build")
+        self.git("push", "-q", "origin", "develop")
+        head = self.submit("narrow", "Tests/MathTests/Four.swift", "@Test func four() {} // check\n")
+        result = self.queue("--check-only", head, "--fast-selector")
+        printed, = (line.removeprefix("Selected plan ") for line in result.stdout.splitlines()
+                    if line.startswith("Selected plan "))
+        self.assertEqual(json.loads(printed)["filters"], {"unit": {"MathTests": ["Four.swift"]}})
+        verdict = self.rehearsal_verdict()
+        self.assertEqual(verdict["result"], "PASSED")
+        self.assertEqual(set(verdict["jobs"]), {"source", "manifest", "selected-build", "selected-graphs",
+                                               "selected-unit"})
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+        self.assertEqual(self.git("ls-remote", "origin", "develop").split()[0], self.base)
+
+    def test_preflight_runs_python_runner_only_for_the_two_input_families(self):
+        for family in ("acceptance", "lib"):
+            with self.subTest(family=family):
+                head = self.submit(family, f"scripts/{family}/extra.py", "# Changed runner input\n")
+                self.queue("--check-only", head)
+                directory, = (self.repo / ".build/admission-rehearsals").glob("run-*")
+                self.assertIn("runner", self.rehearsal_verdict()["jobs"])
+                shutil.rmtree(directory)
 
     def test_fast_red_reverts_only_its_landing_and_restart_resumes_rejected_revert_push(self):
         self.selector_setup()

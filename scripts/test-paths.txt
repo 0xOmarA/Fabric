@@ -1,0 +1,38 @@
+# First matching path wins. A trailing /** includes all descendants.
+# Unmatched paths and non-regular Git entries require the full check.
+Package.swift everything
+Packaging/** everything
+scripts/test.sh everything
+scripts/prebuild.sh everything
+scripts/lib/prebuilt.sh everything
+scripts/test-paths.txt everything
+Sources/*/Generated/L10n.generated.swift targets FabricStringsTests
+Localization/** targets FabricStringsTests
+scripts/gen-strings.rb targets FabricStringsTests
+docs/** inventory
+scripts/allow/** inventory
+scripts/*.txt inventory
+scripts/suite-launch-arguments inventory
+scripts/acceptance/** tooling
+scripts/lib/** tooling
+scripts/lint/** tooling
+scripts/debt/** tooling
+Sources/FabricTestHarness/** harness
+# Peer routes name the test targets that launch each peer family.
+Tests/Peers/EI/** peers FabricCapabilityTests FabricIntegrationTests FabricInteropTests FabricRuntimeTests FabricSystemTests
+Tests/Peers/calls/** peers FabricCallMediaTests FabricCapabilityTests FabricSystemTests
+Tests/Peers/capability/** peers FabricCapabilityTests
+Tests/Peers/harness/** harness
+Tests/Peers/media/** peers FabricCapabilityTests FabricIntegrationTests
+Tests/Peers/mcp/** peers FabricSystemTests
+Tests/Peers/net/** peers FabricIntegrationTests FabricNetTests
+Tests/Peers/nio/** peers FabricCapabilityTests FabricIntegrationTests FabricInteropTests FabricSystemTests
+Tests/Peers/proxy/** peers FabricAPITests FabricCapabilityTests FabricIntegrationTests FabricInteropTests FabricSyncTests FabricSystemTests FabricToolingTests
+Tests/Peers/seed/** peers FabricCapabilityTests FabricIntegrationTests FabricSystemTests
+Tests/Peers/send/** peers FabricCapabilityTests FabricIntegrationTests FabricSystemTests
+Tests/Peers/soak/** peers FabricSystemTests
+Tests/Peers/sso/** peers FabricCapabilityTests FabricIntegrationTests FabricSystemTests
+Tests/Peers/sync/** peers FabricCapabilityTests FabricIntegrationTests FabricSystemTests
+Tests/Peers/** everything
+Sources/** module
+Tests/** tests
