@@ -14,7 +14,7 @@ struct ProfileDocumentGalleryTests {
         let email = NSTextField(labelWithString: "@mara:example.org")
         let clock = NSImageView()
         let profile = ProfileDocument(
-            inset: 14, photo: photo, name: name, userID: email, presence: NSTextField(labelWithString: ""),
+            inset: 20, photo: photo, name: name, userID: email, presence: NSTextField(labelWithString: ""),
             status: NSTextField(labelWithString: ""), clock: clock, localTime: NSTextField(labelWithString: ""),
             serverStatus: NSTextField(labelWithString: ""))
         let primary = NSButton(title: "Message", target: nil, action: nil)
@@ -40,14 +40,14 @@ struct ProfileDocumentGalleryTests {
 
         // Assert
         #expect(bitmap.pixelsWide == Int(width * 2))
-        #expect(photo.frame.size == CGSize(width: width == 260 ? 174 : 210, height: width == 260 ? 174 : 210))
-        #expect(photo.frame.minY == 10)
+        #expect(photo.frame.size == CGSize(width: width == 260 ? 220 : 240, height: width == 260 ? 220 : 240))
+        #expect(photo.frame.origin == CGPoint(x: 20, y: 16))
         #expect(name.frame.minY - photo.frame.maxY == 16)
-        #expect(primary.frame.minX == 14 && primary.frame.height == 30)
+        #expect(name.frame.minX == primary.frame.minX && primary.frame.minX == 20 && primary.frame.height == 30)
         #expect(more.frame.minX - primary.frame.maxX == 8 && more.frame.width == 30)
         #expect(cards[0].frame.minY - more.frame.maxY == 20)
         #expect(cards[1].frame.minY - cards[0].frame.maxY == 12)
-        #expect(cards[0].frame.minX == 14 && cards[0].frame.width == width - 28)
+        #expect(cards[0].frame.minX == 20 && cards[0].frame.width == width - 40)
         #expect(height - cards[1].frame.maxY == 24)
     }
 }

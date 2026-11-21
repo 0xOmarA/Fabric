@@ -2,8 +2,10 @@ public import AppKit
 
 /// The profile's shared scroll body in DESIGN §3.13.3.
 nonisolated package enum ProfileDocumentMetrics {
+    /// The side inset shared by the profile panel's portrait, identity and controls.
+    package static let paneInset: CGFloat = 20
     /// Space above the profile picture.
-    package static let photoTop: CGFloat = 10
+    package static let photoTop: CGFloat = 16
     /// Space from the picture to the person’s name.
     package static let nameGap: CGFloat = 16
     /// Space between the identity lines and commands.
@@ -122,7 +124,7 @@ open class ProfileDocument: NSView {
         var y = ProfileDocumentMetrics.photoTop
         if apply {
             photo.pictureSize = pictureSize
-            photo.frame = CGRect(x: ((width - side) / 2).rounded(), y: y, width: side, height: side)
+            photo.frame = CGRect(x: inset, y: y, width: side, height: side)
         }
         y += side + ProfileDocumentMetrics.nameGap
         let nameHeight = name.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height

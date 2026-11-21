@@ -12,7 +12,8 @@ struct ProfilePaneHeadingGalleryTests {
         let title = NSTextField(labelWithString: "")
         let back = NSButton()
         let close = NSButton()
-        let header = ProfilePaneHeading(heading: title, back: back, close: close)
+        let header = ProfilePaneHeading(
+            heading: title, back: back, close: close, contextLink: NSButton(), contextLabel: NSTextField(labelWithString: ""), contextKind: NSImageView())
         let size = CGSize(width: 370, height: 44)
 
         // Act
@@ -24,8 +25,37 @@ struct ProfilePaneHeadingGalleryTests {
         #expect(bitmap.pixelsHigh == 88)
         #expect(closeTarget == CGRect(x: 330, y: 8, width: 28, height: 28))
         #expect(back.isHidden != pushed)
-        #expect(title.frame.minX == (pushed ? 40 : 14))
+        #expect(title.frame.minX == (pushed ? 40 : 16))
         #expect(abs(title.frame.midY - 22) < 0.5)
         #expect(title.frame.maxX <= closeTarget.minX - 16)
+    }
+
+    /// With a conversation, the name and kind fill a 34 pt row and the last point draws its rule.
+    @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
+    func conversationContextKeepsItsRuleAndAvailableLink(canLink: Bool, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let title = NSTextField(labelWithString: "")
+        let link = NSButton()
+        let label = NSTextField(labelWithString: "")
+        let glyph = NSImageView()
+        let header = ProfilePaneHeading(heading: title, back: NSButton(), close: NSButton(), contextLink: link, contextLabel: label, contextKind: glyph)
+        let room = "A conversation title long enough to be clipped at the minimum width of the profile panel"
+        let image = NSImage(systemSymbolName: "bubble.left", accessibilityDescription: nil)
+        header.contextRule.backgroundColor = NSColor.systemTeal.cgColor
+
+        // Act
+        header.showTitle("Profile", canGoBack: false)
+        header.showContext(room, kind: image, canLink: canLink)
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 320, height: header.height), appearance: appearance) { _ in header })
+        let name: NSView = canLink ? link : label
+
+        // Assert
+        #expect(bitmap.pixelsHigh == 156)
+        #expect(link.isHidden != canLink && label.isHidden == canLink)
+        #expect(!glyph.isHidden && glyph.image != nil)
+        #expect(glyph.frame == CGRect(x: 16, y: 55, width: 12, height: 12))
+        #expect(name.frame.minX == 34 && name.frame.maxX <= 304)
+        #expect(name.frame.midY == 61)
+        #expect(!header.contextRule.isHidden && header.contextRule.frame == CGRect(x: 0, y: 77, width: 320, height: 1))
     }
 }

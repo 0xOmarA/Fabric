@@ -152,8 +152,9 @@ The Threads tab, Members tab and Shared Conversations use the kit's static skele
 inline weather line. The caller determines whether the read can be repeated before offering
 Try Again.
 
-`ProfilePaneHeading` fits the title and available Back action into a 44 pt row. Its 28 pt
-Close target sits in native glass. The initial page and each pushed page use the same heading.
+`ProfilePaneHeading` fits the title and available Back action into a 44 pt row. Its 28 pt Close
+target sits in native glass. A profile opened from a conversation adds a 34 pt context row and
+rule. The room name links to its composer when reachable and remains readable otherwise.
 
 `DetailsCardDocument` gives About and pushed cards one scroll layout with a 16 pt first
 inset and gap and 24 pt below the final item. `DetailsPaneSurface` resolves the card fill
@@ -169,7 +170,8 @@ edit policy and commands. `FragmentLinkControl` follows the measured fragments o
 topic link and leaves the surrounding words selectable.
 
 `ProfileDocument` shares the photo, identity, actions and section placement between the pane and
-the pushed person page. The first bordered card sits 20 pt below the actions and each later
+the pushed person page. The leading-aligned portrait takes up to 240 pt, with the panel's
+20 pt inset common to the photo, identity and actions. The first bordered card sits 20 pt below the actions and each later
 card starts 12 pt after the previous one. `ProfileSplitAction` uses a 24 pt menu slot in the 30 pt profile call
 face. A direct Join or Show Call fills both slots. `MemberLookupField` uses the native search
 editor and cancel action inside the measured 36 pt field.

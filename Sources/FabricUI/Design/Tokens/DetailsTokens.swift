@@ -67,11 +67,9 @@ nonisolated package enum DetailsMetrics {
     package static let memberMore: CGFloat = 26
     /// The initial size of the profile pane before the host supplies its viewport.
     static let profilePanelInitialSize = CGSize(width: 400, height: 700)
-    /// The profile panel's header: Slack's pane title row, with no edge under it.
-    package static let panelHeader = ProfilePaneHeadingMetrics.height
     /// The profile body's side insets.
-    package static let panelInset = ProfilePaneHeadingMetrics.inset
-    /// The profile photo's largest side, measured in SM61.
+    package static let panelInset = ProfileDocumentMetrics.paneInset
+    /// The profile photo's largest side in DESIGN §3.13.3.
     package static let photoMaximum = PersonPictureTokens.profileMaximum
     /// What the photo leaves of the panel's width.
     package static let photoMargin = PersonPictureTokens.profileMargin
@@ -141,8 +139,10 @@ enum DetailsType {
     static var addPeople: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
     /// A group header: 13 pt Bold.
     static var groupHeader: NSFont { FabricFont.font(size: 13, weight: .bold, design: .standard) }
-    /// The profile panel's title: 18 pt Black, as Slack's pane titles.
-    static var panelTitle: NSFont { FabricFont.font(size: 18, weight: .black, design: .standard) }
+    /// The profile panel's title in DESIGN §3.13.3.
+    static var panelTitle: NSFont { FabricFont.font(size: 17, weight: .bold, design: .standard) }
+    /// The conversation link or label below the profile title.
+    static var panelContext: NSFont { FabricFont.font(size: 12.5, weight: .regular, design: .standard) }
     /// The profile's identity lines: 15 pt.
     static var identity: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
 }

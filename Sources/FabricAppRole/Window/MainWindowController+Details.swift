@@ -547,7 +547,10 @@ extension MainWindowController {
         details.facts = facts
         details.presentation = presentation
         prepareSharedConversations(with: peer, in: session)
-        let panel = ProfilePanelController(content: panelContent(of: peer, in: room, facts: facts, session: session), embedsHeader: false) {
+        let panel = ProfilePanelController(
+            content: panelContent(of: peer, in: room, facts: facts, session: session), embedsHeader: false,
+            focusConversation: profileConversationFocus(in: room, session: session)
+        ) {
             [weak self] command in
             self?.handleDetails(command, room: room)
         }
@@ -570,6 +573,32 @@ extension MainWindowController {
         }
         details.watch = DetailsWatch(session: session, room: room, first: facts) { [weak self] facts in
             self?.detailsChanged(facts, of: room)
+        }
+    }
+
+    /// Names a profile's source conversation using the same name and kind as the conversation header.
+    func profileContext(in room: RoomId) -> ProfileContext? {
+        guard let shown = header.content, shown.conversation == room.rawValue else {
+            return nil
+        }
+        switch shown.kind {
+        case .person: return .person(shown.name)
+        case .publicRoom: return .room(name: shown.name, isPublic: true)
+        case .privateRoom: return .room(name: shown.name, isPublic: false)
+        }
+    }
+
+    /// A context link can return to the composer only while its conversation and account still own the panel.
+    func profileConversationFocus(in room: RoomId, session: AccountSession) -> (@MainActor () -> Void)? {
+        guard session.shownRoom == room, pane.composer != nil else {
+            return nil
+        }
+        return { [weak self, weak session] in
+            guard let self, let session, self.session === session, session.shownRoom == room else {
+                return
+            }
+            self.showMessagesTab()
+            self.focus.focus(.mainComposer(room))
         }
     }
 

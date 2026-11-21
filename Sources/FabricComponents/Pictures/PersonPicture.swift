@@ -210,9 +210,9 @@ nonisolated package enum PersonPictureTokens {
     /// Settings' blocked and storage account rows, under their names (3.24.6 and 3.24.11).
     package static let settingsRowSide: CGFloat = 28
     /// The largest portrait in the sliding profile panel.
-    package static let profileMaximum: CGFloat = 210
+    package static let profileMaximum: CGFloat = 240
     /// The total margin to keep in the narrow profile panel.
-    package static let profileMargin: CGFloat = 86
+    package static let profileMargin = 2 * ProfileDocumentMetrics.paneInset
     /// The profile panel portrait's continuous corner.
     package static let profileRadius: CGFloat = 12
     /// Pictures are decoded at twice the point size.
