@@ -1,88 +1,6 @@
 package import AppKit
+package import FabricComponents
 internal import FabricPresentation
-
-/// Slack's popover card (`people/023`, `people/024`; its filter popovers, `search/048`): a white card of its own, 8 pt
-/// corners, a 1 pt `hairline` edge on `cardBackground` and the soft card shadow, with no arrow and no system popover
-/// material. It holds a person's profile card and Ask to Join's request field. The frame leaves `margin` round the card
-/// for the shadow, so a render of the frame shows the card as the screen does.
-///
-/// ```swift
-/// let frame = CardPopoverFrame(content: card.view)
-/// frame.frame.size = CardPopoverFrame.size(for: card.view.frame.size)
-/// ```
-package final class CardPopoverFrame: NSView {
-    /// The card's corner radius: Slack's 8 pt.
-    package static let radius: CGFloat = 8
-    /// The room round the card for its shadow.
-    package static let margin: CGFloat = 24
-
-    /// The content, filling the card.
-    package let content: NSView
-    /// The card: its fill, its edge, and the clip of the content to its corners.
-    package let card = NSView()
-    /// The card's edge, drawn over the content.
-    private let edge = InsideEdgeLayer()
-
-    /// A frame round `content`.
-    package init(content: NSView) {
-        self.content = content
-        content.translatesAutoresizingMaskIntoConstraints = true
-        super.init(frame: CGRect(origin: .zero, size: Self.size(for: content.frame.size)))
-        wantsLayer = true
-        layer?.masksToBounds = false
-        card.wantsLayer = true
-        card.layer?.cornerRadius = Self.radius
-        card.layer?.cornerCurve = .continuous
-        card.layer?.masksToBounds = true
-        card.addSubview(content)
-        addSubview(card)
-        layer?.addSublayer(edge)
-    }
-
-    /// Frames are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The frame's size for content of `size`.
-    package static func size(for size: CGSize) -> CGSize {
-        CGSize(width: size.width + 2 * margin, height: size.height + 2 * margin)
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Places the card and its content inside the margin, and colours the card, its edge and its shadow.
-    override package func layout() {
-        super.layout()
-        let rect = bounds.insetBy(dx: Self.margin, dy: Self.margin)
-        card.frame = rect
-        content.frame = card.bounds
-        let appearance = DesignAppearance(effectiveAppearance)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        card.layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
-        edge.place(in: rect, radius: Self.radius, width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
-        if let soft = CardShadow.shadows(in: appearance).last {
-            layer?.shadowOpacity = 1
-            layer?.shadowColor = soft.colour.color.cgColor
-            layer?.shadowRadius = soft.blur / 2
-            layer?.shadowOffset = CGSize(width: 0, height: -soft.offsetY / 2)
-            layer?.shadowPath = Shapes.continuousRoundedRect(rect, radius: Self.radius)
-        } else {
-            layer?.shadowOpacity = 0
-        }
-        CATransaction.commit()
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
-}
 
 /// Shows a `CardPopoverFrame` beside the view that opened it, as Slack shows its cards and popovers: in a borderless
 /// panel of its own, a child of the window, transient as a popover is. A click anywhere outside it, Escape, the app
@@ -133,7 +51,14 @@ package final class CardPopover {
             size = view.fittingSize
         }
         view.frame = CGRect(origin: .zero, size: size)
-        frame = CardPopoverFrame(content: view)
+        frame = CardPopoverFrame(content: view) { appearance in
+            let palette = DesignAppearance(appearance)
+            let shadow = CardShadow.shadows(in: palette).last.map {
+                CardPopoverFrame.Shadow(ink: $0.colour.color, radius: $0.blur / 2, offset: CGSize(width: 0, height: -$0.offsetY / 2))
+            }
+            return CardPopoverFrame.Look(fill: FabricColor.resolved(.cardBackground, in: palette).color,
+                                         edge: FabricColor.resolved(.hairline, in: palette).color, shadow: shadow)
+        }
     }
 
     /// The card's size on screen, its shadow's margin included.

@@ -251,10 +251,10 @@ package final class CompactListRowView: NSView {
         if recipient, let font = title.font, font.pointSize != CompactListRowVariant.recipientTitleSize {
             title.font = NSFont(descriptor: font.fontDescriptor, size: CompactListRowVariant.recipientTitleSize) ?? font
         }
-        let titleWidth = recipient ? recipientWidth(of: title) : variant.titleWidth(for: title)
+        let titleWidth = recipient ? untruncatedWidth(of: title) : variant.titleWidth(for: title)
         let detailWidth = switch variant {
         case .completion: bounds.width
-        case .recipient: recipientWidth(of: detail)
+        case .poll, .recipient: untruncatedWidth(of: detail)
         default: detail.intrinsicContentSize.width
         }
         let sizes = variant.frames(
@@ -277,7 +277,7 @@ package final class CompactListRowView: NSView {
     }
 
     /// Measures the untruncated text with its final attributes and reserves the cell's drawing insets.
-    private func recipientWidth(of label: NSTextField) -> CGFloat {
+    private func untruncatedWidth(of label: NSTextField) -> CGFloat {
         ceil(label.attributedStringValue.size().width) + Self.labelPadding
     }
 }
