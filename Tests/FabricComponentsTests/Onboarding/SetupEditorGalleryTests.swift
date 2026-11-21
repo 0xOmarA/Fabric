@@ -98,7 +98,8 @@ struct SetupEditorGalleryTests {
         let edge = CAShapeLayer()
         return SetupEditorChrome(edge: edge) { rect, radius, width, colour in
             edge.frame = rect
-            edge.path = CGPath(roundedRect: edge.bounds.insetBy(dx: width / 2, dy: width / 2), cornerWidth: radius, cornerHeight: radius, transform: nil)
+            let inside = edge.bounds.insetBy(dx: width / 2, dy: width / 2)
+            edge.path = NSBezierPath(roundedRect: inside, xRadius: radius, yRadius: radius).cgPath
             edge.fillColor = nil
             edge.strokeColor = colour
             edge.lineWidth = width
