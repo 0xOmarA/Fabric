@@ -742,7 +742,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // An unreadable row's sentence follows the account's remedies, and its height with it.
             let remediesChanged = context.remedies != rowContext.remedies
             refreshContext(context)
-            if heightsWidth != .width(width) || isRestyled {
+            if measurementsNeedWidth(width) || isRestyled {
                 refreshHeights(width: width, model: model)
             } else if introChanged || remediesChanged {
                 // Only the rows that show the intro or a remedy take their new heights and drawing: every other row stays
