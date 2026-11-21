@@ -1,5 +1,17 @@
 [
   {
+    "name": "AccountReminder",
+    "owners": [
+      "Sources/FabricComponents/Feedback/AccountReminderView.swift",
+      "Sources/FabricUI/Forms/Banners/NotificationsBannerView.swift"
+    ],
+    "call": "\\b(?:AccountReminderView|NotificationsBannerView)\\s*\\(",
+    "bypass": "(?:class|struct)\\s*\\w*(?:AccountReminder|NotificationsBanner)\\w*View\\s*[:{]|(?:notificationsBanner\\.(?:link|close))",
+    "callers": {
+      "Sources/FabricAppRole/Window/Health/WindowHealth.swift": 1
+    }
+  },
+  {
     "name": "PersonPicture",
     "owners": [
       "Sources/FabricComponents/Pictures/DefaultAvatar.swift",

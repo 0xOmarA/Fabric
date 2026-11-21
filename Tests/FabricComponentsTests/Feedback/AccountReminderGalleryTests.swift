@@ -1,0 +1,127 @@
+import AppKit
+import FabricComponents
+import Foundation
+import Testing
+
+/// The isolated account foot band in every combination of copy, appearance and measured width.
+@MainActor
+struct AccountReminderGalleryTests {
+    /// A resolved sentence and remedy title, supplied by a host with no account dependencies.
+    struct Reminder: Sendable {
+        /// The full sentence the reminder reads.
+        let sentence: String
+        /// The title of the single remedy.
+        let action: String
+        /// Bell for notification permission, lock for encryption reminders.
+        let glyph: String
+    }
+
+    /// The account host has nine facts. Three of the permission facts intentionally share their presentation.
+    nonisolated static let reminders: [Reminder] = [
+        Reminder(sentence: "This Mac needs your permission to show notifications.", action: "Turn on notifications", glyph: "\u{1F514}"),
+        Reminder(sentence: "Notifications are off for this Mac.", action: "Turn on notifications", glyph: "\u{1F514}"),
+        Reminder(sentence: "Notifications are off for this Mac.", action: "Turn on notifications", glyph: "\u{1F514}"),
+        Reminder(sentence: "Notifications are off for this Mac.", action: "Turn on notifications", glyph: "\u{1F514}"),
+        Reminder(sentence: "Verify this Mac to read and send encrypted messages.", action: "Verify this Mac", glyph: "\u{1F512}"),
+        Reminder(sentence: "Finish setting up your identity to verify your other devices.", action: "Continue Setup…", glyph: "\u{1F512}"),
+        Reminder(sentence: "Set up recovery to be able to read your encrypted messages on a new device.", action: "Set Up Recovery…", glyph: "\u{1F512}"),
+        Reminder(sentence: "Save your recovery key somewhere you can find it again.", action: "Show Recovery Key…", glyph: "\u{1F512}"),
+        Reminder(sentence: "This Mac does not have the key to your message backup.", action: "Restore from Recovery Key…", glyph: "\u{1F512}"),
+    ]
+
+    /// Catches missing or overlapping click targets, unreadable copy, and an incorrect band fill.
+    @Test(arguments: reminders, ComponentGalleryAppearance.allCases)
+    func galleryKeepsEveryRemedyReachable(_ reminder: Reminder, _ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let style = Self.look(appearance)
+        let banner = Self.banner(reminder, look: { _ in style })
+        let widths: [CGFloat] = [400, 696, 1_368]
+
+        // Act
+        let frames = try widths.map { width in
+            let bitmap = try #require(ComponentGallery.bitmap(size: NSSize(width: width, height: 48), appearance: appearance) { _ in banner })
+            let image = try #require(bitmap.cgImage)
+            let bytes = try #require(image.dataProvider?.data as Data?)
+            try #require(image.bitsPerPixel == 32 && image.alphaInfo == .premultipliedLast)
+            let sample = image.bytesPerRow * (image.height / 2) + 40
+            try #require(bytes.count >= sample + 4)
+            return (bounds: banner.bounds, link: banner.actionButton.frame, close: banner.dismissButton.frame,
+                    red: Int(bytes[sample]), green: Int(bytes[sample + 1]), blue: Int(bytes[sample + 2]))
+        }
+
+        // Assert
+        #expect(banner.accessibilityRole() == .group && banner.accessibilityLabel() == reminder.sentence)
+        #expect(banner.bell.stringValue == reminder.glyph)
+        #expect(!banner.bell.isAccessibilityElement() && !banner.sentenceLabel.isAccessibilityElement())
+        #expect(banner.actionButton.title == reminder.action && banner.dismissButton.accessibilityLabel() == "Close")
+        #expect(banner.actionButton.isEnabled && banner.dismissButton.isEnabled)
+        #expect(banner.usesUnderlinedAction == (appearance == .dark || appearance == .increasedDark))
+        let expected = Self.rgb(appearance)
+        for frame in frames {
+            #expect(frame.bounds.height == 48)
+            #expect(frame.bounds.maxX - frame.close.midX == 20)
+            #expect(frame.close.size == NSSize(width: 28, height: 28))
+            #expect(frame.bounds.contains(frame.close) && frame.bounds.contains(frame.link))
+            #expect(frame.link.width > 0 && frame.link.maxX <= frame.close.minX - 8)
+            #expect(abs(frame.red - expected.red) <= 4 && abs(frame.green - expected.green) <= 4 && abs(frame.blue - expected.blue) <= 4)
+        }
+        #expect(banner.sentenceLabel.stringValue == reminder.sentence && banner.sentenceLabel.toolTip == nil)
+    }
+
+    /// A resize keeps complete words, full accessible copy, and one call for each action.
+    @Test func narrowBandAbbreviatesOnlyTheVisibleSentence() throws {
+        // Arrange
+        let reminder = Reminder(
+            sentence: "Set up recovery to be able to read your encrypted messages on a new device.",
+            action: "Set Up Recovery…", glyph: "\u{1F512}")
+        var actions: [String] = []
+        let banner = Self.banner(reminder, look: { _ in Self.look(.light) }, link: { actions.append("remedy") }, close: { actions.append("close") })
+
+        // Act
+        _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 400, height: 48), appearance: .light) { _ in banner })
+        let shown = banner.sentenceLabel.stringValue
+        banner.actionButton.performClick(nil)
+        banner.dismissButton.performClick(nil)
+
+        // Assert
+        #expect(shown.hasSuffix("…") && shown.count > 1)
+        #expect(reminder.sentence.hasPrefix(String(shown.dropLast()) + " "))
+        #expect(banner.sentenceLabel.toolTip == reminder.sentence && banner.accessibilityLabel() == reminder.sentence)
+        #expect(actions == ["remedy", "close"])
+    }
+
+    /// The palette of the reference foot band, in the gallery's four appearances.
+    private static func rgb(_ appearance: ComponentGalleryAppearance) -> (red: Int, green: Int, blue: Int) {
+        switch appearance {
+        case .light: (228, 248, 255)
+        case .dark: (1, 77, 119)
+        case .increasedLight: (210, 241, 255)
+        case .increasedDark: (0, 61, 96)
+        }
+    }
+
+    /// Adapts the reference palette to the component's resolved appearance inputs.
+    private static func look(_ appearance: ComponentGalleryAppearance) -> AccountReminderLook {
+        let (red, green, blue) = rgb(appearance)
+        let dark = appearance == .dark || appearance == .increasedDark
+        return AccountReminderLook(
+            fill: NSColor(srgbRed: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1),
+            ink: dark ? .white : .black, underlineLink: dark)
+    }
+
+    /// Uses native controls as test inputs. The app's shared link and close controls have separate composition checks.
+    private static func banner(
+        _ reminder: Reminder, look: @escaping (NSAppearance) -> AccountReminderLook,
+        link: @escaping () -> Void = {}, close: @escaping () -> Void = {}
+    ) -> AccountReminderView {
+        let font = NSFont.systemFont(ofSize: 15, weight: .bold)
+        let action = NSButton(title: reminder.action, target: nil, action: nil)
+        action.font = font
+        let dismiss = NSButton(title: "×", target: nil, action: nil)
+        dismiss.setAccessibilityLabel("Close")
+        dismiss.cell?.setAccessibilityLabel("Close")
+        return AccountReminderView(
+            sentence: reminder.sentence, glyph: reminder.glyph, font: font, glyphFont: .systemFont(ofSize: 14),
+            actionButton: action, dismissButton: dismiss, look: look, link: link, close: close)
+    }
+}
