@@ -526,6 +526,7 @@ package final class MainWindowController: NSWindowController {
         window.typing = { event in
             typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
+        registerComposerShortcuts(in: window)
         window.keyEquivalents = { [weak self] event in
             guard let self else {
                 return .notHandled

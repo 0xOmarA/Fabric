@@ -93,7 +93,9 @@ package final class ShortcutBindings {
     /// Checks restrictions that also apply when restoring an older app version's choices.
     private func restriction(for keys: [MenuKeyEquivalent], command: ShortcutCommand) -> ShortcutBindingCheck {
         if keys.contains(where: { key in
-            ReservedShortcuts.all.contains { $0.shortcut == key } && !command.defaultKeys.contains(key)
+            !command.defaultKeys.contains(key) && (
+                ReservedShortcuts.all.contains { $0.shortcut == key } || (command.scope.overlaps(.composer) && key.isNativeTextEditingKey)
+            )
         }) {
             return .reserved
         }

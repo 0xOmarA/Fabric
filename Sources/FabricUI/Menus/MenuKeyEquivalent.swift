@@ -31,6 +31,7 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, Custo
         guard MenuModifiers(event.modifierFlags) == modifiers else { return false }
         if key == "\t", event.keyCode == 48 { return true }
         let ignoring = event.charactersIgnoringModifiers?.lowercased()
+        if key == "\r", ignoring == "\u{3}" || event.characters(byApplyingModifiers: []) == "\u{3}" { return true }
         if ignoring == key { return true }
         guard modifiers.contains(.shift), let ignoring else { return false }
         // Shift can turn a number into punctuation. These are the Mac number-row positions.

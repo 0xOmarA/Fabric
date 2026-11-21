@@ -177,7 +177,10 @@ struct ComposerFormatKeysTests {
         keyboard.shortcut(for: .bold)
         let built = MainMenuBuilder.build().menu
         let format = try #require(built.items.first { $0.title == "Format" }?.submenu)
-        let items = format.items.filter { !$0.isSeparatorItem }
+        let formatIDs = Set(ComposerFormat.allCases.map { ComposerShortcuts.command(for: $0).id })
+        let items = format.items.filter { item in
+            (item.representedObject as? String).map { formatIDs.contains($0) } ?? false
+        }
 
         // Act
         let checked = items.filter { item in
@@ -186,14 +189,16 @@ struct ComposerFormatKeysTests {
         }.map(\.title)
 
         // Assert
-        let keys = Dictionary(uniqueKeysWithValues: items.map { ($0.title, MenuKeyEquivalent(of: $0)) })
+        let byTitle = Dictionary(grouping: items, by: \.title)
         let expected: [String: ComposerFormat] = [
             "Bold": .bold, "Italic": .italic, "Underline": .underline, "Strikethrough": .strikethrough, "Add Link…": .link, "Inline Code": .inlineCode,
             "Quote": .quote, "Bulleted List": .bulletedList, "Numbered List": .numberedList, "Code Block": .codeBlock,
         ]
-        #expect(Set(keys.keys) == Set(expected.keys))
+        #expect(Set(byTitle.keys) == Set(expected.keys))
         for (title, composerFormat) in expected {
-            #expect(keys[title] == composerFormat.keyEquivalent, "\(title)")
+            let matches = try #require(byTitle[title])
+            #expect(matches.count == 1, "\(title)")
+            #expect(matches.first.flatMap(MenuKeyEquivalent.init(of:)) == composerFormat.keyEquivalent, "\(title)")
             let shown = composerFormat.keyEquivalent.description.uppercased()
             #expect(composerFormat.label.uppercased().hasSuffix(shown), "\(composerFormat.label) lacks \(shown)")
         }

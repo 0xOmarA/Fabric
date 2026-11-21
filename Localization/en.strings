@@ -7162,6 +7162,28 @@
 
 /* Keyboard command that opens the conversation header’s actions menu. */
 "shortcutConversationActions" = "Open Conversation Actions";
+/* Name of the Extend Selection Up composer shortcut. */
+"composerSelectUp" = "Extend Selection Up";
+/* Name of the Extend Selection Down composer shortcut. */
+"composerSelectDown" = "Extend Selection Down";
+/* Name of the Insert New Line composer shortcut. */
+"composerInsertNewLine" = "Insert New Line";
+/* Name of the Send Regardless of Return Preference composer shortcut. */
+"composerSendWithCommand" = "Send Regardless of Return Preference";
+/* Name of the Apply Markdown Formatting composer shortcut. */
+"composerApplyMarkdown" = "Apply Markdown Formatting";
+/* Name of the Indent List Item composer shortcut. */
+"composerIndentList" = "Indent List Item";
+/* Name of the Outdent List Item composer shortcut. */
+"composerOutdentList" = "Outdent List Item";
+/* Name of the Previous Suggestion composer shortcut. */
+"composerPreviousSuggestion" = "Previous Suggestion";
+/* Name of the Next Suggestion composer shortcut. */
+"composerNextSuggestion" = "Next Suggestion";
+/* Name of the Accept Suggestion composer shortcut. */
+"composerAcceptSuggestion" = "Accept Suggestion";
+/* Name of the Dismiss Suggestions composer shortcut. */
+"composerDismissSuggestions" = "Dismiss Suggestions";
 /* Keyboard shortcut settings and help. */
 "shortcutsTitle" = "Keyboard Shortcuts";
 
@@ -7923,3 +7945,53 @@
 
 /* Keyboard shortcut settings: Choose a Recovery Passphrase. */
 "shortcutSettingsChooseRecoveryPassphrase" = "Choose a Recovery Passphrase";
+/* Name of the keyboard command that sends a poll. */
+"composerShortcutSendPoll" = "Send Poll";
+
+/* Name of the Move Emoji Selection Up keyboard command. */
+"composerShortcutEmojiUp" = "Move Emoji Selection Up";
+
+/* Name of the Move Emoji Selection Down keyboard command. */
+"composerShortcutEmojiDown" = "Move Emoji Selection Down";
+
+/* Name of the Move Emoji Selection Left keyboard command. */
+"composerShortcutEmojiLeft" = "Move Emoji Selection Left";
+
+/* Name of the Move Emoji Selection Right keyboard command. */
+"composerShortcutEmojiRight" = "Move Emoji Selection Right";
+
+/* Name of the Insert Selected Emoji keyboard command. */
+"composerShortcutChooseEmoji" = "Insert Selected Emoji";
+
+/* Name of the Close Emoji Picker keyboard command. */
+"composerShortcutCloseEmoji" = "Close Emoji Picker";
+
+/* Name of the Next Sticker Pack keyboard command. */
+"composerShortcutNextStickerPack" = "Next Sticker Pack";
+
+/* Name of the Previous Sticker Pack keyboard command. */
+"composerShortcutPreviousStickerPack" = "Previous Sticker Pack";
+
+/* Name of the Move Sticker Selection Up keyboard command. */
+"composerShortcutStickerUp" = "Move Sticker Selection Up";
+
+/* Name of the Move Sticker Selection Down keyboard command. */
+"composerShortcutStickerDown" = "Move Sticker Selection Down";
+
+/* Name of the Move Sticker Selection Left keyboard command. */
+"composerShortcutStickerLeft" = "Move Sticker Selection Left";
+
+/* Name of the Move Sticker Selection Right keyboard command. */
+"composerShortcutStickerRight" = "Move Sticker Selection Right";
+
+/* Name of the Send Selected Sticker keyboard command. */
+"composerShortcutChooseSticker" = "Send Selected Sticker";
+
+/* Name of the Close Sticker Picker keyboard command. */
+"composerShortcutCloseStickers" = "Close Sticker Picker";
+
+/* Name of the command that removes the focused sticker pack from the Manage Packs sheet. */
+"composerShortcutRemoveStickerPack" = "Remove Focused Sticker Pack";
+
+/* Name of the command that closes the Manage Packs sheet. */
+"composerShortcutCloseStickerPacks" = "Close Manage Packs";
