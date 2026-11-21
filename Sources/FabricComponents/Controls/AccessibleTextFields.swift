@@ -320,15 +320,15 @@ open class AccessibleTextFieldCell: NSTextFieldCell {
 
 /// The cell of the app's search fields (the toolbar's search, the members page's Find members): as
 /// `AccessibleTextFieldCell`, for a search field's cell.
-open class AccessibleSearchFieldCell: NSSearchFieldCell {
+open class AccessibleSearchCell: NSSearchFieldCell {
     /// The field the cell draws, which a client's typing goes to; set by the field.
-    weak var field: NSSearchField?
+    package weak var editedField: NSSearchField?
 
     /// A client may set the value and insert text while the field is editable.
     @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
     nonisolated override public func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
         let name = attribute.rawValue
-        return MainActor.assumeIsolated { ClientTyping.settable(name, in: field) } ?? super.accessibilityIsAttributeSettable(attribute)
+        return MainActor.assumeIsolated { ClientTyping.settable(name, in: editedField) } ?? super.accessibilityIsAttributeSettable(attribute)
     }
 
     /// A client's set: a value or an insertion reaches the field as an edit; anything else as AppKit does.
@@ -336,21 +336,21 @@ open class AccessibleSearchFieldCell: NSSearchFieldCell {
     nonisolated override public func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
         let text = value as? String
         let name = attribute.rawValue
-        if !MainActor.assumeIsolated({ ClientTyping.take(text, as: name, into: field) }) {
+        if !MainActor.assumeIsolated({ ClientTyping.take(text, as: name, into: editedField) }) {
             super.accessibilitySetValue(value, forAttribute: attribute)
         }
     }
 
     /// A client's value through the cell's own setter: as the legacy set.
     override public func setAccessibilityValue(_ accessibilityValue: Any?) {
-        if !ClientTyping.take(accessibilityValue as? String, as: NSAccessibility.Attribute.value.rawValue, into: field) {
+        if !ClientTyping.take(accessibilityValue as? String, as: NSAccessibility.Attribute.value.rawValue, into: editedField) {
             super.setAccessibilityValue(accessibilityValue)
         }
     }
 
     /// A client's insertion through the cell's own setter: as the legacy set.
     override public func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
-        if !ClientTyping.take(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, into: field) {
+        if !ClientTyping.take(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, into: editedField) {
             super.setAccessibilitySelectedText(accessibilitySelectedText)
         }
     }

@@ -26,8 +26,14 @@ package class AccessibleTextField: AccessibleTextFieldView {
 /// The kit's native cell under its existing name.
 package typealias AccessibleTextFieldCell = FabricComponents.AccessibleTextFieldCell
 
-/// The kit's native search cell under its existing name.
-package typealias AccessibleSearchFieldCell = FabricComponents.AccessibleSearchFieldCell
+/// Adapts the shared native search cell to existing toolbar and Details fields.
+package class AccessibleSearchFieldCell: AccessibleSearchCell {
+    /// Attaches the field to the kit's weak reference.
+    package var field: NSSearchField? {
+        get { editedField }
+        set { editedField = newValue }
+    }
+}
 
 /// Configures diagnostics for the existing secure editor.
 package class AccessibleSecureField: AccessibleSecureFieldView {
