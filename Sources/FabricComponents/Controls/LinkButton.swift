@@ -7,17 +7,24 @@ package final class LinkButtonPresentation {
     package enum Role {
         /// The ordinary link uses the title's native height.
         case content
+        /// Room Settings leaves the text unadorned and shows hover on its row.
+        case roomSettings
         /// C36 reserves a 16 pt title target inside the status line.
         case status
 
         /// The reserved height before accounting for the native title.
         fileprivate var minimumHeight: CGFloat {
             switch self {
-            case .content: 0
+            case .content, .roomSettings: 0
             case .status: 16
             }
         }
     }
+
+    /// The inline Edit and Copy action's font size.
+    package static let settingsEditSize: CGFloat = 13
+    /// The primary action's font size in a room settings row.
+    package static let settingsActionSize: CGFloat = 15
 
     /// The line-space contract of the mounted link.
     private let role: Role
@@ -49,21 +56,31 @@ package final class LinkButtonPresentation {
     }
 
     /// Sets up an accessible native link with the action's current first-click policy.
-    package func install(on button: ActionButtonView, title: String, reach: ActionButtonReach = .local) {
-        button.reach = reach
+    package func install(on button: NSButton, title: String, reach: ActionButtonReach = .local) {
+        (button as? ActionButtonView)?.reach = reach
         button.isBordered = false
         button.bezelStyle = .regularSquare
-        button.setButtonType(.momentaryChange)
-        button.setAccessibilityRole(.link)
-        button.cell?.setAccessibilityRole(.link)
         button.title = title
+        if role == .roomSettings {
+            button.translatesAutoresizingMaskIntoConstraints = false
+            button.setAccessibilityLabel(title)
+            button.cell?.setAccessibilityLabel(title)
+            button.setContentHuggingPriority(.required, for: .horizontal)
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        } else {
+            button.setButtonType(.momentaryChange)
+            button.setAccessibilityRole(.link)
+            button.cell?.setAccessibilityRole(.link)
+        }
         refresh(button)
-        button.setFrameSize(intrinsicSize(for: button))
+        if role != .roomSettings {
+            button.setFrameSize(intrinsicSize(for: button))
+        }
     }
 
     /// The underline policy before removing the decoration from an unavailable action.
     package var isUnderlined: Bool {
-        showsUnderlineAtRest || isHovered || isPressed
+        role != .roomSettings && (showsUnderlineAtRest || isHovered || isPressed)
     }
 
     /// Updates the link's role when its host changes contrast or theme.
@@ -94,6 +111,14 @@ package final class LinkButtonPresentation {
             isHovered = false
             isPressed = false
         }
+        refresh(button)
+    }
+
+    /// Mirrors the native button's highlighted tracking state without dispatching its action.
+    package func setNativePress(_ pressed: Bool, on button: NSButton) {
+        let active = pressed && button.isEnabled
+        guard active != isPressed else { return }
+        isPressed = active
         refresh(button)
     }
 
