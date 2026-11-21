@@ -243,7 +243,7 @@ package final class ThreadCardController: NSViewController {
             return
         }
         let clock = OpenedClock.continuous(of: time)
-        replyDelay = time.activity.root("thread.replySkeleton") { [weak self, weak model] in
+        replyDelay = time.activity.root("thread.replySkeleton") { @MainActor [weak self, weak model] in
             guard (try? await clock.sleep(for: MotionToken.loadingDelay.duration)) != nil,
                 let self, let model, self.composerTimeline === model, self.preparingReplies > 0
             else {
