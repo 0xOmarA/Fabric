@@ -155,6 +155,11 @@ nonisolated package enum AppCopy {
     package static let deleteConfirm = "Delete"
     /// A row's View Source when the store no longer holds the event.
     package static let sourceUnavailable = "Fabric no longer keeps this event's source."
+    /// Source is reading from this account's store.
+    package static let sourceReading = "Reading the event source…"
+    /// The store could not be read; the same local read can be tried again.
+    package static let sourceReadFailed = "Couldn’t read the event source."
+
     /// The question before a link whose text shows another address than the one it goes to opens (ES 1.7.4): the real
     /// host first, then the one the text shows; Open Link opens it, Cancel, the default, does not.
     package static func mismatchedLink(shown: String, real: String) -> Confirmation {
@@ -344,7 +349,7 @@ nonisolated package enum AppCopy {
         Confirmation(
             message: "Sign out of \(user)?",
             detail: unsentLost(unsent) + "This Mac's conversations and keys for this account are removed. " + keysLost(risk),
-            confirmTitle: "Sign Out", destructive: true)
+            confirmTitle: "Sign Out", destructive: true, defaultButton: .cancel)
     }
 
     /// The sign-out question's sentences about the sends it discards, each ending with a space; none when nothing waits.
@@ -441,10 +446,6 @@ nonisolated package enum AppCopy {
     }
     /// A Settings pane of an account while no account is signed in.
     package static let paneNeedsAccount = "Sign in to change these settings."
-    /// The notification pane while its settings are read.
-    package static let notificationsLoading = "Reading the notification settings…"
-    /// The notification pane when its settings cannot be read.
-    package static let notificationsUnreadable = "Fabric couldn't read this account's notification settings."
 
     /// Sign In Again found the account signed in already.
     package static let reauthenticationNotNeeded = "This account is signed in already."

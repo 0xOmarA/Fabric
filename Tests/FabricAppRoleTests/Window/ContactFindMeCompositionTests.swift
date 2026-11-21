@@ -25,6 +25,48 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ContactFindMeCompositionTests {
+    /// A held resend refuses duplicate writes and a refusal returns to the same code.
+    @Test func refusedResendKeepsItsCodeAndDisablesBothCompetingActions() async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let tokens = "/_matrix/client/v3/account/3pid/email/requestToken"
+        let verify = "/_matrix/client/unstable/add_threepid/email/submit_token"
+        let key = open.account.key
+        transport.answer(.post, tokens, status: 200, body: #"{"sid":"mail","submit_url":"https://offline.invalid/_matrix/client/unstable/add_threepid/email/submit_token"}"#)
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let form = try #require(panes.accountModels(key)?.form)
+        let address = "someone@example.org"
+        form.perform(.addContact(.email))
+        form.perform(.submitContact(.email(address)))
+        await open.scene.settle { form.contactSheet == .enterCode(.email, address: address, problem: nil) }
+        transport.hold(.post, tokens)
+
+        // Act
+        form.perform(.resendContact)
+        let pending = form.contactSheet
+        form.perform(.resendContact)
+        form.perform(.submitContactCode("123456"))
+        await open.scene.settle { transport.count(.post, tokens) == 2 }
+        transport.answerOnce(.post, tokens, status: 400, body: #"{"errcode":"M_UNKNOWN","error":"Resend refused"}"#)
+        await open.scene.settle { form.contactSheet != pending }
+        let reply = form.contactSheet
+        let counts = (transport.count(.post, tokens), transport.count(.post, verify))
+        await open.close()
+
+        // Assert
+        #expect(pending == .resending(.email, address: address, via: .code))
+        if case .enterCode(.email, let retained, .some) = reply {
+            #expect(retained == address)
+        } else {
+            Issue.record("Expected the same code step after refusing the resend: \(String(describing: reply))")
+        }
+        #expect(counts.0 == 2 && counts.1 == 0)
+    }
+
     /// An email: the identity server opens a validation session for the listed address with the token the account
     /// registered there, a wrong code is refused by the identity server and binds nothing, and the right code, sent to
     /// the identity server as typed, is followed by the bind through the homeserver with that session, that server's name

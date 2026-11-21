@@ -39,9 +39,8 @@ struct ExportLogsMenuTests {
         #expect(window.statistics.exportSheetsPresented == 1)
     }
 
-    /// Report a Problem opens the same export sheet; an action no responder answers (Show Times) has no menu item, as
-    /// a control that does nothing is never shown, and performing it delivers nothing.
-    @Test func reportAProblemExportsAndUnansweredActionsHaveNoItem() async throws {
+    /// The reporting command reveals only the confirmed saved file and dismisses the sheet.
+    @Test func reportAProblemRevealsTheSavedFile() async throws {
         // Arrange
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
@@ -52,12 +51,20 @@ struct ExportLogsMenuTests {
         let delivered = window.router.perform(.toggleShowTimes, sender: nil)
         let presentedByUnanswered = window.statistics.exportSheetsPresented
         window.router.perform(.reportProblem, sender: report)
+        let sheet = try #require(window.exportSheet)
+        let beforeSave = scene.links.revealed
+        sheet.model.begin(chooser: scene.parts.chooser, on: nil)
+        await scene.settled { await sheet.model.settled() }
 
         // Assert
         #expect(unanswered.isEmpty)
         #expect(delivered == .noResponder)
         #expect(presentedByUnanswered == 0)
-        #expect(window.exportSheet != nil)
+        #expect(sheet.title == LogExportCopy.reportTitle)
+        #expect(beforeSave.isEmpty && scene.exports.destinations == [scene.exportFile])
+        #expect(scene.links.revealed == [scene.exportFile])
+        #expect(scene.links.links.isEmpty && scene.links.files.isEmpty)
+        #expect(window.exportSheet == nil)
         #expect(window.statistics.exportSheetsPresented == 1)
     }
 

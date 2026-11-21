@@ -497,12 +497,12 @@ package final class DetailsHeaderIconButton: ContentButtonView, PointerHoverable
     /// Uses either the rounded Back slot or the glass Close circle.
     init(symbol: SymbolUse, label: String, radius: CGFloat) {
         let geometry = ContentButtonMetrics(height: DetailsMetrics.closeSide, radius: radius, padding: 0, outlineWidth: 0, followsFaceFocusShape: true)
-        super.init(.icon(FabricSymbol.image(symbol), label), metrics: geometry) { native, state, _ in
+        super.init(.icon(FabricSymbol.image(symbol), label), metrics: geometry, palette: ContentButtonPalette { native, state, _ in
             let appearance = DesignAppearance(native)
             return ContentButtonColours(
                 fill: ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: appearance),
                 ink: FabricColor.resolved(.bodyText, in: appearance).color)
-        }
+        })
         keyboardNavigation = { [weak self] in
             guard let self else {
                 return false

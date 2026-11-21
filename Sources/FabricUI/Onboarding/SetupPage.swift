@@ -24,7 +24,7 @@ nonisolated package struct SetupPage: Sendable, Equatable {
     package let body: SetupBody?
     /// The column's parts, top to bottom.
     package let parts: [SetupPart]
-    /// The status text that measures a stable notice slot on a step.
+    /// The text that measures a stable notice slot under the active fields.
     package let reservedStatusLine: String?
     /// The footer's buttons.
     package let footer: SetupFooter

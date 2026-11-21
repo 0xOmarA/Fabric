@@ -60,6 +60,8 @@ nonisolated package enum CountMark: Sendable, Hashable {
 
 /// Adapts a room or rail count and its theme roles to the kit's passive C29 badge.
 package final class CountPillView: CountBadgeView {
+    /// The sidebar's scoped colors for list placements.
+    package let sidebarPalette: SidebarPalette
     /// The placement of the pill.
     package let style: CountPillStyle
     /// The density of the surrounding list.
@@ -88,17 +90,21 @@ package final class CountPillView: CountBadgeView {
     package var digitsFrame: CGRect? { digitFrame }
 
     /// A count in the placement's existing palette and density.
-    package init(style: CountPillStyle, count: Int, isMention: Bool = false, listSize: ListSize = .medium, contrast: ContrastSetting = .standard) {
+    package init(
+        style: CountPillStyle, count: Int, isMention: Bool = false, listSize: ListSize = .medium,
+        contrast: ContrastSetting = .standard, sidebarPalette: SidebarPalette = .workspace
+    ) {
         self.style = style
+        self.sidebarPalette = sidebarPalette
         self.count = count
         self.isMention = isMention
         self.listSize = listSize
         self.contrast = contrast
         let roles = Self.roles(for: style)
         super.init(style: Self.badgeStyle(for: style, listSize: listSize)) { native in
-            let appearance = DesignAppearance(native, contrast: contrast)
+            let appearance = sidebarPalette.appearance(native, contrast: contrast)
             return CountBadgeColours(
-                fill: FabricColor.resolved(roles.fill, in: appearance).color, ink: FabricColor.resolved(roles.ink, in: appearance).color)
+                fill: sidebarPalette.color(roles.fill, in: appearance), ink: sidebarPalette.color(roles.ink, in: appearance))
         }
         update(count: count, isMention: isMention)
     }
@@ -299,17 +305,20 @@ nonisolated package enum DotKind: Sendable, Hashable, CaseIterable {
 
 /// Adapts the measured C29 dot roles to the kit's geometric dot badge.
 package final class UnreadDotView: DotBadgeView {
+    /// The list palette supplied by the mark's host.
+    package let sidebarPalette: SidebarPalette
     /// The dot's kind.
     package let kind: DotKind
     /// The display options (Increase Contrast thickens the hollow ring).
     package let contrast: ContrastSetting
     /// A dot of `kind`.
-    package init(kind: DotKind, contrast: ContrastSetting = .standard) {
+    package init(kind: DotKind, contrast: ContrastSetting = .standard, sidebarPalette: SidebarPalette = .workspace) {
         self.kind = kind
-        self.contrast = contrast
-        let width = DotBadgeShape.unreadRing(increasedContrast: contrast == .increased)
+        self.contrast = sidebarPalette.contrast(over: contrast)
+        self.sidebarPalette = sidebarPalette
+        let width = DotBadgeShape.unreadRing(increasedContrast: self.contrast == .increased)
         super.init(diameter: kind.diameter, shape: kind.isHollow ? .ring(width: width) : .disc) { native in
-            FabricColor.resolved(kind.role, in: DesignAppearance(native, contrast: contrast)).color
+            sidebarPalette.color(kind.role, in: sidebarPalette.appearance(native, contrast: contrast))
         }
     }
 

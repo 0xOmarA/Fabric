@@ -538,6 +538,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The camera button while the camera is off.
     case callCameraOn
 
+    /// Help for a call's camera control when local capture is unavailable.
+    case callCameraUnavailable
+
     /// The screen share control while no share runs; the wording of the Conversation menu's item.
     case callShareScreen
 
@@ -3415,6 +3418,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2).
     case timelineReasonIdentityChangedUnknown
 
+    /// Review Devices after the selected message's holders changed.
+    case timelineReviewDevicesChanged
+
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
     case timelineSendAnywayVerifiedOne
 
@@ -5856,13 +5862,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Members tab: the line under a pending invitation by email in the Invited group.
     case detailsInvitedByEmail
 
+    /// The pending status when a third-party invitation has no readable inviter name.
+    case detailsPendingInvitation
+
+    /// The Members row for an invitation whose inviter is known.
+    case detailsPendingInvitationBy
+
+    /// The spoken first line of a member's request to join.
+    case detailsMemberAskedToJoin
+
+    /// The reason a person included in their request to join.
+    case detailsMemberRequestReason
+
+    /// The Members action while its invitation revocation awaits the server.
+    case detailsRevokingInvitation
+
     /// Members tab: the button that revokes a pending invitation by email.
     case detailsRevokeInvite
 
     /// Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email.
     case detailsRevokeInviteOf
 
-    /// The alert when a pending invitation by email could not be revoked.
+    /// The refusal to revoke a pending invitation shown by its display name.
     case detailsRevokeInviteFailed
 
     /// New Room: why the room was not created when its email invitees could not be looked up or invited.
@@ -6330,11 +6351,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The hint under a poll's question when several answers may be chosen; the argument is how many, at least 2.
     case pollChooseUpTo
 
-    /// The footer of an open poll: how many people voted.
+    /// The results footer: how many people voted.
     case pollVoteCount
 
-    /// The footer of an ended poll: how many people voted.
-    case pollEndedVoteCount
+    /// The closed status under a finished poll's question.
+    case pollEnded
 
     /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).
     case pollResultsWhenEnded
@@ -6353,6 +6374,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The title of the popover listing a poll's voters.
     case pollDetailsTitle
+
+    /// The Poll Details popover's progress after the loading grace.
+    case pollDetailsLoading
+
+    /// The result when the store currently has no tally for the selected message.
+    case pollDetailsEmpty
+
+    /// A local read failed while opening the Poll Details popover.
+    case pollDetailsFailed
 
     /// The last group of a poll's Poll Details: the conversation's members who have not voted.
     case pollDetailsNoVotes
@@ -7428,6 +7458,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callCameraOn:
             return L10nTemplate(segments: [
                 .literal("Turn On Camera"),
+            ])
+        case .callCameraUnavailable:
+            return L10nTemplate(segments: [
+                .literal("The camera is unavailable"),
             ])
         case .callShareScreen:
             return L10nTemplate(segments: [
@@ -11502,6 +11536,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
+        case .timelineReviewDevicesChanged:
+            return L10nTemplate(segments: [
+                .literal("The people this message is waiting for have changed. Check its current status before reviewing devices."),
+            ])
         case .timelineSendAnywayVerifiedOne:
             return L10nTemplate(segments: [
                 .literal("You verified "),
@@ -15206,6 +15244,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Invited by email"),
             ])
+        case .detailsPendingInvitation:
+            return L10nTemplate(segments: [
+                .literal("Invitation pending"),
+            ])
+        case .detailsPendingInvitationBy:
+            return L10nTemplate(segments: [
+                .literal("Pending · Invited by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsMemberAskedToJoin:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" asked to join"),
+            ])
+        case .detailsMemberRequestReason:
+            return L10nTemplate(segments: [
+                .literal("Reason: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsRevokingInvitation:
+            return L10nTemplate(segments: [
+                .literal("Revoking…"),
+            ])
         case .detailsRevokeInvite:
             return L10nTemplate(segments: [
                 .literal("Revoke"),
@@ -15217,7 +15278,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsRevokeInviteFailed:
             return L10nTemplate(segments: [
-                .literal("Fabric couldn't revoke this invitation."),
+                .literal("Fabric couldn't revoke the invitation for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
             ])
         case .newRoomEmailInviteesUnavailable:
             return L10nTemplate(segments: [
@@ -15912,11 +15975,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" votes"),
             ])
-        case .pollEndedVoteCount:
+        case .pollEnded:
             return L10nTemplate(segments: [
-                .literal("Poll ended · "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" votes"),
+                .literal("Poll ended"),
             ])
         case .pollResultsWhenEnded:
             return L10nTemplate(segments: [
@@ -15941,6 +16002,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .pollDetailsTitle:
             return L10nTemplate(segments: [
                 .literal("Poll Details"),
+            ])
+        case .pollDetailsLoading:
+            return L10nTemplate(segments: [
+                .literal("Loading votes…"),
+            ])
+        case .pollDetailsEmpty:
+            return L10nTemplate(segments: [
+                .literal("Vote details aren't available yet."),
+            ])
+        case .pollDetailsFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn't load vote details."),
             ])
         case .pollDetailsNoVotes:
             return L10nTemplate(segments: [
@@ -16819,16 +16892,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 zero: nil,
                 one:
                     L10nTemplate(segments: [
-                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                        .literal(" vote"),
-                    ]))
-        case .pollEndedVoteCount:
-            L10nPluralForms(
-                selector: .p1,
-                zero: nil,
-                one:
-                    L10nTemplate(segments: [
-                        .literal("Poll ended · "),
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" vote"),
                     ]))
@@ -18347,6 +18410,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callCameraOn(resolver: L10nResolver = .main) -> String {
         resolver.render(.callCameraOn, arguments: [])
+    }
+
+    /// Help for a call's camera control when local capture is unavailable.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraUnavailable, arguments: [])
     }
 
     /// The screen share control while no share runs; the wording of the Conversation menu's item.
@@ -26184,6 +26255,14 @@ package enum L10n {
         resolver.render(.timelineReasonIdentityChangedUnknown, arguments: [])
     }
 
+    /// Review Devices after the selected message's holders changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReviewDevicesChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReviewDevicesChanged, arguments: [])
+    }
+
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
     ///
     /// - Parameters:
@@ -33029,6 +33108,49 @@ package enum L10n {
         resolver.render(.detailsInvitedByEmail, arguments: [])
     }
 
+    /// The pending status when a third-party invitation has no readable inviter name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsPendingInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsPendingInvitation, arguments: [])
+    }
+
+    /// The Members row for an invitation whose inviter is known.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsPendingInvitationBy(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsPendingInvitationBy, arguments: [.user(name)])
+    }
+
+    /// The spoken first line of a member's request to join.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMemberAskedToJoin(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMemberAskedToJoin, arguments: [.user(name)])
+    }
+
+    /// The reason a person included in their request to join.
+    ///
+    /// - Parameters:
+    ///   - reason: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMemberRequestReason(reason: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMemberRequestReason, arguments: [.user(reason)])
+    }
+
+    /// The Members action while its invitation revocation awaits the server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRevokingInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokingInvitation, arguments: [])
+    }
+
     /// Members tab: the button that revokes a pending invitation by email.
     ///
     /// - Parameters:
@@ -33046,12 +33168,13 @@ package enum L10n {
         resolver.render(.detailsRevokeInviteOf, arguments: [.plain(name)])
     }
 
-    /// The alert when a pending invitation by email could not be revoked.
+    /// The refusal to revoke a pending invitation shown by its display name.
     ///
     /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func detailsRevokeInviteFailed(resolver: L10nResolver = .main) -> String {
-        resolver.render(.detailsRevokeInviteFailed, arguments: [])
+    package static func detailsRevokeInviteFailed(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokeInviteFailed, arguments: [.user(name)])
     }
 
     /// New Room: why the room was not created when its email invitees could not be looked up or invited.
@@ -34338,7 +34461,7 @@ package enum L10n {
         resolver.render(.pollChooseUpTo, arguments: [.integer(count)])
     }
 
-    /// The footer of an open poll: how many people voted.
+    /// The results footer: how many people voted.
     ///
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
@@ -34347,13 +34470,12 @@ package enum L10n {
         resolver.render(.pollVoteCount, arguments: [.integer(count)])
     }
 
-    /// The footer of an ended poll: how many people voted.
+    /// The closed status under a finished poll's question.
     ///
     /// - Parameters:
-    ///   - count: The integer for `%1$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func pollEndedVoteCount(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.pollEndedVoteCount, arguments: [.integer(count)])
+    package static func pollEnded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEnded, arguments: [])
     }
 
     /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).
@@ -34402,6 +34524,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func pollDetailsTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.pollDetailsTitle, arguments: [])
+    }
+
+    /// The Poll Details popover's progress after the loading grace.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsLoading, arguments: [])
+    }
+
+    /// The result when the store currently has no tally for the selected message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsEmpty, arguments: [])
+    }
+
+    /// A local read failed while opening the Poll Details popover.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsFailed, arguments: [])
     }
 
     /// The last group of a poll's Poll Details: the conversation's members who have not voted.

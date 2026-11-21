@@ -4,12 +4,27 @@ internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
 
+/// The menu action that opened the log form.
+nonisolated package enum LogExportPurpose: Equatable, Sendable {
+    /// Save the file and show the outcome in Fabric.
+    case export
+    /// Save the file and reveal it for the person reporting a problem.
+    case report
+
+    /// The form's visible and accessible title.
+    var title: String { self == .report ? LogExportCopy.reportTitle : LogExportCopy.title }
+}
+
 /// The sentences of Settings → Advanced → Export Logs.
 nonisolated package enum LogExportCopy {
     /// The export button.
     package static let button = "Export Logs…"
     /// The Export Logs sheet's name, which VoiceOver announces when it opens.
     package static let title = "Export Logs"
+    /// The name of the reporting sheet.
+    package static let reportTitle = "Report a Problem"
+    /// Explains what happens after the report file is saved.
+    package static let reportContinuation = "After saving, review the file in Finder. You choose whether and where to share it."
     /// Explanation of what is exported: the period, and what the file can and cannot hold.
     package static var explanation: String { L10n.settingsLogExportExplanation() }
     /// Progress text.
@@ -41,8 +56,23 @@ struct LogExportRows: View {
     let model: LogExportModel
     /// Picks the file.
     let chooser: any FileChoosing
+    /// Which command opened the form.
+    let purpose: LogExportPurpose
     /// The window the rows are in, which the save panel is a sheet on.
     @State private var host = HostWindow()
+
+    /// Keeps the same save flow in Settings and in both Help commands.
+    init(model: LogExportModel, chooser: any FileChoosing, purpose: LogExportPurpose = .export) {
+        self.model = model
+        self.chooser = chooser
+        self.purpose = purpose
+    }
+
+    /// Pairs the export's disclosure with the reporting command's Finder continuation.
+    private var explanation: String {
+        let disclosure = LogExportCopy.explanation
+        return purpose == .report ? disclosure + " " + LogExportCopy.reportContinuation : disclosure
+    }
 
     /// The rows.
     var body: some View {
@@ -56,7 +86,7 @@ struct LogExportRows: View {
                 PrefsStatusLine(LogExportCopy.result(result, file: url.lastPathComponent), button: PrefsButton(LogExportCopy.done) { model.dismiss() })
                     .padding(.bottom, 10)
             }
-            PrefsText(LogExportCopy.explanation, role: .prefsHelp, colour: .fixed(.metaText))
+            PrefsText(explanation, role: .prefsHelp, colour: .fixed(.metaText))
         }
         .background(HostWindowReader(host: host))
     }

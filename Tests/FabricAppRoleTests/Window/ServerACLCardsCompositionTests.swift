@@ -163,7 +163,7 @@ struct ServerACLCardsCompositionTests {
         let box = try #require(Self.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first)
 
         // Act
-        let firstClick = box.acceptsFirstMouse(for: nil)
+        let firstClick = (box as NSView).acceptsFirstMouse(for: nil)
         box.performClick(nil)
         await open.scene.settle(untilAsync: { (try? await Self.edits(open))?.isEmpty == false })
         let edits = try await Self.edits(open)
@@ -207,7 +207,7 @@ struct ServerACLCardsCompositionTests {
         await open.scene.settle { sheet.offersUse }
         let offered = sheet.resultWords
         let use = Self.descendants(of: sheet.view).compactMap { $0 as? FormButton }.first { $0.title == L10n.roomAdminPolicyUse() }
-        let useFirstClick = use?.acceptsFirstMouse(for: nil)
+        let useFirstClick = (use as NSView?)?.acceptsFirstMouse(for: nil)
         sheet.pressUse()
         await open.scene.settle(untilAsync: { (try? await open.recordedPayloads(of: SetStateKind.self))?.isEmpty == false })
         let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)

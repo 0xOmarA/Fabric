@@ -1,6 +1,6 @@
 package import AppKit
 package import FabricCore
-internal import FabricComponents
+package import FabricComponents
 package import FabricProtocol
 package import Foundation
 
@@ -259,9 +259,11 @@ nonisolated package enum MonogramRenderer {
 /// avatar.show(.defaultAvatar(userID: try UserId("@ava:example.org")))
 /// avatar.mark = .presence(.online)
 /// ```
-package final class AvatarView: NSView {
-    /// The side in points.
-    package let side: CGFloat
+package final class AvatarView: AvatarFace {
+    /// The surrounding sidebar palette, for the neutral tile and presence mark.
+    package var sidebarPalette = SidebarPalette.workspace {
+        didSet { if sidebarPalette != oldValue { update() } }
+    }
     /// The surface it sits on.
     package var surface: AvatarSurface {
         didSet { update() }
@@ -280,12 +282,6 @@ package final class AvatarView: NSView {
     package var locale = Locale.current {
         didSet { if case .roomMonogram = content { updateTile() } }
     }
-    /// The tile: photo or monogram, clipped to the rounded square, with the cut-out mask.
-    private let tile: PersonPictureView
-    /// The presence dot or ring.
-    private let presence = CAShapeLayer()
-    /// The corner badge.
-    private let badge = CALayer()
     /// The display options' contrast: the presence mark and the seal take their increased-contrast values under
     /// Increase Contrast (2.6.5, 2.6.10, 2.9.9). A change redraws the mark (the rail's own avatar follows the window's
     /// options).
@@ -295,24 +291,12 @@ package final class AvatarView: NSView {
 
     /// An avatar of `side` on `surface`.
     package init(side: CGFloat, surface: AvatarSurface, contrast: ContrastSetting = .standard) {
-        self.side = side
-        self.tile = PersonPictureView(size: .avatar(side))
         self.surface = surface
         self.contrast = contrast
-        super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
-        wantsLayer = true
-        layer?.masksToBounds = false
-        tile.frame = bounds
-        addSubview(tile)
-        presence.zPosition = 1
-        layer?.addSublayer(presence)
-        badge.zPosition = 1
-        badge.cornerCurve = .continuous
-        badge.masksToBounds = true
-        badge.contentsGravity = .resizeAspectFill
-        layer?.addSublayer(badge)
-        setAccessibilityElement(false)
-        tile.onPictureChange = { [weak self] state in
+        super.init(side: side, metrics: Metrics(
+            presenceDiameter: FabricMetric.presenceDot(side: side), ringWidth: FabricMetric.presenceRingWidth(side: side),
+            badgeSide: FabricMetric.cornerBadge(side: side), cutOut: FabricMetric.cutOutWidth(side: side)))
+        picture.onPictureChange = { [weak self] state in
             guard let self else { return }
             if let image = state.pixels {
                 content = .photo(image)
@@ -326,11 +310,6 @@ package final class AvatarView: NSView {
     /// Avatars are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
-    }
-
-    /// The avatar's size.
-    override package var intrinsicContentSize: NSSize {
-        NSSize(width: side, height: side)
     }
 
     /// Shows a prepared tile for a room, person, or placeholder.
@@ -349,7 +328,7 @@ package final class AvatarView: NSView {
         if let photo, let source {
             self.content = content
             let fallback = content == .personNotKnown ? nil : content.image(side: side, locale: locale)
-            tile.showRoom(fallback, photo: photo, from: source)
+            picture.showRoom(fallback, photo: photo, from: source)
             update()
         } else {
             show(content)
@@ -365,12 +344,12 @@ package final class AvatarView: NSView {
     private func bindPerson(
         _ user: UserId, photo: MxcUri?, in room: RoomId?, from source: (any RoomAvatarImages)?, lookupIfMissing: Bool
     ) {
-        tile.show(person: PersonPictureInput(user: user, photo: photo, room: room, lookupIfMissing: lookupIfMissing), from: source)
+        picture.show(person: PersonPictureInput(user: user, photo: photo, room: room, lookupIfMissing: lookupIfMissing), from: source)
     }
 
     /// Stops waiting for the picture when its row no longer wants it.
     package func releasePhoto() {
-        tile.releasePicture()
+        picture.releasePicture()
     }
 
     /// Re-resolves colours in the new appearance.
@@ -381,138 +360,63 @@ package final class AvatarView: NSView {
 
     /// The current picture object, for tests of updates to this avatar's surrounding marks.
     package var pictureIdentity: AnyObject? {
-        tile.artworkIdentity
+        picture.artworkIdentity
     }
 
-    /// The radius from C28's table.
-    package var cornerRadius: CGFloat {
-        FabricMetric.avatarRadius(side: side)
-    }
-
-    /// The presence dot's frame (C29): its diameter from the table, its centre 0.3 of it inside the bottom trailing
-    /// corner on each axis; on a sidebar row, where Slack's DM rows put it (`PresencePlacement.sidebarRow`); nil where
-    /// the side carries no dot.
+    /// The presence frame in the slot's selected placement, whether or not it currently shows.
     package var presenceFrame: CGRect? {
-        guard let diameter = FabricMetric.presenceDot(side: side) else {
-            return nil
-        }
-        let inset: (x: CGFloat, y: CGFloat) =
-            switch presencePlacement {
-            case .corner: (0.3 * diameter, 0.3 * diameter)
-            case .sidebarRow: PresencePlacement.sidebarRowInset
-            }
-        let centreX = userInterfaceLayoutDirection == .rightToLeft ? inset.x : side - inset.x
-        return CGRect(x: centreX - diameter / 2, y: inset.y - diameter / 2, width: diameter, height: diameter)
+        presenceInset.flatMap { frameForPresence(inset: $0) }
     }
 
-    /// The presence mark's colour as drawn, the dot's fill or the ring's stroke; nil while none shows (tests read it
-    /// back).
-    package var presenceColour: CGColor? {
-        presence.isHidden ? nil : (presence.fillColor ?? presence.strokeColor)
-    }
-
-    /// The corner badge's frame (C28): 40 percent of the side, at least 10 pt, overhanging the corner by 2 pt.
-    package var badgeFrame: CGRect {
-        let badgeSide = FabricMetric.cornerBadge(side: side)
-        let overhang: CGFloat = 2
-        let x = userInterfaceLayoutDirection == .rightToLeft ? -overhang : side - badgeSide + overhang
-        return CGRect(x: x, y: -overhang, width: badgeSide, height: badgeSide)
-    }
-
-    /// The hole's outline in the tile: the overlapping part grown by the cut-out width, or nil with no mark.
-    package var cutOut: CGPath? {
-        let cut = FabricMetric.cutOutWidth(side: side)
-        switch mark {
-        case .none:
-            return nil
-        case .presence:
-            return presenceFrame.map { Shapes.ellipse($0.insetBy(dx: -cut, dy: -cut)) }
-        case .badge:
-            let frame = badgeFrame.insetBy(dx: -cut, dy: -cut)
-            let radius = FabricMetric.avatarRadius(side: badgeFrame.width) + cut
-            return Shapes.roundedRect(frame, radius: radius)
+    /// How far the mark sits inside the trailing edge and above the bottom.
+    private var presenceInset: CGPoint? {
+        guard let diameter = presenceDiameter else { return nil }
+        switch presencePlacement {
+        case .corner: return CGPoint(x: 0.3 * diameter, y: 0.3 * diameter)
+        case .sidebarRow: return CGPoint(x: PresencePlacement.sidebarRowInset.x, y: PresencePlacement.sidebarRowInset.y)
         }
     }
 
-    /// Updates a prepared picture or room monogram through the same tile.
+    /// Updates a prepared picture or room monogram through the same picture.
     private func updateTile() {
         switch content {
         case .photo(let image):
-            tile.show(.photo(nil, image))
+            picture.show(.photo(nil, image))
         case .personNotKnown:
-            tile.show(.unknown)
+            picture.show(.unknown)
         case .defaultAvatar(let user):
-            tile.show(.generated(user))
+            picture.show(.generated(user))
         case .roomMonogram:
-            tile.showRoom(content.image(side: side, locale: locale))
+            picture.showRoom(content.image(side: side, locale: locale))
         }
     }
 
-    /// Applies the neutral tile fill and restyles the mark.
+    /// Resolves the neutral tile and the current mark on the active surface.
     private func update() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
-        tile.frame = bounds
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        tile.unknownFill = FabricColor.resolved(.skeleton, in: appearance).color
-        applyMark()
+        let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
+        let unknownFill = sidebarPalette == .workspace ? FabricColor.resolved(.skeleton, in: appearance).color
+            : sidebarPalette.color(.listSkeleton, in: appearance)
+        applyAppearance(unknownFill: unknownFill, mark: resolvedMark(in: appearance))
     }
 
-    /// Applies a new mark alone (C29: a presence change redraws the mark's layer and the tile's cut-out, never the
-    /// tile's image, and lays nothing out), so a presence update for one person costs no row any layout.
+    /// Resolves only the corner mark when presence or its placement changes.
     private func updateMark() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
-        applyMark()
+        showMark(resolvedMark(in: sidebarPalette.appearance(effectiveAppearance, contrast: contrast)))
     }
 
-    /// Applies the mark and the cut-out to the layers; the tile's image stays.
-    private func applyMark() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        if let hole = cutOut {
-            let mask = CAShapeLayer()
-            let path = CGMutablePath()
-            path.addRect(bounds.insetBy(dx: -side, dy: -side))
-            path.addPath(hole)
-            mask.path = path
-            mask.fillRule = .evenOdd
-            tile.applyPictureMask(mask)
-        } else {
-            tile.applyPictureMask(nil)
-        }
-        presence.isHidden = true
-        badge.isHidden = true
+    /// Maps the account or room's visible state to the component's mark.
+    private func resolvedMark(in appearance: DesignAppearance) -> Mark {
         switch mark {
         case .none:
-            break
+            return .none
         case .presence(let state):
-            guard let frame = presenceFrame else {
-                break
-            }
-            presence.isHidden = false
-            switch state {
-            case .online:
-                presence.path = Shapes.ellipse(frame)
-                presence.fillColor = FabricColor.resolved(surface.presenceRole, in: appearance).color.cgColor
-                presence.strokeColor = nil
-                presence.lineWidth = 0
-            case .away:
-                let width = FabricMetric.presenceRingWidth(side: side)
-                presence.path = Shapes.ellipse(frame.insetBy(dx: width / 2, dy: width / 2))
-                presence.fillColor = nil
-                presence.strokeColor = FabricColor.resolved(surface.awayRole, in: appearance).color.cgColor
-                presence.lineWidth = width
-            }
-        case .badge(let content):
-            badge.isHidden = false
-            badge.frame = badgeFrame
-            badge.cornerRadius = FabricMetric.avatarRadius(side: badgeFrame.width)
-            switch content {
-            case .seal: badge.contents = Self.sealImage(side: badgeFrame.width, appearance: appearance)
-            case .avatar(let inner): badge.contents = Self.image(of: inner, side: badgeFrame.width, locale: locale)
-            }
+            guard let inset = presenceInset else { return .none }
+            let role = state == .online ? surface.presenceRole : surface.awayRole
+            return .presence(ink: sidebarPalette.color(role, in: appearance), ring: state == .away, inset: inset)
+        case .badge(.seal):
+            return .badge(Self.sealImage(side: badgeFrame.width, appearance: appearance))
+        case .badge(.avatar(let inner)):
+            return .badge(Self.image(of: inner, side: badgeFrame.width, locale: locale))
         }
     }
 
@@ -540,7 +444,7 @@ package final class AvatarView: NSView {
 /// A direct conversation with two or more other members and no photo, everywhere but compact rows (C28 [D23]): two
 /// avatars at 0.67 of the side, the second over the first at the bottom trailing corner, cut out of it. Never a third,
 /// never a badge, never presence.
-package final class MemberStackView: NSView {
+package final class MemberStackView: PortraitPileView {
     /// The first (top leading) member's avatar.
     package let first: AvatarView
     /// The second (bottom trailing) member's avatar.
@@ -551,38 +455,13 @@ package final class MemberStackView: NSView {
         let member = (side * Self.memberShare).rounded()
         first = AvatarView(side: member, surface: surface)
         second = AvatarView(side: member, surface: surface)
-        super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
+        super.init(first: first, second: second, side: side, cutOut: FabricMetric.cutOutWidth(side: side))
         first.show(firstMember)
         second.show(secondMember)
-        first.frame.origin = CGPoint(x: 0, y: side - member)
-        second.frame.origin = CGPoint(x: side - member, y: 0)
-        addSubview(first)
-        addSubview(second)
-        setAccessibilityElement(false)
-        applyCutOut()
     }
 
     /// Stacks are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Each member's share of the side.
-    package static let memberShare: CGFloat = 0.67
-
-    /// Cuts the second avatar's outline, grown by the cut-out width, out of the first.
-    private func applyCutOut() {
-        let cut = FabricMetric.cutOutWidth(side: frame.width)
-        let hole = second.frame.offsetBy(dx: -first.frame.minX, dy: -first.frame.minY).insetBy(dx: -cut, dy: -cut)
-        let radius = second.cornerRadius + cut
-        let mask = CAShapeLayer()
-        let path = CGMutablePath()
-        path.addRect(first.bounds.insetBy(dx: -frame.width, dy: -frame.width))
-        path.addPath(Shapes.roundedRect(hole, radius: radius))
-        mask.path = path
-        mask.fillRule = .evenOdd
-        first.layer?.mask = mask
-    }
+    package required init?(coder: NSCoder) { nil }
 }
 
 /// Which members a member stack shows (C28, kept from revision 2's composite): the two most recent speakers other than
@@ -603,83 +482,34 @@ nonisolated package enum MemberStackMembers {
 
 /// The count tile of compact rows (C28): a rounded square of the row's avatar size in `listTile` with its 1 pt edge,
 /// holding the number of other joined members in 11 pt Semibold tabular `listText`, "9+" above nine.
-package final class CountTileView: NSView {
-    /// The number shown.
-    package private(set) var count: Int
-    /// The digits.
-    package let label = NSTextField(labelWithString: "")
-    /// The 1 pt `listTileEdge`, drawn inside the tile's outline.
-    private let edge = InsideEdgeLayer()
-    /// The list size, which sets the tile and its type.
+package final class CountTileView: AvatarCountTile {
+    /// The list size of this tile.
     package let listSize: ListSize
-    /// The display options' contrast: the fill, the edge (30 percent light, 50 dark) and the digits take their
-    /// increased-contrast values under Increase Contrast (2.6.5, 2.9.9).
+    /// The display options' contrast.
     package let contrast: ContrastSetting
 
-    /// A tile at `listSize` showing `count` other members.
+    /// A tile at `listSize` in the sidebar's palette showing `count` other members.
     package init(count: Int, listSize: ListSize = .medium, contrast: ContrastSetting = .standard) {
-        self.count = count
         self.listSize = listSize
         self.contrast = contrast
-        let side = FabricMetric.listRowAvatar(listSize)
-        super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
-        wantsLayer = true
-        layer?.cornerRadius = FabricMetric.avatarRadius(side: side)
-        layer?.cornerCurve = .continuous
-        layer?.addSublayer(edge)
-        label.font = FabricFont.font(.listCountTile, list: listSize)
-        label.alignment = .center
-        label.hideFromVoiceOver()
-        addSubview(label)
-        setAccessibilityElement(false)
-        update(count: count)
+        super.init(
+            count: count, side: FabricMetric.listRowAvatar(listSize),
+            font: FabricFont.font(.listCountTile, list: listSize)
+        ) { appearance in
+            let design = DesignAppearance(appearance, contrast: contrast)
+            return Palette(
+                fill: FabricColor.resolved(.listTile, in: design).color,
+                edge: FabricColor.resolved(.listTileEdge, in: design).color,
+                ink: FabricColor.resolved(.listText, in: design).color)
+        }
     }
 
     /// Tiles are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The tile's text: the count, "9+" above nine.
-    package static func text(for count: Int) -> String {
-        count > 9 ? "9+" : String(count)
-    }
-
-    /// Shows a new count.
-    package func update(count: Int) {
-        self.count = count
-        label.stringValue = Self.text(for: count)
-        needsLayout = true
-    }
-
-    /// Centres the digits.
-    override package func layout() {
-        super.layout()
-        label.sizeToFit()
-        label.frame.origin = CGPoint(x: (bounds.width - label.frame.width) / 2, y: (bounds.height - label.frame.height) / 2)
-        applyColours()
-    }
-
-    /// Re-resolves colours.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours()
-    }
-
-    /// The fill, edge and digits in the current appearance and contrast.
-    private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        layer?.backgroundColor = FabricColor.resolved(.listTile, in: appearance).color.cgColor
-        edge.place(
-            in: bounds, radius: FabricMetric.avatarRadius(side: bounds.width), width: 1,
-            colour: FabricColor.resolved(.listTileEdge, in: appearance).color.cgColor)
-        label.textColor = FabricColor.resolved(.listText, in: appearance).color
-    }
+    package required init?(coder: NSCoder) { nil }
 }
 
-/// The header's facepile (C28, used by C35): up to three 20 pt avatars, each overlapping the one before by 5 pt, the
-/// leading one on top, each overlap cut out of the avatar under it.
-package final class FacepileView: NSView {
+/// The header's overlapping people, resolved to their individual avatar content.
+package final class FacepileView: PortraitPileView {
     /// The avatars, leading first.
     package let avatars: [AvatarView]
 
@@ -691,42 +521,11 @@ package final class FacepileView: NSView {
             view.show(content)
             return view
         }
-        let width = side + CGFloat(max(0, avatars.count - 1)) * (side - Self.overlap)
-        super.init(frame: CGRect(x: 0, y: 0, width: width, height: side))
-        for (index, avatar) in avatars.enumerated().reversed() {
-            avatar.frame.origin = CGPoint(x: CGFloat(index) * (side - Self.overlap), y: 0)
-            addSubview(avatar)
-        }
-        setAccessibilityElement(false)
-        applyCutOuts()
+        super.init(faces: avatars, side: side, cutOutWidth: FabricMetric.cutOutWidth(side:))
     }
 
     /// Facepiles are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// At most three avatars.
-    package static let maximum = 3
-    /// Each overlaps the one before by 5 pt.
-    package static let overlap: CGFloat = 5
-
-    /// Cuts each avatar's leading neighbour, which lies over it, out of it.
-    private func applyCutOuts() {
-        for (index, avatar) in avatars.enumerated() where index > 0 {
-            let above = avatars[index - 1]
-            let cut = FabricMetric.cutOutWidth(side: avatar.side)
-            let hole = above.frame.offsetBy(dx: -avatar.frame.minX, dy: -avatar.frame.minY).insetBy(dx: -cut, dy: -cut)
-            let radius = above.cornerRadius + cut
-            let mask = CAShapeLayer()
-            let path = CGMutablePath()
-            path.addRect(avatar.bounds.insetBy(dx: -avatar.side, dy: -avatar.side))
-            path.addPath(Shapes.roundedRect(hole, radius: radius))
-            mask.path = path
-            mask.fillRule = .evenOdd
-            avatar.layer?.mask = mask
-        }
-    }
+    package required init?(coder: NSCoder) { nil }
 }
 
 extension AvatarContent {

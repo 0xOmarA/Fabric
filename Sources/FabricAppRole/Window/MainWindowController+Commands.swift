@@ -115,7 +115,8 @@ extension MainWindowController: MenuCommandHandling {
         }
         switch command {
         case .settings: openSettings(settingsModel.pane)
-        case .exportLogs, .reportProblem: presentExportLogs()
+        case .exportLogs: presentExportLogs()
+        case .reportProblem: presentExportLogs(purpose: .report)
         case .showMainWindow: bringForward()
         case .toggleSidebar: split.toggleListPane()
         case .jumpToLatest: messageTimeline.jumpToLatestRows(nil)
@@ -129,7 +130,11 @@ extension MainWindowController: MenuCommandHandling {
             focus.focus(.searchField)
             searchField.noteFocus()
         case .findInConversation: findInConversation()
-        case .home: session?.chooseScope(.all)
+        case .home:
+            if let session {
+                session.chooseScope(.all)
+                openFirstHomeIfNeeded(in: session)
+            }
         case .directMessages: session?.chooseView(.directMessages)
         case .mentions: showMentionsView()
         case .toggleInspector: toggleDetails()
@@ -474,7 +479,7 @@ extension MainWindowController: MenuCommandHandling {
             }
             switch lookup {
             case .existing(let room):
-                session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
+                session.show(room, anchor: session.openingAnchor(for: room), thread: .main, focusConversation: true)
                 self.parts.recording.record(.navigated(.room(session.surface.key, room)))
             case .unreadable:
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
@@ -600,31 +605,38 @@ extension MainWindowController: MenuCommandHandling {
             openCreateRoom(NewRoomContext(isGuest: isGuest, isSpace: isSpace, server: server), in: session)
             return
         }
-        let name = session.rail.displayed.firstIndex { $0.id == space }.flatMap(session.rail.title(at:)) ?? ""
+        let tile = session.rail.displayed.first { $0.id == space }
+        let name = tile.map { RoomListText.title($0.title, locale: parts.locale) } ?? space.rawValue
         tasks.spawn { [weak self, weak session] in
-            guard let session else {
-                return
-            }
+            guard let session else { return }
             let mayAddRooms = await session.surface.forms.mayAddRooms(to: space)
-            guard let self, self.session === session else {
-                return
-            }
-            self.openCreateRoom(
-                NewRoomContext(space: ScopeSpace(id: space, name: name, mayAddRooms: mayAddRooms), isGuest: isGuest, isSpace: isSpace, server: server), in: session)
+            guard let self, self.session === session else { return }
+            let scope = ScopeSpace(id: space, name: name, mayAddRooms: mayAddRooms, photo: tile?.avatar)
+            self.openCreateRoom(NewRoomContext(space: scope, isGuest: isGuest, isSpace: isSpace, server: server), in: session)
         }
     }
 
     /// Shows New Group or Room's sheet opened in `context` for `session`'s account, its People step suggesting the
     /// people the account's people search finds (DC 14.6).
     private func openCreateRoom(_ context: NewRoomContext, in session: AccountSession) {
-        let model = CreateRoomModel(creator: session.surface.forms.creator(inviting: session.surface.identity), offer: session.creationOffer, time: parts.time)
+        let offer = session.creationOffer.withAdvertisedRules(session.capabilities.current.versions)
+        let model = CreateRoomModel(creator: session.surface.forms.creator(inviting: session.surface.identity), offer: offer, time: parts.time)
         offerEmailInvitees(in: model, of: session)
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
         let photos = SuggestionPhotoSource(images: session.avatars)
-        present(
-            .createRoom(model), titled: context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle, in: session.ui,
-            controller: FormHosting.createRoom(model, context: context, people: people, photos: photos) { [weak self] in self?.closeForm() })
+        let controller = FormHosting.createRoom(model, context: context, people: people, photos: photos, spacePhotos: session.avatars) {
+            [weak self] in self?.closeForm()
+        }
+        present(.createRoom(model), titled: context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle, in: session.ui, controller: controller)
         follow(model, of: session)
+        if offer.spaceMembers == .offered || offer.spaceMembersOrRequests == .offered {
+            let forms = session.surface.forms
+            let locale = parts.locale
+            tasks.spawn { [weak controller] in
+                let spaces = await forms.spacesGrantingAccess(locale: locale)
+                controller?.updateJoinedSpaces(spaces)
+            }
+        }
     }
 
     /// File › Join Room: the directory as a sheet on the window; joined rooms appear in the list once a sync carries them. The
@@ -749,7 +761,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         closeForm()
-        session.show(room, anchor: .liveEnd, thread: .main)
+        session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
     }
 

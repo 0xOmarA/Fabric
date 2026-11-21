@@ -27,6 +27,19 @@ internal import SwiftUI
 /// list.show(RoomListModel(account: key, reader: pool, feed: feed, scheduler: scheduler, freshness: board))
 /// ```
 package final class RoomListViewController: NSViewController, FrameClient {
+    /// The mounted rows and header use the destination's palette without replacing their views.
+    package var sidebarPalette = SidebarPalette.workspace {
+        didSet {
+            guard sidebarPalette != oldValue else { return }
+            header.sidebarPalette = sidebarPalette
+            if isViewLoaded { footerEdge.needsDisplay = true }
+            table.enumerateAvailableRowViews { view, _ in
+                (view as? RoomListRowView)?.sidebarPalette = sidebarPalette
+            }
+            emptyState = nil
+            updateEmptyList()
+        }
+    }
     /// The window-wide services.
     private let environment: RoomListEnvironment
     /// The density of the Home list's rows: compact, Slack's 28 pt rows, in the app (3.4.4: the Home list never draws
@@ -39,8 +52,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The scroll view.
     private let scrollView = ListScrollView()
     /// The boundary just above the health footer.
-    private let footerEdge = SidebarFooterEdge {
-        FabricColor.resolved(.listRule, in: DesignAppearance($0)).color
+    private lazy var footerEdge = SidebarFooterEdge { [weak self] native in
+        let palette = self?.sidebarPalette ?? .workspace
+        return palette.color(.listRule, in: palette.appearance(native))
     }
     /// First-sync decoration fills the space after the last committed native row.
     private var loadingRows: SidebarLoadingRows?
@@ -613,8 +627,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor and keeps focus in the
-    /// list, or collapses or expands the section whose header has the cursor; false with no cursor.
+    /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor, or collapses or
+    /// expands the section whose header has the cursor; false with no cursor.
     package func openUnderCursor() -> Bool {
         let index = cursorIndex
         guard rows.indices.contains(index) else {
@@ -753,7 +767,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             showEmptyView(nil, as: nil)
             return
         }
-        let appearance = DesignAppearance(view.effectiveAppearance)
+        let appearance = sidebarPalette.appearance(view.effectiveAppearance)
         if scope == .account, !filter.isOn, model.filter == .all {
             guard model.freshness == .live else {
                 showEmptyView(nil, as: nil)
@@ -769,7 +783,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let line = emptyFilterLine
         let kind = EmptyListState.filtered(scope, line: line, actionTitle: command?.title.string)
         guard emptyState != kind else { return }
-        let heading = stateText(line, role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, alignment: .center)
+        let text = stateText(line, role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, alignment: .center)
+        let heading = NSMutableAttributedString(attributedString: text)
+        heading.addAttribute(.foregroundColor, value: sidebarPalette.color(.listMeta, in: appearance), range: NSRange(location: 0, length: heading.length))
         let tone = PaneTone.listPane(in: appearance)
         let status = SidebarEmptyFilterView(
             heading: heading, command: command, buttonAppearance: tone.controlAppearance(contrast: appearance))
@@ -1174,6 +1190,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .compact: time = ""
         }
         view.windowKey = windowKey
+        view.sidebarPalette = sidebarPalette
         view.configure(
             item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars,
             presence: item.directPeer.flatMap(presence))
@@ -1549,7 +1566,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         selectedRoom = item.id
         selectedSection = section
         focus(nil)
-        let origin: OpenOrigin = table.keyboardFocus == .focused ? .keyboard : .pointer
+        let origin: OpenOrigin = table.isMovingKeyboardCursor ? .selection : .pointer
         environment.open(item.id, origin)
         reloadRows()
     }
@@ -1743,8 +1760,10 @@ package struct RoomListEnvironment {
 nonisolated package enum OpenOrigin: Sendable, Equatable {
     /// A pointer click: focus moves to the room's composer.
     case pointer
-    /// The keyboard inside the list: focus stays in the list.
+    /// The keyboard explicitly opened a conversation: focus moves to its composer.
     case keyboard
+    /// The user moved the list cursor: the visible conversation follows while the list keeps the keyboard.
+    case selection
 }
 
 /// Counts of one room list view, so tests check the reorder rules with numbers.

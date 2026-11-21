@@ -39,6 +39,9 @@ package final class MentionsListPane: NSView {
     /// The host supplies text, colors and rows.
     package required init?(coder: NSCoder) { nil }
 
+    /// The pane itself holds the keyboard while the empty state covers its table.
+    package override var acceptsFirstResponder: Bool { true }
+
     /// Changes the list's visible state while keeping the table's state alive.
     package func show(_ replacement: NSView?) {
         content.show(replacement)

@@ -144,6 +144,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         table.action = #selector(clicked(_:))
         table.setAccessibilityLabel(SettingsCopy.paneList)
         table.pressAddAccount = { [weak self] in self?.addAccount() }
+        table.refreshChoices = { [weak self] in self?.refresh() }
         view = table.makeScrollView()
     }
 
@@ -336,6 +337,9 @@ package final class SettingsPaneTable: AppKitSettingsNavigationTable {
             }
         }
     }
+    /// Applies pending model changes before a deferred accessibility choice resolves its row.
+    fileprivate var refreshChoices: () -> Void = {}
+
     /// The pane shown in the form. AppKit can mark another table row provisionally while the mouse is held.
     var committedChoice: SettingsPaneRow? {
         didSet {
@@ -466,15 +470,15 @@ package final class SettingsPaneTable: AppKitSettingsNavigationTable {
         return accepted
     }
 
-    /// Chooses the account or pane row at `index`, as a click does; any other row is not chosen.
-    package func choose(row index: Int) -> Bool {
-        guard rows.indices.contains(index), rows[index].selectable != nil else {
-            return false
+    /// Chooses the account or pane by identity from the current rows. A removed choice does nothing.
+    fileprivate func choose(row identity: SettingsPaneRow) {
+        refreshChoices()
+        guard let index = rows.firstIndex(where: { $0.selectable == identity }) else {
+            return
         }
         keyboardCommandRow = nil
         selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         scrollRowToVisible(index)
-        return true
     }
 
     /// The element that reads row `index` to an assistive application (`SettingsNavigationElement`), once AppKit has loaded
@@ -625,11 +629,11 @@ final class SettingsPaneRowView: NSTableRowView, SettingsNavigationReadingDelega
         switch reading {
         case .choice:
             let index = table.row(for: self)
-            guard index >= 0, table.rows.indices.contains(index), table.rows[index].selectable != nil else {
+            guard let identity = row?.selectable, table.rows.indices.contains(index), table.rows[index].selectable == identity else {
                 return false
             }
             table.afterAnswering { [weak table] in
-                _ = table?.choose(row: index)
+                table?.choose(row: identity)
             }
             return true
         case .command:

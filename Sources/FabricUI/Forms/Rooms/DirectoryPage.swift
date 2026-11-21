@@ -312,7 +312,16 @@ package final class DirectoryPageController: NSViewController {
         var hoverable: [any RoomRowsHoverable] = []
         defer { hover.show(hoverable) }
         roomRows = []
-        if state.activity == .searching && state.rooms.isEmpty {
+        let guestDenial: String? = if case .hiddenFromGuests(let server)? = state.notice {
+            GuestCopy.directoryHidden(server)
+        } else {
+            nil
+        }
+        if let guestDenial {
+            let text = FormKit.label(guestDenial, font: FormKit.metaFont, ink: .metaText, lines: 2)
+            text.alignment = .center
+            views.append(Self.centered([text]))
+        } else if state.activity == .searching && state.rooms.isEmpty {
             views.append(Self.container(rows: (0..<6).map { _ in SkeletonRowView() }))
         } else if !state.rooms.isEmpty {
             let roomRows = state.rooms.map { room in
@@ -338,7 +347,7 @@ package final class DirectoryPageController: NSViewController {
             let list = Self.container(rows: rows)
             list.setAccessibilityLabel(FormsCopy.publicRoomsOn(server))
             views.append(list)
-            if state.hasMore && state.activity != .loadingMore {
+            if state.hasMore && state.activity != .loadingMore && state.listingRetry == nil {
                 let more = FormKit.button(FormsCopy.loadMore, style: .outlined)
                 more.target = self
                 more.action = #selector(loadMorePressed)
@@ -355,8 +364,17 @@ package final class DirectoryPageController: NSViewController {
         } else if let query = state.query, state.activity == .idle, state.notice == nil {
             views.append(emptyState(searched: !query.text.isEmpty, server: query.server?.rawValue ?? server))
         }
-        if let notice = state.notice, !state.rooms.contains(where: { $0.id == state.noticeRoom }) {
-            views.append(FormWeatherLine(RoomCopy.notice(notice)))
+        if let notice = state.notice, guestDenial == nil, !state.rooms.contains(where: { $0.id == state.noticeRoom }) {
+            if state.listingRetry?.notice != notice {
+                views.append(FormWeatherLine(RoomCopy.notice(notice)))
+            }
+        }
+        if let retry = state.listingRetry {
+            let line = FormWeatherLine(
+                RoomCopy.notice(retry.notice), buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(retryListingPressed)
+            )
+            line.button?.isEnabled = state.activity == .idle
+            views.append(line)
         }
         for item in views {
             column.addArrangedSubview(item)
@@ -396,9 +414,17 @@ package final class DirectoryPageController: NSViewController {
         if searched {
             views.append(FormKit.label(FormsCopy.noResultsBody, font: FabricFont.font(.emptyBody), ink: .metaText))
         }
+        return Self.centered(views)
+    }
+
+    /// Centres a status or empty result in the directory's content column.
+    private static func centered(_ views: [NSView]) -> NSStackView {
         let stack = FormKit.column(views, spacing: 4)
         stack.alignment = .centerX
         stack.edgeInsets = NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0)
+        for view in views {
+            view.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor).isActive = true
+        }
         return stack
     }
 
@@ -410,6 +436,11 @@ package final class DirectoryPageController: NSViewController {
     /// The account's server was chosen in the chip's menu.
     @objc private func ownServerChosen() {
         model.search(text: searchBox?.text ?? "", server: nil)
+    }
+
+    /// Repeats the failed request without resubmitting uncommitted text in the search field.
+    @objc private func retryListingPressed() {
+        model.retryListing()
     }
 
     /// Load More was pressed.

@@ -11,6 +11,8 @@ nonisolated enum CallStrings {
     static var turnCameraOff: String { L10n.callCameraOff() }
     /// The camera button while the camera is off.
     static var turnCameraOn: String { L10n.callCameraOn() }
+    /// Why the local camera cannot be turned on.
+    static var cameraUnavailable: String { L10n.callCameraUnavailable() }
     /// The screen share control while no share runs.
     static var shareScreen: String { L10n.callShareScreen() }
     /// The screen share control while a share runs.

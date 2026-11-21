@@ -9,6 +9,8 @@ internal import FabricComponents
 package final class RoomPhotoEditButton: FormButton {
     /// What Choose Photo… does; no action is offered while it is nil.
     package var choosePhoto: (@MainActor () -> Void)?
+    /// Removes the current photo when the menu offers it.
+    package var removePhoto: (@MainActor () -> Void)?
 
     /// The button's cell answers for it: an outside Accessibility client (VoiceOver, an automation) reaches a button's
     /// cell, not the button, so the actions have to be the cell's (`RoomPhotoEditCell`).
@@ -33,18 +35,23 @@ package final class RoomPhotoEditButton: FormButton {
     /// Choose Photo…, named as the menu names it: what the cell gives an outside client, and the button to one in
     /// process.
     override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        guard choosePhoto != nil else {
-            return nil
-        }
-        return [
-            NSAccessibilityCustomAction(name: FormsCopy.choosePhoto) { [weak self] in
-                guard let choose = self?.choosePhoto else {
-                    return false
-                }
+        guard isEnabled else { return nil }
+        var actions: [NSAccessibilityCustomAction] = []
+        if choosePhoto != nil {
+            actions.append(NSAccessibilityCustomAction(name: FormsCopy.choosePhoto) { [weak self] in
+                guard let choose = self?.choosePhoto else { return false }
                 choose()
                 return true
-            }
-        ]
+            })
+        }
+        if removePhoto != nil {
+            actions.append(NSAccessibilityCustomAction(name: AccountFormCopy.removePhoto) { [weak self] in
+                guard let remove = self?.removePhoto else { return false }
+                remove()
+                return true
+            })
+        }
+        return actions.isEmpty ? nil : actions
     }
 }
 

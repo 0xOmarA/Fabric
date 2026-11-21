@@ -31,6 +31,11 @@ package struct RoomListPages: Sendable {
         }
     }
 
+    /// Finds the most recently active joined conversation across the Home sections in one local snapshot.
+    package static func mostRecentJoined(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomId? {
+        try snapshot.query(FirstHomeRoomQuery.recent, NoBindings()).first.flatMap { try? RoomId($0) }
+    }
+
     /// The `limit` rows that follow `cursor`.
     package func page(after cursor: RoomListCursor, limit: PageLimit) async throws(StoreFailure)
         -> RepositoryRead<ValuePage<RoomListRow, RoomListCursor>>
@@ -65,6 +70,33 @@ package struct RoomListPages: Sendable {
                 fetched: try UserTagReads.rooms(tagged: tag, after: cursor, probe: limit.probe, in: snapshot), limit: limit, cursor: \.cursor)
         }
     }
+}
+
+/// The default conversation when there is no saved selection. The visible list's section order cannot choose it.
+private enum FirstHomeRoomQuery: StoreQuery {
+    /// The room with the newest activity, breaking ties in the same order as the room list.
+    case recent
+
+    /// The query takes no parameters.
+    typealias Bindings = NoBindings
+    /// The validated room ID as stored.
+    typealias Row = String
+
+    /// Only joined conversations that the Home list can show are eligible.
+    var sql: StaticString {
+        """
+        SELECT r.room_id FROM room_list_entry AS e
+        JOIN room_ref AS r ON r.room_nid = e.room_nid
+        JOIN room_summary AS s ON s.room_nid = e.room_nid
+        JOIN room_meta AS m ON m.room_nid = e.room_nid
+        WHERE m.own_membership = 1 AND s.kind = 1
+        ORDER BY s.bump_commit DESC, s.bump_ts DESC, s.room_nid
+        LIMIT 1
+        """
+    }
+
+    /// The query uses the existing sync projections.
+    var module: SchemaModuleID { .sync }
 }
 
 /// One row of the room list.

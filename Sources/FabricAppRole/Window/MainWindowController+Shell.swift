@@ -1031,6 +1031,7 @@ extension MainWindowController: MenuBarFacts {
     /// The rail lights the one tile of what the window shows (3.5.1, C31): the session's `railSelection`, a tab or the
     /// space the Home view shows, never both.
     func followListScope() {
+        followSidebarPalette()
         guard let session else {
             shell.rail.choose(.home)
             split.showListView(.home)
@@ -1043,6 +1044,14 @@ extension MainWindowController: MenuBarFacts {
         // Follow the list on screen. A pending Home or DM page installs its own width once its rows arrive (3.3.3).
         let width: ListPaneWidthKind = !mentions && session.list.scope == .directMessages ? .directMessages : .home
         split.showListView(width, animated: true)
+    }
+
+    /// Only the actual Direct Messages destination gets the neutral sidebar palette.
+    func followSidebarPalette() {
+        let palette: SidebarPalette = session?.listView.tab == .directMessages
+            ? .directMessages(contrast: shell.options.options.contrast) : .workspace
+        shell.listPane.wash.sidebarPalette = palette
+        session?.list.sidebarPalette = palette
     }
 
     /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions
@@ -1075,6 +1084,8 @@ extension MainWindowController: MenuBarFacts {
         if tab == .home, let session {
             session.chooseView(.home)
             followListScope()
+            focus.focus(.roomList)
+            openFirstHomeIfNeeded(in: session)
             return
         }
         let action: FabricMenuAction =
@@ -1088,6 +1099,7 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         followListScope()
+        focus.focus(.roomList)
     }
 
     /// The answers of keys whose item is hidden or disabled (3.29.5): ⌥⌘M for a guest with a joined conversation shown
@@ -1504,28 +1516,6 @@ nonisolated package enum PeerIdentity: Sendable, Equatable {
     case verified
     /// Anything else: Verify… is offered.
     case notVerified
-}
-
-/// The conversation card's header slot: the conversation header [C35] as a controller.
-final class HeaderSlotController: NSViewController {
-    /// The header.
-    private let header: ConversationHeaderView
-
-    /// A slot holding `header`.
-    init(header: ConversationHeaderView) {
-        self.header = header
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The header is the view.
-    override func loadView() {
-        view = header
-    }
 }
 
 /// What the profile menu shows of the Show When I'm Online choice.

@@ -116,6 +116,8 @@ nonisolated package enum PrivacyCopy {
     package static let backupLoading = "Checking your key backup…"
     /// The encryption settings could not be read.
     package static let encryptionUnreadable = "Fabric couldn't read this account's encryption settings."
+    /// A failed refresh has the last known values still in view.
+    package static let encryptionRetained = "Fabric couldn't refresh these encryption settings. Showing the last values it read."
     /// The guest line.
     package static let guestLine = "With a full account you can also choose who may invite you, block people, verify this Mac and set up recovery and key backup."
 
@@ -754,21 +756,22 @@ package enum EncryptionRows {
     package static let messageKeys = [EncryptionControl.sheet(PrivacyCopy.exportKeys, .exportKeys), .sheet(PrivacyCopy.importKeys, .importKeys)]
 }
 
-/// Where the encryption card's read of the account's security overview stands: still loading, read (also when a later
-/// read failed and the last answer stays shown), or failed before any answer, which the card says with Try Again in
-/// place of This Mac, Recovery and Key backup instead of leaving their loading lines up for good.
+/// Where the encryption card's read stands. A failed refresh keeps its last values and makes the failure visible.
 package enum EncryptionRead: Equatable {
     /// The first read has not answered.
     case loading
     /// The overview to show.
     case read(SecurityOverview)
+    /// The new read failed, and the last values remain available.
+    case retained(SecurityOverview)
     /// The first read failed.
     case failed
 
     /// The state of `content`; no model reads as loading.
     package init(_ content: SecurityContent?) {
         switch content {
-        case .loaded(let overview), .failedKeeping(let overview, _): self = .read(overview)
+        case .loaded(let overview): self = .read(overview)
+        case .failedKeeping(let overview, _): self = .retained(overview)
         case .failed: self = .failed
         case .loading, nil: self = .loading
         }
@@ -776,10 +779,19 @@ package enum EncryptionRead: Equatable {
 
     /// The overview, once read.
     package var overview: SecurityOverview? {
-        if case .read(let overview) = self {
-            return overview
+        switch self {
+        case .read(let overview), .retained(let overview): overview
+        case .loading, .failed: nil
         }
-        return nil
+    }
+
+    /// The warning before the available sections.
+    package var warning: String? {
+        switch self {
+        case .retained: PrivacyCopy.encryptionRetained
+        case .failed: PrivacyCopy.encryptionUnreadable
+        case .loading, .read: nil
+        }
     }
 }
 
@@ -833,7 +845,7 @@ package enum EncryptionStatus: Sendable, Equatable {
 /// box, border or rule between them, as Slack runs the groups of one Preferences section (`preferences/003`; Slack's
 /// panes never draw cards); a guest's holds Message keys and Send message keys to. The status strip above them shows
 /// the one running action.
-private struct EncryptionCard: View {
+package struct EncryptionCard: View {
     /// The pane's model.
     let model: PrivacyPaneModel
     /// Whether the chosen account is a guest.
@@ -841,10 +853,22 @@ private struct EncryptionCard: View {
     /// Opens a key sheet.
     let open: (EncryptionSheet) -> Void
 
-    /// The strip and the card.
-    var body: some View {
+    /// The encryption controls for an account, with the pane's existing sheet routing.
+    package init(model: PrivacyPaneModel, guest: Bool, open: @escaping (EncryptionSheet) -> Void) {
+        self.model = model
+        self.guest = guest
+        self.open = open
+    }
+
+    /// The status that locks the controls while the account needs an answer.
+    package var status: EncryptionStatus {
         let recoveryMissing = model.encryptionRead.overview?.recovery == .loaded(.notConfigured)
-        let status = model.securityActions.map { EncryptionStatus($0.state, recoveryMissing: recoveryMissing) } ?? .none
+        return model.securityActions.map { EncryptionStatus($0.state, recoveryMissing: recoveryMissing) } ?? .none
+    }
+
+    /// The strip and the card.
+    package var body: some View {
+        let status = self.status
         VStack(alignment: .leading, spacing: 0) {
             if let actions = model.securityActions {
                 EncryptionStatusStrip(status: status, actions: actions)
@@ -857,28 +881,32 @@ private struct EncryptionCard: View {
     private var card: some View {
         let read = model.encryptionRead
         let overview = read.overview
-        return VStack(alignment: .leading, spacing: SecurityEncryptionCard.groupGap) {
+        return FormGroupList {
             if !guest {
-                if case .failed = read {
-                    PrefsErrorLine(PrivacyCopy.encryptionUnreadable) { model.security?.reread() }.frame(maxWidth: .infinity, alignment: .leading)
-                } else {
+                if let warning = read.warning {
+                    PrefsErrorLine(warning, retry: { model.security?.reread() })
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if read != .failed {
                     row(PrivacyCopy.thisMac, EncryptionRows.thisMac(overview))
                     row(PrivacyCopy.recovery, EncryptionRows.recovery(overview))
                     row(PrivacyCopy.keyBackup, EncryptionRows.backup(overview))
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
+            LabeledFormGroup {
                 PrefsText(PrivacyCopy.messageKeys, role: .prefsLabel, colour: .fixed(.bodyText))
+            } content: {
                 HStack(spacing: PrefsButtonRow.spacing) {
-                    ForEach(EncryptionRows.messageKeys, id: \.title) { control($0) }
+                    ForEach(EncryptionRows.messageKeys, id: \.title) { EncryptionGroupButton(control: $0, availability: availability, run: run) }
                 }
-                .padding(.top, PrefsStatusLine.buttonGap - 4)
+                .padding(.top, PrefsStatusLine.buttonGap - LabeledFormGroupMetrics.titleGap)
             }
             if let policy = model.facts.sharingPolicy {
                 // The title over the pop-up, as the other groups put their title over their controls: the widest
                 // choice, every device, needs about 378 pt, which leaves the title no room beside it in the measure.
-                VStack(alignment: .leading, spacing: 4) {
+                LabeledFormGroup {
                     PrefsText(PrivacyCopy.sendKeysTo, role: .prefsLabel, colour: .fixed(.bodyText))
+                } content: {
                     PopUpButton(
                         items: PrivacyCopy.sharingPolicies.map(\.title),
                         selection: Binding(
@@ -892,49 +920,11 @@ private struct EncryptionCard: View {
                 }
             }
         }
-        .frame(width: PreferencesRows.measure, alignment: .leading)
-        .padding(.bottom, 10)
     }
 
-    /// A group: the title in `prefsLabel`, 4 pt, the status line with its button trailing, then the quiet link and the
-    /// checkbox.
+    /// Fits one of the available security groups using the account's actions.
     private func row(_ title: String, _ content: EncryptionRow) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            PrefsText(title, role: .prefsLabel, colour: .fixed(.bodyText))
-            if let toggle = content.toggle {
-                PrefsCheckboxRow(
-                    PrivacyCopy.backUpKeys, help: content.line,
-                    isOn: Binding(get: { toggle.isOn }, set: { model.setKeyBackup($0) }))
-                    .gated(availability(of: .recoveryAndBackup), .recoveryAndBackup)
-            } else {
-                // The sentence, then its button under it at the leading edge, as `PrefsStatusLine` lays out every
-                // other pane's and Slack's panes do (`preferences/045`).
-                VStack(alignment: .leading, spacing: PrefsStatusLine.buttonGap) {
-                    if content.busy {
-                        HStack(spacing: 8) {
-                            PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                            SlackSpinner()
-                        }
-                    } else {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                    }
-                    if let button = content.button {
-                        control(button)
-                    }
-                }
-            }
-            if let link = content.link {
-                PrefsQuietLink(link.title) { run(link) }.gated(availability(of: link.accountAction), link.accountAction)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-    }
-
-    /// A push button at `.regular` size, drawn disabled with the reason while the account is not offered its work.
-    private func control(_ control: EncryptionControl) -> some View {
-        Button(control.title) { run(control) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(control.title)
-            .gated(availability(of: control.accountAction), control.accountAction)
+        EncryptionGroupRow(title, content: content, toggle: model.setKeyBackup, availability: availability, run: run)
     }
 
     /// Carries out `control`.
@@ -950,6 +940,79 @@ private struct EncryptionCard: View {
         model.capabilities.availability(of: action)
     }
 
+}
+
+/// One of the security pane's live status groups. The pane supplies what the account can do.
+package struct EncryptionGroupRow: View {
+    /// The group's visible title.
+    private let title: String
+    /// The status line and its available controls.
+    private let content: EncryptionRow
+    /// Turns key backup on or off through the pane's model.
+    private let toggle: (Bool) -> Void
+    /// The account can explain when a control is disabled.
+    private let availability: (AccountAction) -> ActionAvailability
+    /// Routes a button or link.
+    private let run: (EncryptionControl) -> Void
+
+    /// Displays the supplied facts and actions in the measured group.
+    package init(
+        _ title: String, content: EncryptionRow, toggle: @escaping (Bool) -> Void,
+        availability: @escaping (AccountAction) -> ActionAvailability, run: @escaping (EncryptionControl) -> Void
+    ) {
+        self.title = title
+        self.content = content
+        self.toggle = toggle
+        self.availability = availability
+        self.run = run
+    }
+
+    /// The row's status, actions and link follow the title.
+    package var body: some View {
+        LabeledFormGroup {
+            PrefsText(title, role: .prefsLabel, colour: .fixed(.bodyText))
+        } content: {
+            if let backup = content.toggle {
+                PrefsCheckboxRow(PrivacyCopy.backUpKeys, help: content.line, isOn: Binding(get: { backup.isOn }, set: toggle))
+                    .gated(availability(.recoveryAndBackup), .recoveryAndBackup)
+            } else {
+                VStack(alignment: .leading, spacing: PrefsStatusLine.buttonGap) {
+                    if content.busy {
+                        HStack(spacing: PrefsButtonRow.spacing) {
+                            PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                            SlackSpinner()
+                        }
+                    } else {
+                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    }
+                    if let button = content.button {
+                        EncryptionGroupButton(control: button, availability: availability, run: run)
+                    }
+                }
+            }
+            if let link = content.link {
+                PrefsQuietLink(link.title) { run(link) }.gated(availability(link.accountAction), link.accountAction)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// A security action button, disabled with the account's reason when its action is unavailable.
+private struct EncryptionGroupButton: View {
+    /// The offered action or sheet.
+    let control: EncryptionControl
+    /// The current account gate.
+    let availability: (AccountAction) -> ActionAvailability
+    /// Carries out the action or opens the sheet.
+    let run: (EncryptionControl) -> Void
+
+    /// The existing button and first-click treatment.
+    var body: some View {
+        Button(control.title) { run(control) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(control.title)
+            .gated(availability(control.accountAction), control.accountAction)
+    }
 }
 
 /// The status strip above the encryption card: the confirmation with what the action loses and Cancel and Continue,

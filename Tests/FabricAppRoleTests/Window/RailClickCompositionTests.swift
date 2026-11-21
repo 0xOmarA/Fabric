@@ -1,7 +1,9 @@
 import AppKit
 import FabricAccount
-import FabricAppRole
+import FabricComponents
+@testable import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -23,6 +25,8 @@ struct RailClickCompositionTests {
         let rail = window.shell.rail
         let nswindow = try #require(window.window)
         let start = (tab: open.session.listView.tab, mentions: window.mentionsList != nil)
+        let workspace = window.shell.listPane.wash.sidebarPalette
+        let direct = SidebarPalette.directMessages(contrast: window.shell.options.options.contrast)
 
         // Act
         let mentionsSent = try await Self.click(try #require(rail.mentionsTile), in: nswindow, scene: open.scene)
@@ -31,10 +35,13 @@ struct RailClickCompositionTests {
             tab: open.session.listView.tab, list: window.mentionsList.map { !$0.view.isHiddenOrHasHiddenAncestor } ?? false,
             rooms: open.session.list.view.isHidden, chosen: rail.mentionsTile?.isChosen
         )
+        let mentionsPalette = window.shell.listPane.wash.sidebarPalette
         let dmsSent = try await Self.click(rail.tabTiles[1], in: nswindow, scene: open.scene)
         let onDMs = (tab: open.session.listView.tab, mentions: window.mentionsList != nil, rooms: !open.session.list.view.isHidden)
+        let directPalettes = (window.shell.listPane.wash.sidebarPalette, open.session.list.sidebarPalette)
         let homeSent = try await Self.click(rail.tabTiles[0], in: nswindow, scene: open.scene)
         let onHome = (tab: open.session.listView.tab, mentions: window.mentionsList != nil, rooms: !open.session.list.view.isHidden)
+        let homePalettes = (window.shell.listPane.wash.sidebarPalette, open.session.list.sidebarPalette)
         await open.close()
 
         // Assert
@@ -43,6 +50,46 @@ struct RailClickCompositionTests {
         #expect(onMentions.tab == .mentions && onMentions.list && onMentions.rooms && onMentions.chosen == true)
         #expect(onDMs.tab == .directMessages && !onDMs.mentions && onDMs.rooms)
         #expect(onHome.tab == .home && !onHome.mentions && onHome.rooms)
+        #expect(workspace == .workspace && mentionsPalette == .workspace)
+        #expect(directPalettes.0 == direct && directPalettes.1 == direct)
+        #expect(homePalettes.0 == .workspace && homePalettes.1 == .workspace)
+    }
+
+    /// An explicit rail switch gives the mounted list the keyboard and preserves the Home selection.
+    @Test func switchingRailTabsGivesTheirListTheKeyboard() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        await open.waitUntilOwned()
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let controller = open.window
+        let window = try #require(controller.window)
+        let composer = try #require(controller.pane.composer?.textView)
+        let list = open.session.list.table
+        let rail = controller.shell.rail
+        await open.scene.settle { list.selectedRow >= 0 }
+        let originalSelection = list.selectedRowIndexes
+        try #require(window.makeFirstResponder(composer))
+
+        // Act
+        let sentMentions = try await Self.click(try #require(rail.mentionsTile), in: window, scene: open.scene)
+        let mentions = try #require(controller.mentionsList)
+        let focusedMentions = window.firstResponder === mentions.keyboardTarget
+        let reachedMentions = controller.regionTargets()[.list] === mentions.keyboardTarget
+        let focusWhileEmpty = await open.scene.settled {
+            mentions.apply([], older: .none, history: .readable, loaded: true)
+            return window.firstResponder === mentions.keyboardTarget
+        }
+        let sentHome = try await Self.click(rail.tabTiles[0], in: window, scene: open.scene)
+        let focusedHome = window.firstResponder === list
+        let homeSelection = list.selectedRowIndexes
+        let searchClosed = controller.searchField.driver.panel.isHidden && !controller.searchField.focused
+        await open.close()
+
+        // Assert
+        #expect(sentMentions && sentHome)
+        #expect(focusedMentions && reachedMentions && focusWhileEmpty && focusedHome)
+        #expect(!originalSelection.isEmpty && homeSelection == originalSelection)
+        #expect(searchClosed)
     }
 
     /// The Dock menu's Mentions for the window's account shows the Mentions list, not only the tab's mark.

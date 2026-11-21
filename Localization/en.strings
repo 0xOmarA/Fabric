@@ -595,6 +595,9 @@
 /* The camera button while the camera is off. */
 "callCameraOn" = "Turn On Camera";
 
+/* Help for a call's camera control when local capture is unavailable. */
+"callCameraUnavailable" = "The camera is unavailable";
+
 /* The screen share control while no share runs; the wording of the Conversation menu's item. */
 "callShareScreen" = "Share My Screen";
 
@@ -3602,6 +3605,9 @@
 /* The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2). */
 "timelineReasonIdentityChangedUnknown" = "Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.";
 
+/* Review Devices after the selected message's holders changed. */
+"timelineReviewDevicesChanged" = "The people this message is waiting for have changed. Check its current status before reviewing devices.";
+
 /* The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2). */
 /* @args person:user */
 "timelineSendAnywayVerifiedOne" = "You verified %1$@, but their identity has changed.";
@@ -6311,6 +6317,24 @@
 /* Members tab: the line under a pending invitation by email in the Invited group. */
 "detailsInvitedByEmail" = "Invited by email";
 
+/* The pending status when a third-party invitation has no readable inviter name. */
+"detailsPendingInvitation" = "Invitation pending";
+
+/* The Members row for an invitation whose inviter is known. */
+/* @args name:user */
+"detailsPendingInvitationBy" = "Pending · Invited by %1$@";
+
+/* The spoken first line of a member's request to join. */
+/* @args name:user */
+"detailsMemberAskedToJoin" = "%1$@ asked to join";
+
+/* The reason a person included in their request to join. */
+/* @args reason:user */
+"detailsMemberRequestReason" = "Reason: %1$@";
+
+/* The Members action while its invitation revocation awaits the server. */
+"detailsRevokingInvitation" = "Revoking…";
+
 /* Members tab: the button that revokes a pending invitation by email. */
 "detailsRevokeInvite" = "Revoke";
 
@@ -6318,8 +6342,9 @@
 /* @args name:text */
 "detailsRevokeInviteOf" = "Revoke the invitation of %1$@";
 
-/* The alert when a pending invitation by email could not be revoked. */
-"detailsRevokeInviteFailed" = "Fabric couldn't revoke this invitation.";
+/* The refusal to revoke a pending invitation shown by its display name. */
+/* @args name:user */
+"detailsRevokeInviteFailed" = "Fabric couldn't revoke the invitation for %1$@.";
 
 /* New Room: why the room was not created when its email invitees could not be looked up or invited. */
 "newRoomEmailInviteesUnavailable" = "Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them.";
@@ -6814,13 +6839,12 @@
 /* @args count:int */
 "pollChooseUpTo" = "Choose up to %1$d";
 
-/* The footer of an open poll: how many people voted. */
+/* The results footer: how many people voted. */
 /* @args count:int */
 "pollVoteCount" = "%1$d votes";
 
-/* The footer of an ended poll: how many people voted. */
-/* @args count:int */
-"pollEndedVoteCount" = "Poll ended · %1$d votes";
+/* The closed status under a finished poll's question. */
+"pollEnded" = "Poll ended";
 
 /* The footer of an open poll whose results are hidden until it ends (an undisclosed poll). */
 "pollResultsWhenEnded" = "Results show when the poll ends";
@@ -6839,6 +6863,15 @@
 
 /* The title of the popover listing a poll's voters. */
 "pollDetailsTitle" = "Poll Details";
+
+/* The Poll Details popover's progress after the loading grace. */
+"pollDetailsLoading" = "Loading votes…";
+
+/* The result when the store currently has no tally for the selected message. */
+"pollDetailsEmpty" = "Vote details aren't available yet.";
+
+/* A local read failed while opening the Poll Details popover. */
+"pollDetailsFailed" = "Couldn't load vote details.";
 
 /* The last group of a poll's Poll Details: the conversation's members who have not voted. */
 "pollDetailsNoVotes" = "No Votes";

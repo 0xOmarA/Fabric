@@ -32,10 +32,10 @@ struct NotificationsBannerTests {
         /// The supplied fact and the single remedy this placement must offer.
         var expected: (fact: HealthBanner, fix: BannerButton, dismissibleSidebar: Bool) {
             switch self {
-            case .permission: (.delivery(.notificationsNotAuthorized(.notDetermined)), .requestNotificationPermission, false)
-            case .denied: (.delivery(.notificationsNotAuthorized(.denied)), .openNotificationPermissionSettings, false)
-            case .alertsOff: (.delivery(.notificationsNotAuthorized(.alertsOff)), .openNotificationPermissionSettings, false)
-            case .authorized: (.delivery(.notificationsNotAuthorized(.authorized)), .openNotificationPermissionSettings, false)
+            case .permission: (.delivery(.notificationsNotAuthorized(.notDetermined)), .requestNotificationPermission, true)
+            case .denied: (.delivery(.notificationsNotAuthorized(.denied)), .openNotificationPermissionSettings, true)
+            case .alertsOff: (.delivery(.notificationsNotAuthorized(.alertsOff)), .openNotificationPermissionSettings, true)
+            case .authorized: (.delivery(.notificationsNotAuthorized(.authorized)), .openNotificationPermissionSettings, true)
             case .verification: (.thisMacUnverified, .verifyThisMac, true)
             case .identitySetup: (.identitySetupNeedsYou, .continueIdentitySetup, false)
             case .recoverySetup: (.recoveryNotSetUp, .setUpRecovery, false)

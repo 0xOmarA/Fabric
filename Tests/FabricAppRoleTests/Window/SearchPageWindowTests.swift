@@ -229,22 +229,24 @@ struct SearchPageWindowTests {
         #expect(result.3)
     }
 
-    /// The card speaks a single date, name and encryption status, whether the transcript row is ready at the first step
-    /// or arrives later. A name learned between the hit and the item read replaces an ID.
+    /// A stored result appears fully measured, with one spoken name, date and encryption state.
     @Test(arguments: [false, true])
-    func steppingSpeaksTheCardBeforeAndAfterItsMessageArrives(late: Bool) async throws {
+    func theFirstVisibleResultAlreadyHasItsTranscriptLayout(late: Bool) async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: Self.privateRooms, time: ManualTimeSource()) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, state: Self.privateRooms, time: ManualTimeSource()) { scene, account in
             if !late {
                 try await scene.name(AppScene.alice, "Alice Liddell", in: room, of: account.key)
             }
         }
         await open.waitUntilOwned()
         let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
         let calendar = try #require(Self.searchCalendar())
         let now = Date(timeIntervalSince1970: 1_700_100_000)
         let gate = ClockFreeLatch()
+        defer { gate.open() }
         await open.scene.settled {
             controller.useSearchResultsPage(source: controller.seamResultsSource(of: open.session), today: { now }, calendar: calendar)
         }
@@ -252,40 +254,49 @@ struct SearchPageWindowTests {
         let page = search.page
         let reader = try #require(page.model.itemReader)
         page.model.itemReader = HeldSearchItems(reader: reader, gate: gate)
-        await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { page.cards.count == 1 && gate.heldCount == 1 }
-        let card = try #require(page.cards.first)
-        let formatter = TimeFormatter(calendar: calendar, locale: page.locale)
-        let date = SearchPageWords.cardTime(card.result.record.sent, now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter)
-        let announceFrom = open.scene.announcements.spoken.count
 
         // Act
-        let early = card.accessibilityLabel()
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { gate.heldCount == 1 }
+        let waiting = page.cards.isEmpty
         if late {
-            page.step(1, wrapping: true)
+            let answer = try await page.model.source.page(SearchPageRequest(text: "message", kind: .messages, sort: .relevance))
+            let first = try #require(answer.items.first)
+            guard case .message(let hit) = first else {
+                gate.open()
+                await open.close()
+                Issue.record("Expected a message result")
+                return
+            }
             Self.deliverName(in: room, to: open.scene)
-            let record = card.result.record
             await open.scene.settle(untilAsync: {
-                let item = await reader.items(of: [record])[record.event]
+                let item = await reader.items(of: [hit.record])[hit.record.event]
                 return item.flatMap { TimelineRowHeader.header(of: $0.row.content) }?.senderLabel == .named(UserText("Alice Liddell"))
             })
         }
         gate.open()
-        await open.scene.settle { page.model.items[card.result.record.event] != nil }
-        page.refresh()
-        let described = card.accessibilityLabel()
-        await open.scene.settle { card.drawsRow && card.row.textView.text != nil }
+        await open.scene.settle { page.cards.count == 3 }
+        window.layoutIfNeeded()
+        let first = try #require(page.cards.first)
+        let firstFrames = page.cards.map(\.frame)
+        let prepared = page.cards.allSatisfy { $0.drawsRow && $0.row.textView.text != nil }
+        let formatter = TimeFormatter(calendar: calendar, locale: page.locale)
+        let date = SearchPageWords.cardTime(first.result.record.sent, now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter)
+        let announceFrom = open.scene.announcements.spoken.count
         page.step(1, wrapping: true)
-        let complete = card.accessibilityLabel()
         let spoken = Array(open.scene.announcements.spoken.dropFirst(announceFrom))
+        await page.settled()
+        window.layoutIfNeeded()
+        let lastFrames = page.cards.map(\.frame)
+        let label = first.accessibilityLabel()
         await open.close()
 
         // Assert
-        let beforeName = late ? AppScene.alice.rawValue : "Alice Liddell"
-        #expect(early == "Room 0, \(beforeName), \(date), message 0, not encrypted")
-        #expect(described == complete)
-        #expect(complete == "Room 0, Alice Liddell, \(date), message 0, not encrypted")
-        #expect(spoken == (late ? [early, complete] : [complete]).compactMap { $0 })
+        #expect(waiting)
+        #expect(prepared && firstFrames.allSatisfy { !$0.isEmpty })
+        #expect(firstFrames == lastFrames)
+        #expect(label == "Room 0, Alice Liddell, \(date), \(first.result.record.text), not encrypted")
+        #expect(spoken == [label].compactMap { $0 })
     }
 
     /// Alice's member event as an incremental sync, after the app has taken ownership of the store.
@@ -505,6 +516,36 @@ struct SearchPageWindowTests {
         // Assert
         #expect(listed == [stranger])
         #expect(asked >= 1)
+    }
+
+    /// Starting a toolbar edit or submitting a replacement query dismisses the previous results picker.
+    @Test func toolbarSearchDismissesThePreviousQuerysFacet() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let controller = open.window
+        let window = try #require(controller.window)
+        let page = try await Self.usePage(in: open, query: "message from:\(AppScene.alice.rawValue)")
+        let search = try #require(controller.search)
+        let chip = try #require(page.chips.first { $0.role == .in })
+        let original = page.model.text.text
+        window.makeFirstResponder(page.document)
+
+        // Act
+        page.openFacet(.conversations, under: chip)
+        window.makeFirstResponder(controller.searchField.field)
+        let focused = (closed: page.popover == nil, query: page.model.text.text)
+        page.openFacet(.conversations, under: chip)
+        controller.searchField.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        let edited = page.popover == nil
+        window.makeFirstResponder(page.document)
+        page.openFacet(.conversations, under: chip)
+        await open.scene.settled { search.search(for: "another query") }
+        let submitted = (closed: page.popover == nil, query: page.model.text.text)
+        await open.close()
+
+        // Assert
+        #expect(focused.closed && focused.query == original && edited)
+        #expect(submitted.closed && submitted.query == "another query")
     }
 
     /// Puts the new page in `open`'s window over the messages its store holds and searches `query` from the field.
