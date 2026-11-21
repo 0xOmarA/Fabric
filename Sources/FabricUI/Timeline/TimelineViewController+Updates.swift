@@ -441,7 +441,7 @@ extension TimelineViewController {
             let text = environment.textLayout.prepareNow(row, in: model.key)
             rowMeasurements[item.id] = TimelineRowMetrics.measure(
                 of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale,
-                previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
+                previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), scale: previewScale)
             changed.insert(index)
         }
         return changed
