@@ -185,7 +185,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The typing line, on the strip's leading side ([C59]).
     package let typingLine = TypingLineView()
     /// The new-line hint, Slack's "Shift + Return to add a new line", on the strip's trailing side while there is text.
-    package let returnHint = NSTextField(labelWithString: "")
+    package let returnHint = ComposerAccessoryText.hintLabel()
     /// The card's own uploads running, which the upload pill shows.
     package var uploads: ComposerUploads? {
         didSet {
@@ -312,9 +312,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The strip's two labels.
     private func buildStrip() {
         strip.identifier = NSUserInterfaceItemIdentifier("fabric.part.typing-strip")
-        returnHint.lineBreakMode = .byClipping
-        returnHint.hideFromVoiceOver()
-        returnHint.alignment = .right
         strip.addSubview(typingLine)
         strip.addSubview(returnHint)
         addSubview(strip)
@@ -736,19 +733,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// the key name bold.
     package static func hintText(_ hint: ReturnHint) -> NSAttributedString {
         let font = FabricFont.font(.returnHint)
-        let text = NSMutableAttributedString(string: hint.text, attributes: [.font: font, .foregroundColor: FabricColor.color(.composerGlyph)])
         let bold = FabricFont.font(size: font.pointSize, weight: .bold, design: .standard)
-        for range in hint.keyRanges {
-            text.addAttribute(.font, value: bold, range: range)
-        }
-        return text
+        return ComposerAccessoryText.hint(hint.text, font: font, ink: FabricColor.color(.composerGlyph), emphasis: bold, ranges: hint.keyRanges)
     }
 
     /// The line that takes the Return hint's place while a `/kick`, `/ban` or `/unban` with a reason is typed in an
     /// encrypted conversation: "The reason is not encrypted.", in the hint's font and grey.
     package static func reasonText() -> NSAttributedString {
-        NSAttributedString(
-            string: L10n.moderationReasonNotEncrypted(), attributes: [.font: FabricFont.font(.returnHint), .foregroundColor: FabricColor.color(.composerGlyph)])
+        ComposerAccessoryText.plain(L10n.moderationReasonNotEncrypted(), font: FabricFont.font(.returnHint), ink: FabricColor.color(.composerGlyph))
     }
 
     // MARK: Layout
@@ -938,52 +930,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// sidebar's lock glyph against the name instead; "Message Ava Chen" for a person.
     package static func placeholderText(_ placeholder: ComposerPlaceholder) -> NSAttributedString {
         let font = FabricFont.font(.composerText)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = ComposerLayout.lineHeight
-        paragraph.maximumLineHeight = ComposerLayout.lineHeight
-        paragraph.lineBreakMode = .byClipping
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: font, .foregroundColor: FabricColor.color(.composerPlaceholder), .paragraphStyle: paragraph,
-            .baselineOffset: ComposerTypography.centring(font, inLine: ComposerLayout.lineHeight),
-        ]
-        let text = NSMutableAttributedString(string: placeholder.lead, attributes: attributes)
-        if placeholder.name != nil {
-            text.append(NSAttributedString(string: " ", attributes: attributes))
+        let mark: ComposerAccessoryText.RoomMark = switch placeholder.glyph {
+        case .number: .number
+        case .lock: .icon(FabricSymbol.image(SymbolUse(.lock, ComposerAccessoryText.lockSize)))
+        case .none: .none
         }
-        switch placeholder.glyph {
-        case .number where placeholder.name != nil:
-            text.append(NSAttributedString(string: "#", attributes: attributes))
-        case .lock where placeholder.name != nil:
-            if let image = FabricSymbol.image(SymbolUse(.lock, 12)) {
-                let attachment = NSTextAttachment()
-                attachment.image = Self.tinted(image)
-                attachment.bounds = CGRect(x: 0, y: -1, width: attachment.image?.size.width ?? 0, height: attachment.image?.size.height ?? 0)
-                let glyphText = NSMutableAttributedString(attachment: attachment)
-                glyphText.addAttributes(attributes, range: NSRange(location: 0, length: glyphText.length))
-                text.append(glyphText)
-            }
-        default:
-            break
-        }
-        if let name = placeholder.name {
-            text.append(NSAttributedString(string: name, attributes: attributes))
-        }
-        if let suffix = placeholder.suffix {
-            text.append(NSAttributedString(string: " " + suffix, attributes: attributes))
-        }
-        return text
-    }
-
-    /// The glyph with 2 pt after it, tinted in the placeholder's colour.
-    private static func tinted(_ symbol: NSImage) -> NSImage {
-        let size = CGSize(width: symbol.size.width + 2, height: symbol.size.height)
-        return NSImage(size: size, flipped: false) { _ in
-            FabricColor.color(.composerPlaceholder).set()
-            let rect = CGRect(x: 0, y: 0, width: symbol.size.width, height: symbol.size.height)
-            symbol.draw(in: rect)
-            rect.fill(using: .sourceAtop)
-            return true
-        }
+        return ComposerAccessoryText.placeholder(
+            lead: placeholder.lead, name: placeholder.name, suffix: placeholder.suffix, mark: mark, font: font,
+            ink: FabricColor.color(.composerPlaceholder), baseline: ComposerTypography.centring(font, inLine: ComposerLayout.lineHeight))
     }
 
     /// The typing line from the box's leading edge; the new-line hint, shown while there is text Return would send and

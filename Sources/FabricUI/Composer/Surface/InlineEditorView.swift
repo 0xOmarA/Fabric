@@ -28,33 +28,33 @@ package final class InlineEditorView: ComposerFlippedView {
     /// The text under the formatting bar, the message box's.
     package static let textUnderBar: CGFloat = ComposerLayout.textUnderBand
     /// The last line above the tool row, Slack's (`message-actions/033`).
-    package static let textBottom: CGFloat = 4
+    package static let textBottom = ComposerInlineMetrics.textBottom
     /// The text from the box's leading and trailing edges, the message box's.
     package static let textInset: CGFloat = ComposerLayout.textInset
     /// The box's trailing edge from the pane's trailing edge, Slack's.
-    package static let trailingMargin: CGFloat = 24
+    package static let trailingMargin = ComposerInlineMetrics.trailingMargin
     /// The box's corner radius, the message box's 8 pt (`message-actions/033`).
     package static let radius: CGFloat = ComposerLayout.radius
     /// The formatting bar along the box's top, the message box's.
     package static let barHeight: CGFloat = ComposerLayout.formattingBarHeight
     /// The row along the box's bottom: Aa and Emoji leading, Cancel and Save trailing, each 8 pt from the box's edges.
-    package static let toolRowHeight: CGFloat = 44
+    package static let toolRowHeight = ComposerInlineMetrics.toolRowHeight
     /// Aa's and Emoji's cells, the message box's.
     package static let cell = CGSize(width: ComposerLayout.cell, height: ComposerLayout.cell)
     /// Aa's leading edge in the row.
-    package static let toolsLeading: CGFloat = 8
+    package static let toolsLeading = ComposerInlineMetrics.toolsLeading
     /// Between Aa and Emoji, the message box's.
     package static let toolGap: CGFloat = ComposerLayout.cellGap
     /// Save's trailing and bottom edges from the box's.
-    package static let buttonsInset: CGFloat = 8
+    package static let buttonsInset = ComposerInlineMetrics.buttonsInset
     /// The box's bottom to a failed save's reason.
-    package static let noticeGap: CGFloat = 8
+    package static let noticeGap = ComposerInlineNotice.gap
     /// One line of a failed save's reason.
-    package static let noticeLine: CGFloat = 18
+    package static let noticeLine = ComposerInlineNotice.lineHeight
     /// The buttons' height, Slack's small button.
     package static let buttonHeight = ComposerTextActionMetrics.height
     /// Between Cancel and Save.
-    package static let buttonSpacing: CGFloat = 8
+    package static let buttonSpacing = ComposerInlineMetrics.buttonSpacing
 
     /// The edit composer shown.
     package let composer: ComposerController
@@ -79,9 +79,13 @@ package final class InlineEditorView: ComposerFlippedView {
     package let saveButton = InlineEditorButton(title: L10n.composerEditSave(), style: .primary)
     /// Why the last save failed, under the box: `exclamationmark.triangle.fill` in `warningGlyph` and the sentence in
     /// `composerText`, as the message box's notice row says it.
-    package let noticeGlyph = NSImageView()
+    private let feedback = ComposerInlineNotice(
+        image: FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, ComposerNoticeBand.glyphSize)), glyphInk: FabricColor.color(.warningGlyph),
+        font: FabricFont.font(.composerFillQuote), ink: FabricColor.color(.composerText))
+    /// The warning's decorative symbol.
+    package var noticeGlyph: NSImageView { feedback.glyph }
     /// The failed save's sentence.
-    package let notice = NSTextField(wrappingLabelWithString: "")
+    package var notice: NSTextField { feedback.sentence }
     /// The app's formatting choice, which shows or hides the bar in every box.
     package let formatting: ComposerFormattingPreference
     /// Called when Save is pressed.
@@ -101,7 +105,7 @@ package final class InlineEditorView: ComposerFlippedView {
     package init(composer: ComposerController, formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
         self.composer = composer
         self.formatting = formatting
-        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 120))
+        super.init(frame: CGRect(origin: .zero, size: ComposerInlineMetrics.initialSize))
         identifier = NSUserInterfaceItemIdentifier("fabric.part.inline-editor")
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -154,17 +158,7 @@ package final class InlineEditorView: ComposerFlippedView {
         box.addSubview(cancelButton)
         box.addSubview(saveButton)
         addSubview(edge)
-        noticeGlyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 13))
-        noticeGlyph.contentTintColor = FabricColor.color(.warningGlyph)
-        notice.font = FabricFont.font(.composerFillQuote)
-        notice.textColor = FabricColor.color(.composerText)
-        notice.maximumNumberOfLines = 2
-        notice.lineBreakMode = .byTruncatingTail
-        notice.setVoiceOverRole(.staticText)
-        noticeGlyph.isHidden = true
-        notice.isHidden = true
-        addSubview(noticeGlyph)
-        addSubview(notice)
+        feedback.install(in: self)
         view.focusChanged = { [weak self] focused in
             self?.textFocused = focused
             self?.refresh()
@@ -208,18 +202,8 @@ package final class InlineEditorView: ComposerFlippedView {
 
     /// The height of a failed save's reason with its gap above, in a view `width` wide; zero with none.
     private func noticeHeight(width: CGFloat) -> CGFloat {
-        guard let text = composer.notice?.text else {
-            return 0
-        }
-        let textWidth = max(width - Self.noticeTextLeading - Self.textInset, 1)
-        let measured = NSAttributedString(string: text, attributes: [.font: notice.font as Any])
-            .boundingRect(with: CGSize(width: textWidth, height: 1_000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
-        let lines = measured > Self.noticeLine + 2 ? 2 : 1
-        return Self.noticeGap + CGFloat(lines) * Self.noticeLine
+        feedback.height(for: composer.notice?.text ?? "", width: width)
     }
-
-    /// The reason's text after the triangle.
-    private static let noticeTextLeading: CGFloat = textInset + 16 + 6
 
     /// The view's height, the box and a failed save's reason under it, for a card `cardHeight` tall, at the view's width.
     package func height(cardHeight: CGFloat) -> CGFloat {
@@ -261,15 +245,7 @@ package final class InlineEditorView: ComposerFlippedView {
         saveButton.frame = CGRect(x: width - Self.buttonsInset - save, y: buttonsTop, width: save, height: Self.buttonHeight)
         let cancel = cancelButton.fittingWidth
         cancelButton.frame = CGRect(x: saveButton.frame.minX - Self.buttonSpacing - cancel, y: buttonsTop, width: cancel, height: Self.buttonHeight)
-        let noticeHeight = noticeHeight(width: width)
-        notice.isHidden = noticeHeight == 0
-        noticeGlyph.isHidden = notice.isHidden
-        if noticeHeight > 0 {
-            let noticeTop = boxHeight + Self.noticeGap
-            noticeGlyph.frame = CGRect(x: Self.textInset, y: noticeTop + 1, width: 16, height: 16)
-            notice.frame = CGRect(
-                x: Self.noticeTextLeading, y: noticeTop, width: max(width - Self.noticeTextLeading - Self.textInset, 0), height: noticeHeight - Self.noticeGap)
-        }
+        feedback.place(below: boxHeight, width: width, height: noticeHeight(width: width))
     }
 
     /// Redraws the bar for the focus and the selection, the edge for the focus, Aa's underline, Save's state and a failed

@@ -41,3 +41,21 @@ nonisolated package enum ComposerFieldMetrics {
     /// The composer's initial fitting size.
     package static let initialSize = CGSize(width: 800, height: 100)
 }
+
+/// The inline editor's narrower footprint and small action row (DESIGN C61).
+nonisolated package enum ComposerInlineMetrics {
+    /// The gap before the action row under the editor's last line.
+    package static let textBottom: CGFloat = 4
+    /// The inline field's clearance from the conversation edge.
+    package static let trailingMargin: CGFloat = 24
+    /// The compact tool and action band.
+    package static let toolRowHeight: CGFloat = 44
+    /// The first icon's inset in the toolbar.
+    package static let toolsLeading: CGFloat = 8
+    /// The bottom and trailing clearance for Save.
+    package static let buttonsInset: CGFloat = 8
+    /// AppKit's Cancel and Save actions keep a fixed gap.
+    package static let buttonSpacing: CGFloat = 8
+    /// Initial size before the view receives its position beside the message.
+    package static let initialSize = CGSize(width: 400, height: 120)
+}

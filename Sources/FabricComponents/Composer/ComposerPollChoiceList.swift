@@ -12,6 +12,10 @@ package final class ComposerPollChoiceList: NSScrollView {
     nonisolated package static let fieldGap: CGFloat = 6
     /// Space after the choice viewport, including the separator under the poll.
     nonisolated package static let footerHeight: CGFloat = fieldGap + ComposerFieldMetrics.edge
+    /// The measured Remove and Cancel targets.
+    private static let toolSide = ComposerReplyMetrics.closeSide
+    /// The clear space between a choice and its Remove button.
+    private static let removeGap: CGFloat = 4
 
     /// The flipped document keeps choices in their spoken order.
     package let choices = ChoiceDocument()
@@ -47,10 +51,66 @@ package final class ComposerPollChoiceList: NSScrollView {
         choices.frame = CGRect(x: 0, y: 0, width: width, height: Self.contentHeight(fields: fields))
     }
 
+    /// Mounts the real controls in their scroll document without changing any field editor.
+    package func placeChoices(fields: [NSView], removeButtons: [NSView], direction: NSUserInterfaceLayoutDirection) {
+        let inset = ComposerFieldMetrics.textInset
+        let width = max(choices.bounds.width - 2 * inset, 0)
+        let side = Self.toolSide
+        var y: CGFloat = 0
+        for (field, remove) in zip(fields, removeButtons) where !field.isHidden {
+            let occupied = remove.isHidden ? 0 : side + Self.removeGap
+            let line = CGRect(x: inset, y: y, width: max(width - occupied, 0), height: Self.fieldHeight)
+            let removeFrame = CGRect(x: inset + width - side, y: y + (Self.fieldHeight - side) / 2, width: side, height: side)
+            field.frame = Self.fromLeading(line, width: choices.bounds.width, direction: direction)
+            remove.frame = Self.fromLeading(removeFrame, width: choices.bounds.width, direction: direction)
+            y += Self.fieldHeight + Self.fieldGap
+        }
+    }
+
+    /// Mirrors a choice or header action from the leading edge.
+    fileprivate static func fromLeading(_ frame: CGRect, width: CGFloat, direction: NSUserInterfaceLayoutDirection) -> CGRect {
+        if direction == .rightToLeft {
+            return CGRect(x: width - frame.maxX, y: frame.minY, width: frame.width, height: frame.height)
+        }
+        return frame
+    }
+
     /// The native field document reads from top to bottom.
     package final class ChoiceDocument: NSView {
         /// Positions the first choice next to the header.
         override package var isFlipped: Bool { true }
+    }
+}
+
+/// The fixed poll header keeps the option menu and Cancel visible while the choices scroll.
+package enum ComposerPollHeader {
+    /// The title and option share the standard tool-row spacing.
+    private static let menuGap: CGFloat = 8
+    /// The small Cancel icon within its native target.
+    package static let glyphSize: CGFloat = 12
+    /// A native pull-down preserves AppKit's menu navigation and first choice.
+    package static func options(font: NSFont, spoken: String) -> NSPopUpButton {
+        let menu = NSPopUpButton(frame: .zero, pullsDown: true)
+        menu.isBordered = false
+        menu.font = font
+        menu.setAccessibilityLabel(spoken)
+        menu.cell?.setAccessibilityLabel(spoken)
+        return menu
+    }
+
+    /// Keeps the trailing Cancel target fixed for either writing direction.
+    package static func place(width: CGFloat, title: NSTextField, options: NSPopUpButton, close: NSView, direction: NSUserInterfaceLayoutDirection) {
+        let middle = ComposerPollChoiceList.headerHeight / 2
+        let inset = ComposerFieldMetrics.textInset
+        let tool = ComposerReplyMetrics.closeSide
+        title.sizeToFit()
+        options.sizeToFit()
+        let name = CGRect(x: inset, y: middle - title.frame.height / 2, width: title.frame.width, height: title.frame.height)
+        let menu = CGRect(x: name.maxX + menuGap, y: middle - options.frame.height / 2, width: options.frame.width, height: options.frame.height)
+        let cancel = CGRect(x: width - inset - tool, y: middle - tool / 2, width: tool, height: tool)
+        for (view, rect) in [(title as NSView, name), (options, menu), (close, cancel)] {
+            view.frame = ComposerPollChoiceList.fromLeading(rect, width: width, direction: direction)
+        }
     }
 }
 

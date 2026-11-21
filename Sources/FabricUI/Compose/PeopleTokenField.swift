@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 internal import FabricStrings
 
@@ -388,8 +388,8 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
 
     /// The placeholder shows only while there are no chips.
     private func applyPlaceholder() {
-        input.placeholderAttributedString = NSAttributedString(
-            string: tokens.isEmpty ? placeholder : "", attributes: [.font: FormKit.inputFont, .foregroundColor: FabricColor.color(.placeholder)])
+        input.placeholderAttributedString = ComposerAccessoryText.plain(
+            tokens.isEmpty ? placeholder : "", font: FormKit.inputFont, ink: FabricColor.color(.placeholder))
     }
 
     /// The frames of the chips and the input for `width`, and the height they take.
@@ -471,8 +471,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
                 remove(at: tokens.count - 1)
             } else {
                 lastSelected = true
-                chips.last?.edge = .link
-                chips.last?.edgeWidth = 2
+                chips.last?.selectionInk = FabricColor.color(.link)
             }
             return true
         default:

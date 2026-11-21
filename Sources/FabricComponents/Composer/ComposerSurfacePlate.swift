@@ -10,6 +10,10 @@ open class ComposerSurfacePlate: NSView {
     package var plateRadius: CGFloat {
         didSet { needsDisplay = true }
     }
+    /// A selected token can use a more prominent edge than its normal plate.
+    package var outlineWidth = ComposerFieldMetrics.edge {
+        didSet { needsDisplay = true }
+    }
 
     /// A measured plate with dynamic colours.
     package init(radius: CGFloat, colours: @escaping () -> (fill: NSColor?, edge: NSColor?)) {
@@ -40,7 +44,7 @@ open class ComposerSurfacePlate: NSView {
             let palette = colours()
             InteractionTreatmentLayer.placeFace(
                 on: layer, geometry: InteractionGeometry(radius: plateRadius, continuous: true), fill: palette.fill)
-            layer?.borderWidth = palette.edge == nil ? 0 : ComposerFieldMetrics.edge
+            layer?.borderWidth = palette.edge == nil ? 0 : outlineWidth
             layer?.borderColor = palette.edge?.cgColor
         }
     }

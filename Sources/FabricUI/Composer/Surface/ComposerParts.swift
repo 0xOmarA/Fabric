@@ -2,13 +2,8 @@ package import AppKit
 package import FabricComponents
 internal import FabricStrings
 
-/// A view with its origin at the top left, as the composer's geometry is stated.
-package class ComposerFlippedView: NSView {
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-}
+/// The top-down native host used by the composer's existing adapters.
+package typealias ComposerFlippedView = ComposerTopDownView
 
 /// Resolves the app's composer colours for the kit's shared plate.
 package class ComposerFillView: ComposerSurfacePlate {

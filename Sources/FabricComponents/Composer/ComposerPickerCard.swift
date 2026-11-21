@@ -37,6 +37,24 @@ open class ComposerPickerCard: NSView {
     }
 }
 
+/// Anchors a native composer picker without replacing the platform's popover material or focus behavior.
+package enum ComposerPickerPopover {
+    /// Creates a native transient popover before its owner opens it.
+    package static func make(content: NSViewController, size: CGSize, delegate: any NSPopoverDelegate) -> NSPopover {
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = content
+        popover.contentSize = size
+        popover.delegate = delegate
+        return popover
+    }
+
+    /// Opens the grid on the upper edge of its actual tool button.
+    package static func show(_ popover: NSPopover, from anchor: NSView) {
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .minY : .maxY)
+    }
+}
+
 /// Assembles the native labels and search chrome used by the grid picker.
 package enum ComposerPickerText {
     /// The title and search point size.

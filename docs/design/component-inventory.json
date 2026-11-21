@@ -651,5 +651,61 @@
     ],
     "call": "\\bComposerEmojiFrames\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerEmojiFrames\\b"
+  },
+  {
+    "name": "ComposerPackManagement",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerPackManagement.swift"
+    ],
+    "call": "\\bComposerPackManagement\\.(?:action|sheet|place)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerPackManagement\\b"
+  },
+  {
+    "name": "ComposerInlineNotice",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerInlineNotice.swift"
+    ],
+    "call": "\\bComposerInlineNotice\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerInlineNotice\\b"
+  },
+  {
+    "name": "ComposerAccessoryText",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerAccessoryText.swift"
+    ],
+    "call": "\\bComposerAccessoryText\\.(?:plain|hint|hintLabel|placeholder)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerAccessoryText\\b"
+  },
+  {
+    "name": "ComposerPollHeader",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerPollChoiceList.swift"
+    ],
+    "call": "\\bComposerPollHeader\\.(?:place|options)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerPollHeader\\b"
+  },
+  {
+    "name": "ComposerNativeEditor",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerNativeEditor.swift"
+    ],
+    "call": "\\bComposerNativeEditor\\.(?:configure|textSystem)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerNativeEditor\\b"
+  },
+  {
+    "name": "ComposerPickerPopover",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerPickerCard.swift"
+    ],
+    "call": "\\bComposerPickerPopover\\.(?:make|show)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerPickerPopover\\b"
+  },
+  {
+    "name": "ComposerTopDownView",
+    "owners": [
+      "Sources/FabricComponents/Composer/ComposerTopDownView.swift"
+    ],
+    "call": "\\b(?:ComposerTopDownView|ComposerFlippedView)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+ComposerTopDownView\\b"
   }
 ]

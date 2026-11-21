@@ -578,6 +578,108 @@ struct ComposerFieldGalleryTests {
         #expect(frames.toneChoices.count == 6 && frames.toneChoices.allSatisfy { $0.width == 34 && $0.height == 36 })
     }
 
+    /// A saved pack and its unavailable counterpart reserve the same row and keep Remove separate.
+    @Test(arguments: ComponentGalleryAppearance.allCases, ["Weekend", "Unavailable Pack"])
+    func managedPackOffersRemoveWithoutClippingItsIdentity(appearance: ComponentGalleryAppearance, title: String) throws {
+        // Arrange
+        let size = CGSize(width: 380, height: 44)
+        let host = NSView()
+        let picture = NSImageView()
+        let name = NSTextField(labelWithString: title)
+        let source = NSTextField(labelWithString: "!weekend:example.org")
+        let remove = ComposerPackManagement.action("Remove")
+        let done = ComposerPackManagement.action("Done", isDefault: true)
+        [picture, name, source, remove].forEach(host.addSubview)
+
+        // Act
+        ComposerPackManagement.place(in: CGRect(origin: .zero, size: size), images: [picture], name: name, source: source, remove: remove)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
+
+        // Assert
+        #expect(bitmap.pixelsWide == 760 && picture.frame == CGRect(x: 0, y: 8, width: 28, height: 28))
+        #expect(name.frame.minX == 40 && source.frame.maxX == remove.frame.minX - 8)
+        #expect(remove.frame.maxX == size.width && remove.keyEquivalent.isEmpty)
+        #expect(done.keyEquivalent == "\r")
+    }
+
+    /// An inline error stays below the draft in short and wrapped states.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func inlineFailureFitsBelowItsDraft(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let notice = ComposerInlineNotice(image: nil, glyphInk: .orange, font: .systemFont(ofSize: 13), ink: .labelColor)
+        let host = ComposerTopDownView()
+        notice.install(in: host)
+        let size = CGSize(width: 160, height: 150)
+        let message = "Fabric couldn't save this edit. Free some space and press Save again."
+        let box: CGFloat = 100
+
+        // Act
+        let quiet = notice.height(for: "", width: size.width)
+        let short = notice.height(for: "Try again.", width: size.width)
+        let wrapped = notice.height(for: message, width: size.width)
+        notice.sentence.stringValue = message
+        notice.place(below: box, width: size.width, height: wrapped)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
+
+        // Assert
+        #expect(quiet == 0 && short == 26 && wrapped == 44)
+        #expect(bitmap.pixelsWide == 320 && notice.sentence.frame.minY == box + 8)
+        #expect(notice.glyph.frame.minY == notice.sentence.frame.minY + 1)
+        #expect(notice.sentence.toolTip == message)
+    }
+
+    /// The room glyph and Return hint use separate accessory text with the native editor's line pitch.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func accessoryTextUsesTheEditorsLineAndKeepsKeyEmphasis(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let font = NSFont.systemFont(ofSize: 13)
+        let bold = NSFont.boldSystemFont(ofSize: 13)
+        let label = ComposerPlaceholderLabel.overlay()
+        let hint = ComposerAccessoryText.hintLabel()
+        let backdrop = NSView()
+        backdrop.addSubview(label)
+        backdrop.addSubview(hint)
+
+        // Act
+        let placeholder = ComposerAccessoryText.placeholder(
+            lead: "Message", name: "weekend", suffix: "(not encrypted)", mark: .number, font: font, ink: .gray, baseline: 3)
+        let keys = ComposerAccessoryText.hint("Return to send", font: font, ink: .labelColor, emphasis: bold, ranges: [NSRange(location: 0, length: 6)])
+        label.attributedStringValue = placeholder
+        hint.attributedStringValue = keys
+        label.place(over: CGRect(x: 13, y: 24, width: 240, height: 22))
+        hint.frame = CGRect(x: 13, y: 0, width: 240, height: 16)
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 264, height: 56), appearance: appearance) { _ in backdrop })
+
+        // Assert
+        #expect(bitmap.pixelsHigh == 112 && placeholder.string == "Message #weekend (not encrypted)")
+        let paragraph = placeholder.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        #expect(paragraph?.minimumLineHeight == 22)
+        #expect(keys.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == bold)
+        #expect(keys.attribute(.font, at: 7, effectiveRange: nil) as? NSFont == font && !hint.isAccessibilityElement())
+    }
+
+    /// The native editor stays on TextKit 2 in the empty and typed gallery states.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func nativeComposerKeepsOneTextSystem(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let system = ComposerNativeEditor.textSystem()
+        let view = NSTextView(frame: system.frame, textContainer: system.container)
+        let size = CGSize(width: 260, height: 60)
+        var spellingCalls = 0
+
+        // Act
+        ComposerNativeEditor.configure(view, typingAttributes: [.font: NSFont.systemFont(ofSize: 15)]) { spellingCalls += 1 }
+        let empty = view.string
+        view.insertText("Keep the draft", replacementRange: NSRange(location: 0, length: 0))
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
+
+        // Assert
+        #expect(empty.isEmpty && bitmap.pixelsWide == 520)
+        #expect(view.textContentStorage === system.storage && view.textContainer === system.container)
+        #expect(view.string == "Keep the draft" && spellingCalls == 1)
+        #expect(system.container.widthTracksTextView && system.container.lineFragmentPadding == 0 && view.allowsUndo)
+    }
+
 }
 
 /// Draws the native quote, block, inline-code and list-marker parts at distinct sample points.

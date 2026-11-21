@@ -10,12 +10,18 @@ open class RecipientTokenView: ComposerSurfacePlate {
     private static let radius: CGFloat = 4
     /// Remove retains a 20 pt native target within the recipient chip.
     private static let removeSide = ComposerAttachmentMetrics.removeSide
+    /// Backspace selects the token with a stronger outline before a second press removes it.
+    private static let selectedEdge: CGFloat = 2
     /// Opens the host's menu without changing the native token field.
     package var onClick: (() -> Void)?
     /// Removes just this chip.
     package var onRemove: (() -> Void)?
     /// The chip's distinct native Remove action.
     package let removeButton: ContentButtonView
+    /// Selecting the last chip keeps its normal fill and replaces its outline.
+    package var selectionInk: NSColor? {
+        didSet { outlineWidth = selectionInk == nil ? ComposerFieldMetrics.edge : Self.selectedEdge }
+    }
 
     /// Installs the leading portrait or address glyph, native action and spoken content.
     package init(
@@ -27,6 +33,10 @@ open class RecipientTokenView: ComposerSurfacePlate {
                 height: Self.removeSide, radius: Self.radius, padding: 0, outlineWidth: 0, fixedWidth: Self.removeSide)
         ) { _, _, _ in ContentButtonColours(fill: nil, ink: ink) }
         super.init(radius: Self.radius, colours: palette)
+        colours = { [weak self] in
+            let face = palette()
+            return (face.fill, self?.selectionInk ?? face.edge)
+        }
         translatesAutoresizingMaskIntoConstraints = false
         let name = NSTextField(labelWithString: title)
         name.font = font

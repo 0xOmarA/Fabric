@@ -87,7 +87,7 @@ open class ContentButtonView: ActionButtonView {
     /// Sets the geometry and colour of the supplied decoration.
     private let placeEdge: (CGRect, ContentButtonMetrics, CGColor?) -> Void
     /// The colour resolver for the rendered state and native appearance.
-    private var resolveColours: @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours
+    package private(set) var resolveColours: @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours
     /// Whether the pointer is where the current button can be clicked.
     package private(set) var isHovering = false
     /// Whether the native button is tracking a press.

@@ -1,5 +1,5 @@
 internal import FabricRichText
-internal import FabricComponents
+package import FabricComponents
 internal import FabricTextLayout
 package import AppKit
 package import FabricCore

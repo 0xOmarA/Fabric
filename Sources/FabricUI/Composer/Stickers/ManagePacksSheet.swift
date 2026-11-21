@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 internal import FabricProtocol
 internal import FabricRichText
@@ -41,9 +42,9 @@ package enum ManagedPackState: Equatable {
 /// ```
 package final class ManagePacksViewController: NSViewController {
     /// The sheet's width.
-    package static let width: CGFloat = 420
+    package static let width = ComposerPackManagement.width
     /// A row's height.
-    package static let rowHeight: CGFloat = 44
+    package static let rowHeight = ComposerPackManagement.rowHeight
 
     /// The rows shown, in the document's order.
     package private(set) var packs: [ManagedPack]
@@ -54,11 +55,13 @@ package final class ManagePacksViewController: NSViewController {
     /// The rows' views, in order.
     package private(set) var rows: [ManagedPackRow] = []
     /// The rows' stack.
-    private let list = NSStackView()
+    private let list = AppKitFormLayout.column([], spacing: 0)
     /// Shown in the list's place when there is no row.
-    package let empty = NSTextField(labelWithString: L10n.managePacksEmpty())
+    package let empty = ComposerPickerText.label(
+        font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard), ink: FabricColor.color(.metaText),
+        text: L10n.managePacksEmpty())
     /// Done.
-    package let done = NSButton(title: L10n.managePacksDone(), target: nil, action: nil)
+    package let done = ComposerPackManagement.action(L10n.managePacksDone(), isDefault: true)
     /// Where the rows read the packs' avatars.
     private let images: any InlineImageSource
 
@@ -77,35 +80,15 @@ package final class ManagePacksViewController: NSViewController {
 
     /// The title, the sentence, the rows or the empty line, and Done.
     override package func loadView() {
-        let heading = NSTextField(labelWithString: L10n.managePacksTitle())
-        heading.font = FabricFont.font(size: 17, weight: .bold, design: .standard)
-        let sentence = NSTextField(labelWithString: L10n.managePacksSubtitle())
-        sentence.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        sentence.textColor = FabricColor.color(.metaText)
-        list.orientation = .vertical
-        list.alignment = .leading
-        list.spacing = 0
-        empty.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        empty.textColor = FabricColor.color(.metaText)
-        done.bezelStyle = .push
-        done.keyEquivalent = "\r"
+        let heading = ComposerPickerText.label(
+            font: FabricFont.font(size: ComposerPackManagement.titleSize, weight: .bold, design: .standard),
+            ink: .labelColor, text: L10n.managePacksTitle())
+        let sentence = ComposerPickerText.label(
+            font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard),
+            ink: FabricColor.color(.metaText), text: L10n.managePacksSubtitle())
         done.target = self
         done.action = #selector(finish(_:))
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let footer = NSStackView(views: [spacer, done])
-        footer.orientation = .horizontal
-        footer.alignment = .centerY
-        footer.widthAnchor.constraint(equalToConstant: Self.width - 40).isActive = true
-        let column = NSStackView(views: [heading, sentence, list, empty, footer])
-        column.orientation = .vertical
-        column.alignment = .leading
-        column.spacing = 12
-        column.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
-        column.setCustomSpacing(4, after: heading)
-        column.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
-        list.widthAnchor.constraint(equalToConstant: Self.width - 40).isActive = true
-        view = column
+        view = ComposerPackManagement.sheet(heading: heading, caption: sentence, list: list, empty: empty, done: done)
         refreshRows()
     }
 
@@ -117,7 +100,7 @@ package final class ManagePacksViewController: NSViewController {
             row.remove.target = self
             row.remove.action = #selector(removePressed(_:))
             row.heightAnchor.constraint(equalToConstant: Self.rowHeight).isActive = true
-            row.widthAnchor.constraint(equalToConstant: Self.width - 40).isActive = true
+            row.widthAnchor.constraint(equalToConstant: ComposerPackManagement.contentWidth).isActive = true
             list.addArrangedSubview(row)
             return row
         }
@@ -157,11 +140,13 @@ package final class ManagedPackRow: NSView {
     /// The monogram, when it has none.
     private let monogram: AvatarView
     /// The pack's name.
-    package let name = NSTextField(labelWithString: "")
+    package let name = ComposerPickerText.label(
+        font: FabricFont.font(size: ComposerPackManagement.nameSize, weight: .regular, design: .standard), ink: .labelColor)
     /// The room's name, or the room ID of an unavailable pack.
-    package let room = NSTextField(labelWithString: "")
+    package let room = ComposerPickerText.label(
+        font: FabricFont.font(size: ComposerPickerText.detailSize, weight: .regular, design: .standard), ink: FabricColor.color(.metaText))
     /// Remove.
-    package let remove = NSButton(title: L10n.managePacksRemove(), target: nil, action: nil)
+    package let remove = ComposerPackManagement.action(L10n.managePacksRemove())
     /// Where the avatar is read.
     private let images: any InlineImageSource
     /// The avatar's subscription.
@@ -171,17 +156,9 @@ package final class ManagedPackRow: NSView {
     init(pack: ManagedPack, images: any InlineImageSource) {
         self.pack = pack
         self.images = images
-        monogram = AvatarView(side: 28, surface: .card)
+        monogram = AvatarView(side: ComposerPackManagement.pictureSide, surface: .card)
         super.init(frame: .zero)
-        name.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
-        room.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-        room.textColor = FabricColor.color(.metaText)
-        for label in [name, room] {
-            label.lineBreakMode = .byTruncatingTail
-        }
-        remove.bezelStyle = .push
-        remove.controlSize = .small
-        picture.radius = 6
+        picture.radius = ComposerStickerFrames.avatarRadius
         picture.hideFromVoiceOver()
         monogram.setAccessibilityElement(false)
         let shownName: String
@@ -192,7 +169,7 @@ package final class ManagedPackRow: NSView {
             room.stringValue = roomName
             if let avatar {
                 let view = picture
-                token = images.subscribe(InlineImage(source: avatar, alt: UserText(packName), kind: .picture(.absent)), pixels: 56) { image in
+                token = images.subscribe(InlineImage(source: avatar, alt: UserText(packName), kind: .picture(.absent)), pixels: Int(2 * ComposerPackManagement.pictureSide)) { image in
                     view.image = image
                 }
             } else {
@@ -229,13 +206,6 @@ package final class ManagedPackRow: NSView {
     /// The avatar, the two lines, and Remove at the trailing edge.
     override package func layout() {
         super.layout()
-        let avatar = CGRect(x: 0, y: (bounds.height - 28) / 2, width: 28, height: 28)
-        picture.frame = avatar
-        monogram.frame = avatar
-        let removeSize = remove.fittingSize
-        remove.frame = CGRect(x: bounds.width - removeSize.width, y: (bounds.height - removeSize.height) / 2, width: removeSize.width, height: removeSize.height)
-        let textWidth = max(remove.frame.minX - 40 - 8, 0)
-        name.frame = CGRect(x: 40, y: bounds.height / 2, width: textWidth, height: 18)
-        room.frame = CGRect(x: 40, y: bounds.height / 2 - 16, width: textWidth, height: 15)
+        ComposerPackManagement.place(in: bounds, images: [picture, monogram], name: name, source: room, remove: remove)
     }
 }

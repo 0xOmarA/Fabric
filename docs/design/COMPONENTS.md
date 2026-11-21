@@ -166,3 +166,11 @@ tokens and leaves a full native input line after them.
 `RecipientTokenView` and `RecipientSuggestionsSurface` provide the recipient chip and attached list across New Message
 and the room forms. The list uses `CompactListRowView` for people. The same row's completion variant measures command,
 mention and emoji results, and `ComposerCompletionFooter` wraps the encryption explanation beneath them.
+
+`ComposerPickerCard`, `ComposerPickerText`, `ComposerStickerFrames` and `ComposerEmojiFrames` supply the measured
+picker parts. `ComposerPickerPopover` puts the emoji chooser in the native popover, and `ComposerPackManagement`
+places saved or unavailable packs beside their Remove actions.
+
+`ComposerNativeEditor` installs the TextKit 2 storage and native controls for both editor placements.
+`ComposerAccessoryText` fits the placeholder and Return hint, `ComposerInlineNotice` places edit failures beneath
+the draft, and `ComposerPollHeader` keeps the choices' options and Cancel above the scrolling fields.
