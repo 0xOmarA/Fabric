@@ -187,6 +187,14 @@ package enum ActivityLinesSectionChoice {
     case notOffered
     /// The sign-in line: no account is signed in.
     case noAccount
-    /// The chosen account's section.
-    case account(ActivityLinesSettingsModel)
+    /// A selected account, whose activity settings may still be opening.
+    case account(AccountContents)
+
+    /// The part of the pane beneath the selected account.
+    package enum AccountContents {
+        /// The same opening or unavailable sentence as the account's other panes.
+        case waiting(String)
+        /// The chosen account's rows.
+        case ready(ActivityLinesSettingsModel)
+    }
 }

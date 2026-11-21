@@ -518,13 +518,7 @@ package final class SettingsPanes {
         case .appearance:
             return SettingsPaneViews.appearance(local, themes: window.themes)
         case .messagesAndMedia:
-            guard window.activityLinesOffered else {
-                return SettingsPaneViews.messagesAndMedia(local, activity: .notOffered, settings: settings)
-            }
-            guard let account = settings.chosenAccount, case .ready(let models) = paneState(of: account.key) else {
-                return SettingsPaneViews.messagesAndMedia(local, activity: .noAccount, settings: settings)
-            }
-            return SettingsPaneViews.messagesAndMedia(local, activity: .account(models.activityLines), settings: settings)
+            return SettingsPaneViews.messagesAndMedia(local, activity: activitySectionChoice(), settings: settings)
         case .calls:
             return SettingsPaneViews.calls(local)
         case .privacyAndSecurity:
@@ -648,6 +642,17 @@ package final class SettingsPanes {
             case .some(let facts): figure.value = StorageFigure(reading: .measured(facts), keepFailed: keepFailed)
             case .none: figure.value = StorageFigure(reading: .unmeasured, keepFailed: keepFailed)
             }
+        }
+    }
+
+    /// The selected account's activity section, including the opening and unavailable states used in Settings.
+    package func activitySectionChoice() -> ActivityLinesSectionChoice {
+        guard window.activityLinesOffered else { return .notOffered }
+        guard let account = settings.chosenAccount else { return .noAccount }
+        return switch paneState(of: account.key) {
+        case .opening: .account(.waiting(SettingsCopy.accountLoading))
+        case .unavailable: .account(.waiting(SettingsCopy.accountUnavailable))
+        case .ready(let models): .account(.ready(models.activityLines))
         }
     }
 
