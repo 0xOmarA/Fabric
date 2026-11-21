@@ -792,7 +792,7 @@ package final class RoomSettingsTabController: NSViewController {
             if let self, let sheet, self.presentedViewControllers?.contains(sheet) == true {
                 self.dismiss(sheet)
             }
-            if (sheet as? SettingsEditSheet)?.saveProblem != nil {
+            if let editor = sheet as? SettingsEditSheet, editor.ownsSave, editor.saveProblem != nil {
                 self?.model.dismiss()
             }
             self?.editSheet = nil

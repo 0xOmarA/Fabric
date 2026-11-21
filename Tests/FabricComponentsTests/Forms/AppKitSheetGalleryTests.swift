@@ -18,11 +18,13 @@ struct AppKitSheetGalleryTests {
         let row = AppKitFormLayout.submissionProgress(indicator: sign, sentence: sentence)
         row.setFrameSize(row.fittingSize)
         row.layoutSubtreeIfNeeded()
+        let signLayout = sign.alignmentRect(forFrame: sign.frame)
+        let sentenceLayout = sentence.alignmentRect(forFrame: sentence.frame)
 
         // Assert
         #expect(row.arrangedSubviews.first === sign && row.arrangedSubviews.last === sentence)
-        #expect(sentence.frame.minX - sign.frame.maxX == 8)
-        #expect(sign.frame.midY == sentence.frame.midY)
+        #expect(sentenceLayout.minX - signLayout.maxX == 8)
+        #expect(signLayout.midY == sentenceLayout.midY)
     }
 
     /// The close target follows the title and the footer follows the final body or refusal at either height.
