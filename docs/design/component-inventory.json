@@ -380,5 +380,21 @@
     ],
     "call": "\\b(?:VerificationSubjectRow|VerificationDeviceTile)\\s*(?:\\(|\\{)",
     "bypass": "\\bstruct\\s+\\w*Verification(?:SubjectRow|DeviceTile)\\b"
+  },
+  {
+    "name": "AppKitFormResultsViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/InviteResultsLayout.swift"
+    ],
+    "call": "\\bAppKitFormResultsViewport\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitFormResultsViewport\\b"
+  },
+  {
+    "name": "InviteResultRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/InviteResultsLayout.swift"
+    ],
+    "call": "\\bInviteResultRowLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*InviteResultRowLayout\\b"
   }
 ]

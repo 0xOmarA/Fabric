@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -53,6 +54,18 @@ package final class InviteSheetController: FormSheetController {
     private var follower: FormFollower?
     /// The state last drawn.
     private var drawn: InviteState?
+    /// Keeps the result viewport and its current scroll position while answers arrive.
+    private var resultViewport: AppKitFormResultsViewport?
+    /// The displayed rows, reusing the people whose current state did not change.
+    private var displayed: [Invitee: DisplayedRow] = [:]
+    /// Exposes result rows in submitted order to the offscreen scene.
+    package var resultRows: [NSView] { resultViewport?.rows ?? [] }
+    /// The footer stays in place when the rows change.
+    private var doneButton: FormButton?
+    /// Measures the parent's available height; tests can supply an offscreen parent.
+    package var resultParentHeight: CGFloat?
+    /// The available parent height before an AppKit sheet joins a window.
+    private static let defaultParentHeight: CGFloat = 640
 
     /// The sheet over `model`, titled with `title`, naming `server` while its directory is read, closed by `close`.
     package init(
@@ -100,6 +113,9 @@ package final class InviteSheetController: FormSheetController {
         drawn = state
         switch state {
         case .editing(let problems):
+            resultViewport = nil
+            displayed = [:]
+            doneButton = nil
             showEditing(problem: problems.first)
         case .inviting(let done, let remaining):
             showResults(done, remaining: remaining)
@@ -145,33 +161,85 @@ package final class InviteSheetController: FormSheetController {
         addButton = add
         let notice = problem.map { FormWeatherLine(RoomCopy.problem($0)) }
         let sheet = FormSheetView(
-            width: 520, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, titleParts: titleParts(),
+            width: SheetShellSize.standard.width, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, titleParts: titleParts(),
             body: [box, picker.panel, hints], spacing: 8, buttons: [add], notice: notice, titleGap: FormKit.addPeopleTitleGap)
         show(sheet, firstResponder: box.tokens.input)
         chosenChanged(chosen)
     }
 
-    /// One result row per person, and Done.
+    /// One result row per person in submitted order, and a pinned Done action.
     private func showResults(_ results: [InviteResult], remaining: Int) {
         picker = nil
         box = nil
-        var rows: [NSView] = results.map { result in
-            InviteResultRow(
-                result, name: result.invitee.user.flatMap(name(of:)), hint: result.invitee.user.map(model.hints.hint(for:)) ?? .none, target: self,
-                retry: #selector(retryPressed), photo: photo(of: result.invitee), avatars: avatars, room: model.room)
+        let byInvitee = Dictionary(uniqueKeysWithValues: results.map { ($0.invitee, $0) })
+        let rows = model.invitees.map { invitee in
+            let state = byInvitee[invitee].map(DisplayedRow.State.result) ?? .pending(active: model.activeInvitee == invitee)
+            return row(for: invitee, state: state)
         }
-        for invitee in model.invitees.dropFirst(results.count).prefix(remaining) {
-            rows.append(InviteResultRow(pending: invitee, name: invitee.user.flatMap(name(of:)), photo: photo(of: invitee), avatars: avatars, room: model.room))
+        if let resultViewport {
+            doneButton?.isEnabled = remaining == 0
+            resultViewport.show(rows, parentHeight: availableParentHeight)
+            return
         }
         let done = FormKit.dialogButton(FormsCopy.done, style: .green)
         done.target = self
         done.action = #selector(cancelPressed)
         done.keyEquivalent = "\r"
         done.isEnabled = remaining == 0
+        doneButton = done
+        let viewport = AppKitFormResultsViewport()
         let sheet = FormSheetView(
-            width: 520, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, titleParts: titleParts(),
-            body: rows, spacing: 0, buttons: [done])
+            width: SheetShellSize.standard.width, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople,
+            titleParts: titleParts(), body: [viewport], spacing: 0, buttons: [done])
+        viewport.sheetChromeHeight = sheet.fittingSize.height
+        viewport.show(rows, parentHeight: availableParentHeight)
+        resultViewport = viewport
         show(sheet)
+    }
+
+    /// Uses the same view again when a different person's result arrives.
+    private func row(for invitee: Invitee, state: DisplayedRow.State) -> InviteResultRow {
+        if let existing = displayed[invitee], state == existing.state { return existing.view }
+        let name = invitee.user.flatMap(name(of:))
+        let avatar = photo(of: invitee)
+        let row: InviteResultRow
+        switch state {
+        case .result(let result):
+            let model = model
+            row = InviteResultRow(
+                result, name: name, hint: invitee.user.map(model.hints.hint(for:)) ?? .none, photo: avatar, avatars: avatars, room: model.room
+            ) { model.retryFailed(invitee) }
+        case .pending(let active):
+            row = InviteResultRow(pending: invitee, active: active, name: name, photo: avatar, avatars: avatars, room: model.room)
+        }
+        displayed[invitee] = DisplayedRow(state: state, view: row)
+        return row
+    }
+
+    /// The display facts held with the native row.
+    private struct DisplayedRow {
+        /// The invitation's status in its own row.
+        enum State: Equatable {
+            /// A person queued or currently being invited.
+            case pending(active: Bool)
+            /// The invitation has an answer.
+            case result(InviteResult)
+        }
+        /// The facts drawn by this view.
+        let state: State
+        /// The retained AppKit row.
+        let view: InviteResultRow
+    }
+
+    /// Refits the result body when the attached sheet's parent changes height.
+    override package func viewDidLayout() {
+        resultViewport?.fit(inParent: availableParentHeight)
+        super.viewDidLayout()
+    }
+
+    /// Uses the attached parent when available, including when this form is stacked on another sheet.
+    private var availableParentHeight: CGFloat {
+        resultParentHeight ?? hostWindow?.sheetParent?.contentLayoutRect.height ?? Self.defaultParentHeight
     }
 
     /// The photo that the directory attached to the chosen chip.
@@ -232,18 +300,20 @@ package final class InviteSheetController: FormSheetController {
         close()
     }
 
-    /// Try Again was pressed on a failed row: the failed people are invited again and everyone else keeps their row.
-    @objc package func retryPressed() {
-        model.retryFailed()
-    }
+
 }
 
 /// One person's result after Add (3.17.3): 44 pt, a 28 pt avatar, the name in 14 pt Semibold and the result in 13 pt
 /// `metaText` at the trailing end: Invited with a green `checkmark`, Already a member, or the failure's reason with a
 /// 24 pt outlined Try Again; a guest's hint for another server under the name.
 private final class InviteResultRow: NSView {
+    /// Retries the single person this row represents.
+    private let retry: (() -> Void)?
+
     /// A row for `result`.
-    init(_ result: InviteResult, name: String?, hint: InviteHint, target: AnyObject, retry: Selector, photo: MxcUri?, avatars: (any RoomAvatarImages)?, room: RoomId) {
+    init(_ result: InviteResult, name: String?, hint: InviteHint, photo: MxcUri?, avatars: (any RoomAvatarImages)?, room: RoomId,
+         retry: @escaping () -> Void) {
+        self.retry = retry
         super.init(frame: .zero)
         var trailing: [NSView] = []
         switch result.outcome {
@@ -255,18 +325,18 @@ private final class InviteResultRow: NSView {
                 FormKit.label(L10n.inviteSentByEmail(), font: FormKit.metaFont, ink: .metaText),
             ]
         case .notInvitedByEmail(let refusal)?:
-            let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: 24)
+            let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: InviteResultRowLayout.retryHeight)
             button.refusesFirstClick = true
-            button.target = target
-            button.action = retry
+            button.target = self
+            button.action = #selector(retryRow)
             trailing = [FormKit.label(RoomCopy.emailRefusal(refusal), font: FormKit.metaFont, ink: .metaText, lines: 2), button]
         case .alreadyMember?:
             trailing = [FormKit.label(FormsCopy.alreadyMember, font: FormKit.metaFont, ink: .metaText)]
         case .failed(let failure)?:
-            let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: 24)
+            let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: InviteResultRowLayout.retryHeight)
             button.refusesFirstClick = true
-            button.target = target
-            button.action = retry
+            button.target = self
+            button.action = #selector(retryRow)
             trailing = [FormKit.label(RoomAdminCopy.failure(failure), font: FormKit.metaFont, ink: .metaText), button]
         case nil:
             /* Not answered in time: the invitation is still queued and may still arrive, so nothing offers to send it
@@ -278,16 +348,22 @@ private final class InviteResultRow: NSView {
             photo: photo, avatars: avatars, room: room)
     }
 
-    /// A row for a person still being invited.
-    init(pending invitee: Invitee, name: String?, photo: MxcUri?, avatars: (any RoomAvatarImages)?, room: RoomId) {
+    /// A row identifies an active invitation and separates it from the queued invitations.
+    init(pending invitee: Invitee, active: Bool, name: String?, photo: MxcUri?, avatars: (any RoomAvatarImages)?, room: RoomId) {
+        retry = nil
         super.init(frame: .zero)
-        let spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        spinner.isIndeterminate = true
-        spinner.translatesAutoresizingMaskIntoConstraints = false
-        build(invitee: invitee, name: name, trailing: [spinner], hint: nil, photo: photo, avatars: avatars, room: room)
+        let word = FormKit.label(active ? FormsCopy.invitingPerson : FormsCopy.invitationQueued, font: FormKit.metaFont, ink: .metaText)
+        var trailing: [NSView] = [word]
+        if active {
+            let indicator = SlackSpinnerView(side: InviteResultRowLayout.progressSize)
+            indicator.translatesAutoresizingMaskIntoConstraints = false
+            trailing.insert(indicator, at: 0)
+        }
+        build(invitee: invitee, name: name, trailing: trailing, hint: nil, photo: photo, avatars: avatars, room: room)
     }
+
+    /// Retries the action for this row's person only.
+    @objc private func retryRow() { retry?() }
 
     /// Rows are never decoded from archives.
     required init?(coder: NSCoder) {
@@ -300,36 +376,19 @@ private final class InviteResultRow: NSView {
         let avatar: NSView
         switch invitee {
         case .user(let user):
-            let view = AvatarView(side: 28, surface: .card)
+            let view = AvatarView(side: InviteResultRowLayout.pictureSide, surface: .card)
             view.show(person: user, photo: photo, in: room, from: avatars)
             avatar = view
         case .email:
             avatar = FormKit.symbol(.envelope, size: 16, weight: .regular, ink: .metaText)
         }
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        let title = FormKit.label(name ?? invitee.text, font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
-        let text = FormKit.column([title] + [hint.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 }, spacing: 2)
-        let end = FormKit.row(trailing, spacing: 4)
-        if trailing.count == 2, trailing[1] is FormButton {
-            end.spacing = 8
-        }
-        for view in [avatar, text, end] as [NSView] {
-            addSubview(view)
-        }
-        end.setContentCompressionResistancePriority(.required, for: .horizontal)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            avatar.widthAnchor.constraint(equalToConstant: 28),
-            avatar.heightAnchor.constraint(equalToConstant: 28),
-            avatar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            avatar.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 10),
-            text.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 6),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: end.leadingAnchor, constant: -12),
-            end.trailingAnchor.constraint(equalTo: trailingAnchor),
-            end.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+        let title = FormKit.label(name ?? invitee.text, font: FabricFont.font(size: InviteResultRowLayout.nameSize, weight: .semibold, design: .standard), ink: .bodyText)
+        let text = FormKit.column(
+            [title] + [hint.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 },
+            spacing: InviteResultRowLayout.hintGap)
+        let end = FormKit.row(trailing, spacing: trailing.last is FormButton ? InviteResultRowLayout.retryGap : InviteResultRowLayout.statusGap)
+        InviteResultRowLayout.install(in: self, picture: avatar, text: text, status: end)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(name ?? invitee.text)

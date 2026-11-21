@@ -261,7 +261,7 @@ struct RoomFormBehaviourTests {
         let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
         let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number)) {}
         _ = NSWindow(contentViewController: sheet)
-        let rows = { sheet.sheet?.body.arrangedSubviews.map { $0.accessibilityLabel() ?? "" } ?? [] }
+        let rows = { sheet.resultRows.map { $0.accessibilityLabel() ?? "" } }
 
         // Act
         sheet.prefill([PersonToken(user: Self.ava, name: "Ava"), PersonToken(user: Self.carol, name: "Carol"), PersonToken(user: Self.ava, name: "Ava")])
@@ -274,7 +274,7 @@ struct RoomFormBehaviourTests {
         Self.apply(sheet)
         let failed = rows()
         let failedWords = Self.words(in: sheet.view)
-        sheet.retryPressed()
+        model.retryFailed()
         await model.settled()
         Self.apply(sheet)
         let afterRetry = rows()

@@ -136,8 +136,9 @@ package final class InviteModel: StateModel<InviteState> {
     private var queue: [Invitee] = []
     /// The results so far.
     private var results: [InviteResult] = []
-    /// The people of the running or last invitation in the order their results come: those with a result first, then
-    /// the queue, so a view names the people still waiting as `invitees.dropFirst(done.count)`.
+    /// The person being invited while the rest of the pending rows wait.
+    package private(set) var activeInvitee: Invitee?
+    /// The original submitted order stays stable while results arrive or a particular person is retried.
     package private(set) var invitees: [Invitee] = []
 
     /// A form inviting to `room` through `inviter`, suggesting people found by `people`, hinting as `hints` say; email
@@ -228,26 +229,20 @@ package final class InviteModel: StateModel<InviteState> {
         }
     }
 
-    /// Invites again the people whose invitation failed, keeping everyone else's result: the finished list then holds
-    /// every person of the invitation, the kept results first. An invitation the server has not answered in time is
-    /// still queued and may still go out, so it is kept as it is and never sent a second time: one press invites once.
-    package func retryFailed() {
-        guard case .finished(let finished) = state else {
-            return
-        }
-        let kept = finished.filter { result in
+    /// Retries a particular failed invitation, or all failures for a bulk caller, preserving the original row order.
+    /// A request that timed out may still arrive and is never sent a second time.
+    package func retryFailed(_ invitee: Invitee? = nil) {
+        guard case .finished(let finished) = state else { return }
+        let failed = finished.filter { result in
+            guard invitee == nil || result.invitee == invitee else { return false }
             switch result.outcome {
-            case .invited?, .alreadyMember?, .invitedByEmail?, nil: true
-            case .failed?, .notInvitedByEmail?: false
+            case .failed?, .notInvitedByEmail?: return true
+            case .invited?, .alreadyMember?, .invitedByEmail?, nil: return false
             }
         }
-        let failed = finished.filter { !kept.contains($0) }.map(\.invitee)
-        guard !failed.isEmpty else {
-            return
-        }
-        results = kept
-        queue = failed
-        invitees = kept.map(\.invitee) + failed
+        guard !failed.isEmpty else { return }
+        results = finished.filter { !failed.contains($0) }
+        queue = failed.map(\.invitee)
         next()
     }
 
@@ -257,17 +252,21 @@ package final class InviteModel: StateModel<InviteState> {
         queue = []
         results = []
         invitees = []
+        activeInvitee = nil
         move(to: .editing([]))
     }
 
     /// Invites the next person, or finishes.
     private func next() {
+        let ordered = invitees.compactMap { invitee in results.first { $0.invitee == invitee } }
         guard !queue.isEmpty else {
-            move(to: .finished(results))
+            activeInvitee = nil
+            move(to: .finished(ordered))
             return
         }
         let invitee = queue.removeFirst()
-        move(to: .inviting(done: results, remaining: queue.count + 1))
+        activeInvitee = invitee
+        move(to: .inviting(done: ordered, remaining: queue.count + 1))
         let inviter = inviter
         let addresses = addresses
         let room = room

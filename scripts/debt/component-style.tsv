@@ -709,16 +709,11 @@ Sources/FabricUI/Forms/Rooms/FormKit.swift	1	varedgeWidth:CGFloat=1
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	varinset:CGFloat=12
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	width:54
 Sources/FabricUI/Forms/Rooms/FormKit.swift	1	withAlphaComponent(0.5
-Sources/FabricUI/Forms/Rooms/InviteSheet.swift	2	height:24
 Sources/FabricUI/Forms/Rooms/InviteSheet.swift	2	size:11
-Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	size:14
 Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	size:16
 Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	size:18
-Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	spacing:2
-Sources/FabricUI/Forms/Rooms/InviteSheet.swift	2	spacing:4
+Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	spacing:4
 Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	spacing:8
-Sources/FabricUI/Forms/Rooms/InviteSheet.swift	1	spacing=8
-Sources/FabricUI/Forms/Rooms/InviteSheet.swift	2	width:520
 Sources/FabricUI/Forms/Rooms/JoinSheet.swift	1	radius:12
 Sources/FabricUI/Forms/Rooms/JoinSheet.swift	1	size:15
 Sources/FabricUI/Forms/Rooms/JoinSheet.swift	1	spacing:2
