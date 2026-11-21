@@ -79,8 +79,7 @@ struct WiredFilePager: MessageSearchPaging {
         case .failure(.reader(.store(let failure))):
             throw .store(failure)
         case .failure(.reader(.notBuilt)):
-            // The reader's page never reports a part not built (only its corrections do); were it to, the page is
-            // not one this engine can answer.
+            // An unavailable reader operation cannot answer this page.
             throw .unsupported(.nothingToMatch)
         }
     }

@@ -80,6 +80,11 @@ package struct SpellingLexicon: Sendable {
         counts[word] ?? 0
     }
 
+    /// Whether the vocabulary can correct `typed`, before opening the file's word list.
+    package static func accepts(_ typed: UserText) -> Bool {
+        SpellingHelp.isCorrectable(AnalysisFolding.folded(typed.searchCharacters[...]))
+    }
+
     /// The corrections of `typed` best first (SP6, SP7, SP10): words within the allowed distance of the folded typed
     /// word, in more messages than the typed word itself, ordered by messages, then distance, then code point. Empty
     /// when the word is not one spelling help looks at (SP4), when the typed word is in at least as many messages as
