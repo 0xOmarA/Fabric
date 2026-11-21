@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricComponents
 package import FabricPresentation
 package import FabricRuntime
 package import FabricUI
@@ -519,19 +520,15 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
-        let conversations = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 26), pullsDown: false)
-        conversations.font = FormKit.bodyFont
-        // Items are added one by one: two conversations may share a name, which `addItems(withTitles:)` would merge.
-        for choice in choices {
-            conversations.menu?.addItem(NSMenuItem(title: choice.name, action: nil, keyEquivalent: ""))
-        }
-        conversations.setVoiceOverLabel(AppCopy.forwardQuestion)
+        let picker = AppKitPromptPicker(
+            ConversationChoice.display(choices), label: AppCopy.forwardQuestion, font: FormKit.bodyFont,
+            caption: FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 0))
         let sheet = PromptSheet(
             question: PromptQuestion(title: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirm: AppCopy.forwardConfirm, cancel: AppCopy.cancel),
-            chooser: conversations)
+            control: picker)
         _ = sheet.view
         return begin(sheet, on: window) { response in
-            let index = conversations.indexOfSelectedItem
+            let index = picker.selectedIndex
             guard response == .alertFirstButtonReturn, choices.indices.contains(index) else {
                 answer(.cancelled)
                 return

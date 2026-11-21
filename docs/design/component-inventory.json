@@ -251,7 +251,9 @@
   },
   {
     "name": "AppKitRoomPhotoEditorLayout",
-    "owners": ["Sources/FabricComponents/Forms/AppKitRoomPhotoEditorLayout.swift"],
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitRoomPhotoEditorLayout.swift"
+    ],
     "call": "\\bAppKitRoomPhotoEditorLayout\\.make\\s*\\(",
     "bypass": "class\\s+\\w+RoomPhotoEditorLayout\\s*[:{]"
   },
@@ -364,5 +366,13 @@
     ],
     "call": "\\bComposerNoticeBand\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "AppKitPromptPicker",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitPromptPicker.swift"
+    ],
+    "call": "\\bAppKitPromptPicker\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitPromptPicker\\b"
   }
 ]
