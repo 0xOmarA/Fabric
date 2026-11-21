@@ -51,7 +51,7 @@ nonisolated package enum TextSizeStep: Sendable, Equatable {
     case atLimit
 }
 
-/// The window's own settings that are not UI state of an account: the text size. They live in the app's user defaults
+/// Settings shared by the main window across accounts. They live in the app's user defaults
 /// beside the window's autosaved frame, so they survive a damaged `ui.sqlite`; tests keep them in memory.
 @MainActor
 package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportStore {
@@ -59,6 +59,8 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     var animatedImagePreference: AnimatedImagePreference { get set }
     /// The body text size of timelines.
     var textSize: TextSize { get set }
+    /// The last width chosen for the right card, in points and excluding the gutter.
+    var rightCardWidth: CGFloat { get set }
     /// The quit sheet's reasons the user chose not to be asked about again (PN 1.10.4): UI state only, it decides
     /// whether a sheet is shown, never whether anything is delivered.
     var quitSuppression: any QuitPromptSuppression { get }
@@ -114,6 +116,8 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
     /// The key of the text size, in points.
     private static let textSizeKey = "FabricTextSize"
+    /// The key of the right card's preferred width, in points.
+    private static let rightCardWidthKey = "FabricRightCardWidth"
     /// The defaults.
     private let defaults: UserDefaults
 
@@ -305,6 +309,17 @@ package final class DefaultsWindowPreferences: WindowPreferences {
             defaults.set(newValue.points, forKey: Self.textSizeKey)
         }
     }
+
+    /// The stored card width, or the default when the preference is missing or invalid.
+    package var rightCardWidth: CGFloat {
+        get {
+            let width = CGFloat(defaults.double(forKey: Self.rightCardWidthKey))
+            return width.isFinite && width >= MainSplitViewController.rightCardMinimum ? width : MainSplitViewController.rightCardWidth
+        }
+        set {
+            defaults.set(Double(newValue), forKey: Self.rightCardWidthKey)
+        }
+    }
 }
 
 /// Preferences in memory, for in-process tests.
@@ -313,6 +328,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var animatedImagePreference = AnimatedImagePreference.system
     /// The size.
     package var textSize: TextSize
+    /// The right card's preferred width.
+    package var rightCardWidth = MainSplitViewController.rightCardWidth
     /// The quit sheet's silenced reasons (a test may put a store in its place).
     package var quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
     /// The closed encryption reminders, kept as long as these preferences.

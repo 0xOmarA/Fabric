@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 package import FabricCore
+internal import FabricPlatform
 package import FabricPresentation
 package import FabricRuntime
 internal import FabricStrings
@@ -93,6 +94,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package var accountMenu: () -> NSMenu? = { nil }
     /// The context menu of a room row or a section header (3.4.5); the window sets it.
     package var rowMenu: (SidebarRow) -> NSMenu? = { _ in nil }
+    /// One swipe interaction for all visible rows in this list.
+    private let swipe = SidebarRowSwipeController()
     /// A row's swipe actions (3.4.5), built from the same facts as its menu; the window sets it.
     package var rowSwipes: (SidebarRow) -> [RowSwipe] = { _ in [] }
     /// Whether the account may move rooms between sections, which writes tags (3.4.7: a guest drops nowhere); the
@@ -194,6 +197,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
         table.allowsTypeSelect = false
         table.dataSource = self
         table.delegate = self
+        table.onRowSwipe = { [weak self] horizontal, vertical, phase, index in
+            self?.trackSwipe(horizontal: horizontal, vertical: vertical, phase: phase, at: index) ?? false
+        }
+        table.onOrdinaryScroll = { [weak self] in self?.swipe.close() }
         table.target = self
         table.action = #selector(rowClicked(_:))
         table.setAccessibilityLabel(L10n.roomListLabel())
@@ -991,6 +998,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func observeKeyState(of window: NSWindow?) {
         keyObservations = []
         guard let window else {
+            swipe.close()
             return
         }
         keyObservations = [
@@ -1006,6 +1014,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The window became key or resigned it: the selected pill takes `listSelectedInactive` while the window is not
     /// key.
     package func windowKeyChanged(_ state: WindowKeyState) {
+        if state == .notKey { swipe.close() }
         windowKey = state
         table.enumerateAvailableRowViews { view, _ in
             (view as? RoomListRowView)?.windowKey = state
@@ -1095,6 +1104,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Loads more rows when the viewport nears the end.
     private func scrolled() {
+        swipe.close()
         hover.recompute(.scroll)
         updateMentionsCapsule()
         let visible = scrollView.contentView.documentVisibleRect
@@ -1167,16 +1177,28 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
 
     // MARK: Swipes (3.4.5)
 
-    /// The row's swipe actions on `edge`, as the table shows them when the person swipes the row.
-    package func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
-        swipeActions(forRow: row, edge: edge).map { $0.rowAction() }
+    /// Applies a horizontal wheel phase at a row, using the same path for the live event and in-window input fixtures.
+    package func trackSwipe(horizontal: CGFloat, vertical: CGFloat, phase: NSEvent.Phase, at index: Int) -> Bool {
+        guard letsSwipe else { return false }
+        return swipe.track(horizontal: horizontal, vertical: vertical, phase: phase, in: table, at: index,
+                           actions: { swipeActions(forRow: $0, edge: $1) }, perform: { [weak self] kind, view in
+            guard let self else { return }
+            let index = table.row(for: view)
+            swipeActions(forRow: index, edge: kind.edge).first { $0.kind == kind }?.perform()
+        })
+    }
+
+    /// The native window must be key. A guarded test-copy input can prove the same path in its own background window.
+    private var letsSwipe: Bool {
+        guard let window = FormKit.window(of: table) else { return false }
+        return window.isKeyWindow || SuiteDriverCommands.isDeliveringRowInput
     }
 
     /// The swipe actions of row `row` on `edge`: none unless the list's window is the key window, so a swipe over
     /// Fabric while another app is active neither reveals nor does anything (no receipt or leave from a gesture over a
     /// window the person has not brought forward).
     package func swipeActions(forRow row: Int, edge: NSTableView.RowActionEdge) -> [RowSwipe] {
-        guard rows.indices.contains(row), FormKit.window(of: table)?.isKeyWindow == true else {
+        guard rows.indices.contains(row), letsSwipe else {
             return []
         }
         return rowSwipes(rows[row]).filter { $0.kind.edge == edge }
@@ -1297,6 +1319,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// A user's selection opens the room, saying whether the pointer or the keyboard chose it (which decides where
     /// keyboard focus goes, ES 1.8.7).
     package func tableViewSelectionDidChange(_ notification: Notification) {
+        swipe.close()
         showKeyboardFocus()
         let index = table.selectedRow
         guard case .idle = restoringSelection, rows.indices.contains(index), case .room(let item, let section) = rows[index] else {

@@ -177,9 +177,9 @@ struct SidebarRowActionsCapabilityTests {
             // Act
             let keyWindow = try app.window.window?.isKeyWindow
             let shownLeading = list.swipeActions(forRow: index, edge: .leading)
-            let shownTrailing = list.tableView(list.table, rowActionsForRow: index, edge: .trailing)
+            let shownTrailing = list.swipeActions(forRow: index, edge: .trailing)
             let swipes = list.rowSwipes(row)
-            let actions = swipes.map { $0.rowAction() }
+            let kinds = swipes.map(\.kind)
             let markRead = try #require(swipes.first { $0.kind == .markRead })
             await app.act { markRead.perform() }
             try await app.settle("Alice's receipt at tuwunel", untilAsync: {
@@ -192,11 +192,11 @@ struct SidebarRowActionsCapabilityTests {
             #expect(shownTrailing.isEmpty)
             #expect(swipes.map(\.kind) == [.markRead, .hideAlerts, .leave])
             #expect(swipes.map(\.kind.edge) == [.leading, .trailing, .trailing])
-            #expect(actions.map(\.title) == ["Mark as Read", "Hide Alerts", "Leave"])
-            #expect(actions.map(\.style) == [.regular, .regular, .destructive])
-            #expect(actions.first?.backgroundColor == .systemBlue)
-            #expect(actions.dropFirst().first?.backgroundColor == .systemIndigo)
-            #expect(actions.first?.image != nil)
+            #expect(kinds.map(\.title) == ["Mark as Read", "Hide Alerts", "Leave"])
+            #expect(kinds.map(\.destructive) == [false, false, true])
+            #expect(kinds.first?.colour == .systemBlue)
+            #expect(kinds.dropFirst().first?.colour == .systemIndigo)
+            #expect(kinds.first?.symbol != nil)
         }
     }
 
