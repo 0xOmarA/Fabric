@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import AppKit
 
 /// The C65 viewport used by the main card and each submenu, including their shared placement margins.
 nonisolated package struct MenuCardViewport {
