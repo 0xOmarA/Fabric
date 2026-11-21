@@ -16,30 +16,6 @@
     "bypass": "\\b(?:class|struct|enum)\\s+SetupPageTransition\\s*[:{]"
   },
   {
-    "name": "SetupEditorLine",
-    "owners": [
-      "Sources/FabricComponents/Design/SetupEditorMetrics.swift"
-    ],
-    "call": "\\b(?:SetupEditorLine\\.(?:draw|selectTitle)\\s*\\(|Setup(?:Secure)?InputCell\\.self\\b)",
-    "bypass": "\\b(?:class|struct|enum)\\s+SetupEditorLine\\s*[:{]"
-  },
-  {
-    "name": "SetupFieldBox",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/SetupFieldBoxView.swift"
-    ],
-    "call": "\\b(?:SetupFieldBoxView|SetupFieldBox)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SetupFieldBoxView\\s*[:{]"
-  },
-  {
-    "name": "SetupRegionSelect",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/SetupSelectBoxView.swift"
-    ],
-    "call": "\\b(?:SetupSelectBoxView(?:\\.configureMenu)?|SetupSelectBox)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SetupSelectBoxView\\s*[:{]"
-  },
-  {
     "name": "ServerTile",
     "owners": [
       "Sources/FabricComponents/Onboarding/ServerTileView.swift"
