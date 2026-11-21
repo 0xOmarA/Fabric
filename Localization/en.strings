@@ -2296,6 +2296,15 @@
 /* Body of the Files tab's empty Photos & Videos segment. */
 "filesTabNoPhotosBody" = "Photos and videos shared here appear here.";
 
+/* Body of the Files tab's empty Photos filter. */
+"filesTabOnlyPhotosBody" = "Photos shared here appear here.";
+
+/* Title of the Files tab's empty Videos filter. */
+"filesTabNoVideos" = "No Videos";
+
+/* Body of the Files tab's empty Videos filter. */
+"filesTabNoVideosBody" = "Videos shared here appear here.";
+
 /* Title of the Files tab's empty Documents segment. */
 "filesTabNoDocuments" = "No Documents";
 

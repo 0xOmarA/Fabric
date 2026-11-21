@@ -4,6 +4,8 @@ internal import FabricStrings
 nonisolated enum MediaStrings {
     /// The Files tab's name.
     static var filesTab: String { L10n.headerTabFiles() }
+    /// The Files tab's accessible placeholder while the first page loads.
+    static var loading: String { L10n.designLoading() }
     /// The VoiceOver name of the Files tab's switch.
     static var fileKinds: String { L10n.filesTabKinds() }
     /// The Files tab's segment of photos and videos.
@@ -30,6 +32,12 @@ nonisolated enum MediaStrings {
     static var noPhotos: String { L10n.filesTabNoPhotos() }
     /// The empty Photos & Videos body.
     static var noPhotosBody: String { L10n.filesTabNoPhotosBody() }
+    /// The empty Videos filter's heading.
+    static var noVideos: String { L10n.filesTabNoVideos() }
+    /// The empty Videos filter's explanation.
+    static var noVideosBody: String { L10n.filesTabNoVideosBody() }
+    /// The empty Photos filter's explanation.
+    static var onlyPhotosBody: String { L10n.filesTabOnlyPhotosBody() }
     /// The empty Documents title.
     static var noDocuments: String { L10n.filesTabNoDocuments() }
     /// The empty Documents body.

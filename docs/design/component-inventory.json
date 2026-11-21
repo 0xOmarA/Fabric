@@ -789,5 +789,14 @@
     ],
     "call": "\\b(?:FileEntryCard|FileDocumentRow|FilePreviewTile|FileCardItem)\\s*\\(",
     "bypass": "\\bclass\\s+(?:GalleryItemView|FilesItemView)\\s*:"
+  },
+  {
+    "name": "FilesTabSurface",
+    "owners": [
+      "Sources/FabricComponents/Media/FilesTabSurface.swift",
+      "Sources/FabricComponents/Media/FilesCollectionControls.swift"
+    ],
+    "call": "\\b(?:FilesTabSurface|FilesCollectionView|FilesSegmentedControl|FileEntryAccessibilityGroup)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:FilesTabView|FilesGridArea)\\s*:"
   }
 ]
