@@ -17,24 +17,29 @@ nonisolated package struct RowLine: TranscriptInkLine {
     /// The shared baseline from the row's top for the history keys notice.
     package let baseline: CGFloat?
 
+    /// An optional font resolved at the current transcript scale.
+    private let scaledFont: NSFont?
+
+    /// The same font used for measurement and painting.
+    package var font: NSFont { scaledFont ?? style.font }
+
     /// A line from its parts.
-    package init(text: String, frame: NSRect, style: RowLineStyle, alignment: RowLineAlignment = .leading, baseline: CGFloat? = nil) {
+    package init(text: String, frame: NSRect, style: RowLineStyle, alignment: RowLineAlignment = .leading, baseline: CGFloat? = nil, font: NSFont? = nil) {
         self.text = text
         self.frame = frame
         self.style = style
         self.alignment = alignment
         self.baseline = baseline
+        scaledFont = font.flatMap { $0 == style.font ? nil : $0 }
     }
 
-    /// The font of the row's text role.
-    package var font: NSFont { style.font }
     /// The ink currently resolved for the row's text role.
     package var ink: NSColor { style.color }
     /// A continuation's gutter time is visible only while the row is revealed.
     package var showsOnReveal: Bool { style == .gutterTime }
-    /// Retains the text style when the canvas reflects its frame.
+    /// Retains the resolved font when the canvas reflects the frame.
     package func placed(at frame: CGRect) -> RowLine {
-        RowLine(text: text, frame: frame, style: style, alignment: alignment, baseline: baseline)
+        RowLine(text: text, frame: frame, style: style, alignment: alignment, baseline: baseline, font: scaledFont)
     }
 }
 

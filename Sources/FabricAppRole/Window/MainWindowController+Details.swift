@@ -92,8 +92,6 @@ package final class WindowDetails {
     var guestMessageAvailability: [UserId: Bool] = [:]
     /// People in an outstanding direct chat lookup.
     var guestMessageReads: Set<UserId> = []
-    /// How many bans Room Settings' Banned People lists: one page, and one more for each Show More.
-    var bannedLimit = BannedPeople.pageStep
     /// The number of the newest load of Room Settings' window cards, the only one that draws (`loadRoomAdmin`).
     var adminLoads = 0
     /// Runs when a load of Room Settings' window cards has read and before it draws, with its number: a test's way to
@@ -792,7 +790,6 @@ extension MainWindowController {
         details.earlierOffer = nil
         details.watch = nil
         details.settingsWatch = nil
-        details.bannedLimit = BannedPeople.pageStep
         details.personPage = nil
         details.memberships.removeAll()
         details.guestMessageAvailability.removeAll()

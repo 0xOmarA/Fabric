@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricComponents
 internal import FabricJSON
 internal import FabricPresentation
 internal import FabricRichText
@@ -49,10 +50,25 @@ nonisolated package struct MessageForwarding: Sendable {
     package func destinations(locale: Locale) async throws(CommandSubmitFailure) -> [ConversationChoice] {
         let user = user
         do {
-            let named = try await readers.read { snapshot throws(StoreFailure) in try ForwardDestinations.rooms(of: user, in: snapshot) }.value
-            return named.map { room, name in
-                ConversationChoice(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue)
-            }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            return try await readers.read { snapshot throws(StoreFailure) in
+                let named = try ForwardDestinations.rooms(of: user, in: snapshot)
+                let choices = named.map { room, name in
+                    ConversationChoice(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue)
+                }
+                let groups = Dictionary(grouping: choices, by: \.name)
+                let facts = RoomFacts(account: user)
+                var destinations: [ConversationChoice] = []
+                for choice in choices {
+                    if (groups[choice.name]?.count ?? 0) > 1,
+                        case .content(let view) = try facts.state("m.room.canonical_alias", of: choice.room, in: snapshot),
+                        let alias = try? view.decode(RoomAlias.self, at: JSONKey("alias")) {
+                        destinations.append(ConversationChoice(room: choice.room, name: choice.name, alias: alias))
+                    } else {
+                        destinations.append(choice)
+                    }
+                }
+                return destinations.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            }.value
         } catch {
             Log.ui.error("the conversations to forward to could not be read: \(cases: error)")
             throw CommandSubmitFailure(error)
@@ -193,10 +209,26 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
     /// Its name as the room list shows it.
     package let name: String
 
+    /// The current locally stored canonical address, when one distinguishes the room.
+    package let alias: RoomAlias?
+
     /// A choice from its parts.
-    package init(room: RoomId, name: String) {
+    package init(room: RoomId, name: String, alias: RoomAlias? = nil) {
         self.room = room
         self.name = name
+        self.alias = alias
+    }
+
+    /// Duplicate names use a distinct canonical address, or the room ID when the alias is absent or shared.
+    package static func display(_ choices: [Self]) -> [AppKitPromptChoice] {
+        let names = Dictionary(grouping: choices, by: \.name)
+        return choices.map { choice in
+            guard let group = names[choice.name], group.count > 1 else {
+                return AppKitPromptChoice(title: choice.name)
+            }
+            let uniqueAlias = choice.alias.flatMap { alias in group.filter { $0.alias == alias }.count == 1 ? alias : nil }
+            return AppKitPromptChoice(title: choice.name, identity: uniqueAlias?.rawValue ?? choice.room.rawValue)
+        }
     }
 }
 

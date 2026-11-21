@@ -146,7 +146,7 @@ open class ProfilePictureEditorView: NSView {
         if let window = attachedWindow(self) {
             window.invalidateCursorRects(for: self)
             if !look.offersMenu, focused {
-                window.makeFirstResponder(nil)
+                window.selectKeyView(following: self)
             }
         }
         refreshBand()

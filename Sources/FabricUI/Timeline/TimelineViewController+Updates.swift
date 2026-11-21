@@ -328,7 +328,7 @@ extension TimelineViewController {
 
     /// Applies heights measured at a new width or in a new text style to every row in one anchored update.
     func refreshHeights(width: LayoutWidth, model: TimelineModel) {
-        let held = heightsWidth != .width(width) ? openThreadRoot.map { TimelineRowID.item(.event($0)) } : nil
+        let held = measurementsNeedWidth(width) ? openThreadRoot.map { TimelineRowID.item(.event($0)) } : nil
         let before = captureAnchor(model: model, holding: held)
         for item in displayed {
             rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
@@ -368,13 +368,18 @@ extension TimelineViewController {
     func widthMayHaveChanged() {
         statistics.widthPasses = 0
         statistics.widthRowsLaidOut = 0
-        guard let model, let width = layoutWidth, heightsWidth != .width(width), !displayed.isEmpty else {
+        guard let model, let width = layoutWidth, !displayed.isEmpty, measurementsNeedWidth(width) else {
             return
         }
         if !isInLiveResize {
             requestFrame()
         }
         layOutRowsOnScreen(at: width, model: model, holding: openThreadRoot.map { .item(.event($0)) })
+    }
+
+    /// A live width pass can replace individual rows while the last complete measurement still reports the old width.
+    func measurementsNeedWidth(_ width: LayoutWidth) -> Bool {
+        heightsWidth != .width(width) || laidOutAt.values.contains { $0 != width }
     }
 
     /// Whether the conversation is being resized live: its view says so (a split view's divider dragged), or its root
@@ -441,7 +446,7 @@ extension TimelineViewController {
             let text = environment.textLayout.prepareNow(row, in: model.key)
             rowMeasurements[item.id] = TimelineRowMetrics.measure(
                 of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale,
-                previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
+                previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), scale: previewScale)
             changed.insert(index)
         }
         return changed

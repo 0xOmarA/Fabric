@@ -37,11 +37,19 @@ struct SetupRowBuilder {
         }
         let centresStatus = page.parts.contains { if case .grantCode = $0 { true } else { false } }
         let spins = page.footer.trailing?.isRunning != true
-        var parts = page.parts.map { part in
+        var parts: [SetupRow] = page.parts.compactMap { part in
             if case .notice(let notice) = part {
-                return SetupNoticeRow.row(notice, centred: centresStatus, spins: spins, host: host)
+                return page.reservedStatusLine == nil
+                    ? SetupNoticeRow.row(notice, centred: centresStatus, spins: spins, host: host)
+                    : nil
             }
             return row(part)
+        }
+        if let status = page.reservedStatusLine {
+            let refusal = SetupNoticeRow.row(.refusal(status), centred: centresStatus, host: host)
+            let waiting = SetupNoticeRow.row(.done(AuthCopy.signingIn), centred: centresStatus, host: host)
+            let notice = page.notice.map { SetupNoticeRow.row($0, centred: centresStatus, spins: spins, host: host) }
+            parts.append(refusal.reservingSpace(for: waiting).reservingSpace(for: notice))
         }
         if let primary {
             let row = SetupRow(kind: .primary, height: SetupPrimaryButton.height, views: [primary]) { frame in

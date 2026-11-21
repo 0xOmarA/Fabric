@@ -152,7 +152,7 @@ nonisolated package enum TimelineRowLines {
     /// the time.
     package static func drawing(
         for item: TimelineItem, width: CGFloat, height: CGFloat, context: TimelineRowContext, reveal: RowReveal, thread: ThreadOpening = .closed,
-        badgeSlot: CGFloat? = nil
+        badgeSlot: CGFloat? = nil, scale: TranscriptScale = .standard
     ) -> RowDrawing {
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
         switch TimelineRowMetrics.kind(of: item) {
@@ -164,9 +164,9 @@ nonisolated package enum TimelineRowLines {
             tint(width: width, height: height, reveal: reveal, thread: thread, into: &drawing)
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), user: header.sender.rawValue, photo: header.senderAvatar,
-                time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
-            badges(of: item, header: header, at: badgeSlot, into: &drawing)
-            body(of: item, textWidth: textWidth, context: context, into: &drawing)
+                time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, scale: scale, into: &drawing)
+            badges(of: item, header: header, at: badgeSlot, scale: scale, into: &drawing)
+            body(of: item, textWidth: textWidth, context: context, scale: scale, into: &drawing)
             // A reaction, edit or deletion of the message held for want of a connection: the unsent message's line.
             if let words = SendingFixes.heldWords(of: item) {
                 failureLine(words, fixes: SendingFixes.of(item), rowHeight: height, textWidth: textWidth, into: &drawing)
@@ -180,11 +180,11 @@ nonisolated package enum TimelineRowLines {
             let sender = item.placement.ownSender.map { TimelineText.sender($0.label).revealForDisplay() } ?? L10n.timelineYou()
             nameRow(
                 of: item, sender: sender, user: item.placement.ownSender?.user.rawValue ?? sender, photo: item.placement.ownSender?.avatar,
-                time: echo.stamp?.time ?? "", textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
+                time: echo.stamp?.time ?? "", textWidth: textWidth, reveal: reveal, locale: context.locale, scale: scale, into: &drawing)
             // An upload cancelled after its file reached the server: the quiet notice takes the message's place.
             if case .notice(let title, let text) = SendingState(echo) {
                 cancelNotice(
-                    title: title, text: text, fixes: SendingFixes.of(item), top: TimelineRowMetrics.contentTop(of: item), textWidth: textWidth,
+                    title: title, text: text, fixes: SendingFixes.of(item), top: TimelineRowMetrics.contentTop(of: item, scale: scale), textWidth: textWidth,
                     into: &drawing)
                 return drawing
             }
@@ -209,7 +209,7 @@ nonisolated package enum TimelineRowLines {
             var drawing = RowDrawing()
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), user: header.sender.rawValue, photo: header.senderAvatar,
-                time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
+                time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, scale: scale, into: &drawing)
             return drawing
         case .compact:
             if case .call(let call) = item.content, TimelineRowMetrics.isCallStart(call) {
@@ -248,15 +248,17 @@ nonisolated package enum TimelineRowLines {
     /// The name row's badge slot, 6 pt after the time or at `slot` (after a rich reply's context): the highlight badge,
     /// then the authenticity shield 4 pt after it. A continuation has no name row; a message that draws either starts a
     /// run (`TranscriptRuns`).
-    private static func badges(of item: TimelineItem, header: EventHeader, at slot: CGFloat?, into drawing: inout RowDrawing) {
+    private static func badges(of item: TimelineItem, header: EventHeader, at slot: CGFloat?, scale: TranscriptScale = .standard, into drawing: inout RowDrawing) {
         guard let time = drawing.lines.last(where: { $0.style == .secondary || $0.style == .sender }) else {
             return
         }
-        var x = slot ?? (time.style == .secondary ? time.frame.minX + measure(time.text, font: time.style.font) + 6 : time.frame.maxX + 6)
+        let baseline = nameBaseline(at: scale)
+        let timeFont = FabricFont.font(.messageTime, scale: scale)
+        var x = slot ?? (time.style == .secondary ? time.frame.minX + measure(time.text, font: time.font) + 6 : time.frame.maxX + 6)
         if header.authorship == .others, mentions(of: item.content).badge == .shown {
-            x = highlightBadge(at: x, into: &drawing) + 4
+            x = highlightBadge(at: x, baseline: baseline, into: &drawing) + 4
         }
-        shield(of: header, at: x, into: &drawing)
+        shield(of: header, at: x, baseline: baseline, timeFont: timeFont, into: &drawing)
     }
 
     /// The width the name row's badge slot takes for `item`: the highlight badge and the shield, 4 pt apart; zero when
@@ -285,11 +287,11 @@ nonisolated package enum TimelineRowLines {
     /// pill as `@room`'s (`messages/023`, `024`), "@" in `bodyText` on `mentionSelfFill` with 2 pt of fill either side
     /// and 3 pt corners, at the time's size on the name row's baseline, from the line's ascender to its descender.
     /// Returns the pill's trailing edge.
-    private static func highlightBadge(at x: CGFloat, into drawing: inout RowDrawing) -> CGFloat {
+    private static func highlightBadge(at x: CGFloat, baseline: CGFloat, into drawing: inout RowDrawing) -> CGFloat {
         let font = RowLineStyle.highlightBadge.font
         let text = "@"
         let width = ceil(measure(text, font: font)) + 1
-        let top = top(of: font, onBaseline: nameBaseline)
+        let top = top(of: font, onBaseline: baseline)
         let height = ceil(font.ascender - font.descender)
         drawing.marks.append(RowMark(frame: NSRect(x: x, y: top, width: width + 4, height: height), shape: .rounded(radius: 3, fill: .mentionSelfFill, edge: nil)))
         drawing.lines.append(RowLine(text: text, frame: NSRect(x: x + 2, y: top, width: width, height: height + 1), style: .highlightBadge))
@@ -298,11 +300,11 @@ nonisolated package enum TimelineRowLines {
 
     /// The authenticity shield at `x` in the name row's badge slot (DESIGN 3.8.3): `exclamationmark.shield` in
     /// `metaText`, in `failure` for a message another user's device encrypted. Trusted messages draw nothing.
-    private static func shield(of header: EventHeader, at x: CGFloat, into drawing: inout RowDrawing) {
+    private static func shield(of header: EventHeader, at x: CGFloat, baseline: CGFloat, timeFont: NSFont, into drawing: inout RowDrawing) {
         let colour: ColourRole
         switch header.authenticity {
         case .sentInClear(let send):
-            notEncrypted(send, at: x, into: &drawing)
+            notEncrypted(send, at: x, baseline: baseline, timeFont: timeFont, into: &drawing)
             return
         case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): return
         case .decrypted(.otherUsersDevice): colour = .failure
@@ -311,8 +313,7 @@ nonisolated package enum TimelineRowLines {
             colour = .metaText
         }
         // Centred on the time's capitals, as quiet as the time itself.
-        let timeFont = RowLineStyle.secondary.font
-        let centre = nameBaseline - timeFont.capHeight / 2
+        let centre = baseline - timeFont.capHeight / 2
         drawing.marks.append(
             RowMark(
                 frame: NSRect(x: x, y: centre - 7, width: 14, height: 14),
@@ -321,16 +322,15 @@ nonisolated package enum TimelineRowLines {
 
     /// The "Not encrypted" mark at `x` in the name row's badge slot (A1; the lead's decision of 2026-11-16): `shield.slash`
     /// and "Not encrypted" in `failure`, 3 pt apart, on the time's centre line; its tooltip says what arrived in clear.
-    private static func notEncrypted(_ send: ClearSend, at x: CGFloat, into drawing: inout RowDrawing) {
-        let timeFont = RowLineStyle.secondary.font
-        let centre = nameBaseline - timeFont.capHeight / 2
+    private static func notEncrypted(_ send: ClearSend, at x: CGFloat, baseline: CGFloat, timeFont: NSFont, into drawing: inout RowDrawing) {
+        let centre = baseline - timeFont.capHeight / 2
         let glyph = NSRect(x: x, y: centre - 7, width: 14, height: 14)
         drawing.marks.append(RowMark(frame: glyph, shape: .symbol(.shieldSlash, size: 11, weight: .regular, colour: .failure)))
         let words = L10n.timelineNotEncryptedMark()
         let font = RowLineStyle.failure.font
         let width = ceil(measure(words, font: font)) + 1
         let height = ceil(font.ascender - font.descender)
-        let text = NSRect(x: glyph.maxX + 3, y: top(of: font, onBaseline: nameBaseline), width: width, height: height + 1)
+        let text = NSRect(x: glyph.maxX + 3, y: top(of: font, onBaseline: baseline), width: width, height: height + 1)
         drawing.lines.append(RowLine(text: words, frame: text, style: .failure))
         let help: String
         switch send {
@@ -363,7 +363,13 @@ nonisolated package enum TimelineRowLines {
 
     /// The name row's baseline from the top of a run's first row.
     static var nameBaseline: CGFloat {
-        TimelineRowMetrics.runTop + baseline(inLineOf: TimelineRowMetrics.headerHeight, font: RowLineStyle.sender.font)
+        nameBaseline(at: .standard)
+    }
+
+    /// The conversation sender and time share the baseline at the selected size.
+    private static func nameBaseline(at scale: TranscriptScale) -> CGFloat {
+        let lineHeight = TimelineRowMetrics.nameLineHeight(at: scale)
+        return TimelineRowMetrics.runTop + baseline(inLineOf: lineHeight, font: FabricFont.font(.senderName, scale: scale))
     }
 
     /// The top of a line of `font` whose baseline is `baseline`.
@@ -395,7 +401,7 @@ nonisolated package enum TimelineRowLines {
 
     /// The name row of a run's first row (avatar, name, time) or a continuation's gutter time.
     private static func nameRow(
-        of item: TimelineItem, sender: String, user: String, photo: MxcUri?, time: String, textWidth: CGFloat, reveal: RowReveal, locale: Locale,
+        of item: TimelineItem, sender: String, user: String, photo: MxcUri?, time: String, textWidth: CGFloat, reveal: RowReveal, locale: Locale, scale: TranscriptScale,
         into drawing: inout RowDrawing
     ) {
         let leading = TimelineRowMetrics.textLeading
@@ -406,8 +412,9 @@ nonisolated package enum TimelineRowLines {
                 frame: NSRect(
                     x: TimelineRowMetrics.leadingInset, y: TimelineRowMetrics.avatarTop, width: TimelineRowMetrics.avatarSide,
                     height: TimelineRowMetrics.avatarSide))
-            let nameFont = RowLineStyle.sender.font
-            let timeFont = RowLineStyle.secondary.font
+            let nameFont = FabricFont.font(.senderName, scale: scale)
+            let timeFont = FabricFont.font(.messageTime, scale: scale)
+            let baseline = nameBaseline(at: scale)
             let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
             let warningWidth: CGFloat
             if case .sentInClear? = TimelineRowHeader.header(of: item.content)?.authenticity {
@@ -420,11 +427,11 @@ nonisolated package enum TimelineRowLines {
             let nameWidth = min(ceil(measure(shown, font: nameFont)) + 1, available)
             let nameHeight = ceil(nameFont.ascender - nameFont.descender) + 1
             drawing.lines.append(
-                RowLine(text: shown, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: nameBaseline), width: nameWidth, height: nameHeight), style: .sender))
+                RowLine(text: shown, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: baseline), width: nameWidth, height: nameHeight), style: .sender, font: nameFont))
             if !time.isEmpty {
                 let timeHeight = ceil(timeFont.ascender - timeFont.descender) + 1
-                let frame = NSRect(x: leading + nameWidth + nameToTime, y: top(of: timeFont, onBaseline: nameBaseline), width: timeWidth, height: timeHeight)
-                let line = RowLine(text: time, frame: frame, style: .secondary)
+                let frame = NSRect(x: leading + nameWidth + nameToTime, y: top(of: timeFont, onBaseline: baseline), width: timeWidth, height: timeHeight)
+                let line = RowLine(text: time, frame: frame, style: .secondary, font: timeFont)
                 drawing.lines.append(line)
                 drawing.time = line
             }
@@ -444,9 +451,9 @@ nonisolated package enum TimelineRowLines {
 
     /// The body a notice or media row draws itself: a decryption state's shield and words, a location or poll's line,
     /// or media's file name line.
-    private static func body(of item: TimelineItem, textWidth: CGFloat, context: TimelineRowContext, into drawing: inout RowDrawing) {
+    private static func body(of item: TimelineItem, textWidth: CGFloat, context: TimelineRowContext, scale: TranscriptScale, into drawing: inout RowDrawing) {
         let leading = TimelineRowMetrics.textLeading
-        let line = TimelineRowMetrics.contentTop(of: item)
+        let line = TimelineRowMetrics.contentTop(of: item, scale: scale)
         // A one-line body sits on the baseline the message text would, in its 22 pt line.
         let top = line + (TimelineRowMetrics.noticeHeight - (bodyFont.ascender - bodyFont.descender)) / 2
         let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
@@ -639,8 +646,8 @@ nonisolated package enum TimelineRowLines {
     }
 
     /// The frame of a media row's box: under the file name line, in the text column.
-    package static func mediaFrame(of item: TimelineItem, box: CGSize) -> NSRect {
-        let top = TimelineRowMetrics.contentTop(of: item) + TimelineRowMetrics.fileNameLine(of: item) + TimelineRowMetrics.mediaAbove
+    package static func mediaFrame(of item: TimelineItem, box: CGSize, scale: TranscriptScale = .standard) -> NSRect {
+        let top = TimelineRowMetrics.contentTop(of: item, scale: scale) + TimelineRowMetrics.fileNameLine(of: item) + TimelineRowMetrics.mediaAbove
         return NSRect(x: TimelineRowMetrics.textLeading, y: top, width: box.width, height: box.height)
     }
 

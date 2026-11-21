@@ -128,6 +128,57 @@ struct ProfilePictureEditorGalleryTests {
         func makeBody(configuration: Configuration) -> some View { configuration.label }
     }
 
+    /// Uploading a focused photo advances past disabled controls and leaves the new focus alone when it ends.
+    @Test func uploadingPhotoPassesFocusToTheNextEnabledControl() throws {
+        // Arrange
+        let bounds = CGRect(x: 0, y: 0, width: 340, height: 118)
+        let window = NSWindow(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let surface = WindowFieldSurface.windowRoot(frame: bounds) { _ in .windowBackgroundColor }
+        let labels = ProfilePictureEditorCopy(label: "Profile photo", edit: "Edit", chooseMenu: "Choose Photo…",
+                                              chooseAction: "Choose Photo", remove: "Remove Photo")
+        let photo = ProfilePictureEditorView(copy: labels, editFont: .systemFont(ofSize: 10, weight: .semibold),
+                                             editInk: .white, bandInk: NSColor(white: 0, alpha: 0.35),
+                                             attachedWindow: { [weak window] _ in window })
+        photo.frame.origin = CGPoint(x: 14, y: 26)
+        let unavailable = NSTextField(string: "Unavailable")
+        unavailable.frame = CGRect(x: 96, y: 46, width: 108, height: 24)
+        let next = NSTextField(string: "Display name")
+        next.frame = CGRect(x: 220, y: 46, width: 106, height: 24)
+        for view in [photo, unavailable, next] {
+            surface.addSubview(view)
+        }
+        window.contentView = surface
+        let picture = try #require(Self.picture())
+        let ready = ProfilePictureEditorLook(user: nil, picture: picture, editable: true, hasPhoto: true, uploading: false)
+        let inFlight = ProfilePictureEditorLook(user: nil, picture: picture, editable: true, hasPhoto: true, uploading: true)
+        photo.show(ready)
+        window.recalculateKeyViewLoop()
+        window.selectKeyView(following: photo)
+        let second = window.firstResponder
+        try #require(second != nil && (second === unavailable || second === unavailable.currentEditor()))
+        unavailable.isEnabled = false
+        try #require(window.makeFirstResponder(photo))
+        try #require(window.firstResponder === photo)
+
+        // Act
+        photo.show(inFlight)
+        let during = window.firstResponder
+        let bitmap = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: .light) { _ in surface })
+        if let directory = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"],
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("profile-upload-focus.png"))
+        }
+        photo.show(ready)
+        let after = window.firstResponder
+
+        // Assert
+        #expect(during != nil && (during === next || during === next.currentEditor()))
+        #expect(after === during)
+        #expect(photo.acceptsFirstResponder)
+    }
+
     /// A synthetic, directional picture helps the crop's visible boundary stand out.
     private static func picture() -> CGImage? {
         guard let bitmap = ComponentGallery.blankBitmap(pixelsWide: 240, pixelsHigh: 200),

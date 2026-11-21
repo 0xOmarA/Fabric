@@ -74,6 +74,6 @@ screen s11/new-message-empty.*,s11/new-message-selected.*,s11/new-message-invali
 screen s11/chip-remove-overhang.*,s11/chip-remove-held.*,s11/chip-remove-release-away.*,s11/chip-remove-focus.* The attachment Remove action during hover, hold, release away and keyboard focus
 screen replica/owner-01-dm-messages.*,replica/owner-02-dm-composer.* The owner's two Slack pictures side by side
 screen-light signin-replica/* Sign-in and first run beside Slack (light only, as Slack's captures)
-screen s22/* Standalone sign-in and registration
+screen s22/* Standalone sign-in, registration and password reset
 screen s23/* First run and recovery setup
 screen s26/document-ready.*,s26/document-loading.*,s26/document-unavailable.*,s26/document-retried.* Quick Look follows the selected document through loading, failure and retry (3.26.2)

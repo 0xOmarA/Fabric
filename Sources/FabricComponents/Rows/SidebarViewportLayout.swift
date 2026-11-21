@@ -6,6 +6,8 @@ nonisolated package struct SidebarViewportLayout {
     package let header: CGRect
     /// The separator under Home and a space, with no pitch in DMs.
     package let headerRule: CGRect
+    /// The notice for a failed scoped read, above the still usable rows.
+    package let notice: CGRect
     /// The scrollable recovery rows above the current conversations.
     package let held: CGRect
     /// The edge drawn only while the health footer is present.
@@ -16,14 +18,16 @@ nonisolated package struct SidebarViewportLayout {
     package let showsFooterRule: Bool
 
     /// Reserves space for the visible state without placing rows behind the footer or status bars.
-    package init(in bounds: CGRect, headerHeight: CGFloat, ruleHeight: CGFloat, heldHeight: CGFloat, footerHeight: CGFloat, liveListHeight: CGFloat) {
+    package init(in bounds: CGRect, headerHeight: CGFloat, ruleHeight: CGFloat, heldHeight: CGFloat, footerHeight: CGFloat, liveListHeight: CGFloat, noticeHeight: CGFloat = 0) {
         let titleY = bounds.maxY - headerHeight
-        let stripTop = titleY - ruleHeight
+        let ruleY = titleY - ruleHeight
+        let stripTop = ruleY - noticeHeight
         let reserve = footerHeight > 0 ? SidebarFooterEdge.reserve : 0
         let available = stripTop - bounds.minY - footerHeight - reserve
         let visibleHeld = SidebarHeldRows.visibleHeight(requested: heldHeight, available: available, liveList: liveListHeight)
         header = CGRect(x: bounds.minX, y: titleY, width: bounds.width, height: headerHeight)
-        headerRule = CGRect(x: bounds.minX, y: stripTop, width: bounds.width, height: ruleHeight)
+        headerRule = CGRect(x: bounds.minX, y: ruleY, width: bounds.width, height: ruleHeight)
+        notice = CGRect(x: bounds.minX, y: stripTop, width: bounds.width, height: noticeHeight)
         held = CGRect(x: bounds.minX, y: stripTop - visibleHeld, width: bounds.width, height: visibleHeld)
         availableListHeight = max(available - visibleHeld, 0)
         footerRule = CGRect(x: bounds.minX, y: bounds.minY + footerHeight + SidebarFooterEdge.breathingSpace,

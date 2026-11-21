@@ -744,7 +744,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // An unreadable row's sentence follows the account's remedies, and its height with it.
             let remediesChanged = context.remedies != rowContext.remedies
             refreshContext(context)
-            if heightsWidth != .width(width) || isRestyled {
+            if measurementsNeedWidth(width) || isRestyled {
                 refreshHeights(width: width, model: model)
             } else if introChanged || remediesChanged {
                 // Only the rows that show the intro or a remedy take their new heights and drawing: every other row stays
@@ -1023,7 +1023,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
-            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil })
+            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil },
+            scale: previewScale)
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
@@ -1035,7 +1036,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return LinkPreviewCardLayout.height(of: cards, column: textWidth, scale: previewScale)
     }
 
-    /// The text size of the cards: the step nearest the transcript's body size.
+    /// The sender and preview cards use the step nearest the transcript's body size.
     var previewScale: TranscriptScale {
         let points = environment.textLayout.style.textSize.points
         return TranscriptScale.allCases.min { abs(Double($0.bodyPointSize) - points) < abs(Double($1.bodyPointSize) - points) } ?? .standard

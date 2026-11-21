@@ -76,7 +76,6 @@
       "Sources/FabricUI/Design/Components/PreferencesRows.swift": 2,
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 4,
       "Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift": 5,
-      "Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift": 1,
       "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 1,
       "Sources/FabricUI/Forms/Settings/AccountForm.swift": 3,
       "Sources/FabricUI/Forms/Settings/ActivityLinesSection.swift": 1,
@@ -130,7 +129,6 @@
       "Sources/FabricUI/Compose/PeopleTokenField.swift": 1,
       "Sources/FabricUI/Design/Components/SlackSpinner.swift": 1,
       "Sources/FabricUI/Forms/Rooms/ReportView.swift": 2,
-      "Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift": 3,
       "Sources/FabricUI/Forms/Sessions/SessionsView.swift": 1,
       "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 2,
       "Sources/FabricUI/Forms/Settings/AccountForm.swift": 1,
@@ -699,10 +697,11 @@
   {
     "name": "RightCardPlacement",
     "owners": [
-      "Sources/FabricComponents/Shell/RightCardPlacement.swift"
+      "Sources/FabricComponents/Shell/RightCardPlacement.swift",
+      "Sources/FabricUI/Shell/MainSplitViewController.swift"
     ],
-    "call": "\\bRightCardPlacement\\s*\\(",
-    "bypass": "\\b(?:struct|enum)\\s+\\w*RightCardPlacement\\b"
+    "call": "\\b(?:RightCardPlacement(?:\\.ClearSplitView)?|MainSplitViewController)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+(?:\\w*RightCardPlacement|ShellSplitView|ClearSplitView)\\b"
   },
   {
     "name": "FocusedTextInput",
@@ -2352,5 +2351,161 @@
     ],
     "call": "\\b(?:TranscriptRowChrome|TimelineRowView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:TranscriptRowChrome|TimelineRowView)\\s*[:{]"
+  },
+  {
+    "name": "OriginalFileActionState",
+    "owners": [
+      "Sources/FabricComponents/Media/OriginalFileActionState.swift"
+    ],
+    "call": "\\bOriginalFileActionState\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*OriginalFileActionState\\b"
+  },
+  {
+    "name": "GlassJumpCapsule",
+    "owners": [
+      "Sources/FabricComponents/Design/GlassJumpCapsule.swift",
+      "Sources/FabricComponents/Rows/UnreadMentionsCapsule.swift",
+      "Sources/FabricUI/Design/Components/JumpCapsule.swift"
+    ],
+    "call": "\\b(?:GlassJumpCapsule|NewMessagesCapsule|UnreadMentionsCapsule)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:GlassJumpCapsule(?:Content)?|NewMessagesCapsule|UnreadMentionsCapsule)\\s*[:{]"
+  },
+  {
+    "name": "InlineEditCover",
+    "owners": [
+      "Sources/FabricComponents/Messages/InlineEditCover.swift"
+    ],
+    "call": "\\bInlineEditCover\\s*\\(",
+    "bypass": "\\bclass\\s+InlineEditCover\\b"
+  },
+  {
+    "name": "SearchFilterDividerView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchFilterDividerView.swift"
+    ],
+    "call": "\\b(?:SearchFilterDividerView|SearchFilterDivider)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchFilterDividerView\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchResultsDocumentView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultsDocumentView.swift"
+    ],
+    "call": "\\b(?:SearchResultsDocumentView|SearchPageDocumentView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultsDocumentView\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchResultLinkContent",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultLinkContent.swift"
+    ],
+    "call": "\\bSearchResultLinkContent\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultLinkContent\\w*\\s*[:{]"
+  },
+  {
+    "name": "AcknowledgementList",
+    "owners": [
+      "Sources/FabricComponents/Forms/AcknowledgementList.swift"
+    ],
+    "call": "\\bAcknowledgementList\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*AcknowledgementList\\b"
+  },
+  {
+    "name": "LabeledFormGroup",
+    "owners": [
+      "Sources/FabricComponents/Forms/LabeledFormGroup.swift"
+    ],
+    "call": "\\b(?:LabeledFormGroup|FormGroupList)\\s*(?:\\(|\\{)",
+    "bypass": "\\bstruct\\s+(?:\\w*LabeledFormGroup)\\s*[<:{]"
+  },
+  {
+    "name": "SheetReviewRows",
+    "owners": [
+      "Sources/FabricComponents/Forms/SheetReviewRows.swift"
+    ],
+    "call": "\\bSheetReviewRows\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*SheetReviewRows\\b"
+  },
+  {
+    "name": "RoomRoleMemberPicker",
+    "owners": [
+      "Sources/FabricUI/Forms/Rooms/RoomRoleMemberPicker.swift"
+    ],
+    "call": "\\bRoomRoleMemberPicker\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*RoomRoleMemberPicker\\b"
+  },
+  {
+    "name": "AppKitSettingsValueLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsValueLayout.swift"
+    ],
+    "call": "\\bAppKitSettingsValueLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsValueLayout\\b"
+  },
+  {
+    "name": "AppKitSettingsPersonLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsPersonLayout.swift"
+    ],
+    "call": "\\bAppKitSettingsPersonLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsPersonLayout\\b"
+  },
+  {
+    "name": "AppKitSettingsCardSection",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsCardSection.swift"
+    ],
+    "call": "\\bAppKitSettingsCardSection\\.make\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsCardSection\\b"
+  },
+  {
+    "name": "AppKitRoomPhotoEditorLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitRoomPhotoEditorLayout.swift"
+    ],
+    "call": "\\bAppKitRoomPhotoEditorLayout\\.make\\s*\\(",
+    "bypass": "class\\s+\\w+RoomPhotoEditorLayout\\s*[:{]"
+  },
+  {
+    "name": "AppKitNumberStepper",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitNumberStepper.swift"
+    ],
+    "call": "\\bAppKitNumberStepper\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitNumberStepper\\b"
+  },
+  {
+    "name": "AppKitPromptPicker",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitPromptPicker.swift"
+    ],
+    "call": "\\bAppKitPromptPicker\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitPromptPicker\\b"
+  },
+  {
+    "name": "SecretCodeCard",
+    "owners": [
+      "Sources/FabricComponents/Forms/SecretCodeCard.swift"
+    ],
+    "call": "\\bSecretCodeCard\\s*\\(",
+    "bypass": "struct\\s+\\w+(?:SecretCodeCard|SignInCodeCard)\\s*[:{]"
+  },
+  {
+    "name": "ShellPlacement",
+    "owners": [
+      "Sources/FabricComponents/Shell/ShellPlacement.swift",
+      "Sources/FabricUI/Shell/ShellRootController.swift"
+    ],
+    "call": "\\b(?:ShellPlacement|ShellRootController)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:ShellPlacement|ShellRootController)\\s*[:{]"
+  },
+  {
+    "name": "ToolbarBand",
+    "owners": [
+      "Sources/FabricComponents/Shell/ToolbarBand.swift",
+      "Sources/FabricUI/Shell/ToolbarBand.swift"
+    ],
+    "call": "\\b(?:ToolbarBand|ToolbarBandView)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:ToolbarBand|ToolbarBandView)\\s*[:{]"
   }
 ]

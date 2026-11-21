@@ -42,6 +42,8 @@ nonisolated package struct RoomAdminBackends: Sendable {
     private let searches: AccountSearches
     /// The directory reader of the account's device.
     private let directory: DirectoryReader
+    /// Serialises a directory setting even when its Settings card closes and is reopened.
+    let directoryChanges = DirectoryListingChanges()
 
     /// The backends of `account`, whose user is `user`, following their commands through `readers` and `feed`.
     package init(

@@ -61,6 +61,13 @@ and the app's typography and colour roles. Report Message and Delete use its bor
 66 pt excerpt cap at their own widths. The view names the complete excerpt once for VoiceOver. Report Room
 and Report Person keep the same C67 shell and name their respective target and receiving server.
 
+## Room administration cards
+
+`AppKitSettingsCardSection` aligns the heading, current card and optional footer. The card keeps its place in the
+tab while an independent fact arrives. A cold read shows progress after 150 ms. An unavailable section uses the
+same card with one retry, a confirmed empty section has a passive note, and an unsupported section takes no space.
+The app supplies account permissions, reads and button actions.
+
 ## Using the kit
 
 Pass typed identity, display facts, a measured variant, and the actions the current room and server support. The component owns how it measures, paints, receives input, exposes accessibility, and updates when its data changes. A screen owns navigation, layout among components, visibility demand for virtualized collections, and operations on the server. Give the component the available space. Use the component's measured result for placement, clipping, and hit testing.
@@ -68,6 +75,12 @@ Pass typed identity, display facts, a measured variant, and the actions the curr
 AppKit callers attach the kit view directly and update it with new inputs as cells are reused. SwiftUI callers embed the same view through its representable with the same sizing rule. Give a component the name of the thing a person sees or uses. Give its role variants semantic names and cite their DESIGN.md C/SM measurements. Avoid caller overrides for appearance or internal spacing. Keep platform-owned fields and menus on their native editing and navigation paths.
 
 Declare every reachable state, including the precedence of combined states. A passive picture has no hover, pressed, selected, focused, or disabled state. Its enclosing action may have those states. An interactive control owns the click target, keyboard activation, focus treatment, accessibility label, role and actions. A host registers a key stop when needed. An absent action takes no hit area or key stop.
+
+## Grouped Settings controls
+
+`FormGroupList` fits the Privacy & Security groups at the Settings measure. Groups start 20 pt after the
+previous group, with a 10 pt final inset. `LabeledFormGroup` places each available control 4 pt after the
+title or previous control. The account supplies its live security status, actions and capability gates.
 
 ## Settings sections and labeled rows
 
@@ -93,6 +106,17 @@ form before fitting the display name. The name and ID stay in one 40 pt row, and
 
 `FormSectionBody` keeps the measured gaps between a form's related fields, status or help. Recovery confirmation
 keeps its entry and actions together, and the shown recovery key uses monospaced text.
+
+Settings Storage repeats the main window's active C37 storage warning above **On this Mac**. Both
+placements render the same `HealthCard` and `BannerCardView` and route its action through `BannerActions`.
+Settings uses the silent notice placement and clears it when the main window's storage warning clears.
+
+## Settings list cards
+
+`SettingsListCard` fits the rows, inset dividers, and available removal actions. An empty list fits the empty well
+without a frame. An available add action follows the card. Devices use `DeviceListFrame` and `SecurityDeviceLabel`
+for the device tile, name, last-seen line and verification seal.
+Device selection, keyboard navigation and server capability checks stay with the live Devices pane.
 
 ## Person picture
 
@@ -372,6 +396,9 @@ actions and opening command.
 The Files action bar arranges the current file's native controls on a shared glass surface. Its measured outline
 and inset interaction treatment stay the same across hover and press. The file host supplies available actions and
 their keyboard and accessibility behavior.
+
+`OriginalFileActionState` applies the same pending reason to the Save button and native menu items. The menu subtitle,
+button tooltip and accessibility help follow the same original download.
 
 ## Files tab layout
 
