@@ -78,4 +78,3 @@ package enum ComposerFormattingSymbols {
         frame.stroke()
     }
 }
-
