@@ -279,8 +279,8 @@ struct MenuReachabilityTests {
             entries.filter { !$0.hidden && $0.enabled && $0.action?.routing == .registered && $0.action.map(messageItems.contains) == false }.map(\.path))
     }
 
-    /// The composer can take its formatting keys first. Other shown and enabled window menu keys remain available to
-    /// AppKit from the composer, transcript, list and rail. Add Link and Mark as Read or Unread share a key by scope.
+    /// The composer takes its formatting keys first. This sweep checks the remaining menu equivalents from the
+    /// composer, transcript, list and rail. Scoped actions have their own tests, since they can change the focus here.
     @Test func everyMenuKeyReachesItsItem() async throws {
         // Arrange
         let open = try await RichWindow.launch()
@@ -303,10 +303,11 @@ struct MenuReachabilityTests {
                     keyed.append(entry)
                 }
                 let registered = (entry.item.representedObject as? String).map { (window as? ShellWindow)?.shortcuts.canPerform($0) == true } ?? false
+                if registered { continue }
                 if window.performKeyEquivalent(with: event) {
                     let shared = key == ReservedShortcuts.sharedWithTheMessageBox
                     let composerOwnsKey = name == "composer" && (entry.action?.routing == .focusedText || shared)
-                    if !composerOwnsKey && !registered {
+                    if !composerOwnsKey {
                         unexpected.append("\(name): \(entry.path) \(key)")
                     }
                     tookAddLink = tookAddLink || (name == "composer" && entry.action == .insertComposerLink)

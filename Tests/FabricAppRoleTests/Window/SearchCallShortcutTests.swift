@@ -90,7 +90,7 @@ struct SearchCallShortcutTests {
         let bindings = ShortcutBindings.shared
         let initial = bindings.keys(for: command)
         defer { bindings.set(initial, for: command) }
-        let changed = MenuKeyEquivalent("f", [.control, .option, .shift])
+        let changed = MenuKeyEquivalent("g", [.control, .option, .shift])
         let original = try #require(initial.first)
         let event = try #require(MenuReachabilityTests.keyDown(changed, in: window))
         window.makeFirstResponder(composer)

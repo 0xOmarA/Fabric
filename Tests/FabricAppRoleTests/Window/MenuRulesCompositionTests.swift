@@ -246,15 +246,6 @@ struct MenuRulesCompositionTests {
         #expect(openedAfterFavourites == few.rooms[0])
     }
 
-    /// Installs a custom menu key in this offscreen bar and makes the event for it.
-    static func customMenuKey(_ action: FabricMenuAction, key: String, in open: OpenWindow, window: NSWindow) throws -> NSEvent {
-        let item = try #require(open.window.menuBar.menu(.conversation)?.items.first { $0.action == action.selector })
-        let modifiers: NSEvent.ModifierFlags = [.command, .option, .control]
-        item.keyEquivalent = key
-        item.keyEquivalentModifierMask = modifiers
-        return try #require(ConversationMenuTests.key(key, modifiers, in: window))
-    }
-
     /// Custom keys for unavailable Reply, Reaction, Jump to Date and Alerts beep and send nothing.
     /// Reply's key yields to the menu where its item is enabled.
     /// "Nothing sent" is read against the store once sign-in's own work (the identity gate's confirmation, the key
@@ -267,21 +258,24 @@ struct MenuRulesCompositionTests {
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
         let window = try #require(open.window.window)
-        let reply = try Self.customMenuKey(.reply, key: "r", in: open, window: window)
-        let react = try Self.customMenuKey(.tapback, key: "t", in: open, window: window)
-        let jump = try Self.customMenuKey(.jumpToDate, key: "j", in: open, window: window)
-        let alerts = try Self.customMenuKey(.toggleAlerts, key: "m", in: open, window: window)
+        let bindings = ShortcutBindings.shared
+        let commands = [WindowShortcuts.replyEllipsis, WindowShortcuts.tapback, WindowShortcuts.jumpToDate, WindowShortcuts.hideAlerts]
+        let saved = commands.map { ($0, bindings.keys(for: $0)) }
+        defer { for (command, keys) in saved { bindings.set(keys, for: command) } }
+        /// Assigns an unused chord through the same store the live items observe.
+        func assign(_ command: ShortcutCommand, key: String) throws -> NSEvent {
+            let chord = MenuKeyEquivalent(key, [.command, .option, .control])
+            try #require(bindings.set([chord], for: command) == .available)
+            return try #require(MenuReachabilityTests.keyDown(chord, in: window))
+        }
+        let reply = try assign(WindowShortcuts.replyEllipsis, key: "ꜵ")
+        let react = try assign(WindowShortcuts.tapback, key: "ꜷ")
+        let jump = try assign(WindowShortcuts.jumpToDate, key: "ꜹ")
+        let alerts = try assign(WindowShortcuts.hideAlerts, key: "ꜻ")
         await open.waitUntilOwned()
         let settled = await open.scene.rest()
         try await open.showRoomWithRows(open.rooms[0])
         open.selectFirstMessage()
-        let conversation = try #require(open.window.menuBar.menu(.conversation))
-        let replyItem = try #require(conversation.items.first { $0.action == FabricMenuAction.reply.selector })
-        let reactItem = try #require(conversation.items.first { $0.action == FabricMenuAction.tapback.selector })
-        replyItem.keyEquivalent = "r"
-        replyItem.keyEquivalentModifierMask = [.command, .option]
-        reactItem.keyEquivalent = "t"
-        reactItem.keyEquivalentModifierMask = [.command, .option]
         let before = try await open.scene.intentKinds(of: open.account.key)
 
         // Act
