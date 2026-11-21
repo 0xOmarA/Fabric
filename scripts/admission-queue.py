@@ -987,7 +987,7 @@ class Queue:
 
     def group(self, requests):
         base = self.local()
-        selected, paths = [], set()
+        selected, tip = [], base
         for request in requests:
             if (request.head, base) in self.deferred:
                 continue
@@ -999,17 +999,22 @@ class Queue:
                 continue
             try:
                 self.verify(base, request)
-                self.merge_tree(base, request)
+                tree = self.merge_tree(base, request)
             except Refused as error:
                 self.event("refused", f"{request.branch} {request.head}: {error}",
                            (request.head,), "refused")
                 continue
-            # --no-renames includes both paths of a rename. NUL separates names with whitespace.
-            changed = set(git(self.repo, "diff", "--name-only", "-z", "--no-renames",
-                              f"{base}...{request.head}").stdout.rstrip("\0").split("\0"))
-            if paths & changed:
-                continue
-            paths.update(changed)
+            if not self.ancestor(request.head, tip):
+                if tip != base:
+                    try:
+                        tree = self.merge_tree(tip, request)
+                    except Refused:
+                        # This head passed on develop. Reconsider it after the batch.
+                        continue
+                # Keep both parents for the next three-way merge. Only the
+                # eventual checked candidate is signed and may be published.
+                tip = git(self.repo, "commit-tree", "--no-gpg-sign", tree, "-p", tip,
+                          "-p", request.head, "-m", "Trial batch merge").stdout.strip()
             selected.append(request)
             if self.args.fast_selector or len(selected) >= self.args.max_batch:
                 break

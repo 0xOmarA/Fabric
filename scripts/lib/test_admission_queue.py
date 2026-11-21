@@ -582,6 +582,30 @@ done
         self.assertEqual(known.read_text(), before)
         self.assertNotIn("checking:", self.queue().stdout)
 
+    def test_batch_accepts_disjoint_edits_in_one_file_and_defers_the_conflicting_head(self):
+        # Arrange
+        path = "Sources/shared.txt"
+        original = "first\n" + "".join(f"line {i}\n" for i in range(20)) + "last\n"
+        self.write(path, original)
+        self.base = self.commit("Add the shared file")
+        self.git("push", "-q", "origin", "develop")
+        first = self.submit("first-edit", path, original.replace("first", "left"))
+        second = self.submit("second-edit", path, original.replace("last", "right"))
+        conflict = self.submit("conflicting-edit", path, original.replace("first", "different"))
+
+        # Act
+        self.queue()
+
+        # Assert
+        row, = self.shadow_rows()
+        self.assertEqual(row["heads"], [first, second])
+        self.assertEqual(self.git("show", f"develop:{path}"), original.replace("first", "left")
+                         .replace("last", "right").strip())
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(state["resolved"][conflict], "refused")
+        events = (self.state / "events.log").read_text()
+        self.assertLess(events.index("| landed |"), events.index("| refused | conflicting-edit "))
+
     def test_quiet_retry_records_the_two_jobs_and_exact_candidate(self):
         head = self.submit("needs-quiet", "Sources/math.txt", "quiet\n")
         self.queue()
