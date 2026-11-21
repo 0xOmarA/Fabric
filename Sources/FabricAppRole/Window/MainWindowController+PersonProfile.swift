@@ -28,8 +28,11 @@ extension MainWindowController {
     func openPersonPanel(of user: UserId, in session: AccountSession, namedIn conversation: RoomId? = nil) {
         details.personOpening &+= 1
         let opening = details.personOpening
+        let openedFromShownConversation = conversation != nil && session.shownRoom == conversation
         let open = { [weak self, weak session] (prefetched: PrefetchedPerson?) in
-            guard let self, let session, self.details.personOpening == opening, self.session === session else {
+            guard let self, let session, self.details.personOpening == opening, self.session === session,
+                !openedFromShownConversation || session.shownRoom == conversation
+            else {
                 return
             }
             // The first of the read and the bound opens the page; the other finds it opened and does nothing.
@@ -114,7 +117,11 @@ extension MainWindowController {
             details.images[DetailsPhotoKey(uri: photo, size: .full)] = image
         }
         peopleTrust?.follow(user)
-        let panel = ProfilePanelController(content: personPanelContent(of: user, name: firstName, in: session), embedsHeader: false) {
+        let panel = ProfilePanelController(
+            content: personPanelContent(of: user, name: firstName, in: session), embedsHeader: false,
+            origin: conversation.flatMap { profileContext(in: $0) },
+            focusConversation: conversation.flatMap { profileConversationFocus(in: $0, session: session) }
+        ) {
             [weak self, weak session] command in
             guard let self, let session else {
                 return

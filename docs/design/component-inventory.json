@@ -469,5 +469,13 @@
     ],
     "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
     "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "ProfilePaneHeading",
+    "owners": [
+      "Sources/FabricComponents/Details/ProfilePaneHeading.swift"
+    ],
+    "call": "\\bshowTitle\\s*\\([^\\n]*canGoBack:",
+    "bypass": "\\bclass\\s+ProfilePaneHeading\\s*:"
   }
 ]

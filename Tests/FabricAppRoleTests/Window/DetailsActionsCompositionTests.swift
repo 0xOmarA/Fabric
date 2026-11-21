@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricNet
@@ -111,6 +112,8 @@ struct DetailsActionsCompositionTests {
         await open.commandsSettled()
         let form = window.details.form
         let panel = window.details.panel?.content
+        let context = window.details.panel?.header.conversationLink
+        let hasContext = context?.isHidden == false && context?.title == "Weekend Plans"
         let verify = panel?.cards.flatMap(\.rows).compactMap { row -> String? in
             guard case .action(let title, _, _, .verify) = row else {
                 return nil
@@ -126,6 +129,7 @@ struct DetailsActionsCompositionTests {
         #expect(form == .panel)
         #expect(panel?.name == "Carol Chen")
         #expect(panel?.context == .person("Weekend Plans"))
+        #expect(hasContext)
         #expect(verify == [L10n.detailsVerifyPerson(name: UserText("Carol Chen"))])
     }
 
@@ -626,6 +630,7 @@ struct ProfileCardCompositionTests {
         let window = open.window
         let profile = "/_matrix/client/v3/profile/@alice:fabric.test"
         let asked = open.scene.transport.count(.get, profile)
+        let room = try #require(open.rooms.first)
 
         // Act
         window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
@@ -635,6 +640,13 @@ struct ProfileCardCompositionTests {
         card?.press(.viewProfile)
         await open.commandsSettled()
         let afterView = (card: window.details.card, form: window.details.form, person: window.details.panel?.content.userID)
+        let header = window.details.panel?.header
+        let context = header?.conversationLink
+        let hasContext = context?.isHidden == false && context?.title == window.header.content?.name && header?.height == 78
+        window.focus.focus(.timeline(room))
+        let focusBeforeLink = window.focus.current
+        context?.performClick(nil)
+        let focusedRoom = window.focus.current
         window.showProfileCard(of: AppScene.me, in: open.session, at: CGPoint(x: 200, y: 300))
         await open.commandsSettled()
         let own = window.details.card?.content
@@ -650,6 +662,9 @@ struct ProfileCardCompositionTests {
         #expect(afterView.card == nil)
         #expect(afterView.form == .panel)
         #expect(afterView.person == AppScene.alice.rawValue)
+        #expect(hasContext)
+        #expect(focusBeforeLink == .timeline(room))
+        #expect(focusedRoom == .mainComposer(room))
         #expect(own?.offersMessage == false)
         #expect(own?.isYou == true)
     }
@@ -672,6 +687,7 @@ struct ProfileCardCompositionTests {
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
         await open.scene.settle { window.details.panel != nil }
         let linked = (card: window.details.card, form: window.details.form, person: window.details.panel?.content.userID)
+        let hasContext = window.details.panel?.header.conversationLink.isHidden == false
         await open.close()
 
         // Assert
@@ -680,6 +696,7 @@ struct ProfileCardCompositionTests {
         #expect(linked.card == nil)
         #expect(linked.form == .panel)
         #expect(linked.person == AppScene.alice.rawValue)
+        #expect(!hasContext)
     }
 
     /// Two names clicked quickly (Alice's, then the user's own): the store read of Alice's card is held, as a slow store

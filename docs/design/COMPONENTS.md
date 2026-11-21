@@ -220,3 +220,10 @@ body reserves the same first position for its delayed skeleton or a single reaso
 announces existing replies, the editor and its drop target wait for the first prepared screen.
 After the shared 150 ms delay, the same thread loading surface can fill the spare space beneath
 the root. The editor first appears with the measured 10 pt gap.
+
+### Profile pane heading
+
+`ProfilePaneHeading` adds a 34 pt conversation context row and rule beneath the 44 pt
+title when the profile belongs to a conversation. The name links to its composer when
+available. The portrait fits up to 240 pt and starts at the same 20 pt inset as the identity
+and controls in the panel.
