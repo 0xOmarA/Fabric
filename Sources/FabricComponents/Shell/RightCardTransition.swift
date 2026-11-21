@@ -152,11 +152,11 @@ private final class RightCardPicture: NSImageView {
 /// Clips an unscaled image to the divider while the conversation changes width.
 private final class RightCardPictureClip: NSView {
     /// Matches the shell's coordinate system so the picture keeps its vertical position.
-    private let flipped: Bool
+    private let usesFlippedCoordinates: Bool
 
     /// A temporary clip over the conversation.
     init(frame: NSRect, flipped: Bool) {
-        self.flipped = flipped
+        usesFlippedCoordinates = flipped
         super.init(frame: frame)
         clipsToBounds = true
         setAccessibilityElement(false)
@@ -166,7 +166,7 @@ private final class RightCardPictureClip: NSView {
     required init?(coder: NSCoder) { nil }
 
     /// Uses the shell's vertical axis.
-    override var isFlipped: Bool { flipped }
+    override var isFlipped: Bool { usesFlippedCoordinates }
 
     /// The live transcript handles pointer input.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
