@@ -56,7 +56,9 @@ package final class SearchPanelDriver {
             tasks.cancelAll()
             askNumber &+= 1
             supportsMentions = false
-            inputs.supportsMentions = false
+            inputs = SearchPanelInputs()
+            knownPeople = []
+            people?.clear()
             roomFacts = [:]
             requestedRooms = []
             namedRooms = [:]
@@ -184,24 +186,13 @@ package final class SearchPanelDriver {
                 readConversations(in: [text])
             }
         }
-        let wasEmpty = reading.place == .nothing
+        let previous = reading
         reading = feeds.reader.read(text, caret: read.caret)
-        if !reading.isTypingTerms || wasEmpty {
+        if !reading.isTypingTerms || previous.place == .nothing {
             inputs.supportsMentions = supportsMentions
         }
-        if wasEmpty, reading.isTypingTerms {
-            // A matching recent conversation is already known. Carry it into the first typed frame while the
-            // directory reads the new text so the row does not disappear and then come back.
-            let recents = inputs.recentConversations.map { SearchPanelConversation($0, alias: nil) }
-            let open = feeds.open()?.conversation
-            let candidates = recents + (open.map { [$0] } ?? []).filter { candidate in
-                !recents.contains { $0.conversation.room == candidate.conversation.room }
-            }
-            inputs.conversations = candidates.filter { candidate in
-                !reading.terms.isEmpty && reading.terms.allSatisfy {
-                    SearchPanelRules.beginsAWord(of: candidate.conversation.name, with: $0)
-                }
-            }
+        if reading != previous {
+            keepMatchingSuggestions(startingFromEmpty: previous.place == .nothing)
         }
         if reading.place == .nothing {
             inputs.showsFilterList = inputs.showsFilterList && text.isEmpty
@@ -211,6 +202,33 @@ package final class SearchPanelDriver {
         ask()
         askPeople()
         show(selection: selectFirst ? firstSelection : panel.selection)
+    }
+
+    /// Keeps known matches in place while the new text is being read and drops rows tied to the preceding read.
+    private func keepMatchingSuggestions(startingFromEmpty: Bool) {
+        inputs.namedPerson = nil
+        inputs.namedConversation = nil
+        inputs.messages = []
+        inputs.valuePeople = []
+        inputs.valueConversations = []
+        let terms = reading.terms
+        guard reading.isTypingTerms, !terms.isEmpty else {
+            inputs.conversations = []
+            inputs.people = []
+            return
+        }
+        if startingFromEmpty {
+            inputs.conversations = inputs.recentConversations.map { SearchPanelConversation($0, alias: nil) }
+            if let open = feeds.open()?.conversation, !inputs.conversations.contains(where: { $0.conversation.room == open.conversation.room }) {
+                inputs.conversations.append(open)
+            }
+        }
+        inputs.conversations = inputs.conversations.filter { candidate in
+            terms.allSatisfy { SearchPanelRules.beginsAWord(of: candidate.conversation.name, with: $0) }
+        }
+        inputs.people = inputs.people.filter { person in
+            terms.allSatisfy { SearchPanelRules.beginsAWord(of: person.name, with: $0) }
+        }
     }
 
     /// Asks the people lookup for the typed words; any other reading lists no one from it.
@@ -227,8 +245,16 @@ package final class SearchPanelDriver {
         guard !panel.isHidden, reading.isTypingTerms, answeredNumber == askNumber else {
             return
         }
-        inputs.people = Self.merged(knownPeople, people?.people ?? [])
+        inputs.people = Self.merged(knownPeople, lookupPeople)
         show(selection: panel.selection)
+    }
+
+    /// The lookup's published rows if they answer the panel's current terms.
+    private var lookupPeople: [SearchPerson] {
+        guard let people, people.answerText == reading.terms.joined(separator: " ") else {
+            return []
+        }
+        return people.people
     }
 
     /// `known` in their order, each taking the lookup's picture when it has one, then the lookup's people not among them.
@@ -278,11 +304,11 @@ package final class SearchPanelDriver {
     ) async -> SearchPanelAnswer {
         var answer = SearchPanelAnswer()
         let directory = feeds.directory
+        if remembers, let recents = feeds.recents {
+            answer.recentSearches = await recents.recent()
+        }
         switch reading.place {
         case .nothing:
-            if remembers, let recents = feeds.recents {
-                answer.recentSearches = await recents.recent()
-            }
             answer.recentConversations = await directory?.conversations(of: Array(rooms.prefix(SearchPanelRules.recentConversationLimit))) ?? []
         case .modifierValue(let modifier, let value, _):
             let typed = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”"))
@@ -347,7 +373,7 @@ package final class SearchPanelDriver {
         inputs.conversations = answer.conversations
         knownPeople = answer.people
         if reading.isTypingTerms {
-            inputs.people = Self.merged(knownPeople, people?.people ?? [])
+            inputs.people = Self.merged(knownPeople, lookupPeople)
         }
         inputs.namedPerson = answer.namedPerson
         inputs.namedConversation = answer.namedConversation
@@ -363,6 +389,9 @@ package final class SearchPanelDriver {
             return
         }
         inputs.open = feeds.open()
+        if !feeds.remembersSearches() {
+            inputs.recentSearches = []
+        }
         inputs.canMessage = canMessage
         inputs.now = feeds.now()
         inputs.calendar = feeds.calendar
@@ -697,6 +726,7 @@ package final class SearchPanelDriver {
         guard let recents = feeds.recents else {
             return
         }
+        askNumber &+= 1
         inputs.recentSearches.removeAll { $0 == query }
         show(selection: panel.selection)
         tasks.spawn { [weak self] in
@@ -713,6 +743,7 @@ package final class SearchPanelDriver {
         guard let recents = feeds.recents else {
             return
         }
+        askNumber &+= 1
         inputs.recentSearches = []
         show(selection: .none)
         tasks.spawn { [weak self] in
