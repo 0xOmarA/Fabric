@@ -211,13 +211,15 @@ struct MessageShortcutTests {
         // Act
         let changed = bindings.set([custom], for: command)
         let newKey = item().flatMap(MenuKeyEquivalent.init(of:))
+        let shown = item()?.isHidden == false
         let cleared = bindings.set([], for: command)
         let noKey = item().flatMap(MenuKeyEquivalent.init(of:))
+        let hidden = item()?.isHidden ?? true
 
         // Assert
         #expect(changed == .available && cleared == .available)
-        #expect(newKey == custom)
-        #expect(noKey == nil)
+        #expect(newKey == custom && shown)
+        #expect(noKey == nil && hidden)
     }
 
     /// A rebound plain key works only at a message. Clearing and resetting use the same dispatch path.

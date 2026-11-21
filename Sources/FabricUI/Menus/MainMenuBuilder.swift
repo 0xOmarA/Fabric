@@ -83,6 +83,7 @@ package enum MainMenuBuilder {
         case .shortcut:
             item.target = bar
             item.action = #selector(FabricMenuBar.performShortcut(_:))
+            item.isHidden = equivalent == nil
         case .application(let selector):
             item.action = NSSelectorFromString(selector)
             item.target = NSApp
@@ -144,6 +145,9 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
                 let key = bindings.keys(for: id).first { !$0.modifiers.isEmpty }
                 item.keyEquivalent = key?.key ?? ""
                 item.keyEquivalentModifierMask = key?.modifiers.mask ?? []
+                if item.action == #selector(performShortcut(_:)) {
+                    item.isHidden = key == nil
+                }
             }
             if let submenu = item.submenu { updateShortcutKeys(in: submenu) }
         }
