@@ -75,6 +75,9 @@ struct ReactionLayoutTests {
         }
         #expect(corner == Data([0, 0, 0, 0]))
         #expect(size.height == 24 && size.width > 24)
+        if state == .resting || state == .pressed {
+            try MessageGalleryPictures.save(bitmap, as: "reaction-face-\(state)-\(appearance)")
+        }
     }
 
     /// The production face with the fixture's current appearance and state.
@@ -84,6 +87,7 @@ struct ReactionLayoutTests {
             ReactionPillPalette(fill: selected ? .systemBlue : .controlBackgroundColor, edge: hovered ? .labelColor : .separatorColor, count: .labelColor)
         }
         face.hovered = state == .hovered || state == .selectedHovered
+        face.pressed = state == .pressed
         face.show(pill)
         return face
     }
@@ -101,6 +105,8 @@ enum ReactionFaceState: CaseIterable, Sendable {
     case resting
     /// A reaction from someone else under the pointer.
     case hovered
+    /// The control is held inside its capsule.
+    case pressed
     /// A selected reaction from the account.
     case selected
     /// A selected reaction from the account under the pointer.

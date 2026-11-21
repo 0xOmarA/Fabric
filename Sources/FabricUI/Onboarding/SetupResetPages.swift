@@ -121,7 +121,7 @@ nonisolated package enum SetupResetPages {
             }
             parts.append(.trailingLink(SetupLink(SetupCopy.resendCode, action: .resend, isEnabled: !busy)))
         } else if isPhone {
-            title = SetupCopy.enterTheCode
+            title = SetupCopy.checkMessagesTitle
             body = SetupCopy.sentText(server.name, to: address)
         } else {
             title = SetupCopy.checkEmail

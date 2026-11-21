@@ -575,7 +575,8 @@ struct HeaderInkTests {
     }
 
     /// The tab row's ink: the first symbol 25 pt from the leading edge, each label 6 pt after its symbol, 22 pt from a
-    /// label to the next symbol, and the underline 8.5 pt past the selected tab's ink.
+    /// label to the next symbol, and the underline 8.5 pt past the selected tab's ink. Pins also reserves its count
+    /// width before Files so a loaded count does not move that control.
     @Test func tabsAreSpacedAsSlacks() throws {
         // Arrange
         let content = ConversationHeaderViewTests.room("!a")
@@ -585,6 +586,12 @@ struct HeaderInkTests {
         let row = (ConversationHeaderView.height - 1 - ConversationHeaderView.tabCentreAboveHairline - 8)...(ConversationHeaderView.height - 6)
         let runs = Self.inkRuns(grid, rows: row, from: 0, to: 500, gap: 2.5)
         let tabs = header.tabs.map(\.frame)
+        let pinCounts: [Int?] = [nil, 1, 9, 10]
+        let filePositions = pinCounts.map { count in
+            header.pinCount = count
+            header.layoutSubtreeIfNeeded()
+            return header.tabs[3].frame.minX
+        }
 
         // Assert
         #expect(runs.count == 8, "\(runs)")
@@ -593,9 +600,11 @@ struct HeaderInkTests {
             #expect(abs((runs[2 * tab + 1].lowerBound - runs[2 * tab].upperBound) - 6) <= 1, "\(runs)")
             #expect(abs(runs[2 * tab].lowerBound - tabs[tab].minX) <= 0.5 && abs(runs[2 * tab + 1].upperBound - tabs[tab].maxX) <= 1, "\(runs) \(tabs)")
         }
-        for tab in 0..<3 {
+        for tab in 0..<2 {
             #expect(abs((runs[2 * tab + 2].lowerBound - runs[2 * tab + 1].upperBound) - 22) <= 1, "\(runs)")
         }
+        #expect(runs[6].lowerBound - runs[5].upperBound >= 22)
+        #expect(filePositions.allSatisfy { abs($0 - tabs[3].minX) <= 0.5 })
         #expect(header.underline.frame.minX == tabs[0].minX - 8.5)
         #expect(header.underline.frame.maxX == tabs[0].maxX + 8.5)
     }

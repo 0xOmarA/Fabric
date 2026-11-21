@@ -455,14 +455,15 @@ private struct BlockedRow: View {
 
     /// The row.
     var body: some View {
-        HStack(spacing: 10) {
+        SettingsInlineIdentity {
             SettingsPersonAvatar(user: try? UserId(person.userId), photo: nil, avatars: avatars)
+        } name: {
             PrefsText(person.name ?? person.userId, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
+        } id: {
             if person.name != nil {
                 PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
         }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -986,7 +987,9 @@ private struct EncryptionStatusStrip: View {
                 PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
-                    FormSectionBody<EmptyView>.recoveryKey(key)
+                    RecoveryKeyCard(key: key, label: SetupCopy.recoveryKeyLabel) { appearance, increased in
+                        RecoveryKeyPalette.palette(in: appearance, contrast: increased ? .increased : .standard)
+                    }
                     PrefsButtonRow([PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) }])
                     RecoveryKeyConfirmation(key: key, actions: actions)
                 } else if let followUp {

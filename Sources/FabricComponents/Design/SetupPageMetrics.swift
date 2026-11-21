@@ -20,6 +20,20 @@ nonisolated package enum SetupPageMetrics {
     package static let stepLeadingInset: CGFloat = 77
     /// The least space under the column's last row.
     package static let columnMargin: CGFloat = 32
+    /// The clearance below device sign-in's visible Cancel action.
+    package static let deviceGrantBottomMargin: CGFloat = 16
+    /// The smallest readable QR plate in a short device sign-in page.
+    package static let minimumDeviceGrantSide: CGFloat = 128
+    /// The visible continuation line when an unusually short device sign-in scrolls.
+    package static let deviceGrantScrollHintHeight: CGFloat = 22
+    /// The space from the device sign-in instruction to the QR plate.
+    private static let deviceGrantPictureGap: CGFloat = 12
+    /// The space on either side of the manual code.
+    private static let deviceGrantCodeGap: CGFloat = 6
+    /// The clearance between the entry address, status and Cancel.
+    private static let deviceGrantStatusGap: CGFloat = 8
+    /// The native stage and reauthentication sheet with 60 pt beside the form.
+    package static let authenticationSheetWidth: CGFloat = 520
     /// Enough room for the registration title and the first field above pinned actions.
     package static let minimumRegistrationViewport: CGFloat = 240
     /// The least space beside the column on a page narrower than the column and these margins.
@@ -76,6 +90,16 @@ nonisolated package enum SetupPageMetrics {
         case (.recoveryKey, _): 16
         case (_, .checkbox), (.checkbox, _): 16
         default: 16
+        }
+    }
+
+    /// Keeps the device picture, manual code, address and actions close together.
+    package static func deviceGrantGap(before kind: SetupRowKind, after previous: SetupRowKind?) -> CGFloat {
+        switch (previous, kind) {
+        case (.title, .qrCode), (.body, .qrCode): deviceGrantPictureGap
+        case (.qrCode, .grantCode), (.grantCode, .line): deviceGrantCodeGap
+        case (.line, .notice), (.notice, .leading): deviceGrantStatusGap
+        default: gap(before: kind, after: previous)
         }
     }
 

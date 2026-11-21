@@ -54,6 +54,7 @@ struct FirstClickInventoryTests {
         "CallControlButton": "decides by its control: the lead's exception, a live call's Mute, Camera, Share Screen, More and Leave, the incoming call's Join and Not Now and the ended window's Close take it; Call Back and any control not yet decided refuse",
         "CallFlatButton": "decides (a CallControlButton): the incoming call's Join and Not Now, Leave, and the ended window's Close take it, its Call Back refuses",
         "CallPressableButton": "inside a live call (the lead's exception): a device chevron, the size button, a keypad key, the docked bar's Show Call Window",
+        "ClearSplitView": "the window's split view, its dividers",
         "CommandSelectView": "opens a native command menu",
         "ComposerBarButton": "decides: the invitation bar's Accept, Decline, Block…, Ask Again and Join New Room refuse, Go To New Room takes it",
         "ComposerBoxContentView": "the message box: the click puts the caret in it",
@@ -87,6 +88,8 @@ struct FirstClickInventoryTests {
         "FormButton": "decides per use: Join, Join All, Ask to Join, Send Request, Send Location and Save Changes by their titles, and the verification sheet's answers the other side sees (Accept, Decline, Compare Emoji, They Match, They Don't Match, Yes, They Saw It, Cancel), Add People's Add and Try Again, Create Room's Create and Try Again and a prompt's confirm that others see by `refusesFirstClick`, refuse; Cancel, Back, Next, Done, Load More, Open, Edit, close and a local prompt's confirm take it",
         "FormToggle": "a form's switch",
         "HeaderGlyphButton": "the conversation header's buttons",
+        "HeaderGlyphControl": "the native conversation header actions",
+        "HeaderFocusControl": "keeps the header action's first-click policy when drawing its focus ring",
         "HeaderShapedButton": "decides: the header's call button and its chevron refuse, the facepile takes it and opens the members",
         "HeaderTabButton": "the conversation header's tabs",
         "HeaderTitleButton": "the conversation header's title, opening the details",
@@ -120,6 +123,7 @@ struct FirstClickInventoryTests {
         "SeenByTableView": "the Seen by sheet's list: a person opens their profile card on this Mac and reaches nobody",
         "SenderTargetView": "a sender's name or avatar, opening their profile",
         "SettingsPaneRowView": "a Settings pane list row, choosing the pane",
+        "AppKitSettingsNavigationTable": "AppKit tracking for the Settings pane list",
         "SettingsPaneTable": "the Settings pane list",
         "SetupCheckboxButton": "a set-up page's checkbox",
         "SetupFormLabel": "the shared passive label on set-up pages",
@@ -132,15 +136,15 @@ struct FirstClickInventoryTests {
         "SetupRegionPopUp": "a set-up page's region menu",
         "SetupSecureInput": "a set-up page's password field",
         "SetupTextInput": "a set-up page's text field",
-        "ClearSplitView": "the window's split view, its dividers",
+        "SidebarListTable": "the native conversation list viewport",
         "SidebarSectionHeaderView": "a list section's header, folding it",
         "SlackModalButton": "decides: Delete Message's Delete refuses, its Cancel takes it",
-        "SpaceRowButton": "decides (a FormButton): the space browser's Join and Ask to Join refuse",
         "StickerDisclosureButton": "the sticker picker's encryption line, showing or hiding the text under it",
         "StickerTabButton": "a sticker picker tab, showing its pack's stickers",
         "StripTabButton": "selects and opens a tab here",
         "SuggestionCell": "an autocomplete suggestion, choosing it",
-        "ThreadsTabReplyRest": "a Threads card's reply box at rest, putting the thread's composer there (sends nothing)",
+        "ThreadReplyRestButton": "a Threads card's reply box at rest, putting the thread's composer there (sends nothing)",
+        "ThreadCardsTable": "the card field for a native Threads table",
         "ThreadsTabTable": "the Threads tab's cards, selecting a row (opens nothing)",
         "TimelineTableView": "the conversation's messages",
         "TintedPushButton": "a state's action button",
@@ -239,7 +243,7 @@ struct FirstClickInventoryTests {
         // Assert
         #expect(answers.count > 150, "the scan found \(answers.count) view types")
         #expect(answers["KeyStopButton"] == .decides && answers["ReactionPill"] == .refuses && answers["FormButton"] == .decides)
-        #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["SpaceRowButton"] == .decides && answers["RoomListRowView"] == .takes)
+        #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["RoomListRowView"] == .takes)
         #expect(answers["CallFlatButton"] == .decides && answers["DetailsCheckbox"] == .refuses && answers["RowFixButton"] == .decides && answers["SlackModalButton"] == .decides && answers["HoverCellButton"] == .decides && answers["DetailsRowView"] == .decides)
         #expect(unlisted.isEmpty, "view types that take the first click and are not on the list: \(unlisted)")
     }
@@ -259,7 +263,7 @@ struct FirstClickInventoryTests {
         "DeviceListCard.swift": (4, 1, "a device's Sign Out refuses; Get Sign-In Code, Try Again and Rename (opens the name field) take it"),
         "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),
         "FormFeedbackLine.swift": (1, 0, "Try Again reads preferences on this Mac"),
-        "FormSheet.swift": (1, 0, "the sheet’s close × takes the first click except on a verification sheet, where an open flow’s Cancel reaches the other side"),
+        "FormTitleBar.swift": (1, 0, "Closes the Settings window or uses the sheet caller’s dismissal reach"),
         "IdentityServerSection.swift": (5, 3, "Use, Accept Terms and the leave question's Continue (it stops being findable) refuse; both Cancels take it"),
         "IdentityTermsSheet.swift": (2, 1, "Agree refuses; Not Now takes it"),
         "LocalPanes.swift": (3, 0, "Clear Media Cache, Open Privacy Settings and the next-launch search choice act on this Mac only"),
@@ -276,7 +280,6 @@ struct FirstClickInventoryTests {
         "SecurityInputSheetView.swift": (4, 2, "Confirm and Reset Without Key refuse; Not Now and Choose File… take it"),
         "SessionsView.swift": (11, 3, "a session's Sign Out and the strip's Sign Out refuse; Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled; Stop Sign-Out takes it: it withdraws this Mac's own waiting sign-out (or answers its next prompt Cancel) and sends nothing, so no other person and no server sees the press, and the pane says what it did; the Rename sheet's Cancel takes it and Save refuses"),
         "ServerSupportSheet.swift": (5, 0, "Message opens a conversation or draft, Send Email and Open Support Page open their destination, and Done closes"),
-        "SettingsWindowContent.swift": (1, 0, "the Settings window's close ×"),
         "StorageSettingsView.swift": (4, 0, "Recover, Remove (asks first), Cancel and Remove in the strip act on this Mac's files only"),
         "ThemePane.swift": (9, 0, "Appearance's theme rows and the theme file's sheet act on this Mac's own themes only: Import Theme…, Export… and Save Schema… ask for a file first; Copy Schema writes this Mac's clipboard; Remove, Use #RRGGBB, Add Theme, Cancel and OK change nothing another person sees"),
     ]

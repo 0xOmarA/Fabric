@@ -1,3 +1,4 @@
+internal import FabricComponents
 internal import AppKit
 internal import FabricCore
 package import FabricPresentation
@@ -159,17 +160,19 @@ private struct DepartureWarningCard: View {
 
     /// The card.
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(nsImage: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 16)) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bannerWarningGlyph), contrast: contrast)))
-                .accessibilityHidden(true)
-            PrefsText(sentence, role: .prefsBody, colour: .fixed(.bodyText)).fixedSize(horizontal: false, vertical: true)
+        FormFeedbackLine(.warningCard, fill: colour(.bannerWarningFill)) {
+            FormFeedbackLine<EmptyView, EmptyView, EmptyView>.warningGlyph(
+                FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, FormFeedbackStyle.warningGlyph)), tint: colour(.bannerWarningGlyph))
+        } words: {
+            PrefsText(sentence, role: .bannerBody, colour: .fixed(.bodyText)).fixedSize(horizontal: false, vertical: true)
+        } action: {
+            EmptyView()
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: FabricColor.color(.fixed(.bannerWarningFill), contrast: contrast))))
-        .accessibilityElement(children: .combine)
+    }
+
+    /// Resolves the warning roles in the chosen contrast.
+    private func colour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 

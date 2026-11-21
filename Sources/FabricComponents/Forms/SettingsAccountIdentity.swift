@@ -16,7 +16,14 @@ package struct SettingsAccountIdentifier {
         let limit = FormSectionMetrics.measure / 2
         let necessary = Self.width(of: text, font: font)
         if let server, necessary > limit {
-            displayed = "@…:\(server)"
+            let suffix = ":\(server)"
+            let localPart = text.hasSuffix(suffix) ? text.dropLast(suffix.count) : "@"
+            var visible = ""
+            for letter in localPart {
+                guard Self.width(of: visible + String(letter) + "…" + suffix, font: font) <= limit else { break }
+                visible.append(letter)
+            }
+            displayed = (visible.isEmpty ? "@" : visible) + "…" + suffix
             width = min(Self.width(of: displayed, font: font), limit)
         } else {
             displayed = text
@@ -57,5 +64,14 @@ package struct SettingsAccountIdentity<Name: View, Detail: View>: View {
                 .accessibilityLabel(identifier.complete)
             Spacer(minLength: 8)
         }
+    }
+}
+
+/// The Settings account heading uses the same identity measure with its own display-name font and ink.
+extension SettingsAccountIdentity where Name == Text {
+    /// Uses a plain display name and retains the caller's existing styled identifier.
+    package init(identifier: SettingsAccountIdentifier, displayName: String, font: NSFont, ink: Color,
+                 @ViewBuilder detail: (String) -> Detail) {
+        self.init(identifier: identifier, name: { Text(displayName).font(Font(font)).foregroundStyle(ink) }, detail: detail)
     }
 }

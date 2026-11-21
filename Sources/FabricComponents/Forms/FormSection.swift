@@ -11,7 +11,7 @@ nonisolated package enum FormSectionMetrics {
     /// Space before and after a divider, or between undivided groups.
     package static let breakGap: CGFloat = 24
     /// The divider's stroke height.
-    fileprivate static let ruleHeight: CGFloat = 1
+    static let ruleHeight: CGFloat = 1
 }
 
 /// A form section places its description and rows below its heading. A section without rows takes no space and
@@ -90,6 +90,13 @@ nonisolated package enum FormSectionBodyStyle {
     case confirmation
     /// Settings help and its optional refusal.
     case settingsNotes
+    /// Separate Settings status and action groups within a pane.
+    case settingsGroups
+    /// A Settings group title and its status line.
+    case settingsGroupBody
+
+    /// The distance between groups in the encryption section.
+    package static let settingsGroupGap: CGFloat = 20
 
     /// The gap between visible children.
     fileprivate var spacing: CGFloat {
@@ -99,6 +106,8 @@ nonisolated package enum FormSectionBodyStyle {
         case .sheetFields: FormSectionMetrics.rowGap
         case .status, .confirmation: 6
         case .settingsNotes: 10
+        case .settingsGroups: Self.settingsGroupGap
+        case .settingsGroupBody: 4
         }
     }
 
@@ -106,8 +115,8 @@ nonisolated package enum FormSectionBodyStyle {
     fileprivate var bottom: CGFloat {
         switch self {
         case .status: 12
-        case .settingsNotes: 10
-        case .adjoiningControls, .fieldNotes, .sheetFields, .confirmation: 0
+        case .settingsNotes, .settingsGroups: 10
+        case .adjoiningControls, .fieldNotes, .sheetFields, .confirmation, .settingsGroupBody: 0
         }
     }
 }
@@ -143,9 +152,4 @@ package struct FormSectionBody<Content: View>: View {
 
     /// The inset after a field confirmation's actions.
     package static var confirmationBottom: CGFloat { 10 }
-
-    /// Keeps every character in a shown recovery key equally wide.
-    package static func recoveryKey(_ displayed: String) -> some View {
-        Text(displayed).font(.system(.body, design: .monospaced))
-    }
 }

@@ -1,7 +1,6 @@
 package import AppKit
-internal import FabricComponents
 package import FabricCore
-internal import FabricComponents
+package import FabricComponents
 internal import FabricPresentation
 internal import FabricStrings
 internal import FabricAccount
@@ -158,43 +157,12 @@ package final class SettingsCardView: FormSurfaceView {
     /// The card holding `rows`, sending its controls' actions to `target`, read-only or not.
     package init(rows: [SettingsRow], target: AnyObject?, readOnly: Bool) {
         super.init(fill: .cardBackground, edge: .hairline, radius: DetailsMetrics.cardRadius)
-        // A row's hover tint stays inside the card's rounded corners.
-        layer?.masksToBounds = true
-        let stack = FormKit.column([], spacing: 0)
-        for (index, row) in rows.enumerated() {
-            if index > 0 {
-                let rule = HairlineView()
-                rule.translatesAutoresizingMaskIntoConstraints = false
-                rule.heightAnchor.constraint(equalToConstant: 1).isActive = true
-                stack.addArrangedSubview(rule)
-            }
-            stack.addArrangedSubview(Self.view(of: row, target: target))
-        }
-        if readOnly {
-            let line = FormKit.label(FormsCopy.onlyAdmins, font: DetailsType.meta, ink: .metaText)
-            let holder = NSView()
-            holder.translatesAutoresizingMaskIntoConstraints = false
-            holder.addSubview(line)
-            NSLayoutConstraint.activate([
-                line.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: Self.inset),
-                line.trailingAnchor.constraint(lessThanOrEqualTo: holder.trailingAnchor, constant: -Self.inset),
-                line.topAnchor.constraint(equalTo: holder.topAnchor),
-                line.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -DetailsMetrics.labelRowPadding),
-            ])
-            stack.addArrangedSubview(holder)
-        }
-        FormKit.fillWidth(stack)
-        addSubview(stack)
-        // The card's edge sits outside its rows, as Slack's (`channel-header/043`): a label row keeps its 76 pt between
-        // the edge's 1 pt above and below.
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: DetailsMetrics.cardLine),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -DetailsMetrics.cardLine),
-        ])
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
+        let views = rows.map { Self.view(of: $0, target: target) }
+        let note = readOnly ? FormKit.label(FormsCopy.onlyAdmins, font: DetailsType.meta, ink: .metaText) : nil
+        RoomSettingsCardLayout.install(
+            in: self, rows: views, note: note, separator: { HairlineView() },
+            edge: DetailsMetrics.cardLine, metrics: Self.metrics
+        )
     }
 
     /// Cards are never decoded from archives.
@@ -202,8 +170,11 @@ package final class SettingsCardView: FormSurfaceView {
         nil
     }
 
-    /// A row's side insets.
-    private static let inset = DetailsMetrics.rowInset
+    /// The room Details measurements shared by the Settings cards.
+    private static let metrics = RoomSettingsRowMetrics(
+        row: DetailsMetrics.row, line: DetailsMetrics.rowLine, labelMinimum: DetailsMetrics.labelRowMinimum,
+        inset: DetailsMetrics.rowInset, padding: DetailsMetrics.labelRowPadding
+    )
 
     /// `label` on Slack's line pitch for its font (`DetailsType.pitch(of:)`): 22 pt lines for 15 pt text, 18 pt for 13 pt,
     /// as Slack wraps a setting's sentence.
@@ -214,26 +185,10 @@ package final class SettingsCardView: FormSurfaceView {
         return label
     }
 
-    /// A label on the 22 pt line of Slack's rows.
-    private static func onLine(_ view: NSView) -> NSView {
-        let line = NSView()
-        line.translatesAutoresizingMaskIntoConstraints = false
-        line.addSubview(view)
-        NSLayoutConstraint.activate([
-            line.heightAnchor.constraint(greaterThanOrEqualToConstant: DetailsMetrics.rowLine),
-            view.leadingAnchor.constraint(equalTo: line.leadingAnchor),
-            view.trailingAnchor.constraint(equalTo: line.trailingAnchor),
-            view.centerYAnchor.constraint(equalTo: line.centerYAnchor),
-            view.topAnchor.constraint(greaterThanOrEqualTo: line.topAnchor),
-        ])
-        return line
-    }
-
-    /// The view of one row.
+    /// Projects the current room settings into rows and attaches the actions allowed by the caller.
     private static func view(of row: SettingsRow, target: AnyObject?) -> NSView {
-        let view = SettingsRowView()
-        view.translatesAutoresizingMaskIntoConstraints = false
-        let padding = DetailsMetrics.labelRowPadding
+        let content: RoomSettingsRowContent
+        var linkButton: LinkButton?
         switch row {
         case .label(let label, let value, let placeholder, let line, let glyph, let link, let monospaced):
             let title = FormKit.label(label, font: DetailsType.label, ink: .bodyText)
@@ -241,49 +196,27 @@ package final class SettingsCardView: FormSurfaceView {
             let shown = lined(FormKit.label(value, font: valueFont, ink: placeholder ? .metaText : .bodyText, lines: 3))
             var valueLine: NSView = shown
             if let glyph, !placeholder {
-                // Slack's "Channel name" sets the channel's `#` or padlock 5 pt before the name.
                 let mark: NSView
                 switch glyph {
-                case .number: mark = FormKit.label("#", font: DetailsType.row, ink: .bodyText)
+                case .number:
+                    mark = FormKit.label("#", font: DetailsType.row, ink: .bodyText)
                 case .lock:
-                    let image = NSImageView(image: DetailsGlyphs.filledLock(height: DetailsGlyphMetrics.valueLock))
-                    image.contentTintColor = FabricColor.color(.bodyText)
-                    mark = image
+                    mark = RoomSettingsCardLayout.image(DetailsGlyphs.filledLock(height: DetailsGlyphMetrics.valueLock), ink: FabricColor.color(.bodyText))
                 }
-                valueLine = FormKit.row([mark, shown], spacing: 5)
+                valueLine = FormKit.row([mark, shown], spacing: RoomSettingsCardLayout.valueMarkGap)
             }
-            var lines: [NSView] = [onLine(title), onLine(valueLine)]
-            if let line {
-                lines.append(lined(FormKit.label(line, font: DetailsType.meta, ink: .metaText, lines: 2)))
-            }
-            let text = FormKit.column(lines, spacing: 0)
-            view.addSubview(text)
-            NSLayoutConstraint.activate([
-                view.heightAnchor.constraint(greaterThanOrEqualToConstant: DetailsMetrics.labelRowMinimum),
-                text.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
-                text.topAnchor.constraint(equalTo: view.topAnchor, constant: padding),
-                text.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -padding),
-            ])
-            if let (title: linkTitle, action) = link.map({ (title: $0.0, action: $0.1) }) {
-                let button = LinkButton(title: linkTitle, size: 13, weight: .bold)
+            if let (title, action) = link {
+                let button = LinkButton(title: title)
                 button.target = target
                 button.action = action
-                button.onLook = { [weak view] state in view?.showLink(state) }
-                view.addSubview(button)
-                NSLayoutConstraint.activate([
-                    button.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
-                    button.centerYAnchor.constraint(equalTo: title.centerYAnchor),
-                    text.trailingAnchor.constraint(lessThanOrEqualTo: button.leadingAnchor, constant: -12),
-                ])
-            } else {
-                text.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset).isActive = true
+                linkButton = button
             }
-            text.hideTreeFromVoiceOver()
-            view.setAccessibilityElement(true)
-            view.setAccessibilityRole(.group)
-            view.setAccessibilityLabel([label, value, line].compactMap { $0 }.joined(separator: ", "))
+            content = .value(
+                title: title, value: valueLine, help: line.map { lined(FormKit.label($0, font: DetailsType.meta, ink: .metaText, lines: 2)) },
+                action: linkButton, summary: [label, value, line].compactMap { $0 }.joined(separator: ", ")
+            )
         case .toggle(let title, let line, let isOn, let action):
-            let titleLabel = FormKit.label(title, font: DetailsType.label, ink: .bodyText)
+            let name = FormKit.label(title, font: DetailsType.label, ink: .bodyText)
             let sentence = lined(FormKit.label(line, font: DetailsType.row, ink: .bodyText, lines: 3))
             let box = DetailsCheckbox(isOn: isOn, label: title)
             box.translatesAutoresizingMaskIntoConstraints = false
@@ -291,83 +224,31 @@ package final class SettingsCardView: FormSurfaceView {
             box.action = action
             box.isEnabled = action != nil
             box.setAccessibilityHelp(line)
-            let titleLine = onLine(titleLabel)
-            let firstLine = onLine(sentence)
-            view.addSubview(titleLine)
-            view.addSubview(box)
-            view.addSubview(firstLine)
-            NSLayoutConstraint.activate([
-                titleLine.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
-                titleLine.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
-                titleLine.topAnchor.constraint(equalTo: view.topAnchor, constant: padding),
-                box.leadingAnchor.constraint(equalTo: titleLine.leadingAnchor, constant: DetailsCheckbox.headingTextInset),
-                box.widthAnchor.constraint(equalToConstant: DetailsCheckbox.side),
-                box.heightAnchor.constraint(equalToConstant: DetailsCheckbox.side),
-                box.centerYAnchor.constraint(equalTo: sentence.firstBaselineAnchor, constant: -DetailsType.capCentreAboveBaseline(for: DetailsType.row)),
-                firstLine.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: DetailsCheckbox.sentenceIndent),
-                firstLine.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
-                firstLine.topAnchor.constraint(equalTo: titleLine.bottomAnchor),
-                firstLine.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20),
-            ])
-            view.hideFromVoiceOver()
+            content = .toggle(
+                title: name, sentence: sentence, checkbox: box, markInset: DetailsCheckbox.headingTextInset,
+                sentenceIndent: DetailsCheckbox.sentenceIndent, capCentre: DetailsType.capCentreAboveBaseline(for: DetailsType.row)
+            )
         case .action(let symbol, let title, let action):
-            let button = LinkButton(title: title, size: 15, weight: .bold, ink: .bodyText)
+            let button = LinkButton(title: title, size: LinkButtonPresentation.settingsActionSize, ink: .bodyText)
             button.target = target
             button.action = action
-            button.onLook = { [weak view] state in view?.showLink(state) }
-            view.addSubview(button)
-            var leading: CGFloat = inset
-            if let symbol {
-                let glyph = FormKit.symbol(symbol, size: 17, ink: .bodyText)
-                glyph.hideFromVoiceOver()
-                view.addSubview(glyph)
-                NSLayoutConstraint.activate([
-                    glyph.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: inset + 10.5),
-                    glyph.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-                ])
-                leading = inset + 33
-            }
-            NSLayoutConstraint.activate([
-                view.heightAnchor.constraint(equalToConstant: DetailsMetrics.row),
-                button.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: leading),
-                button.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            ])
+            let glyph = symbol.map { FormKit.symbol($0, size: RoomSettingsCardLayout.actionMarkSize, ink: .bodyText) }
+            content = .action(button: button, glyph: glyph)
+            linkButton = button
         case .person(let person):
             return SettingsPersonRowView(row: person, target: target)
         case .note(let text):
-            let label = FormKit.label(text, font: FabricFont.font(size: 14, weight: .regular, design: .standard), ink: .metaText, lines: 2)
-            view.addSubview(label)
-            NSLayoutConstraint.activate([
-                view.heightAnchor.constraint(greaterThanOrEqualToConstant: DetailsMetrics.row),
-                label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
-                label.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
-                label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            ])
+            content = .note(FormKit.label(
+                text, font: FabricFont.font(size: RoomSettingsCardLayout.noteSize, weight: .regular, design: .standard),
+                ink: .metaText, lines: 2
+            ))
         }
+        let view = RoomSettingsRowView(content, metrics: metrics) { native, state in
+            ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: DesignAppearance(native))
+        }
+        if case .toggle = content { view.hideFromVoiceOver() }
+        linkButton?.onLook = { [weak view] state in view?.show(state) }
         return view
-    }
-}
-
-/// A row of a Settings tab card: tinted `rowHover` while its link (its "Edit", "Copy" or action words) is hovered where
-/// a click reaches it, and one step more while the link is pressed, as Slack's channel settings rows tint
-/// (`channel-management/021`, `023`).
-final class SettingsRowView: NSView {
-    /// The tint drawn now.
-    private(set) var linkState: ContentButtonState = .rest
-
-    /// Tints the row for its link's `state`.
-    func showLink(_ state: ContentButtonState) {
-        linkState = state
-        wantsLayer = true
-        layer?.backgroundColor = ContentButtonLook.fill(of: .plain, in: state, appearance: DesignAppearance(effectiveAppearance))?.cgColor
-    }
-
-    /// Re-resolves the tint.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        if linkState != .rest {
-            showLink(linkState)
-        }
     }
 }
 
@@ -382,28 +263,23 @@ package final class LinkButton: NSButton, PointerHoverable {
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
     /// The pointing hand where a click on the link acts.
     package let pointerHand = PointerHand()
-    /// Whether the pointer is over the link where a click would reach it.
-    package private(set) var isHovered = false {
-        didSet { if isHovered != oldValue { onLook(lookState) } }
-    }
-    /// Whether the mouse is down on the link.
-    package private(set) var isPressed = false {
-        didSet { if isPressed != oldValue { onLook(lookState) } }
-    }
+    /// The shared title and native interaction appearance.
+    private let presentation: LinkButtonPresentation
+    /// Whether the pointer reaches the native action.
+    package var isHovered: Bool { presentation.isHovered }
+    /// Whether the native button is tracking a press.
+    package var isPressed: Bool { presentation.isPressed }
     /// Hears each change of the link's state, which its row shows.
-    package var onLook: (ContentButtonState) -> Void = { _ in }
+    package var onLook: (ButtonFaceState) -> Void = { _ in }
 
     /// A link reading `title`.
-    package init(title: String, size: CGFloat = 13, weight: FontWeight = .bold, ink: ColourRole = .link) {
+    package init(title: String, size: CGFloat = LinkButtonPresentation.settingsEditSize, weight: FontWeight = .bold, ink: ColourRole = .link) {
+        presentation = LinkButtonPresentation(
+            font: FabricFont.font(size: size, weight: weight, design: .standard),
+            showsUnderlineAtRest: false, role: .roomSettings, ink: { FabricColor.color(ink) }
+        )
         super.init(frame: .zero)
-        isBordered = false
-        bezelStyle = .regularSquare
-        translatesAutoresizingMaskIntoConstraints = false
-        attributedTitle = NSAttributedString(
-            string: title, attributes: [.font: FabricFont.font(size: size, weight: weight, design: .standard), .foregroundColor: FabricColor.color(ink)])
-        setVoiceOverLabel(title)
-        setContentHuggingPriority(.required, for: .horizontal)
-        setContentCompressionResistancePriority(.required, for: .horizontal)
+        presentation.install(on: self, title: title)
         pointerHover.install(on: self)
         pointerHand.install(on: self)
     }
@@ -413,20 +289,24 @@ package final class LinkButton: NSButton, PointerHoverable {
         nil
     }
 
-    /// The state the row shows: pressed over hovered over rest.
-    package var lookState: ContentButtonState {
+    /// Press takes precedence when both the pointer and native highlight are active.
+    private var faceState: ButtonFaceState {
         isPressed ? .pressed : isHovered ? .hovered : .rest
     }
 
-    /// Follows the pointer hover; a disabled link takes none.
+    /// Follows the pointer hover and updates the enclosing row.
     package func pointerHoverChanged(_ hovered: Bool) {
-        isHovered = hovered && isEnabled
+        let previous = faceState
+        presentation.setHovered(hovered, on: self)
+        if faceState != previous { onLook(faceState) }
     }
 
-    /// The cell's tracking highlights or unhighlights the link: the pressed tint follows.
+    /// Keeps native button tracking, including release outside the action.
     override package func highlight(_ flag: Bool) {
         super.highlight(flag)
-        isPressed = flag
+        let previous = faceState
+        presentation.setNativePress(flag, on: self)
+        if faceState != previous { onLook(faceState) }
     }
 }
 
@@ -557,7 +437,7 @@ package final class RoomSettingsTabController: NSViewController {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        let document = SettingsDocumentView()
+        let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(column)
@@ -912,14 +792,6 @@ package final class RoomSettingsTabController: NSViewController {
             answer(response == .alertFirstButtonReturn)
         }
         presentSheet(prompt)
-    }
-}
-
-/// The scroll view's flipped document.
-private final class SettingsDocumentView: NSView {
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
     }
 }
 

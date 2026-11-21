@@ -61,10 +61,10 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// The inline images of the shown text: their interests, the images delivered and the tooltip views.
     private var inline = ShownInlineImages()
     /// The tooltip views over the shown text's formulas, each with its LaTeX source (C41).
-    private var mathsTips: [InlineImageTipView] = []
+    private var mathsTips: [PassThroughView] = []
     /// The tooltip views over the shown text's web links, each with the address the link really goes to (ES 1.7.4), so
     /// hovering a link whose text shows another address tells the truth before any click.
-    private var linkTips: [InlineImageTipView] = []
+    private var linkTips: [PassThroughView] = []
     /// Where inline pictures and custom emotes get their images; nil when the timeline shows no media, and their slots
     /// keep the placeholder. Changing it moves the shown text's interest to the new source.
     package var inlineImages: TimelineInlineImages? {
@@ -388,12 +388,12 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// (`LinkURL.shownAddress`), in place of those of the text shown before.
     private func placeLinkTips() {
         linkTips.forEach { $0.removeFromSuperview() }
-        linkTips = (prepared?.interactiveRegions ?? []).flatMap { region -> [InlineImageTipView] in
+        linkTips = (prepared?.interactiveRegions ?? []).flatMap { region -> [PassThroughView] in
             guard case .link(let link) = region.target else {
                 return []
             }
             return region.rects.map { rect in
-                let tip = InlineImageTipView(frame: rect.cgRect)
+                let tip = PassThroughView.tooltip(frame: rect.cgRect)
                 tip.toolTip = link.url.shownAddress
                 addSubview(tip)
                 return tip
@@ -408,7 +408,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         mathsTips.forEach { $0.removeFromSuperview() }
         mathsTips = (prepared?.maths ?? []).flatMap { formula in
             formula.rects.map { rect in
-                let tip = InlineImageTipView(frame: rect.cgRect)
+                let tip = PassThroughView.tooltip(frame: rect.cgRect)
                 tip.toolTip = formula.source.revealForDisplay()
                 addSubview(tip)
                 return tip
@@ -717,13 +717,13 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
 
     /// Places a tooltip view over every slot of the shown text whose inline image has a tooltip; the views placed.
-    private func placeInlineTips() -> [InlineImageTipView] {
-        (prepared?.decorations ?? []).flatMap { decoration -> [InlineImageTipView] in
+    private func placeInlineTips() -> [PassThroughView] {
+        (prepared?.decorations ?? []).flatMap { decoration -> [PassThroughView] in
             guard case .inlineImage(let image) = decoration.kind, let tooltip = image.tooltip else {
                 return []
             }
             return decoration.rects.map { rect in
-                let tip = InlineImageTipView(frame: rect.cgRect)
+                let tip = PassThroughView.tooltip(frame: rect.cgRect)
                 tip.toolTip = tooltip.revealForDisplay()
                 addSubview(tip)
                 return tip
@@ -1050,27 +1050,6 @@ package enum TextDecorationStyle {
     }
 }
 
-/// An invisible view over one inline image slot, one formula or one web link that carries its tooltip, so AppKit shows the title, the
-/// alt text, the LaTeX source or the address on hover; clicks and drags pass through to the text view, and it is no accessibility
-/// element (the row reads the alt text and the source).
-private final class InlineImageTipView: NSView {
-    /// A tip view framed at `frame`.
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Never the target of a click.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-}
-
 /// A click on a `details` block's summary in a message's text, sent up the responder chain to the timeline showing it.
 package final class DetailsBlockClick: NSObject {
     /// The block clicked.
@@ -1092,7 +1071,7 @@ private struct ShownInlineImages {
     /// The images delivered, by source.
     var images: [MxcUri: CGImage] = [:]
     /// The tooltip views.
-    var tips: [InlineImageTipView] = []
+    var tips: [PassThroughView] = []
     /// Whether the interests are held or were suspended while the view is out of the table.
     var interest = InlineInterest.held
 }

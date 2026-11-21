@@ -12,17 +12,13 @@ struct AddContactMenu: View {
 
     /// The pull-down.
     var body: some View {
-        Menu {
+        FormActionMenu(
+            AccountFormCopy.addContact, disclosure: FabricSymbol.image(SymbolUse(.chevronDown, FormActionMenuMetrics.disclosureSize, .semibold)),
+            style: PrefsButtonStyle()
+        ) {
             Button(AccountFormCopy.addEmail) { model.perform(.addContact(.email)) }.accessibilityLabel(AccountFormCopy.addEmail)
             Button(AccountFormCopy.addPhone) { model.perform(.addContact(.phone)) }.accessibilityLabel(AccountFormCopy.addPhone)
-        } label: {
-            HStack(spacing: 6) {
-                Text(AccountFormCopy.addContact)
-                Image(nsImage: FabricSymbol.image(SymbolUse(.chevronDown, 11, .semibold)) ?? NSImage()).renderingMode(.template)
-            }
         }
-        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(PrefsButtonStyle()).fixedSize()
-        .accessibilityLabel(AccountFormCopy.addContact)
     }
 }
 

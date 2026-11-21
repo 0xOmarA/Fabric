@@ -38,6 +38,8 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     var typed: (String) -> Void = { _ in }
     /// Told a row was checked or unchecked.
     var checked: (String, Bool) -> Void = { _, _ in }
+    /// The results page dismisses this picker and restores its opener when Escape is pressed.
+    var cancelled: () -> Void = {}
     /// Source for the suggested people.
     private weak var avatars: (any RoomAvatarImages)?
 
@@ -133,6 +135,13 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     /// The field's text changed: the values are asked for again.
     package func controlTextDidChange(_ obj: Notification) {
         typed(field.stringValue)
+    }
+
+    /// The field editor hands Escape back to its own picker.
+    package func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+        guard command == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        cancelled()
+        return true
     }
 
     /// The click that only brings Fabric forward does nothing.

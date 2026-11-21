@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricPresentation
 import FabricUI
 import Testing
@@ -40,23 +41,26 @@ struct SignOutQuestionTests {
         #expect([unbacked, waiting, backedUp, noRecovery, noKeys, unread].allSatisfy { $0.destructive })
     }
 
-    /// The sign-out question's Sign Out button is Slack's red and does not take Return, so the question that can delete
-    /// message keys is never confirmed by a stray Return; Cancel, outlined before it, keeps Escape. A question that
-    /// destroys nothing has Slack's green confirming button, which keeps Return.
-    @Test func destructiveQuestionsGiveUpReturn() {
+    /// Both Settings sign-out sheets put their safe default in the trailing position.
+    @Test func signOutUsesTrailingCancelAsTheDefault() {
         // Arrange
         let signOut = AppCopy.signOutQuestion("@ada:example.org", risk: nil)
         let plain = Confirmation(message: "Leave?", detail: "", confirmTitle: "Leave")
+        var answers: [NSApplication.ModalResponse] = []
 
         // Act
         let destructive = SheetPrompts.sheet(asking: signOut)
         let ordinary = SheetPrompts.sheet(asking: plain)
+        destructive.onEnd = { answers.append($0) }
+        destructive.cancelButton?.performClick(nil)
+        destructive.view.cancelOperation(nil)
 
         // Assert
-        #expect(destructive.buttons.map(\.title) == ["Cancel", "Sign Out"])
-        #expect(destructive.buttons.map(\.style) == [.outlined, .destructive])
+        #expect(destructive.buttons.map(\.title) == ["Sign Out", "Cancel"])
+        #expect(destructive.buttons.map(\.style) == [.destructive, .outlined])
         #expect(destructive.confirmButton?.keyEquivalent.isEmpty == true)
-        #expect(destructive.cancelButton?.keyEquivalent == "\u{1b}")
+        #expect(destructive.cancelButton?.keyEquivalent == "\r")
+        #expect(answers == [.cancel, .cancel])
         #expect(ordinary.buttons.map(\.style) == [.outlined, .green])
         #expect(ordinary.confirmButton?.keyEquivalent == "\r")
     }

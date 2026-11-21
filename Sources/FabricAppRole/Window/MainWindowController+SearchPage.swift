@@ -62,8 +62,7 @@ extension MainWindowController {
             self?.commitSearchResult(Self.destination(of: result, account: account))
         }
         page.escaped = { [weak self] in
-            self?.searchField.clear()
-            self?.escapeSearch()
+            self?.searchField.escape()
         }
         return page
     }

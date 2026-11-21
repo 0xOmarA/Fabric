@@ -24,7 +24,7 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
     /// The name, or the page's title.
     package let titleLabel: NSTextField
     /// The "Not encrypted" badge.
-    private let badge = NotEncryptedBadge()
+    private let badge = PrivacyBadgeStyle.make()
     /// The close button: C67's 28 pt plain button, `rowHover` while hovered and a step darker while pressed, the
     /// pointing hand over it.
     package let close: ContentButton

@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricAPI
 package import FabricPresentation
 internal import FabricMedia
@@ -10,7 +10,6 @@ internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 package import FabricTextLayout
-internal import FabricStrings
 
 /// One timeline row (ES 1.8.5, 1.8.9): a reusable, layer-backed, manually framed view that only assigns values
 /// computed before it was configured.
@@ -32,12 +31,14 @@ package final class TimelineRowView: NSTableRowView {
     /// A media row's box.
     private let media = MediaBoxView()
     /// The target over a file's card or a picture's name line, which opens the file on a click (C42).
-    let openTarget = RowOpenTargetView()
+    private lazy var openTarget = MessageOverlayTarget(role: .media, tracking: openTargetClick)
+    /// Tracking shared with the file target and exposed for pointer policy checks.
+    let openTargetClick = RowClickTarget()
     /// The full date and time over the message's time, as its tooltip (C40).
-    private let timeTip = TimeTipView()
+    private let timeTip = MessageOverlayTarget(role: .timestamp(afterAnswering: TimelineMessageElement.afterAnswering), tracking: RowClickTarget())
     /// The view over the message's time (its tooltip, and its link where the handler makes times links), for tests that
     /// click it.
-    package var timeLink: TimeTipView {
+    package var timeLink: MessageOverlayTarget {
         timeTip
     }
     /// The message's words, for tests that click or drag on them.
@@ -47,7 +48,7 @@ package final class TimelineRowView: NSTableRowView {
     /// The gap row's button.
     private let gapButton = KeyStopButton()
     /// The gap row's progress.
-    private let spinner = GapSpinner()
+    private let spinner = WaitingSpinner()
     /// The failure line's inline fix (DESIGN 3.12.1); not an element of its own: VoiceOver reaches it through Options and
     /// the row's actions.
     private let fixButton = RowFixButton()
@@ -90,7 +91,12 @@ package final class TimelineRowView: NSTableRowView {
     package let senderNameTarget = SenderTargetView()
     /// The tooltip over the "Not encrypted" mark (`RowDrawing.notEncrypted`); VoiceOver hears its sentence in the row's
     /// description, so the view is not an element of its own.
-    private let notEncryptedTip = RowToolTipView()
+    private let notEncryptedTip: PassThroughView = {
+        let view = PassThroughView()
+        view.setAccessibilityElement(false)
+        view.isHidden = true
+        return view
+    }()
     /// The person whose profile the intro's button opens.
     private var profilePerson: UserId?
     /// A rich reply's context in the name row.
@@ -685,7 +691,7 @@ package final class TimelineRowView: NSTableRowView {
         // One click opens a picture, a video or a file where the message offers Open, as Slack's do (C42, 3.26.1).
         let opens: (() -> Void)? = pressAction == .open ? { [weak self] in self?.perform(.open) } : nil
         media.onOpen = opens
-        openTarget.onOpen = opens
+        openTarget.onActivate = opens
         media.toolTip = Self.mediaToolTip(of: configuration.item)
         configureGap(configuration)
         configureInteractions(configuration)
@@ -890,22 +896,19 @@ package final class TimelineRowView: NSTableRowView {
             timeTip.isHidden = false
             // Where the handler makes times links (the Threads tab's cards), a click on the time goes to the message.
             let handler = configuration.handler
-            timeTip.onClick = handler?.timesAreLinks == true && item.shownEvent != nil ? { [weak handler] in handler?.timeClicked(of: item) } : nil
+            timeTip.onActivate = handler?.timesAreLinks == true && item.shownEvent != nil ? { [weak handler] in handler?.timeClicked(of: item) } : nil
             timeTip.setAccessibilityLabel(time.text)
         } else {
             timeTip.isHidden = true
         }
-        if let opens = drawing.opens, openTarget.onOpen != nil {
+        if let opens = drawing.opens, openTarget.onActivate != nil {
             openTarget.frame = opens
             openTarget.isHidden = false
         } else {
             openTarget.isHidden = true
         }
-        if case .gap(let gap) = item.content {
-            let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
-            gapButton.frame = TimelineRowLines.gapPill(for: text, width: width, height: bounds.height)
-        } else if case .windowEdge(let edge) = item.content {
-            gapButton.frame = TimelineRowLines.edgePill(edge, width: width, height: bounds.height).button
+        if let action = drawing.historyAction {
+            gapButton.frame = action
         }
         if let frame = drawing.spinner {
             spinner.frame = frame
@@ -1104,7 +1107,7 @@ package final class TimelineRowView: NSTableRowView {
         media.show(box: nil, shown: .placeholder, name: "")
         media.onOpen = nil
         media.toolTip = nil
-        openTarget.onOpen = nil
+        openTarget.onActivate = nil
         openTarget.isHidden = true
         accessibilityFocus = .unfocused
         hovering = false
@@ -1623,7 +1626,8 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         let context = configuration.context
-        if TimelineRowLines.gapIsLoading(gap, context: context) {
+        let state = TimelineText.gapState(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
+        if state == .loading {
             spinner.startAnimation(nil)
         } else {
             spinner.stopAnimation(nil)
@@ -1632,7 +1636,7 @@ package final class TimelineRowView: NSTableRowView {
             gapButton.isHidden = true
             return
         }
-        let title = TimelineText.gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
+        let title = state == .failed ? L10n.timelineJumpTryAgain() : state.words
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         gapButton.attributedTitle = NSAttributedString(
@@ -1998,50 +2002,10 @@ private final class TimelineMenuAction: NSObject {
     }
 }
 
-/// The gap row's spinner, which says whether it spins (an `NSProgressIndicator` does not), so the four gap states are
-/// checked without reading pixels.
-private final class GapSpinner: NSProgressIndicator {
-    /// Whether it spins.
-    private(set) var isSpinning = false
-
-    /// Starts spinning.
-    override func startAnimation(_ sender: Any?) {
-        super.startAnimation(sender)
-        isSpinning = true
-    }
-
-    /// Stops spinning.
-    override func stopAnimation(_ sender: Any?) {
-        super.stopAnimation(sender)
-        isSpinning = false
-    }
-}
-
 /// Whether a picture message's picture is drawn yet.
 private enum DrawnPicture: Equatable {
     /// The placeholder shows: the picture has not arrived.
     case placeholder
     /// The picture of this message is drawn.
     case drawn(MediaItem)
-}
-
-/// A view that only carries a tooltip over part of a row's drawing: no element of its own for VoiceOver, never a target of
-/// a click (the row's own handling sees it).
-private final class RowToolTipView: NSView {
-    /// A tip view.
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setAccessibilityElement(false)
-        isHidden = true
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Clicks pass to the row beneath.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
 }

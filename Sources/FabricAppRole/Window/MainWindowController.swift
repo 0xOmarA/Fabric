@@ -7,6 +7,7 @@ internal import FabricMedia
 internal import FabricRuntime
 internal import FabricRichText
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricAccount
 internal import FabricTextLayout
@@ -565,7 +566,7 @@ package final class MainWindowController: NSWindowController {
             }
         }
         refreshShell()
-        sidebar.showStatus(AppCopy.loadingRooms)
+        showLoadingSidebar()
         pane.showStatus(AppCopy.noRoomSelected)
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
@@ -648,12 +649,12 @@ package final class MainWindowController: NSWindowController {
         for composerSurface in [pane.composerSurface, threadCard.composerSurface] {
             composerSurface.attachmentLimit = { [weak self] in self?.session?.surface.media.uploadLimit }
             composerSurface.attachmentLimitReason = { limit in AppCopy.fileNotSent(.tooLarge(limit: limit)) }
+            composerSurface.chooseSticker = { [weak self] composer, anchor in
+                self?.chooseSticker(for: composer, from: anchor)
+            }
         }
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
-        }
-        pane.composerSurface.chooseSticker = { [weak self] composer, anchor in
-            self?.chooseSticker(for: composer, from: anchor)
         }
         pane.composerSurface.sendPoll = { [weak self] composer, poll in
             self?.startPoll(poll, from: composer)
@@ -976,6 +977,20 @@ package final class MainWindowController: NSWindowController {
         accounts.forEach { $0.composing.releaseAll() }
     }
 
+    /// Shows the existing loading copy below the same compact placeholders that the account sidebar uses.
+    private func showLoadingSidebar() {
+        let loading = SidebarLoadingRows(listSize: .medium, label: AppCopy.loadingRooms, title: L10n.railHome(), earlyStatus: AppCopy.loadingRooms)
+        let controller = NSViewController()
+        controller.view = loading
+        sidebar.show(controller)
+        let clock = parts.clock
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        tasks.spawn { [weak self, weak controller, weak loading] in
+            guard (try? await clock.sleep(until: deadline)) != nil, let controller, self?.sidebar.shown === controller else { return }
+            loading?.showsRows = true
+        }
+    }
+
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start, an unreadable list
     /// of accounts); a store page that was up goes, and so does the search of the account shown before (`dropSearch()`).
     /// The rail names no account: the account tile's letter, tooltip and VoiceOver label, the own avatar's name and its
@@ -1107,13 +1122,18 @@ package final class MainWindowController: NSWindowController {
     /// which is brought forward first, placed on the display the run asks for (`bringForward()`). Both Help items stay
     /// enabled after Close Window, and a sheet begun on a window that is not on screen runs as a window of its own,
     /// which AppKit shows on the main display: on the window brought forward, it shows where the window shows.
-    package func presentExportLogs() {
+    package func presentExportLogs(purpose: LogExportPurpose = .export) {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(
-            model: LogExportModel(exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader), chooser: parts.chooser
-        ) { [weak self] sheet in
+        let model = LogExportModel(
+            exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader
+        ) { [weak self] model, file in
+            guard purpose == .report, let self, let sheet = exportSheet, sheet.model === model else { return }
+            dismissExportLogs(sheet)
+            parts.links.revealInFinder(file)
+        }
+        let sheet = ExportLogsSheet(model: model, chooser: parts.chooser, purpose: purpose) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet

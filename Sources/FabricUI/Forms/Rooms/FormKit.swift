@@ -697,7 +697,8 @@ package final class FormSheetView: FormSurfaceView {
     /// footer.
     package init(
         width: CGFloat, title: String, titleParts: [NSView] = [], subtitle: NSView? = nil, body views: [NSView], spacing: CGFloat = 16, step: String? = nil,
-        buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap
+        buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap,
+        height: CGFloat? = nil
     ) {
         titleLabel = FormKit.label(title, font: FabricFont.font(.sheetTitle), ink: .nameText, lines: 2)
         titleLabel.setVoiceOverHeading()
@@ -722,7 +723,7 @@ package final class FormSheetView: FormSurfaceView {
         }
         AppKitFormLayout.installSheet(
             in: self, width: width, inset: FabricMetric[.sheetPadding], title: titleRow, subtitle: subtitle, close: close,
-            body: body, titleGap: titleGap, notice: notice, leading: self.step, actions: buttons
+            body: body, titleGap: titleGap, notice: notice, leading: self.step, actions: buttons, height: height
         )
     }
 
