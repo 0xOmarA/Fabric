@@ -46,6 +46,12 @@ AppKit callers attach the kit view directly and update it with new inputs as cel
 
 Declare every reachable state, including the precedence of combined states. A passive picture has no hover, pressed, selected, focused, or disabled state. Its enclosing action may have those states. An interactive control owns the click target, keyboard activation, focus treatment, accessibility label, role and actions. A host registers a key stop when needed. An absent action takes no hit area or key stop.
 
+## Grouped Settings controls
+
+`FormGroupList` fits the Privacy & Security groups at the Settings measure. Groups start 20 pt after the
+previous group, with a 10 pt final inset. `LabeledFormGroup` places each available control 4 pt after the
+title or previous control. The account supplies its live security status, actions and capability gates.
+
 ## Settings sections and labeled rows
 
 `FormSection` takes a heading, an optional description, and the available rows. A section with no rows takes no
