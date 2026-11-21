@@ -21,3 +21,30 @@ nonisolated package struct RightCardPlacement {
         width >= preceding + conversationMinimum + cardMinimum + gutter
     }
 }
+
+extension RightCardPlacement {
+    /// The split view of the main window (DESIGN.md 3.3.3, 2.9.6): a clear divider 0 pt thick whose drag area covers the
+    /// 8 pt gutter, so the field shows between the list pane and the cards and nothing of the divider is drawn.
+    package final class ClearSplitView: NSSplitView {
+        /// Whether AppKit is tracking a mouse gesture in the split view.
+        package private(set) var isTrackingDivider = false
+        /// Called after AppKit finishes tracking the gesture.
+        package var dividerTrackingEnded: () -> Void = {}
+
+        /// The divider takes no width: the gutters are the cards' insets.
+        override package var dividerThickness: CGFloat {
+            0
+        }
+
+        /// Nothing is drawn for a divider.
+        override package func drawDivider(in rect: NSRect) {}
+
+        /// Lets AppKit track the divider, then saves the width reached by the drag.
+        override package func mouseDown(with event: NSEvent) {
+            isTrackingDivider = true
+            super.mouseDown(with: event)
+            isTrackingDivider = false
+            dividerTrackingEnded()
+        }
+    }
+}
