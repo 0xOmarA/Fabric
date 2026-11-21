@@ -5325,6 +5325,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Members tab's line while the member list is partial.
     case detailsLoadingAllMembers
 
+    /// Members tab: inline weather line when the member list cannot be read.
+    case detailsMembersReadFailed
+
     /// The Members tab's group of people who asked to join.
     case detailsGroupAskedToJoin
 
@@ -5480,6 +5483,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Caption of Shared Conversations when the server did not answer.
     case detailsSharedServerFailed
+
+    /// Person profile: secondary identity line when the person's server did not answer.
+    case detailsProfileServerUnavailable
+
+    /// Person profile: static row where the verification action is unavailable after a profile read failure.
+    case detailsProfileVerifyUnavailable
 
     /// Shared Conversations with nothing shared.
     case detailsSharedNone
@@ -14313,6 +14322,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Loading all members…"),
             ])
+        case .detailsMembersReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t read this conversation’s members."),
+            ])
         case .detailsGroupAskedToJoin:
             return L10nTemplate(segments: [
                 .literal("Asked to join"),
@@ -14548,6 +14561,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsSharedServerFailed:
             return L10nTemplate(segments: [
                 .literal("Your server didn't list shared conversations; showing the ones on this Mac."),
+            ])
+        case .detailsProfileServerUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Their server isn’t responding."),
+            ])
+        case .detailsProfileVerifyUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Verification is unavailable."),
             ])
         case .detailsSharedNone:
             return L10nTemplate(segments: [
@@ -31334,6 +31355,14 @@ package enum L10n {
         resolver.render(.detailsLoadingAllMembers, arguments: [])
     }
 
+    /// Members tab: inline weather line when the member list cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMembersReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMembersReadFailed, arguments: [])
+    }
+
     /// The Members tab's group of people who asked to join.
     ///
     /// - Parameters:
@@ -31767,6 +31796,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsSharedServerFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsSharedServerFailed, arguments: [])
+    }
+
+    /// Person profile: secondary identity line when the person's server did not answer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileServerUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileServerUnavailable, arguments: [])
+    }
+
+    /// Person profile: static row where the verification action is unavailable after a profile read failure.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileVerifyUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileVerifyUnavailable, arguments: [])
     }
 
     /// Shared Conversations with nothing shared.

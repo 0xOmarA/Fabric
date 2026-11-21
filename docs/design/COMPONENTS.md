@@ -138,3 +138,40 @@ their own measurement and hit testing.
 
 `ProfileIdentityLines` uses a 4 pt gap between visible identity fields on the profile panel and the
 pushed person page. It centres the 8 pt presence mark and 12 pt clock in the same column.
+
+## Profile panes and actions
+
+`ProfilePopover` fits the 72 pt picture, selectable name and user ID into the 340 pt card.
+Optional status and time lines take a 26 pt pitch. The footer fits one or two available actions.
+
+`PillAction` fits a title, icon and optional menu chevron in one native button. The details
+header and profile popover use the 28 pt compact face. The full profile uses the 30 pt face.
+A split segment shares its edge with the neighboring menu control. Press takes precedence
+over hover. The action's reach comes from what the caller can do.
+
+The Threads tab, Members tab and Shared Conversations use the kit's static skeleton and the
+inline weather line. The caller determines whether the read can be repeated before offering
+Try Again.
+
+`ProfilePaneHeading` fits the title and available Back action into a 44 pt row. Its 28 pt
+Close target sits in native glass. The initial page and each pushed page use the same heading.
+
+`DetailsCardDocument` gives About and pushed cards one scroll layout with a 16 pt first
+inset and gap and 24 pt below the final item. `DetailsPaneSurface` resolves the card fill
+for the sheet and profile and adds the sheet's body tint under the active title only.
+
+`DetailsSectionTab` shows a native section tab with an optional count, request dot or
+upgrade mark. The sheet supplies the labels and current selection. `InlineCopyConfirmation`
+fits the copy confirmation beside its link in the sheet. It has no pointer or keyboard target.
+
+`DetailsRowFace` measures the same native controls it places in each details row. The kit owns
+the row's height, label lines and optional control slots. The room or account supplies row data,
+edit policy and commands. `FragmentLinkControl` follows the measured fragments of a wrapped
+topic link and leaves the surrounding words selectable.
+
+`ProfileDocument` shares the photo, identity, actions and section placement between the pane and
+the pushed person page. `ProfileSplitAction` uses a 24 pt menu slot in the 30 pt profile call
+face. A direct Join or Show Call fills both slots. `MemberLookupField` uses the native search
+editor and cancel action inside the measured 36 pt field.
+
+`DetailsGlyphs` owns the custom template artwork shared by the sheet, its settings and profiles.

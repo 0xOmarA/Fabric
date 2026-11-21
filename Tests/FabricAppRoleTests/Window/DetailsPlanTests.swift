@@ -39,7 +39,8 @@ struct DetailsPlanTests {
         let failed = DetailsPlan.sharedCards([], server: .unavailable(.unavailable), caption: .serverDidNotList)
         let refused = DetailsPlan.sharedCards([], server: .unavailable(.notAllowed), caption: .serverDidNotList)
         let empty = DetailsPlan.sharedCards([], server: .complete(total: 0), caption: .none)
-        let page = try #require(DetailsPage.cards(title: L10n.detailsSharedConversations(), cards: waiting) { _ in }.cards)
+        let details = DetailsPage.cards(title: L10n.detailsSharedConversations(), cards: waiting) { _ in }
+        let page = try #require(details.cards)
         page.frame.size = size
 
         // Act
@@ -61,6 +62,30 @@ struct DetailsPlanTests {
         #expect(refused.flatMap(\.rows) == [.note(L10n.detailsSharedServerFailed())])
         #expect(empty.flatMap(\.rows) == [.note(L10n.detailsSharedNone())])
         #expect(page.loadingRow == nil)
+    }
+
+    /// An unsuccessful remote profile read keeps the identity and takes away the verification action (C-49).
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func profileServerTroubleKeepsKnownIdentity(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let loaded = DetailsPlan.personPage(of: Self.alice, name: "Mara", own: Self.me, account: Self.account())
+        let failed = DetailsPlan.personPage(of: Self.alice, name: loaded.name, own: Self.me, account: Self.account(), serverUnavailable: true)
+        let body = ProfileBodyView(content: loaded, inset: 14) { _ in }
+        let offerBefore = body.cardViews.flatMap(\.rowViews).contains { $0.rowCommand == .verify }
+
+        // Act
+        body.show(failed)
+        let size = CGSize(width: 380, height: body.height(forWidth: 380))
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in body })
+
+        // Assert
+        #expect(offerBefore)
+        #expect(bitmap.pixelsWide == 760)
+        #expect(body.content.name == loaded.name && body.userID.stringValue == loaded.userID)
+        #expect(body.serverStatus.stringValue == L10n.detailsProfileServerUnavailable())
+        #expect(!body.serverStatus.isHidden && body.serverStatus.font?.pointSize == 13)
+        #expect(body.serverStatus.frame.minY > body.userID.frame.maxY)
+        #expect(!body.cardViews.flatMap(\.rowViews).contains { $0.rowCommand == .verify })
     }
 
     /// A member account, or a guest one, on a server advertising `version`.

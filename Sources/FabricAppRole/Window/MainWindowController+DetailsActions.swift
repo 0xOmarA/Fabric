@@ -57,6 +57,9 @@ extension MainWindowController {
         case .keySharing(let sharing):
             chooseKeySharing(sharing, of: room, in: session)
         case .verify:
+            if let person, details.personPage?.content.userID == person.rawValue, details.personPage?.content.serverUnavailable == true {
+                return
+            }
             if let peer {
                 if details.sheet != nil {
                     closeDetails()

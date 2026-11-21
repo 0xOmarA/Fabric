@@ -283,256 +283,141 @@ nonisolated package enum DetailsPillSize: Sendable, Hashable {
     }
 }
 
-/// An outlined pill of the sheet's pills row and the profile's buttons row (3.13.2, 3.13.3), as Slack's outlined buttons:
-/// its `DetailsPillSize`'s height and radius (28 pt and 4 in the sheet, 30 pt and 8 on the profile), `cardBackground`
-/// with a 1 pt `controlEdge`, a leading symbol, an optional Bold title (13 pt in the sheet, 15 pt on the profile) and
-/// an optional 9 pt `chevron.down`; a symbol alone sits in a 40 pt pill. A pill that is a segment of a split button (`outlined` false) leaves the fill and the edge to the
-/// split and draws only its hover. A disabled pill draws its symbol and title in `disabledGlyph`.
-package final class DetailsPillButton: NSButton, PointerHoverable {
-    /// The hover: only where the pointer is over the view and a click there would reach it.
+/// Adapts the room and profile facts to the common compound pill action.
+package final class DetailsPillButton: PillAction, PointerHoverable {
+    /// Tracks the pointer only where a click would reach the action.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
-    /// The pointing hand where a click on the pill acts.
+    /// Shows the pointing hand at the action's actual reach.
     package let pointerHand = PointerHand()
-    /// Shows or drops the hover look as the pointer hover changed.
-    package func pointerHoverChanged(_ hovered: Bool) {
-        self.hovered = hovered
-    }
     /// The leading symbol.
     package var symbol: SymbolName {
         didSet { needsLayout = true }
     }
-    /// A drawn glyph shown in place of the symbol (`DetailsGlyphs`), for a shape SF Symbols lacks.
+    /// A supplied glyph when the system symbols do not have the required shape.
     package var drawnGlyph: NSImage? {
         didSet { needsLayout = true }
     }
-    /// The title, if any.
+    /// The optional visible title.
     package var label: String? {
         didSet { needsLayout = true }
     }
-    /// The symbol's colour role.
+    /// The glyph's role in the current state.
     package var symbolInk: ColourRole = .bodyText {
         didSet { needsLayout = true }
     }
-    /// Whether the pill ends in a chevron.
+    /// Whether the action shows a trailing menu indication.
     private let chevron: Bool
-    /// Whether the pill draws its own fill and edge; a split button's segment does not.
-    private let outlined: Bool
-    /// The pill's size: the sheet header's or the profile's.
+    /// The action's measured placement.
     package let size: DetailsPillSize
-    /// The symbol's view.
-    private let glyph = NSImageView()
-    /// The title's view.
-    package let words: NSTextField
-    /// The chevron's view.
-    private let chevronGlyph = NSImageView()
-    /// The edge.
-    private let edge = InsideEdgeLayer()
-    /// Whether the pointer is over the pill.
-    private var hovered = false {
-        didSet {
-            if hovered != oldValue {
-                applyFill()
-            }
-        }
-    }
-    /// Whether the pill is pressed: the cell's tracking highlights it while the mouse is down on it.
-    private var pressed = false {
-        didSet {
-            if pressed != oldValue {
-                applyFill()
-            }
-        }
-    }
 
-    /// The cell's tracking highlights or unhighlights the pill: the pressed look follows.
-    override package func highlight(_ flag: Bool) {
-        super.highlight(flag)
-        pressed = flag
-    }
-
-    /// The state the pill draws: pressed over hovered over rest; a disabled pill stays at rest.
-    package var lookState: ContentButtonState {
-        guard isEnabled else {
-            return .rest
-        }
-        return pressed ? .pressed : hovered ? .hovered : .rest
-    }
-
-    /// A pill of `size` with `symbol`, an optional `title` and an optional chevron; `outlined` false for a split button's
-    /// segment.
+    /// Binds the room or profile action with its palette and native pointer handling.
     package init(symbol: SymbolName, title: String?, chevron: Bool = false, outlined: Bool = true, size: DetailsPillSize = .header) {
         self.symbol = symbol
         label = title
         self.chevron = chevron
-        self.outlined = outlined
         self.size = size
-        words = detailsLabel("", font: size.font)
-        super.init(frame: CGRect(x: 0, y: 0, width: size.height, height: size.height))
-        isBordered = false
-        self.title = ""
-        wantsLayer = true
-        layer?.addSublayer(edge)
-        layer?.cornerRadius = outlined ? size.radius : 0
-        layer?.cornerCurve = .continuous
-        chevronGlyph.image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold))
-        for view in [glyph, words, chevronGlyph] {
-            addSubview(view)
+        let edge = InsideEdgeLayer()
+        super.init(
+            placement: .details, words: detailsLabel("", font: size.font), height: size.height, radius: size.radius,
+            outlined: outlined, edge: edge, placeEdge: { rect, radius, width, colour in
+                edge.place(in: rect, radius: radius, width: width, colour: colour)
+            }, palette: { native, state, enabled in
+                Self.colours(in: native, state: state, enabled: enabled, symbol: .bodyText, outlined: outlined)
+            })
+        palette = { [weak self] native, state, enabled in
+            Self.colours(in: native, state: state, enabled: enabled, symbol: self?.symbolInk ?? .bodyText, outlined: outlined)
         }
         pointerHover.install(on: self)
         pointerHand.install(on: self)
     }
 
-    /// Pills are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+    /// Actions are built in code only.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Carries pointer reach through to the common paint.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        let before = self.hovered
+        setPillHovered(hovered)
+        if self.hovered != before {
+            HoverWork.lookChanges += 1
+        }
     }
 
-    /// The pill's width, as Slack's: 14 pt, the symbol, the title with its ink 5 pt after the symbol's, 6 pt and the
-    /// chevron, 14 pt; 40 pt with a symbol alone, 28 pt for a split button's segment.
+    /// Carries AppKit press changes through to its usual diagnostics.
+    override package func highlight(_ flag: Bool) {
+        let before = pressed
+        super.highlight(flag)
+        if pressed != before {
+            HoverWork.lookChanges += 1
+        }
+    }
+
+    /// A Call or request answer starts something others see and waits for window activation.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        isEnabled && !FirstClick.lies(self, inside: { $0 is DetailsCallSplitButton || $0 is DetailsRequestButtons })
+    }
+
+    /// The current state in the details button's caller-facing vocabulary.
+    package var lookState: ContentButtonState { ContentButtonState(pillState) }
+
+    /// The title and available icon define the spaced pill width.
     package var fittingWidth: CGFloat {
-        guard let label, !label.isEmpty else {
-            return outlined ? Self.symbolWidth : size.height
-        }
-        words.stringValue = label
-        words.sizeToFit()
-        return (Self.padding + glyphWidth + Self.titleGap + words.frame.width + (chevron ? 6 + 9 : 0) + Self.padding).rounded(.up)
+        bindContent()
+        return intrinsicContentSize.width
     }
 
-    /// The symbol's width: a drawn glyph's own, else 16 pt or a wider symbol's own.
-    private var glyphWidth: CGFloat {
-        drawnGlyph?.size.width ?? max(16, (FabricSymbol.image(SymbolUse(symbol, 14))?.size.width ?? 16).rounded(.up))
+    /// Installs the image and title using the measured slots.
+    private func bindContent() {
+        let image = drawnGlyph ?? FabricSymbol.image(SymbolUse(symbol, DetailsHeaderTokens.pillGlyph))
+        let width = drawnGlyph?.size.width ?? max(PillActionMetrics.symbolSide, (image?.size.width ?? 0).rounded(.up))
+        let menu = chevron ? FabricSymbol.image(SymbolUse(.chevronDown, PillActionMetrics.menuSize.width, .semibold)) : nil
+        showPill(title: label, image: image, width: width, menuImage: menu)
     }
 
-    /// The gap between the symbol's frame and the title's: with the title field's 2 pt inset, Slack's 5 pt from the
-    /// symbol's ink to the title's ("All new posts", `channel-header/039`; Message, `people/027`).
-    static let titleGap: CGFloat = 3
-
-    /// A pill's padding before its symbol and after its title or chevron.
-    private static let padding: CGFloat = 14
-    /// The width of a pill showing a symbol alone.
-    package static let symbolWidth: CGFloat = 40
-
-    /// Places the symbol, the title and the chevron, and colours the pill.
+    /// Resolves the action's roles before the kit places and paints the face.
     override package func layout() {
+        bindContent()
         super.layout()
-        let appearance = DesignAppearance(effectiveAppearance)
-        glyph.image = drawnGlyph ?? FabricSymbol.image(SymbolUse(symbol, 14))
-        let hasTitle = !(label ?? "").isEmpty
-        words.isHidden = !hasTitle
-        chevronGlyph.isHidden = !chevron || !hasTitle
-        if hasTitle {
-            words.stringValue = label ?? ""
-            words.sizeToFit()
-            let lead = max(Self.padding, ((bounds.width - fittingWidth) / 2).rounded() + Self.padding)
-            glyph.frame = CGRect(x: lead, y: (bounds.height - 16) / 2, width: glyphWidth, height: 16)
-            words.frame = CGRect(x: glyph.frame.maxX + Self.titleGap, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
-            chevronGlyph.frame = CGRect(x: words.frame.maxX + 6, y: (bounds.height - 10) / 2, width: 9, height: 10)
-        } else {
-            glyph.frame = CGRect(x: (bounds.width - 16) / 2, y: (bounds.height - 16) / 2, width: 16, height: 16)
-        }
-        let ink: ColourRole = isEnabled ? .bodyText : .disabledGlyph
-        glyph.contentTintColor = FabricColor.resolved(isEnabled ? symbolInk : .disabledGlyph, in: appearance).color
-        words.textColor = FabricColor.resolved(ink, in: appearance).color
-        chevronGlyph.contentTintColor = FabricColor.resolved(ink, in: appearance).color
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if outlined {
-            edge.place(in: bounds, radius: size.radius, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
-        }
-        edge.isHidden = !outlined
-        CATransaction.commit()
-        fillLayer()
     }
 
-    /// The fill for the pill's state (C67): an outlined pill's `cardBackground` at rest, `rowHover` while hovered and a
-    /// step darker while pressed; a split button's segment the same with nothing at rest. Only the layer's fill changes:
-    /// a hover or a press lays nothing out.
-    private func applyFill() {
-        HoverWork.lookChanges += 1
-        fillLayer()
+    /// Resolves the same C67 roles for the profile card and the details pills.
+    static func colours(in native: NSAppearance, state: ButtonFaceState, enabled: Bool, symbol: ColourRole, outlined: Bool) -> PillAction.Palette {
+        let appearance = DesignAppearance(native)
+        let ink: ColourRole = enabled ? .bodyText : .disabledGlyph
+        return PillAction.Palette(
+            fill: ContentButtonLook.fill(of: outlined ? .outlined : .plain, in: ContentButtonState(state), appearance: appearance),
+            text: FabricColor.resolved(ink, in: appearance).color,
+            glyph: FabricColor.resolved(enabled ? symbol : .disabledGlyph, in: appearance).color,
+            outline: outlined ? FabricColor.resolved(.controlEdge, in: appearance).color : nil)
     }
-
-    /// Sets the layer's fill for the state.
-    private func fillLayer() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.backgroundColor = ContentButtonLook.fill(of: outlined ? .outlined : .plain, in: lookState, appearance: DesignAppearance(effectiveAppearance))?.cgColor
-        CATransaction.commit()
-    }
-
-    /// The focus ring follows the pill's rounded rect: its words and symbol are subviews, so AppKit has no shape of its
-    /// own for it.
-    override package func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: size.radius, yRadius: size.radius).fill()
-    }
-
-    /// The ring's bounds.
-    override package var focusRingMaskBounds: NSRect {
-        bounds
-    }
-
-    /// A pill drawn again when it is enabled or disabled.
-    override package var isEnabled: Bool {
-        didSet { needsLayout = true }
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
-
 }
 
-/// One tab of the sheet's tab row: 13 pt Semibold, `bodyText` when selected and `metaText` otherwise; Members carries
-/// its count in 13 pt Regular and a 6 pt `accent` dot while requests wait, Settings its upgrade mark.
-package final class DetailsTabButton: NSButton, PointerHoverable {
-    /// The tab.
+/// Binds the shared details tab to the current sheet section and its accessibility name.
+package final class DetailsTabButton: DetailsSectionTab, PointerHoverable {
+    /// The section opened when this tab is activated.
     package let tab: DetailsTab
-    /// The hover: only where the pointer is over the tab and a click there would reach it.
+    /// Reaches the tab only when it can take a click.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
-    /// The pointing hand over the tab.
+    /// The hand shown over the native tab.
     package let pointerHand = PointerHand()
-    /// Whether the pointer is over the tab: an unselected tab's name draws in `bodyText` then (C35's tab row).
-    package private(set) var isHovered = false {
-        didSet {
-            if isHovered != oldValue {
-                HoverWork.lookChanges += 1
-                needsDisplay = true
-            }
-        }
-    }
 
-    /// Shows or drops the hover look as the pointer hover changed.
-    package func pointerHoverChanged(_ hovered: Bool) {
-        isHovered = hovered
-    }
-    /// The count after Members.
-    private let count: Int?
-    /// Whether requests wait.
-    private let requests: Int
-    /// Whether the upgrade mark follows Settings.
-    private let upgrade: Bool
-    /// The requests dot.
-    private let dot = CALayer()
-    /// Whether the tab is the selected one.
-    package var isSelected = false {
-        didSet { needsLayout = true }
-    }
-
-    /// The tab `tab` of `content`.
+    /// Applies the member count and outstanding requests or the Settings upgrade mark, where appropriate.
     init(tab: DetailsTab, content: DetailsSheetContent) {
         self.tab = tab
-        count = tab == .members ? content.members?.count : nil
-        requests = tab == .members ? content.members?.requests ?? 0 : 0
-        upgrade = tab == .settings && content.settings == .upgradeRecommended
-        super.init(frame: .zero)
-        isBordered = false
-        title = tab.title
-        setButtonType(.radio)
-        imagePosition = .noImage
-        wantsLayer = true
-        layer?.addSublayer(dot)
+        let count = tab == .members ? content.members?.count : nil
+        let requests = tab == .members ? content.members?.requests ?? 0 : 0
+        let upgrade = tab == .settings && content.settings == .upgradeRecommended
+        super.init(
+            title: tab.title, count: count?.formatted(),
+            upgrade: upgrade ? FabricSymbol.image(SymbolUse(.exclamationmarkCircle, DetailsHeaderTokens.upgradeGlyph)) : nil,
+            requestsWait: requests > 0, font: DetailsType.link, countFont: DetailsType.count
+        ) { native in
+            let appearance = DesignAppearance(native)
+            let meta = FabricColor.resolved(.metaText, in: appearance).color
+            return DetailsSectionTab.Palette(
+                normal: meta, active: FabricColor.resolved(.bodyText, in: appearance).color, detail: meta,
+                badge: FabricColor.resolved(.accent, in: appearance).color)
+        }
         setVoiceOverRole(.radioButton)
         if let count {
             setVoiceOverLabel(requests > 0 ? L10n.detailsTabMembersRequests(count: count, requests: requests) : "\(tab.title), \(count)")
@@ -548,71 +433,15 @@ package final class DetailsTabButton: NSButton, PointerHoverable {
         pointerHand.install(on: self)
     }
 
-    /// Tabs are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
+    /// Tabs are constructed from the sheet's current content.
+    package required init?(coder: NSCoder) { nil }
 
-    /// The tab's title in the appearance: the name, the count, and the upgrade mark.
-    private func titleString(in appearance: DesignAppearance) -> NSAttributedString {
-        let name = nameInk(in: appearance)
-        let meta = FabricColor.resolved(.metaText, in: appearance).color
-        let string = NSMutableAttributedString(string: tab.title, attributes: [.font: DetailsType.link, .foregroundColor: name])
-        if let count {
-            string.append(NSAttributedString(string: " \(count.formatted())", attributes: [.font: DetailsType.count, .foregroundColor: meta]))
+    /// Follows actual pointer reach without making the header lay out again.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        guard hovered != isHovered else {
+            return
         }
-        if upgrade, let image = FabricSymbol.image(SymbolUse(.exclamationmarkCircle, 11)) {
-            let attachment = NSTextAttachment()
-            attachment.image = image
-            attachment.bounds = CGRect(x: 0, y: -1, width: 12, height: 12)
-            string.append(NSAttributedString(string: " "))
-            string.append(NSAttributedString(attachment: attachment))
-            string.addAttribute(.foregroundColor, value: meta, range: NSRange(location: string.length - 1, length: 1))
-        }
-        return string
-    }
-
-    /// The tab's width: its title and the dot.
-    var fittingWidth: CGFloat {
-        let width = titleString(in: DesignAppearance(effectiveAppearance)).size().width.rounded(.up)
-        return width + (requests > 0 ? 10 : 0)
-    }
-
-    /// Draws the title and the dot.
-    override package func layout() {
-        super.layout()
-        let appearance = DesignAppearance(effectiveAppearance)
-        attributedTitle = titleString(in: appearance)
-        state = isSelected ? .on : .off
-        setVoiceOverValue(isSelected)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        dot.isHidden = requests == 0
-        dot.frame = CGRect(x: bounds.width - 6, y: (bounds.height - 6) / 2, width: 6, height: 6)
-        dot.cornerRadius = 3
-        dot.backgroundColor = FabricColor.resolved(.accent, in: appearance).color.cgColor
-        CATransaction.commit()
-    }
-
-    /// The title draws flush left in its frame, in its hover's ink.
-    override package func draw(_ dirtyRect: NSRect) {
-        let shown = titleString(in: DesignAppearance(effectiveAppearance))
-        shown.draw(at: CGPoint(x: 0, y: (bounds.height - shown.size().height) / 2))
-    }
-
-    /// The name's ink as drawn now: `bodyText` while selected or hovered, `metaText` otherwise; for tests.
-    package var drawnNameColour: NSColor? {
-        nameInk(in: DesignAppearance(effectiveAppearance))
-    }
-
-    /// The name's ink: `bodyText` while selected or hovered, `metaText` otherwise.
-    private func nameInk(in appearance: DesignAppearance) -> NSColor {
-        FabricColor.resolved(isSelected || isHovered ? .bodyText : .metaText, in: appearance).color
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
+        isHovered = hovered
+        HoverWork.lookChanges += 1
     }
 }

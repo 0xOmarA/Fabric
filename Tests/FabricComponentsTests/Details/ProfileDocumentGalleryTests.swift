@@ -1,0 +1,43 @@
+import AppKit
+import FabricComponents
+import Testing
+
+/// The panel and pushed profile share their picture and gated action rows.
+@MainActor
+struct ProfileDocumentGalleryTests {
+    /// The profile fits the measured photo and leaves the same reserved width when a lone action appears.
+    @Test(arguments: [260.0, 400.0], ComponentGalleryAppearance.allCases)
+    func profileDocumentFitsItsPictureAndActions(width: Double, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let photo = PersonPictureView(size: .profile(availableWidth: 0))
+        let name = NSTextField(labelWithString: "Mara")
+        let email = NSTextField(labelWithString: "@mara:example.org")
+        let clock = NSImageView()
+        let profile = ProfileDocument(
+            inset: 14, photo: photo, name: name, userID: email, presence: NSTextField(labelWithString: ""),
+            status: NSTextField(labelWithString: ""), clock: clock, localTime: NSTextField(labelWithString: ""),
+            serverStatus: NSTextField(labelWithString: ""))
+        let primary = NSButton(title: "Message", target: nil, action: nil)
+        let more = NSButton()
+        profile.addSubview(primary)
+        profile.addSubview(more)
+        profile.actionSlots = [.init(primary, overflow: false), .init(more, overflow: true)]
+
+        // Act
+        let height = profile.layoutProfile(width: width, apply: false)
+        let size = CGSize(width: width, height: height)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            _ = profile.layoutProfile(width: width, apply: true)
+            return profile
+        })
+
+        // Assert
+        #expect(bitmap.pixelsWide == Int(width * 2))
+        #expect(photo.frame.size == CGSize(width: width == 260 ? 174 : 210, height: width == 260 ? 174 : 210))
+        #expect(photo.frame.minY == 10)
+        #expect(name.frame.minY - photo.frame.maxY == 16)
+        #expect(primary.frame.minX == 14 && primary.frame.height == 30)
+        #expect(more.frame.minX - primary.frame.maxX == 8 && more.frame.width == 30)
+        #expect(height - more.frame.maxY == 24)
+    }
+}

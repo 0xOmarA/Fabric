@@ -31,6 +31,14 @@ package final class DetailsMembersView: NSView {
     package var onFind: (@MainActor (String) -> Void)?
     /// The filter line's click while the tab lists only the people with devices that are not verified: list everyone.
     package var onShowEveryone: (@MainActor () -> Void)?
+    /// Repeats a recoverable local list read.
+    package var onRetry: (@MainActor () -> Void)?
+    /// The current first-read placeholder or failure.
+    private var feedback = DetailsMembersContent.Feedback.none
+    /// The skeleton for a read that passes the delay.
+    package private(set) var loadingRow: SkeletonView?
+    /// The inline weather line while a read failed.
+    package private(set) var readFailure: InlineErrorLineView?
     /// The scroll view.
     package let scrollView = NSScrollView()
     /// The member table.
@@ -125,6 +133,7 @@ package final class DetailsMembersView: NSView {
     /// reloaded, so every other row, the hover under a still pointer and its ⋯ button stay. When people joined, left or
     /// moved the table is reloaded and the hover goes to the row now under the pointer.
     package func show(_ content: DetailsMembersContent) {
+        applyFeedback(content.feedback)
         let next = content.rows
         let moreChanged = content.more != more
         more = content.more
@@ -165,6 +174,45 @@ package final class DetailsMembersView: NSView {
         if let pointer {
             hover(at: pointer)
         }
+    }
+
+    /// Applies list feedback independently of row identity and scrolling.
+    private func applyFeedback(_ next: DetailsMembersContent.Feedback) {
+        guard feedback != next else {
+            return
+        }
+        feedback = next
+        loadingRow?.removeFromSuperview()
+        loadingRow = nil
+        readFailure?.removeFromSuperview()
+        readFailure = nil
+        if case .failed(let canRetry) = next {
+            let retry = canRetry ? StateAction(title: L10n.detailsTryAgain()) { [weak self] in self?.onRetry?() } : nil
+            let line = InlineErrorLineView(sentence: L10n.detailsMembersReadFailed(), retry: retry, appearance: DesignAppearance(effectiveAppearance))
+            readFailure = line
+            addSubview(line)
+        }
+        needsLayout = true
+    }
+
+    /// Measures the list state in the same column as Find members.
+    private func layoutFeedback(in field: CGRect, top: CGFloat) -> CGFloat {
+        if feedback == .loading, loadingRow?.frame.width != field.width {
+            loadingRow?.removeFromSuperview()
+            let row = SkeletonView.detailsRow(width: field.width)
+            addSubview(row)
+            loadingRow = row
+        }
+        let feedbackView = (loadingRow as NSView?) ?? (readFailure as NSView?)
+        guard let shown = feedbackView else {
+            return top
+        }
+        shown.frame.size.width = field.width
+        shown.layoutSubtreeIfNeeded()
+        let height = readFailure?.contentHeight ?? shown.frame.height
+        let y = isFlipped ? top : bounds.height - top - height
+        shown.frame = CGRect(x: field.minX, y: y, width: field.width, height: height)
+        return top + height + MemberLookupFieldMetrics.gap
     }
 
     /// What turns `old` into `next` when the rows both hold keep their order: the rows of `old` to take out, the rows of
@@ -293,11 +341,11 @@ package final class DetailsMembersView: NSView {
     /// fills the rest from 8 pt under it.
     override package func layout() {
         super.layout()
-        let top = DetailsFindField.top
+        let top = MemberLookupFieldMetrics.top
         let inset = DetailsMetrics.sideInset
-        let field = CGRect(x: inset, y: top, width: max(bounds.width - 2 * inset, 0), height: DetailsFindField.height)
+        let field = CGRect(x: inset, y: top, width: max(bounds.width - 2 * inset, 0), height: MemberLookupFieldMetrics.height)
         findField.frame = isFlipped ? field : CGRect(x: field.minX, y: bounds.height - field.maxY, width: field.width, height: field.height)
-        let listTop = top + DetailsFindField.height + DetailsFindField.gap
+        let listTop = layoutFeedback(in: field, top: field.maxY + MemberLookupFieldMetrics.gap)
         let list = CGRect(x: 0, y: listTop, width: bounds.width, height: max(bounds.height - listTop, 0))
         scrollView.frame = isFlipped ? list : CGRect(x: 0, y: 0, width: list.width, height: list.height)
         table.tableColumns.first?.width = bounds.width
@@ -871,105 +919,26 @@ final class DetailsMemberCell: NSView {
 /// `controlEdge` on `cardBackground`; the magnifier's 12.5 pt of ink 12.5 pt in, the 15 pt words 37.5 pt in, their cap
 /// height centred on the field, the placeholder in `bodyText` at 85 percent (Slack's measures #3B3B3B at its darkest,
 /// darker than `metaText`) and the typed text in `bodyText`.
-package final class DetailsFindField: NSSearchField {
-    /// The field's top under the tabs' edge.
-    package static let top: CGFloat = 17
-    /// The field's height.
-    package static let height: CGFloat = 36
-    /// The space between the field and the list's first row.
-    package static let gap: CGFloat = 8
-    /// The corner radius.
-    static let radius: CGFloat = 8
-    /// The words' inset from the leading edge.
-    static let textInset: CGFloat = 37.5
-    /// The magnifier's inset from the leading edge.
-    static let glyphInset: CGFloat = 11.5
-    /// The magnifier, 12.5 pt of ink as Slack's.
-    static let glyph = SymbolUse(.magnifyingglass, 13.5)
-    /// How far the words sit under the line's centre, so their cap height centres on the field as Slack's does.
-    static let textDrop: CGFloat = 1.5
-    /// The placeholder's share of `bodyText`.
-    static let placeholderAlpha: CGFloat = 0.85
-    /// The placeholder, kept to draw in the field's colours.
-    private var placeholder = ""
-
-    /// An empty field.
+package final class DetailsFindField: MemberLookupField {
+    /// Gives the kit field the native searching cell and the details palette.
     package init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 520, height: Self.height))
         let searchCell = DetailsFindFieldCell(textCell: "")
-        cell = searchCell
+        super.init(editorFont: DetailsType.row, editorCell: searchCell, palette: { native in
+            let appearance = DesignAppearance(native)
+            let ink = FabricColor.resolved(.bodyText, in: appearance)
+            return MemberLookupField.Palette(
+                ink: ink.color, fill: FabricColor.resolved(.cardBackground, in: appearance).color,
+                edge: FabricColor.resolved(.controlEdge, in: appearance).color,
+                placeholder: ink.withAlpha(MemberLookupFieldMetrics.placeholderAlpha).color)
+        }) { ink in
+            FabricSymbol.image(SymbolUse(.magnifyingglass, DetailsHeaderTokens.membersSearchGlyph)).map { BandSearchField.tinted($0, ink) }
+        }
         searchCell.field = self
-        isBezeled = false
-        isBordered = false
-        drawsBackground = false
-        isEditable = true
-        isSelectable = true
-        focusRingType = .exterior
-        font = DetailsType.row
-        usesSingleLineMode = true
-        cell?.wraps = false
-        cell?.isScrollable = true
         identifier = NSUserInterfaceItemIdentifier("fabric.details.findMembers")
-        applyColours()
     }
 
-    /// Fields are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The placeholder string, drawn in `bodyText` at `placeholderAlpha`.
-    override package var placeholderString: String? {
-        get { placeholder }
-        set {
-            placeholder = newValue ?? ""
-            applyColours()
-        }
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours()
-    }
-
-    /// The typed text's and the placeholder's colours in the field's appearance.
-    private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance)
-        textColor = FabricColor.resolved(.bodyText, in: appearance).color
-        placeholderAttributedString = NSAttributedString(
-            string: placeholder,
-            attributes: [.font: DetailsType.row, .foregroundColor: FabricColor.resolved(.bodyText, in: appearance).withAlpha(Self.placeholderAlpha).color])
-        needsDisplay = true
-    }
-
-    /// The fill, the edge and the magnifier, then the text over them.
-    override package func draw(_ dirtyRect: NSRect) {
-        let appearance = DesignAppearance(effectiveAppearance)
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius, yRadius: Self.radius)
-        FabricColor.resolved(.cardBackground, in: appearance).color.setFill()
-        shape.fill()
-        FabricColor.resolved(.controlEdge, in: appearance).color.setStroke()
-        shape.lineWidth = 1
-        shape.stroke()
-        if let symbol = FabricSymbol.image(Self.glyph) {
-            let glyph = BandSearchField.tinted(symbol, FabricColor.resolved(.bodyText, in: appearance).color)
-            let size = glyph.size
-            let rect = CGRect(x: Self.glyphInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
-            glyph.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        }
-        super.draw(dirtyRect)
-    }
-
-    /// The focus ring hugs the rounded field.
-    override package func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
-    }
-
-    /// The ring's bounds.
-    override package var focusRingMaskBounds: NSRect {
-        bounds
-    }
+    /// The native cell is installed in code.
+    package required init?(coder: NSCoder) { nil }
 }
 
 /// The find field's cell: the text after the magnifier, one line high and centred, and no search button.
@@ -978,12 +947,7 @@ final class DetailsFindFieldCell: AccessibleSearchFieldCell {
     override func searchTextRect(forBounds rect: NSRect) -> NSRect {
         let font = font ?? DetailsType.row
         let line = (font.ascender - font.descender + font.leading).rounded(.up)
-        let cancel = cancelButtonRect(forBounds: rect)
-        let inset = DetailsFindField.textInset - 2.5
-        let trailing = cancel.isEmpty ? rect.maxX - 10 : cancel.minX - 4
-        return NSRect(
-            x: rect.minX + inset, y: rect.minY + ((rect.height - line) / 2).rounded() + DetailsFindField.textDrop, width: max(trailing - rect.minX - inset, 0),
-            height: line)
+        return MemberLookupFieldMetrics.editorFrame(in: rect, lineHeight: line, cancel: cancelButtonRect(forBounds: rect))
     }
 
     /// The editor of a click sits where the placeholder is drawn.
@@ -1004,6 +968,6 @@ final class DetailsFindFieldCell: AccessibleSearchFieldCell {
 
     /// The cancel button, 16 pt, 10 pt from the trailing edge.
     override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
-        NSRect(x: rect.maxX - 26, y: rect.minY + ((rect.height - 16) / 2).rounded(), width: 16, height: 16)
+        MemberLookupFieldMetrics.cancelFrame(in: rect)
     }
 }

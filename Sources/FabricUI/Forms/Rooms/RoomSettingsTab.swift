@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -244,7 +245,7 @@ package final class SettingsCardView: FormSurfaceView {
                 switch glyph {
                 case .number: mark = FormKit.label("#", font: DetailsType.row, ink: .bodyText)
                 case .lock:
-                    let image = NSImageView(image: DetailsGlyphs.filledLock(height: 12))
+                    let image = NSImageView(image: DetailsGlyphs.filledLock(height: DetailsGlyphMetrics.valueLock))
                     image.contentTintColor = FabricColor.color(.bodyText)
                     mark = image
                 }

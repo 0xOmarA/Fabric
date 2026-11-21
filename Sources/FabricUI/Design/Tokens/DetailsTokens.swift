@@ -20,37 +20,37 @@ nonisolated package enum DetailsMetrics {
     /// The pills' height.
     package static let pillHeight = ConversationDetailsHeaderMetrics.pillHeight
     /// The pills' corner radius.
-    package static let pillRadius: CGFloat = 4
+    package static let pillRadius = PillActionMetrics.compactRadius
     /// The gap between pills.
     package static let pillGap = ConversationDetailsHeaderMetrics.pillGap
     /// The details sheet skeleton uses the first two C38 bar widths (§3.31.2).
     static let loadingBars = 2
     /// The body's first card under the hairline.
-    package static let bodyTop: CGFloat = 16
+    package static let bodyTop = DetailsCardDocumentMetrics.top
     /// The gap between cards.
-    package static let cardGap: CGFloat = 16
+    package static let cardGap = DetailsCardDocumentMetrics.gap
     /// The space after the last card.
-    package static let bodyFoot: CGFloat = 24
+    package static let bodyFoot = DetailsCardDocumentMetrics.foot
     /// A card's corner radius.
     package static let cardRadius = DetailsSectionMetrics.radius
     /// A row's side insets inside its card.
-    package static let rowInset: CGFloat = 20
+    package static let rowInset = DetailsRowMetrics.rowInset
     /// A label row's smallest height: the label's and the value's 22 pt lines with the padding, Slack's 76 pt between a
     /// card's lines (`channel-header/039`).
-    package static let labelRowMinimum: CGFloat = 76
+    package static let labelRowMinimum = DetailsRowMetrics.labelRowMinimum
     /// The line a card draws under each row and over its first, which Slack draws outside the rows' 76 pt (its card is
     /// 1 + 76 + 1 pt for one label row, `channel-header/039`).
     package static let cardLine = DetailsSectionMetrics.rule
     /// The space above and below a row's text.
-    package static let labelRowPadding: CGFloat = 16
+    package static let labelRowPadding = DetailsRowMetrics.labelRowPadding
     /// A line of a row's 15 pt text.
-    package static let rowLine: CGFloat = 22
+    package static let rowLine = DetailsRowMetrics.rowLine
     /// Every other row's height: one 22 pt line with the padding, as Slack's Leave channel row.
-    package static let row: CGFloat = 54
+    package static let row = DetailsRowMetrics.row
     /// A subtitle row with one line of subtitle: the title's line, an 18 pt subtitle line and the padding.
-    package static let subtitleRowOne: CGFloat = 72
+    package static let subtitleRowOne = DetailsRowMetrics.subtitleRowOne
     /// The Name row's avatar.
-    package static let identityAvatar: CGFloat = 48
+    package static let identityAvatar = DetailsRowMetrics.identityAvatar
     /// The title row's avatar for a group or a space.
     package static let titleAvatar = ConversationDetailsHeaderMetrics.avatarSide
     /// A member row and the Add People row.
@@ -60,32 +60,32 @@ nonisolated package enum DetailsMetrics {
     /// A member's avatar and the Add People tile.
     package static let memberAvatar: CGFloat = 36
     /// A conversation row's height (Shared Conversations, Add Conversations…).
-    package static let conversationRow: CGFloat = 32
+    package static let conversationRow = DetailsRowMetrics.conversationRow
     /// A conversation row's avatar.
-    package static let conversationAvatar: CGFloat = 20
+    package static let conversationAvatar = DetailsRowMetrics.conversationAvatar
     /// The member row's hover ⋯ button.
     package static let memberMore: CGFloat = 26
+    /// The initial size of the profile pane before the host supplies its viewport.
+    static let profilePanelInitialSize = CGSize(width: 400, height: 700)
     /// The profile panel's header: Slack's pane title row, with no edge under it.
-    package static let panelHeader: CGFloat = 44
-    /// The profile panel's title row.
-    package static let panelTitleRow: CGFloat = 44
+    package static let panelHeader = ProfilePaneHeadingMetrics.height
     /// The profile body's side insets.
-    package static let panelInset: CGFloat = 14
+    package static let panelInset = ProfilePaneHeadingMetrics.inset
     /// The profile photo's largest side, measured in SM61.
     package static let photoMaximum = PersonPictureTokens.profileMaximum
     /// What the photo leaves of the panel's width.
     package static let photoMargin = PersonPictureTokens.profileMargin
     /// The space above the photo, under the title row.
-    package static let photoTop: CGFloat = 10
+    package static let photoTop = ProfileDocumentMetrics.photoTop
     /// The profile photo's corner radius (DESIGN 3.13.3).
     package static let photoRadius = PersonPictureTokens.profileRadius
     /// The profile's overflow button's side: square, as tall as the profile's buttons.
     package static let overflowSide: CGFloat = profileButtonHeight
     /// The profile's buttons' height: Slack's profile pane buttons, about 29.5 pt in `people/027` at 2x and 32 pt in the
     /// gallery's profile.
-    package static let profileButtonHeight: CGFloat = 30
+    package static let profileButtonHeight = ProfileSplitActionMetrics.height
     /// The profile's buttons' corner radius: Slack's 8 pt (`people/027`: 16 px at 2x).
-    package static let profileButtonRadius: CGFloat = 8
+    package static let profileButtonRadius = ProfileSplitActionMetrics.radius
     /// How many buttons share the profile's row, the overflow aside: Slack's two (Message and Huddle, `people/033`; Set a
     /// status and View as, the gallery's profile), each about 45 percent of the pane, so a lone button keeps that width.
     package static let profileButtonShares = 2
@@ -102,6 +102,8 @@ nonisolated package enum DetailsMetrics {
 enum DetailsType {
     /// The sheet's title: 22 pt Black, as Slack's modal titles.
     static var title: NSFont { FabricFont.font(size: 22, weight: .black, design: .standard) }
+    /// The C70 copy confirmation's 13 pt Semibold caption.
+    static var confirmation: NSFont { FabricFont.font(size: 13, weight: .semibold, design: .standard) }
     /// The profile's name: 22 pt Black, as Slack's profile pane names the person (`people/030`: the x-height of
     /// "sieun" against the 18 pt "Profile" gives 22.3 pt).
     static var profileName: NSFont { FabricFont.font(size: 22, weight: .black, design: .standard) }
@@ -139,6 +141,64 @@ nonisolated enum DetailsHeaderTokens {
     static let backGlyph: CGFloat = 13
     /// The public room's number glyph.
     static let numberGlyph: CGFloat = 20.25
+    /// The symbol inside a titled details action.
+    static let pillGlyph: CGFloat = 14
+    /// The close glyph of the profile pane inside its glass circle.
+    static let profileCloseGlyph: CGFloat = 12.5
+    /// The quiet Back button's face radius.
+    static let profileBackRadius: CGFloat = 6
+    /// The verification seal beside a 22 pt profile name.
+    static let profileSealGlyph: CGFloat = 15
+    /// The inline box that contains the verified seal.
+    static let profileSealBox: CGFloat = 17
+    /// Optical offset for the seal on the name's baseline.
+    static let profileSealBaseline: CGFloat = -1
+    /// The search magnifier’s symbol size, giving 12.5 pt of visible ink.
+    static let membersSearchGlyph: CGFloat = 13.5
+    /// The Settings tab’s upgrade mark.
+    static let upgradeGlyph: CGFloat = 11
     /// The filled lock before a private room's title.
     static let lockSize: CGFloat = 18
+}
+
+extension DetailsType {
+    /// Slack's line pitch for wrapped text in `font`: 22 pt for its 15 pt text and 18 pt for its 13 pt, the line heights
+    /// its pages give them (1.4667 and 1.3846 of the size); a Description wraps on 22 pt lines (`channel-header/039`).
+    static func pitch(of font: NSFont) -> CGFloat {
+        (font.pointSize >= 15 ? font.pointSize * 22 / 15 : font.pointSize * 18 / 13).rounded()
+    }
+
+    /// The attributes that set text in `font` on Slack's pitch, each line's glyphs centred on its line as Slack's are: a
+    /// paragraph of exactly the pitch, and the baseline raised by half of what the pitch leaves of the font's height.
+    static func lineAttributes(for font: NSFont) -> [NSAttributedString.Key: Any] {
+        let pitch = pitch(of: font)
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = pitch
+        style.maximumLineHeight = pitch
+        style.lineBreakMode = .byWordWrapping
+        return [.paragraphStyle: style, .baselineOffset: baselineLift(for: font)]
+    }
+
+    /// How far the line's attributes raise its glyphs above AppKit's layout baseline.
+    private static func baselineLift(for font: NSFont) -> CGFloat {
+        max((pitch(of: font) - (font.ascender - font.descender)) / 2, 0)
+    }
+
+    /// The distance from AppKit's layout baseline to the middle of a lined label's capital letters.
+    static func capCentreAboveBaseline(for font: NSFont) -> CGFloat {
+        baselineLift(for: font) + font.capHeight / 2
+    }
+
+    /// `string` set on Slack's pitch for `font`, every run keeping its own attributes.
+    static func lined(_ string: NSAttributedString, font: NSFont) -> NSAttributedString {
+        let lined = NSMutableAttributedString(attributedString: string)
+        lined.addAttributes(lineAttributes(for: font), range: NSRange(location: 0, length: lined.length))
+        return lined
+    }
+
+    /// Shows `text` in `field` in its font on Slack's pitch; the field's text colour still applies.
+    static func setLined(_ field: NSTextField, _ text: String) {
+        let font = field.font ?? DetailsType.row
+        field.attributedStringValue = lined(NSAttributedString(string: text, attributes: [.font: font]), font: font)
+    }
 }

@@ -5727,6 +5727,9 @@
 /* The Members tab's line while the member list is partial. */
 "detailsLoadingAllMembers" = "Loading all members…";
 
+/* Members tab: inline weather line when the member list cannot be read. */
+"detailsMembersReadFailed" = "Fabric couldn’t read this conversation’s members.";
+
 /* The Members tab's group of people who asked to join. */
 "detailsGroupAskedToJoin" = "Asked to join";
 
@@ -5897,6 +5900,12 @@
 
 /* Caption of Shared Conversations when the server did not answer. */
 "detailsSharedServerFailed" = "Your server didn't list shared conversations; showing the ones on this Mac.";
+
+/* Person profile: secondary identity line when the person's server did not answer. */
+"detailsProfileServerUnavailable" = "Their server isn’t responding.";
+
+/* Person profile: static row where the verification action is unavailable after a profile read failure. */
+"detailsProfileVerifyUnavailable" = "Verification is unavailable.";
 
 /* Shared Conversations with nothing shared. */
 "detailsSharedNone" = "You aren't in any conversation with this person.";

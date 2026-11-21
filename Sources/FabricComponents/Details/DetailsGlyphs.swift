@@ -1,5 +1,25 @@
 package import AppKit
 
+/// Intrinsic sizes of the template artwork used by Details and profiles (DESIGN §3.13).
+nonisolated package enum DetailsGlyphMetrics {
+    /// A small filled lock in a text value.
+    package static let valueLock: CGFloat = 12
+    /// The ringing notifications bell.
+    package static let ringingBellSide: CGFloat = 14
+    /// The status clock in the preview card.
+    package static let cardClock: CGFloat = 18
+    /// The outline Message glyph.
+    package static let messageSide: CGFloat = 14
+    /// The three-dot overflow tile.
+    package static let overflowSide: CGFloat = 16
+    /// The diameter of one overflow dot.
+    package static let overflowDot: CGFloat = 3.5
+    /// Space between overflow dots.
+    package static let overflowGap: CGFloat = 2.5
+    /// The outline Add People artwork.
+    package static let addPeople = CGSize(width: 20, height: 18)
+}
+
 /// The few glyphs of the details that SF Symbols has no form of, drawn as template images in Slack's shapes, as the
 /// typing dots are drawn (DESIGN.md 2.8): the private room's filled padlock at the join-rule positions of the details'
 /// title and Name value, the vertical ⋮ of the profile's overflow, and the outline person with a plain plus of Add
@@ -15,7 +35,7 @@ package enum DetailsGlyphs {
             let stroke = max(height / 8, 1.5)
             let bodyHeight = rect.height * 0.58
             let body = NSBezierPath(roundedRect: CGRect(x: 0, y: 0, width: rect.width, height: bodyHeight), xRadius: stroke, yRadius: stroke)
-            FabricColor.color(.bodyText).setFill()
+            NSColor.black.setFill()
             body.fill()
             let shackleWidth = rect.width - 2 * (stroke + rect.width * 0.08)
             let left = (rect.width - shackleWidth) / 2
@@ -27,7 +47,7 @@ package enum DetailsGlyphs {
             shackle.line(to: CGPoint(x: left, y: top - radius))
             shackle.appendArc(withCenter: CGPoint(x: left + radius, y: top - radius), radius: radius, startAngle: 180, endAngle: 0, clockwise: true)
             shackle.line(to: CGPoint(x: left + shackleWidth, y: bodyHeight - stroke))
-            FabricColor.color(.bodyText).setStroke()
+            NSColor.black.setStroke()
             shackle.stroke()
             return true
         }
@@ -36,11 +56,11 @@ package enum DetailsGlyphs {
     }
 
     /// Slack's vertical overflow ⋮: three `dot` pt dots `gap` pt apart in a `side` pt square.
-    package static func verticalEllipsis(side: CGFloat = 16, dot: CGFloat = 3.5, gap: CGFloat = 2.5) -> NSImage {
+    package static func verticalEllipsis(side: CGFloat = DetailsGlyphMetrics.overflowSide, dot: CGFloat = DetailsGlyphMetrics.overflowDot, gap: CGFloat = DetailsGlyphMetrics.overflowGap) -> NSImage {
         let image = NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
             let column = dot * 3 + gap * 2
             var y = (rect.height - column) / 2
-            FabricColor.color(.bodyText).setFill()
+            NSColor.black.setFill()
             for _ in 0..<3 {
                 NSBezierPath(ovalIn: CGRect(x: (rect.width - dot) / 2, y: y, width: dot, height: dot)).fill()
                 y += dot + gap
@@ -55,7 +75,7 @@ package enum DetailsGlyphs {
     /// and 12.5 pt tall (a round dome over straight sides that flare to the rim, a small clapper under the rim) with one
     /// short arc outside each shoulder, every line 1.3 pt with round ends.
     package static func ringingBell() -> NSImage {
-        let image = NSImage(size: CGSize(width: 14, height: 14), flipped: true) { _ in
+        let image = NSImage(size: CGSize(width: DetailsGlyphMetrics.ringingBellSide, height: DetailsGlyphMetrics.ringingBellSide), flipped: true) { _ in
             drawRingingBell(offset: CGPoint(x: 0.4, y: 0.75))
             return true
         }
@@ -68,7 +88,7 @@ package enum DetailsGlyphs {
         func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: x + offset.x, y: y + offset.y)
         }
-        FabricColor.color(.bodyText).setStroke()
+        NSColor.black.setStroke()
         let centre = at(6.6, 4.6)
         let bell = NSBezierPath()
         bell.lineWidth = 1.3
@@ -95,7 +115,7 @@ package enum DetailsGlyphs {
 
     /// Slack's Message glyph, `side` pt square, as its profile pane draws it (`people/027`): a round speech bubble whose
     /// tail is the square bottom trailing corner, stroked at a ninth of the side.
-    package static func roundBubble(side: CGFloat = 14) -> NSImage {
+    package static func roundBubble(side: CGFloat = DetailsGlyphMetrics.messageSide) -> NSImage {
         let image = NSImage(size: CGSize(width: side, height: side), flipped: true) { _ in
             let line = side / 9.3
             let radius = side / 2 - line / 2
@@ -107,7 +127,7 @@ package enum DetailsGlyphs {
             bubble.appendArc(withCenter: centre, radius: radius, startAngle: 0, endAngle: 90, clockwise: true)
             bubble.line(to: CGPoint(x: centre.x + radius, y: centre.y + radius))
             bubble.close()
-            FabricColor.color(.bodyText).setStroke()
+            NSColor.black.setStroke()
             bubble.stroke()
             return true
         }
@@ -118,11 +138,11 @@ package enum DetailsGlyphs {
     /// Slack's local-time clock, `side` pt square, as its profile card and pane draw it (`people/022`, `people/024`): a ring
     /// stroked at a tenth of the side, its hands at three o'clock, the hour hand along the radius to the right and the
     /// minute hand up, with round ends.
-    package static func clock(side: CGFloat = 18) -> NSImage {
+    package static func clock(side: CGFloat = DetailsGlyphMetrics.cardClock) -> NSImage {
         let image = NSImage(size: CGSize(width: side, height: side), flipped: true) { _ in
             let ring = side * 0.097
             let centre = CGPoint(x: side / 2, y: side / 2)
-            FabricColor.color(.bodyText).setStroke()
+            NSColor.black.setStroke()
             let face = NSBezierPath(ovalIn: CGRect(x: ring / 2, y: ring / 2, width: side - ring, height: side - ring))
             face.lineWidth = ring
             face.stroke()
@@ -143,7 +163,7 @@ package enum DetailsGlyphs {
     /// Slack's add-people glyph, 20 x 18 pt: the outline person (a round head over rounded shoulders) with a plain plus,
     /// no badge circle, at its lower trailing corner, every line 1.6 pt.
     package static func personPlus() -> NSImage {
-        let image = NSImage(size: CGSize(width: 20, height: 18), flipped: false) { _ in
+        let image = NSImage(size: DetailsGlyphMetrics.addPeople, flipped: false) { _ in
             drawPersonPlus()
             return true
         }
@@ -153,7 +173,7 @@ package enum DetailsGlyphs {
 
     /// Strokes the add-people glyph's lines into the current context.
     private static func drawPersonPlus() {
-        FabricColor.color(.bodyText).setStroke()
+        NSColor.black.setStroke()
         let width: CGFloat = 1.6
         let head = NSBezierPath(ovalIn: CGRect(x: 3.6, y: 9.4, width: 7, height: 7))
         head.lineWidth = width

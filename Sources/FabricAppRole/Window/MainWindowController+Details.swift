@@ -459,7 +459,8 @@ extension MainWindowController {
     private func membersFeed(
         of model: MemberListModel, room: RoomId, facts: DetailsRoomFacts, sheet: DetailsSheetController, session: AccountSession
     ) -> DetailsMembersFeed {
-        let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler) { [weak self, weak sheet, weak session] rows in
+        let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler, clock: parts.time.continuous) {
+            [weak self, weak sheet, weak session] rows in
             guard let self, let sheet, let session else {
                 return
             }
@@ -469,6 +470,7 @@ extension MainWindowController {
             sheet.show(self.sheetContent(of: room, facts: current, members: rows, settings: sheet.settings != nil, in: session))
         }
         sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
+        sheet.members.onRetry = { [weak feed] in feed?.retry() }
         sheet.members.onFind = { [weak feed] text in feed?.find(text) }
         sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
         feed.withoutKeys = { [weak self] in
@@ -510,7 +512,7 @@ extension MainWindowController {
     private func memberFacts(_ facts: DetailsRoomFacts, in session: AccountSession) -> DetailsMemberFacts {
         DetailsMemberFacts(
             own: session.surface.account.userId, canInvite: DetailsPlan.canInvite(facts: facts, account: session.capabilities.current),
-            capabilities: facts.capabilities)
+            capabilities: facts.capabilities, knownJoined: facts.joinedCount)
     }
 
     /// Opens the profile panel of `peer` for the one-to-one conversation `room` in the right card slot, registered with
@@ -1247,7 +1249,7 @@ package enum DetailsPlan {
         let star: HeaderStar = joined && !facts.isSpace && account.availability(of: .tagRoom) == .offered ? (facts.favourite ? .on : .off) : .absent
         let level = facts.notifications.map(notifications)
         let notifies = joined && !facts.isSpace && account.availability(of: .setRoomNotificationLevel) == .offered
-        let membersTab = facts.isSpace ? nil : DetailsMembersTab(count: members?.count ?? 0, requests: members?.requests ?? 0)
+        let membersTab = facts.isSpace ? nil : DetailsMembersTab(count: members?.count ?? facts.joinedCount, requests: members?.requests ?? 0)
         let about =
             facts.isSpace
             ? spaceCards(name: name, room: room, facts: facts, account: account, photo: photo)
@@ -1540,12 +1542,18 @@ package enum DetailsPlan {
     /// The person rows every profile of another person holds: Verify… while the account has not verified them, the
     /// static Verified row with the seal once it has (no second verification is offered), a row saying how many of their
     /// devices their server lists wrongly when it lists any (EI 1.14; nothing to press), and Shared Conversations.
-    package static func personCards(name: String, account: AccountCapabilities, trust: PersonTrust = .unverified) -> [DetailsCard] {
+    package static func personCards(
+        name: String, account: AccountCapabilities, trust: PersonTrust = .unverified, serverUnavailable: Bool = false
+    ) -> [DetailsCard] {
         var rows: [DetailsRow] = []
         if trust.isVerified {
             rows.append(.staticValue(symbol: .checkmarkSealFill, title: L10n.detailsVerified(), value: nil))
         } else if account.availability(of: .verifyOtherDevice) == .offered {
-            rows.append(.action(title: L10n.detailsVerifyPerson(name: UserText(name)), symbol: .personBadgeShieldCheckmark, isDestructive: false, command: .verify))
+            if serverUnavailable {
+                rows.append(.note(L10n.detailsProfileVerifyUnavailable()))
+            } else {
+                rows.append(.action(title: L10n.detailsVerifyPerson(name: UserText(name)), symbol: .personBadgeShieldCheckmark, isDestructive: false, command: .verify))
+            }
         }
         if trust.wronglyListed > 0 {
             // No control beside it: nothing the user does changes a device the server lists wrongly (EI 1.14).
@@ -1563,13 +1571,16 @@ package enum DetailsPlan {
     /// `offersMessage`; the user's own page holds the identity alone.
     package static func personPage(
         of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true,
-        presence: DetailsPresence? = nil, status: String? = nil, localTime: ProfileLocalTime? = nil, trust: PersonTrust = .unverified
+        presence: DetailsPresence? = nil, status: String? = nil, localTime: ProfileLocalTime? = nil, trust: PersonTrust = .unverified,
+        serverUnavailable: Bool = false
     ) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(
             context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user), name: name, userID: user.rawValue,
             isVerified: !isOwn && trust.isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow], cards: isOwn ? [] : personCards(name: name, account: account, trust: trust))
+            buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
+            cards: isOwn ? [] : personCards(name: name, account: account, trust: trust, serverUnavailable: serverUnavailable),
+            serverUnavailable: !isOwn && serverUnavailable)
     }
 
     /// The Encryption page (3.13.15) of an encrypted conversation: the row again with what it means, then, while the

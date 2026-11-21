@@ -9,27 +9,9 @@ internal import FabricStrings
 /// then the user ID, the presence line, the status message and the Local Time line in 15 pt on 22 pt lines 4 pt apart),
 /// the row of outlined 30 pt buttons (radius 8, 15 pt Bold words), each half the row less the square overflow, then the
 /// sections, each under a hairline across the pane.
-package final class ProfileBodyView: NSView {
+package final class ProfileBodyView: ProfileDocument {
     /// What it shows.
     package private(set) var content: ProfileContent
-    /// The body's side insets.
-    private let inset: CGFloat
-    /// The photo.
-    private let photo = PersonPictureView(size: .profile(availableWidth: 0))
-    /// The name and the seal.
-    package let name = detailsLabel("", font: DetailsType.profileName, lines: 2)
-    /// The user ID.
-    package let userID = detailsLabel("", font: DetailsType.identity)
-    /// The presence mark.
-    private let presenceMark = CAShapeLayer()
-    /// The presence words.
-    package let presence = detailsLabel("", font: DetailsType.identity)
-    /// The status message.
-    package let status = detailsLabel("", font: DetailsType.identity, lines: 2)
-    /// The clock of the Local Time line.
-    private let clock = NSImageView()
-    /// The Local Time line.
-    package let localTime = detailsLabel("", font: DetailsType.identity)
     /// The buttons, in the content's order; the call split button's entry is its call segment.
     package private(set) var buttons: [DetailsPillButton] = []
     /// The call split button, where the content has one.
@@ -47,33 +29,27 @@ package final class ProfileBodyView: NSView {
     /// A body of `content` with `inset` side insets, its controls sending `command`.
     package init(content: ProfileContent, inset: CGFloat, command: @escaping @MainActor (DetailsCommand) -> Void) {
         self.content = content
-        self.inset = inset
         self.command = command
-        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
-        wantsLayer = true
+        super.init(
+            inset: inset, photo: PersonPictureView(size: .profile(availableWidth: 0)),
+            name: detailsLabel("", font: DetailsType.profileName, lines: 2),
+            userID: detailsLabel("", font: DetailsType.identity), presence: detailsLabel("", font: DetailsType.identity),
+            status: detailsLabel("", font: DetailsType.identity, lines: 2), clock: NSImageView(),
+            localTime: detailsLabel("", font: DetailsType.identity),
+            serverStatus: detailsLabel(L10n.detailsProfileServerUnavailable(), font: DetailsType.meta, lines: 2))
         userID.isSelectable = true
         userID.lineBreakMode = .byTruncatingMiddle
         clock.image = DetailsGlyphs.clock(side: ProfileIdentityLines.clockSide)
-        for view in [photo, name, userID, presence, status, clock, localTime] {
-            addSubview(view)
-        }
-        layer?.addSublayer(presenceMark)
         show(content)
     }
 
-    /// Bodies are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
+    /// Bodies are assembled in code.
+    package required init?(coder: NSCoder) { nil }
 
     /// Shows `content`.
     package func show(_ content: ProfileContent) {
         self.content = content
+        serverStatus.isHidden = !content.serverUnavailable
         updatePicture(content.photo)
         userID.stringValue = content.userID
         presence.stringValue = content.presence.map(Self.longText) ?? ""
@@ -118,9 +94,16 @@ package final class ProfileBodyView: NSView {
             addSubview(pill)
             return pill
         }
+        actionSlots = zip(content.buttons, buttons).map { role, button in
+            if case .call = role, let callSplit {
+                return .init(callSplit, overflow: false)
+            }
+            return .init(button, overflow: role == .overflow)
+        }
         cardViews.forEach { $0.removeFromSuperview() }
         cardViews = content.cards.map { DetailsCardView(card: $0, style: .section(inset: inset), command: command) }
         cardViews.forEach(addSubview)
+        sections = cardViews
         // The seal is a picture inside the name, which VoiceOver cannot read: the name says "Verified" in words, its
         // tooltip says who is verified (3.14.5), and the body is one group whose label holds the whole identity block,
         // so a reader of the window finds the person's standing beside their user ID.
@@ -141,115 +124,31 @@ package final class ProfileBodyView: NSView {
 
     /// The body's height at `width`.
     package func height(forWidth width: CGFloat) -> CGFloat {
-        layoutParts(width: width, apply: false)
+        prepareIdentity()
+        return layoutProfile(width: width, apply: false)
     }
 
     /// Lays the parts out.
     override package func layout() {
         super.layout()
-        _ = layoutParts(width: bounds.width, apply: true)
-        applyColours()
+        prepareIdentity()
+        _ = layoutProfile(width: bounds.width, apply: true)
     }
 
-    /// Places every part at `width` when `apply`, and returns the height they take.
-    private func layoutParts(width: CGFloat, apply: Bool) -> CGFloat {
-        let textWidth = max(width - 2 * inset, 0)
-        let pictureSize = PersonPictureSize.profile(availableWidth: width)
-        let side = pictureSize.side
-        var y = DetailsMetrics.photoTop
-        if apply {
-            photo.pictureSize = pictureSize
-            photo.frame = CGRect(x: ((width - side) / 2).rounded(), y: y, width: side, height: side)
-        }
-        y += side + 16
+    /// Resolves the identity before measuring it through either host.
+    private func prepareIdentity() {
         name.attributedStringValue = nameString(in: DesignAppearance(effectiveAppearance))
-        let nameHeight = name.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
-        if apply {
-            name.frame = CGRect(x: inset, y: y, width: textWidth, height: nameHeight)
-        }
-        y += nameHeight
-        /// Places the visible label after its predecessor and returns its optional mark's frame.
-        func place(_ label: NSTextField, glyphSide: CGFloat = 0, wraps: Bool = false) -> CGRect {
-            let textHeight = wraps
-                ? label.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
-                : label.fittingSize.height
-            let line = ProfileIdentityLines.line(after: y, inset: inset, width: textWidth, textHeight: textHeight, glyphSide: glyphSide)
-            if apply {
-                label.frame = line.text
-            }
-            y = line.bottom
-            return line.glyph
-        }
-        _ = place(userID)
-        presence.isHidden = presence.stringValue.isEmpty
-        presenceMark.isHidden = presence.isHidden || content.presence?.mark == AvatarMark.none
-        if !presence.isHidden {
-            let pathInset = ProfileIdentityLines.presencePathInset
-            let side = presenceMark.isHidden ? 0 : ProfileIdentityLines.presenceSide + 2 * pathInset
-            let glyph = place(presence, glyphSide: side)
-            if apply, !presenceMark.isHidden {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                presenceMark.frame = glyph
-                presenceMark.path = Shapes.ellipse(CGRect(origin: .zero, size: glyph.size).insetBy(dx: pathInset, dy: pathInset))
-                CATransaction.commit()
-            }
-        }
-        status.isHidden = status.stringValue.isEmpty
-        if !status.isHidden {
-            _ = place(status, wraps: true)
-        }
-        localTime.isHidden = localTime.stringValue.isEmpty
-        clock.isHidden = localTime.isHidden
-        if !localTime.isHidden {
-            let glyph = place(localTime, glyphSide: ProfileIdentityLines.clockSide)
-            if apply {
-                clock.frame = glyph
-            }
-        }
-        if !buttons.isEmpty {
-            y += 16
-            // Slack's buttons sit side by side, each taking one of two equal shares of the row less the overflow (about
-            // 45 percent of the pane, `people/033`, the gallery's profile), a lone one too; the overflow is a square
-            // after them.
-            let stretching = content.buttons.count { $0 != .overflow }
-            let shares = max(stretching, DetailsMetrics.profileButtonShares)
-            let fixed = DetailsMetrics.overflowSide + DetailsMetrics.pillGap
-            let shared = ((textWidth - fixed - CGFloat(shares - 1) * DetailsMetrics.pillGap) / CGFloat(shares)).rounded(.down)
-            var x = inset
-            for (index, button) in buttons.enumerated() {
-                let buttonWidth = content.buttons[index] == .overflow ? DetailsMetrics.overflowSide : shared
-                if apply {
-                    let frame = CGRect(x: x, y: y, width: buttonWidth, height: DetailsMetrics.profileButtonHeight)
-                    if case .call = content.buttons[index], let split = callSplit {
-                        split.frame = frame
-                    } else {
-                        button.frame = frame
-                    }
-                }
-                x += buttonWidth + DetailsMetrics.pillGap
-            }
-            y += DetailsMetrics.profileButtonHeight
-        }
-        y += cardViews.isEmpty ? 0 : 16
-        for card in cardViews {
-            let height = card.height(forWidth: width)
-            if apply {
-                card.frame = CGRect(x: 0, y: y, width: width, height: height)
-            }
-            y += height
-        }
-        return y + DetailsMetrics.bodyFoot
+        applyColours()
     }
 
     /// The name with the seal after a verified person's.
     private func nameString(in appearance: DesignAppearance) -> NSAttributedString {
         let string = NSMutableAttributedString(
             string: content.name, attributes: [.font: DetailsType.profileName, .foregroundColor: FabricColor.resolved(.nameText, in: appearance).color])
-        if content.isVerified, let seal = FabricSymbol.image(SymbolUse(.checkmarkSealFill, 15)) {
+        if content.isVerified, let seal = FabricSymbol.image(SymbolUse(.checkmarkSealFill, DetailsHeaderTokens.profileSealGlyph)) {
             let attachment = NSTextAttachment()
             attachment.image = seal
-            attachment.bounds = CGRect(x: 0, y: -1, width: 17, height: 17)
+            attachment.bounds = CGRect(x: 0, y: DetailsHeaderTokens.profileSealBaseline, width: DetailsHeaderTokens.profileSealBox, height: DetailsHeaderTokens.profileSealBox)
             string.append(NSAttributedString(string: " "))
             string.append(NSAttributedString(attachment: attachment))
             string.addAttribute(.foregroundColor, value: FabricColor.resolved(.accent, in: appearance).color, range: NSRange(location: string.length - 1, length: 1))
@@ -270,22 +169,15 @@ package final class ProfileBodyView: NSView {
         presence.textColor = ink(.bodyText)
         status.textColor = ink(.bodyText)
         localTime.textColor = ink(.bodyText)
+        serverStatus.textColor = ink(.metaText)
         clock.contentTintColor = ink(.bodyText)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        switch content.presence {
-        case .online:
-            presenceMark.fillColor = ink(.presenceOnline).cgColor
-            presenceMark.strokeColor = nil
-        case .away:
-            presenceMark.fillColor = nil
-            presenceMark.strokeColor = ink(.metaText).cgColor
-            presenceMark.lineWidth = ProfileIdentityLines.awayStroke
-        case .lastActive, .offline, nil:
-            presenceMark.fillColor = nil
-            presenceMark.strokeColor = nil
-        }
-        CATransaction.commit()
+        let look: ProfileDocument.PresenceLook =
+            switch content.presence {
+            case .online: .online
+            case .away: .away
+            case .lastActive, .offline, nil: .none
+            }
+        showPresence(look, online: ink(.presenceOnline), away: ink(.metaText))
     }
 
     /// Routes the panel portrait through the shared picture tile.
@@ -324,123 +216,50 @@ package final class ProfileBodyView: NSView {
     }
 }
 
-/// The profile panel's header (DESIGN.md 3.13.3), Slack's profile pane's title row: "Profile" in 18 pt Black (or a
-/// page's title) and the close button in its 28 pt glass circle, 44 pt tall with no edge under it. It fills the right
-/// card's header slot, which takes its height.
-package final class ProfilePanelHeaderView: NSView {
-    /// The title.
-    package let titleLabel = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
-    /// The back button, while a page is pushed: a stop of the window's key-view loop and of F6 while Keyboard Navigation
-    /// is on, as the thread card's header buttons are (3.32.5); C67's plain button, `rowHover` while hovered and a step
-    /// darker while pressed.
-    package let back = DetailsHeaderIconButton(radius: 6)
-    /// The close button inside its glass circle, a key-view stop like `back`, its round plate shown the same way.
-    package let close = DetailsHeaderIconButton(radius: DetailsMetrics.closeSide / 2)
-    /// The 28 pt glass circle the close button sits in (2.9).
-    private let closeGlass = NSGlassEffectView()
-    /// The context row's symbol.
-    private let contextGlyph = NSImageView()
-    /// The context row's words.
-    package let contextLabel = detailsLabel("", font: DetailsType.meta)
-    /// The hard edge.
-    private let edge = CALayer()
-    /// What close does.
+/// Binds the profile pane's navigation to its window and translated title.
+package final class ProfilePanelHeaderView: ProfilePaneHeading {
+    /// The native title exposed to the pane's controller.
+    package let titleLabel: NSTextField
+    /// Back is available while a page is pushed.
+    package let back: DetailsHeaderIconButton
+    /// Close dismisses the panel.
+    package let close: DetailsHeaderIconButton
+    /// What Close does.
     var onClose: (@MainActor () -> Void)?
-    /// What back does.
+    /// What Back does.
     var onBack: (@MainActor () -> Void)?
 
-    /// An empty header.
+    /// Installs the native actions in the measured pane heading.
     init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: DetailsMetrics.panelHeader))
-        wantsLayer = true
-        titleLabel.setVoiceOverHeading()
-        close.isBordered = false
-        close.image = FabricSymbol.image(SymbolUse(.xmark, 12.5, .semibold))
-        close.imagePosition = .imageOnly
-        close.title = ""
-        close.toolTip = L10n.detailsClose()
-        close.setVoiceOverLabel(L10n.detailsClose())
+        let title = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
+        let back = DetailsHeaderIconButton(symbol: SymbolUse(.chevronLeft, DetailsHeaderTokens.backGlyph, .semibold),
+                                           label: L10n.detailsBack(), radius: DetailsHeaderTokens.profileBackRadius)
+        let close = DetailsHeaderIconButton(symbol: SymbolUse(.xmark, DetailsHeaderTokens.profileCloseGlyph, .semibold),
+                                            label: L10n.detailsClose(), radius: DetailsMetrics.closeSide / 2)
+        titleLabel = title
+        self.back = back
+        self.close = close
+        super.init(heading: title, back: back, close: close)
+        title.setVoiceOverHeading()
         close.target = self
         close.action = #selector(closeClicked(_:))
-        closeGlass.cornerRadius = DetailsMetrics.closeSide / 2
-        let closeContent = NSView()
-        closeContent.addSubview(close)
-        closeGlass.contentView = closeContent
-        back.isBordered = false
-        back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 13, .semibold))
-        back.imagePosition = .imageOnly
-        back.title = ""
-        back.toolTip = L10n.detailsBack()
-        back.setVoiceOverLabel(L10n.detailsBack())
         back.target = self
         back.action = #selector(backClicked(_:))
-        back.isHidden = true
-        for view in [back, titleLabel, closeGlass, contextGlyph, contextLabel] {
-            addSubview(view)
-        }
-        layer?.addSublayer(edge)
+        showPage(nil)
     }
 
     /// Headers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
+    required init?(coder: NSCoder) { nil }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Shows the context of `content`.
-    func show(_ context: ProfileContext?) {
-        switch context {
-        case .person(let name):
-            contextGlyph.image = FabricSymbol.image(SymbolUse(.bubbleLeft, 12))
-            contextLabel.stringValue = name
-        case .room(let name, let isPublic):
-            contextGlyph.image = FabricSymbol.image(SymbolUse(isPublic ? .number : .lock, 12))
-            contextLabel.stringValue = name
-        case nil:
-            contextGlyph.image = nil
-            contextLabel.stringValue = ""
-        }
-        needsLayout = true
-    }
-
-    /// Titles the header for a page titled `title` with its back button, or for the profile with none.
+    /// Titles a pushed page and makes its Back action reachable.
     func showPage(_ title: String?) {
-        titleLabel.stringValue = title ?? L10n.detailsProfile()
-        back.isHidden = title == nil
-        needsLayout = true
+        showTitle(title ?? L10n.detailsProfile(), canGoBack: title != nil)
     }
 
-    /// Lays the title row out and colours it, as Slack's profile pane: "Profile" at the pane's inset, the close at the
-    /// trailing end, no context row and no edge under it.
+    /// The title uses the current pane appearance.
     override package func layout() {
         super.layout()
-        let width = bounds.width
-        let titleCentre = DetailsMetrics.panelTitleRow / 2
-        let titleLeading: CGFloat = back.isHidden ? DetailsMetrics.panelInset : 8 + DetailsMetrics.closeSide + 4
-        back.frame = CGRect(x: 12, y: titleCentre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
-        titleLabel.sizeToFit()
-        titleLabel.frame = CGRect(
-            x: titleLeading, y: titleCentre - titleLabel.frame.height / 2, width: width - titleLeading - 56, height: titleLabel.frame.height)
-        closeGlass.frame = CGRect(
-            x: width - 12 - DetailsMetrics.closeSide, y: titleCentre - DetailsMetrics.closeSide / 2, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
-        close.frame = CGRect(x: 0, y: 0, width: DetailsMetrics.closeSide, height: DetailsMetrics.closeSide)
-        // Slack's pane names no conversation under its title: the panel's conversation is the one beside it.
-        contextGlyph.isHidden = true
-        contextLabel.isHidden = true
-        let appearance = DesignAppearance(effectiveAppearance)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        edge.isHidden = true
-        CATransaction.commit()
-        titleLabel.textColor = FabricColor.resolved(.nameText, in: appearance).color
-        contextGlyph.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
-        contextLabel.textColor = FabricColor.resolved(.metaText, in: appearance).color
-        close.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
-        back.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
+        titleLabel.textColor = FabricColor.resolved(.nameText, in: DesignAppearance(effectiveAppearance)).color
     }
 
     /// Colours follow the appearance.
@@ -449,12 +268,12 @@ package final class ProfilePanelHeaderView: NSView {
         needsLayout = true
     }
 
-    /// Close.
+    /// Close was pressed.
     @objc private func closeClicked(_ sender: Any?) {
         onClose?()
     }
 
-    /// Back.
+    /// Back was pressed.
     @objc private func backClicked(_ sender: Any?) {
         onBack?()
     }
@@ -521,7 +340,6 @@ package final class ProfilePanelController: NSViewController {
         scrollView = DetailsPageScrollView(body: body)
         super.init(nibName: nil, bundle: nil)
         header.onClose = { command(.close) }
-        header.show(content.context)
         header.onBack = { [weak self] in self?.pop() }
     }
 
@@ -557,8 +375,9 @@ package final class ProfilePanelController: NSViewController {
 
     /// The header (when embedded) and the scrolling body.
     override package func loadView() {
-        let container = ProfilePanelView(frame: CGRect(x: 0, y: 0, width: 400, height: 700))
-        container.wantsLayer = true
+        let container = DetailsPaneSurface(frame: CGRect(origin: .zero, size: DetailsMetrics.profilePanelInitialSize)) { native in
+            (FabricColor.resolved(.cardBackground, in: DesignAppearance(native)).color, nil)
+        }
         container.addSubview(scrollView)
         if embedsHeader {
             container.addSubview(header)
@@ -574,7 +393,6 @@ package final class ProfilePanelController: NSViewController {
     package func show(_ content: ProfileContent) {
         self.content = content
         body.show(content)
-        header.show(content.context)
         viewIfLoaded?.needsLayout = true
     }
 
@@ -590,10 +408,6 @@ package final class ProfilePanelController: NSViewController {
         for page in pages {
             page.body.frame = scrollView.frame
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        view.layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: DesignAppearance(view.effectiveAppearance)).color.cgColor
-        CATransaction.commit()
     }
 
     /// Escape closes the panel.
@@ -602,113 +416,47 @@ package final class ProfilePanelController: NSViewController {
     }
 }
 
-/// The profile panel's container: top-left coordinates, laid out by its controller, colours following the appearance.
-final class ProfilePanelView: NSView {
-    /// Lays the panel out.
-    var onLayout: (@MainActor () -> Void)?
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// The controller lays the parts out.
-    override func layout() {
-        super.layout()
-        onLayout?()
-    }
-
-    /// Colours follow the appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
-}
-
-/// An icon button of the profile panel's header (3.13.3): a key-view stop with the pointing hand (`KeyStopButton`), no
-/// fill at rest, `rowHover` while the pointer is over it where a click reaches it and that fill a step darker while it is
-/// pressed (C67's plain look, the lead's rule for quiet buttons of 2026-11-13), in a rounded rect of `radius`. Only the
-/// layer's fill changes on a hover or a press.
-package final class DetailsHeaderIconButton: KeyStopButton, PointerHoverable {
-    /// The hover: only where the pointer is over the button and a click there would reach it.
+/// Gives the shared C67 control the profile window's pointer and keyboard policy.
+package final class DetailsHeaderIconButton: ContentButtonView, PointerHoverable {
+    /// Checks that the pointer reaches the control.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
-    /// The plate's corner radius.
-    private let radius: CGFloat
-    /// Whether the pointer is over the button.
-    package private(set) var isHovered = false {
-        didSet {
-            if isHovered != oldValue {
-                applyFill()
-            }
-        }
-    }
-    /// Whether the mouse is down on the button.
-    package private(set) var isPressed = false {
-        didSet {
-            if isPressed != oldValue {
-                applyFill()
-            }
-        }
-    }
+    /// Shows the hand at its actual reach.
+    package let pointerHand = PointerHand()
 
-    /// A button whose plate has corners of `radius`.
-    init(radius: CGFloat) {
-        self.radius = radius
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = radius
-        layer?.cornerCurve = .continuous
+    /// Uses either the rounded Back slot or the glass Close circle.
+    init(symbol: SymbolUse, label: String, radius: CGFloat) {
+        let geometry = ContentButtonMetrics(height: DetailsMetrics.closeSide, radius: radius, padding: 0, outlineWidth: 0)
+        super.init(.icon(FabricSymbol.image(symbol), label), metrics: geometry) { native, state, _ in
+            let appearance = DesignAppearance(native)
+            return ContentButtonColours(
+                fill: ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: appearance),
+                ink: FabricColor.resolved(.bodyText, in: appearance).color)
+        }
+        keyboardNavigation = { [weak self] in
+            guard let self else {
+                return false
+            }
+            return ShellWindow.keyboardNavigation(for: self)
+        }
         pointerHover.install(on: self)
+        pointerHand.install(on: self)
     }
 
-    /// Built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
+    /// The pane installs its controls in code.
+    package required init?(coder: NSCoder) { nil }
 
-    /// The state the button draws: pressed over hovered over rest; a disabled button stays at rest.
-    package var lookState: ContentButtonState {
-        guard isEnabled else {
-            return .rest
-        }
-        return isPressed ? .pressed : isHovered ? .hovered : .rest
-    }
-
-    /// Shows or drops the hover look as the pointer hover changed.
+    /// Feeds pointer reach to the shared C67 face.
     package func pointerHoverChanged(_ hovered: Bool) {
-        isHovered = hovered
+        setHovered(hovered)
     }
 
-    /// The cell's tracking highlights or unhighlights the button: the pressed look follows.
-    override package func highlight(_ flag: Bool) {
-        super.highlight(flag)
-        isPressed = flag
-    }
-
-    /// The fill follows the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyFill()
-    }
-
-    /// The focus ring follows the plate.
+    /// The system focus indicator follows the visible shape.
     override package func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        NSBezierPath(roundedRect: bounds, xRadius: metrics.radius, yRadius: metrics.radius).fill()
     }
 
-    /// The ring's bounds.
-    override package var focusRingMaskBounds: NSRect {
-        bounds
-    }
-
-    /// Sets the layer's fill for the state.
-    private func applyFill() {
-        HoverWork.lookChanges += 1
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.backgroundColor = ContentButtonLook.fill(of: .plain, in: lookState, appearance: DesignAppearance(effectiveAppearance))?.cgColor
-        CATransaction.commit()
-    }
+    /// The system applies the focus mask to the button's hit area.
+    override package var focusRingMaskBounds: NSRect { bounds }
 }
 
 /// What the in-app driver reads of the profile's photo as drawn (`SuitePictures`): whose picture it is and what it

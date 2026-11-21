@@ -399,5 +399,109 @@
     ],
     "call": "\\bProfileIdentityLines\\.line\\(",
     "bypass": "\\b(?:let|var)\\s+identityGap\\s*:"
+  },
+  {
+    "name": "PillAction",
+    "owners": [
+      "Sources/FabricComponents/Controls/PillAction.swift"
+    ],
+    "call": "\\bshowPill\\s*\\(",
+    "bypass": "\\bclass\\s+PillAction\\s*:"
+  },
+  {
+    "name": "ProfilePopover",
+    "owners": [
+      "Sources/FabricComponents/Details/ProfilePopover.swift"
+    ],
+    "call": "\\blayoutPopover\\s*\\(background:",
+    "bypass": "\\bclass\\s+ProfilePopover\\s*:"
+  },
+  {
+    "name": "ProfilePaneHeading",
+    "owners": [
+      "Sources/FabricComponents/Details/ProfilePaneHeading.swift"
+    ],
+    "call": "\\bshowTitle\\s*\\([^\\n]*canGoBack:",
+    "bypass": "\\bclass\\s+ProfilePaneHeading\\s*:"
+  },
+  {
+    "name": "DetailsCardDocument",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsCardDocument.swift"
+    ],
+    "call": "\\bDetailsCardDocument\\s*\\(",
+    "bypass": "\\bclass\\s+DetailsBodyView\\s*:"
+  },
+  {
+    "name": "DetailsPaneSurface",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsPaneSurface.swift"
+    ],
+    "call": "\\bDetailsPaneSurface\\s*\\(",
+    "bypass": "\\bclass\\s+(?:DetailsSheetView|ProfilePanelView)\\s*:"
+  },
+  {
+    "name": "DetailsSectionTab",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsSectionTab.swift"
+    ],
+    "call": "\\bDetailsTabButton\\s*\\(",
+    "bypass": "\\bclass\\s+DetailsSectionTab\\s*:"
+  },
+  {
+    "name": "InlineCopyConfirmation",
+    "owners": [
+      "Sources/FabricComponents/Feedback/InlineCopyConfirmation.swift"
+    ],
+    "call": "\\bDetailsCopiedBubble\\s*\\(",
+    "bypass": "\\bclass\\s+InlineCopyConfirmation\\s*:"
+  },
+  {
+    "name": "DetailsRowFace",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsRowFace.swift"
+    ],
+    "call": "\\bSelf\\.face\\(of:",
+    "bypass": "\\bclass\\s+DetailsRowFace\\s*:"
+  },
+  {
+    "name": "ProfileSplitAction",
+    "owners": [
+      "Sources/FabricComponents/Controls/ProfileSplitAction.swift"
+    ],
+    "call": "\\bDetailsCallSplitButton\\s*\\(",
+    "bypass": "\\bclass\\s+ProfileSplitAction\\s*:"
+  },
+  {
+    "name": "MemberLookupField",
+    "owners": [
+      "Sources/FabricComponents/Controls/MemberLookupField.swift"
+    ],
+    "call": "\\bDetailsFindField\\s*\\(",
+    "bypass": "\\bclass\\s+MemberLookupField\\s*:"
+  },
+  {
+    "name": "ProfileDocument",
+    "owners": [
+      "Sources/FabricComponents/Details/ProfileDocument.swift"
+    ],
+    "call": "\\blayoutProfile\\s*\\(width:",
+    "bypass": "\\bclass\\s+ProfileDocument\\s*:"
+  },
+  {
+    "name": "DetailsGlyphs",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsGlyphs.swift"
+    ],
+    "call": "\\bDetailsGlyphs\\s*\\.\\s*(?:filledLock|ringingBell|clock|verticalEllipsis|personPlus|roundBubble)\\s*\\(",
+    "bypass": "\\benum\\s+DetailsGlyphs\\s*\\{"
+  },
+  {
+    "name": "FragmentLinkControl",
+    "owners": [
+      "Sources/FabricComponents/Controls/FragmentLinkControl.swift"
+    ],
+    "call": "\\bDetailsTopicLink\\s*\\(",
+    "bypass": "\\bclass\\s+FragmentLinkControl\\s*:"
   }
 ]

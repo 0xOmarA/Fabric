@@ -154,7 +154,7 @@ extension MainWindowController {
                 return
             }
             let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: nil)
-            self.details.panelPerson = PanelPerson(user: user, name: name, photo: photo)
+            self.details.panelPerson = PanelPerson(user: user, name: name, photo: photo, serverUnavailable: Self.serverUnavailable(profile.lookup))
             self.details.timeZones[user] = profile.timeZone
             if let facts, let room {
                 self.details.facts = facts
@@ -197,7 +197,8 @@ extension MainWindowController {
             return
         }
         let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: shown.name)
-        details.panelPerson = PanelPerson(user: user, name: name, photo: photo)
+        details.panelPerson = PanelPerson(
+            user: user, name: name, photo: photo, serverUnavailable: Self.serverUnavailable(profile.lookup, keeping: shown.serverUnavailable))
         details.timeZones[user] = profile.timeZone
         if let photo, photo != shown.photo {
             statistics.profilePhotos.append(photo)
@@ -205,6 +206,15 @@ extension MainWindowController {
         }
         redrawDetails(in: session)
         followLocalTime(in: session)
+    }
+
+    /// Keeps a previous trouble report through cancellation; an empty successful read clears it.
+    private static func serverUnavailable(_ lookup: ProfileLookup, keeping previous: Bool = false) -> Bool {
+        switch lookup {
+        case .failed(.connectivity), .failed(.outcomeUnknown), .failed(.serverTransient), .failed(.rateLimited), .failed(.protocolViolation): true
+        case .found, .notFound, .failed: false
+        case .cancelled: previous
+        }
     }
 
     /// The name and photo the person panel shows: the member event's that `stored` states, when the panel was opened from
@@ -247,6 +257,13 @@ extension MainWindowController {
         }
         let presence = Self.profilePresence(of: user, in: session)
         next = next.with(presence: presence.line, status: presence.status, localTime: localTime(of: user))
+        let unavailable = Self.serverUnavailable(profile.lookup, keeping: next.serverUnavailable)
+        if unavailable != next.serverUnavailable {
+            next = DetailsPlan.personPage(
+                of: user, name: next.name, own: session.surface.account.userId, account: session.capabilities.current,
+                offersMessage: next.buttons.contains(.message), presence: next.presence, status: next.status, localTime: next.localTime,
+                trust: trust(of: user), serverUnavailable: unavailable).with(photo: next.photo)
+        }
         if next != page.content {
             page.show(next)
         }
@@ -265,6 +282,9 @@ extension MainWindowController {
             closeDetails()
             openDirectMessage(with: user, in: session)
         case .verify:
+            guard details.panel?.content.serverUnavailable != true else {
+                return
+            }
             verify(user, name: details.panelPerson.map { $0.user == user ? $0.name : user.rawValue } ?? user.rawValue, in: session)
         default:
             if let room = details.room {
@@ -283,7 +303,7 @@ extension MainWindowController {
         return DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: account, photo: photo,
             offersMessage: account.availability(of: .startDirectChat) == .offered, presence: presence.line, status: presence.status,
-            localTime: localTime(of: user), trust: trust(of: user))
+            localTime: localTime(of: user), trust: trust(of: user), serverUnavailable: details.panelPerson?.serverUnavailable ?? false)
     }
 
     /// Follows the account's presence reports while the profile panel of `user` is open: a change of their presence or
@@ -555,7 +575,7 @@ extension MainWindowController {
         let rebuilt = DetailsPlan.personPage(
             of: user, name: shown.name, own: session.surface.account.userId, account: account,
             offersMessage: shown.buttons.contains(.message), presence: shown.presence, status: shown.status, localTime: shown.localTime,
-            trust: trust(of: user))
+            trust: trust(of: user), serverUnavailable: shown.serverUnavailable)
         page.show(rebuilt.with(photo: shown.photo))
     }
 
@@ -617,8 +637,17 @@ struct PanelPerson: Equatable {
     let name: String
     /// Their photo, as a stored member event of theirs states it; nil until read and without one.
     let photo: MxcUri?
-}
+    /// Whether the last completed lookup reported a failure.
+    let serverUnavailable: Bool
 
+    /// The last identity and read state for the panel.
+    init(user: UserId, name: String, photo: MxcUri?, serverUnavailable: Bool = false) {
+        self.user = user
+        self.name = name
+        self.photo = photo
+        self.serverUnavailable = serverUnavailable
+    }
+}
 
 /// A person page's name and photo read before it opened (`MainWindowController.openPersonPanel`): the photo's address,
 /// and its image when it was decoded in time.

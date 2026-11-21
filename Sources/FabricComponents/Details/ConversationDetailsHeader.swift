@@ -11,7 +11,7 @@ nonisolated package enum ConversationDetailsHeaderMetrics {
     /// The default height of the action pills.
     package static let pillHeight: CGFloat = 28
     /// Space between available header actions.
-    package static let pillGap: CGFloat = 8
+    package static let pillGap = PillActionMetrics.gap
     /// The title row, also used by a pushed page.
     package static let titleRow: CGFloat = 61
     /// The tab row, including the line underneath it.
