@@ -22,7 +22,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     /// The fixed header.
     package let header: DetailsSheetHeaderView
     /// The About tab's scroll view.
-    package let aboutScroll = NSScrollView()
+    package let aboutScroll = DetailsScrollView(document: DetailsCardDocument())
     /// The About tab's cards.
     package private(set) var aboutCards: [DetailsCardView] = []
     /// Schedules the departure of a confirmation the About tab shows ("Link copied") on the window's clock.
@@ -76,9 +76,6 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
             return (FabricColor.resolved(.cardBackground, in: appearance).color, FabricColor.resolved(.localNoticeFill, in: appearance).color)
         }
         container.onLayout = { [weak self] in self?.layoutParts() }
-        aboutScroll.hasVerticalScroller = true
-        aboutScroll.drawsBackground = false
-        aboutScroll.documentView = DetailsCardDocument()
         container.addSubview(aboutScroll)
         container.addSubview(members)
         if let settings {
@@ -256,7 +253,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
             surface.tinted = pages.isEmpty && selectedTab != .members
         }
         (aboutScroll.documentView as? DetailsCardDocument)?.fitSections(
-            aboutCards, viewport: aboutScroll.contentSize, columnWidth: width, inset: DetailsMetrics.sideInset)
+            aboutCards, viewport: aboutScroll.contentSize, columnWidth: aboutScroll.contentSize.width, inset: DetailsMetrics.sideInset)
     }
 }
 
@@ -299,7 +296,7 @@ package struct DetailsPage {
     @MainActor
     package static func person(_ profile: ProfileContent, command: @escaping @MainActor (DetailsCommand) -> Void) -> DetailsPage {
         let body = ProfileBodyView(content: profile, inset: DetailsMetrics.sideInset, command: command)
-        let scroll = DetailsPageScrollView(body: body)
+        let scroll = DetailsScrollView(document: body, fittedHeight: body.height(forWidth:))
         return DetailsPage(title: L10n.detailsProfile(), body: scroll, profile: body)
     }
 
@@ -314,7 +311,7 @@ package struct DetailsPage {
 }
 
 /// A page of cards stacked as the About tab stacks them, scrolling under the title row.
-package final class DetailsCardsPageView: NSScrollView {
+package final class DetailsCardsPageView: DetailsScrollView {
     /// The cards shown.
     package private(set) var cards: [DetailsCard]
     /// Their views.
@@ -331,10 +328,7 @@ package final class DetailsCardsPageView: NSScrollView {
         self.cards = cards
         self.inset = inset
         self.command = command
-        super.init(frame: .zero)
-        hasVerticalScroller = true
-        drawsBackground = false
-        documentView = DetailsCardDocument()
+        super.init(document: DetailsCardDocument())
         show(cards)
     }
 
@@ -350,6 +344,43 @@ package final class DetailsCardsPageView: NSScrollView {
         cardViews = cards.map { DetailsCardView(card: $0, command: command) }
         cardViews.forEach { documentView?.addSubview($0) }
         tile()
+    }
+
+    /// Shared Conversations keeps the first card's room targets and the focus on any retained row.
+    package func showConversationCards(_ cards: [DetailsCard], options: DisplayOptions) {
+        guard cards != self.cards else { return }
+        guard let list = cards.first, let first = cardViews.first, first.card.caption == list.caption else {
+            show(cards)
+            return
+        }
+        let inserted = first.showConversationRows(list)
+        for card in cardViews.dropFirst() { card.removeFromSuperview() }
+        let otherCards = cards.dropFirst().map { DetailsCardView(card: $0, command: command) }
+        otherCards.forEach { documentView?.addSubview($0) }
+        self.cards = cards
+        cardViews = [first] + otherCards
+        tile()
+        animateConversationInsertions(inserted, in: first, options: options)
+    }
+
+    /// Applies the standard row insertion or its reduced-motion fade after the card measures the new rows.
+    private func animateConversationInsertions(_ inserted: [DetailsRowView], in card: DetailsCardView, options: DisplayOptions) {
+        guard !inserted.isEmpty else { return }
+        card.layoutSubtreeIfNeeded()
+        for row in inserted {
+            guard let layer = row.layer else { continue }
+            let animation = FabricMotion.animation(for: .standard, property: .position, options: options)
+            if options.motion == .reduced {
+                animation.fromValue = 0
+                animation.toValue = 1
+            } else {
+                let end = layer.position
+                let start = CGPoint(x: end.x, y: end.y + row.frame.height / 2)
+                animation.fromValue = NSValue(point: start)
+                animation.toValue = NSValue(point: end)
+            }
+            layer.add(animation, forKey: animation.keyPath)
+        }
     }
 
     /// Adds or removes the single delayed placeholder below the cards.
@@ -385,33 +416,6 @@ package final class DetailsCardsPageView: NSScrollView {
         let height = loadingRow?.shapes.map(\.frame.maxY).max() ?? 0
         (documentView as? DetailsCardDocument)?.fitSections(
             cardViews, viewport: contentSize, columnWidth: width, inset: inset, placeholder: loadingRow, placeholderHeight: height)
-    }
-}
-
-/// A page's scroll view: its body as the document, as tall as it needs at the scroll view's width.
-final class DetailsPageScrollView: NSScrollView {
-    /// The body.
-    let body: ProfileBodyView
-
-    /// A scroll view of `body`.
-    init(body: ProfileBodyView) {
-        self.body = body
-        super.init(frame: .zero)
-        hasVerticalScroller = true
-        drawsBackground = false
-        documentView = body
-    }
-
-    /// Scroll views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Sizes the body to the clip view's width (the scroll view's less a legacy scroller's), at every change of either.
-    override func tile() {
-        super.tile()
-        let width = contentSize.width
-        body.frame = CGRect(x: 0, y: 0, width: width, height: max(body.height(forWidth: width), contentSize.height))
     }
 }
 

@@ -53,6 +53,8 @@ package final class DetailsMembersFeed: FrameClient {
     private var loading = false
     /// Whether the first read has taken long enough to draw a skeleton.
     private var showSkeleton = false
+    /// The query last typed, which may be ahead of the rows the store has read.
+    private var requestedFilter = MemberFilter("")
     /// Takes the rows.
     private let show: @MainActor (DetailsMembersContent) -> Void
     /// Reads the presence the runtime holds, once per frame: the lookup it returns gives a member's latest report, whose
@@ -135,7 +137,8 @@ package final class DetailsMembersFeed: FrameClient {
             updateLoading(false)
         }
         let rows = Self.rows(
-            of: content, facts: facts, presence: presence(), verified: verified(), withoutKeys: withoutKeys(), only: only, showSkeleton: showSkeleton)
+            of: content, facts: facts, presence: presence(), verified: verified(), withoutKeys: withoutKeys(), only: only, showSkeleton: showSkeleton,
+            requestedFilter: requestedFilter)
         guard rows != shown else {
             return
         }
@@ -179,7 +182,11 @@ package final class DetailsMembersFeed: FrameClient {
 
     /// Lists only the members Find members' `text` finds; every member for empty text.
     package func find(_ text: String) {
+        let filter = MemberFilter(text)
+        guard requestedFilter != filter else { return }
+        requestedFilter = filter
         model.find(text)
+        requestFrame()
     }
 
     /// Someone's presence changed: the rows are drawn again at the next frame, if they differ.
@@ -205,7 +212,8 @@ package final class DetailsMembersFeed: FrameClient {
     /// where `verified` says the account verified them.
     package static func rows(
         of content: MemberListContent, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence? = { _ in nil },
-        verified: (UserId) -> Bool = { _ in false }, withoutKeys: (UserId) -> [String] = { _ in [] }, only: Set<UserId>? = nil, showSkeleton: Bool = false
+        verified: (UserId) -> Bool = { _ in false }, withoutKeys: (UserId) -> [String] = { _ in [] }, only: Set<UserId>? = nil, showSkeleton: Bool = false,
+        requestedFilter: MemberFilter? = nil
     ) -> DetailsMembersContent {
         let feedback: DetailsMembersContent.Feedback
         let output: MemberListOutput?
@@ -220,7 +228,9 @@ package final class DetailsMembersFeed: FrameClient {
             (feedback, output) = (.none, shown)
         }
         if let output {
-            return rows(of: output, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, only: only, feedback: feedback)
+            return rows(
+                of: output, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, only: only, feedback: feedback,
+                requestedFilter: requestedFilter ?? output.filter)
         }
         let filtered = only != nil
         return DetailsMembersContent(
@@ -231,7 +241,7 @@ package final class DetailsMembersFeed: FrameClient {
     /// The Members tab's rows for one page of the list.
     private static func rows(
         of output: MemberListOutput, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence?, verified: (UserId) -> Bool,
-        withoutKeys: (UserId) -> [String], only: Set<UserId>?, feedback: DetailsMembersContent.Feedback
+        withoutKeys: (UserId) -> [String], only: Set<UserId>?, feedback: DetailsMembersContent.Feedback, requestedFilter: MemberFilter
     ) -> DetailsMembersContent {
         let keeps: (MemberListItem) -> Bool = { item in only?.contains(item.id) ?? true }
         let partial: Bool
@@ -266,13 +276,15 @@ package final class DetailsMembersFeed: FrameClient {
         // While only some people are listed, each group counts the people it shows: the room's totals would say more
         // people are listed than the filter keeps, and no more pages are asked for once the led people are loaded.
         let filtered = only != nil
+        let searching = !output.filter.isEmpty
+        let noMatches = searching && output.filter == requestedFilter && feedback == .none && ranked.isEmpty && invited.isEmpty && knocking.isEmpty
         return DetailsMembersContent(
-            addPeople: facts.canInvite && !filtered, partial: (partial || feedback != .none) && !filtered,
+            addPeople: facts.canInvite && !filtered && !searching, partial: (partial || feedback != .none) && !filtered,
             groups: [
                 DetailsMemberGroup(kind: .askedToJoin, members: knocking, total: filtered ? knocking.count : output.knocks),
                 DetailsMemberGroup(kind: .joined, members: ranked, total: filtered ? ranked.count : joinedTotal),
                 DetailsMemberGroup(kind: .invited, members: invited, total: filtered ? invited.count : output.invited),
-            ], more: more && !filtered, pendingInvites: filtered ? [] : pending, filtered: filtered, feedback: feedback)
+            ], more: more && !filtered, pendingInvites: filtered || searching ? [] : pending, filtered: filtered, feedback: noMatches ? .noMatches : feedback)
     }
 
     /// A member row of `item`, with the presence and status message `presence` gives a joined member (a request or an

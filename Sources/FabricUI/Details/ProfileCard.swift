@@ -226,8 +226,8 @@ final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
         let userID = detailsLabel(content.userID, font: Self.userIDFont, selectable: true)
         let status = content.status.flatMap { $0.isEmpty ? nil : detailsLabel($0, font: Self.lineFont, selectable: true) }
         let localTime = content.localTime.map { detailsLabel(L10n.detailsLocalTime(time: $0), font: Self.lineFont, selectable: true) }
-        let statusEmoji = NSTextField(labelWithString: "\u{1F4AC}")
-        let clock = NSImageView()
+        let statusEmoji = detailsLabel("\u{1F4AC}", font: FabricFont.emoji(size: ProfilePopoverType.statusEmoji))
+        let clock = DetailsGlyphs.clockView(side: ProfilePopoverMetrics.glyphSide)
         self.photo = photo
         self.name = name
         self.userID = userID
@@ -246,8 +246,6 @@ final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
         localTime?.delegate = self
         status?.toolTip = content.status
         photo.show(content.avatar)
-        clock.image = DetailsGlyphs.clock(side: ProfilePopoverMetrics.glyphSide)
-        statusEmoji.font = FabricFont.emoji(size: ProfilePopoverType.statusEmoji)
         name.toolTip = content.isVerified ? L10n.trustPersonVerified(name: UserText(content.name)) : nil
     }
 
@@ -291,27 +289,20 @@ final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
     /// The name in `nameText` with " (you)" after the user's own in the same type, as Slack's own card writes it, the seal
     /// in `accent` after a verified person's, and Slack's 9 pt presence dot 6 pt after them.
     private func nameString(in appearance: DesignAppearance) -> NSAttributedString {
-        let font = Self.nameFont
-        let ink = FabricColor.resolved(.nameText, in: appearance).color
-        let string = NSMutableAttributedString(string: content.name, attributes: [.font: font, .foregroundColor: ink])
-        if content.isYou {
-            string.append(NSAttributedString(string: " \(L10n.detailsYou())", attributes: [.font: font, .foregroundColor: ink]))
-        }
+        var marks: [ProfileIdentityName.Mark] = []
         if content.isVerified, let seal = FabricSymbol.image(SymbolUse(.checkmarkSealFill, ProfilePopoverType.sealSide)) {
-            let attachment = NSTextAttachment()
-            attachment.image = seal
-            attachment.bounds = CGRect(x: 0, y: ProfilePopoverType.sealBaseline, width: ProfilePopoverType.sealSide, height: ProfilePopoverType.sealSide)
-            string.append(NSAttributedString(string: " "))
-            string.append(NSAttributedString(attachment: attachment))
+            let bounds = CGRect(x: 0, y: ProfilePopoverType.sealBaseline, width: ProfilePopoverType.sealSide, height: ProfilePopoverType.sealSide)
+            marks.append(.init(image: seal, bounds: bounds, separated: true))
         }
         if let presence = content.presence {
-            let attachment = NSTextAttachment()
-            attachment.image = DetailsMemberCell.presenceImage(presence, in: appearance, side: ProfilePopoverType.presenceSide, leading: ProfilePopoverType.presenceGap)
-            attachment.bounds = CGRect(x: 0, y: ProfilePopoverType.presenceBaseline, width: ProfilePopoverType.presenceSide + ProfilePopoverType.presenceGap,
-                                       height: ProfilePopoverType.presenceSide)
-            string.append(NSAttributedString(attachment: attachment))
+            let image = DetailsMemberCell.presenceImage(presence, in: appearance, side: ProfilePopoverType.presenceSide, leading: ProfilePopoverType.presenceGap)
+            let bounds = CGRect(x: 0, y: ProfilePopoverType.presenceBaseline, width: ProfilePopoverType.presenceSide + ProfilePopoverType.presenceGap,
+                                height: ProfilePopoverType.presenceSide)
+            marks.append(.init(image: image, bounds: bounds))
         }
-        return string
+        return ProfileIdentityName.text(
+            content.name, suffix: content.isYou ? L10n.detailsYou() : nil, font: Self.nameFont,
+            ink: FabricColor.resolved(.nameText, in: appearance).color, marks: marks)
     }
 
     /// Colours follow the appearance.

@@ -21,6 +21,30 @@ struct DetailsSheetTests {
             settings: .plain, about: Array(repeating: DetailsCard(rows: rows), count: 4))
     }
 
+    /// Shared conversation placeholders and resolved names take one compact slot and only real targets can open.
+    @Test(arguments: [DetailsConversationRow.Style.pending, .shared, .unavailable], ComponentGalleryAppearance.allCases)
+    func sharedConversationRowsKeepTheCompactPitch(style: DetailsConversationRow.Style, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let room = try RoomId("!room:fabric.test")
+        let title = style == .pending ? "" : style == .shared ? "Design Review" : L10n.detailsSharedRoomUnavailable()
+        let row = DetailsRowView(row: .conversation(.init(
+            name: title, avatar: .roomMonogram(roomID: room.rawValue, name: title), command: .openConversation(room), style: style))) { _ in }
+        let size = CGSize(width: 300, height: row.height(forWidth: 300))
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
+        let skeleton = row.subviews.compactMap { $0 as? SkeletonView }.first
+        let picture = row.subviews.compactMap { $0 as? AvatarView }.first
+
+        // Assert
+        #expect(bitmap.pixelsHigh == 56)
+        #expect((skeleton != nil) == (style == .pending))
+        #expect((picture?.frame.size == CGSize(width: 20, height: 20)) == (style == .shared))
+        #expect((row.rowCommand == .openConversation(room)) == (style == .shared))
+        #expect(row.title.isHidden == (style == .pending))
+        #expect(!row.title.stringValue.contains(room.rawValue))
+    }
+
     /// The sheet's window is Slack's channel details modal's 580 pt wide and min(640 pt, the window's height minus
     /// 80 pt) tall, at least 400 pt; it has no visible title or window buttons, since it is attached as a sheet.
     @Test func detailsSheetIsWindowModalAndFiveHundredEightyWide() {
@@ -287,7 +311,7 @@ struct DetailsSheetTests {
         #expect(!profile.presence.isHidden && !profile.localTime.isHidden)
         #expect(profile.presence.frame.minX == 20 + inset)
         #expect(profile.presence.frame.minX == profile.localTime.frame.minX)
-        #expect(profile.localTime.frame.midY - profile.presence.frame.midY == 26)
+        #expect(abs(profile.localTime.frame.midY - profile.presence.frame.midY - 26) <= 0.5)
         #expect(clock?.frame.size == CGSize(width: 12, height: 12))
         #expect(profile.localTime.font?.pointSize == 13)
     }

@@ -34,12 +34,11 @@ package final class ProfileBodyView: ProfileDocument {
             inset: inset, photo: PersonPictureView(size: .profile(availableWidth: 0)),
             name: detailsLabel("", font: DetailsType.profileName, lines: 2),
             userID: detailsLabel("", font: DetailsType.identity), presence: detailsLabel("", font: DetailsType.identity),
-            status: detailsLabel("", font: DetailsType.identity, lines: 2), clock: NSImageView(),
+            status: detailsLabel("", font: DetailsType.identity, lines: 2), clock: DetailsGlyphs.clockView(side: ProfileIdentityLines.clockSide),
             localTime: detailsLabel("", font: DetailsType.meta),
             serverStatus: detailsLabel(L10n.detailsProfileServerUnavailable(), font: DetailsType.meta, lines: 2))
         userID.isSelectable = true
         userID.lineBreakMode = .byTruncatingMiddle
-        clock.image = DetailsGlyphs.clock(side: ProfileIdentityLines.clockSide)
         show(content)
     }
 
@@ -143,17 +142,13 @@ package final class ProfileBodyView: ProfileDocument {
 
     /// The name with the seal after a verified person's.
     private func nameString(in appearance: DesignAppearance) -> NSAttributedString {
-        let string = NSMutableAttributedString(
-            string: content.name, attributes: [.font: DetailsType.profileName, .foregroundColor: FabricColor.resolved(.nameText, in: appearance).color])
+        var marks: [ProfileIdentityName.Mark] = []
         if content.isVerified, let seal = FabricSymbol.image(SymbolUse(.checkmarkSealFill, DetailsHeaderTokens.profileSealGlyph)) {
-            let attachment = NSTextAttachment()
-            attachment.image = seal
-            attachment.bounds = CGRect(x: 0, y: DetailsHeaderTokens.profileSealBaseline, width: DetailsHeaderTokens.profileSealBox, height: DetailsHeaderTokens.profileSealBox)
-            string.append(NSAttributedString(string: " "))
-            string.append(NSAttributedString(attachment: attachment))
-            string.addAttribute(.foregroundColor, value: FabricColor.resolved(.accent, in: appearance).color, range: NSRange(location: string.length - 1, length: 1))
+            marks.append(.init(
+                image: seal, bounds: CGRect(x: 0, y: DetailsHeaderTokens.profileSealBaseline, width: DetailsHeaderTokens.profileSealBox, height: DetailsHeaderTokens.profileSealBox),
+                separated: true, ink: FabricColor.resolved(.accent, in: appearance).color))
         }
-        return string
+        return ProfileIdentityName.text(content.name, font: DetailsType.profileName, ink: FabricColor.resolved(.nameText, in: appearance).color, marks: marks)
     }
 
     /// Every colour in the body's appearance.
@@ -337,7 +332,7 @@ package final class ProfilePanelController: NSViewController {
         self.embedsHeader = embedsHeader
         self.command = command
         body = ProfileBodyView(content: content, inset: DetailsMetrics.panelInset, command: command)
-        scrollView = DetailsPageScrollView(body: body)
+        scrollView = DetailsScrollView(document: body, fittedHeight: body.height(forWidth:))
         super.init(nibName: nil, bundle: nil)
         header.onClose = { command(.close) }
         header.onBack = { [weak self] in self?.pop() }
@@ -425,7 +420,7 @@ package final class DetailsHeaderIconButton: ContentButtonView, PointerHoverable
 
     /// Uses either the rounded Back slot or the glass Close circle.
     init(symbol: SymbolUse, label: String, radius: CGFloat) {
-        let geometry = ContentButtonMetrics(height: DetailsMetrics.closeSide, radius: radius, padding: 0, outlineWidth: 0)
+        let geometry = ContentButtonMetrics(height: DetailsMetrics.closeSide, radius: radius, padding: 0, outlineWidth: 0, followsFaceFocusShape: true)
         super.init(.icon(FabricSymbol.image(symbol), label), metrics: geometry) { native, state, _ in
             let appearance = DesignAppearance(native)
             return ContentButtonColours(
@@ -450,13 +445,6 @@ package final class DetailsHeaderIconButton: ContentButtonView, PointerHoverable
         setHovered(hovered)
     }
 
-    /// The system focus indicator follows the visible shape.
-    override package func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: metrics.radius, yRadius: metrics.radius).fill()
-    }
-
-    /// The system applies the focus mask to the button's hit area.
-    override package var focusRingMaskBounds: NSRect { bounds }
 }
 
 /// What the in-app driver reads of the profile's photo as drawn (`SuitePictures`): whose picture it is and what it

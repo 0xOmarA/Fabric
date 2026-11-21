@@ -39,6 +39,8 @@ package final class DetailsMembersView: NSView {
     package private(set) var loadingRow: SkeletonView?
     /// The inline weather line while a read failed.
     package private(set) var readFailure: InlineErrorLineView?
+    /// One result line for a settled query with no matching members.
+    package private(set) var noMatches: InlineNoticeLine?
     /// The scroll view.
     package let scrollView = NSScrollView()
     /// The member table.
@@ -186,10 +188,22 @@ package final class DetailsMembersView: NSView {
         loadingRow = nil
         readFailure?.removeFromSuperview()
         readFailure = nil
+        noMatches?.removeFromSuperview()
+        noMatches = nil
         if case .failed(let canRetry) = next {
             let retry = canRetry ? StateAction(title: L10n.detailsTryAgain()) { [weak self] in self?.onRetry?() } : nil
             let line = InlineErrorLineView(sentence: L10n.detailsMembersReadFailed(), retry: retry, appearance: DesignAppearance(effectiveAppearance))
             readFailure = line
+            addSubview(line)
+        }
+        if next == .noMatches {
+            let sentence = detailsLabel(L10n.detailsNoMatchingMembers(), font: DetailsType.meta, lines: 0)
+            sentence.textColor = FabricColor.color(.fixed(.metaText), contrast: .standard)
+            let clear = ContentButton(title: L10n.detailsClearMemberSearch(), style: .smallOutlined)
+            clear.target = self
+            clear.action = #selector(clearMemberSearch)
+            let line = InlineNoticeLine(sentence: sentence, action: clear) { clear.contentTitleBaselineFromTop }
+            noMatches = line
             addSubview(line)
         }
         needsLayout = true
@@ -203,13 +217,14 @@ package final class DetailsMembersView: NSView {
             addSubview(row)
             loadingRow = row
         }
-        let feedbackView = (loadingRow as NSView?) ?? (readFailure as NSView?)
+        let line = (readFailure as InlineNoticeLine?) ?? noMatches
+        let feedbackView = (loadingRow as NSView?) ?? line
         guard let shown = feedbackView else {
             return top
         }
         shown.frame.size.width = field.width
         shown.layoutSubtreeIfNeeded()
-        let height = readFailure?.contentHeight ?? shown.frame.height
+        let height = line?.contentHeight ?? shown.frame.height
         let y = isFlipped ? top : bounds.height - top - height
         shown.frame = CGRect(x: field.minX, y: y, width: field.width, height: height)
         return top + height + MemberLookupFieldMetrics.gap
@@ -356,6 +371,15 @@ package final class DetailsMembersView: NSView {
         activate(row: table.clickedRow)
     }
 
+    /// Clears the typed filter, asks for the full list and puts focus back on Find members.
+    @objc private func clearMemberSearch() {
+        findField.stringValue = ""
+        findField.currentEditor()?.string = ""
+        applyFeedback(.none)
+        onFind?("")
+        FormKit.window(of: self)?.makeFirstResponder(findField)
+    }
+
     /// Return on the selected row acts as a click; the menu key or Control-Return opens the selected member's menu.
     override package func keyDown(with event: NSEvent) {
         if Self.asksForMenu(event) {
@@ -446,6 +470,9 @@ extension DetailsMembersView: NSSearchFieldDelegate {
     package func controlTextDidChange(_ notification: Notification) {
         guard notification.object as? NSSearchField === findField else {
             return
+        }
+        if feedback == .noMatches {
+            applyFeedback(.none)
         }
         onFind?(findField.stringValue)
     }

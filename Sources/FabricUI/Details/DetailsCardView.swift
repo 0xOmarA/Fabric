@@ -10,7 +10,7 @@ internal import FabricStrings
 func detailsLabel(_ text: String, font: NSFont, lines: Int = 1, selectable: Bool = false) -> NSTextField {
     let field: NSTextField
     if selectable {
-        field = lines == 1 ? SelectableDetailsLabel(labelWithString: text) : SelectableDetailsLabel(wrappingLabelWithString: text)
+        field = lines == 1 ? DetailsSelectableLabel(labelWithString: text) : DetailsSelectableLabel(wrappingLabelWithString: text)
         field.focusRingType = .none
         field.setVoiceOverRole(.staticText)
         if #unavailable(macOS 27) {
@@ -33,12 +33,6 @@ func detailsLabel(_ text: String, font: NSFont, lines: Int = 1, selectable: Bool
     return field
 }
 
-/// A label that takes pointer focus for selection and leaves the window's key-view loop to its controls.
-private final class SelectableDetailsLabel: NSTextField {
-    /// Skips the label when the window assigns keyboard focus through the key-view loop.
-    override var canBecomeKeyView: Bool { false }
-}
-
 /// A details card (C67, DESIGN.md 3.13.2), as Slack's channel details cards: `cardBackground` with radius 9 and a 1 pt
 /// `hairline` edge, its rows in the forms 3.13.2 names, separated by hairlines across the card; an optional caption
 /// sits above the card.
@@ -49,9 +43,11 @@ private final class SelectableDetailsLabel: NSTextField {
 /// ```
 package final class DetailsCardView: DetailsSection {
     /// The card.
-    package let card: DetailsCard
+    package private(set) var card: DetailsCard
     /// One view per row.
-    package let rowViews: [DetailsRowView]
+    package private(set) var rowViews: [DetailsRowView]
+    /// What any new row asks.
+    private let command: @MainActor (DetailsCommand) -> Void
     /// The card's one hover, on the shared tracker (`HoverTracker`, one per container): the pressable row (a disclosure,
     /// an action, a conversation row) or the label row's trailing link a click at the pointer would reach, or none where
     /// anything else takes the click (another control in a row, another card, a sheet or a menu over it).
@@ -75,6 +71,7 @@ package final class DetailsCardView: DetailsSection {
     ) {
         hover = HoverTracker(container: .detailsCard, clock: clock)
         self.card = card
+        self.command = command
         let rowViews = card.rows.map { DetailsRowView(row: $0, command: command) }
         self.rowViews = rowViews
         let caption = card.caption.map { detailsLabel($0, font: DetailsType.caption) }
@@ -99,6 +96,26 @@ package final class DetailsCardView: DetailsSection {
         }
         hover.changed = { [weak self] old, new in self?.showHover(from: old, to: new) }
         hover.install(on: self)
+    }
+
+    /// Keeps each shared room's live target while a new page or room avatar arrives.
+    func showConversationRows(_ next: DetailsCard) -> [DetailsRowView] {
+        hover.recompute(.exit)
+        let old = rowViews.reduce(into: [DetailsCommand: DetailsRowView]()) { rows, view in
+            if case .conversation(let conversation) = view.row { rows[conversation.command] = view }
+        }
+        var inserted: [DetailsRowView] = []
+        rowViews = next.rows.map { row in
+            if case .conversation(let conversation) = row, let existing = old[conversation.command], existing.updateConversation(conversation) {
+                return existing
+            }
+            let view = DetailsRowView(row: row, command: command)
+            if case .conversation(let conversation) = row, conversation.style == .shared { inserted.append(view) }
+            return view
+        }
+        card = next
+        replaceRows(rowViews.map { DetailsSection.Row($0, height: $0.height(forWidth:)) })
+        return inserted
     }
 
     /// The pressable row or the trailing link a click at `point` (window coordinates) would reach: one hit test of the
@@ -195,7 +212,7 @@ package final class DetailsCardView: DetailsSection {
 /// action row.
 package final class DetailsRowView: DetailsRowFace {
     /// The row.
-    package let row: DetailsRow
+    package private(set) var row: DetailsRow
     /// What the row's control does.
     private let command: @MainActor (DetailsCommand) -> Void
     /// The trailing link of a label row ("Edit", "Copy link"), or a link row's link (Show More): the shared link button,
@@ -237,6 +254,7 @@ package final class DetailsRowView: DetailsRowFace {
         var button: ContentButton?
         var checkbox: DetailsCheckbox?
         var select: DetailsSelectBox?
+        var placeholder: NSView?
         var topicLinks: [DetailsTopicLink] = []
         switch row {
         case .label(let label):
@@ -273,7 +291,8 @@ package final class DetailsRowView: DetailsRowFace {
             title = detailsLabel(disclosure.title, font: DetailsType.label)
             detail = disclosure.value.map { detailsLabel($0, font: DetailsType.row) }
             subtitle = disclosure.subtitle.map { detailsLabel($0, font: DetailsType.meta) }
-            symbol = disclosure.symbol.map { Self.glyph($0) }
+            let pointSize = disclosure.command == .sharedConversations ? ProfileDocumentMetrics.sharingSymbol : DetailsRowMetrics.actionSymbol
+            symbol = disclosure.symbol.map { Self.glyph($0, pointSize: pointSize) }
         case .notificationLevel(let text, let level, let menu):
             title = detailsLabel(text, font: DetailsType.label)
             let choices = DetailsNotificationMenuBuilder.menu(menu, current: level, title: level.title)
@@ -303,10 +322,18 @@ package final class DetailsRowView: DetailsRowFace {
         case .note(let text):
             title = detailsLabel(text, font: DetailsType.meta, lines: 0)
         case .conversation(let conversation):
-            title = detailsLabel(conversation.name, font: DetailsType.row)
-            let view = AvatarView(side: DetailsMetrics.conversationAvatar, surface: .card)
-            view.show(conversation.avatar)
-            avatar = view
+            title = detailsLabel(conversation.name, font: conversation.style == .unavailable ? DetailsType.meta : DetailsType.row)
+            switch conversation.style {
+            case .standard, .shared:
+                let view = AvatarView(side: DetailsMetrics.conversationAvatar, surface: .card)
+                view.show(conversation.avatar)
+                avatar = view
+            case .pending:
+                title.isHidden = true
+                placeholder = Self.sharedConversationPlaceholder()
+            case .unavailable:
+                break
+            }
         }
         self.link = link
         self.button = button
@@ -316,7 +343,7 @@ package final class DetailsRowView: DetailsRowFace {
         super.init(
             kind: Self.face(of: row), title: title, detail: detail, subtitle: subtitle, symbol: symbol, avatar: avatar,
             link: link, button: button, checkbox: checkbox, select: select, maximumSelectWidth: DetailsSelectBox.maximumWidth,
-            checkboxCapCentre: DetailsType.capCentreAboveBaseline(for: DetailsType.row), titleLinkAscender: DetailsType.link.ascender)
+            checkboxCapCentre: DetailsType.capCentreAboveBaseline(for: DetailsType.row), titleLinkAscender: DetailsType.link.ascender, placeholder: placeholder)
         for (index, topicLink) in topicLinks.enumerated() {
             addSubview(topicLink)
             topicLink.target = self
@@ -344,6 +371,21 @@ package final class DetailsRowView: DetailsRowFace {
         nil
     }
 
+    /// Refreshes an existing compact target without removing it from focus or the view tree.
+    func updateConversation(_ next: DetailsConversationRow) -> Bool {
+        guard case .conversation(let current) = row, current.command == next.command, current.style == next.style else { return false }
+        if current != next {
+            row = .conversation(next)
+            title.stringValue = next.name
+            if let picture = subviews.first(where: { $0 is AvatarView }) as? AvatarView {
+                picture.show(next.avatar)
+            }
+            configureAccessibility()
+            needsLayout = true
+        }
+        return true
+    }
+
     /// Chooses the kit's measured face for this row's use.
     private static func face(of row: DetailsRow) -> DetailsRowFace.Kind {
         switch row {
@@ -353,7 +395,7 @@ package final class DetailsRowView: DetailsRowFace {
         case .toggle: .toggle
         case .notificationLevel, .choice: .select
         case .note: .note
-        case .conversation: .conversation
+        case .conversation(let conversation): conversation.style == .standard ? .conversation : .sharedConversation
         case .disclosure, .staticValue, .action: .value
         }
     }
@@ -365,11 +407,26 @@ package final class DetailsRowView: DetailsRowFace {
         return title
     }
 
+    /// The compact placeholder reserves the room picture and name's measured slots.
+    private static func sharedConversationPlaceholder() -> SkeletonView {
+        let height = CompactListRowVariant.sharedConversation.height
+        let bounds = CGRect(x: 0, y: 0, width: DetailsRowMetrics.initialWidth, height: height)
+        let row = CompactListRowVariant.sharedConversation.frames(
+            in: bounds, role: .entry, hasLeading: true, titleWidth: 0, detailWidth: nil, rtl: false)
+        let barHeight = MetricToken.skeleton.numbers[0]
+        let shapes: [SkeletonShape] = [
+            .block(origin: row.leading.origin, side: row.leading.width),
+            .bar(origin: CGPoint(x: row.title.minX, y: (height - barHeight) / 2), width: SkeletonView.transcriptBarWidths[0]),
+        ]
+        let skeleton = SkeletonView(shapes: shapes, surface: .card, frame: bounds)
+        skeleton.clipsToBounds = true
+        skeleton.hideFromVoiceOver(because: .loading)
+        return skeleton
+    }
+
     /// A 17 pt leading symbol, as Slack's action rows lead with theirs.
-    private static func glyph(_ name: SymbolName) -> NSImageView {
-        let view = NSImageView()
-        view.image = FabricSymbol.image(SymbolUse(name, DetailsRowMetrics.actionSymbol))
-        return view
+    private static func glyph(_ name: SymbolName, pointSize: CGFloat = DetailsRowMetrics.actionSymbol) -> NSImageView {
+        DetailsGlyphs.decorativeView(FabricSymbol.image(SymbolUse(name, pointSize)))
     }
 
     /// VoiceOver: a static row reads as one text, a disclosure and an action as buttons, a subtitle appended to the
@@ -394,6 +451,7 @@ package final class DetailsRowView: DetailsRowFace {
             toolTip = action.help
             subviews.forEach { $0.hideFromVoiceOver() }
         case .conversation(let conversation):
+            guard rowCommand != nil else { return }
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
             setAccessibilityLabel(conversation.name)
@@ -446,6 +504,8 @@ package final class DetailsRowView: DetailsRowFace {
             detail?.textColor = ink(.metaText)
         case .note:
             title.textColor = ink(.metaText)
+        case .conversation(let conversation) where conversation.style == .unavailable:
+            title.textColor = ink(.metaText)
         case .toggle:
             detail?.textColor = ink(.bodyText)
         case .notificationLevel, .choice, .conversation, .link, .button:
@@ -472,7 +532,7 @@ package final class DetailsRowView: DetailsRowFace {
             value = Self.leading(glyph, value: label.value, ink: ink(.bodyText))
         } else {
             let valueInk = label.isPlaceholder ? ink(.metaText) : ink(.bodyText)
-            value = NSAttributedString(string: label.value, attributes: [.font: DetailsType.row, .foregroundColor: valueInk])
+            value = DetailsValueText.make(label.value, font: DetailsType.row, ink: valueInk)
         }
         return DetailsType.lined(value, font: DetailsType.row)
     }
@@ -496,38 +556,11 @@ package final class DetailsRowView: DetailsRowFace {
     /// a character kerned 2 pt and a thin space from the name; the padlock, an image, carries the gap itself, since a
     /// kern on an attachment's character draws nothing.
     static func leading(_ glyph: DetailsValueGlyph, value: String, ink: NSColor) -> NSAttributedString {
-        let font = DetailsType.row
-        let string = NSMutableAttributedString()
-        switch glyph {
-        case .number:
-            string.append(NSAttributedString(string: "#", attributes: [.font: font, .foregroundColor: ink]))
-            string.append(NSAttributedString(string: "\u{2009}" + value, attributes: [.font: font, .foregroundColor: ink, .kern: 0]))
-            string.addAttribute(.kern, value: 2, range: NSRange(location: 0, length: 1))
-        case .lock:
-            let lock = DetailsGlyphs.filledLock(height: DetailsGlyphMetrics.valueLock)
-            let size = CGSize(width: lock.size.width + lockGap, height: lock.size.height)
-            let tinted = NSImage(size: size, flipped: false) { _ in
-                let rect = CGRect(origin: .zero, size: lock.size)
-                lock.draw(in: rect)
-                ink.set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            let attachment = NSTextAttachment()
-            attachment.image = tinted
-            attachment.bounds = CGRect(origin: .zero, size: size)
-            string.append(NSAttributedString(attachment: attachment))
-            string.append(NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: ink]))
-        }
-        return string
+        DetailsValueText.make(value, prefix: glyph == .number ? .number : .lock, font: DetailsType.row, ink: ink)
     }
 
     /// How far a label row's link ("Edit") sits under the label's baseline, as Slack's.
     package static let linkBaselineDrop = DetailsRowMetrics.linkBaselineDrop
-
-    /// The clear space the padlock's image carries after its ink: with the name's first letter's half point of side
-    /// bearing, Slack's 5 pt (`channel-header/043`).
-    static let lockGap: CGFloat = 4.5
 
     /// `value` with each of `emphasis`'s runs in the row's bold or italic face, as Slack sets a topic's bold words; a run
     /// past the value's end is left out.
@@ -713,7 +746,8 @@ package final class DetailsRowView: DetailsRowFace {
         switch row {
         case .disclosure(let disclosure): disclosure.command
         case .action(_, _, _, let action): action
-        case .conversation(let conversation): conversation.command
+        case .conversation(let conversation):
+            conversation.style == .standard || conversation.style == .shared ? conversation.command : nil
         case .label, .toggle, .notificationLevel, .staticValue, .choice, .note, .link, .button: nil
         }
     }

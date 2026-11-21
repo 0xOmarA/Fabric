@@ -12,6 +12,8 @@ nonisolated package enum ProfileDocumentMetrics {
     package static let sectionsGap: CGFloat = 20
     /// Between the bordered cards beneath a profile's actions.
     package static let cardGap: CGFloat = 12
+    /// The navigation mark beside Shared Conversations.
+    package static let sharingSymbol: CGFloat = 15
     /// Always allow two full-width button shares after the overflow slot.
     package static let actionShares = 2
     /// Initial document proposal before it is placed in a clip view.
@@ -151,7 +153,9 @@ open class ProfileDocument: NSView {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 presenceMark.frame = glyph
-                presenceMark.path = CGPath(ellipseIn: CGRect(origin: .zero, size: glyph.size).insetBy(dx: pathInset, dy: pathInset), transform: nil)
+                let path = CGMutablePath()
+                path.addEllipse(in: CGRect(origin: .zero, size: glyph.size).insetBy(dx: pathInset, dy: pathInset))
+                presenceMark.path = path
                 CATransaction.commit()
             }
         }

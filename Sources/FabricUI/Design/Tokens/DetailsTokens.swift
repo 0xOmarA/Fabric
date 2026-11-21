@@ -96,6 +96,18 @@ nonisolated package enum DetailsMetrics {
     }
 }
 
+/// The action column of the Room Info form kept for its composition tests.
+nonisolated package enum RoomInfoLayoutMetrics {
+    /// Between two native actions.
+    package static let actionGap: CGFloat = 6
+    /// Above the first action.
+    package static let top: CGFloat = 12
+    /// The column's side insets.
+    package static let side: CGFloat = 16
+    /// Under the last action, before the settings form.
+    package static let foot: CGFloat = 8
+}
+
 /// The details' type (3.13.2, 3.13.3): Slack's, measured on its channel details modal and profile pane, each through
 /// `FabricFont` in Lato.
 @MainActor

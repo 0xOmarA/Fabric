@@ -4,6 +4,8 @@ package import AppKit
 nonisolated package enum DetailsGlyphMetrics {
     /// A small filled lock in a text value.
     package static let valueLock: CGFloat = 12
+    /// The clear space after the value lock's ink, before the first letter's half-point side bearing.
+    package static let valueLockClearance: CGFloat = 4.5
     /// The ringing notifications bell.
     package static let ringingBellSide: CGFloat = 14
     /// The status clock in the preview card.
@@ -27,6 +29,20 @@ nonisolated package enum DetailsGlyphMetrics {
 /// run).
 @MainActor
 package enum DetailsGlyphs {
+    /// Puts a clock in a decorative native slot. The host supplies ink from its text role.
+    package static func clockView(side: CGFloat) -> NSImageView {
+        decorativeView(clock(side: side))
+    }
+
+    /// A native image slot read as part of its surrounding label.
+    package static func decorativeView(_ image: NSImage?) -> NSImageView {
+        let view = NSImageView()
+        view.image = image
+        view.setAccessibilityElement(false)
+        view.cell?.setAccessibilityElement(false)
+        return view
+    }
+
     /// A filled padlock `height` pt tall and five sixths as wide, as Slack draws a private channel's lock: a solid body
     /// with rounded corners under a shackle stroked at an eighth of the height.
     package static func filledLock(height: CGFloat) -> NSImage {

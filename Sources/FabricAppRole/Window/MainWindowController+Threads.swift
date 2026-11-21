@@ -264,7 +264,7 @@ extension MainWindowController {
             return
         }
         waitForThreadRoot(thread.model)
-        if heldRoot == nil, threadCardOpening === opening {
+        if heldRoot == nil, threadCardOpening === opening, !opening.preparingPlace {
             let focusWasInCard = focusedRegion == .rightCard
             saveThreadDraft()
             yieldProfilePanel()
@@ -299,7 +299,7 @@ extension MainWindowController {
         let room = opening.conversation.room
         tasks.spawn { [weak self, weak opening] in
             let result = attempt == 1 ? await events.fetch(root, in: room) : await events.retry(root, in: room)
-            guard let self, let opening, self.isCurrent(opening), opening.attempt == attempt else { return }
+            guard let self, let opening, self.isCurrent(opening), opening.attempt == attempt, !opening.preparingPlace else { return }
             self.receiveThreadRoot(result, for: opening)
         }
     }

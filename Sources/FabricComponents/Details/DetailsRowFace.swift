@@ -72,6 +72,8 @@ open class DetailsRowFace: NSView {
         case note
         /// A room tile and its title.
         case conversation
+        /// A shared conversation at C34's compact pitch.
+        case sharedConversation
         /// One standalone link.
         case link
         /// One standalone button.
@@ -90,6 +92,8 @@ open class DetailsRowFace: NSView {
     package let symbol: NSImageView?
     /// A title's leading picture.
     private let avatar: NSView?
+    /// The static C38 shapes for a compact conversation still waiting for a name.
+    private let placeholder: NSView?
     /// The link measured beside a title or in its own row.
     private let faceLink: NSButton?
     /// The sole action on a button row.
@@ -115,7 +119,7 @@ open class DetailsRowFace: NSView {
     package init(
         kind: Kind, title: NSTextField, detail: NSTextField?, subtitle: NSTextField?, symbol: NSImageView?, avatar: NSView?,
         link: NSButton?, button: NSButton?, checkbox: NSView?, select: NSView?, maximumSelectWidth: CGFloat,
-        checkboxCapCentre: CGFloat, titleLinkAscender: CGFloat
+        checkboxCapCentre: CGFloat, titleLinkAscender: CGFloat, placeholder: NSView? = nil
     ) {
         self.kind = kind
         self.title = title
@@ -123,6 +127,7 @@ open class DetailsRowFace: NSView {
         self.subtitle = subtitle
         self.symbol = symbol
         self.avatar = avatar
+        self.placeholder = placeholder
         faceLink = link
         faceButton = button
         faceCheckbox = checkbox
@@ -131,7 +136,7 @@ open class DetailsRowFace: NSView {
         self.checkboxCapCentre = checkboxCapCentre
         self.titleLinkAscender = titleLinkAscender
         super.init(frame: CGRect(x: 0, y: 0, width: DetailsRowMetrics.initialWidth, height: DetailsRowMetrics.row))
-        for view in [avatar, symbol, title, detail, subtitle, link, button, checkbox, select] as [NSView?] {
+        for view in [avatar, symbol, title, detail, subtitle, link, button, checkbox, select, placeholder] as [NSView?] {
             if let view {
                 addSubview(view)
             }
@@ -169,6 +174,8 @@ open class DetailsRowFace: NSView {
             return (textHeight + 2 * DetailsRowMetrics.labelRowPadding).rounded(.up)
         case .conversation, .link:
             return DetailsRowMetrics.conversationRow
+        case .sharedConversation:
+            return CompactListRowVariant.sharedConversation.height
         case .value, .button:
             return DetailsRowMetrics.row
         }
@@ -279,6 +286,13 @@ open class DetailsRowFace: NSView {
             avatar?.frame = CGRect(x: inset, y: ((height - side) / 2).rounded(), width: side, height: side)
             title.sizeToFit()
             title.frame = CGRect(x: leading, y: ((height - title.frame.height) / 2).rounded(), width: max(trailing - leading, 0), height: title.frame.height)
+        case .sharedConversation:
+            let frames = CompactListRowVariant.sharedConversation.frames(
+                in: bounds, role: .entry, hasLeading: avatar != nil, titleWidth: title.intrinsicContentSize.width, detailWidth: nil,
+                rtl: userInterfaceLayoutDirection == .rightToLeft)
+            avatar?.frame = frames.leading
+            title.frame = frames.title
+            placeholder?.frame = bounds
         default:
             var right = trailing
             if let detail {

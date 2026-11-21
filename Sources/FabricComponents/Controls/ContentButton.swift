@@ -49,14 +49,17 @@ package struct ContentButtonMetrics {
     package let fixedWidth: CGFloat?
     /// The stroke drawn inside its face.
     package let outlineWidth: CGFloat
+    /// Whether a quiet icon's focus ring follows this face's rounded outline.
+    package let followsFaceFocusShape: Bool
 
     /// Uses the host's existing measurements for the button's role and density.
-    package init(height: CGFloat, radius: CGFloat, padding: CGFloat, outlineWidth: CGFloat, fixedWidth: CGFloat? = nil) {
+    package init(height: CGFloat, radius: CGFloat, padding: CGFloat, outlineWidth: CGFloat, fixedWidth: CGFloat? = nil, followsFaceFocusShape: Bool = false) {
         self.height = height
         self.radius = radius
         self.padding = padding
         self.fixedWidth = fixedWidth
         self.outlineWidth = outlineWidth
+        self.followsFaceFocusShape = followsFaceFocusShape
     }
 }
 
@@ -179,6 +182,20 @@ open class ContentButtonView: ActionButtonView {
     /// VoiceOver dispatches through the same target and reports whether that target handled the action.
     override public func accessibilityPerformPress() -> Bool {
         isEnabled && sendAction(action, to: target)
+    }
+
+    /// The profile's glyph control has the same visible outline and native keyboard focus shape.
+    override public func drawFocusRingMask() {
+        guard metrics.followsFaceFocusShape else {
+            super.drawFocusRingMask()
+            return
+        }
+        NSBezierPath(roundedRect: bounds, xRadius: metrics.radius, yRadius: metrics.radius).fill()
+    }
+
+    /// Focus uses the measured face where it replaces AppKit's default mask.
+    override public var focusRingMaskBounds: NSRect {
+        metrics.followsFaceFocusShape ? bounds : super.focusRingMaskBounds
     }
 
     /// Measures a text title and padding or the icon's square. The focus ring does not change the key target.

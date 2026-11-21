@@ -4,13 +4,6 @@ Sources/FabricAppRole/Settings/ProfileSettings.swift	1	letpreviewSide=1_024
 Sources/FabricAppRole/Settings/SettingsAgentActivity.swift	1	letpageSize=50
 Sources/FabricAppRole/Window/HelpWindow.swift	2	height:560
 Sources/FabricAppRole/Window/HelpWindow.swift	2	width:480
-Sources/FabricAppRole/Window/Inspector/InspectorController.swift	1	height:60
-Sources/FabricAppRole/Window/Inspector/InspectorController.swift	1	height:600
-Sources/FabricAppRole/Window/Inspector/InspectorController.swift	1	width:280
-Sources/FabricAppRole/Window/Inspector/InspectorController.swift	1	x:12
-Sources/FabricAppRole/Window/Inspector/RoomInfoController.swift	1	height:600
-Sources/FabricAppRole/Window/Inspector/RoomInfoController.swift	1	spacing=6
-Sources/FabricAppRole/Window/Inspector/RoomInfoController.swift	1	width:280
 Sources/FabricAppRole/Window/Inspector/ThreadListViewController.swift	1	letcardRadius:CGFloat=8
 Sources/FabricAppRole/Window/Inspector/ThreadListViewController.swift	1	letedgeHeight:CGFloat=12
 Sources/FabricAppRole/Window/Inspector/ThreadListViewController.swift	1	letfieldMargin:CGFloat=16
@@ -450,8 +443,6 @@ Sources/FabricUI/Composer/Surface/InlineEditorView.swift	1	size:13
 Sources/FabricUI/Composer/Surface/InlineEditorView.swift	1	varcardHeight:CGFloat=700
 Sources/FabricUI/Composer/Surface/InlineEditorView.swift	1	width:16
 Sources/FabricUI/Composer/Surface/InlineEditorView.swift	1	width:400
-Sources/FabricUI/Details/DetailsCardView.swift	1	height:12
-Sources/FabricUI/Details/DetailsCardView.swift	1	letlockGap:CGFloat=4.5
 Sources/FabricUI/Details/DetailsControls.swift	1	letmaximumWidth:CGFloat=224
 Sources/FabricUI/Details/DetailsControls.swift	1	letside:CGFloat=14
 Sources/FabricUI/Details/DetailsControls.swift	1	lineWidth=1

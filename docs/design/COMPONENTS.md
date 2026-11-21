@@ -177,6 +177,16 @@ editor and cancel action inside the measured 36 pt field.
 
 `DetailsGlyphs` owns the custom template artwork shared by the sheet, its settings and profiles.
 
+The shared room row uses the 28 pt `CompactListRowVariant` and a 20 pt tile. An unresolved summary
+takes the same slot with the static skeleton. `DetailsSection` keeps existing room controls mounted
+as later pages arrive. `InlineNoticeLine` gives the Members tab a 13 pt no-results line with one
+clear action and is also the layout for C69's weather line.
+
+`DetailsScrollView` fits the profile, person page and card pages to their native clip widths.
+`DetailsSelectableLabel` permits pointer selection and keeps read-only text out of the key loop.
+`ProfileIdentityName` fits the verified seal and presence mark into the name's text.
+`DetailsValueText` gives public and private room names their measured inline prefix.
+
 ## Thread panel header
 
 `ThreadPanelHeader` aligns the title and room link on one baseline. The room and private-room

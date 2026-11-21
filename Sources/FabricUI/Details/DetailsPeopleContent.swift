@@ -19,6 +19,8 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
         case loading
         /// The read failed. A transient store failure permits retry.
         case failed(canRetry: Bool)
+        /// The current Find members query has completed with no matches.
+        case noMatches
     }
 
     /// The inline feedback that accompanies the list.

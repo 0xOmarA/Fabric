@@ -6,7 +6,7 @@ import Testing
 @MainActor
 struct CompactListRowGalleryTests {
     /// Distinct placements exercise both fixed and flowing trailing text.
-    nonisolated static let variants: [CompactListRowVariant] = [.poll, .reaction(scroller: 16), .receipt(scroller: 16), .recipient, .completion]
+    nonisolated static let variants: [CompactListRowVariant] = [.poll, .reaction(scroller: 16), .receipt(scroller: 16), .recipient, .completion, .sharedConversation]
 
     /// The title gives up space to a trailing timestamp without overlapping its picture or leaving the scroller gutter.
     @Test(arguments: CompactListRowGalleryTests.variants)

@@ -2,7 +2,7 @@ import AppKit
 import FabricComponents
 import Testing
 
-/// The Details card and profile section's eight native row arrangements.
+/// The Details card and profile section's native row arrangements.
 @MainActor
 struct DetailsRowFaceGalleryTests {
     /// A row fits its actual control, keeping each wrapped or fixed role's measured placement.
@@ -19,7 +19,7 @@ struct DetailsRowFaceGalleryTests {
         let button = NSButton(title: "Try Again", target: nil, action: nil)
         let row = DetailsRowFace(
             kind: kind, title: title, detail: kind == .label || kind == .toggle ? value : nil,
-            subtitle: kind == .value ? subtitle : nil, symbol: nil, avatar: kind == .label || kind == .conversation ? photo : nil,
+            subtitle: kind == .value ? subtitle : nil, symbol: nil, avatar: [.label, .conversation, .sharedConversation].contains(kind) ? photo : nil,
             link: link, button: button, checkbox: checkbox, select: select, maximumSelectWidth: 224, checkboxCapCentre: 6, titleLinkAscender: 10)
         let size = CGSize(width: 416, height: row.height(forWidth: 416))
 
@@ -47,6 +47,9 @@ struct DetailsRowFaceGalleryTests {
         case .conversation:
             #expect(photo.frame == CGRect(x: 20, y: 6, width: 20, height: 20))
             #expect(size.height == 32 && title.frame.minX == 50)
+        case .sharedConversation:
+            #expect(photo.frame == CGRect(x: 20, y: 4, width: 20, height: 20))
+            #expect(size.height == 28 && title.frame.minX == 48)
         case .link:
             #expect(link.frame.minX == 20 && size.height == 32)
         case .button:

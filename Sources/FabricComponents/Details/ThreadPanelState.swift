@@ -1,4 +1,4 @@
-public import AppKit
+package import AppKit
 
 /// The C54 thread card's waiting or inline failure content beneath its header.
 package final class ThreadPanelState: NSView {

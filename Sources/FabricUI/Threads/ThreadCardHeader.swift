@@ -41,9 +41,9 @@ package final class ThreadCardHeader: ThreadPanelHeader {
 
     /// An empty header.
     package init() {
-        let title = NSTextField(labelWithString: L10n.threadCardTitle())
+        let title = detailsLabel(L10n.threadCardTitle(), font: FabricFont.font(.headerTitle))
         let room = ContentLinkButton(title: "", font: FabricFont.font(.headerSubtitle), ink: .fixed(.headerSecondary))
-        let padlock = NSImageView()
+        let padlock = DetailsGlyphs.decorativeView(SlackGlyph.padlock.image(label: ""))
         let more = KeyStopButton()
         let close = KeyStopButton()
         self.title = title
@@ -54,12 +54,10 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         let metrics = ThreadPanelHeaderMetrics(
             titleRow: Self.titleRow, leading: FabricMetric[.headerLeading], trailing: FabricMetric[.headerTrailing], buttonSide: Self.buttonSide)
         super.init(metrics: metrics, heading: title, room: room, lock: padlock, more: more, close: close)
-        title.font = FabricFont.font(.headerTitle)
         title.setVoiceOverHeading()
         room.cell?.lineBreakMode = .byTruncatingTail
         room.target = self
         room.action = #selector(roomPressed(_:))
-        padlock.image = SlackGlyph.padlock.image(label: "")
         padlock.imageScaling = .scaleProportionallyUpOrDown
         padlock.hideFromVoiceOver()
         padlock.isHidden = true
@@ -102,6 +100,8 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         isPrivateRoom = false
         room.title = ""
         room.toolTip = nil
+        room.isHidden = true
+        padlock.isHidden = true
         more.isHidden = true
         setAccessibilityValue(nil)
         needsLayout = true

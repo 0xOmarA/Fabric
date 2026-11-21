@@ -5322,6 +5322,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Members tab's search field placeholder, which narrows the member list to the people it finds.
     case detailsFindMembers
 
+    /// Members tab: a completed Find members query found no members.
+    case detailsNoMatchingMembers
+
+    /// Members tab: clears the words typed into Find members.
+    case detailsClearMemberSearch
+
     /// The Members tab's line while the member list is partial.
     case detailsLoadingAllMembers
 
@@ -5492,6 +5498,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Shared Conversations with nothing shared.
     case detailsSharedNone
+
+    /// A shared conversation whose room summary did not provide its name.
+    case detailsSharedRoomUnavailable
 
     /// The action that asks the server for more of a list.
     case detailsShowMore
@@ -14318,6 +14327,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Find members"),
             ])
+        case .detailsNoMatchingMembers:
+            return L10nTemplate(segments: [
+                .literal("No members match your search."),
+            ])
+        case .detailsClearMemberSearch:
+            return L10nTemplate(segments: [
+                .literal("Clear search"),
+            ])
         case .detailsLoadingAllMembers:
             return L10nTemplate(segments: [
                 .literal("Loading all members…"),
@@ -14573,6 +14590,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsSharedNone:
             return L10nTemplate(segments: [
                 .literal("You aren't in any conversation with this person."),
+            ])
+        case .detailsSharedRoomUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Conversation unavailable"),
             ])
         case .detailsShowMore:
             return L10nTemplate(segments: [
@@ -31347,6 +31368,22 @@ package enum L10n {
         resolver.render(.detailsFindMembers, arguments: [])
     }
 
+    /// Members tab: a completed Find members query found no members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsNoMatchingMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsNoMatchingMembers, arguments: [])
+    }
+
+    /// Members tab: clears the words typed into Find members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsClearMemberSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsClearMemberSearch, arguments: [])
+    }
+
     /// The Members tab's line while the member list is partial.
     ///
     /// - Parameters:
@@ -31820,6 +31857,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsSharedNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsSharedNone, arguments: [])
+    }
+
+    /// A shared conversation whose room summary did not provide its name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSharedRoomUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSharedRoomUnavailable, arguments: [])
     }
 
     /// The action that asks the server for more of a list.

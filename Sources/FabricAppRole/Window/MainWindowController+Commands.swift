@@ -885,28 +885,3 @@ package enum PresentedFormKind {
         }
     }
 }
-
-/// A controller showing one line of text (a state in place of a form).
-final class StatusLineController: NSViewController {
-    /// The line.
-    private let text: String
-
-    /// A controller showing `text`.
-    init(text: String) {
-        self.text = text
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The label.
-    override func loadView() {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.alignment = .center
-        label.textColor = LegacyStyle.color(.secondaryLabel)
-        view = label
-    }
-}

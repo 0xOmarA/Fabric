@@ -361,11 +361,9 @@ nonisolated package enum LocalNoticeKind: Sendable, Hashable, CaseIterable {
 /// field error mark) in `metaText` standing on the sentence's baseline, its ink 3.5 pt before the sentence's as on
 /// Slack's field error line (`states/030`), one sentence in 13/18 pt `metaText`, then a small outlined Try Again 8 pt
 /// after the sentence when both fit, otherwise under it, 6 pt below. Never red (`inlineErrorLineIsNeverRed`).
-package final class InlineErrorLineView: NSView {
+package final class InlineErrorLineView: InlineNoticeLine {
     /// The triangle.
-    package let glyph = NSImageView()
-    /// The sentence, ending with a period.
-    package let sentence: NSTextField
+    package let glyph: NSImageView
     /// Try Again, where the failure can be retried.
     package let retry: ContentButton?
     /// Keeps the button's target alive.
@@ -373,23 +371,23 @@ package final class InlineErrorLineView: NSView {
 
     /// A line saying `text`, with Try Again when `retry` is given.
     package init(sentence text: String, retry retryAction: StateAction?, appearance: DesignAppearance) {
-        sentence = stateLabel(text, role: .prefsDescription, colour: .fixed(.metaText), appearance: appearance, alignment: .natural)
-        retry = retryAction.map { ContentButton(title: $0.title, style: .smallOutlined) }
-        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 22))
+        let sentence = stateLabel(text, role: .prefsDescription, colour: .fixed(.metaText), appearance: appearance, alignment: .natural)
+        let retry = retryAction.map { ContentButton(title: $0.title, style: .smallOutlined) }
+        self.retry = retry
+        let glyph = NSImageView()
+        self.glyph = glyph
+        super.init(sentence: sentence, action: retry, marker: (glyph, RefusalTriangle.size)) { retry?.contentTitleBaselineFromTop ?? 0 }
         if let retry, let retryAction {
             retry.contrast = ContrastSetting(appearance)
             let target = ClosureButtonTarget(retryAction.perform)
             self.target = target
             retry.target = target
             retry.action = #selector(ClosureButtonTarget.run(_:))
-            addSubview(retry)
         }
         glyph.image = RefusalTriangle.image()
         glyph.imageScaling = .scaleNone
         glyph.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
         glyph.hideFromVoiceOver()
-        addSubview(glyph)
-        addSubview(sentence)
     }
 
     /// Lines are never decoded from archives.
@@ -397,47 +395,6 @@ package final class InlineErrorLineView: NSView {
         nil
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
     /// Whether Try Again sits beside the sentence at the current width.
-    package private(set) var retryBesideSentence = true
-    /// The space between the triangle's ink and the sentence's: Slack's 17 pt to the text less the mark's 1.5 pt start
-    /// and 12 pt width.
-    static let markGap: CGFloat = 3.5
-    /// Where a label's text starts inside its frame: the cell's inset and the line fragment padding.
-    static let textInset: CGFloat = 2
-
-    /// Lays out the glyph, the sentence and Try Again beside it or under it.
-    override package func layout() {
-        super.layout()
-        let mark = RefusalTriangle.size
-        let textX = mark.width + Self.markGap - Self.textInset
-        let natural = sentence.attributedStringValue.size().width.rounded(.up) + 4
-        let retryWidth = retry.map { $0.frame.width + 8 } ?? 0
-        retryBesideSentence = retry == nil || textX + natural + retryWidth <= bounds.width
-        let textWidth = retryBesideSentence ? min(natural, bounds.width - textX - retryWidth) : bounds.width - textX
-        let size = sentence.sizeThatFits(CGSize(width: max(40, textWidth), height: .greatestFiniteMagnitude))
-        sentence.frame = CGRect(x: textX, y: 0, width: max(40, textWidth), height: size.height.rounded(.up))
-        if let retry {
-            if retryBesideSentence {
-                let sentenceBaseline = sentence.firstBaselineOffsetFromTop
-                let retryBaseline = retry.contentTitleBaselineFromTop
-                let baseline = max(sentenceBaseline, retryBaseline)
-                sentence.frame.origin.y = baseline - sentenceBaseline
-                retry.frame.origin = CGPoint(x: sentence.frame.maxX + 8, y: baseline - retryBaseline)
-            } else {
-                retry.frame.origin = CGPoint(x: textX, y: sentence.frame.maxY + 6)
-            }
-        }
-        let baseline = sentence.frame.minY + sentence.firstBaselineOffsetFromTop
-        glyph.frame = CGRect(origin: CGPoint(x: 0, y: (baseline - mark.height).rounded()), size: mark)
-    }
-
-    /// The line's height after layout.
-    package var contentHeight: CGFloat {
-        max(sentence.frame.maxY, retry?.frame.maxY ?? 0)
-    }
+    package var retryBesideSentence: Bool { actionBesideSentence }
 }

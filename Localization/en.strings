@@ -5724,6 +5724,12 @@
 /* The Members tab's search field placeholder, which narrows the member list to the people it finds. */
 "detailsFindMembers" = "Find members";
 
+/* Members tab: a completed Find members query found no members. */
+"detailsNoMatchingMembers" = "No members match your search.";
+
+/* Members tab: clears the words typed into Find members. */
+"detailsClearMemberSearch" = "Clear search";
+
 /* The Members tab's line while the member list is partial. */
 "detailsLoadingAllMembers" = "Loading all members…";
 
@@ -5909,6 +5915,9 @@
 
 /* Shared Conversations with nothing shared. */
 "detailsSharedNone" = "You aren't in any conversation with this person.";
+
+/* A shared conversation whose room summary did not provide its name. */
+"detailsSharedRoomUnavailable" = "Conversation unavailable";
 
 /* The action that asks the server for more of a list. */
 "detailsShowMore" = "Show more";

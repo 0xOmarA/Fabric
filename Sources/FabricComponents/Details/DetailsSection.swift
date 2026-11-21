@@ -41,11 +41,11 @@ open class DetailsSection: NSView {
     /// The caption over the rows.
     private let caption: NSTextField?
     /// The rows in their reading order.
-    private let rows: [Row]
+    private var rows: [Row]
     /// The surface under the rows.
     private let surface = NSView()
     /// The rule between adjacent rows or at the top of a profile section.
-    private let rules: [CALayer]
+    private var rules: [CALayer] = []
     /// The host's inside edge component.
     private let placeEdge: (CGRect, CGFloat, CGFloat, CGColor?) -> Void
 
@@ -58,8 +58,6 @@ open class DetailsSection: NSView {
         self.caption = caption
         self.rows = rows
         self.placeEdge = placeEdge
-        let ruleCount = style == .card ? max(rows.count - 1, 0) : 1
-        rules = (0..<ruleCount).map { _ in CALayer() }
         super.init(frame: .zero)
         wantsLayer = true
         surface.wantsLayer = true
@@ -74,15 +72,46 @@ open class DetailsSection: NSView {
         for row in rows {
             surface.addSubview(row.view)
         }
-        let ruleHost = style == .card ? surface.layer : layer
-        for rule in rules {
-            ruleHost?.addSublayer(rule)
-        }
+        fitRules()
         setAccessibilityElement(false)
     }
 
     /// Sections are supplied with their rows in code.
     public required init?(coder: NSCoder) { nil }
+
+    /// Inserts and removes rows without detaching retained controls from the window's focus chain.
+    package func replaceRows(_ next: [Row]) {
+        let mounted = Set(rows.map { ObjectIdentifier($0.view) })
+        let kept = Set(next.map { ObjectIdentifier($0.view) })
+        for row in rows where !kept.contains(ObjectIdentifier(row.view)) {
+            row.view.removeFromSuperview()
+        }
+        var following: NSView?
+        for row in next.reversed() {
+            if !mounted.contains(ObjectIdentifier(row.view)) {
+                surface.addSubview(row.view, positioned: .below, relativeTo: following)
+            }
+            following = row.view
+        }
+        rows = next
+        fitRules()
+        needsLayout = true
+    }
+
+    /// Keeps one rule per boundary between rows.
+    private func fitRules() {
+        let count = style == .card ? max(rows.count - 1, 0) : 1
+        if rules.count > count {
+            rules[count...].forEach { $0.removeFromSuperlayer() }
+            rules.removeLast(rules.count - count)
+        }
+        let host = style == .card ? surface.layer : layer
+        for _ in rules.count..<count {
+            let rule = CALayer()
+            host?.addSublayer(rule)
+            rules.append(rule)
+        }
+    }
 
     /// The caption and body flow down from the top.
     override public var isFlipped: Bool { true }

@@ -421,7 +421,7 @@
     "owners": [
       "Sources/FabricComponents/Details/ThreadPanelHeader.swift"
     ],
-    "call": "\\blayoutHeader\\s*\\(titleInkEnd:",
+    "call": "\\b(?:ThreadPanelHeader\\s*\\(|layoutHeader\\s*\\(titleInkEnd:)",
     "bypass": "\\bclass\\s+ThreadPanelHeader\\s*:"
   },
   {
@@ -453,7 +453,7 @@
     "owners": [
       "Sources/FabricComponents/Details/DetailsSectionTab.swift"
     ],
-    "call": "\\bDetailsTabButton\\s*\\(",
+    "call": "\\b(?:DetailsSectionTab|DetailsTabButton)\\s*\\(",
     "bypass": "\\bclass\\s+DetailsSectionTab\\s*:"
   },
   {
@@ -461,7 +461,7 @@
     "owners": [
       "Sources/FabricComponents/Feedback/InlineCopyConfirmation.swift"
     ],
-    "call": "\\bDetailsCopiedBubble\\s*\\(",
+    "call": "\\b(?:InlineCopyConfirmation|DetailsCopiedBubble)\\s*\\(",
     "bypass": "\\bclass\\s+InlineCopyConfirmation\\s*:"
   },
   {
@@ -469,7 +469,7 @@
     "owners": [
       "Sources/FabricComponents/Details/DetailsRowFace.swift"
     ],
-    "call": "\\bSelf\\.face\\(of:",
+    "call": "\\b(?:DetailsRowFace\\s*\\(|kind:\\s*Self\\.face\\(of:\\s*row)",
     "bypass": "\\bclass\\s+DetailsRowFace\\s*:"
   },
   {
@@ -477,7 +477,7 @@
     "owners": [
       "Sources/FabricComponents/Controls/ProfileSplitAction.swift"
     ],
-    "call": "\\bDetailsCallSplitButton\\s*\\(",
+    "call": "\\b(?:ProfileSplitAction|DetailsCallSplitButton)\\s*\\(",
     "bypass": "\\bclass\\s+ProfileSplitAction\\s*:"
   },
   {
@@ -485,7 +485,7 @@
     "owners": [
       "Sources/FabricComponents/Controls/MemberLookupField.swift"
     ],
-    "call": "\\bDetailsFindField\\s*\\(",
+    "call": "\\b(?:MemberLookupField|DetailsFindField)\\s*\\(",
     "bypass": "\\bclass\\s+MemberLookupField\\s*:"
   },
   {
@@ -501,7 +501,7 @@
     "owners": [
       "Sources/FabricComponents/Details/DetailsGlyphs.swift"
     ],
-    "call": "\\bDetailsGlyphs\\s*\\.\\s*(?:filledLock|ringingBell|clock|verticalEllipsis|personPlus|roundBubble)\\s*\\(",
+    "call": "\\bDetailsGlyphs\\s*\\.\\s*(?:filledLock|ringingBell|clock|clockView|decorativeView|verticalEllipsis|personPlus|roundBubble)\\s*\\(",
     "bypass": "\\benum\\s+DetailsGlyphs\\s*\\{"
   },
   {
@@ -509,7 +509,55 @@
     "owners": [
       "Sources/FabricComponents/Controls/FragmentLinkControl.swift"
     ],
-    "call": "\\bDetailsTopicLink\\s*\\(",
+    "call": "\\b(?:FragmentLinkControl|DetailsTopicLink)\\s*\\(",
     "bypass": "\\bclass\\s+FragmentLinkControl\\s*:"
+  },
+  {
+    "name": "ThreadPanelState",
+    "owners": [
+      "Sources/FabricComponents/Details/ThreadPanelState.swift"
+    ],
+    "call": "\\bThreadPanelState\\s*\\(",
+    "bypass": "\\bclass\\s+ThreadPanelState\\s*:"
+  },
+  {
+    "name": "InlineNoticeLine",
+    "owners": [
+      "Sources/FabricComponents/Feedback/InlineNoticeLine.swift"
+    ],
+    "call": "\\bInlineNoticeLine\\s*\\(",
+    "bypass": "\\bclass\\s+InlineNoticeLine\\s*:"
+  },
+  {
+    "name": "DetailsScrollView",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsScrollView.swift"
+    ],
+    "call": "\\bDetailsScrollView\\s*\\(",
+    "bypass": "\\bclass\\s+DetailsPageScrollView\\s*:"
+  },
+  {
+    "name": "DetailsSelectableLabel",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsSelectableLabel.swift"
+    ],
+    "call": "\\bDetailsSelectableLabel\\s*\\(",
+    "bypass": "\\bclass\\s+SelectableDetailsLabel\\s*:"
+  },
+  {
+    "name": "ProfileIdentityName",
+    "owners": [
+      "Sources/FabricComponents/Details/ProfileIdentityName.swift"
+    ],
+    "call": "\\bProfileIdentityName\\.text\\s*\\(",
+    "bypass": "\\benum\\s+ProfileIdentityName\\s*\\{"
+  },
+  {
+    "name": "DetailsValueText",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsValueText.swift"
+    ],
+    "call": "\\bDetailsValueText\\.make\\s*\\(",
+    "bypass": "\\benum\\s+DetailsValueText\\s*\\{"
   }
 ]
