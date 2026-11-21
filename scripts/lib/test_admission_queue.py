@@ -46,7 +46,10 @@ if verb == 'submit':
     id = f'1120-170000-{number:04x}'
     cwd = opts['--cwd']
     call = args[boundary + 1:]
-    if opts.get('--label', '').endswith(': manifest'):
+    label = opts.get('--label', '')
+    rehearsal = label.startswith('OWNER speed act ')
+    step = label.removeprefix('OWNER speed act ') if rehearsal else label.rpartition(': ')[2]
+    if step == 'manifest':
         call = [sys.executable, '-c',
                 "import shutil,sys; shutil.copyfile('Package.swift', sys.argv[1])", call[-1]]
     start = time.time()
@@ -61,11 +64,12 @@ if verb == 'submit':
             time.sleep(0.05)
     with (logs / (id + '.log')).open('wb') as log:
         child = subprocess.Popen(call, cwd=cwd, stdout=log, stderr=subprocess.STDOUT,
-                                 env={**os.environ, 'TOY_LIMITER_LABEL': opts.get('--label', '')})
+                                 env={**os.environ, 'TOY_LIMITER_LABEL': f'admission rehearsal: {step}' if rehearsal else label})
+        fields = dict(child_pid=child.pid, cwd=cwd, started=start, status='running', cmd=call, label=label)
+        metadata = jobs / (id + '.json')
+        metadata.write_text(json.dumps(fields))
         status = child.wait()
-    fields = dict(child_pid=child.pid, cwd=cwd, started=start, ended=time.time(),
-                  status='done', exit=status, cmd=call)
-    (jobs / (id + '.json')).write_text(json.dumps(fields))
+    metadata.write_text(json.dumps({**fields, 'status': 'done', 'ended': time.time(), 'exit': status}))
     print(id)
 elif verb in ('wait', 'status', 'log'):
     id = args[-1] if verb == 'wait' else args[0]
@@ -144,7 +148,7 @@ sys.exit(bool(problems))
 """
 
 SELECTOR_SUITE = r"""#!/usr/bin/python3
-import json, os, re, subprocess, sys
+import json, os, re, subprocess, sys, time
 from pathlib import Path
 
 suite = sys.argv[1]
@@ -167,7 +171,7 @@ def git(*arguments):
 
 root = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir')).parent
 candidate = git('rev-parse', 'HEAD')
-plans = [json.loads(plan.read_text()) for plan in root.glob('.build/admission-queue/run-*/selection.json')]
+plans = [json.loads(plan.read_text()) for plan in root.glob('.build/admission-*/run-*/selection.json')]
 stage = f'selected-{suite}' if narrow else f'audit-{suite}' if focused else (
     f'retry-report-{suite}' if repeat else reports.name)
 trace = dict(suite=suite, stage=stage, main=git('rev-parse', 'develop'),
@@ -211,6 +215,19 @@ tests = [dict(id=name, fullID=f'{name}/{location}:3:5', file=location, suite=str
          for name in identities] if chosen else []
 run = Path('.tools/run') / f'run-{os.getpid()}'
 run.mkdir(parents=True)
+replay = root / '.tools/testq/state/noon-first-assertion.jsonl'
+if failed and suite == 'integration' and mode == '// first run only' and replay.exists():
+    stream_path = run / 'events-integration.jsonl'
+    with stream_path.open('w') as events:
+        for raw in replay.read_text().splitlines():
+            entry = json.loads(raw)
+            entry['payload']['instant']['since1970'] = time.time()
+            print(json.dumps(entry), file=events, flush=True)
+    # Full-suite evidence stays pending until the test releases this stand-in.
+    release = replay.with_suffix('.release')
+    deadline = time.monotonic() + 20
+    while not release.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
 if not (mode == '// missing audit report' and suite == 'unit' and Path.cwd().name == 'audit'):
     run.joinpath('test-report.json').write_text(json.dumps(dict(
         passed=not problems, failures=problems, tests=tests, streams=[dict(label=stream, seconds=16)])))
@@ -707,6 +724,45 @@ done
         self.assertEqual(len([step for step in row["job_steps"] if step[0] == "integration"]), 2)
         self.assertIn("MISS", (self.state / "events.log").read_text())
 
+    def test_first_assertion_reaches_status_and_events_before_a_green_retry(self):
+        self.selector_setup()
+        head = self.submit("narrow", "Sources/Math/Answer.swift", "// first run only\n")
+        replay = self.repo / ".tools/testq/state/noon-first-assertion.jsonl"
+        replay.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(SCRIPTS / "lib/fixtures/noon-first-assertion.jsonl", replay)
+        event_log, status = self.state / "events.log", self.state / "status.txt"
+        command = (PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch, "--once")
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as queue:
+            try:
+                deadline = time.monotonic() + 30
+                first = None
+                while time.monotonic() < deadline and queue.poll() is None:
+                    if event_log.exists() and status.exists():
+                        first = next((line for line in event_log.read_text().splitlines()
+                                      if " | first assertion | " in line), None)
+                        if first and "Expectation failed: firstValue" in status.read_text():
+                            break
+                    time.sleep(0.05)
+                self.assertIsNotNone(first, self.gate_logs())
+                folders = list(self.state.glob("run-*/first-assertion.json"))
+                finding = json.loads(folders[0].read_text())
+                latency = time.time() - finding["at"]
+                print(f"First assertion reached status and events in {latency:.3f}s")
+                self.assertLessEqual(latency, 5)
+                self.assertIn(finding["candidate"], first)
+                self.assertIn("comparesValues()", status.read_text())
+                self.assertIn("Expectation failed: firstValue", first)
+                self.assertNotIn("Expectation failed: secondValue", first)
+                self.assertIsNone(queue.poll())
+            finally:
+                replay.with_suffix(".release").touch()
+                out, _ = queue.communicate(timeout=40)
+        self.assertEqual(queue.returncode, 0, out)
+        self.assertIn(finding["candidate"], status.read_text())
+        self.assertIn("Expectation failed: firstValue", status.read_text())
+        self.assertEqual(event_log.read_text().count(" | first assertion | "), 1)
+        self.assertEqual(self.git("merge-base", head, self.git("rev-parse", "develop")), head)
+
     def test_all_outside_failures_retry_each_red_suite_once_and_record_every_test(self):
         self.selector_setup()
         head = self.submit("narrow", "Sources/Math/Answer.swift", "// outside several\n")
@@ -822,6 +878,56 @@ done
         self.assertEqual(row["files"], {"MathTests": ["Four.swift"]})
         self.assertEqual(row["disposition"], "audit-green")
         self.assertTrue(row["published_before_full_check"])
+
+    def test_fast_selector_proves_a_batch_before_either_head_lands(self):
+        self.selector_setup()
+        first = self.submit("first", "Tests/MathTests/Four.swift", "@Test func four() {} // check\n")
+        second = self.submit("second", "Tests/OtherTests/Other.swift", "@Test func unrelated() {} // check\n")
+        self.queue("--fast-selector")
+        row, = self.shadow_rows()
+        self.assertEqual(set(row["heads"]), {first, second})
+        self.assertEqual(row["files"], {"MathTests": ["Four.swift"], "OtherTests": ["Other.swift"]})
+        traces = self.selector_trace()
+        self.assertEqual({trace["stage"] for trace in traces if trace["origin"] == self.base},
+                         {"selected-integration", "selected-unit"})
+        self.assertEqual(self.git("rev-parse", "develop"), row["candidate"])
+
+    def test_fast_rehearsal_prints_changed_test_file_and_never_publishes(self):
+        self.selector_setup()
+        paired_job = """#!/usr/bin/python3
+from pathlib import Path
+import time
+Path('.build').mkdir(exist_ok=True)
+Path('.build/{launched}').touch()
+until = time.monotonic() + 5
+while not Path('.build/{other}').exists() and time.monotonic() < until:
+    time.sleep(0.01)
+assert Path('.build/{other}').exists(), 'static lint and the build must overlap'
+"""
+        self.write("scripts/prebuild.sh", paired_job.format(launched="building", other="linting"), executable=True)
+        self.write("scripts/lint.sh", paired_job.format(launched="linting", other="building"), executable=True)
+        self.base = self.commit("Require static lint to overlap the build")
+        self.git("push", "-q", "origin", "develop")
+        head = self.submit("narrow", "Tests/MathTests/Four.swift", "@Test func four() {} // check\n")
+        result = self.queue("--check-only", head, "--fast-selector")
+        printed, = (line.removeprefix("Selected plan ") for line in result.stdout.splitlines()
+                    if line.startswith("Selected plan "))
+        self.assertEqual(json.loads(printed)["filters"], {"unit": {"MathTests": ["Four.swift"]}})
+        verdict = self.rehearsal_verdict()
+        self.assertEqual(verdict["result"], "PASSED")
+        self.assertEqual(set(verdict["jobs"]), {"source", "manifest", "selected-build", "selected-graphs",
+                                               "selected-unit"})
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+        self.assertEqual(self.git("ls-remote", "origin", "develop").split()[0], self.base)
+
+    def test_preflight_runs_python_runner_only_for_the_two_input_families(self):
+        for family in ("acceptance", "lib"):
+            with self.subTest(family=family):
+                head = self.submit(family, f"scripts/{family}/extra.py", "# Changed runner input\n")
+                self.queue("--check-only", head)
+                directory, = (self.repo / ".build/admission-rehearsals").glob("run-*")
+                self.assertIn("runner", self.rehearsal_verdict()["jobs"])
+                shutil.rmtree(directory)
 
     def test_fast_red_reverts_only_its_landing_and_restart_resumes_rejected_revert_push(self):
         self.selector_setup()
