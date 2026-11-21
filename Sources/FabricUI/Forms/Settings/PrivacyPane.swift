@@ -1114,7 +1114,7 @@ struct ResetBackupSheet: View {
     /// The sheet.
     var body: some View {
         FormSheet(SecurityPaneCopy.resetBackupTitle, close: close) {
-            PrefsSheetField(SecurityCopy.recoveryKeyField, secure: $secret, content: .password)
+            LabeledSheetField(SecurityCopy.recoveryKeyField, secure: $secret, content: .password)
             PrefsText(SecurityCopy.resetBackupKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)

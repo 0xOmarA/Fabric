@@ -229,9 +229,9 @@ package struct GuestUpgradeSheet: View {
     /// The sentence, the two password fields, their help and the last problem.
     @ViewBuilder private func fields(_ state: GuestUpgradeSheetState) -> some View {
         PrefsText(L10n.guestUpgradeBody(user: model.facts.account.userId.rawValue), role: .prefsBody, colour: .fixed(.bodyText))
-        PrefsSheetField(AccountFormCopy.newPassword, secure: $new, content: .newPassword)
+        LabeledSheetField(AccountFormCopy.newPassword, secure: $new, content: .newPassword)
         PrefsText(AccountFormCopy.passwordHelp, role: .prefsHelp, colour: .fixed(.metaText))
-        PrefsSheetField(AccountFormCopy.verifyPassword, secure: $verify, content: .newPassword)
+        LabeledSheetField(AccountFormCopy.verifyPassword, secure: $verify, content: .newPassword)
         if !verify.isEmpty, new != verify {
             PrefsErrorLine(AccountFormCopy.passwordsDiffer)
         }

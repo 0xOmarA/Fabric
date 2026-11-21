@@ -1151,14 +1151,14 @@ package struct ChangePasswordSheet: View {
         let sending = state == .sending
         let differ = !verify.isEmpty && new != verify
         if model.facts.asksCurrentPassword {
-            PrefsSheetField(AccountFormCopy.currentPassword, secure: $current, content: .password)
+            LabeledSheetField(AccountFormCopy.currentPassword, secure: $current, content: .password)
         }
-        PrefsSheetField(AccountFormCopy.newPassword, secure: $new, content: .newPassword)
+        LabeledSheetField(AccountFormCopy.newPassword, secure: $new, content: .newPassword)
         if case .editing(.some(let weak), _) = state {
             PrefsErrorLine(weak)
         }
         PrefsText(AccountFormCopy.passwordHelp, role: .prefsHelp, colour: .fixed(.metaText))
-        PrefsSheetField(AccountFormCopy.verifyPassword, secure: $verify, content: .newPassword)
+        LabeledSheetField(AccountFormCopy.verifyPassword, secure: $verify, content: .newPassword)
         if differ {
             PrefsErrorLine(AccountFormCopy.passwordsDiffer)
         }

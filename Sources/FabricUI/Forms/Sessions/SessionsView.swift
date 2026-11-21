@@ -279,7 +279,7 @@ struct RenameDeviceSheet: View {
     /// The sheet.
     var body: some View {
         FormSheet(SessionsCopy.renameTitle, close: close) {
-            PrefsSheetField(SessionsCopy.nameField) {
+            LabeledSheetField(SessionsCopy.nameField) {
                 PrefsTextField(
                     label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $name, focused: $focused, takesFocus: true,
                     submit: { if canSave { save() } }, exit: close)

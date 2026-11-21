@@ -11,7 +11,7 @@ package enum PreferencesRows {
 }
 
 /// A sheet control below its label. The sheet supplies navigation and the control keeps its native editing and actions.
-struct PrefsSheetField<Content: View>: View {
+struct LabeledSheetField<Content: View>: View {
     /// The field's visible label.
     private let title: String
     /// The styled control, including its accessible name.
@@ -38,7 +38,7 @@ struct PrefsSheetField<Content: View>: View {
 }
 
 /// The same sheet row with the native secure control and its matching spoken label.
-extension PrefsSheetField where Content == PrefsSecureInput {
+extension LabeledSheetField where Content == PrefsSecureInput {
     /// Keeps the secure field's content type and any existing limit and validation.
     init(_ title: String, secure text: Binding<String>, content: NSTextContentType, limit: EntryLimit? = nil, validation: PrefsErrorLine? = nil) {
         self.init(title, validation: validation) {

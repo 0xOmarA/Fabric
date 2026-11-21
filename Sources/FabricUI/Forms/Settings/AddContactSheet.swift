@@ -74,7 +74,7 @@ struct AddContactSheet: View {
             addressFields(kind).disabled(true)
         case .enterCode(_, let address, let problem):
             PrefsText(AccountFormCopy.codeSent(to: address), role: .prefsBody, colour: .fixed(.bodyText))
-            PrefsSheetField(AccountFormCopy.code) { PrefsTextInput(AccountFormCopy.code, text: $code) }
+            LabeledSheetField(AccountFormCopy.code) { PrefsTextInput(AccountFormCopy.code, text: $code) }
             if let problem {
                 PrefsErrorLine(problem)
             }
@@ -92,15 +92,15 @@ struct AddContactSheet: View {
     @ViewBuilder private func addressFields(_ kind: ContactKind) -> some View {
         switch kind {
         case .email:
-            PrefsSheetField(AccountFormCopy.emailAddress) { PrefsTextInput(AccountFormCopy.emailAddress, text: $email) }
+            LabeledSheetField(AccountFormCopy.emailAddress) { PrefsTextInput(AccountFormCopy.emailAddress, text: $email) }
         case .phone:
-            PrefsSheetField(AccountFormCopy.country) {
+            LabeledSheetField(AccountFormCopy.country) {
                 PopUpButton(items: Self.countries.map(\.name), selection: Binding(
                     get: { Self.countries.firstIndex { $0.code == country } ?? 0 },
                     set: { country = Self.countries[$0].code }))
                 .fixedSize().accessibilityLabel(AccountFormCopy.country)
             }
-            PrefsSheetField(AccountFormCopy.phoneNumber) { PrefsTextInput(AccountFormCopy.phoneNumber, text: $number) }
+            LabeledSheetField(AccountFormCopy.phoneNumber) { PrefsTextInput(AccountFormCopy.phoneNumber, text: $number) }
         }
     }
 

@@ -120,7 +120,7 @@ package struct SecurityInputSheetView: View {
                 options: [PrefsRadioOption(SecurityCopy.randomKeyChoice), PrefsRadioOption(SecurityCopy.passphraseChoice)],
                 selection: Binding(get: { randomKey ? 0 : 1 }, set: { randomKey = $0 == 0 }))
             if !randomKey {
-                PrefsSheetField(SecurityCopy.passphraseField, secure: $secret, content: .newPassword)
+                LabeledSheetField(SecurityCopy.passphraseField, secure: $secret, content: .newPassword)
                 repeatField
             }
         }
@@ -133,7 +133,7 @@ package struct SecurityInputSheetView: View {
             if sheet == .enterRecovery {
                 PrefsText(L10n.firstRunRecoveryBody(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
-            PrefsSheetField(
+            LabeledSheetField(
                 SecurityCopy.recoveryKeyField, secure: $secret, content: .password,
                 limit: EntryLimit(characters: EntryLimit.recoveryCharacters) { entry in refused = entry }
             )
@@ -164,7 +164,7 @@ package struct SecurityInputSheetView: View {
     @ViewBuilder private func repairEntry(_ offer: SecurityRepairOffer) -> some View {
         recoveryEntry
         if case .reencryptUnderDefault = offer {
-            PrefsSheetField(SecurityCopy.olderRecoveryKeyField, secure: $older, content: .password)
+            LabeledSheetField(SecurityCopy.olderRecoveryKeyField, secure: $older, content: .password)
             PrefsText(SecurityCopy.olderRecoveryKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
     }
@@ -173,12 +173,12 @@ package struct SecurityInputSheetView: View {
     /// passphrase.
     private var transfer: some View {
         VStack(alignment: .leading, spacing: 12) {
-            PrefsSheetField(SecurityPaneCopy.fileLabel) {
+            LabeledSheetField(SecurityPaneCopy.fileLabel) {
                 Button(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile) { pickFile() }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .accessibilityLabel(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile)
                     .background(HostWindowReader(host: host))
             }
-            PrefsSheetField(SecurityCopy.passphraseField, secure: $secret, content: sheet == .exportKeys ? .newPassword : .password)
+            LabeledSheetField(SecurityCopy.passphraseField, secure: $secret, content: sheet == .exportKeys ? .newPassword : .password)
             if sheet == .exportKeys {
                 repeatField
             }
@@ -187,7 +187,7 @@ package struct SecurityInputSheetView: View {
 
     /// The passphrase typed again, with the mismatch said under it while the two differ.
     private var repeatField: some View {
-        PrefsSheetField(
+        LabeledSheetField(
             SecurityCopy.repeatPassphraseField, secure: $repeated, content: .newPassword,
             validation: Self.mismatch(of: sheet, secret: secret, repeated: repeated, randomKey: randomKey).map { PrefsErrorLine($0) }
         )

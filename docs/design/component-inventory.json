@@ -237,8 +237,8 @@
       "Sources/FabricComponents/Forms/LabeledFormRow.swift",
       "Sources/FabricUI/Design/Components/SettingsFormRows.swift"
     ],
-    "call": "\\b(?:LabeledFormRow|PrefsSheetField|PrefsValueRow|PrefsPopUpRow|SectionPopUpRow)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*PrefsSheetField|\\w*PrefsValueRow|\\w*PrefsPopUpRow|\\w*SectionPopUpRow)\\s*[<:{]"
+    "call": "\\b(?:LabeledFormRow|LabeledSheetField|PrefsValueRow|PrefsPopUpRow|SectionPopUpRow)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*LabeledSheetField|\\w*PrefsValueRow|\\w*PrefsPopUpRow|\\w*SectionPopUpRow)\\s*[<:{]"
   },
   {
     "name": "LinkButton",
