@@ -39,7 +39,7 @@ struct SeamResultsPageWindowTests {
         }
         let answering = await messages.answering
         let search = try #require(open.window.search)
-        let page = try #require(search.page)
+        let page = search.page
 
         // Act
         await open.scene.settled { search.search(for: "obsevatory") }
