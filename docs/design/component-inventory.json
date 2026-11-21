@@ -2096,5 +2096,14 @@
     ],
     "call": "\\bFormActionMenu\\s*\\(",
     "bypass": "\\bstruct\\s+\\w*FormActionMenu\\b"
+  },
+  {
+    "name": "FilesTabSurface",
+    "owners": [
+      "Sources/FabricComponents/Media/FilesTabSurface.swift",
+      "Sources/FabricComponents/Media/FilesCollectionControls.swift"
+    ],
+    "call": "\\b(?:FilesTabSurface|FilesCollectionView|FilesSegmentedControl|FileEntryAccessibilityGroup)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:FilesTabView|FilesGridArea)\\s*:"
   }
 ]

@@ -32,4 +32,40 @@ nonisolated package enum FileEntryMetrics {
     static let fileGlyphWidth: CGFloat = 18
     /// Thumbnail and text, and trailing document actions.
     static let documentGap: CGFloat = 12
+    /// The tab's default body before its host places it.
+    static let defaultTabSize = CGSize(width: 720, height: 520)
+    /// The Files card's header height.
+    static let tabHeader: CGFloat = 44
+    /// Both side gutters for tiles, documents and the footer.
+    package static let tabInset: CGFloat = 20
+    /// The supported tile sides.
+    static let tileSides: ClosedRange<CGFloat> = 120...160
+    /// The footer when a status or an action is present.
+    static let tabFooter: CGFloat = 32
+    /// The square filter hit area.
+    static let filterSide: CGFloat = 24
+    /// The line measure for the count and footer text.
+    static let lineHeight: CGFloat = 16
+    /// Files tab count and footer type.
+    package static let tabMetaType: CGFloat = 12
+    /// Whole document row pitch, shared by loaded cards and the loading silhouette.
+    package static let documentPitch = documentHeight + gap
+    /// The four placeholder rows shown while the first documents load.
+    package static let documentSkeletonRows = 4
+    /// The two placeholder rows shown while the first pictures load.
+    package static let visualSkeletonRows = 2
+    /// First line of a document skeleton, below its thumbnail's top.
+    package static let skeletonNameOffset: CGFloat = 6
+    /// Second line of a document skeleton, below its thumbnail's top.
+    package static let skeletonMetaOffset: CGFloat = 22
+    /// The name line's resting silhouette.
+    package static let skeletonNameWidth: CGFloat = 210
+    /// The metadata line's resting silhouette.
+    package static let skeletonMetaWidth: CGFloat = 140
+    /// The first line starts after the thumbnail and its gap.
+    package static let skeletonLabelLead: CGFloat = 48
+    /// The first thumbnail's top inset inside a full document card.
+    package static let skeletonTop = (documentHeight - documentThumbnail) / 2
+    /// The filter menu's distance below its button.
+    package static let filterMenuGap: CGFloat = 4
 }

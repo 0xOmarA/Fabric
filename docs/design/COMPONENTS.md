@@ -339,6 +339,12 @@ The Files action bar arranges the current file's native controls on a shared gla
 and inset interaction treatment stay the same across hover and press. The file host supplies available actions and
 their keyboard and accessibility behavior.
 
+## Files tab layout
+
+`FilesTabSurface` fits the gallery, waiting placeholders and content states under the same 44 pt navigation row.
+Document placeholders share the loaded rows' 64 pt pitch. `FilesCollectionView` keeps the leading visible tile
+anchored through a column change, and the current filter supplies the count and empty-state wording.
+
 ## Native media preview
 
 Quick Look series and standalone playback share an AppKit window component. The media host passes in Apple's player

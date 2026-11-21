@@ -2179,6 +2179,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the Files tab's empty Photos & Videos segment.
     case filesTabNoPhotosBody
 
+    /// Body of the Files tab's empty Photos filter.
+    case filesTabOnlyPhotosBody
+
+    /// Title of the Files tab's empty Videos filter.
+    case filesTabNoVideos
+
+    /// Body of the Files tab's empty Videos filter.
+    case filesTabNoVideosBody
+
     /// Title of the Files tab's empty Documents segment.
     case filesTabNoDocuments
 
@@ -9711,6 +9720,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .filesTabNoPhotosBody:
             return L10nTemplate(segments: [
                 .literal("Photos and videos shared here appear here."),
+            ])
+        case .filesTabOnlyPhotosBody:
+            return L10nTemplate(segments: [
+                .literal("Photos shared here appear here."),
+            ])
+        case .filesTabNoVideos:
+            return L10nTemplate(segments: [
+                .literal("No Videos"),
+            ])
+        case .filesTabNoVideosBody:
+            return L10nTemplate(segments: [
+                .literal("Videos shared here appear here."),
             ])
         case .filesTabNoDocuments:
             return L10nTemplate(segments: [
@@ -22763,6 +22784,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func filesTabNoPhotosBody(resolver: L10nResolver = .main) -> String {
         resolver.render(.filesTabNoPhotosBody, arguments: [])
+    }
+
+    /// Body of the Files tab's empty Photos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabOnlyPhotosBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabOnlyPhotosBody, arguments: [])
+    }
+
+    /// Title of the Files tab's empty Videos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoVideos, arguments: [])
+    }
+
+    /// Body of the Files tab's empty Videos filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoVideosBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoVideosBody, arguments: [])
     }
 
     /// Title of the Files tab's empty Documents segment.
