@@ -595,5 +595,21 @@
     ],
     "call": "\\b(?:ComposerCompletionFooter\\s*\\(|SuggestionFooter\\.height\\s*\\()",
     "bypass": "\\b(?:class|struct|enum)\\s+(?:ComposerCompletionFooter|SuggestionFooter)\\b"
+  },
+  {
+    "name": "RecipientTokenView",
+    "owners": [
+      "Sources/FabricComponents/Composer/RecipientTokenView.swift"
+    ],
+    "call": "\\b(?:RecipientTokenView\\s*\\(|PersonChipView\\.init\\b)",
+    "bypass": "\\b(?:class|struct|enum)\\s+RecipientTokenView\\b"
+  },
+  {
+    "name": "RecipientSuggestionsSurface",
+    "owners": [
+      "Sources/FabricComponents/Composer/RecipientSuggestionsSurface.swift"
+    ],
+    "call": "\\b(?:RecipientSuggestionsSurface\\s*\\(|PeopleSuggestionsView\\s*\\()",
+    "bypass": "\\b(?:class|struct|enum)\\s+RecipientSuggestionsSurface\\b"
   }
 ]

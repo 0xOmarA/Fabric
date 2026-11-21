@@ -431,6 +431,63 @@ struct ComposerFieldGalleryTests {
         #expect(footer.bounds.contains(footer.label.frame) && footer.isHidden)
     }
 
+    /// An unresolved recipient provides its explanation and the same 20 pt Remove target as a resolved recipient.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
+    func recipientChipKeepsItsSeparateMenuAndRemoveActions(appearance: ComponentGalleryAppearance, unknown: Bool) throws {
+        // Arrange
+        var menus = 0
+        var removals = 0
+        let help = unknown ? "No one with this ID" : nil
+        let view = RecipientTokenView(
+            title: "Ava Chen", spokenName: "Ava Chen", help: help, font: .systemFont(ofSize: 18), ink: .labelColor,
+            leading: nil, flushLeading: false, removeImage: nil, removeLabel: "Remove"
+        ) { (unknown ? nil : .blue, unknown ? .gray : nil) }
+        let size = CGSize(width: 124, height: 32)
+        view.onClick = { menus += 1 }
+        view.onRemove = { removals += 1 }
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
+        view.updateLayer()
+        let menu = view.accessibilityPerformPress()
+        let remove = view.removeButton.accessibilityPerformPress()
+
+        // Assert
+        #expect(bitmap.pixelsHigh == 64)
+        #expect(view.layer?.cornerRadius == 4 && view.layer?.borderWidth == (unknown ? 1 : 0))
+        #expect(view.removeButton.intrinsicContentSize == CGSize(width: 20, height: 20))
+        #expect(view.accessibilityHelp() == help && menu && remove && menus == 1 && removals == 1)
+    }
+
+    /// The people panel meets the field and retains space for a directory failure and retry.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
+    func recipientPanelKeepsTheFullWidthOfItsRows(appearance: ComponentGalleryAppearance, failed: Bool) throws {
+        // Arrange
+        let panel = RecipientSuggestionsSurface(palette: { (.windowBackgroundColor, .separatorColor) }) { _ in (.black, 18, 6) }
+        let person = CompactListRowView(variant: .recipient)
+        person.title.stringValue = "Ava Chen"
+        panel.column.addArrangedSubview(person)
+        person.widthAnchor.constraint(equalTo: panel.column.widthAnchor).isActive = true
+        person.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        let status = NSTextField(labelWithString: "The directory could not be read. Try Again")
+        if failed {
+            panel.column.addArrangedSubview(status)
+        }
+        let size = CGSize(width: 360, height: failed ? 80 : 56)
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in panel })
+        panel.updateLayer()
+        let insets = panel.alignmentRectInsets
+
+        // Assert
+        #expect(bitmap.pixelsWide == 720)
+        #expect(insets.top == 8 && insets.left == 12 && insets.bottom == 0 && insets.right == 12)
+        #expect(panel.layer?.shadowRadius == 9 && panel.layer?.shadowOpacity == 1)
+        #expect(panel.column.arrangedSubviews.count == (failed ? 2 : 1))
+        #expect(person.frame.height == 32)
+    }
+
 }
 
 /// Draws the native quote, block, inline-code and list-marker parts at distinct sample points.

@@ -1,0 +1,69 @@
+public import AppKit
+
+/// The recipient field's person, address and unmatched chips share one interactive face.
+open class RecipientTokenView: ComposerSurfacePlate {
+    /// The Remove and address symbols have the same point size.
+    package static let glyphSize: CGFloat = 12
+    /// The gap between chip parts is also their trailing clearance.
+    private static let inset: CGFloat = 8
+    /// Recipient chips take less horizontal space than attachment cards.
+    private static let radius: CGFloat = 4
+    /// Remove retains a 20 pt native target within the recipient chip.
+    private static let removeSide = ComposerAttachmentMetrics.removeSide
+    /// Opens the host's menu without changing the native token field.
+    package var onClick: (() -> Void)?
+    /// Removes just this chip.
+    package var onRemove: (() -> Void)?
+    /// The chip's distinct native Remove action.
+    package let removeButton: ContentButtonView
+
+    /// Installs the leading portrait or address glyph, native action and spoken content.
+    package init(
+        title: String, spokenName: String, help: String?, font: NSFont, ink: NSColor, leading: NSView?, flushLeading: Bool,
+        removeImage: NSImage?, removeLabel: String, palette: @escaping () -> (fill: NSColor?, edge: NSColor?)
+    ) {
+        removeButton = ContentButtonView(
+            .icon(removeImage, removeLabel), metrics: ContentButtonMetrics(
+                height: Self.removeSide, radius: Self.radius, padding: 0, outlineWidth: 0, fixedWidth: Self.removeSide)
+        ) { _, _, _ in ContentButtonColours(fill: nil, ink: ink) }
+        super.init(radius: Self.radius, colours: palette)
+        translatesAutoresizingMaskIntoConstraints = false
+        let name = NSTextField(labelWithString: title)
+        name.font = font
+        name.textColor = ink
+        let row = NSStackView(views: [leading, name, removeButton].compactMap(\.self))
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = Self.inset
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: PeopleTokenLayout.height),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: flushLeading ? 0 : Self.inset),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.inset),
+            row.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        removeButton.target = self
+        removeButton.action = #selector(removePressed)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.popUpButton)
+        setAccessibilityLabel(spokenName)
+        toolTip = help
+        setAccessibilityHelp(help)
+    }
+
+    /// The recipient editor assembles its live tokens in code.
+    public required init?(coder: NSCoder) { nil }
+
+    /// A mouse press on the chip opens its menu.
+    override public func mouseDown(with event: NSEvent) { onClick?() }
+
+    /// VoiceOver presses the same menu target as a pointer.
+    override public func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return onClick != nil
+    }
+
+    /// A pointer, Space or accessibility press on Remove invokes the shared native action.
+    @objc private func removePressed() { onRemove?() }
+}

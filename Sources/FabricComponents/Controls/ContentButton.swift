@@ -87,7 +87,7 @@ open class ContentButtonView: ActionButtonView {
     /// Sets the geometry and colour of the supplied decoration.
     private let placeEdge: (CGRect, ContentButtonMetrics, CGColor?) -> Void
     /// The colour resolver for the rendered state and native appearance.
-    private var colours: @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours
+    private var resolveColours: @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours
     /// Whether the pointer is where the current button can be clicked.
     package private(set) var isHovering = false
     /// Whether the native button is tracking a press.
@@ -102,7 +102,7 @@ open class ContentButtonView: ActionButtonView {
         self.content = content
         self.metrics = metrics
         self.placeEdge = placeEdge
-        self.colours = colours
+        resolveColours = colours
         super.init(frame: .zero)
         self.reach = reach
         isBordered = false
@@ -150,7 +150,7 @@ open class ContentButtonView: ActionButtonView {
 
     /// Changes the palette in place when contrast or control context changes.
     package func setColours(_ colours: @escaping @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours) {
-        self.colours = colours
+        resolveColours = colours
         applyLook()
     }
 
@@ -205,7 +205,7 @@ open class ContentButtonView: ActionButtonView {
 
     /// Installs the face, edge and title in a single drawing path for both content types.
     private func applyLook() {
-        let colours = colours(effectiveAppearance, faceState, isEnabled)
+        let colours = resolveColours(effectiveAppearance, faceState, isEnabled)
         InteractionTreatmentLayer.placeFace(on: layer, geometry: InteractionGeometry(radius: metrics.radius, continuous: true), fill: colours.fill)
         layer?.borderWidth = 0
         placeEdge(bounds, metrics, colours.edge?.cgColor)

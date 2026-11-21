@@ -131,86 +131,46 @@ nonisolated package struct SuggestionPhotoToken: Sendable, Hashable {
 /// 12 pt `xmark` in `bodyText` that removes the chip, 8 pt; a chip that finds no one has no fill, a 1 pt `controlEdge`,
 /// no avatar, its text in `metaText` and the help "No one with this ID". A click elsewhere opens the chip's menu
 /// (Co-creator, Copy User ID, Remove).
-package final class PersonChipView: FormSurfaceView {
+package final class PersonChipView: RecipientTokenView {
     /// The chip's person.
     package let token: PersonToken
     /// The chip's height, which its avatar's side matches.
     package static let height = PeopleTokenLayout.height
-    /// Called on a click (the field opens the chip's menu).
-    package var onClick: (() -> Void)?
-    /// Called when the chip's `xmark` is pressed (the field removes the chip).
-    package var onRemove: (() -> Void)?
-    /// The chip's remove button.
-    package let removeButton: NSButton
-    /// The person's avatar; none on a chip of an address or of text that finds no one.
-    package private(set) var avatar: AvatarView?
+    /// The person's avatar; none on an address or unmatched chip.
+    package let avatar: AvatarView?
 
-    /// A chip for `token`.
+    /// Supplies the Matrix identity, palette and glyphs to the kit's recipient token.
     package init(_ token: PersonToken) {
         self.token = token
-        removeButton = NSButton(image: FabricSymbol.image(SymbolUse(.xmark, 12, .medium)) ?? NSImage(), target: nil, action: nil)
-        super.init(fill: token.isUnknown ? nil : .mentionOtherFill, edge: token.isUnknown ? .controlEdge : nil, radius: 4)
         let ink: ColourRole = token.isUnknown ? .metaText : .bodyText
-        let name = FormKit.label(token.title, font: FormKit.inputFont, ink: ink)
-        removeButton.isBordered = false
-        removeButton.contentTintColor = FabricColor.color(ink)
-        removeButton.setVoiceOverLabel(FormsCopy.removeChip)
-        removeButton.toolTip = FormsCopy.removeChip
-        var views: [NSView] = []
+        let leading: NSView?
         if let user = token.user {
             let avatar = AvatarView(side: Self.height, surface: .card)
             avatar.show(.defaultAvatar(userID: user))
             avatar.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: Self.height), avatar.heightAnchor.constraint(equalToConstant: Self.height)])
-            views.append(avatar)
             self.avatar = avatar
-        } else if token.email != nil {
-            views.append(FormKit.symbol(.envelope, size: 12, weight: .regular, ink: ink))
+            leading = avatar
+        } else {
+            avatar = nil
+            leading = token.email == nil ? nil : FormKit.symbol(.envelope, size: Self.glyphSize, weight: .regular, ink: ink)
         }
-        views += [name, removeButton]
-        let row = FormKit.row(views, spacing: 8)
-        addSubview(row)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: Self.height),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: token.user == nil ? 8 : 0),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            row.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-        removeButton.target = self
-        removeButton.action = #selector(removePressed)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.popUpButton)
-        setAccessibilityLabel(token.isCoCreator ? FormsCopy.coCreatorAccessibility(token.name) : token.name)
-        if token.isUnknown {
-            toolTip = FormsCopy.noOneWithThisID
-            setAccessibilityHelp(FormsCopy.noOneWithThisID)
+        super.init(
+            title: token.title, spokenName: token.isCoCreator ? FormsCopy.coCreatorAccessibility(token.name) : token.name,
+            help: token.isUnknown ? FormsCopy.noOneWithThisID : nil, font: FormKit.inputFont, ink: FabricColor.color(ink),
+            leading: leading, flushLeading: token.user != nil,
+            removeImage: FabricSymbol.image(SymbolUse(.xmark, Self.glyphSize, .medium)), removeLabel: FormsCopy.removeChip
+        ) {
+            (token.isUnknown ? nil : FabricColor.color(.mentionOtherFill), token.isUnknown ? FabricColor.color(.controlEdge) : nil)
         }
     }
 
     /// Chips are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
+    package required init?(coder: NSCoder) { nil }
 
     /// Shows the person's picture in place of the default avatar.
     package func showPhoto(_ image: CGImage) {
         avatar?.show(.photo(image))
-    }
-
-    /// A click opens the chip's menu.
-    override package func mouseDown(with event: NSEvent) {
-        onClick?()
-    }
-
-    /// The `xmark` removes the chip.
-    @objc private func removePressed() {
-        onRemove?()
-    }
-
-    /// VoiceOver's press opens the chip's menu.
-    override package func accessibilityPerformPress() -> Bool {
-        onClick?()
-        return onClick != nil
     }
 }
 
@@ -587,7 +547,7 @@ package final class PeopleFieldBox: FormSurfaceView {
 /// `metaText`; the highlighted row takes Slack's selection blue (`prefsNavSelected`) with `onPrimary` text, whatever
 /// the system accent. While the server's user directory is read, a 28 pt row ends the list: Slack's 16 pt arc spinner
 /// (`SlackSpinnerView`) and "Searching example.org…".
-package final class PeopleSuggestionsView: FormSurfaceView {
+package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     /// The suggestions shown.
     package private(set) var suggestions: [PersonSuggestion] = []
     /// The highlighted row.
@@ -608,40 +568,13 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     package private(set) var rows: [NSView] = []
     /// The rows' picture subscriptions.
     private var photoTokens: [SuggestionPhotoToken] = []
-    /// The rows' column.
-    private let column = FormKit.column([], spacing: 0)
     /// The row height.
     package static let rowHeight = CompactListRowVariant.recipient.height
-    /// How far the panel reaches past the field at each side.
-    package static let overhang: CGFloat = 12
-    /// The gap the form's column leaves between the field and the panel, which the panel spans to meet the field.
-    package static let attachGap: CGFloat = 8
-    /// The space above the first row and under the last.
-    package static let verticalInset: CGFloat = 12
-    /// The panel's radius.
-    package static let radius: CGFloat = 4
-    /// The width the notice line wraps at: New Message's 360 pt panel less the rows' insets.
-    package static let noticeWidth: CGFloat = 360 - 2 * rowInset
-    /// A row's leading inset: the overhang and the field's 12 pt text inset, so the avatar lines up with the typed text.
-    package static var rowInset: CGFloat { overhang + 12 }
-
-    /// An empty panel.
+    /// An empty panel using the card's roles and current shadow.
     package init() {
-        super.init(fill: .cardBackground, edge: .hairline, radius: Self.radius)
-        shadow = NSShadow()
-        layer?.shadowOpacity = 1
-        layer?.masksToBounds = false
-        addSubview(column)
-        /* The anchors follow the alignment rectangle, which the overhang and the gap inset from the frame: the rows
-           span the frame's whole width and start the vertical inset under its top. */
-        NSLayoutConstraint.activate([
-            column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: -Self.overhang),
-            column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: Self.overhang),
-            column.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalInset - Self.attachGap),
-            column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.verticalInset),
-        ])
-        setAccessibilityElement(true)
-        setAccessibilityRole(.list)
+        super.init(palette: { (FabricColor.color(.cardBackground), FabricColor.color(.hairline)) }) { appearance in
+            CardShadow.shadows(in: DesignAppearance(appearance)).last.map { ($0.colour.color, $0.blur, $0.offsetY) }
+        }
     }
 
     /// Panels are never decoded from archives.
@@ -659,12 +592,6 @@ package final class PeopleSuggestionsView: FormSurfaceView {
                 onShownChange?(!isHidden)
             }
         }
-    }
-
-    /// The panel lines up with the field's column, while its frame reaches up across the column's gap to the field's
-    /// bottom edge and out past the field at both sides.
-    override package var alignmentRectInsets: NSEdgeInsets {
-        NSEdgeInsets(top: Self.attachGap, left: Self.overhang, bottom: 0, right: Self.overhang)
     }
 
     /// Shows `suggestions` with `highlighted` highlighted, the searching row for `searching` when given, and `notice`
@@ -701,19 +628,6 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     /// The highlighted suggestion.
     package var current: PersonSuggestion? {
         suggestions.indices.contains(highlighted) ? suggestions[highlighted] : nil
-    }
-
-    /// Paints the card shadow's soft layer (`cardShadow`, 2.6.6) with the surface; none under Increase Contrast.
-    override package func updateLayer() {
-        super.updateLayer()
-        guard let soft = CardShadow.shadows(in: designAppearance).last else {
-            layer?.shadowOpacity = 0
-            return
-        }
-        layer?.shadowOpacity = 1
-        layer?.shadowColor = soft.colour.color.cgColor
-        layer?.shadowRadius = soft.blur / 2
-        layer?.shadowOffset = CGSize(width: 0, height: -soft.offsetY / 2)
     }
 
     /// Rebuilds the rows.
@@ -771,7 +685,7 @@ package final class PeopleSuggestionsView: FormSurfaceView {
 
 /// One 32 pt suggestion row: a button VoiceOver reads as the person's name and user ID, chosen by a click or an
 /// Accessibility press.
-package final class SuggestionRowView: FormSurfaceView {
+package final class SuggestionRowView: NSView {
     /// The avatar's side.
     static let avatarSide = CompactListRowVariant.pictureSide
     /// Called on a click or a press.
@@ -781,7 +695,8 @@ package final class SuggestionRowView: FormSurfaceView {
 
     /// A row for `suggestion`, highlighted or not.
     init(_ suggestion: PersonSuggestion, isHighlighted: Bool) {
-        super.init(fill: nil, edge: nil, radius: 0)
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
         avatar.show(.defaultAvatar(userID: suggestion.user))
         let body = CompactListRowView(variant: .recipient, leading: avatar)
         body.title.stringValue = suggestion.name ?? suggestion.user.rawValue

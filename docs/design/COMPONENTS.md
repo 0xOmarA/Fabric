@@ -162,3 +162,7 @@ tokens and leaves a full native input line after them.
 
 `ComposerDocumentMark` draws quote bars, code blocks, inline code and list marks using TextKit's existing frames.
 `ComposerMentionGlyph` supplies the mention attachment's image and baseline without touching selection or coding.
+
+`RecipientTokenView` and `RecipientSuggestionsSurface` provide the recipient chip and attached list across New Message
+and the room forms. The list uses `CompactListRowView` for people. The same row's completion variant measures command,
+mention and emoji results, and `ComposerCompletionFooter` wraps the encryption explanation beneath them.
