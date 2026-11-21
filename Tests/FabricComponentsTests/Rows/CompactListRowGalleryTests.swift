@@ -72,4 +72,66 @@ struct CompactListRowGalleryTests {
         #expect(!row.title.isAccessibilityElement())
         #expect(!row.detail.isAccessibilityElement())
     }
+
+    /// A compact recipient shows the complete name and disambiguating address when both fit.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func shortRecipientNamesAndAddressesKeepTheirFullDrawableWidth(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 496, height: 96)
+        let view = NSView(frame: CGRect(origin: .zero, size: size))
+        let people: [(String, String?)] = [("River Tern", nil), ("Gull Reed", "@gull:example.org"), ("Gull Reed", "@gull2:example.org")]
+        let rows = people.enumerated().map { index, person in
+            let row = Self.recipient(name: person.0, address: person.1)
+            row.frame = CGRect(x: 0, y: CGFloat(index) * 32, width: size.width, height: 32)
+            view.addSubview(row)
+            return row
+        }
+        rows.first?.selection = .systemIndigo
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
+
+        // Assert
+        #expect(bitmap.pixelsWide >= 496)
+        for row in rows {
+            #expect(row.title.font?.pointSize == 14 && row.detail.font?.pointSize == 13)
+            #expect(row.title.frame.width >= Self.drawableWidth(of: row.title))
+            if !row.detail.isHidden {
+                #expect(row.detail.frame.minX == row.title.frame.maxX + 6)
+                #expect(row.detail.frame.width >= Self.drawableWidth(of: row.detail))
+            }
+        }
+    }
+
+    /// An overlong display name gives up room to a duplicate's address when the two cannot fit.
+    @Test func longRecipientKeepsAVisibleShareForTheAddress() {
+        // Arrange
+        let row = Self.recipient(name: String(repeating: "River ", count: 24), address: "@river-two:example.org")
+        row.frame = CGRect(x: 0, y: 0, width: 320, height: 32)
+
+        // Act
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(row.title.frame.width < Self.drawableWidth(of: row.title))
+        #expect(row.detail.frame.width >= 75)
+        #expect(row.detail.frame.minX == row.title.frame.maxX + 6)
+        #expect(row.detail.frame.maxX == row.bounds.maxX - 24)
+    }
+
+    /// The Add People caller supplies its family and sizes before the compact row applies the recipient role.
+    private static func recipient(name: String, address: String?) -> CompactListRowView {
+        let row = CompactListRowView(variant: .recipient, leading: NSView())
+        row.title.stringValue = name
+        row.title.font = .systemFont(ofSize: 15, weight: .bold)
+        row.detail.stringValue = address ?? ""
+        row.detail.font = .systemFont(ofSize: 13)
+        row.detail.isHidden = address == nil
+        return row
+    }
+
+    /// Independent string measurement with the label's drawn font and one inset on either side.
+    private static func drawableWidth(of label: NSTextField) -> CGFloat {
+        ceil(label.stringValue.size(withAttributes: [.font: label.font ?? NSFont.systemFont(ofSize: 13)]).width) + 4
+    }
 }

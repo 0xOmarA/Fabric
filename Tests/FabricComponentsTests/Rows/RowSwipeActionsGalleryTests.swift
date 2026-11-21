@@ -35,4 +35,48 @@ struct RowSwipeActionsGalleryTests {
         #expect(strip.button(at: CGPoint(x: leave.frame.midX, y: leave.frame.midY)) === leave)
         #expect(invoked == ["alerts", "leave"])
     }
+
+    /// The action edge tracks the reveal while the existing glyph and the start of the title stay visible.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [200, 260])
+    func openSwipeRetainsTheGlyphAndTheStartOfTheTitle(appearance: ComponentGalleryAppearance, rowWidth: Int) throws {
+        // Arrange
+        let bounds = CGRect(x: 0, y: 0, width: rowWidth, height: 28)
+        let view = NSView(frame: bounds)
+        let glyph = NSImageView(image: try #require(NSImage(systemSymbolName: "number", accessibilityDescription: nil)))
+        let title = NSTextField(labelWithString: "Design notes and upcoming maintenance")
+        title.font = .systemFont(ofSize: 14, weight: .bold)
+        title.maximumNumberOfLines = 1
+        title.lineBreakMode = .byTruncatingTail
+        let originalGlyph = CGRect(x: 22, y: 6, width: 16, height: 16)
+        let originalTitle = CGRect(x: 46, y: 5, width: bounds.width - 62, height: 18)
+        let prefix = "Design…".size(withAttributes: [.font: try #require(title.font)]).width
+        let strip = RowSwipeActionsView(actions: [
+            .init(title: "Hide Alerts", image: NSImage(systemSymbolName: "bell.slash.fill", accessibilityDescription: nil), fill: .systemIndigo, ink: .white) {},
+            .init(title: "Leave", image: nil, fill: .systemRed, ink: .white) {},
+        ])
+        let width = strip.width(in: bounds.width, titleInset: 44)
+        view.addSubview(glyph)
+        view.addSubview(title)
+        view.addSubview(strip)
+
+        // Act
+        let halfway = RowSwipeActionsView.Reveal(in: bounds, leading: false, width: width, distance: width / 2, travel: 8, gap: 6)
+        let opened = RowSwipeActionsView.Reveal(in: bounds, leading: false, width: width, distance: width, travel: 8, gap: 6)
+        let fromLeading = RowSwipeActionsView.Reveal(in: bounds, leading: true, width: width, distance: width, travel: 8, gap: 6)
+        glyph.frame = opened.frame(for: originalGlyph, truncates: false)
+        title.frame = opened.frame(for: originalTitle, truncates: true)
+        strip.frame = opened.actions
+        let bitmap = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: appearance) { _ in view })
+
+        // Assert
+        #expect(bitmap.pixelsWide >= rowWidth)
+        #expect(halfway.actions.minX == bounds.maxX - width / 2)
+        #expect(halfway.frame(for: originalTitle, truncates: true).maxX < halfway.actions.minX)
+        #expect(fromLeading.frame(for: originalGlyph, truncates: false).minX > fromLeading.actions.maxX)
+        #expect(bounds.contains(glyph.frame) && glyph.frame.size == originalGlyph.size)
+        #expect(title.frame.minX < originalTitle.minX && glyph.frame.maxX < title.frame.minX)
+        #expect(title.frame.width >= ceil(prefix) + 4)
+        #expect(title.frame.maxX + 6 == strip.frame.minX)
+        #expect(strip.buttons.count == 2 && strip.buttons.allSatisfy { $0.frame.width >= 48 && $0.frame.height == 28 })
+    }
 }

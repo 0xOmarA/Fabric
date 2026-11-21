@@ -112,10 +112,19 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
             detailMeasure = min(detailWidth ?? 0, width)
             titleMeasure = detailWidth == nil ? width : max(width - gap - detailMeasure, 0)
             detailX = leading + width - detailMeasure
-        case .recipient, .completion:
+        case .recipient:
             titleHeight = 20
             detailHeight = 17
-            gap = self == .recipient ? 6 : 8
+            gap = 6
+            let inner = max(width - (detailWidth == nil ? 0 : gap), 0)
+            let addressShare = min(detailWidth ?? 0, (inner / 3).rounded(.down))
+            titleMeasure = min(titleWidth, inner - addressShare)
+            detailX = leading + titleMeasure + gap
+            detailMeasure = min(detailWidth ?? 0, inner - titleMeasure)
+        case .completion:
+            titleHeight = 20
+            detailHeight = 17
+            gap = 8
             titleMeasure = min(titleWidth, width)
             detailX = leading + titleMeasure + gap
             detailMeasure = min(detailWidth ?? 0, max(width - titleMeasure - gap, 0))
@@ -142,6 +151,10 @@ package final class CompactListRowView: NSView {
     private let role: CompactListRowVariant.Role
     /// The optional decorative picture or glyph, supplied by the caller.
     private let leading: NSView?
+    /// The single-line text cell leaves two points on either side of its ink.
+    private static let labelPadding: CGFloat = 4
+    /// The recipient title's measured size. Its caller supplies the font family and bold weight.
+    private static let recipientTitleSize: CGFloat = 14
     /// The main line. Existing match highlighting can supply attributed text.
     package let title = NSTextField(labelWithString: "")
     /// Time, count, account address or secondary information.
@@ -204,12 +217,22 @@ package final class CompactListRowView: NSView {
     /// Measures the two labels with the current text's font, so the frames follow appearance updates and reuse.
     package override func layout() {
         super.layout()
+        let recipient = variant == .recipient
+        if recipient, let font = title.font, font.pointSize != Self.recipientTitleSize {
+            title.font = NSFont(descriptor: font.fontDescriptor, size: Self.recipientTitleSize) ?? font
+        }
         let sizes = variant.frames(
             in: bounds, role: role, hasLeading: leading != nil,
-            titleWidth: title.intrinsicContentSize.width, detailWidth: detail.isHidden ? nil : detail.intrinsicContentSize.width,
+            titleWidth: recipient ? recipientWidth(of: title) : title.intrinsicContentSize.width,
+            detailWidth: detail.isHidden ? nil : (recipient ? recipientWidth(of: detail) : detail.intrinsicContentSize.width),
             rtl: userInterfaceLayoutDirection == .rightToLeft)
         leading?.frame = sizes.leading
         title.frame = sizes.title
         detail.frame = sizes.detail
+    }
+
+    /// Measures the untruncated text with its final attributes and reserves the cell's drawing insets.
+    private func recipientWidth(of label: NSTextField) -> CGFloat {
+        ceil(label.attributedStringValue.size().width) + Self.labelPadding
     }
 }
