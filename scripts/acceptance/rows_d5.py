@@ -262,21 +262,21 @@ def open_encryption(t: Row, app: kit.App) -> str:
                          and "Privacy & security" in (n.get("title", "") + " " + n.get("description", ""))), None)
         if labelled:
             return labelled
-        # The section rows expose no label (d5.md D1): the eight panes are the list's last eight rows, in
-        # SettingsPaneKind's order, and Privacy & security is the fifth of them.
+        # The section rows expose no label (d5.md D1): the nine panes are the list's last nine rows, in
+        # SettingsPaneKind's order, and Privacy & security is the sixth of them.
         listing = next((n for n in tree if n["role"] in ("AXList", "AXTable", "AXOutline")
                         and n.get("description") == "Settings sections"), None)
         if listing is None:
             return None
         rows = [n for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] == listing["path"]]
-        return rows[-4] if len(rows) >= 9 else None
+        return rows[-4] if len(rows) >= 10 else None
 
     found = t.wait("Settings to list its sections", pane_row, 60)
     app.select(f"path={found['path']}")
     t.wait("the Privacy & security pane", lambda: steps.shows_anywhere(app, "Encryption") and steps.shows_anywhere(app, "Key backup"), 60)
     if not found.get("description") and not found.get("title"):
         t.note("Settings' section rows expose no label through Accessibility; Privacy & security was chosen as the "
-               "fifth of the last eight rows")
+               "fifth of the last nine rows")
     window = t.wait("the Encryption section with its Message keys buttons", lambda: settings_window(app), 90)
     t.wait("the Recovery group to finish loading",
            lambda: not steps.shows_anywhere(app, "Loading your recovery settings") and not steps.shows_anywhere(app, "Checking your"), 120)

@@ -16,7 +16,7 @@ internal import SwiftUI
 internal import FabricVoIP
 
 /// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the pane
-/// list with the account rows and the eight panes beside the content column on one opaque surface, 780 pt wide, its
+/// list with the account rows and the nine panes beside the content column on one opaque surface, 780 pt wide, its
 /// height kept.
 ///
 /// | Row | Content |
