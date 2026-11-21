@@ -485,7 +485,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             contextInk: FabricColor.color(.fixed(.metaText), contrast: displayContrast),
             senderInk: FabricColor.color(.fixed(.nameText), contrast: displayContrast),
             excerptInk: FabricColor.color(.fixed(.bodyText), contrast: displayContrast),
-            palette: .fabric(contrast: displayContrast))
+            palette: .fabric(contrast: displayContrast),
+            mentionInk: FabricColor.color(.theme(.listMentionText), contrast: displayContrast),
+            mentionFill: FabricColor.color(.theme(.listMentionPill), contrast: displayContrast))
     }
 
     /// The photo the row shows, and whether it goes in the group glyph: a one-to-one direct conversation's person's
@@ -646,7 +648,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             line.textColor = FabricColor.resolved(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance).color
         }
         // Slack draws the glyph in the name's colour at one light weight, read or unread.
-        glyph.image = FabricSymbol.image(SymbolUse(item.access == .open ? .number : .lock, FabricMetric.listValue(.listRoomGlyph, listSize), .regular))
+        glyph.image = FabricSymbol.image(SymbolUse(item.access.sidebarSymbol, FabricMetric.listValue(.listRoomGlyph, listSize), .regular))
         glyph.contentTintColor = FabricColor.resolved(Self.nameRole(weight: weight, row: row), in: appearance).color
         muteMark.isHidden = item.alerts != .hidden
         muteMark.image = FabricSymbol.image(SymbolUse(.bellSlash, FabricMetric.listValue(.listTrailingGlyph, listSize) - SidebarRowMetrics.mutedGlyphReduction))
