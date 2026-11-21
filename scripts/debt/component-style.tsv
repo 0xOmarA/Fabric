@@ -14,8 +14,6 @@ Sources/FabricAppRole/Window/MainWindowController+Shell.swift	1	letside:CGFloat=
 Sources/FabricAppRole/Window/MainWindowController.swift	2	height:600
 Sources/FabricAppRole/Window/MainWindowController.swift	2	width:280
 Sources/FabricAppRole/Window/RoomPaneController.swift	1	letcomposerHeight:CGFloat=44
-Sources/FabricAppRole/Window/RoomStandingBar.swift	1	size:13
-Sources/FabricAppRole/Window/RoomStandingBar.swift	1	size:14
 Sources/FabricAppRole/Window/SourceWindow.swift	2	height:480
 Sources/FabricAppRole/Window/SourceWindow.swift	2	width:560
 Sources/FabricTextLayout/Engine/InlineCodeLayout.swift	1	letbottomPadding=1.0

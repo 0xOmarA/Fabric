@@ -29,9 +29,9 @@ nonisolated package struct SendingFixes: Equatable {
     package let actions: [TimelineRowAction]
 
     /// The fixes of `echo`, an own message of an account on `server`: nil while it is on its way or sent, except while
-    /// it waits for a suspended account, whose menu offers Delete Message and Copy and no Try Again (it sends by itself),
-    /// and once it was held after an hour without a connection, whose menu offers Send Now, Delete Message and Copy.
-    package init?(_ echo: OutgoingEchoItem, server: String) {
+    /// it waits for a suspended account or was held after an hour without a connection. Both offer Delete Message while
+    /// the queue can still take it back and Copy when possible. An offline-held send also offers Send Now.
+    package init?(_ echo: OutgoingEchoItem, server: String, serverSupportAvailable: Bool = false) {
         if let act = echo.heldAct {
             if case .behind(let ahead) = act.wait {
                 // A room act waiting behind something of its room not sent or done: it goes once that one does; Delete
@@ -72,7 +72,8 @@ nonisolated package struct SendingFixes: Equatable {
         case .failed(.resourceLimited(let limit)):
             let contact = Self.administratorURL(of: echo)
             let named = contact == nil ? limit.adminContact.map { [L10n.timelineReasonAdministrator(contact: $0)] } ?? [] : []
-            let administrator: [TimelineRowAction] = contact == nil ? [] : [.contactAdministrator]
+            let administrator: [TimelineRowAction] =
+                if contact != nil { [.contactAdministrator] } else if serverSupportAvailable { [.contactServerSupport] } else { [] }
             self.init(
                 reasons: [L10n.timelineReasonResourceLimit(server: server)] + named, fixes: administrator + [.tryAgain], then: [.deleteUnsent] + copy)
         case .failed(.noAnswer):
@@ -96,14 +97,14 @@ nonisolated package struct SendingFixes: Equatable {
         case .failed(.localFault):
             self.init(reasons: [L10n.timelineReasonLocalFault()], fixes: [.tryAgain], then: [.deleteUnsent])
         case .queued, .waiting, .uploading, .sending:
+            let delete: [TimelineRowAction] = echo.withdrawal == .possible ? [.deleteUnsent] : []
             switch echo.queue {
             case .parked(.accountRestricted):
-                self.init(reasons: [L10n.timelineReasonSuspended(server: server)], fixes: [], then: [.deleteUnsent] + copy)
+                self.init(reasons: [L10n.timelineReasonSuspended(server: server)], fixes: [], then: delete + copy)
             case .parked(.noConnection):
                 // Held after an hour without a connection: it goes only if the person sends it now.
                 // Delete is offered only while the cancel would be honoured: a send that may have left is never
                 // removed silently (`OutgoingWithdrawal`, the transmission marker).
-                let delete: [TimelineRowAction] = echo.withdrawal == .possible ? [.deleteUnsent] : []
                 let reason = echo.writtenInOlderVersion ? L10n.timelineReasonOlderVersion() : L10n.timelineReasonNoConnection()
                 self.init(reasons: [reason], fixes: [.sendNow], then: delete + copy)
             default:
@@ -141,14 +142,15 @@ nonisolated package struct SendingFixes: Equatable {
 
     /// The fixes of `item`: an echo row's, with the server of the account its placement names, or those of the held
     /// reaction, edit or deletion of a message row; nil for any other row.
-    package static func of(_ item: TimelineItem) -> SendingFixes? {
+    package static func of(_ item: TimelineItem, serverSupportAvailable: Bool = false) -> SendingFixes? {
         if case .held(let relation) = heldRelation(of: item) {
             return SendingFixes(held: relation)
         }
         guard case .outgoing(let echo) = item.content else {
             return nil
         }
-        return SendingFixes(echo, server: item.placement.ownSender?.user.server.rawValue ?? "")
+        return SendingFixes(
+            echo, server: item.placement.ownSender?.user.server.rawValue ?? "", serverSupportAvailable: serverSupportAvailable)
     }
 
     /// The failure line's words of a message row whose reaction, edit or deletion is held for want of a connection
@@ -213,6 +215,14 @@ nonisolated package struct SendingFixes: Equatable {
             return nil
         }
         return url
+    }
+
+    /// Looks for a published server support route only when the refusal provides no usable administrator URI.
+    package static func canUseServerSupport(_ echo: OutgoingEchoItem) -> Bool {
+        if case .failed(.resourceLimited) = echo.phase {
+            return administratorURL(of: echo) == nil
+        }
+        return false
     }
 
     /// The administrator a resource-limit refusal names, when it is a `mailto:` or `https:` address Fabric can open.

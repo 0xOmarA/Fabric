@@ -51,6 +51,7 @@ package final class ShellWindow: NSWindow {
     package weak var conversationCover: ConversationTransitionCover?
 
     /// Defers focus into the incoming conversation until its controls can be seen.
+    @discardableResult
     override package func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         guard conversationCover?.deferFocus(responder) != true else { return false }
         return super.makeFirstResponder(responder)

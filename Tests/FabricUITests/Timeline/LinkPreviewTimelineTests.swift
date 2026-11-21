@@ -194,6 +194,75 @@ struct LinkPreviewTimelineTests {
         #expect(asked == (disabled ? [] : ["https://example.com/9"]))
     }
 
+    /// Revocation is visible in the real table's next frame while an older preview reply is still in flight.
+    @Test(arguments: [false, true])
+    func removingTheLastLinkOrRevokingRoomPolicyClearsTheCards(revokeWithRoomState: Bool) async throws {
+        // Arrange
+        let first = "https://example.com/kept"
+        let late = "https://example.com/late"
+        let rowID = TimelineRowID.item(.event(try EventId("$m9")))
+        let message = ListsMessage("$m9", in: Self.room, body: "\(first) \(late)", at: 1_700_000_109_000)
+        let messages = Self.messages(9, links: []) + [message] + Self.messages(70, from: 10, links: [])
+        let scene = try await PreviewScene.make(messages) {
+            $0.fail(late, times: 1, with: .unavailable(.network(.serverUnavailable(status: 502))))
+        }
+        defer { scene.source.release(); scene.close() }
+        let timeline = scene.window.timeline
+        let index = try #require(timeline.index(of: rowID))
+        scene.scroll(toY: timeline.table.rect(ofRow: index).minY)
+        await scene.previews.untilSettled()
+        scene.window.layout()
+        let card = try #require(scene.window.rowViews()[index]?.previewCards.first { !$0.isHidden })
+        let shownHeight = timeline.table.rect(ofRow: index).height
+        try #require(scene.previews.cards(for: rowID).map { $0.url.text } == [first])
+        try #require(scene.previews.retriesWaiting == 1)
+        await scene.time.continuous.sleepers(atLeast: 1)
+        scene.source.holding = true
+        await scene.time.continuous.advance(by: .seconds(2))
+        await scene.source.untilAsked(3)
+        scene.scroll(toY: timeline.table.rect(ofRow: index).maxY + 120)
+        let before = scene.reading()
+
+        // Act
+        if revokeWithRoomState {
+            let setting = ListsMessage(
+                "$denied", in: Self.room, from: ListsStore.alice, type: "org.matrix.room.preview_urls", content: #"{"disable":true}"#,
+                at: 1_700_000_500_000, stateKey: "")
+            try await scene.store.sync([], state: [setting])
+            await scene.window.run { timeline.rowContext.room.previewSetting == .turnedOff }
+        } else {
+            let replacement = ListsMessage(
+                "$removed-link", in: Self.room, from: ListsStore.alice, type: "m.room.message",
+                content: #"{"msgtype":"m.text","body":"* Link removed","m.new_content":{"msgtype":"m.text","body":"Link removed"},"m.relates_to":{"rel_type":"m.replace","event_id":"$m9"}}"#,
+                at: 1_700_000_500_000)
+            try await scene.store.sync([replacement])
+            await scene.window.run {
+                guard let index = timeline.index(of: rowID), case .message(let message) = timeline.displayed[index].content else { return false }
+                return VisibleText.shown(of: message.document) == "Link removed"
+            }
+        }
+        let changed = try #require(timeline.index(of: rowID))
+        let after = scene.reading()
+        let revokedHeight = timeline.table.rect(ofRow: changed).height
+        let revoked = timeline.configuration(at: changed)?.previews.isEmpty
+        scene.source.release()
+        await scene.previews.untilSettled()
+        scene.window.layout()
+
+        // Assert
+        #expect(revoked == true && revokedHeight < shownHeight)
+        #expect(scene.previews.cards(for: rowID).isEmpty)
+        #expect(timeline.table.rect(ofRow: changed).height == revokedHeight)
+        #expect(scene.source.asked == [first, late, late])
+        #expect(before.row != nil && before.row == after.row && abs(before.offset - after.offset) < 0.5)
+        scene.scroll(toY: timeline.table.rect(ofRow: changed).minY)
+        let current = try #require(scene.window.rowViews()[changed])
+        #expect(current.previewCards.allSatisfy(\.isHidden))
+        #expect(!card.accessibilityPerformPress())
+        #expect(card.accessibilityChildren()?.isEmpty == true)
+        #expect(scene.window.actions.opened.isEmpty)
+    }
+
     /// Messages far from the viewport never ask: in a long room pinned to its newest message, only links within a screen
     /// of what is visible are asked for.
     @Test func messagesFarFromTheViewportNeverAsk() async throws {

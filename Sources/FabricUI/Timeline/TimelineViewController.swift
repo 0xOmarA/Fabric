@@ -120,6 +120,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
         }
     }
+    /// The account whose server publishes a usable support contact for resource-limited sends.
+    package var accountWithServerSupport: AccountKey? {
+        didSet {
+            if accountWithServerSupport != oldValue, isViewLoaded {
+                requestFrame()
+            }
+        }
+    }
+    /// Checks for published support when a shown message has a resource limit without an administrator link.
+    package var requestServerSupport: (TimelineKey) -> Void = { _ in }
     /// The presence of the one-to-one conversation's person, which the intro marks after their name (C29); the window
     /// sets it from the header's presence as each report arrives.
     package var introPresence: PresenceMark? {
@@ -692,13 +702,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 requestFrame()
             }
         }
+        let serverSupportAvailable = accountWithServerSupport == model.key.account
+        if !serverSupportAvailable, displayed != target, target.contains(where: { item in
+            guard case .outgoing(let echo) = item.content else { return false }
+            return SendingFixes.canUseServerSupport(echo)
+        }) {
+            requestServerSupport(model.key)
+        }
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
             introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies),
-            linkedRoom: model.key.room)
+            linkedRoom: model.key.room, serverSupportAvailable: serverSupportAvailable)
         guard let width = layoutWidth else {
             return
         }
@@ -1042,19 +1059,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return TranscriptScale.allCases.min { abs(Double($0.bodyPointSize) - points) < abs(Double($1.bodyPointSize) - points) } ?? .standard
     }
 
-    /// The link previews of `row` arrived, or one was hidden: the row takes its new height in one anchored update, so the
-    /// row the reader reads keeps its place (a card arriving above the viewport moves nothing in view) and a list pinned
-    /// to the newest message stays pinned.
+    /// The link preview of one row arrived, or one card was hidden.
     func previewsChanged(for row: TimelineRowID) {
-        guard let model, let width = layoutWidth, let index = index(of: row) else {
-            return
-        }
+        guard let index = index(of: row) else { return }
+        previewsChanged(in: IndexSet(integer: index))
+    }
+
+    /// Installs changed preview measurements together, keeping the reader's row or the pinned live end.
+    func previewsChanged(in indices: IndexSet) {
+        guard let model, let width = layoutWidth, !indices.isEmpty else { return }
         keepingReadingPlace(of: model) {
-            rowMeasurements[row] = measure(of: displayed[index], width: width, key: model.key)
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
-            reconfigure(rows: IndexSet(integer: index))
+            for index in indices {
+                let item = displayed[index]
+                rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
+            }
+            table.noteHeightOfRows(withIndexesChanged: indices)
+            table.placeRowViews(afterUpdate: true)
+            reconfigure(rows: indices)
         }
-        statistics.previewUpdates += 1
+        statistics.previewUpdates += indices.count
         rowHeightsChanged()
     }
 
