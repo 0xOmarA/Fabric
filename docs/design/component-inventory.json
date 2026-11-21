@@ -330,6 +330,38 @@
     "bypass": "\\b(?:class|struct)\\s+\\w*SidebarInvitationText\\w*\\b"
   },
   {
+    "name": "ListContentHost",
+    "owners": [
+      "Sources/FabricComponents/Rows/ListContentHost.swift"
+    ],
+    "call": "\\bListContentHost\\s*\\(",
+    "bypass": "\\bclass\\s+ListContentHost\\b"
+  },
+  {
+    "name": "MentionsListPane",
+    "owners": [
+      "Sources/FabricComponents/Rows/MentionsListPane.swift"
+    ],
+    "call": "\\b(?:MentionsListPane|MentionsTable)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:MentionsListPane|MentionsTable)\\b"
+  },
+  {
+    "name": "MentionsEndCell",
+    "owners": [
+      "Sources/FabricComponents/Rows/MentionsEndCell.swift"
+    ],
+    "call": "\\bMentionsEndCell\\s*\\(",
+    "bypass": "\\bclass\\s+MentionsEndCell\\b"
+  },
+  {
+    "name": "InlineMentionPill",
+    "owners": [
+      "Sources/FabricComponents/Messages/InlineMentionPill.swift"
+    ],
+    "call": "\\bInlineMentionPill\\.(?:fill|attachment)\\s*\\(",
+    "bypass": "\\benum\\s+InlineMentionPill\\b"
+  },
+  {
     "name": "ReplySummary",
     "owners": [
       "Sources/FabricComponents/Messages/ReplySummaryLayout.swift",

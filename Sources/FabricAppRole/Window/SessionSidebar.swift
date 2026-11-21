@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricUI
 
 /// The list pane's content for a shown account (ES 1.8.2, DESIGN.md 3.3.3): the room list. The spaces moved to the
@@ -28,17 +29,8 @@ package final class SessionSidebarController: NSViewController {
     /// (2.9.5), and the list draws its own roles in the window's appearance (the pane's views never take a forced one,
     /// `PaneTone`).
     package override func loadView() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 600))
         addChild(list)
-        container.addSubview(list.view)
-        view = container
-    }
-
-    /// The list, or the view in its place, fills the pane.
-    package override func viewDidLayout() {
-        super.viewDidLayout()
-        list.view.frame = view.bounds
-        replacement?.view.frame = view.bounds
+        view = ListContentHost(content: list.view, size: ListContentHost.sidebarSize)
     }
 
     /// Shows `controller` in the room list's place, or the room list again with nil. The room list keeps its scope,
@@ -47,18 +39,16 @@ package final class SessionSidebarController: NSViewController {
         guard controller !== replacement else {
             return
         }
+        let host = view as? ListContentHost
         if let shown = replacement {
-            shown.view.removeFromSuperview()
+            host?.show(nil)
             shown.removeFromParent()
         }
         replacement = controller
         if let controller {
             addChild(controller)
-            view.addSubview(controller.view)
-            controller.view.frame = view.bounds
         }
-        list.view.isHidden = controller != nil
-        view.needsLayout = true
+        host?.show(controller?.view)
     }
 }
 
