@@ -6240,13 +6240,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button that closes the packs sheet.
     case managePacksDone
 
-    /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.
-    case quitDraftNotSavedQuestion
-
     /// Detail of the question asked at Quit when a draft could not be saved.
     case quitDraftNotSavedDetail
 
-    /// Title of the Quit question when more than one draft could not be saved.
+    /// Title of the Quit question with the number of drafts that could not be saved.
     case quitDraftsNotSavedQuestion
 
     /// Detail of the Quit question when several drafts could not be saved.
@@ -15722,10 +15719,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Done"),
             ])
-        case .quitDraftNotSavedQuestion:
-            return L10nTemplate(segments: [
-                .literal("A draft couldn't be saved on your Mac"),
-            ])
         case .quitDraftNotSavedDetail:
             return L10nTemplate(segments: [
                 .literal("If you quit now, the text you typed in it will be lost. Cancel to keep Fabric open with the text in its message box."),
@@ -16693,6 +16686,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" sticker"),
+                    ]))
+        case .quitDraftsNotSavedQuestion:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("A draft couldn't be saved on your Mac"),
                     ]))
         case .pollVoteCount:
             L10nPluralForms(
@@ -33967,14 +33968,6 @@ package enum L10n {
         resolver.render(.managePacksDone, arguments: [])
     }
 
-    /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func quitDraftNotSavedQuestion(resolver: L10nResolver = .main) -> String {
-        resolver.render(.quitDraftNotSavedQuestion, arguments: [])
-    }
-
     /// Detail of the question asked at Quit when a draft could not be saved.
     ///
     /// - Parameters:
@@ -33983,7 +33976,7 @@ package enum L10n {
         resolver.render(.quitDraftNotSavedDetail, arguments: [])
     }
 
-    /// Title of the Quit question when more than one draft could not be saved.
+    /// Title of the Quit question with the number of drafts that could not be saved.
     ///
     /// - Parameters:
     ///   - count: The integer for `%1$d`.

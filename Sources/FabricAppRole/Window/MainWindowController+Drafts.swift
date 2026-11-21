@@ -37,7 +37,7 @@ extension MainWindowController {
         let detail = places.isEmpty ? consequence
             : L10n.quitDraftNotSavedPlaces(consequence: consequence, places: ListFormatter.localizedString(byJoining: places))
         let question = Confirmation(
-            message: multiple ? L10n.quitDraftsNotSavedQuestion(count: unsaved.count) : L10n.quitDraftNotSavedQuestion(),
+            message: L10n.quitDraftsNotSavedQuestion(count: unsaved.count),
             detail: detail, confirmTitle: L10n.quitDraftNotSavedConfirm(), destructive: true, defaultButton: .cancel)
         let prompts = parts.prompts
         let window = window

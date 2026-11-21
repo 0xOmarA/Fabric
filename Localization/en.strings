@@ -6719,13 +6719,10 @@
 
 /* The button that closes the packs sheet. */
 "managePacksDone" = "Done";
-/* Title of the question asked at Quit when the text of a message box could not be saved on this Mac. */
-"quitDraftNotSavedQuestion" = "A draft couldn't be saved on your Mac";
-
 /* Detail of the question asked at Quit when a draft could not be saved. */
 "quitDraftNotSavedDetail" = "If you quit now, the text you typed in it will be lost. Cancel to keep Fabric open with the text in its message box.";
 
-/* Title of the Quit question when more than one draft could not be saved. */
+/* Title of the Quit question with the number of drafts that could not be saved. */
 /* @args count:int */
 "quitDraftsNotSavedQuestion" = "%1$d drafts couldn't be saved on your Mac";
 
