@@ -506,5 +506,13 @@
     ],
     "call": "\\b(?:(?:KeyboardFocusScopeView(?:\\.includesChildren)?|KeyViewLeaf)\\s*\\(|class\\s+\\w+\\s*:\\s*KeyViewLeaf\\b)",
     "bypass": "\\b(?:class|struct)\\s+\\w*(?:KeyboardFocusScopeView|KeyViewLeaf)\\s*[:{]"
+  },
+  {
+    "name": "RowSwipeActionsView",
+    "owners": [
+      "Sources/FabricComponents/Rows/RowSwipeActionsView.swift"
+    ],
+    "call": "\\bRowSwipeActionsView\\s*\\(",
+    "bypass": "\\bNSTableViewRowAction\\s*\\("
   }
 ]
