@@ -227,7 +227,7 @@ open class CommandSelectView: NSButton {
 
     /// The cell reports held changes during native menu-button tracking.
     override public class var cellClass: AnyClass? {
-        get { CommandSelectCell.self }
+        get { NativeHeldButtonCell.self }
         set {}
     }
 
@@ -263,7 +263,7 @@ open class CommandSelectView: NSButton {
         cell?.setAccessibilityRole(.popUpButton)
         setAccessibilityLabel(label)
         cell?.setAccessibilityLabel(label)
-        (cell as? CommandSelectCell)?.heldDidChange = { [weak self] held in self?.setHeld(held) }
+        (cell as? NativeHeldButtonCell)?.heldDidChange = { [weak self] held in self?.setHeld(held) }
     }
 
     /// Selects are built in code only.
@@ -351,6 +351,12 @@ open class CommandSelectView: NSButton {
         needsLayout = true
     }
 
+    /// Native programmatic activation ends its own highlight after the menu action returns.
+    override public func performClick(_ sender: Any?) {
+        defer { setHeld(false) }
+        super.performClick(sender)
+    }
+
     /// Native mouse, key and accessible activation open one command menu and unwind its pressed look.
     @objc private func open(_ sender: Any?) {
         guard isEnabled, !menuIsOpen else {
@@ -392,26 +398,5 @@ open class CommandSelectView: NSButton {
     /// Speaks the same value as the visible title.
     override public func accessibilityValue() -> Any? {
         committedChoice
-    }
-}
-
-/// The command trigger's cell relays native held changes before any menu command is dispatched.
-private final class CommandSelectCell: NSButtonCell {
-    /// Receives changes during mouse tracking and cancellation.
-    var heldDidChange: ((Bool) -> Void)?
-
-    /// Native tracking can paint the cell directly without going through its highlighted setter.
-    override func highlight(_ flag: Bool, withFrame cellFrame: NSRect, in controlView: NSView) {
-        super.highlight(flag, withFrame: cellFrame, in: controlView)
-        heldDidChange?(flag)
-    }
-
-    /// The AppKit flag that changes when a press enters or leaves the button while held.
-    override var isHighlighted: Bool {
-        didSet {
-            if isHighlighted != oldValue {
-                heldDidChange?(isHighlighted)
-            }
-        }
     }
 }

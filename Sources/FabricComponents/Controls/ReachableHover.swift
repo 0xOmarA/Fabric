@@ -19,7 +19,8 @@ package final class ReachableHover {
 
     /// Changes the model before the first frame. A covering view clears even an outgoing hover immediately.
     package func update(
-        reachable: Bool, invalidateCoveredLook: Bool = false, fade: CFTimeInterval, layer: CALayer?, change: (Bool) -> Void
+        reachable: Bool, invalidateCoveredLook: Bool = false, fade: CFTimeInterval, layer: CALayer?, fadeContents: Bool = false,
+        change: (Bool) -> Void
     ) {
         let isCovered = invalidateCoveredLook && !reachable
         if isCovered {
@@ -31,13 +32,23 @@ package final class ReachableHover {
         let before = layer?.presentation()?.backgroundColor ?? layer?.backgroundColor
         isHovered = reachable
         change(reachable)
-        guard !isCovered, let layer, before != layer.backgroundColor, let ink = before ?? layer.backgroundColor else {
+        guard !isCovered, let layer else {
             return
         }
-        let clear = ink.copy(alpha: 0)
-        let animation = CABasicAnimation(keyPath: #keyPath(CALayer.backgroundColor))
-        animation.fromValue = before ?? clear
-        animation.toValue = layer.backgroundColor ?? clear
+        let animation: CAAnimation
+        if before != layer.backgroundColor, let ink = before ?? layer.backgroundColor {
+            let clear = ink.copy(alpha: 0)
+            let fill = CABasicAnimation(keyPath: #keyPath(CALayer.backgroundColor))
+            fill.fromValue = before ?? clear
+            fill.toValue = layer.backgroundColor ?? clear
+            animation = fill
+        } else if fadeContents {
+            let contents = CATransition()
+            contents.type = .fade
+            animation = contents
+        } else {
+            return
+        }
         animation.duration = fade
         animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
         layer.add(animation, forKey: Self.animationKey)
