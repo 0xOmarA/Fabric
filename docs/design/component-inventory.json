@@ -1769,5 +1769,29 @@
     ],
     "call": "\\b(?:AppKitConfirmationButton|SlackModalButton)\\s*\\(",
     "bypass": "\\bclass\\s+AppKitConfirmationButton\\b"
+  },
+  {
+    "name": "DeviceListFrame",
+    "owners": [
+      "Sources/FabricComponents/Forms/DeviceListPresentation.swift"
+    ],
+    "call": "\\bDeviceListFrame\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*DeviceListFrame\\b"
+  },
+  {
+    "name": "SecurityDeviceLabel",
+    "owners": [
+      "Sources/FabricComponents/Forms/DeviceListPresentation.swift"
+    ],
+    "call": "\\bSecurityDeviceLabel\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*SecurityDeviceLabel\\b"
+  },
+  {
+    "name": "DeviceRequestLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/DeviceRequestLayout.swift"
+    ],
+    "call": "\\bDeviceRequestLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*DeviceRequestLayout\\b"
   }
 ]

@@ -106,6 +106,8 @@ struct SessionsView: View {
     let model: SessionsModel
     /// Opens the server's account page.
     let open: (URL) -> Void
+    /// The active Settings contrast.
+    @Environment(\.fabricContrast) private var contrast
     /// The chosen device.
     @State private var chosen: DeviceId?
     /// The name being typed.
@@ -171,9 +173,20 @@ struct SessionsView: View {
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
         let current = DeviceChoice.current(chosen, in: ids)
-        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: DeviceListCard.separatorInset) { id in
-            if let session = sessions.first(where: { $0.id.rawValue == id }) {
-                row(session, chosen: session.id == current)
+        return Group {
+            if sessions.isEmpty {
+                PrefsEmptyWell(SessionsCopy.loading)
+            } else {
+                DeviceListFrame(fill: deviceColour(.cardBackground), border: deviceColour(.hairline)) {
+                    ForEach(sessions.indices, id: \.self) { index in
+                        let session = sessions[index]
+                        row(session, chosen: session.id == current)
+                        if index + 1 < sessions.count {
+                            DeviceListFrame<EmptyView>.separator(
+                                deviceColour(.hairline), bySelection: session.id == current || sessions[index + 1].id == current)
+                        }
+                    }
+                }
             }
         }
         .focusable()
@@ -188,14 +201,18 @@ struct SessionsView: View {
         .accessibilityLabel(SessionsCopy.title)
     }
 
+    /// Resolves an ink for the Devices card in the current contrast.
+    private func deviceColour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+    }
+
     /// One device as 3.14.13 draws it (`DeviceRowLabel`): its tile, its name over "This Mac" or when it was last seen,
     /// and the seal for a device the account cross-signed, in a row of 52 pt; the chosen row filled, the row under the
     /// pointer in `rowHover` with the pointing hand (`PrefsCardRow`).
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
         let content = DeviceRowContent(session, verified: session.isVerified, now: model.now)
-        return DeviceRowLabel(content)
-            .frame(minHeight: DeviceListCard.rowHeight)
-            .prefsCardRow(chosen: isChosen)
+        return DeviceRowLabel(content, onSelection: isChosen)
+            .prefsCardRow(chosen: isChosen, variant: .securityDevice)
             .onTapGesture { chosen = session.id }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
@@ -314,6 +331,8 @@ struct RenameDeviceSheet: View {
 struct PrefsCardRow: ViewModifier {
     /// Whether the row is the chosen one.
     let chosen: Bool
+    /// Devices and general Settings lists have different measured selection plates.
+    let variant: SettingsRowPlate.Variant
     /// Whether the pointer is over the enabled row.
     @State private var hovered = false
     /// The display options' contrast.
@@ -324,9 +343,9 @@ struct PrefsCardRow: ViewModifier {
         let state = SettingsRowPlate.State.pick(chosen: chosen, hovered: hovered)
         let palette = SettingsRowPlate.Palette(
             hover: FabricColor.color(.fixed(.rowHover), contrast: contrast),
-            selected: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast))
+            selected: FabricColor.color(.fixed(variant == .securityDevice ? .prefsNavSelected : .selectedCardTint), contrast: contrast))
         return content
-            .background(SettingsRowPlateHost(variant: .listCard, state: state, palette: palette))
+            .background(SettingsRowPlateHost(variant: variant, state: state, palette: palette))
             .contentShape(Rectangle())
             .prefsPointer { hovered = $0 }
     }
@@ -335,8 +354,8 @@ struct PrefsCardRow: ViewModifier {
 /// Settings' list card rows take the pointer through `PrefsCardRow`.
 extension View {
     /// This row on the plate a list card's row shows chosen, hovered or at rest, with the pointing hand (`PrefsCardRow`).
-    func prefsCardRow(chosen: Bool) -> some View {
-        modifier(PrefsCardRow(chosen: chosen))
+    func prefsCardRow(chosen: Bool, variant: SettingsRowPlate.Variant = .listCard) -> some View {
+        modifier(PrefsCardRow(chosen: chosen, variant: variant))
     }
 }
 
