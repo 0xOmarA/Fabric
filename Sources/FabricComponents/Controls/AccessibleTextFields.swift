@@ -48,14 +48,14 @@ open class AccessibleTextField: NSTextField {
     }
 
     /// Takes a text as an edit; anything else as AppKit does.
-    override package func setAccessibilityValue(_ accessibilityValue: Any?) {
+    override public func setAccessibilityValue(_ accessibilityValue: Any?) {
         if !takeAccessibilityText(accessibilityValue) {
             super.setAccessibilityValue(accessibilityValue)
         }
     }
 
     /// Text a client inserts at the selection through the field rather than its cell: as the cell takes it.
-    override package func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
+    override public func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
         if !ClientTyping.take(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, into: self) {
             super.setAccessibilitySelectedText(accessibilitySelectedText)
         }
@@ -81,7 +81,7 @@ open class AccessibleTextField: NSTextField {
     /// does (`accessibilityPerformConfirm`); every other request goes on as AppKit's. Deprecated with AppKit's method,
     /// which it overrides.
     @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request; overridden, never called")
-    nonisolated override package func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+    nonisolated override public func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         let confirmed = action == .confirm && MainActor.assumeIsolated { confirms && accessibilityPerformConfirm() }
         if !confirmed {
             super.accessibilityPerformAction(action)
@@ -89,7 +89,7 @@ open class AccessibleTextField: NSTextField {
     }
 
     /// Confirm is offered while the field has a Return of its own.
-    override package func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+    override public func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
         selector == #selector(accessibilityPerformConfirm) ? confirms || super.isAccessibilitySelectorAllowed(selector) : super.isAccessibilitySelectorAllowed(selector)
     }
 }
@@ -130,13 +130,13 @@ open class AccessibleSecureFieldView: NSSecureTextField {
 
     /// The field editor reported a change: counted, then handed on as AppKit does (to the delegate as
     /// `controlTextDidChange`).
-    override package func textDidChange(_ notification: Notification) {
+    override public func textDidChange(_ notification: Notification) {
         reportedChanges += 1
         super.textDidChange(notification)
     }
 
     /// Takes a text as an edit, within `entryLimit`; anything else as AppKit does.
-    override package func setAccessibilityValue(_ accessibilityValue: Any?) {
+    override public func setAccessibilityValue(_ accessibilityValue: Any?) {
         if let limit = entryLimit, let text = accessibilityValue as? String, text.utf16.count > limit.characters {
             limit.refused(RefusedEntry(text))
             return
@@ -147,7 +147,7 @@ open class AccessibleSecureFieldView: NSSecureTextField {
     }
 
     /// Text a client inserts at the selection through the field rather than its cell: as the cell takes it.
-    override package func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
+    override public func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
         let cell = cell as? SecureEntryCell
         if cell?.takeClientText(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, by: .fieldSelectedText) != true {
             super.setAccessibilitySelectedText(accessibilitySelectedText)
@@ -196,7 +196,7 @@ open class SecureEntryCell: NSSecureTextFieldCell {
 
     /// A client may set the value and insert text while the field is editable.
     @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
-    nonisolated override package func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
+    nonisolated override public func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
         let typing = MainActor.assumeIsolated { Self.typed.contains(attribute.rawValue) ? field.map { $0.isEditable && $0.isEnabled } : nil }
         return typing ?? super.accessibilityIsAttributeSettable(attribute)
     }
@@ -204,7 +204,7 @@ open class SecureEntryCell: NSSecureTextFieldCell {
     /// A client's set: a value or an insertion reaches the field as an edit (`takeClientText`); anything else as AppKit
     /// does.
     @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
-    nonisolated override package func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
+    nonisolated override public func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
         let text = value as? String
         let name = attribute.rawValue
         if !MainActor.assumeIsolated({ takeClientText(text, as: name, by: .cellLegacy) }) {
@@ -213,7 +213,7 @@ open class SecureEntryCell: NSSecureTextFieldCell {
     }
 
     /// A client's insertion through the cell's own setter: as the legacy set.
-    override package func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
+    override public func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
         if !takeClientText(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, by: .cellSelectedText) {
             super.setAccessibilitySelectedText(accessibilitySelectedText)
         }
@@ -265,14 +265,14 @@ open class AccessibleTextFieldCell: NSTextFieldCell {
 
     /// A client may set the value and insert text while the field is editable.
     @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
-    nonisolated override package func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
+    nonisolated override public func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
         let name = attribute.rawValue
         return MainActor.assumeIsolated { ClientTyping.settable(name, in: field) } ?? super.accessibilityIsAttributeSettable(attribute)
     }
 
     /// A client's set: a value or an insertion reaches the field as an edit; anything else as AppKit does.
     @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
-    nonisolated override package func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
+    nonisolated override public func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
         let text = value as? String
         let name = attribute.rawValue
         if !MainActor.assumeIsolated({ ClientTyping.take(text, as: name, into: field) }) {
@@ -281,14 +281,14 @@ open class AccessibleTextFieldCell: NSTextFieldCell {
     }
 
     /// A client's value through the cell's own setter: as the legacy set.
-    override package func setAccessibilityValue(_ accessibilityValue: Any?) {
+    override public func setAccessibilityValue(_ accessibilityValue: Any?) {
         if !ClientTyping.take(accessibilityValue as? String, as: NSAccessibility.Attribute.value.rawValue, into: field) {
             super.setAccessibilityValue(accessibilityValue)
         }
     }
 
     /// A client's insertion through the cell's own setter: as the legacy set.
-    override package func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
+    override public func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
         if !ClientTyping.take(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, into: field) {
             super.setAccessibilitySelectedText(accessibilitySelectedText)
         }
@@ -297,7 +297,7 @@ open class AccessibleTextFieldCell: NSTextFieldCell {
     /// A client's Confirm, which an assistive application out of process sends the cell: what Return does in the field,
     /// where it has one (`AccessibleTextField.accessibilityPerformConfirm`); anything else as AppKit does.
     @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
-    nonisolated override package func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+    nonisolated override public func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         let confirmed = action == .confirm && MainActor.assumeIsolated { () -> Bool in
             guard let field = field as? AccessibleTextField, field.confirms else {
                 return false
@@ -311,7 +311,7 @@ open class AccessibleTextFieldCell: NSTextFieldCell {
 
     /// The cell's actions, Confirm among them while the field has a Return of its own.
     @available(macOS, deprecated: 10.10, message: "AppKit asks an AppKit cell for a client through this method")
-    nonisolated override package func accessibilityActionNames() -> [NSAccessibility.Action] {
+    nonisolated override public func accessibilityActionNames() -> [NSAccessibility.Action] {
         let names = super.accessibilityActionNames()
         let offers = MainActor.assumeIsolated { (field as? AccessibleTextField)?.confirms == true }
         return offers && !names.contains(.confirm) ? names + [.confirm] : names
@@ -326,14 +326,14 @@ open class AccessibleSearchFieldCell: NSSearchFieldCell {
 
     /// A client may set the value and insert text while the field is editable.
     @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
-    nonisolated override package func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
+    nonisolated override public func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
         let name = attribute.rawValue
         return MainActor.assumeIsolated { ClientTyping.settable(name, in: field) } ?? super.accessibilityIsAttributeSettable(attribute)
     }
 
     /// A client's set: a value or an insertion reaches the field as an edit; anything else as AppKit does.
     @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
-    nonisolated override package func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
+    nonisolated override public func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
         let text = value as? String
         let name = attribute.rawValue
         if !MainActor.assumeIsolated({ ClientTyping.take(text, as: name, into: field) }) {
@@ -342,14 +342,14 @@ open class AccessibleSearchFieldCell: NSSearchFieldCell {
     }
 
     /// A client's value through the cell's own setter: as the legacy set.
-    override package func setAccessibilityValue(_ accessibilityValue: Any?) {
+    override public func setAccessibilityValue(_ accessibilityValue: Any?) {
         if !ClientTyping.take(accessibilityValue as? String, as: NSAccessibility.Attribute.value.rawValue, into: field) {
             super.setAccessibilityValue(accessibilityValue)
         }
     }
 
     /// A client's insertion through the cell's own setter: as the legacy set.
-    override package func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
+    override public func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
         if !ClientTyping.take(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, into: field) {
             super.setAccessibilitySelectedText(accessibilitySelectedText)
         }
