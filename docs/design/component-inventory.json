@@ -340,6 +340,14 @@
     "bypass": "\\bclass\\s+\\w*RingInvitationCard\\s*:"
   },
   {
+    "name": "CallKeypad",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallKeypadView.swift"
+    ],
+    "call": "\\bCallKeypadView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*KeypadView\\s*:"
+  },
+  {
     "name": "NativeMediaPreview",
     "owners": [
       "Sources/FabricComponents/Media/NativeMediaPreviewWindow.swift",
