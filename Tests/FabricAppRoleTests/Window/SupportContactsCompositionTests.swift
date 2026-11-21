@@ -41,4 +41,59 @@ struct SupportContactsCompositionTests {
         #expect(urls == ["https://fabric.test/.well-known/matrix/support"])
         #expect(credentials == [.none])
     }
+
+    /// A current scope ends either with recovery or with another account taking its place.
+    enum Superseding: Sendable, CaseIterable, Equatable {
+        /// The same account becomes unrestricted.
+        case lift
+        /// The window switches accounts while the read is pending.
+        case switchAccount
+    }
+
+    /// A stale directory answer shows no alert. A later current read is allowed to show exactly one.
+    @Test(arguments: Superseding.allCases)
+    func staleSupportLookupDoesNotShowAnAlert(_ superseding: Superseding) async throws {
+        // Arrange
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let process = try #require(open.composition.process)
+        let account = open.account.key
+        let path = "/.well-known/matrix/support"
+        let document = #"{"contacts":[{"email_address":"admin@example.org","role":"m.role.admin"}]}"#
+        open.scene.transport.hold(.get, path)
+        process.restrictions.apply(.restricted(account, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked && open.scene.transport.count(.get, path) == 1 }
+
+        // Act
+        switch superseding {
+        case .lift:
+            process.restrictions.apply(.lifted(account))
+            await open.scene.settle { window.lockedSlots.state == .active }
+        case .switchAccount:
+            try await WindowAccountSwitchTests.choose(AppScene.secondAccount, in: open)
+        }
+        open.scene.transport.answer(.get, path, status: 200, body: document)
+        _ = await open.scene.rest()
+        let stale = open.scene.prompts.alerts
+        let inScope = window.session?.surface.key
+        switch superseding {
+        case .lift:
+            process.restrictions.apply(.restricted(account, .locked, reason: nil))
+        case .switchAccount:
+            try await WindowAccountSwitchTests.choose(account, in: open)
+        }
+        await open.scene.settle { open.scene.prompts.alerts.count == 1 }
+        window.windowHealth.refresh()
+        _ = await open.scene.rest()
+        let current = open.scene.prompts.alerts
+        let reads = open.scene.transport.count(.get, path)
+        await open.close()
+
+        // Assert
+        #expect(stale.isEmpty)
+        #expect(inScope == (superseding == .lift ? account : AppScene.secondAccount))
+        #expect(current.map(\.title) == ["Account Locked"])
+        #expect(current.first?.buttons == [.contactServerSupport, .ok])
+        #expect(reads == 2)
+    }
 }
