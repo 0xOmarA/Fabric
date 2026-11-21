@@ -24,6 +24,8 @@ final class IdentityServerPane {
     private let contacts: ContactSettings
     /// The choice the question waits on, while it shows.
     private var leaving: IdentityServerSwitch?
+    /// Identifies the one leave question allowed to show progress or switch the server.
+    private var leaveGeneration: UInt64 = 0
     /// The account's form.
     private let form: () -> AccountFormModel?
     /// The pane's background work.
@@ -70,6 +72,9 @@ final class IdentityServerPane {
 
     /// Carries out `action`.
     func perform(_ action: IdentityServerAction) {
+        guard form()?.identityServerLeave?.stopping != true else {
+            return
+        }
         switch action {
         case .choose(.askWhenNeeded), .choose(.current):
             return
@@ -85,7 +90,7 @@ final class IdentityServerPane {
         case .leave(let stopping):
             leave(stopping: stopping)
         case .stay:
-            leaving = nil
+            abandonLeave()
             form()?.showIdentityServerLeave(nil)
             redraw()
         case .use(let typed):
@@ -111,10 +116,19 @@ final class IdentityServerPane {
         }
     }
 
+    /// Drops the active question so its pending work cannot bring it back on account teardown.
+    func abandonLeave() {
+        leaveGeneration &+= 1
+        leaving = nil
+    }
+
     /// Asks before `next` when the server in use may find the account by an address; otherwise switches at once. The
     /// addresses are read again first, so the question names what the server finds now; one that could not be looked up
     /// is named too, since it may be findable.
     private func askBeforeLeaving(then next: IdentityServerSwitch) {
+        abandonLeave()
+        form()?.showIdentityServerLeave(nil)
+        let generation = leaveGeneration
         failure = nil
         let contacts = contacts
         // Nothing to ask while no server is in use for finding the account: the choice takes effect in this turn, so
@@ -125,7 +139,7 @@ final class IdentityServerPane {
         }
         tasks.spawn { [weak self] in
             await contacts.refresh()
-            guard let self else {
+            guard let self, !Task.isCancelled, leaveGeneration == generation else {
                 return
             }
             let addresses = Self.findable(in: contacts)
@@ -151,40 +165,49 @@ final class IdentityServerPane {
         }
     }
 
-    /// The question's Continue: stops each address in `stopping` at the server in use, in order, then switches. The
-    /// first stop that fails ends it: the question stays with the failure, the addresses not yet stopped still checked,
-    /// and nothing is switched.
+    /// Stops each selected address once, retaining the completed ones if a later stop is refused.
     private func leave(stopping: [String]) {
-        guard let next = leaving, var shown = form()?.identityServerLeave else {
+        guard let next = leaving, var shown = form()?.identityServerLeave, !shown.stopping else {
             return
         }
+        let generation = leaveGeneration
+        let selected = Set(stopping)
+        let pending = shown.pendingAddresses.filter { selected.contains($0) }
         shown.stopping = true
         shown.problem = nil
         form()?.showIdentityServerLeave(shown)
         let contacts = contacts
         tasks.spawn { [weak self] in
-            for address in stopping {
-                guard case .loaded(let list) = contacts.contacts, let contact = list.first(where: { $0.address == address }) else {
-                    continue
+            for address in pending {
+                guard self?.isCurrentLeave(generation) == true else { return }
+                let outcome: FindMeOutcome?
+                if case .loaded(let list) = contacts.contacts, let contact = list.first(where: { $0.address == address }) {
+                    outcome = await contacts.stopFindMe(contact)
+                } else {
+                    outcome = nil
                 }
-                let outcome = await contacts.stopFindMe(contact)
-                guard case .done = outcome else {
-                    Log.ui.notice("stopping find-me before leaving the identity server failed: \(cases: outcome)")
+                guard self?.isCurrentLeave(generation) == true else { return }
+                guard case .done? = outcome else {
                     shown.stopping = false
                     shown.problem = L10n.identityServerLeaveStopFailed(address: address, server: shown.server)
                     self?.form()?.showIdentityServerLeave(shown)
                     await contacts.readFindable()
                     return
                 }
+                shown.stopped.insert(address)
+                self?.form()?.showIdentityServerLeave(shown)
             }
-            guard let self else {
-                return
-            }
-            leaving = nil
-            form()?.showIdentityServerLeave(nil)
             await contacts.readFindable()
+            guard let self, isCurrentLeave(generation) else { return }
+            abandonLeave()
+            form()?.showIdentityServerLeave(nil)
             switchTo(next)
         }
+    }
+
+    /// An answer may update only the original question while it is still stopping addresses.
+    private func isCurrentLeave(_ generation: UInt64) -> Bool {
+        !Task.isCancelled && leaveGeneration == generation && form()?.identityServerLeave?.stopping == true
     }
 
     /// Carries out the choice the question waited on, or one that needed no question.

@@ -10,6 +10,8 @@ package struct FormSheet<Content: View, Footer: View>: View {
     private let size: SheetShellSize
     /// The leading footer utility or progress.
     private let leading: AnyView?
+    /// Whether the current step permits the user to close.
+    private let allowsClose: Bool
     /// Cancels or dismisses the current state.
     private let close: () -> Void
     /// The sheet content for the current state.
@@ -21,12 +23,13 @@ package struct FormSheet<Content: View, Footer: View>: View {
 
     /// Supplies the content and allowed actions to a fitted sheet.
     package init(
-        _ title: String, size: SheetShellSize = .standard, leading: AnyView? = nil, close: @escaping () -> Void,
+        _ title: String, size: SheetShellSize = .standard, leading: AnyView? = nil, allowsClose: Bool = true, close: @escaping () -> Void,
         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
     ) {
         self.title = title
         self.size = size
         self.leading = leading
+        self.allowsClose = allowsClose
         self.close = close
         self.content = content()
         self.footer = footer()
@@ -52,11 +55,13 @@ package struct FormSheet<Content: View, Footer: View>: View {
             .buttonStyle(PrefsPlainButtonStyle())
             .accessibilityLabel(Self.closeLabel)
             .help(Self.closeLabel)
+            .disabled(!allowsClose)
         } content: {
             content
         } footer: {
             footer
         }
+        .interactiveDismissDisabled(!allowsClose)
     }
 
     /// Resolves the dialog's existing colour roles at its display contrast.
