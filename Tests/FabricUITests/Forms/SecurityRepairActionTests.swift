@@ -58,7 +58,8 @@ struct SecurityRepairActionTests {
                 model.confirm()
                 await model.settled()
                 ended.append(model.state)
-                expected.append(.finished(action, result.normalised))
+                let expectedResult: SecurityResult = result == .identityOperationEnded(.succeeded) ? .completed(.done) : result
+                expected.append(.finished(action, expectedResult))
             }
         }
 

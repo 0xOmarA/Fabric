@@ -18,6 +18,7 @@ import Testing
 /// text, which is the line its insertion point spans. Capitals without descenders ("HXEH") stand for typed text and
 /// placeholders, so the ink's top is the cap height and its bottom the baseline.
 @MainActor
+@Suite
 struct SetupFieldCentringTests {
     /// The text measured: capitals only, so the ink spans exactly the cap height.
     static let capitals = "HXEH"

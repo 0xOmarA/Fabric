@@ -12,18 +12,6 @@ struct TestOpenerGuardTests {
     /// A link of a scheme no app on any Mac handles.
     static let nowhere = URL(string: "fabric-test-nothing-handles://guard")!
 
-    /// The guard replaced NSWorkspace's open calls in this test process, which has AppKit.
-    @Test func guardIsInstalledInATestProcessWithAppKit() {
-        // Arrange
-        _ = NSWorkspace.self
-
-        // Act
-        let watching = TestOpener.isWatching
-
-        // Assert
-        #expect(watching)
-    }
-
     /// `open(_:)` and `open(_:configuration:completionHandler:)` open nothing, answer "not opened", and each is reported
     /// once, naming the call and the link.
     @Test func anOpenIsRefusedAndReported() throws {

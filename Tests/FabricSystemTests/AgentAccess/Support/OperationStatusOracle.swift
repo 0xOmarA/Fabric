@@ -106,6 +106,8 @@ enum OperationStatusFinding: Sendable, Equatable {
 
 /// One case's run under AA-G23's oracle: the readings taken, each the non-owner's, and what was found wrong.
 struct OperationStatusRun: Sendable {
+    /// The new command IDs returned by the call or found in its owner's store.
+    let commandIDs: [String]
     /// Each reading point's name with the non-owner's readings there, in order.
     let readings: [(point: String, commands: [CommandReading])]
     /// The findings.
@@ -354,7 +356,7 @@ extension MCPScenario {
     /// that reads nothing would otherwise agree with itself and pass.
     func operationStatusRun(of toolCase: ToolCase, client: MCPClientPeer) async throws -> OperationStatusRun {
         let tool = try ListedTool.named(toolCase.tool, in: try await client.listing())
-        let bound = try await bind(toolCase, for: tool)
+        let bound = try await bind(toolCase, for: tool, caller: client)
         let owner = runningApp ?? agent
         var reading = OperationStatusReading(before: Set(try await liveAgentCommands(through: owner)))
         let posted = try postedSteps()
@@ -377,7 +379,7 @@ extension MCPScenario {
         for command in reading.commands where (last[command] ?? nil) == nil {
             reading.findings.append(.unreadAtTheEnd(command: command))
         }
-        return OperationStatusRun(readings: reading.readings, findings: reading.findings)
+        return OperationStatusRun(commandIDs: reading.commands, readings: reading.readings, findings: reading.findings)
     }
 
     /// Releases the request `holds` held at `owner`'s listener, settles and reads, as long as one is held: each round
@@ -437,6 +439,10 @@ extension MCPScenario {
         try await CommittedAnswers.collect(at: owner, into: &reading.answers)
         for command in try await liveAgentCommands(through: owner) where !reading.before.contains(command) && !reading.commands.contains(command) {
             reading.commands.append(command)
+        }
+        guard !reading.commands.isEmpty else {
+            reading.readings.append((point, []))
+            return
         }
         let owned = try await agentCommands(reading.commands, through: owner)
         let read = try await nonOwnerReading(of: reading.commands, owner: owner)

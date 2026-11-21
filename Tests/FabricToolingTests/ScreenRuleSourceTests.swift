@@ -697,7 +697,7 @@ struct FocusSourceTests {
     /// the built-in display, as the platform suite's custody checks do: a Keychain dialog comes forward. The signed
     /// bundle's keychain self-tests are gone (nothing in the app dispatched them, and a test copy may not use the login
     /// keychain), so no such suite is left, and one added later is held to the same rule.
-    @Test func theKeychainSuiteIsSkippedUnderTheRequest() throws {
+    @Test func optedInCredentialChecksRespectTheDisplayRequest() throws {
         // Arrange
         let files = try ScreenRuleSource.swiftFiles(under: "Tests/FabricAccountTests")
 
