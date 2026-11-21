@@ -339,7 +339,7 @@ extension TimelineViewController {
         rowHeightsChanged()
     }
 
-    /// The width changed: every row on screen is laid out at the column's width in this frame, on the main actor, and
+    /// The width changed: every visible or retained row view is laid out at the column's width in this frame, and
     /// drawn again in an anchored update, so the row being read keeps its top (the list its end) at every frame of a live
     /// resize and in a change of one step (the thread panel opening or closing, the list pane, zoom, full screen); then,
     /// outside a live resize and at its end, every row is measured off-main and applied in one anchored update. While a
@@ -350,13 +350,13 @@ extension TimelineViewController {
     /// reactions placed for the new height: they lay over the words or apart from them, and the words ran past the
     /// column, until the resize ended (the owner's report of 2026-11-17).
     ///
-    /// The rows are laid out to a fixed point: a pass lays out the rows on screen not laid out at this width yet, the
+    /// The rows are laid out to a fixed point: a pass takes visible and retained rows not laid out at this width yet, the
     /// place is restored, and the next pass takes the rows the restored place brought on screen (widening at the list's
     /// end shrinks the rows on screen and shows older rows above them), until a pass finds none. It ends: every pass
     /// lays out at least one row no pass laid out at this width, and a row once laid out at the width is not taken
     /// again, so there are at most as many passes as rows (`displayed.count`), and in practice as many as the rows the
     /// pane can show one after another (tests count the passes against the rows on screen). What one call lays out is
-    /// the rows on screen at the start of one of its passes, each once (`statistics.widthRowsLaidOut`): not the rows on
+    /// the rows visible or retained at the start of one of its passes, each once (`statistics.widthRowsLaidOut`): not the rows on
     /// screen before and after it, since a row a pass reveals at the top can be pushed off again by the row under it
     /// growing in the next pass. Each row is typeset once per width: a width the row was typeset at earlier in the resize
     /// is taken from the cache, and a call at a width already laid out (a frame that changed only the height, a second
@@ -379,14 +379,15 @@ extension TimelineViewController {
         view.inLiveResize || (view as? TimelineContainerView)?.liveResizing == true
     }
 
-    /// Lays out the exposed rows at `width` to a fixed point, keeping the same anchor through every pass.
+    /// Lays out the exposed and retained rows at `width` to a fixed point, keeping one anchor through every pass.
     func layOutRowsOnScreen(at width: LayoutWidth, model: TimelineModel, holding held: TimelineRowID? = nil) {
         var anchor: AnchorCapture?
         var passes = 0
         var laidOut = 0
         while passes <= displayed.count {
             let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
-            let rows = IndexSet((visible.lowerBound..<visible.upperBound).filter { displayed.indices.contains($0) && laidOutAt[displayed[$0].id] != width })
+            let candidates = IndexSet(integersIn: visible.lowerBound..<visible.upperBound).union(IndexSet(loadedRowViews().keys))
+            let rows = IndexSet(candidates.filter { displayed.indices.contains($0) && laidOutAt[displayed[$0].id] != width })
             guard !rows.isEmpty else {
                 break
             }
@@ -396,7 +397,11 @@ extension TimelineViewController {
             anchor = before
             let changed = typesetNow(rows, width: width, model: model)
             table.noteHeightOfRows(withIndexesChanged: changed)
+            table.placeRowViews(afterUpdate: true)
             reconfigure(rows: changed)
+            for index in changed {
+                table.rowView(atRow: index, makeIfNecessary: false)?.layoutSubtreeIfNeeded()
+            }
             // Project the original offset so the next pass can find the rows this pass made visible.
             restore(before, restoringFocus: false)
         }
