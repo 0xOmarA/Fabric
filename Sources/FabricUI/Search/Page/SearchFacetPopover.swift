@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricCore
 package import FabricPresentation
 package import FabricSearch
@@ -158,13 +159,26 @@ package final class SearchFacetRow: NSView {
     package let checkbox: NSButton
     /// The picture.
     private let picture: NSView
+    /// The displayed option name, separate from the checkbox's spoken name.
+    private let name = searchLabel(FabricFont.font(size: SearchPageMetrics.facetNameFont, weight: .regular, design: .standard))
+    /// The entire row uses native press tracking while the checkbox remains its spoken action.
+    private let press = ContentButtonView(
+        .title("", FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard)),
+        metrics: .init(height: SearchFacetPopover.rowHeight, radius: SearchPageMetrics.facetHeldRadius, padding: 0, outlineWidth: 0),
+        reach: .shared
+    ) { appearance, state, _ in
+        let fill = state == .pressed ? FabricColor.resolved(.rowHover, in: DesignAppearance(appearance)).color : nil
+        return .init(fill: fill, ink: .clear)
+    }
     /// Told the row was checked or unchecked.
     var toggled: (String, Bool) -> Void = { _, _ in }
 
     /// A row of `value`, checked or not.
     init(value: SearchFacetValue, checked: Bool, avatars: (any RoomAvatarImages)? = nil) {
         self.value = value
-        checkbox = SearchFacetCheckbox(checkboxWithTitle: value.name, target: nil, action: nil)
+        let check = ActionButtonView(checkboxWithTitle: value.name, target: nil, action: nil)
+        check.reach = .shared
+        checkbox = check
         switch value.mark {
         case .person(let user):
             let avatar = AvatarView(side: SearchFacetPopover.row.pictureSide, surface: .card)
@@ -182,13 +196,18 @@ package final class SearchFacetRow: NSView {
         checkbox.setVoiceOverLabel(value.name)
         checkbox.target = self
         checkbox.action = #selector(checkboxChanged(_:))
-        let name = searchLabel(FabricFont.font(size: 13.5, weight: .regular, design: .standard))
         name.stringValue = value.name
         name.textColor = FabricColor.color(.bodyText)
         name.hideFromVoiceOver()
         addSubview(checkbox)
         addSubview(picture)
         addSubview(name)
+        press.target = self
+        press.action = #selector(pressReleased(_:))
+        press.sendAction(on: .leftMouseUp)
+        press.keyboardNavigation = { false }
+        press.hideFromVoiceOver()
+        addSubview(press)
     }
 
     /// Rows are built in code only.
@@ -201,30 +220,23 @@ package final class SearchFacetRow: NSView {
         toggled(value.value, sender.state == .on)
     }
 
+    /// A confirmed native row press changes the checkbox once.
+    @objc private func pressReleased(_ sender: NSButton) {
+        checkbox.performClick(nil)
+    }
+
     /// Places the checkbox, the picture and the name.
     override package func layout() {
         super.layout()
         let layout = SearchFacetPopover.row
         checkbox.frame = CGRect(x: layout.checkbox - 2, y: (bounds.height - 18) / 2, width: 18, height: 18)
         picture.frame = CGRect(x: layout.picture, y: (bounds.height - layout.pictureSide) / 2, width: layout.pictureSide, height: layout.pictureSide)
-        subviews.last?.frame = CGRect(x: layout.name, y: (bounds.height - 18) / 2, width: bounds.width - layout.name - 12, height: 18)
+        name.frame = CGRect(x: layout.name, y: (bounds.height - 18) / 2, width: bounds.width - layout.name - 12, height: 18)
+        press.frame = bounds
     }
 
     /// Top-left coordinates.
     override package var isFlipped: Bool {
         true
-    }
-
-    /// A click anywhere on the row checks or unchecks it.
-    override package func mouseDown(with event: NSEvent) {
-        checkbox.performClick(nil)
-    }
-}
-
-/// A popover row's checkbox: it does nothing on the click that only brings Fabric forward.
-final class SearchFacetCheckbox: NSButton {
-    /// The click that only brings Fabric forward does nothing.
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
     }
 }

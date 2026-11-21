@@ -34,6 +34,12 @@ nonisolated package enum SearchPageMetrics {
     package static let divider = (height: CGFloat(20), side: CGFloat(8))
     /// Clear Filters sits on the chip's optical centre line.
     package static let clearHeight: CGFloat = 18
+    /// The held row rounds its corners inside the facet panel.
+    static let facetHeldRadius: CGFloat = 4
+    /// The facet's regular entry and semibold section labels.
+    static let facetEntryFont: CGFloat = 13
+    /// The regular text naming a choice in the facet list.
+    static let facetNameFont: CGFloat = 13.5
     /// The gap before the word or phrase describing the current sort.
     package static let sortLabelGap: CGFloat = 2
     /// The search-in-progress indicator in the metadata row.
