@@ -2,63 +2,6 @@ package import AppKit
 internal import FabricCore
 internal import FabricStrings
 
-/// The notice row (DESIGN.md 3.11.8): a context band at the top of the message box, as Slack attaches its context rows,
-/// with `exclamationmark.triangle.fill` in `warningGlyph`, then one or two sentences in 13 pt `composerText`. Never red,
-/// never a banner outside the composer.
-package final class ComposerNoticeRow: ComposerBandView {
-    /// The triangle.
-    private let glyph = NSImageView()
-    /// The sentence.
-    package let sentence = NSTextField(wrappingLabelWithString: "")
-
-    /// An empty notice row.
-    package init() {
-        super.init(ruled: true)
-        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 13))
-        glyph.contentTintColor = FabricColor.color(.warningGlyph)
-        sentence.font = FabricFont.font(.composerFillQuote)
-        sentence.textColor = FabricColor.color(.composerText)
-        sentence.maximumNumberOfLines = 2
-        sentence.lineBreakMode = .byTruncatingTail
-        sentence.setVoiceOverRole(.staticText)
-        addSubview(glyph)
-        addSubview(sentence)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows `text`.
-    package func show(_ text: String) {
-        sentence.stringValue = text
-        sentence.setVoiceOverLabel(text)
-        needsLayout = true
-    }
-
-    /// How many lines the sentence takes at the row's `width`: one or two.
-    package func lines(forWidth width: CGFloat) -> Int {
-        let textWidth = max(width - Self.textLeading - ComposerLayout.textInset, 1)
-        let height = sentence.attributedStringValue.boundingRect(with: CGSize(width: textWidth, height: 1_000), options: [.usesLineFragmentOrigin]).height
-        return height > 20 ? 2 : 1
-    }
-
-    /// The text's leading edge: after the triangle, which sits at the text's inset.
-    private static let textLeading: CGFloat = ComposerLayout.textInset + 16 + 8
-
-    /// The triangle at the text's inset, the sentence after it, centred above the rule; measured from the leading edge.
-    override package func layout() {
-        super.layout()
-        let inner = bounds.height - 1
-        glyph.frame = CGRect(x: ComposerLayout.textInset, y: (inner - 16) / 2, width: 16, height: 16)
-        let textWidth = max(bounds.width - Self.textLeading - ComposerLayout.textInset, 0)
-        let height = sentence.attributedStringValue.boundingRect(with: CGSize(width: textWidth, height: 1_000), options: [.usesLineFragmentOrigin]).height.rounded(.up)
-        sentence.frame = CGRect(x: Self.textLeading, y: ((inner - height) / 2).rounded(), width: textWidth, height: height)
-        LayoutMirror(self).apply(to: [glyph, sentence])
-    }
-}
-
 /// The reply row (DESIGN.md 3.11.8): a context band at the top of the message box with `arrowshape.turn.up.left`,
 /// "Replying to Ava Chen" (the name bold) over a one-line quote, and a 24 pt ✕ cell labelled "Cancel Reply". Slack has no
 /// rich replies; the row takes the place and look of the context rows Slack attaches to its box.

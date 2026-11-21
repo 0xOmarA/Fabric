@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricCrypto
 import FabricE2EE
@@ -39,7 +40,7 @@ struct ConversationTrustCompositionTests {
         guard let copy = ComposerTrustCopy(trust) else {
             return row.isHidden && !surface(open).fillRows.contains { if case .trust = $0 { true } else { false } }
         }
-        return !row.isHidden && row.shown == copy && surface(open).fillRows.contains { if case .trust = $0 { true } else { false } }
+        return !row.isHidden && surface(open).trustCopy == copy && surface(open).fillRows.contains { if case .trust = $0 { true } else { false } }
     }
 
     /// The trust statement of the window's first room, read from the store now.
@@ -64,7 +65,7 @@ struct ConversationTrustCompositionTests {
         let words = Self.surface(open).trustRow.sentence.stringValue
 
         // Act
-        _ = Self.surface(open).trustRow.review.sendAction(Self.surface(open).trustRow.review.action, to: Self.surface(open).trustRow.review.target)
+        _ = Self.surface(open).trustReview.sendAction(Self.surface(open).trustReview.action, to: Self.surface(open).trustReview.target)
         await open.scene.settle { open.window.inspector.content == .profile(AppScene.alice) }
         let whileReviewed = try await HeldMessageCompositionTests.item(send.transaction, in: open)
         open.window.pane.perform(.sendAnyway, on: row, in: HeldMessageCompositionTests.key(open))
@@ -167,7 +168,7 @@ struct ConversationTrustCompositionTests {
             return one.unsigned.first?.devices == 1 && Self.shows(one, in: open)
         }
         let oneWords = Self.surface(open).trustRow.sentence.stringValue
-        let oneLink = Self.surface(open).trustRow.review.isHidden ? nil : Self.surface(open).trustRow.review.title
+        let oneLink = Self.surface(open).trustReview.isHidden ? nil : Self.surface(open).trustReview.title
         try await install([tablet])
         var two = ConversationTrust.quiet
         await open.scene.settle {
@@ -225,7 +226,7 @@ struct ConversationTrustCompositionTests {
             return wrong.wronglyListed.map(\.devices) == [1] && Self.shows(wrong, in: open)
         }
         let words = Self.surface(open).trustRow.sentence.stringValue
-        let offersReview = !Self.surface(open).trustRow.review.isHidden
+        let offersReview = !Self.surface(open).trustReview.isHidden
         _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
             try SharingPolicyStore.setAccount(.allDevices, in: &txn)
         }
@@ -268,11 +269,11 @@ struct ConversationTrustCompositionTests {
         await open.waitUntilOwned()
         try await open.showRoomWithRows(SendQueueCompositionTests.room)
         let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
-        await open.scene.settle { Self.surface(open).trustRow.shown?.closable == true && !Self.surface(open).trustRow.isHidden }
+        await open.scene.settle { Self.surface(open).trustCopy?.closable == true && !Self.surface(open).trustRow.isHidden }
         let shownWords = Self.surface(open).trustRow.sentence.stringValue
 
         // Act
-        let close = Self.surface(open).trustRow.close
+        let close = Self.surface(open).trustClose
         _ = close.sendAction(close.action, to: close.target)
         let hiddenAtOnce = !Self.surface(open).fillRows.contains { if case .trust = $0 { true } else { false } }
         try await open.showRoomWithRows(open.rooms[1])
@@ -282,7 +283,7 @@ struct ConversationTrustCompositionTests {
         _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
             try identity.install([tablet], in: &txn)
         }
-        await open.scene.settle { !Self.surface(open).trustRow.isHidden && Self.surface(open).trustRow.shown?.closable == true }
+        await open.scene.settle { !Self.surface(open).trustRow.isHidden && Self.surface(open).trustCopy?.closable == true }
         let returnedWords = Self.surface(open).trustRow.sentence.stringValue
         await open.close()
 
@@ -311,8 +312,8 @@ struct ConversationTrustCompositionTests {
         }
         await open.waitUntilOwned()
         try await open.showRoomWithRows(SendQueueCompositionTests.room)
-        await open.scene.settle { Self.surface(open).trustRow.shown?.closable == true && !Self.surface(open).trustRow.review.isHidden }
-        let link = Self.surface(open).trustRow.review
+        await open.scene.settle { Self.surface(open).trustCopy?.closable == true && !Self.surface(open).trustReview.isHidden }
+        let link = Self.surface(open).trustReview
 
         // Act
         _ = link.sendAction(link.action, to: link.target)
@@ -406,7 +407,7 @@ struct ConversationTrustCompositionTests {
             return failing.unreadDevices.map(\.user) == [alice] && Self.shows(failing, in: open)
         }
         let words = Self.surface(open).trustRow.sentence.stringValue
-        let offersReview = !Self.surface(open).trustRow.review.isHidden
+        let offersReview = !Self.surface(open).trustReview.isHidden
         try await answer(false)
         await open.scene.settle { open.window.timeline.model?.trust?.state == .quiet && Self.shows(.quiet, in: open) }
         let answered = await Self.statement(of: open)
