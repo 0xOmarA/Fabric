@@ -356,14 +356,25 @@ extension EmojiSkinTone {
 extension MenuKeyEquivalent {
     /// Typing, cursor movement and editing chords the composer leaves with AppKit.
     var isNativeTextEditingKey: Bool {
-        if self == MenuKeyEquivalent(" ", [.control, .command]) || self == ComposerShortcuts.unsupportedSnippetKey { return true }
-        let printable = key.unicodeScalars.count == 1 && key.unicodeScalars.allSatisfy { !$0.properties.isWhitespace && $0.value >= 0x20 && $0.value < 0xF700 }
+        guard key.unicodeScalars.count == 1, let scalar = key.unicodeScalars.first else { return false }
+        let printable = scalar.value < UInt32(NSUpArrowFunctionKey) && !CharacterSet.controlCharacters.contains(scalar)
         if printable && (modifiers == .shift || modifiers == .option || modifiers == [.shift, .option]) { return true }
-        let arrows = [NSUpArrowFunctionKey, NSDownArrowFunctionKey, NSLeftArrowFunctionKey, NSRightArrowFunctionKey]
-            .compactMap { UnicodeScalar(UInt32($0)) }.map(String.init)
-        if arrows.contains(key) && (modifiers.contains(.shift) || modifiers.contains(.option) || modifiers.contains(.command)) { return true }
-        if modifiers == .control && ["a", "b", "d", "e", "f", "h", "k", "n", "o", "p", "t", "u", "v", "y"].contains(key) { return true }
-        if modifiers == .command && ["a", "c", "v", "x", "z"].contains(key) { return true }
-        return key == "z" && modifiers == [.command, .shift]
+        switch scalar.value {
+        case UInt32(NSBackspaceCharacter), UInt32(NSDeleteCharacter):
+            return [.option, .command, .control, [.control, .option]].contains(modifiers)
+        case UInt32(NSDeleteFunctionKey), 0x1B: return modifiers == .option
+        case UInt32(NSUpArrowFunctionKey)...UInt32(NSRightArrowFunctionKey): return !modifiers.isEmpty
+        case UInt32(NSHomeFunctionKey), UInt32(NSEndFunctionKey): return modifiers == .shift
+        case UInt32(NSPageUpFunctionKey), UInt32(NSPageDownFunctionKey): return modifiers == .shift || modifiers == .option
+        case 0x0D, 0x0A, UInt32(NSEnterCharacter): return [.shift, .option, .control].contains(modifiers)
+        case UInt32(NSTabCharacter), UInt32(NSBackTabCharacter):
+            return [.shift, .option, .control, [.control, .shift]].contains(modifiers)
+        default: break
+        }
+        if modifiers == .control && ["a", "b", "d", "e", "f", "h", "k", "l", "n", "o", "p", "t", "u", "v", "y", "'", "/"].contains(key) { return true }
+        if modifiers == [.control, .shift] && ["a", "b", "e", "f", "n", "p", "v", "'", "\""].contains(key) { return true }
+        if modifiers == [.control, .option] || modifiers == [.control, .option, .shift] { return key == "b" || key == "f" }
+        if modifiers == .command && [".", "a", "c", "v", "x", "z"].contains(key) { return true }
+        return (key == "z" && modifiers == [.command, .shift]) || (key == "v" && modifiers == [.command, .option, .shift])
     }
 }

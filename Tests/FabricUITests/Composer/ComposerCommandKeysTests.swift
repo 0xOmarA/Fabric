@@ -154,6 +154,50 @@ struct ComposerCommandKeysTests {
         #expect(extendSelection == .reserved)
     }
 
+    /// Settings rejects shortcuts AppKit uses for deletion, cursor movement, and key-view navigation.
+    @Test(arguments: [
+        MenuKeyEquivalent("\u{7f}", [.option]),
+        MenuKeyEquivalent("\u{7f}", [.command]),
+        MenuKeyEquivalent("\u{f728}", [.option]),
+        MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.control]),
+        MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift]),
+        MenuKeyEquivalent("\r", [.control]),
+        MenuKeyEquivalent("\t", [.control, .shift]),
+        MenuKeyEquivalent("a", [.control, .shift]),
+        MenuKeyEquivalent(" ", [.control]),
+        MenuKeyEquivalent(" ", [.control, .option]),
+    ])
+    func nativeEditingKeysAreReservedInTheComposerAndItsSheets(_ key: MenuKeyEquivalent) {
+        // Arrange
+        let bindings = ShortcutBindings()
+
+        // Act
+        let composer = bindings.check([key], for: ComposerShortcuts.applyMarkdown)
+        let sheet = bindings.check([key], for: ComposerShortcuts.applyLink)
+
+        // Assert
+        #expect(composer == .reserved)
+        #expect(sheet == .reserved)
+    }
+
+    /// The unavailable Slack snippet chord stays free even outside the composer.
+    @Test func snippetShortcutCannotBeAssignedInAnotherScope() {
+        // Arrange
+        let sheet = ComposerShortcuts.applyLink
+        let message = ShortcutCommand("test.message", title: .menuTapback, keys: [], scope: .message)
+        let bindings = ShortcutBindings(commands: [sheet, message])
+        let key = ComposerShortcuts.unsupportedSnippetKey
+
+        // Act
+        let sheetResult = bindings.set([key], for: sheet)
+        let messageResult = bindings.set([key], for: message)
+
+        // Assert
+        #expect(sheetResult == .reserved)
+        #expect(messageResult == .reserved)
+        #expect(bindings.keys(for: sheet).isEmpty && bindings.keys(for: message).isEmpty)
+    }
+
     /// A rejected single-letter binding leaves that letter available for ordinary typing.
     @Test func bareLetterTypesInsteadOfRunningACommand() {
         // Arrange

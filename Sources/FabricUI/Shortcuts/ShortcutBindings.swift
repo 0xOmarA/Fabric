@@ -80,9 +80,11 @@ package final class ShortcutBindings {
 
     /// Checks restrictions that also apply when restoring an older app version's choices.
     private func restriction(for keys: [MenuKeyEquivalent], command: ShortcutCommand) -> ShortcutBindingCheck {
+        if keys.contains(ComposerShortcuts.unsupportedSnippetKey) { return .reserved }
         if keys.contains(where: { key in
             !command.defaultKeys.contains(key) && (
-                ReservedShortcuts.all.contains { $0.shortcut == key } || (command.scope.overlaps(.composer) && key.isNativeTextEditingKey)
+                ReservedShortcuts.all.contains { $0.shortcut == key }
+                    || ((command.scope.overlaps(.composer) || command.scope == .sheet) && key.isNativeTextEditingKey)
             )
         }) {
             return .reserved
