@@ -3674,6 +3674,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Gap row after loading its history failed; pressing it tries again.
     case timelineGapFailed
 
+    /// The muted reason before the history gap's separate retry button.
+    case timelineGapFailureReason
+
     /// Gap row button that loads the missing history.
     case timelineGapLoad
 
@@ -11919,6 +11922,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineGapFailed:
             return L10nTemplate(segments: [
                 .literal("Couldn't load messages. Try again"),
+            ])
+        case .timelineGapFailureReason:
+            return L10nTemplate(segments: [
+                .literal("Couldn't load messages."),
             ])
         case .timelineGapLoad:
             return L10nTemplate(segments: [
@@ -26894,6 +26901,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineGapFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineGapFailed, arguments: [])
+    }
+
+    /// The muted reason before the history gap's separate retry button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineGapFailureReason(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineGapFailureReason, arguments: [])
     }
 
     /// Gap row button that loads the missing history.
