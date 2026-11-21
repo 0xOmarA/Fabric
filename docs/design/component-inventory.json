@@ -1,5 +1,13 @@
 [
   {
+    "name": "SettingsAccountIdentity",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsAccountIdentity.swift"
+    ],
+    "call": "\\bSettingsAccountIdentity\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*SettingsAccountIdentity\\b"
+  },
+  {
     "name": "AccountReminder",
     "owners": [
       "Sources/FabricComponents/Feedback/AccountReminderView.swift",

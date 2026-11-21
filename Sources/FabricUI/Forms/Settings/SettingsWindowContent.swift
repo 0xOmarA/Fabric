@@ -154,12 +154,9 @@ struct SettingsAccountHeaderView: View {
     var body: some View {
         let pane = model.pane
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                title(for: pane)
-                Spacer(minLength: 8)
-            }
-            .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.trailing, SettingsColumnMetrics.inset)
-            .frame(height: SettingsColumnMetrics.accountTitle, alignment: .bottom)
+            Group { title(for: pane) }
+                .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.trailing, SettingsColumnMetrics.inset)
+                .frame(height: SettingsColumnMetrics.accountTitle, alignment: .bottom)
             if case .account(_, let tab) = pane {
                 SettingsTabRow(chosen: tab) { model.selectTab($0) }
                     .padding(.leading, SettingsColumnMetrics.leadingInset).frame(height: SettingsColumnMetrics.tabRow, alignment: .bottomLeading)
@@ -170,11 +167,15 @@ struct SettingsAccountHeaderView: View {
     /// The account's name and user ID.
     @ViewBuilder private func title(for pane: SettingsPane) -> some View {
         if case .account(let key, _) = pane, let account = model.accounts.first(where: { $0.key == key }) {
-            Text(SettingsCopy.name(of: account)).font(Font(SettingsAccountHeaderView.titleFont))
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bodyText)))).lineLimit(1).truncationMode(.tail)
-                .layoutPriority(1).accessibilityAddTraits(.isHeader)
-            PrefsText(account.isGuest ? SettingsCopy.guest : account.userId.rawValue, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                .lineLimit(1).truncationMode(.middle)
+            let identifier = SettingsAccountIdentifier(
+                account.isGuest ? SettingsCopy.guest : account.userId.rawValue,
+                server: account.isGuest ? nil : account.userId.server.rawValue, font: FabricFont.font(.prefsDescription))
+            SettingsAccountIdentity(identifier: identifier) {
+                Text(SettingsCopy.name(of: account)).font(Font(SettingsAccountHeaderView.titleFont))
+                    .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bodyText))))
+            } detail: { text in
+                PrefsText(text, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+            }
         }
     }
 

@@ -59,6 +59,9 @@ server and the other section-named selects omit the row label. A read-only value
 and remains selectable. Both row roles keep the 10 pt bottom inset. The app supplies control behavior,
 accessibility names and text colours.
 
+The Settings account header reserves the width of a complete account ID or the shortened `@…:server`
+form before fitting the display name. The name and ID stay in one 40 pt row, and VoiceOver reads the complete ID.
+
 ## Person picture
 
 | Contract | Implementation |

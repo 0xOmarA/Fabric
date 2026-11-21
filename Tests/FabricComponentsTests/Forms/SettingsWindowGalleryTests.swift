@@ -85,6 +85,32 @@ struct SettingsWindowGalleryTests {
         #expect(Self.frame(row, in: host) == CGRect(x: 28.5, y: rowTop, width: 496, height: 40))
     }
 
+    /// A long duplicate account name cannot use the ID's reserved width in the 40 pt header.
+    @Test(arguments: ComponentGalleryAppearance.allCases, ["alpha.example.org", "beta.example.org"])
+    func duplicateLongNamesKeepTheirDistinctServer(appearance: ComponentGalleryAppearance, server: String) throws {
+        // Arrange
+        let native = try #require(NSAppearance(named: appearance.appearance))
+        let name = String(repeating: "Shared Account ", count: 8)
+        let id = "@" + String(repeating: "local", count: 15) + ":" + server
+        let label = SettingsAccountIdentifier(id, server: server, font: .systemFont(ofSize: 15))
+        let slot = NSView()
+
+        // Act
+        let root = Self.host(SettingsAccountIdentity(identifier: label) {
+            Text(name).font(.system(size: 18, weight: .bold))
+        } detail: { _ in
+            Slot(view: slot).frame(maxWidth: .infinity).frame(height: 17)
+        }.frame(height: 40, alignment: .bottom), width: 498.5, appearance: native)
+        let frame = try #require(Self.frame(slot, in: root))
+
+        // Assert
+        #expect(root.bounds.height == 40)
+        #expect(label.complete == id)
+        #expect(label.displayed == "@…:" + server)
+        #expect(frame.width == label.width && frame.width > 100)
+        #expect(frame.minX > 100 && frame.maxX < 498.5)
+    }
+
     /// The header is specific to the account pane. An authorization notice can appear in either pane.
     enum PaneState: CaseIterable {
         /// An ordinary Settings pane.
