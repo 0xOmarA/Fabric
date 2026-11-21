@@ -139,6 +139,18 @@ package final class WindowHealth {
         }
     }
 
+    /// A Mentions card has a different backing surface from the room list.
+    private var sidebarPalette: HealthLinePalette {
+        guard let window, let session = window.session else { return .listPane }
+        if case .restricted(.locked, _) = session.health.restriction { return .listPane }
+        return window.mentionsList == nil ? .listPane : .mentions
+    }
+
+    /// Updates the footer when the sidebar switches surfaces without changing any health facts.
+    func refreshSidebarPalette() {
+        footer.show(footer.lines, palette: sidebarPalette)
+    }
+
     /// Draws the card, the footer and the locked state from the shown session's facts.
     package func refresh() {
         guard let session else {
@@ -157,7 +169,7 @@ package final class WindowHealth {
             standing: session.listModel.standing, bootstrap: session.listModel.bootstrap, pathOffline: session.health.isOffline)
         card.show(drawn.card)
         let lines = footer.lines
-        footer.show(drawn.lines)
+        footer.show(drawn.lines, palette: sidebarPalette)
         let width = footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth
         session.list.footerHeight = drawn.lines.isEmpty ? 0 : footer.contentHeight(forWidth: width)
         let bannerChanged = showBanner(drawn.banner)

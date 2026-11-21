@@ -19,6 +19,8 @@ final class RestrictionAlerts {
     private struct Occurrence {
         /// The fact's revision changes when it lifts, changes kind, or leaves a pending presentation.
         let revision: UInt64
+        /// The window scope that started the read.
+        let scope: UInt64
         /// The current restriction kind.
         let kind: AccountRestriction
         /// The window accepted the alert or already delivered its answer.
@@ -29,6 +31,8 @@ final class RestrictionAlerts {
     private var occurrences: [AccountKey: Occurrence] = [:]
     /// Advances when another occurrence begins.
     private var nextRevision: UInt64 = 0
+    /// Changes when the window's shown session changes, including a later return to the same session.
+    private var scopeRevision: UInt64 = 0
     /// The currently displayed prompt and its originating account.
     private var visible: (account: AccountKey, prompt: ShownPrompt)?
     /// The support reads.
@@ -41,6 +45,7 @@ final class RestrictionAlerts {
 
     /// Leaving a scope invalidates its pending read and dismisses its alert. Returning preserves earlier accepted alerts.
     func shownScopeChanged() {
+        scopeRevision &+= 1
         occurrences = occurrences.filter { $0.value.presented }
         tasks.cancelAll()
         dismissVisible()
@@ -59,7 +64,7 @@ final class RestrictionAlerts {
         invalidate(key)
         nextRevision &+= 1
         let revision = nextRevision
-        occurrences[key] = Occurrence(revision: revision, kind: kind)
+        occurrences[key] = Occurrence(revision: revision, scope: scopeRevision, kind: kind)
         let directory = session.surface.links.directory
         tasks.spawn { [weak self, weak session, weak host] in
             let support = await Self.supportPage(directory)
@@ -91,6 +96,7 @@ final class RestrictionAlerts {
     /// A late read has authority only for the same account, revision, and host window.
     private func isCurrent(_ session: AccountSession, revision: UInt64, host: NSWindow) -> Bool {
         guard let occurrence = occurrences[session.surface.key], occurrence.revision == revision,
+              occurrence.scope == scopeRevision,
               session.ui.isLive, window?.session === session, window?.window === host,
               case .restricted(let current, _) = session.health.restriction else {
             return false
