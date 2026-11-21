@@ -44,18 +44,6 @@ import Testing
         #expect(whole == BoundWait(waited: .seconds(3_600), judge: .continuous))
     }
 
-    /// A sleep of an hour is an hour waited: the continuous clock counts it, so it reads the hour when the Mac wakes.
-    @Test func anHourAsleepIsAnHourWaited() {
-        // Arrange
-        let awake = Self.later(by: .seconds(3_600))
-
-        // Act
-        let wait = Self.mark.waited(at: awake, bound: Self.hour)
-
-        // Assert
-        #expect(wait.waited >= Self.hour)
-    }
-
     /// Ten minutes waited, then a restart with the Mac off for a day and two minutes since the boot: the day counts, from
     /// the wall clock, and the act has waited its hour.
     @Test func aDayOffAcrossARestartCountsAsWaited() {
