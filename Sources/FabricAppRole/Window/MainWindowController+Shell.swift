@@ -1075,6 +1075,7 @@ extension MainWindowController: MenuBarFacts {
         if tab == .home, let session {
             session.chooseView(.home)
             followListScope()
+            openFirstHomeIfNeeded(in: session)
             return
         }
         let action: FabricMenuAction =
