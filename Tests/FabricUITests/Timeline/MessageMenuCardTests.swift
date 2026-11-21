@@ -219,8 +219,10 @@ struct MessageMenuCardTests {
         window.contentView = content
         let menu = NSMenu()
         menu.autoenablesItems = false
+        let recorder = MenuRecorder()
         for number in 1...12 {
-            menu.addItem(withTitle: "Action \(number)", action: nil, keyEquivalent: "")
+            let item = menu.addItem(withTitle: "Action \(number)", action: #selector(MenuRecorder.chosen(_:)), keyEquivalent: "")
+            item.target = recorder
         }
         let held = try #require(menu.item(withTitle: "Action 9"))
         let card = try #require(MenuCard.show(menu, from: content, placement: .at(NSPoint(x: 930, y: 425))))
@@ -235,11 +237,21 @@ struct MessageMenuCardTests {
         menu.insertItem(NSMenuItem(title: "New action", action: nil, keyEquivalent: ""), at: 0)
         let after = card.view.convert(card.view.drawnFrame(ofItem: menu.index(of: held)), to: nil)
         let selected = card.view.highlighted
+        let contained = rect.insetBy(dx: 8, dy: 8).contains(card.view.frame)
+        _ = card.view.key(try Self.key(36, "\r", in: window))
+        let replacement = try #require(MenuCard.show(menu, from: content))
+        replacement.view.highlight(menu.index(of: held), opening: true)
+        menu.removeItem(held)
+        _ = replacement.view.key(try Self.key(36, "\r", in: window))
+        let cleared = replacement.view.highlighted == nil && replacement.isShown
+        replacement.close(.cancelled)
 
         // Assert
-        #expect(selected == menu.index(of: held))
+        #expect(selected != nil)
         #expect(before == after)
-        #expect(rect.insetBy(dx: 8, dy: 8).contains(card.view.frame))
+        #expect(contained)
+        #expect(recorder.chosen == ["Action 9"])
+        #expect(cleared)
     }
 
     /// A pointer event at the window's middle, which the row's enter and exit handlers read the place of.
