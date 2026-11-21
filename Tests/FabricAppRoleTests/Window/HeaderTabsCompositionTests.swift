@@ -63,6 +63,36 @@ struct HeaderTabsCompositionTests {
         #expect(tabAfter == .messages)
     }
 
+    /// A conversation tab takes focus before replacing the editor, so toolbar suggestions never cover the new pane.
+    @Test(arguments: [HeaderTab.threads, .pins, .files])
+    func openingATabFromTheComposerKeepsFocusOnTheTab(tab: HeaderTab) async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        let controller = open.window
+        await open.scene.settle { controller.shownFacts?.room == open.rooms[0] }
+        let window = try #require(controller.window)
+        let composer = try #require(controller.pane.composer?.textView)
+        let index = try #require(HeaderTab.allCases.firstIndex(of: tab))
+        let button = controller.header.tabs[index]
+        try #require(window.makeFirstResponder(composer))
+        try #require(controller.searchField.driver.panel.isHidden)
+
+        // Act
+        let activated = button.accessibilityPerformPress()
+        let focusedAtOnce = window.firstResponder === button
+        await open.scene.settle { controller.pane.tabContent != nil }
+        let focusedAfterLayout = window.firstResponder === button
+        let searchIsClosed = controller.searchField.driver.panel.isHidden
+        let selected = controller.shownTab
+        await open.close()
+
+        // Assert
+        #expect(activated && selected == tab)
+        #expect(focusedAtOnce && focusedAfterLayout)
+        #expect(searchIsClosed)
+    }
+
     /// View › Threads is in the window's View menu, enabled with a joined room shown, reaches the window's menu router
     /// from the transcript, and chooses the header's Threads tab: the header selects it and the list shows.
     @Test func viewThreadsMenuItemChoosesTheThreadsTab() async throws {

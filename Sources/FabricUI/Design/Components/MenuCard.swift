@@ -97,7 +97,7 @@ package final class MenuCard {
         }
         card.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) {
             [weak card] event in
-            card?.handle(event) ?? event
+            routeMonitoredEvent(event, to: card)
         }
         shown[ObjectIdentifier(window)] = card
         AccessibilityNotificationIsland.post(.created, for: card.view)
@@ -196,6 +196,14 @@ package final class MenuCard {
         view.frame = NSRect(origin: origin, size: size)
         view.keepSelectionVisible()
         view.repositionSubmenu()
+    }
+
+    /// Delivers AppKit's event unchanged if the monitor outlived its card. A live card can consume it.
+    package static func routeMonitoredEvent(_ event: NSEvent, to card: MenuCard?) -> NSEvent? {
+        guard let card else {
+            return event
+        }
+        return card.handle(event)
     }
 
     /// Routes a monitored event: keys go to the card, a click outside every card closes it, a scroll goes to the card under the pointer or closes the menu.

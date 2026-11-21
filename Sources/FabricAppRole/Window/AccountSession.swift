@@ -960,6 +960,8 @@ package final class AccountSession {
         if case .room(let current, _, _) = shown, current == room {
             return
         }
+        // Keep the list's focus while replacing the old pane. An invitation may have no composer to take it next.
+        services.focus.focus(.roomList)
         show(room, anchor: openingAnchor(for: room), thread: .main)
         services.focus.roomOpened(room, by: origin == .pointer ? .pointerInList : .keyboardInList)
         services.recording.record(.navigated(.room(surface.key, room)))
