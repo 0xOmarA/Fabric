@@ -44,6 +44,39 @@ struct MentionsListPaneGalleryTests {
         #expect(state.accessibilityLabel() == title.string + ", " + body.string)
     }
 
+    /// A denied local read keeps Mentions visible with one retry and no older-history control.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func localReadFailureOffersOneRetryBelowTheHeading(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 200, height: 235)
+        let dark = appearance == .dark || appearance == .increasedDark
+        let ink: NSColor = dark ? .white : .black
+        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
+        let table = MentionsTable()
+        let pane = MentionsListPane(heading: "Mentions", font: .systemFont(ofSize: 18, weight: .black), ink: ink, fill: fill, table: table)
+        let sentence = NSTextField(wrappingLabelWithString: "Mentions couldn't be read on this Mac.")
+        sentence.font = .systemFont(ofSize: 13)
+        sentence.textColor = ink
+        let retry = NSButton(title: "Try Again", target: nil, action: nil)
+        retry.bezelStyle = .rounded
+        retry.sizeToFit()
+        var retries = 0
+        let notice = InlineNoticeView(sentence: sentence, tint: ink, placement: .retry, actions: [retry]) { retries += 1 }
+
+        // Act
+        pane.showInitialFailure(notice)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
+        try RowsGalleryArtifact.write(bitmap, named: "mentions-local-read-failed", appearance: appearance)
+        retry.performClick(nil)
+
+        // Assert
+        #expect(pane.heading.stringValue == "Mentions")
+        #expect(notice.frame.minX == pane.heading.frame.minX)
+        #expect(notice.convert(notice.bounds, to: pane).maxY < pane.heading.frame.minY)
+        #expect(retries == 1 && notice.actionControls.count == 1)
+        #expect(pane.scrollView.isHidden && table.numberOfRows == 0)
+    }
+
     /// Refusal and encrypted-history text wrap at the same measured width the native footer uses.
     @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
     func narrowFooterKeepsTheReasonAndItsOptionalRetry(appearance: ComponentGalleryAppearance, refused: Bool) throws {

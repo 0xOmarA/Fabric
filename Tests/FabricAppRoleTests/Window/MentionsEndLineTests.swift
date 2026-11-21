@@ -42,6 +42,35 @@ struct MentionsEndLineTests {
         #expect(ended.empty && ended.line == "No older mentions.")
     }
 
+    /// A first local read refusal offers a local retry before any older-history request can begin.
+    @Test func initiallyUnreadableMentionsRetryTheStoreBeforeTheServer() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let server = HeldOlderMentions()
+        let reader = MentionsReadGate(open.session.surface.readers)
+        await reader.setFailing(true)
+        let (list, host) = Self.host(over: open, asking: server, reader: reader)
+        await open.scene.settle { list.localReadRetry != nil }
+
+        // Act
+        let refused = await reader.reads
+        let attemptsBefore = server.asked
+        let button = try #require(list.localReadRetry)
+        await reader.setFailing(false)
+        button.performClick(nil)
+        await open.scene.settle { list.localReadRetry == nil && server.asked == 1 }
+        let attemptsAfter = await reader.reads
+        server.answer(.failed(.unsupported))
+        await open.scene.settle { list.showsEmptyState }
+        host.close()
+        await open.close()
+
+        // Assert
+        #expect(attemptsBefore == 0)
+        #expect(attemptsAfter > refused)
+        #expect(list.showsEmptyState)
+    }
+
     /// A failed request shows its line and Try Again, and asks nothing more by itself; pressing Try Again asks again.
     @Test func aFailedRequestWaitsForTryAgain() async throws {
         // Arrange
@@ -156,7 +185,7 @@ struct MentionsEndLineTests {
     }
 
     /// A Mentions list of the window's account asking `server`, in a window of its own that is never ordered on screen.
-    static func host(over open: OpenWindow, asking server: HeldOlderMentions) -> (MentionsListViewController, NSWindow) {
+    static func host(over open: OpenWindow, asking server: HeldOlderMentions, reader: (any SnapshotReading)? = nil) -> (MentionsListViewController, NSWindow) {
         let surface = open.session.surface
         let list = MentionsListViewController(scheduler: open.window.scheduler, locale: Locale(identifier: "en_US")) { _ in }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
@@ -166,9 +195,32 @@ struct MentionsEndLineTests {
         list.show(
             MentionsListModel(
                 own: OwnDevice(user: open.account.userId, device: open.account.deviceId, account: open.account.key), rooms: .every,
-                reader: surface.readers, feed: surface.feed, scheduler: open.window.scheduler,
+                reader: reader ?? surface.readers, feed: surface.feed, scheduler: open.window.scheduler,
                 formatter: TimeFormatter(calendar: Calendar(identifier: .gregorian), locale: Locale(identifier: "en_US")), older: server))
         return (list, window)
+    }
+}
+
+/// Allows a Mentions test to refuse local reads until it has checked the notice.
+private actor MentionsReadGate: SnapshotReading {
+    /// The real store behind the failure switch.
+    private let reader: any SnapshotReading
+    /// Whether the next read may run.
+    private var failing = false
+    /// Counts every attempted local read.
+    private(set) var reads = 0
+
+    /// Creates a gate over the production reader.
+    init(_ reader: any SnapshotReading) { self.reader = reader }
+
+    /// Controls the fault until the test explicitly allows retry.
+    func setFailing(_ state: Bool) { failing = state }
+
+    /// Runs the real query once the store is available again.
+    func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws(StoreFailure) -> Versioned<Value> {
+        reads += 1
+        if failing { throw .busy }
+        return try await reader.read(body)
     }
 }
 

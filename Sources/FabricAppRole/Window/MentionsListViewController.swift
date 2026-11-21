@@ -37,9 +37,9 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     private let keptPictures: KeptPictures?
     /// The kit's heading, field and viewport.
     private var pane: MentionsListPane?
-    /// The current keyboard target in this pane, including the empty state.
+    /// The pane holds the keyboard while a replacement covers the table.
     package var keyboardTarget: NSView {
-        if showsEmptyState, let pane {
+        if showsEmptyState || initialReadFailure != nil, let pane {
             return pane
         }
         return table
@@ -50,6 +50,10 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     package let table = MentionsTable()
     /// The empty state and whether it currently replaces the table.
     private var emptyState: ContentStateView?
+    /// The local first-read refusal, until that store read succeeds.
+    private var initialReadFailure: InlineNoticeView?
+    /// The local retry, distinct from the server history footer's retry.
+    package var localReadRetry: NSButton? { initialReadFailure?.retry }
     /// The last viewport width used for the footer's measured row.
     private var footerWidth: CGFloat = 0
     /// The Mentions footer's status font.
@@ -139,6 +143,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         history = .readable
         loaded = false
         askedForMore = false
+        showInitialReadFailure(false)
         showEmptyState(false)
         table.reloadData()
         requestFrame()
@@ -163,6 +168,11 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             case .loading, .failed: nil
             }
         apply(output?.items ?? [], older: older, history: output?.history ?? history, loaded: output != nil)
+        if case .failed = content {
+            showInitialReadFailure(true)
+        } else {
+            showInitialReadFailure(false)
+        }
     }
 
     /// Applies a page from the list model and subscribes the senders it shows.
@@ -316,16 +326,45 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         guard empty != showsEmptyState else { return }
         let state = empty ? SidebarActivityState.empty(
             title: L10n.mentionsEmptyTitle(), body: L10n.mentionsEmptyLine(), appearance: DesignAppearance(view.effectiveAppearance)) : nil
-        let window = pane.flatMap { FormKit.window(of: $0) }
-        let heldKeyboard = window?.firstResponder === keyboardTarget
-        if empty, heldKeyboard, let pane {
-            window?.makeFirstResponder(pane)
-        }
+        let keyboardWindow = windowHoldingListKeyboard
         emptyState = state
-        pane?.show(state)
-        keyboardTargetChanged?(keyboardTarget)
-        if !empty, heldKeyboard {
+        updateListReplacement(restoringKeyboardIn: keyboardWindow)
+    }
+
+    /// Reports the local read independently of the older-page footer.
+    private func showInitialReadFailure(_ failed: Bool) {
+        guard failed != (initialReadFailure != nil) else { return }
+        let keyboardWindow = windowHoldingListKeyboard
+        if failed {
+            initialReadFailure = makeInlineRetryNotice(sentence: L10n.mentionsLocalReadFailed(), retry: .tryAgain { [weak self] in
+                self?.model?.retryLocalRead()
+            }, appearance: DesignAppearance(view.effectiveAppearance))
+        } else {
+            initialReadFailure = nil
+        }
+        updateListReplacement(restoringKeyboardIn: keyboardWindow)
+    }
+
+    /// Captures focus belonging to the current body before a replacement changes it.
+    private var windowHoldingListKeyboard: NSWindow? {
+        guard let window = pane.flatMap({ FormKit.window(of: $0) }), let responder = window.firstResponder,
+              responder === keyboardTarget || responder === localReadRetry else { return nil }
+        return window
+    }
+
+    /// Keeps the keyboard in Mentions when replacing its body, without taking it from another pane.
+    private func updateListReplacement(restoringKeyboardIn window: NSWindow?) {
+        if keyboardTarget !== table {
             window?.makeFirstResponder(keyboardTarget)
+        }
+        if let initialReadFailure {
+            pane?.showInitialFailure(initialReadFailure)
+        } else {
+            pane?.show(emptyState)
+        }
+        keyboardTargetChanged?(keyboardTarget)
+        if keyboardTarget === table {
+            window?.makeFirstResponder(table)
         }
     }
 

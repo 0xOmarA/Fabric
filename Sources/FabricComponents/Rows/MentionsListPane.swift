@@ -47,6 +47,11 @@ package final class MentionsListPane: NSView {
         content.show(replacement)
     }
 
+    /// Puts the local-read notice under the heading with the same leading edge.
+    package func showInitialFailure(_ notice: InlineNoticeView) {
+        content.show(notice, sideInset: Self.headerInset)
+    }
+
     /// Keeps the same heading and field when the list's body is empty or loading.
     package override func layout() {
         super.layout()

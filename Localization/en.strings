@@ -1477,6 +1477,9 @@
 /* The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6). */
 "mentionsOlderNone" = "No older mentions.";
 
+/* Inline notice when the Mentions list cannot read older or current mentions stored on this Mac. */
+"mentionsLocalReadFailed" = "Mentions couldn't be read on this Mac.";
+
 /* The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6). */
 "mentionsOlderEncryptedUnread" = "Older encrypted messages are checked for mentions once this Mac can read them.";
 
