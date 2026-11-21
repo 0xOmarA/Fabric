@@ -5,9 +5,11 @@ import FabricAppRole
 import FabricCore
 import FabricE2EE
 import FabricNet
+import FabricPresentation
 import FabricRuntime
 import FabricSync
 import FabricTestScratchTesting
+import FabricUI
 import Testing
 
 /// The support document read through the process's own coordinator (`support.yaml`; DC 9.9): the account's directory
