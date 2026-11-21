@@ -842,12 +842,10 @@ Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	height:400
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letavatarSize:CGFloat=20
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letbadgeInset:CGFloat=8
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letdetailGap:CGFloat=6
-Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letplusSize:CGFloat=11
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letrowHeight:CGFloat=32
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letselectionGap:CGFloat=2
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letselectionInset:CGFloat=16
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letselectionRadius:CGFloat=4
-Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	letsymbolSize:CGFloat=13
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	lettextInset:CGFloat=32
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	lettextPadding:CGFloat=2
 Sources/FabricUI/Forms/Settings/SettingsPaneList.swift	1	lettop:CGFloat=14

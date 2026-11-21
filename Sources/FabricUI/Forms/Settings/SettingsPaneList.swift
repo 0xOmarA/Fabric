@@ -74,13 +74,9 @@ nonisolated package enum SettingsListMetrics {
     package static let selectionRadius = SettingsRowPlate.Variant.navigation.radius
     /// The centre of the glyph column from the selection's leading edge: Slack's glyphs centre 16.5 pt in.
     package static let glyphCentre: CGFloat = 16.5
-    /// A pane row's symbol size: Slack's outline glyphs are 13 to 14 pt across and 13 pt tall.
-    package static let symbolSize: CGFloat = 13
     /// An account row's avatar and Add Account…'s + tile: 20 pt, as Fabric's sidebar person rows draw theirs
     /// (`listRowAvatar`).
     package static let avatarSize: CGFloat = 20
-    /// The + glyph inside Add Account…'s tile.
-    package static let plusSize: CGFloat = 11
     /// Where the labels start from the selection's leading edge: Slack's first letters sit 32 to 33 pt in.
     package static let textInset: CGFloat = 32
     /// The labels' baseline from the row's top: 2 pt to the selection, then Slack's 19 pt.
@@ -902,7 +898,7 @@ class SettingsRowCell: NSTableCellView {
 /// A pane row: its 13 pt symbol in `prefsNavGlyph`, the name in `prefsNavRow`, a badge trailing.
 final class SettingsPaneCell: SettingsRowCell {
     /// The symbol.
-    private let symbol = SettingsGlyphView()
+    private let symbol = AppKitSettingsNavigationGlyph()
     /// The badge.
     private let badge: SettingsBadge?
     /// The badge's view.
@@ -918,7 +914,6 @@ final class SettingsPaneCell: SettingsRowCell {
         symbolName = symbol
         text = title
         super.init(frame: .zero)
-        self.symbol.imageScaling = .scaleNone
         badgeView.isHidden = badge == nil
         addSubview(self.symbol)
         addSubview(badgeView)
@@ -932,9 +927,9 @@ final class SettingsPaneCell: SettingsRowCell {
     /// Lays the symbol, the name and the badge out and colours them for the row's state.
     override func layout() {
         super.layout()
-        let size = SettingsListMetrics.symbolSize + 4
-        symbol.image = FabricSymbol.image(SymbolUse(symbolName, SettingsListMetrics.symbolSize, .regular))
-        symbol.contentTintColor = ink(.prefsNavGlyph)
+        let pointSize = AppKitSettingsNavigationGlyph.paneSize
+        let size = pointSize + 4
+        symbol.show(FabricSymbol.image(SymbolUse(symbolName, pointSize, .regular)), ink: ink(.prefsNavGlyph))
         symbol.frame = NSRect(x: glyphCentre.x - size / 2, y: glyphCentre.y - size / 2, width: size, height: size)
         var right = textTrailing
         if let badge {
@@ -1041,14 +1036,13 @@ final class SettingsAddAccountCell: SettingsRowCell {
 /// glyph centred in the list's glyph grey (`prefsNavGlyph`), never the plum-tinted `tileFill` and `metaText`.
 final class SettingsPlusTile: NSView {
     /// The + glyph.
-    private let glyph = SettingsGlyphView()
+    private let glyph = AppKitSettingsNavigationGlyph()
 
     /// The tile.
     init() {
         super.init(frame: .zero)
-        glyph.image = FabricSymbol.image(SymbolUse(.plus, SettingsListMetrics.plusSize, .regular))
-        glyph.imageScaling = .scaleNone
-        glyph.contentTintColor = FabricColor.color(.prefsNavGlyph)
+        let symbol = FabricSymbol.image(SymbolUse(.plus, AppKitSettingsNavigationGlyph.commandSize, .regular))
+        glyph.show(symbol, ink: FabricColor.color(.prefsNavGlyph))
         glyph.hideFromVoiceOver()
         addSubview(glyph)
         setAccessibilityElement(false)
@@ -1075,20 +1069,6 @@ final class SettingsPlusTile: NSView {
         let radius = FabricMetric.avatarRadius(side: bounds.width)
         FabricColor.color(.prefsNavHover).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
-    }
-}
-
-/// A row's glyph: a template symbol tinted with its role and drawn flat, which an image view would otherwise let blend
-/// with a material behind it; never read on its own.
-final class SettingsGlyphView: NSImageView {
-    /// The glyph draws flat.
-    override var allowsVibrancy: Bool {
-        false
-    }
-
-    /// Not an element: the row reads whole.
-    override func isAccessibilityElement() -> Bool {
-        false
     }
 }
 

@@ -374,6 +374,14 @@
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
   },
   {
+    "name": "AppKitSettingsNavigationGlyph",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsNavigationGlyph.swift"
+    ],
+    "call": "\\bAppKitSettingsNavigationGlyph\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*Settings(?:NavigationGlyph|GlyphView)\\b"
+  },
+  {
     "name": "VerificationContent",
     "owners": [
       "Sources/FabricComponents/Forms/VerificationContent.swift"
