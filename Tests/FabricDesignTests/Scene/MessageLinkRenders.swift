@@ -1,15 +1,18 @@
 import AppKit
+import FabricAPI
+import FabricComponents
 import FabricCore
+import FabricMedia
 import FabricRichText
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTextLayout
-import FabricUI
 import Foundation
 import Testing
 
 @testable import FabricPresentation
+@testable import FabricUI
 
 /// A link to a message in a transcript row (DESIGN.md 3.8, Pills; owner's decision 2026-11-18), rendered in light and
 /// dark: with the sender's words, the words as link text and then the message's pill, "Message in Big Room"; as a bare
@@ -17,6 +20,88 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MessageLinkRenders {
+    /// A message with two previewable links shows the first card while the second request is still pending.
+    @Test func aPartlyLoadedPreviewRowKeepsTheResolvedCard() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "partial-link-previews")
+        let url = try PreviewURL("https://example.org/first")
+        let preview = try #require(LinkPreview(
+            url: url, body: Data(#"{"og:title":"The final plan","og:site_name":"Example","og:description":"Review the schedule before the meeting."}"#.utf8)))
+        let item = try Self.message(html: "See <a href='https://example.org/first'>the plan</a> and <a href='https://example.org/second'>the notes</a>.")
+        let cards = [LinkPreviewCard(preview, image: nil)]
+        let names = TimelineMentionNames()
+        var outputs: [RenderOutput] = []
+
+        // Act
+        for appearance in RenderSet.a.appearances {
+            let (window, view, _) = try Self.window(showing: item, dark: appearance == .dark, names: names, previews: cards)
+            defer { window.close() }
+            let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
+            let key = try RenderKey(surface: "s8", state: "link-preview-partial", appearance: appearance, size: size)
+            outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+            #expect(view.previewCards.filter { !$0.isHidden }.count == 1)
+        }
+
+        // Assert
+        #expect(outputs.count == 2)
+        for output in outputs {
+            let words = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains("The final plan", in: words))
+            #expect(RenderedText.contains("Example", in: words))
+        }
+    }
+
+    /// An 80 point thumbnail keeps its whole area beside the visible Hide control in a 320 point host.
+    @Test(arguments: [FabricTestHarness.DesignAppearance.light, .dark])
+    func thumbnailAndWideCropRenderAtTheSameNarrowMeasure(_ appearance: FabricTestHarness.DesignAppearance) throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "narrow-link-previews")
+        let url = try PreviewURL("https://example.org/preview")
+        let item = try Self.message(html: "See <a href='https://example.org/preview'>the sketch</a>.")
+        let narrowWidth = 320
+        var imageFrames: [CGRect] = []
+
+        // Act
+        for wide in [false, true] {
+            let sourceWidth = wide ? 600 : 120
+            let body = Data(
+                #"{"og:title":"Fabric window sketch","og:site_name":"Example","og:image":"mxc://example.org/sketch","og:image:width":\#(sourceWidth),"og:image:height":80}"#.utf8)
+            let preview = try #require(LinkPreview(url: url, body: body))
+            let picture = try #require(Self.previewSketch(width: sourceWidth))
+            let (window, row, _) = try Self.window(
+                showing: item, dark: appearance == .dark, names: TimelineMentionNames(),
+                previews: [LinkPreviewCard(preview, image: picture)], width: narrowWidth)
+            defer { window.close() }
+            let card = try #require(row.previewCards.first)
+            card.setHovering(true)
+            let state = wide ? "link-preview-wide-crop" : "link-preview-thumbnail"
+            let size = DesignSize(width: narrowWidth, height: Int(window.frame.height))
+            let key = try RenderKey(surface: "s8", state: state, appearance: appearance, size: size)
+            _ = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+            imageFrames.append(card.picture.frame)
+            #expect(!card.picture.frame.intersects(card.hideButton.frame))
+            #expect(card.hideButton.image != nil)
+        }
+
+        // Assert
+        #expect(imageFrames.first?.size == CGSize(width: 80, height: 80))
+        #expect(imageFrames.last?.size == CGSize(width: 216, height: 113))
+    }
+
+    /// Three visible bands let a narrow capture show the image's actual crop.
+    private static func previewSketch(width: Int) -> CGImage? {
+        let size = CGSize(width: width, height: 80)
+        let image = NSImage(size: size, flipped: false) { rect in
+            let third = rect.width / 3
+            for (index, colour) in [NSColor.systemBlue, .systemYellow, .systemTeal].enumerated() {
+                colour.setFill()
+                CGRect(x: CGFloat(index) * third, y: 0, width: third, height: rect.height).fill()
+            }
+            return true
+        }
+        return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
+
     /// The link's address.
     static let address = "https://matrix.to/#/!big:example.org/$first:example.org"
 
@@ -110,21 +195,28 @@ struct MessageLinkRenders {
 
     /// An offscreen window of the standard width holding one timeline row showing `item`, its text laid out for the dark
     /// appearance when `dark`, else the light one, with the window's `names`.
-    static func window(showing item: TimelineItem, dark: Bool, names: TimelineMentionNames) throws -> (NSWindow, TimelineRowView, PreparedText) {
+    static func window(
+        showing item: TimelineItem, dark: Bool, names: TimelineMentionNames, previews: [LinkPreviewCard] = [], width: Int = 900
+    ) throws -> (NSWindow, TimelineRowView, PreparedText) {
         guard case .message(let message) = item.content else {
             throw RenderSetupError.notAMessage
         }
-        let window = FixtureWindows.make(size: DesignSize(width: 900, height: 200))
-        let textWidth = TimelineRowMetrics.textWidth(inTableOf: 900)
+        let windowHeight = previews.isEmpty ? 200 : 300
+        let window = FixtureWindows.make(size: DesignSize(width: width, height: windowHeight))
+        let textWidth = TimelineRowMetrics.textWidth(inTableOf: CGFloat(width))
         let prepared = TextLayoutEngine.preparedText(
             for: LayoutRequest(
                 document: message.document, width: try LayoutWidth(points: Double(textWidth)),
                 style: StyleSheet.transcript(textSize: .standard, appearance: dark ? .dark : .light), names: names, details: .allCollapsed))
         let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: names, locale: Locale(identifier: "en_US"))
         let textHeight = CGFloat(prepared.size.height)
-        let height = TimelineRowMetrics.height(of: item, textHeight: textHeight, textWidth: textWidth)
-        let view = TimelineRowView(frame: NSRect(x: 0, y: 200 - height - 40, width: 900, height: height))
-        view.configure(TimelineRowConfiguration(item: item, prepared: prepared, textHeight: textHeight, image: nil, context: context, handler: QuietLinkRowHandler()))
+        let stack = LinkPreviewCardLayout.stack(of: previews, column: textWidth, scale: .standard)
+        let measurement = TimelineRowMetrics.measure(of: item, textHeight: textHeight, textWidth: textWidth, previews: stack)
+        let height = measurement.height
+        let view = TimelineRowView(frame: NSRect(x: 0, y: CGFloat(windowHeight) - height - 40, width: CGFloat(width), height: height))
+        view.configure(TimelineRowConfiguration(
+            item: item, prepared: prepared, textHeight: textHeight, image: nil, context: context, handler: QuietLinkRowHandler(),
+            previews: previews, measurement: measurement))
         window.contentView?.addSubview(view)
         view.layoutSubtreeIfNeeded()
         view.layout()
