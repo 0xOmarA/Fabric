@@ -189,7 +189,8 @@ package final class ShellRootController: NSViewController {
         let pane = listPane.view.convert(listPane.view.bounds, to: field)
         let edge = field.userInterfaceLayoutDirection == .rightToLeft ? pane.minX : pane.maxX
         let reach = MainSplitViewController.dragReach
-        sidebarDivider.frame = CGRect(x: edge - reach, y: pane.minY, width: reach * 2, height: pane.height)
+        let gutter = split.view.frame
+        sidebarDivider.frame = CGRect(x: edge - reach, y: gutter.minY, width: reach * 2, height: gutter.height)
         sidebarDivider.setAccessibilityValue(Int(pane.width.rounded()))
     }
 
