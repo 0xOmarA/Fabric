@@ -1300,5 +1300,13 @@
     ],
     "call": "\\bSearchFilterChipFace\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*SearchFilterChipFace\\w*\\s*[:{]"
+  },
+  {
+    "name": "UnreadMentionsCapsule",
+    "owners": [
+      "Sources/FabricComponents/Rows/UnreadMentionsCapsule.swift"
+    ],
+    "call": "\\b(?:UnreadMentionsCapsule(?:Host)?\\s*\\(|UnreadMentionsCapsule\\.fillFocusMask\\s*\\()",
+    "bypass": "\\bclass\\s+UnreadMentionsCapsule(?:Host)?\\b"
   }
 ]

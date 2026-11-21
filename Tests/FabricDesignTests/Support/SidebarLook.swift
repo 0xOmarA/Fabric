@@ -123,7 +123,7 @@ enum SidebarLook {
         for view in views {
             parents[view.id] = view.parent
         }
-        let owners: Set<String> = [footerRowClass, "FabricUI.ListHeaderView", "FabricUI.UnreadMentionsCapsuleHost"]
+        let owners: Set<String> = [footerRowClass, "FabricUI.ListHeaderView", "FabricComponents.UnreadMentionsCapsuleHost"]
         let ownerIDs = Set(views.filter { owners.contains($0.className) || $0.className.hasSuffix("ListScrollView") }.map(\.id))
         func owned(_ id: Int) -> Bool {
             var current: Int? = id
