@@ -5,6 +5,8 @@ package import AppKit
 package final class ReachableHover {
     /// The animation key for the control's plate.
     package static let animationKey = "fabric.control-hover.fill"
+    /// Core Animation stores all contents transitions under this key.
+    package static let contentsAnimationKey = "transition"
     /// Whether the control's current look is hovered.
     package private(set) var isHovered = false
 
@@ -15,6 +17,7 @@ package final class ReachableHover {
     package func reset(layer: CALayer?) {
         isHovered = false
         layer?.removeAnimation(forKey: Self.animationKey)
+        layer?.removeAnimation(forKey: Self.contentsAnimationKey)
     }
 
     /// Changes the model before the first frame. A covering view clears even an outgoing hover immediately.
@@ -25,6 +28,9 @@ package final class ReachableHover {
         let isCovered = invalidateCoveredLook && !reachable
         if isCovered {
             layer?.removeAnimation(forKey: Self.animationKey)
+            if fadeContents {
+                layer?.removeAnimation(forKey: Self.contentsAnimationKey)
+            }
         }
         guard reachable != isHovered else {
             return
@@ -36,21 +42,24 @@ package final class ReachableHover {
             return
         }
         let animation: CAAnimation
+        let key: String
         if before != layer.backgroundColor, let ink = before ?? layer.backgroundColor {
             let clear = ink.copy(alpha: 0)
             let fill = CABasicAnimation(keyPath: #keyPath(CALayer.backgroundColor))
             fill.fromValue = before ?? clear
             fill.toValue = layer.backgroundColor ?? clear
             animation = fill
+            key = Self.animationKey
         } else if fadeContents {
             let contents = CATransition()
             contents.type = .fade
             animation = contents
+            key = Self.contentsAnimationKey
         } else {
             return
         }
         animation.duration = fade
         animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        layer.add(animation, forKey: Self.animationKey)
+        layer.add(animation, forKey: key)
     }
 }

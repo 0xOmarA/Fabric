@@ -45,7 +45,7 @@ struct ReachableHoverTests {
 
         // Act
         state.update(reachable: true, fade: 0.15, layer: layer, fadeContents: true, change: draw)
-        let fade = layer.animation(forKey: ReachableHover.animationKey) as? CATransition
+        let fade = layer.animation(forKey: ReachableHover.contentsAnimationKey) as? CATransition
         let hovered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in ink })
         state.update(reachable: false, invalidateCoveredLook: true, fade: 0.15, layer: layer, fadeContents: true, change: draw)
         let covered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in ink })
@@ -54,6 +54,6 @@ struct ReachableHoverTests {
         #expect(fade?.duration == 0.15 && fade?.type == .fade)
         #expect(hovered.tiffRepresentation != resting.tiffRepresentation)
         #expect(covered.tiffRepresentation == resting.tiffRepresentation)
-        #expect(!state.isHovered && layer.animation(forKey: ReachableHover.animationKey) == nil)
+        #expect(!state.isHovered && layer.animation(forKey: ReachableHover.contentsAnimationKey) == nil)
     }
 }

@@ -103,7 +103,7 @@ struct HoverUnderOverlaysTests {
         let covered = tab.drawnInk
         searchPanel.isHidden = true
         let revealed = tab.drawnInk
-        let duration = tab.layer?.animation(forKey: "fabric.control-hover.fill")?.duration
+        let duration = tab.layer?.animation(forKey: "transition")?.duration
         window.pointer.x += 1
         PointerHover.refresh(in: window)
         let afterMove = tab.drawnInk
