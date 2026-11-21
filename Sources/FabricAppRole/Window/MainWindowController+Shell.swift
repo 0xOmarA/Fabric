@@ -617,7 +617,7 @@ extension MainWindowController: MenuBarFacts {
             [borrowed(.togglePin), borrowed(.toggleRead), borrowed(.toggleLowPriority), tags].compactMap(\.self),
             [
                 borrowed(.copyConversationLink),
-                own(L10n.menuFindInConversation(), FabricMenuAction.findInConversation.selector, target: router, "f", .magnifyingglass),
+                own(L10n.menuFindInConversation(), FabricMenuAction.findInConversation.selector, target: router, WindowShortcuts.findInConversation, .magnifyingglass),
                 borrowed(.jumpToDate),
             ].compactMap(\.self),
             [borrowed(.verifyPerson)].compactMap(\.self),
