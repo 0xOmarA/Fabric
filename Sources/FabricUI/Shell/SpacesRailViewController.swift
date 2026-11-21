@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 package import FabricStore
+package import FabricComponents
 internal import FabricStrings
 internal import FabricSync
 
@@ -13,7 +14,7 @@ internal import FabricSync
 /// monogram until the photo arrives, and its mark (3.5.3). Clicking a tile chooses that space as the list's scope;
 /// clicking the chosen tile again shows every conversation (3.5.1); a chosen tile is scrolled into view.
 ///
-/// The rail's space region (`RailSpaceRegion`, under the tabs and the hairline below Mentions) hosts the region's
+/// The rail's space viewport, under the tabs and the hairline below Mentions, hosts the region's
 /// view, so the tiles scroll under the fixed tabs; Home, DMs and Mentions are the rail's tabs, not rows of this region.
 ///
 /// ```swift
@@ -35,7 +36,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     /// Where a chosen filter goes.
     package var choose: (RoomListFilter) -> Void
     /// The scroll view with no scroller.
-    private let scrollView = RailSpaceScrollView()
+    private let scrollView = WindowFieldSurface.RailScrollView(measure: RailSpaceLayout.measure)
     /// Where space photos come from, while its owner holds it.
     private weak var avatars: (any RoomAvatarImages)?
     /// The photo subscriptions of the shown tiles.
@@ -44,7 +45,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     /// pitch.
     private var liveScroll: [NotificationObservation] = []
     /// The tiles' flipped document view.
-    private let document = RailSpaceDocument()
+    private let document = FlippedClearView()
     /// The tiles, in the order of `displayed`.
     package private(set) var tiles: [RailTileButton] = []
     /// The spaces the region shows.
@@ -115,23 +116,18 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
 
     /// Builds the scroll view and starts the query.
     package override func loadView() {
-        scrollView.hasVerticalScroller = false
-        scrollView.hasHorizontalScroller = false
-        scrollView.drawsBackground = false
-        scrollView.borderType = .noBorder
         scrollView.documentView = document
         scrollView.setAccessibilityLabel(L10n.spacesRailLabel())
         document.setAccessibilityRole(.list)
         document.setAccessibilityLabel(L10n.spacesRailLabel())
         view = scrollView
-        let clip = scrollView.railClip
         liveScroll = [
-            NotificationObservation(center: .default, names: [NSScrollView.willStartLiveScrollNotification], object: scrollView, delivery: .duringPost) {
-                clip.liveScroll = true
+            NotificationObservation(center: .default, names: [NSScrollView.willStartLiveScrollNotification], object: scrollView, delivery: .duringPost) { [weak scrollView = self.scrollView] in
+                scrollView?.isLiveScrolling = true
             },
             NotificationObservation(center: .default, names: [NSScrollView.didEndLiveScrollNotification], object: scrollView, delivery: .duringPost) {
                 [weak self] in
-                clip.liveScroll = false
+                self?.scrollView.isLiveScrolling = false
                 self?.settle()
             },
         ]
@@ -353,147 +349,26 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     }
 }
 
-/// The space region's geometry (DESIGN.md 3.3.4, C31): 32 pt tiles on a 44 pt pitch, each centred in its pitch, in a
-/// region of whole pitches that starts so the first tile sits `railSpaceTop` (half a gap) under the region's top, just
-/// under the hairline below Mentions, and ends at least `railSpaceFade` above the region's foot.
+/// The rail spacing tokens resolved for the shared viewport.
 nonisolated package enum RailSpaceLayout {
+    /// The geometry used by the viewport, document and scrolling.
+    package static let measure = WindowFieldSurface.RailPitch(
+        pitch: FabricMetric[.railSpacePitch], tileSide: FabricMetric[.railSpaceTile],
+        firstTileTop: FabricMetric[.railSpaceTop], fadeWidth: FabricMetric[.railSpaceFade])
+
     /// The gap between two tiles.
-    package static var gap: CGFloat {
-        FabricMetric[.railSpacePitch] - FabricMetric[.railSpaceTile]
-    }
-
-    /// The top of the tile at `index` in the region's document.
-    package static func tileTop(at index: Int) -> CGFloat {
-        CGFloat(index) * FabricMetric[.railSpacePitch] + gap / 2
-    }
-
-    /// The region's top and bottom in a space region `columnHeight` tall: from half a gap above the first tile, which
-    /// sits `railSpaceTop` under the region's top, down in whole pitches to its foot, never a cut tile.
-    package static func region(columnHeight: CGFloat) -> ClosedRange<CGFloat> {
-        let pitch = FabricMetric[.railSpacePitch]
-        let top = max(FabricMetric[.railSpaceTop] - gap / 2, 0)
-        let room = max(columnHeight - top, 0)
-        return top...(top + (room / pitch).rounded(.down) * pitch)
-    }
-
-    /// The region for tiles `contentHeight` tall: while every tile fits, `region(columnHeight:)`'s whole pitches, ending
-    /// after the last tile's half gap; while more follow than fit, the whole column down to its foot just above the +
-    /// circle, so the next tile shows cut at that edge (under the bottom fade) and the column reads as scrolling, never
-    /// a blank band that looks like the end of the list (the lead's decision of 2026-11-13).
-    package static func region(columnHeight: CGFloat, contentHeight: CGFloat) -> ClosedRange<CGFloat> {
-        let whole = region(columnHeight: columnHeight)
-        guard contentHeight > whole.upperBound - whole.lowerBound else {
-            return whole
-        }
-        return whole.lowerBound...max(columnHeight, whole.lowerBound)
-    }
-
-    /// How far the fades over the region's clipped edges reach: the half gap, so a fade never lies over a tile at rest.
-    package static var fadeReach: CGFloat {
-        min(FabricMetric[.railSpaceFade], gap / 2)
-    }
-
-    /// The scroll offset a scroll that ended at `offset` settles on: the nearest whole pitch, or the end of the document
-    /// (`maximum`) when that is nearer.
-    package static func settled(offset: CGFloat, maximum: CGFloat) -> CGFloat {
-        let pitch = FabricMetric[.railSpacePitch]
-        let nearest = min((offset / pitch).rounded() * pitch, maximum)
-        return abs(maximum - offset) < abs(nearest - offset) ? maximum : max(nearest, 0)
-    }
-
-    /// The offset a mouse wheel's notch moves the region from `offset` to: one pitch up (`notches` above 0) or down per
-    /// notch from the pitch it rests on, within the document.
-    package static func stepped(offset: CGFloat, notches: Int, maximum: CGFloat) -> CGFloat {
-        let pitch = FabricMetric[.railSpacePitch]
-        let resting = settled(offset: offset, maximum: maximum)
-        let moved = resting - CGFloat(notches) * pitch
-        return settled(offset: min(max(moved, 0), maximum), maximum: maximum)
-    }
-
-    /// The offset that shows the tile at `index` whole in a region `visible` tall scrolled to `offset`: the offset itself
-    /// when the tile's pitch is in view, else the nearest whole pitch that brings it in.
+    package static var gap: CGFloat { measure.gap }
+    /// The space where the fades cover a clipped tile.
+    package static var fadeReach: CGFloat { measure.fadeReach }
+    /// The offset of the tile from the top of the document.
+    package static func tileTop(at index: Int) -> CGFloat { measure.tileTop(at: index) }
+    /// The whole pitches fitting in a column.
+    package static func region(columnHeight: CGFloat) -> ClosedRange<CGFloat> { measure.region(columnHeight: columnHeight) }
+    /// The closest tile pitch to the requested offset.
+    package static func settled(offset: CGFloat, maximum: CGFloat) -> CGFloat { measure.settled(offset: offset, maximum: maximum) }
+    /// The offset that reveals the tile at the given index.
     package static func revealing(index: Int, offset: CGFloat, visible: CGFloat, maximum: CGFloat) -> CGFloat {
-        let pitch = FabricMetric[.railSpacePitch]
-        let top = CGFloat(index) * pitch
-        let bottom = top + pitch
-        if top < offset {
-            return settled(offset: top, maximum: maximum)
-        }
-        if bottom > offset + visible {
-            let whole = ((bottom - visible) / pitch).rounded(.up) * pitch
-            return min(whole, maximum)
-        }
-        return settled(offset: offset, maximum: maximum)
-    }
-}
-
-/// The space region's scroll view: a mouse wheel's notch (a line scroll, with no precise deltas) moves the region one
-/// pitch, so it never rests between tiles; a trackpad's or the scroller's scroll goes through AppKit and settles when it
-/// ends.
-final class RailSpaceScrollView: NSScrollView {
-    /// The clip view, which keeps scrolls that are not live on whole pitches.
-    let railClip = RailSpaceClipView()
-
-    /// A scroll view over a pitch-keeping clip view.
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        contentView = railClip
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// A line scroll moves whole pitches; a precise scroll is AppKit's.
-    override func scrollWheel(with event: NSEvent) {
-        guard !event.hasPreciseScrollingDeltas else {
-            super.scrollWheel(with: event)
-            return
-        }
-        step(scrollingDeltaY: event.scrollingDeltaY)
-    }
-
-    /// Moves the region by the notches a mouse wheel's `scrollingDeltaY` stands for, a pitch each. A notch that moves
-    /// nothing up or down (a delta of 0, which a one-line notch reads as under some of the Mac's scroll settings) moves
-    /// nothing: handed to AppKit, it began a live scroll that never ended, and every later scroll rested off a whole
-    /// tile.
-    func step(scrollingDeltaY delta: CGFloat) {
-        guard delta != 0, let document = documentView else {
-            return
-        }
-        let clip = contentView
-        let maximum = max(document.frame.height - clip.bounds.height, 0)
-        let notches = delta > 0 ? max(Int(delta.rounded()), 1) : min(Int(delta.rounded()), -1)
-        let target = RailSpaceLayout.stepped(offset: clip.bounds.minY, notches: notches, maximum: maximum)
-        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: target))
-        reflectScrolledClipView(clip)
-    }
-}
-
-/// The space region's clip view: outside a live scroll (a trackpad gesture or the scroller), every scroll it takes,
-/// `scrollRectToVisible` for keyboard focus included, lands on a whole pitch.
-final class RailSpaceClipView: NSClipView {
-    /// Whether a live scroll runs, which follows the fingers freely until it ends.
-    var liveScroll = false
-
-    /// The proposed bounds, on a whole pitch unless a live scroll runs.
-    override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
-        var bounds = super.constrainBoundsRect(proposedBounds)
-        guard !liveScroll, let document = documentView else {
-            return bounds
-        }
-        let maximum = max(document.frame.height - bounds.height, 0)
-        bounds.origin.y = RailSpaceLayout.settled(offset: bounds.origin.y, maximum: maximum)
-        return bounds
-    }
-}
-
-/// The space region's document view, flipped so the tiles run down from its top.
-private final class RailSpaceDocument: NSView {
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
+        measure.revealing(index: index, offset: offset, visible: visible, maximum: maximum)
     }
 }
 

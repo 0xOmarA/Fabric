@@ -41,8 +41,9 @@ struct StatusFooterGalleryTests {
             look: { _ in style }, reducesMotion: { true })
         let disclosure = StatusPlateButton(hover: { _ in .unemphasizedSelectedContentBackgroundColor })
         disclosure.title = "3 more…"
+        let moreGlyph = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: nil) ?? NSImage()
         let overflow = StatusLineView(
-            text: "3 more…", placement: .overflow, glyph: .waiting, attributes: [.font: font], font: font,
+            text: "3 more…", placement: .overflow, glyph: .symbol(moreGlyph), attributes: [.font: font], font: font,
             button: disclosure, look: { _ in style }, reducesMotion: { true }, action: { opened += 1 })
         let weather = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) ?? NSImage()
         let noPath = NSImage(systemSymbolName: "wifi.slash", accessibilityDescription: nil) ?? NSImage()

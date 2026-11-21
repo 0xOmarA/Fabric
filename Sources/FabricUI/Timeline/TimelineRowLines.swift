@@ -30,6 +30,8 @@ nonisolated package struct RowDrawing: Equatable {
     package var inlineAction: InlineFix?
     /// The frame of a loading gap's spinner, beside its words (DESIGN 3.8.1).
     package var spinner: NSRect?
+    /// The active history request target, measured with its visible reason.
+    package var historyAction: NSRect?
     /// The direct conversation intro's View Profile button.
     package var profileButton: IntroProfileButton?
     /// The line that draws the name row's time or a continuation's gutter time (laid out
@@ -1203,24 +1205,48 @@ nonisolated package enum TimelineRowLines {
             var drawing = RowDrawing()
             drawing.marks.append(RowMark(frame: parts.pill, shape: .rounded(radius: parts.pill.height / 2, fill: .tileFill, edge: nil)))
             drawing.lines.append(RowLine(text: edgeWords(edge), frame: parts.words, style: .summary))
+            drawing.historyAction = parts.button
             return drawing
         }
         guard case .gap(let gap) = item.content else {
             return RowDrawing()
         }
         var drawing = RowDrawing()
-        let text = TimelineText.gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
-        let loading = gapIsLoading(gap, context: context)
+        let state = TimelineText.gapState(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
+        let offersAction = gapOffersLoading(gap, context: context)
+        if state == .failed, offersAction {
+            return failedGap(width: width, height: height, retry: L10n.timelineJumpTryAgain())
+        }
+        let text = state.words
+        let loading = state == .loading
         let pill = gapPill(for: text, width: width, height: height, spinner: loading)
         drawing.marks.append(RowMark(frame: pill, shape: .rounded(radius: pill.height / 2, fill: .tileFill, edge: nil)))
-        if !gapOffersLoading(gap, context: context) {
+        if !offersAction {
             let inset: CGFloat = loading ? 12 + gapSpinnerSide + 6 : 12
             drawing.lines.append(
                 RowLine(text: text, frame: NSRect(x: pill.minX + inset, y: pill.minY + (24 - 18) / 2 + 1, width: pill.width - inset - 12, height: 18), style: .summary))
+        } else {
+            drawing.historyAction = pill
         }
         if loading {
             drawing.spinner = NSRect(x: pill.minX + 12, y: pill.minY + (pill.height - gapSpinnerSide) / 2, width: gapSpinnerSide, height: gapSpinnerSide)
         }
+        return drawing
+    }
+
+    /// A failed gap has one separately measured retry and an outlined weather glyph.
+    private static func failedGap(width: CGFloat, height: CGFloat, retry: String) -> RowDrawing {
+        let words = L10n.timelineGapFailureReason()
+        let font = RowLineStyle.summary.font
+        let layout = HistoryGapWeather(
+            in: CGRect(x: 0, y: 0, width: width, height: height), reasonWidth: ceil(measure(words, font: font)),
+            actionWidth: ceil(measure(retry, font: font)))
+        var drawing = RowDrawing()
+        drawing.marks.append(RowMark(frame: layout.pill, shape: .rounded(radius: layout.pill.height / 2, fill: .tileFill, edge: nil)))
+        drawing.marks.append(
+            RowMark(frame: layout.warning, shape: .symbol(.exclamationmarkTriangle, size: HistoryGapWeather.symbolSide, weight: .regular, colour: .metaText)))
+        drawing.lines.append(RowLine(text: words, frame: layout.reason, style: .summary))
+        drawing.historyAction = layout.retry
         return drawing
     }
 
@@ -1229,6 +1255,15 @@ nonisolated package enum TimelineRowLines {
     package static func gapPill(for text: String, width: CGFloat, height: CGFloat, spinner: Bool = false) -> NSRect {
         let textWidth = ceil(measure(text, font: RowLineStyle.summary.font)) + 1 + (spinner ? gapSpinnerSide + 6 : 0)
         return NSRect(x: ((width - textWidth) / 2 - 12).rounded(), y: ((height - 24) / 2).rounded(), width: textWidth + 24, height: 24)
+    }
+
+    /// Whether the gap offers to load its history: neither loading, nor offline, nor unavailable.
+    package static func gapOffersLoading(_ gap: GapItem, context: TimelineRowContext) -> Bool {
+        switch (context.activity(of: gap.gap), context.freshness, gap.fill) {
+        case (.loading(let loading), _, _) where loading == gap.gap: false
+        case (_, .offline, _), (_, _, .unavailable): false
+        default: true
+        }
     }
 
     /// The words of a window edge's row (DESIGN 3.8.1).
@@ -1261,20 +1296,6 @@ nonisolated package enum TimelineRowLines {
 
     /// The side of a loading gap's spinner (DESIGN 3.8.1: 12 pt).
     package static let gapSpinnerSide: CGFloat = 12
-
-    /// Whether the gap's own history request is loading, which shows the spinner and "Loading…".
-    package static func gapIsLoading(_ gap: GapItem, context: TimelineRowContext) -> Bool {
-        if case .loading(let loading) = context.activity(of: gap.gap), loading == gap.gap { true } else { false }
-    }
-
-    /// Whether the gap offers to load its history: neither loading, nor offline, nor unavailable.
-    package static func gapOffersLoading(_ gap: GapItem, context: TimelineRowContext) -> Bool {
-        switch (context.activity(of: gap.gap), context.freshness, gap.fill) {
-        case (.loading(let loading), _, _) where loading == gap.gap: false
-        case (_, .offline, _), (_, _, .unavailable): false
-        default: true
-        }
-    }
 
     /// The New line as Slack draws it (`messages/010`, `008`): a 1 pt rule in the New line's colour on the boundary
     /// between two messages, ending 6 pt before "New" at the trailing end, whose middle sits on the rule. The row is the

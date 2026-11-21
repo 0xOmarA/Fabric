@@ -135,10 +135,9 @@ final class MemberRowView: NSTableRowView {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        FabricColor.resolved(.rowHover, in: appearance).color.setFill()
-        let plate = bounds.insetBy(dx: MemberRowMetrics.detailsInset, dy: MemberRowMetrics.detailsVerticalInset)
-        let radius = MemberRowMetrics.detailsRadius
-        NSBezierPath(roundedRect: plate, xRadius: radius, yRadius: radius).fill()
+        MemberRowLayout.drawRosterPlate(
+            in: bounds, inset: MemberRowMetrics.detailsInset, verticalInset: MemberRowMetrics.detailsVerticalInset,
+            radius: MemberRowMetrics.detailsRadius, colour: FabricColor.resolved(.rowHover, in: appearance).color)
     }
 
     /// The summary table keeps AppKit selection. The Details roster expresses selection through its focus plate.
@@ -159,15 +158,10 @@ final class MemberRowView: NSTableRowView {
             text.show([])
             return
         }
-        let x = MemberRowMetrics.summaryInset
-        let y = MemberRowMetrics.summaryTextTop
-        let height = MemberRowMetrics.summaryTextHeight
-        let detailWidth = MemberRowMetrics.summaryDetailWidth
-        let detailX = bounds.width - x - detailWidth
-        let nameWidth = max(detailX - x - MemberRowMetrics.summaryColumnGap, 0)
+        let columns = MemberRowLayout.summary(in: bounds, inset: MemberRowMetrics.summaryInset, gap: MemberRowMetrics.summaryColumnGap)
         text.show([
-            RowLine(text: summary.name, frame: NSRect(x: x, y: y, width: nameWidth, height: height), style: .summary),
-            RowLine(text: summary.detail, frame: NSRect(x: detailX, y: y, width: detailWidth, height: height), style: .secondary, alignment: .trailing),
+            RowLine(text: summary.name, frame: columns.name, style: .summary),
+            RowLine(text: summary.detail, frame: columns.caption, style: .secondary, alignment: .trailing),
         ])
     }
 

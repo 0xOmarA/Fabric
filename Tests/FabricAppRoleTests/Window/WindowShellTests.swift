@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -15,6 +16,29 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct WindowShellTests {
+    /// Without a saved selection, the first Home visit opens the most recently active joined conversation across sections.
+    @Test func firstHomeOpensTheNewestConversationEvenAfterFavourites() async throws {
+        // Arrange
+        let favourite = try RoomId("!room0:fabric.test")
+        let newest = try RoomId("!room1:fabric.test")
+        let recent = SceneMessage.text("$recent-home:fabric.test", in: newest, body: "A newer conversation", at: 1_700_000_200_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: [recent]) { scene, account in
+            try await scene.syncRoomAccountData(favourite, type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.1}}}"#, in: account.key)
+        }
+
+        // Act
+        await open.scene.settle { open.session.listModel.content.items.count == 2 }
+        await open.commandsSettled()
+        let opened = open.session.shownRoom
+        let selected = open.session.keptSelection
+        let firstListed = open.session.listModel.content.items.first?.id
+        await open.close()
+
+        // Assert
+        #expect(firstListed == favourite)
+        #expect(opened == newest && selected == newest)
+    }
+
     /// The window has 3.3.1's chrome: full-size content under a transparent titlebar and a hidden title, the compact
     /// unified toolbar with no separator, the 472 x 480 minimum (the rail, which holds the spaces, and the conversation card), and "Fabric" as the title with no conversation shown.
     @Test func mainWindowChromeIsCompact() throws {
@@ -528,7 +552,10 @@ struct WindowShellTests {
         #expect(splitFrame == CGRect(x: 0, y: 40, width: 1368, height: 856))
         #expect(abs(list.maxX - 1368) < 0.5 && abs(list.minX - 1108) < 0.5, "\(list)")
         #expect(abs(card.maxX - list.minX) < 0.5 && abs(card.minX - 4) < 0.5, "\(card)")
-        #expect(shell.listPane.clip.layer?.maskedCorners == [.layerMaxXMaxYCorner, .layerMaxXMinYCorner])
+        let clipOutline = (shell.listPane.clip.layer?.mask as? CAShapeLayer)?.path
+        let clipSize = shell.listPane.clip.bounds.size
+        #expect(clipOutline?.contains(CGPoint(x: 1, y: clipSize.height - 1)) == true)
+        #expect(clipOutline?.contains(CGPoint(x: clipSize.width - 1, y: clipSize.height - 1)) == false)
         #expect(shell.fieldState.direction == .rightToLeft)
         #expect(heard.leading == 332 && heard.width == 1440)
         #expect(abs(band.searchField.frame.maxX - card.maxX) < 0.5, "\(band.searchField.frame) \(card)")

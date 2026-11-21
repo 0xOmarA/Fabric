@@ -79,10 +79,8 @@ struct SetupSlackPartsTests {
         #expect(backFont?.pointSize == 15, "\(String(describing: backFont))")
     }
 
-    /// Keep Your Messages Safe's Copy and Save to File… are Slack's outlined step buttons ("Copy Invite Link", gallery
-    /// `02-desktop-onboarding/05`): 44 pt tall, their titles in 18 pt Bold, radius 8 with a 1 pt edge, side by side at
-    /// the column's leading edge 20 pt apart; and the step's field takes Slack's step radius, 8 pt, where a sign-in
-    /// page's keeps its 12.
+    /// The recovery card uses compact 36 pt file actions, 14 pt bold text and a one-point edge.
+    /// The first-run field retains its 8 pt corner, while the sign-in field uses 12 pt.
     @Test func keepSafeStepUsesSlacksStepButtonsAndField() throws {
         // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
@@ -101,8 +99,8 @@ struct SetupSlackPartsTests {
 
         // Assert
         #expect(buttons.map(\.method.title) == [SetupCopy.copyKey, SetupCopy.saveKey], "\(buttons.map(\.method.title))")
-        #expect(buttons.allSatisfy { $0.frame.height == 44 && $0.cornerRadius == 8 && $0.edgeLine == 1 }, "\(buttons.map(\.frame))")
-        #expect(fonts.allSatisfy { $0?.pointSize == 18 && $0.map { NSFontManager.shared.traits(of: $0).contains(.boldFontMask) } == true }, "\(fonts)")
+        #expect(buttons.allSatisfy { $0.frame.height == 36 && $0.cornerRadius == 8 && $0.edgeLine == 1 }, "\(buttons.map(\.frame))")
+        #expect(fonts.allSatisfy { $0?.pointSize == 14 && $0.map { NSFontManager.shared.traits(of: $0).contains(.boldFontMask) } == true }, "\(fonts)")
         #expect(buttons.first?.frame.minX == SetupPageView.stepLeadingInset, "\(buttons.map(\.frame))")
         #expect(buttons.count == 2 && buttons[1].frame.minX - buttons[0].frame.maxX == 20 && buttons[0].frame.minY == buttons[1].frame.minY)
         #expect(stepRadius == 8, "\(String(describing: stepRadius))")

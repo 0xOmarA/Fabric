@@ -162,7 +162,7 @@ struct FooterPointerTests {
         let afterWordChange = row.label.stringValue
         let drew = row.barFillWidth
         let track = row.barTrackWidth
-        let retainedProgress = popover.rows[2] === row
+        let retainedProgress = popover.rows.dropFirst(prefix.count).first === row
         let roundedHeight = surface.card.frame.height
         let desiredHeight = popover.rows.map(\.frame.height).reduce(12, +)
         let disclosure = more.button?.title

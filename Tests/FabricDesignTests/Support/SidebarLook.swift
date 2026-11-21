@@ -14,7 +14,7 @@ enum SidebarLook {
     static let headerClass = "FabricUI.SidebarSectionHeaderView"
     static let caretClass = "FabricUI.SectionCaretView"
     static let footerRowClass = "FabricUI.HealthLineRowView"
-    static let listPaneClass = "FabricUI.ListPaneView"
+    static let listPaneClass = "FabricComponents.ListPaneView"
     static let tableClass = "FabricUI.RoomListTableView"
 
     /// One section header as drawn: whether its caret shows and where, and its name's text, font, size and start.

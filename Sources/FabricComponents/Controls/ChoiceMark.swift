@@ -14,27 +14,29 @@ nonisolated package enum ChoiceMarkVariant: Sendable, Hashable {
     case preferences(ChoiceMarkKind)
     /// The 14 pt square used in room details, room settings and confirmations.
     case details
+    /// The 13 pt in-flow sign-in choice (DESIGN 3.22.8).
+    case setup
 
     /// The role and native selection behaviour.
     var kind: ChoiceMarkKind {
         switch self {
         case .preferences(let kind): kind
-        case .details: .checkbox
+        case .details, .setup: .checkbox
         }
     }
 
     /// The width and height of the mark.
     package var side: CGFloat {
         switch self {
-        case .preferences: 13
+        case .preferences, .setup: 13
         case .details: 14
         }
     }
 
     /// The checkbox corner radius. Radios use the entire circle.
-    var radius: CGFloat {
+    package var radius: CGFloat {
         switch self {
-        case .preferences: 2
+        case .preferences, .setup: 2
         case .details: 3
         }
     }
@@ -44,6 +46,7 @@ nonisolated package enum ChoiceMarkVariant: Sendable, Hashable {
         switch self {
         case .preferences: (CGPoint(x: 3.1, y: 6.7), CGPoint(x: 5.5, y: 9.1), CGPoint(x: 10, y: 4), 1.6)
         case .details: (CGPoint(x: 3.4, y: 7.2), CGPoint(x: 6, y: 9.8), CGPoint(x: 10.8, y: 4.4), 2)
+        case .setup: (CGPoint(x: 3, y: 6.8), CGPoint(x: 5.4, y: 9.2), CGPoint(x: 10, y: 4), 1.8)
         }
     }
 }
@@ -183,7 +186,7 @@ open class ChoiceMarkView: NSButton {
     /// The square or circle the system draws its focus ring around.
     override public var focusRingMaskBounds: NSRect {
         switch variant {
-        case .preferences: bounds
+        case .preferences, .setup: bounds
         case .details: CGRect(x: 0, y: (bounds.height - variant.side) / 2, width: variant.side, height: variant.side)
         }
     }
@@ -246,7 +249,7 @@ open class ChoiceMarkView: NSButton {
     }
 
     /// The square or circle shared by paint and the native focus mask.
-    private static func outline(for variant: ChoiceMarkVariant, in rect: CGRect) -> NSBezierPath {
+    package static func outline(for variant: ChoiceMarkVariant, in rect: CGRect) -> NSBezierPath {
         switch variant.kind {
         case .checkbox: NSBezierPath(roundedRect: rect, xRadius: variant.radius, yRadius: variant.radius)
         case .radio: NSBezierPath(ovalIn: rect)
@@ -264,7 +267,7 @@ open class ChoiceMarkView: NSButton {
     }
 
     /// Draws the measured checkbox or radio with the host's design colours.
-    private static func drawMark(
+    package static func drawMark(
         _ variant: ChoiceMarkVariant, on: Bool, in rect: CGRect, flipped: Bool, palette: ChoiceMarkPalette, overlay: NSColor? = nil
     ) {
         let border: CGFloat = 1
@@ -284,7 +287,13 @@ open class ChoiceMarkView: NSButton {
         } else {
             let fill = on ? palette.ink : palette.off
             let edge = on ? palette.on : palette.edge
-            let shape = outline(for: variant, in: inset)
+            let shape: NSBezierPath
+            if variant == .setup {
+                let insideRadius = variant.radius - border / 2
+                shape = NSBezierPath(roundedRect: inset, xRadius: insideRadius, yRadius: insideRadius)
+            } else {
+                shape = outline(for: variant, in: inset)
+            }
             Self.fill(shape, with: fill, overlay: overlay)
             edge.setStroke()
             shape.lineWidth = border

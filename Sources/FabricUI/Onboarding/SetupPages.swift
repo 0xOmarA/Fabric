@@ -31,6 +31,8 @@ nonisolated package struct SetupContext: Sendable, Equatable {
     package var region: PhoneRegion?
     /// The page of the method page's family shown.
     package var route: SetupRoute
+    /// The server that withdrew its reset flow while the new-password request was underway.
+    package var withdrawnResetServer: String?
     /// Whether the reset signs the account's other devices out (3.22.8: on by default).
     package var signsOutOtherDevices = true
     /// The attempt Try Again repeats: the last method the window started. None when the attempt that failed started

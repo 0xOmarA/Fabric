@@ -78,15 +78,20 @@ package final class LogExportModel: StateModel<LogExportState> {
     /// Whether VoiceOver runs, read before the announcement.
     private let screenReader: any ScreenReaderStatus
 
+    /// Completes a confirmed successful write while the presenting action is still current.
+    private let written: (LogExportModel, URL) -> Void
+
     /// A model exporting through `exporter`, announcing its outcome through `poster` while `screenReader` says VoiceOver
     /// runs.
     package init(
         exporter: any LogExporting, time: TimeSource, poster: any AccessibilityPosting = SystemAccessibilityPoster(),
-        screenReader: any ScreenReaderStatus = SystemScreenReaderStatus()
+        screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
+        written: @escaping (LogExportModel, URL) -> Void = { _, _ in }
     ) {
         self.exporter = exporter
         self.poster = poster
         self.screenReader = screenReader
+        self.written = written
         runner = AttemptRunner(time: time)
         super.init(.idle)
         settles(on: runner)
@@ -138,10 +143,12 @@ package final class LogExportModel: StateModel<LogExportState> {
     /// file was written.
     private func finish(_ destination: URL, _ result: LogExportResult) {
         move(to: .finished(destination, result))
-        guard screenReader.state == .running else {
-            return
+        if screenReader.state == .running {
+            poster.announce(LogExportCopy.result(result, file: destination.lastPathComponent), priority: .medium, from: NSApplication.shared)
         }
-        poster.announce(LogExportCopy.result(result, file: destination.lastPathComponent), priority: .medium, from: NSApplication.shared)
+        if case .written = result {
+            written(self, destination)
+        }
     }
 
     /// The user saw the result.

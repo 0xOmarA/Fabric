@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricRichText
 import FabricTextLayout
@@ -276,7 +277,7 @@ struct ReactionHoverCardTests {
 
         /// The pills shown, in order.
         var pills: [ReactionPill] {
-            row.pills.subviews.compactMap { $0 as? ReactionPill }.sorted { $0.frame.minX < $1.frame.minX }
+            row.pills.pills.sorted { $0.frame.minX < $1.frame.minX }
         }
 
         /// The middle of `view` in window coordinates, where the window's own hit test must reach it.

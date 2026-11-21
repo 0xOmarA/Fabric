@@ -1,7 +1,9 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricSearch
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -9,13 +11,7 @@ import Foundation
 import Testing
 
 extension SearchRenders {
-    /// The owner's order's search field and suggestions panel as one surface (DESIGN.md 3.6.8.2) in the assembled window
-    /// over the design corpus in both appearances and contrast modes, at the usual window (1440 by 900) and the narrowest (472 pt wide), for
-    /// judging beside Slack's `search/005` to `search/008` and `search/016`: focused and empty (the quick filters, four
-    /// recent searches, the recent conversations, the key hints), the same with ↓ on the first recent search (its cross),
-    /// two letters typed (no messages), "glass" typed (the query rows, Filters, the conversation, message cards), `from:m`
-    /// (Me and Maya), More's list of filters, and the one-line notice of `to:`. Each state settles on the panel's own
-    /// content before it is drawn.
+    /// Captures recent and typed suggestions, explicit sender completion and an unsupported modifier notice.
     @Test func searchPanelRendersEveryState() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "search-panel")
@@ -31,7 +27,7 @@ extension SearchRenders {
             let field = window.searchField
             let driver = field.driver
             await scene.operate("scene.seedSearchRecents") {
-                driver.feeds.supportsMentions = { true }
+                driver.feeds.abilities = { [.from, .with, .mentions] }
                 driver.feeds.recents = InMemoryRecentSearches(["budget review", "glass in:\"Glass Experiments\"", "from:me has:link", "launch plan"])
             }
             var outputs: [RenderOutput] = []
@@ -40,38 +36,32 @@ extension SearchRenders {
                     field.escape()
                     window.perform(.search)
                 }
-                try await scene.settle("the quick filters, recent searches and recent conversations") {
-                    driver.panel.chipRow?.chipViews.map(\.chip) == [.inConversation, .fromMe, .mentionsMe, .hasLink, .inThread, .more]
-                        && driver.panel.headerViews.map(\.header) == [.recentSearches, .recentConversations]
+                try await scene.settle("recent searches and recent conversations") {
+                    driver.panel.headerViews.map(\.header) == [.recentSearches, .recentConversations]
                 }
                 outputs += try await Self.renderPanel("panel-focused", in: scene, into: folder, size: size)
                 await scene.operate("scene.downToRecent") {
-                    driver.move(by: 1)
                     driver.move(by: 1)
                 }
                 outputs += try await Self.renderPanel("panel-recent-selected", in: scene, into: folder, size: size)
 
                 try await Self.type("gl", in: window, scene: scene)
-                try await scene.settle("two letters: conversations, no messages") { driver.panel.headerViews.map(\.header) == [.conversations] }
+                try await scene.settle("two letters: matching conversations and queries") {
+                    let headers = driver.panel.headerViews.map(\.header)
+                    return headers.contains(.conversations) && headers.contains(.recentSearches)
+                }
                 outputs += try await Self.renderPanel("panel-typing-short", in: scene, into: folder, size: size)
 
                 try await Self.type("glass", in: window, scene: scene)
-                try await scene.settle("the conversation and messages matching glass") {
+                try await scene.settle("the conversation and recent query matching glass") {
                     let headers = driver.panel.headerViews.map(\.header)
-                    return headers.contains(.conversations) && headers.contains(.messages)
+                    return headers.contains(.conversations) && headers.contains(.recentSearches)
                 }
                 outputs += try await Self.renderPanel("panel-typing", in: scene, into: folder, size: size)
 
                 try await Self.type("from:m", in: window, scene: scene)
                 try await scene.settle("Me and the people beginning with m") { driver.panel.rowViews.count >= 2 }
                 outputs += try await Self.renderPanel("panel-from", in: scene, into: folder, size: size)
-
-                try await Self.type("", in: window, scene: scene)
-                await scene.operate("scene.more") {
-                    driver.act(onChip: .more)
-                }
-                try await scene.settle("the filter list") { driver.panel.rowViews.count == SearchPanelModifier.allCases.count }
-                outputs += try await Self.renderPanel("panel-filters", in: scene, into: folder, size: size)
 
                 try await Self.type("budget to:", in: window, scene: scene)
                 try await scene.settle("the to: notice") { driver.panel.noticeViews.count == 1 }
@@ -82,7 +72,7 @@ extension SearchRenders {
 
         // Assert
         let outputs = run.value
-        #expect(outputs.count == 56)
+        #expect(outputs.count == 48)
         for output in outputs {
             let panels = output.sidecar.views.filter {
                 $0.identifier == SearchIdentifier.suggestions.rawValue && $0.visibility == .shown

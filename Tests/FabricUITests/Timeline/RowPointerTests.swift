@@ -278,7 +278,9 @@ struct RowPointerTests {
         let card = Self.middle(of: try #require(file.openTargetFrame, "no card target"), in: file)
 
         // Act
-        let shapes = [picture.mediaBox.click.shape(at: box), picture.openTarget.click.shape(at: name), file.openTarget.click.shape(at: card)]
+        let shapes = [
+            picture.mediaBox.click.shape(at: box), picture.openTargetClick.shape(at: name), file.openTargetClick.shape(at: card),
+        ]
         try Self.click(at: box, releasedAt: NSPoint(x: box.x, y: box.y + 300), in: window)
         let afterDraggedOff = window.actions.performed.count
         try Self.click(at: box, in: window)

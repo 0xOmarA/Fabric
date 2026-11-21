@@ -60,14 +60,16 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// Opens a thread by its root.
     private let open: (EventId) -> Void
     /// The scroll view.
-    let scrollView = NSScrollView()
+    let scrollView: DetailsScrollView
     /// The table.
-    package let table = ThreadsTabTable()
+    package let table: ThreadsTabTable
     /// The line shown while the room has no thread.
     /// The empty state as Slack's `threads/040` (C38, C54): 🧵 over "Replies in threads you follow appear here.", once a
     /// read found no thread; none while the first read runs, so the tab never says the room has no threads before it
     /// knows.
     package private(set) var emptyState: EmojiStateView?
+    /// The inline weather line replacing an unreadable thread list.
+    package private(set) var readFailure: InlineNoticeView?
     /// The list shown; readable so a caller can tell how its fetch of the server's thread list stands.
     package private(set) var model: ThreadListModel?
     /// The threads the table shows.
@@ -155,6 +157,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         self.clock = clock
         services = rows
         self.open = open
+        let table = ThreadsTabTable()
+        self.table = table
+        scrollView = DetailsScrollView(rows: table)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -173,12 +178,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         table.intercellSpacing = .zero
         table.setAccessibilityLabel(AppCopy.threadsLabel)
         table.style = .plain
-        table.backgroundColor = .clear
         table.selectionHighlightStyle = .none
-        scrollView.hasVerticalScroller = true
-        scrollView.drawsBackground = false
-        scrollView.backgroundColor = .clear
-        scrollView.documentView = table
         table.cardSpans = { [weak self] in
             self?.cardSpans ?? []
         }
@@ -221,6 +221,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         let margin = Self.fieldMargin
         scrollView.frame = view.bounds.insetBy(dx: margin, dy: 0)
         emptyState?.frame = view.bounds
+        layoutReadFailure()
         if let width = layoutWidth, width != heightsWidth {
             measureAll(at: width)
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
@@ -242,8 +243,11 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 self?.requestFrame()
             }
         }
+        framed = false
         framedLoading = false
         showLoading(false)
+        showEmptyState(false)
+        showReadFailure(nil)
         displayed = []
         rows = []
         rowMeasurements = [:]
@@ -304,10 +308,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         guard let model else {
             return
         }
-        defer {
-            framed = true
-            mayShowSomething?()
-        }
+        defer { mayShowSomething?() }
         let content = withObservationTracking {
             _ = services.textLayout.style
             return model.content
@@ -359,21 +360,36 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 prepareText()
             }
         }
-        let loadingFirst: Bool =
-            switch content {
-            case .loading: true
-            case .loaded, .failedKeeping, .failed: false
-            }
-        if loadingFirst != framedLoading {
-            framedLoading = loadingFirst
-            showLoading(loadingFirst)
-        }
-        showEmptyState(output != nil && items.isEmpty)
+        applyReadState(content)
         displayed = items
         guard target != rows else {
             return
         }
         apply(target)
+    }
+
+    /// Installs the feedback for the current read before the room replaces its transcript.
+    package func applyReadState(_ content: ThreadListContent) {
+        let loadingFirst: Bool
+        let empty: Bool
+        let failed: Bool
+        switch content {
+        case .loading:
+            (loadingFirst, empty, failed) = (true, false, false)
+        case .loaded(let output):
+            (loadingFirst, empty, failed) = (false, output.items.isEmpty, false)
+        case .failedKeeping(let output, _):
+            (loadingFirst, empty, failed) = (false, false, output.items.isEmpty)
+        case .failed:
+            (loadingFirst, empty, failed) = (false, false, true)
+        }
+        if loadingFirst != framedLoading {
+            framedLoading = loadingFirst
+            showLoading(loadingFirst)
+        }
+        showEmptyState(empty)
+        showReadFailure(failed ? content.canRetryRead : nil)
+        framed = true
     }
 
     /// Applies `target` in one table update, the first row in view kept at its place.
@@ -716,6 +732,36 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         emptyState = state
     }
 
+    /// Shows one in-place weather line and offers a retry only for a recoverable read.
+    private func showReadFailure(_ canRetry: Bool?) {
+        guard canRetry != readFailure.map({ $0.retry != nil }) else {
+            return
+        }
+        readFailure?.removeFromSuperview()
+        readFailure = nil
+        guard let canRetry else {
+            return
+        }
+        let retry = canRetry ? StateAction(title: L10n.pinsTabTryAgain()) { [weak self] in self?.model?.retryRead() } : nil
+        let line = makeInlineRetryNotice(sentence: L10n.threadsTabReadFailed(), retry: retry, appearance: DesignAppearance(view.effectiveAppearance))
+        view.addSubview(line)
+        readFailure = line
+        layoutReadFailure()
+    }
+
+    /// Keeps the failure in the tab's content column and resizes wrapped text with the field.
+    private func layoutReadFailure() {
+        guard let readFailure else {
+            return
+        }
+        let inset = Self.fieldMargin
+        let width = max(view.bounds.width - 2 * inset, 0)
+        readFailure.frame.size.width = width
+        readFailure.layoutSubtreeIfNeeded()
+        let height = readFailure.contentHeight
+        readFailure.frame = CGRect(x: inset, y: max(view.bounds.height - inset - height, 0), width: width, height: height)
+    }
+
     /// Asks for one frame unless one is asked for.
     private func requestFrame() {
         guard !frameRequested else {
@@ -979,11 +1025,15 @@ package struct ThreadsTabRow: Identifiable, Equatable {
 /// The Threads table: it draws each card, a rounded `resultCard` with its 1 pt `resultCardEdge` (the message cards C64
 /// lays on the conversation card, as Slack's Threads view lays its cards on its field, `threads/028`), behind the card's
 /// rows, which draw on it as they draw on the conversation card.
-package final class ThreadsTabTable: NSTableView {
-    /// The row ranges of the cards, top to bottom.
-    var cardSpans: () -> [ClosedRange<Int>] = { [] }
-    /// The row ranges each card tints as unread, under its New line.
-    var unreadSpans: () -> [ClosedRange<Int>] = { [] }
+package final class ThreadsTabTable: ThreadCardsTable {
+    /// Uses the same palette as the adjoining conversation.
+    package init() {
+        super.init(palette: { ActivityCard.Palette.fabric() })
+    }
+
+    /// The Threads controller supplies the table's navigation behavior in code.
+    package required init?(coder: NSCoder) { nil }
+
     /// Acts on a key of the Threads tab (`ThreadsTabKeyMove`); false lets the table handle it.
     var keyMove: (ThreadsTabKeyMove) -> Bool = { _ in false }
     /// The card menu of a row (`ThreadListViewController.cardMenu(atRow:)`); nil for a message row and outside a card.
@@ -1063,25 +1113,6 @@ package final class ThreadsTabTable: NSTableView {
         }
         super.keyDown(with: event)
     }
-
-    /// Draws the cards that cross `clipRect`; the rest stays the card the tab lies on.
-    package override func drawBackground(inClipRect clipRect: NSRect) {
-        let palette = ActivityCard.Palette.fabric()
-        let unread = unreadSpans()
-        for span in cardSpans() where span.upperBound < numberOfRows {
-            let frame = rect(ofRow: span.lowerBound).union(rect(ofRow: span.upperBound))
-            guard frame.intersects(clipRect) else {
-                continue
-            }
-            let unreadBands = unread.compactMap { band -> CGRect? in
-                guard span.contains(band.lowerBound), span.contains(band.upperBound) else {
-                    return nil
-                }
-                return rect(ofRow: band.lowerBound).union(rect(ofRow: band.upperBound))
-            }
-            ActivityCard.draw(in: frame, state: .rest, palette: palette, unreadBands: unreadBands)
-        }
-    }
 }
 
 /// The words of a card's head: the conversation's name and the thread's people.
@@ -1096,20 +1127,10 @@ struct ThreadsTabHead: Equatable {
 final class ThreadsTabChromeRow: NSTableRowView {
     /// The reuse identifier.
     static let reuseIdentifier = NSUserInterfaceItemIdentifier("threadsTabChrome")
+    /// The shared card face, positioned by the native row.
+    private let face: ThreadCardRowFace
     /// What it draws.
     private var part: ThreadsTabPart = .gap
-    /// The "Show N more replies" link.
-    private let link = NSButton(title: "", target: nil, action: nil)
-    /// What the link does.
-    private var more: () -> Void = {}
-    /// The reply box at rest, on the reply row of a card not typed in.
-    private let replyRest = ThreadsTabReplyRest()
-    /// The live composer's surface, while this row is the reply row of the card being typed in.
-    private weak var hostedReply: NSView?
-    /// The head's first line: the conversation's name, bold.
-    private let title = NSTextField(labelWithString: "")
-    /// The head's second line: the thread's people, grey.
-    private let people = NSTextField(labelWithString: "")
     /// What the card's top says to VoiceOver (its thread's root, reply count and unread state), read when asked so it is
     /// never older than the list.
     private var summary: () -> String? = { nil }
@@ -1122,27 +1143,18 @@ final class ThreadsTabChromeRow: NSTableRowView {
     /// part.
     package let pressTarget = RowPressTarget()
 
-    /// A row with its link hidden.
+    /// Supplies the localized copy and appearance roles of the Threads view.
     override init(frame frameRect: NSRect) {
+        let rest = ThreadReplyRestButton(
+            placeholder: L10n.composerPlaceholderReply(), font: FabricFont.font(.composerText), ink: FabricColor.color(.composerPlaceholder),
+            label: L10n.actionReplyInThread(), radius: ComposerLayout.radius, edge: FabricColor.color(.composerEdge))
+        face = ThreadCardRowFace(
+            titleFont: FabricFont.font(size: ActivityCardGeometry.threadTitleSize, weight: .bold, design: .standard), titleInk: FabricColor.color(.nameText),
+            peopleFont: FabricFont.font(.headerSubtitle), peopleInk: FabricColor.color(.metaText), linkLeading: TimelineRowMetrics.textLeading,
+            linkInk: FabricColor.color(.link), reply: rest)
         super.init(frame: frameRect)
         identifier = Self.reuseIdentifier
-        link.isBordered = false
-        link.target = self
-        link.action = #selector(showMore)
-        link.isHidden = true
-        addSubview(link)
-        title.font = FabricFont.font(size: 15, weight: .bold, design: .standard)
-        title.textColor = FabricColor.color(.nameText)
-        people.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        people.textColor = FabricColor.color(.metaText)
-        for label in [title, people] {
-            label.lineBreakMode = .byTruncatingTail
-            label.isHidden = true
-            label.setAccessibilityElement(false)
-            addSubview(label)
-        }
-        replyRest.isHidden = true
-        addSubview(replyRest)
+        addSubview(face)
         pressTarget.install(in: self)
         pressTarget.read = { [weak self] in self?.spoken }
         pressTarget.press = { [weak self] in
@@ -1173,68 +1185,35 @@ final class ThreadsTabChromeRow: NSTableRowView {
         actions: @escaping () -> [NSAccessibilityCustomAction]?, head: ThreadsTabHead?
     ) {
         self.part = part
-        self.more = more
+        face.onMore = more
         self.summary = summary
         self.view = view
         self.actions = actions
-        title.stringValue = head?.title ?? ""
-        people.stringValue = head?.people ?? ""
-        title.isHidden = head == nil
-        people.isHidden = head == nil
         // The top reads as a cell that opens the thread; the head as the text it shows; the other parts are not read.
         pressTarget.role = isTop ? .cell : .staticText
         pressTarget.isHidden = !isTop && head == nil
+        let caption: String?
         if case .more(let count) = part {
-            link.attributedTitle = NSAttributedString(
-                string: AppCopy.threadShowMoreReplies(count),
-                attributes: [.font: FabricFont.font(size: 13, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.link)])
-            link.isHidden = false
-            link.setVoiceOverLabel(AppCopy.threadShowMoreReplies(count))
+            caption = AppCopy.threadShowMoreReplies(count)
         } else {
-            link.isHidden = true
+            caption = nil
         }
-        needsLayout = true
-        needsDisplay = true
+        face.showHeading(head.map { ($0.title, $0.people) }, more: caption)
     }
 
-    /// Places the link at the text column.
-    override func layout() {
-        super.layout()
-        link.sizeToFit()
-        link.frame.origin = NSPoint(x: TimelineRowMetrics.textLeading, y: (bounds.height - link.frame.height) / 2)
-        // The reply box, live or at rest, inside the card's sides, with its space below.
-        let replyInset = ThreadListViewController.replyInset
-        let box = NSRect(
-            x: replyInset, y: isFlipped ? 0 : replyInset, width: max(bounds.width - 2 * replyInset, 0),
-            height: max(bounds.height - replyInset, 0))
-        replyRest.frame = box
-        hostedReply?.frame = box
-        let heading = ActivityCardGeometry.threadHeading(in: bounds, flipped: isFlipped)
-        title.frame = heading.title
-        people.frame = heading.people
-    }
-
-    /// Draws nothing: the table draws the card behind the row.
+    /// The table paints the card behind this row.
     override func drawBackground(in dirtyRect: NSRect) {}
 
-    /// "Show N more replies" was pressed.
-    @objc private func showMore() {
-        more()
+    /// Lets the component fill the native row in the same coordinate direction.
+    override func layout() {
+        super.layout()
+        face.usesFlippedCoordinates = isFlipped
+        face.frame = bounds
     }
 
-    /// Shows the reply row's box: `live` hosted (the composer's surface), or the box at rest whose press calls `press`;
-    /// nil and no press on every other part, which shows neither.
+    /// Updates the component's reply slot without rebuilding its native targets.
     func showReply(_ live: NSView?, press: (() -> Void)? = nil) {
-        if let hostedReply, hostedReply !== live, subviews.contains(where: { $0 === hostedReply }) {
-            hostedReply.removeFromSuperview()
-        }
-        hostedReply = live
-        if let live, !subviews.contains(where: { $0 === live }) {
-            addSubview(live)
-        }
-        replyRest.isHidden = live != nil || press == nil
-        replyRest.onPress = press ?? {}
-        needsLayout = true
+        face.showReply(live, press: press)
     }
 
     /// What the row says through its press target: the card's thread on its top, the conversation's name and the people on
@@ -1243,7 +1222,7 @@ final class ThreadsTabChromeRow: NSTableRowView {
         if isTop {
             return summary()
         }
-        return title.isHidden ? nil : "\(title.stringValue), \(people.stringValue)"
+        return face.spokenHeading
     }
 
     /// Whether the row is its card's top.

@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricPresentation
 internal import FabricSearch
 
@@ -50,4 +51,34 @@ func searchLabel(_ font: NSFont, lines: Int = 1) -> NSTextField {
     label.drawsBackground = false
     label.isSelectable = false
     return label
+}
+
+/// The backing plate for a result, its attachment, or its loading placeholder.
+@MainActor
+func searchResultPlate(attachment: Bool = false) -> SearchResultPlateView {
+    SearchResultPlateView(
+        radius: attachment ? SearchPageMetrics.fileCardRadius : SearchPageMetrics.cardRadius, stroke: SearchPageMetrics.cardStroke,
+        selectedStroke: SearchPageMetrics.cardSelectedStroke
+    ) { appearance, state in
+        let look = DesignAppearance(appearance)
+        let tint: ColourRole? = switch state {
+        case .resting: nil
+        case .hovered: .rowHover
+        case .selected: .selectedCardTint
+        }
+        return SearchResultPlateView.Look(
+            fill: FabricColor.resolved(attachment ? .tileFill : .resultCard, in: look).color,
+            tint: tint.map { FabricColor.resolved($0, in: look).color },
+            edge: FabricColor.resolved(state == .selected ? .accent : .resultCardEdge, in: look).color)
+    }
+}
+
+/// A result status label in its metadata font and current palette.
+@MainActor
+func searchResultBadge() -> SearchResultBadge {
+    let font = FabricFont.font(size: SearchPageMetrics.resultBadgeFont, weight: .semibold, design: .standard)
+    return SearchResultBadge(font: font, radius: SearchPageMetrics.resultBadgeRadius) { appearance in
+        let look = DesignAppearance(appearance)
+        return (FabricColor.resolved(.tileFill, in: look).color, FabricColor.resolved(.metaText, in: look).color)
+    }
 }

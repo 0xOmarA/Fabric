@@ -717,6 +717,48 @@ struct SetupFlowControllerTests {
         #expect(flow.backend.calls.filter { $0 == .reset(Self.strongPassword, .signOut) }.count == 2)
     }
 
+    /// A final reset refusal displays one Back action and removes the withdrawn offer from that server's method page.
+    @Test func withdrawnResetLeavesOnlyBackAndDoesNotOfferItAgain() async throws {
+        // Arrange
+        let validation = ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil)
+        var script = ScriptedSignInBackend.Script()
+        script.discovery = { _ in .ready(Self.passwordServer) }
+        script.resetRequest = { contact, hosts in
+            .sent(PasswordResetSession(contact: contact, validation: validation, hosts: hosts, interactiveSession: nil))
+        }
+        script.reset = { _ in .notOffered }
+        let flow = SetupFlowHarness(script)
+        await Self.signedInTo("example.org", flow: flow)
+
+        // Act
+        flow.controller.perform(.forgotPassword)
+        flow.controller.edit(.resetContact, text: "noor@example.org")
+        flow.controller.perform(.requestReset)
+        await flow.settle()
+        flow.controller.perform(.submitResetCode)
+        flow.controller.edit(.newPassword, text: Self.strongPassword)
+        flow.controller.edit(.verifyPassword, text: Self.strongPassword)
+        flow.controller.perform(.resetPassword)
+        await flow.settle()
+        let fallback = flow.controller.pageView.page
+        flow.controller.perform(.back)
+        await flow.settle()
+        let methods = flow.controller.pageView.page
+
+        // Assert
+        #expect(fallback.notice == .weather(SetupCopy.resetNotOffered("example.org"), []))
+        #expect(fallback.fields.isEmpty)
+        #expect(fallback.footer.leading?.action == .back && fallback.footer.trailing == nil)
+        #expect(methods.title == SetupCopy.signInTo("example.org"))
+        #expect(!methods.parts.contains { part in
+            if case .trailingLink(let link) = part {
+                return link.action == .forgotPassword
+            }
+            return false
+        })
+        #expect(flow.backend.calls.filter { $0 == .reset(Self.strongPassword, .signOut) }.count == 1)
+    }
+
     /// The Create Account page keeps the user name field being edited, registers what was typed, and Back leaves
     /// registration; Continue is pressable before anything is typed, as Slack's sign-up button is.
     @Test func createAccountPageRegistersWhatWasTypedAndBackLeaves() async throws {
