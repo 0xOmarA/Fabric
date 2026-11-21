@@ -393,6 +393,18 @@ package final class AccountSettings {
         followNotifications(facts: notificationFacts)
     }
 
+    /// A retry wakes the existing reader without installing another family of observers.
+    private var rereadNotificationFacts: (() -> Void)?
+
+    /// Tries a new reading after the initial failure when the store may recover.
+    package func retryNotifications() {
+        guard case .unreadable(let failure) = notifications, failure == .transient || failure == .full,
+            let rereadNotificationFacts
+        else { return }
+        notifications = .loading
+        rereadNotificationFacts()
+    }
+
     /// The account's notification facts for the pane: its delivery health is the one the window holds once the session
     /// linked its health banner (`followHeldHealth(of:)`), the board's before.
     package var notificationFacts: NotificationFacts {
@@ -468,6 +480,7 @@ package final class AccountSettings {
         let commits = feed.subscribeToEveryCommit()
         let agents = agent.changes()
         let wake = WakeStream()
+        rereadNotificationFacts = { wake.notify() }
         notificationFollow.spawn {
             for await _ in commits.wakeups {
                 wake.notify()

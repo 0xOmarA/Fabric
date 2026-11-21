@@ -1324,6 +1324,13 @@ package enum SettingsPaneViews {
         AnyView(NotificationSettingsView(model: model, actions: actions, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil))
     }
 
+    /// The notification pane before a snapshot or after a failed first read. The account picker remains available.
+    package static func notificationReadState(
+        _ state: NotificationPaneReadState, settings: SettingsModel, retry: (() -> Void)? = nil
+    ) -> AnyView {
+        AnyView(NotificationPaneUnavailable(state: state, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, retry: retry))
+    }
+
     /// Account Information; the Status field takes `settings`' focus request.
     package static func accountInformation(_ form: AccountFormModel, settings: SettingsModel? = nil) -> AnyView {
         AnyView(AccountInformationTab(model: form, settings: settings))

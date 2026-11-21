@@ -1,3 +1,4 @@
+internal import FabricComponents
 internal import AppKit
 package import FabricMedia
 package import FabricSearch
@@ -204,39 +205,30 @@ struct PrefsErrorLine: View {
     let sentence: String
     /// Try Again's action, where the failure can be retried.
     let retry: (() -> Void)?
+    /// The remedy's measured native size.
+    let retrySize: ControlSize
     /// The display options' contrast, for the glyph.
     @Environment(\.fabricContrast) private var contrast
 
-    /// A line saying `sentence`, with Try Again when `retry` is given.
-    init(_ sentence: String, retry: (() -> Void)? = nil) {
+    /// A line saying `sentence`, with Try Again when the read or write can be repeated.
+    init(_ sentence: String, retry: (() -> Void)? = nil, retrySize: ControlSize = .regular) {
         self.sentence = sentence
         self.retry = retry
+        self.retrySize = retrySize
     }
 
     /// The gap between the sentence and Try Again (3.21.1).
-    static let gap: CGFloat = 8
+    static let gap = FormFeedbackStyle.remedyGap
 
-    /// The line; Try Again moves under the sentence when both do not fit the measure.
+    /// Gives the shared refusal line the existing roles and native remedy.
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: Self.gap) {
-                line
-                button
-            }
-            VStack(alignment: .leading, spacing: Self.gap) {
-                line
-                button
-            }
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    /// The glyph and the sentence.
-    private var line: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        FormFeedbackLine(.refusal) {
             Image(nsImage: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
+                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast)))
+        } words: {
             PrefsText(sentence, role: .prefsCaption, colour: .fixed(.metaText))
+        } action: {
+            button
         }
     }
 
@@ -249,7 +241,7 @@ struct PrefsErrorLine: View {
                     Text(AccountFormCopy.tryAgain)
                 }
             }
-            .buttonStyle(.bordered).controlSize(.regular).fixedSize().accessibilityLabel(AccountFormCopy.tryAgain)
+            .buttonStyle(.bordered).controlSize(retrySize).fixedSize().accessibilityLabel(AccountFormCopy.tryAgain)
         }
     }
 }
