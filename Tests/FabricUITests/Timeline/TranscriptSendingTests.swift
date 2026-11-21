@@ -388,6 +388,22 @@ struct TranscriptSendingTests {
         return view
     }
 
+    /// Delete is unavailable for a suspended send whose request may already have reached the server.
+    @Test func suspendedSendUsesTheSameWithdrawalGateAsAnOfflineSend() throws {
+        // Arrange
+        var echo = try Self.echoItem("suspended", phase: .sending, queue: .parked(.accountRestricted))
+        echo.withdrawal = .tooLate
+
+        // Act
+        let uncertain = SendingFixes(echo, server: "example.org")
+        echo.withdrawal = .possible
+        let cancellable = SendingFixes(echo, server: "example.org")
+
+        // Assert
+        #expect(uncertain?.actions == [.copy])
+        #expect(cancellable?.actions == [.deleteUnsent, .copy])
+    }
+
     /// An own echo row of transaction `id`, starting a run with the account named Noor, stamped at 9:00 AM.
     static func echo(
         _ id: String, phase: OutgoingPhase, queue: OutgoingQueueState = .waiting, pendingLook: PendingLook = .notYet, media: EchoMedia? = nil,

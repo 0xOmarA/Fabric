@@ -29,8 +29,8 @@ nonisolated package struct SendingFixes: Equatable {
     package let actions: [TimelineRowAction]
 
     /// The fixes of `echo`, an own message of an account on `server`: nil while it is on its way or sent, except while
-    /// it waits for a suspended account, whose menu offers Delete Message and Copy and no Try Again (it sends by itself),
-    /// and once it was held after an hour without a connection, whose menu offers Send Now, Delete Message and Copy.
+    /// it waits for a suspended account or was held after an hour without a connection. Both offer Delete Message while
+    /// the queue can still take it back and Copy when possible. An offline-held send also offers Send Now.
     package init?(_ echo: OutgoingEchoItem, server: String) {
         if let act = echo.heldAct {
             if case .behind(let ahead) = act.wait {
@@ -96,14 +96,14 @@ nonisolated package struct SendingFixes: Equatable {
         case .failed(.localFault):
             self.init(reasons: [L10n.timelineReasonLocalFault()], fixes: [.tryAgain], then: [.deleteUnsent])
         case .queued, .waiting, .uploading, .sending:
+            let delete: [TimelineRowAction] = echo.withdrawal == .possible ? [.deleteUnsent] : []
             switch echo.queue {
             case .parked(.accountRestricted):
-                self.init(reasons: [L10n.timelineReasonSuspended(server: server)], fixes: [], then: [.deleteUnsent] + copy)
+                self.init(reasons: [L10n.timelineReasonSuspended(server: server)], fixes: [], then: delete + copy)
             case .parked(.noConnection):
                 // Held after an hour without a connection: it goes only if the person sends it now.
                 // Delete is offered only while the cancel would be honoured: a send that may have left is never
                 // removed silently (`OutgoingWithdrawal`, the transmission marker).
-                let delete: [TimelineRowAction] = echo.withdrawal == .possible ? [.deleteUnsent] : []
                 let reason = echo.writtenInOlderVersion ? L10n.timelineReasonOlderVersion() : L10n.timelineReasonNoConnection()
                 self.init(reasons: [reason], fixes: [.sendNow], then: delete + copy)
             default:
