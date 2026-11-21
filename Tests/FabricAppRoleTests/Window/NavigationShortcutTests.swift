@@ -123,6 +123,26 @@ struct NavigationShortcutTests {
         #expect(input == "にほんご")
     }
 
+    /// The profile menu omits Status for a guest, so its shortcut leaves Settings closed.
+    @Test func guestStatusShortcutDoesNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
+        let window = try #require(open.window.window)
+        let before = open.window.settings?.window
+        let pane = open.window.settingsModel.pane
+
+        // Act
+        let handled = try Self.press("y", [.command, .shift], in: window, controller: open.window)
+        let after = open.window.settings?.window
+        let afterPane = open.window.settingsModel.pane
+        await open.close()
+
+        // Assert
+        #expect(handled)
+        #expect(after === before)
+        #expect(afterPane == pane)
+    }
+
     /// Control-1 chooses Messages from the conversation's tab strip and Home from elsewhere.
     @Test func numberedFirstTabUsesItsFocusScope() async throws {
         // Arrange
