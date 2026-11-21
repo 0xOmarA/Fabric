@@ -437,6 +437,38 @@
     "bypass": "\\bclass\\s+SidebarHeldRows\\b"
   },
   {
+    "name": "ListScrollView",
+    "owners": [
+      "Sources/FabricComponents/Rows/ListScrollView.swift"
+    ],
+    "call": "\\bListScrollView\\s*\\(",
+    "bypass": "\\bclass\\s+ListScrollView\\b"
+  },
+  {
+    "name": "SidebarListTable",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarListTable.swift"
+    ],
+    "call": "\\bSidebarListTable\\s*(?:\\(|\\{|$)",
+    "bypass": "\\bclass\\s+SidebarListTable\\b"
+  },
+  {
+    "name": "SidebarViewportLayout",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarViewportLayout.swift"
+    ],
+    "call": "\\bSidebarViewportLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+SidebarViewportLayout\\b"
+  },
+  {
+    "name": "SidebarLoadingRows",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarLoadingRows.swift"
+    ],
+    "call": "\\bSidebarLoadingRows\\s*\\(",
+    "bypass": "\\bclass\\s+SidebarLoadingRows\\b"
+  },
+  {
     "name": "InlineMentionPill",
     "owners": [
       "Sources/FabricComponents/Messages/InlineMentionPill.swift"

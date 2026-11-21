@@ -128,6 +128,7 @@ struct FirstClickInventoryTests {
         "SetupSecureInput": "a set-up page's password field",
         "SetupTextInput": "a set-up page's text field",
         "ShellSplitView": "the window's split view, its dividers",
+        "SidebarListTable": "the native conversation list viewport",
         "SidebarSectionHeaderView": "a list section's header, folding it",
         "SlackModalButton": "decides: Delete Message's Delete refuses, its Cancel takes it",
         "SpaceRowButton": "decides (a FormButton): the space browser's Join and Ask to Join refuse",
