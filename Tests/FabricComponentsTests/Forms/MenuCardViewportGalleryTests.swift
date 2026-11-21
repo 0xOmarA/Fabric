@@ -25,6 +25,22 @@ struct MenuCardViewportGalleryTests {
         #expect(!selected.contains(CGPoint(x: -1, y: 450)) && !selected.contains(CGPoint(x: 301, y: 450)))
     }
 
+    /// A 463 pt card must move from y 475 to y 429 after its rows have arrived in a 900 pt window.
+    @Test func growingMenuReappliesItsTrailingClearance() {
+        // Arrange
+        let window = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let size = CGSize(width: 452, height: 463)
+
+        // Act
+        let contained = MenuCardViewport.updatedOrigin(CGPoint(x: 930, y: 475), size: size, in: window, rowShiftFromTop: 0, flipped: true)
+        let anchored = MenuCardViewport.updatedOrigin(CGPoint(x: 930, y: 300), size: size, in: window, rowShiftFromTop: 28, flipped: true)
+
+        // Assert
+        #expect(contained == CGPoint(x: 930, y: 429))
+        #expect(anchored == CGPoint(x: 930, y: 272))
+        #expect(CGRect(origin: contained, size: size).maxY == 892)
+    }
+
     /// A long receipt name stays inside the window and Show All keeps the same target while names scroll.
     @Test func longReceiptMenuKeepsItsFinalActionPinned() {
         // Arrange
