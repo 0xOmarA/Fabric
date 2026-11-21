@@ -106,6 +106,7 @@ struct SendStatesRenders {
 
             let other = try #require(Self.otherMessage(before: sent, in: window.timeline))
             var menus: [MenuRun] = []
+            var menuUsedUp = false
             for (event, state) in [(sent, "menu-own"), (other, "menu-others")] {
                 await scene.operate("scene.hover") {
                     ActionsRenders.row(of: event, in: window.timeline)?.setHovering(true)
@@ -126,6 +127,24 @@ struct SendStatesRenders {
                     let key = try RenderKey(surface: "s8", state: state, appearance: appearance)
                     let output = try await scene.render(RenderRequest(key: key, menus: [menu]), into: folder)
                     outputs.append(output)
+                }
+                if event == sent {
+                    let host = try #require(scene.window)
+                    let composer = try #require(window.pane.composer?.textView)
+                    let focused = host.makeFirstResponder(composer)
+                    let up = try #require(NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function], timestamp: 0,
+                        windowNumber: host.windowNumber, context: nil, characters: "\u{F700}",
+                        charactersIgnoringModifiers: "\u{F700}", isARepeat: false, keyCode: 126))
+                    card.view.highlight(nil, opening: false)
+                    let forwarded = MenuCard.routeLocalEvent(up, to: card)
+                    if let forwarded { composer.keyDown(with: forwarded) }
+                    menuUsedUp = focused && forwarded == nil && card.view.highlighted != nil && window.timeline.inlineEditor == nil
+                    for appearance in RenderSet.a.appearances {
+                        try await ShellRenders.appear(appearance, in: scene)
+                        let key = try RenderKey(surface: "s8", state: "menu-own-keyboard", appearance: appearance)
+                        outputs.append(try await scene.render(RenderRequest(key: key, menus: [menu]), into: folder))
+                    }
                 }
                 menus.append(MenuRun(menu: menu))
                 await scene.operate("scene.closeMessageMenu") {
@@ -178,12 +197,13 @@ struct SendStatesRenders {
             }
             _ = try DesignAudits.write(outputs, surface: "s8-send-states", context: .other, into: folder)
             return SendStatesRun(
-                outputs: outputs, lines: lines, menus: menus,
+                outputs: outputs, lines: lines, menus: menus, menuUsedUp: menuUsedUp,
                 reactions: OfferedReactions(stored: stored, bar: barEmoji, offered: offered, frequentlyUsed: frequentlyUsed))
         }
 
         // Assert
-        #expect(run.value.outputs.count == 6 * RenderSet.a.appearances.count)
+        #expect(run.value.outputs.count == 7 * RenderSet.a.appearances.count)
+        #expect(run.value.menuUsedUp)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
@@ -191,7 +211,7 @@ struct SendStatesRenders {
         #expect(reactions.offered == RecentReactions.list(of: reactions.stored), "\(reactions)")
         #expect(reactions.frequentlyUsed == reactions.offered, "\(reactions)")
         #expect(reactions.bar.count == 3 && Array(reactions.offered.prefix(3)) == reactions.bar, "\(reactions)")
-        for output in run.value.outputs where ["menu-own", "menu-others"].contains(output.sidecar.render.state) {
+        for output in run.value.outputs where ["menu-own", "menu-others", "menu-own-keyboard"].contains(output.sidecar.render.state) {
             #expect(MessageActionsSidecar.hoverGlass(in: output.sidecar).count == 1, "\(output.sidecar.render)")
             #expect(MessageActionsSidecar.hoverGlassFindings(in: output.sidecar).isEmpty, "\(MessageActionsSidecar.hoverGlassFindings(in: output.sidecar))")
         }
@@ -434,6 +454,8 @@ struct SendStatesRun {
     let lines: [[String]]
     /// The menus opened, Noor's message's then another person's.
     let menus: [MenuRun]
+    /// The owning menu highlighted a row without opening the inline editor.
+    let menuUsedUp: Bool
     /// The reactions the hover bar and the picker offered.
     let reactions: OfferedReactions
 }
