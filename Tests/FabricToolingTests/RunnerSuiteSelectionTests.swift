@@ -292,6 +292,20 @@ struct RunnerSuiteSelectionTests {
         #expect(cost.first?.arguments.contains("--no-parallel") == true)
     }
 
+    @Test func filteredDesignSplitsTheSameTestsAcrossProcesses() async throws {
+        // Arrange
+        let filter = #"^FabricDesignTests\."#
+
+        // Act
+        let calls = try await RunnerCalls.printed("design", extra: ["--filter", filter])
+        let selections = try calls.map { try SwiftTestingSelection(words: $0.arguments) }
+
+        // Assert
+        #expect(calls.count == 8)
+        #expect(SampleTests.design.allSatisfy { test in selections.filter { $0.selects(test) }.count == 1 })
+        #expect(SampleTests.library.allSatisfy { test in !selections.contains { $0.selects(test) } })
+    }
+
     /// Every suite of FabricDesignTests (each `@Suite` type of the target's Swift files) is in exactly one shard, and every
     /// suite a shard names exists, so a new render suite never runs in no shard or in two (DESIGN.md 5.1, W14.17).
     @Test func everyDesignSuiteIsInExactlyOneShard() throws {
