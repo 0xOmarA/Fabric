@@ -152,6 +152,11 @@ package final class AccountSettings {
                 facts: StoredPolicyFacts(readers: surface.readers, access: surface.account.access)))
     }
 
+    /// Reads the display name for an own device identified by the verification flow.
+    package func verificationDeviceName(_ device: DeviceId) async -> String? {
+        try? await reads.device(device, trace: .random()).displayName
+    }
+
     /// Server administration of other users (`admin.yaml`), for W14.8's person panel and member rows: offered only where
     /// the server's `m.account_moderation` grants it and only for users of the account's own server.
     package var moderation: AdminModeration {

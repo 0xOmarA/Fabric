@@ -324,173 +324,73 @@ package final class UnreadDotView: DotBadgeView {
     }
 }
 
-/// The typing dots (C29, C59): three 3 pt dots, 2 pt apart (13 pt wide; the typing line's are 4 pt), cycling over
-/// `typingCycle` with phases 0, 0.2 and 0.4 s between 35 and 100 percent opacity; still at 60 percent under Reduce Motion.
-package final class TypingDotsView: NSView {
-    /// The dots, leading first.
-    package let dots: [CALayer] = (0..<3).map { _ in CALayer() }
-    /// The role the dots take.
+/// Resolves the typing mark's existing motion, color and contrast roles.
+package final class TypingDotsView: TypingIndicatorView {
+    /// The role of all three dots.
     package let role: PaintRole
-    /// Whether the dots animate.
+    /// The display's motion setting.
     package let motion: MotionSetting
-    /// The display options' contrast: the role's increased-contrast value under Increase Contrast (2.9.9).
+    /// The display's contrast setting.
     package let contrast: ContrastSetting
-    /// One dot's diameter: `dot` in a list row's trailing slot, 4 pt in the typing line (C59).
-    package let diameter: CGFloat
 
-    /// Typing dots of `diameter` in `role`.
+    /// The shared motion values used by the list and transcript.
+    private static let timing = TypingDotMotion(
+        duration: MotionToken.typingCycle.seconds, phases: FabricMotion.typingPhases,
+        opacity: FabricMotion.typingOpacity, stillOpacity: FabricMotion.reducedTypingOpacity)
+
+    /// Receives the host's palette and motion settings.
     package init(role: PaintRole = .theme(.listMeta), motion: MotionSetting, contrast: ContrastSetting = .standard, diameter: CGFloat = TypingDotsView.dot) {
         self.role = role
         self.motion = motion
         self.contrast = contrast
-        self.diameter = diameter
-        super.init(frame: CGRect(x: 0, y: 0, width: Self.width(of: diameter), height: diameter))
-        wantsLayer = true
-        for (index, dot) in dots.enumerated() {
-            dot.frame = CGRect(x: CGFloat(index) * (diameter + Self.gap), y: 0, width: diameter, height: diameter)
-            dot.cornerRadius = diameter / 2
-            layer?.addSublayer(dot)
+        super.init(diameter: diameter, timing: Self.timing, isMotionReduced: motion == .reduced) { appearance in
+            FabricColor.resolved(role, in: DesignAppearance(appearance, contrast: contrast)).color
         }
-        setAccessibilityElement(false)
-        applyLook()
     }
 
-    /// Dots are never decoded from archives.
+    /// Dots are built in code only.
     package required init?(coder: NSCoder) {
         nil
     }
 
-    /// One dot's diameter.
-    package static let dot: CGFloat = 3
-    /// The gap between dots.
-    package static let gap: CGFloat = 2
-    /// The whole width, 13 pt.
-    package static let width: CGFloat = width(of: dot)
+    /// The moment the leading dot reaches full opacity.
+    package static var stillMoment: CFTimeInterval { timing.sampleTime }
 
-    /// The whole width of three dots of `diameter` with their gaps.
-    package static func width(of diameter: CGFloat) -> CGFloat {
-        3 * diameter + 2 * gap
-    }
-
-    /// The moment of the cycle the dots' model values hold, the leading dot's peak: what a still capture of animating
-    /// dots shows (renders draw model values), so it reads as the wave at full strength rather than three dots at the
-    /// cycle's floor.
-    package static let stillMoment: CFTimeInterval = MotionToken.typingCycle.seconds / 2
-
-    /// Dot `index`'s opacity at `time` into the cycle: `typingCycle` runs from 35 percent up to 100 at its middle and
-    /// back, and each dot is its phase (0, 0.2, 0.4 s) further along.
+    /// The dot's opacity in the design system's wave.
     package static func opacity(ofDot index: Int, at time: CFTimeInterval) -> Float {
-        let duration = MotionToken.typingCycle.seconds
-        let phase = FabricMotion.typingPhases.indices.contains(index) ? FabricMotion.typingPhases[index] : 0
-        let fraction = (time + phase).truncatingRemainder(dividingBy: duration) / duration
-        let rise = fraction <= 0.5 ? fraction / 0.5 : (1 - fraction) / 0.5
-        let range = FabricMotion.typingOpacity
-        return range.lowerBound + (range.upperBound - range.lowerBound) * Float(rise)
-    }
-
-    /// Re-resolves the colour.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyLook()
-    }
-
-    /// Colours the dots and starts or holds their cycle.
-    private func applyLook() {
-        let colour = FabricColor.resolved(role, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.cgColor
-        for (index, dot) in dots.enumerated() {
-            dot.backgroundColor = colour
-            dot.removeAllAnimations()
-            switch motion {
-            case .reduced:
-                dot.opacity = FabricMotion.reducedTypingOpacity
-            case .standard:
-                dot.opacity = Self.opacity(ofDot: index, at: Self.stillMoment)
-                let cycle = CAKeyframeAnimation(keyPath: AnimatedProperty.opacity.rawValue)
-                cycle.values = [FabricMotion.typingOpacity.lowerBound, FabricMotion.typingOpacity.upperBound, FabricMotion.typingOpacity.lowerBound]
-                cycle.keyTimes = [0, 0.5, 1]
-                cycle.duration = MotionToken.typingCycle.seconds
-                cycle.repeatCount = .infinity
-                cycle.timeOffset = FabricMotion.typingPhases.indices.contains(index) ? FabricMotion.typingPhases[index] : 0
-                dot.add(cycle, forKey: AnimatedProperty.opacity.rawValue)
-            }
-        }
+        timing.opacity(ofDot: index, at: time)
     }
 }
 
-/// An image view that is never an accessibility element and has no label: a mark's glyph, whose meaning is in the
-/// label of its row or tile (C29), so the system's description of the symbol ("connect" for `at`) is never read.
-package final class DecorativeImageView: NSImageView {
-    /// An image VoiceOver skips: its cell, the element VoiceOver reads of an image view, is not one either.
-    override package init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        cell?.setAccessibilityElement(false)
-    }
-
-    /// Images are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Not an element.
-    override package func isAccessibilityElement() -> Bool {
-        false
-    }
-
-    /// No label.
-    override package func accessibilityLabel() -> String? {
-        nil
-    }
-}
-
-/// The play mark on a video tile. The tile handles the press and speaks its own label.
-final class VideoPlayMark: NSImageView {
-    /// The circle's usual side (DESIGN C42).
-    static let side: CGFloat = 44
-
-    /// A white play symbol on a dim circle.
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        image = FabricSymbol.image(SymbolUse(.playFill, 17))
-        imageScaling = .scaleNone
-        contentTintColor = FabricColor.color(.viewerText)
-        wantsLayer = true
-        hideFromVoiceOver()
-        updateLayer()
+/// The decorative glyph used in rows, search, Details and the badge renderer.
+package final class DecorativeImageView: FabricComponents.DecorativeImageView {
+    /// Keeps the app's existing constructor for hosts of the passive kit glyph.
+    override package init(frame: NSRect) {
+        super.init(frame: frame)
     }
 
     /// Marks are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
+}
 
-    /// The tile receives presses through the mark.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
+/// The playable video mark used by the existing Files and transcript hosts.
+typealias VideoPlayMark = VideoPlayMarkView
+
+/// Connects the video mark to the app's existing image, palette and placement roles.
+extension VideoPlayMarkView {
+    /// Supplies the existing play asset and color roles to the production kit mark.
+    convenience init(markFrame: CGRect = .zero) {
+        self.init(frame: markFrame, image: FabricSymbol.image(SymbolUse(.playFill, Self.glyphSize))) { appearance in
+            let design = DesignAppearance(appearance)
+            return (FabricColor.resolved(.mediaDim, in: design).color, FabricColor.resolved(.viewerText, in: design).color)
+        }
     }
 
-    /// Centres the circle in the part of the tile free of other badges.
-    func centre(in area: NSRect) {
-        let side = min(Self.side, area.width, area.height)
-        frame = NSRect(x: area.midX - side / 2, y: area.midY - side / 2, width: side, height: side)
-        layer?.cornerRadius = side / 2
-    }
-
-    /// Refreshes the circle for the current appearance.
-    override func updateLayer() {
-        super.updateLayer()
-        let appearance = DesignAppearance(effectiveAppearance)
-        layer?.backgroundColor = FabricColor.resolved(.mediaDim, in: appearance).color.cgColor
-    }
-
-    /// Draws the circle through its layer.
-    override var wantsUpdateLayer: Bool {
-        true
-    }
-
-    /// Follows a change of appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateLayer()
+    /// Gives the transcript and Files tile the same placement entry point.
+    func centre(in area: CGRect) {
+        placePlayCircle(in: area)
     }
 }
 

@@ -1667,10 +1667,8 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The pill target naming the account's user on another person's message, which draws amber (DESIGN C41).
     private static func ownMention(in item: TimelineItem) -> MentionTarget? {
-        guard case .message(let message) = item.content, message.header.authorship == .others, case .naming(let user) = message.mentionsOfYou.pills else {
-            return nil
-        }
-        return .user(user)
+        guard case .message(let message) = item.content else { return nil }
+        return TimelineText.ownMention(in: message)
     }
 
     /// The words of another person's message that the account's keyword rules highlighted, which its body marks. A
