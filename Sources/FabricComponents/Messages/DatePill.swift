@@ -120,8 +120,21 @@ nonisolated package enum DatePillPresentation: Equatable {
     }
 }
 
-/// Displays the date in either placement. The enclosing divider row supplies the accessibility label.
-/// The pill is passive and takes no click. AppKit callers give it a frame and use its measured pill for occlusion.
+/// A permitted command in a date pill's native menu.
+package struct DatePillAction {
+    /// The localized command name.
+    package let title: String
+    /// An available action, or nil for an item unavailable in the current state.
+    package let run: (() -> Void)?
+
+    /// A command with a handler when the host can honour it.
+    package init(_ title: String, run: (() -> Void)?) {
+        self.title = title
+        self.run = run
+    }
+}
+
+/// Displays both date placements and exposes one menu target at the measured capsule.
 package final class DatePillView: NSView {
     /// The component's measurements.
     package let metrics: DatePillMetrics
@@ -133,6 +146,22 @@ package final class DatePillView: NSView {
     private let palette: (NSAppearance) -> DatePillPalette
     /// The most recent presentation.
     package private(set) var presentation = DatePillPresentation.hidden
+    /// The native command target occupying precisely the visible capsule.
+    private let button = DatePillMenuButton(frame: .zero)
+    /// The capability-approved sections read when the menu is opened.
+    package var menuSource: (() -> [[DatePillAction]])? {
+        didSet { placeButton() }
+    }
+    /// The system menu presenter, replaceable by an offscreen gallery witness.
+    package var menuPresenter: (NSMenu, CGPoint, NSView) -> Void = { menu, point, view in
+        menu.popUp(positioning: nil, at: point, in: view)
+    }
+    /// Whether the menu is tracking and already owns the press.
+    private var menuIsOpen = false
+    /// Whether the native control is still holding this press inside the pill.
+    private var isHeld = false
+    /// The gap between the capsule and its native menu.
+    private static let menuGap: CGFloat = 4
 
     /// Creates a hidden date with the host's design styles.
     package init(metrics: DatePillMetrics, font: NSFont, chevron: NSImage?, palette: @escaping (NSAppearance) -> DatePillPalette) {
@@ -143,6 +172,20 @@ package final class DatePillView: NSView {
         super.init(frame: .zero)
         isHidden = true
         setAccessibilityElement(false)
+        button.isHidden = true
+        button.isBordered = false
+        button.reach = .local
+        button.activatesFocusedReturn = true
+        (button.cell as? NativeHeldButtonCell)?.heldDidChange = { [weak self] held in
+            self?.isHeld = held
+            self?.needsDisplay = true
+        }
+        button.title = ""
+        button.target = self
+        button.action = #selector(openMenu(_:))
+        button.setAccessibilityRole(.popUpButton)
+        button.cell?.setAccessibilityRole(.popUpButton)
+        addSubview(button)
     }
 
     /// Created by its host, with design styles.
@@ -154,8 +197,16 @@ package final class DatePillView: NSView {
     /// The date shown in this placement, if any.
     package var label: String? { presentation.pill?.label }
 
-    /// The date passes clicks to the enclosing row or to the rows below it.
-    override package func hitTest(_ point: NSPoint) -> NSView? { nil }
+    /// The one accessible pop-up button, when this placement can open its date menu.
+    package var menuButton: NSButton? {
+        button.isHidden ? nil : button
+    }
+
+    /// The full capsule takes a click. The rule and the area around the capsule leave it to the transcript.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === button ? hit : nil
+    }
 
     /// Measures the inline divider in the view's bounds. A nil label keeps the rule alone.
     package func divider(label: String?) -> DatePillPresentation {
@@ -191,7 +242,54 @@ package final class DatePillView: NSView {
         } else {
             clipsToBounds = false
         }
+        placeButton()
         needsDisplay = true
+    }
+
+    /// Gives the native control the exact rectangle and name used by the painted face.
+    private func placeButton() {
+        guard menuSource != nil, let pill = presentation.pill else {
+            button.isHidden = true
+            return
+        }
+        button.frame = pill.frame
+        button.setAccessibilityLabel(pill.label)
+        button.cell?.setAccessibilityLabel(pill.label)
+        button.isHidden = false
+    }
+
+    /// Opens the capability-approved commands beneath the same capsule through mouse, keyboard or VoiceOver.
+    @objc private func openMenu(_ sender: NSButton) {
+        guard !menuIsOpen, !sender.isHiddenOrHasHiddenAncestor, let pill = presentation.pill, let menuSource else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for section in menuSource() where !section.isEmpty {
+            if !menu.items.isEmpty {
+                menu.addItem(.separator())
+            }
+            for entry in section {
+                let item = NSMenuItem(title: entry.title, action: #selector(choose(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = entry.run
+                item.isEnabled = entry.run != nil
+                menu.addItem(item)
+            }
+        }
+        guard !menu.items.isEmpty else { return }
+        menuIsOpen = true
+        needsDisplay = true
+        defer {
+            menuIsOpen = false
+            isHeld = false
+            needsDisplay = true
+        }
+        menuPresenter(menu, CGPoint(x: pill.frame.minX, y: pill.frame.maxY + Self.menuGap), self)
+    }
+
+    /// Performs the command bound when the currently open menu was constructed.
+    @objc private func choose(_ sender: NSMenuItem) {
+        guard sender.isEnabled, let run = sender.representedObject as? () -> Void else { return }
+        run()
     }
 
     /// Ink follows the effective appearance, including while the view is reused.
@@ -236,7 +334,7 @@ package final class DatePillView: NSView {
             context.restoreGState()
         }
         shell.fill()
-        colours.edge.setStroke()
+        (isHeld || menuIsOpen ? colours.ink : colours.edge).setStroke()
         let inset = frame.insetBy(dx: halfEdge, dy: halfEdge)
         let insideRadius = max(radius - halfEdge, 0)
         let edge = NSBezierPath(roundedRect: inset, xRadius: insideRadius, yRadius: insideRadius)
@@ -268,4 +366,21 @@ package final class DatePillView: NSView {
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]
         (pill.label as NSString).draw(with: pill.labelFrame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
     }
+}
+
+/// The date face gets AppKit’s tracking updates and a focus ring around the visible capsule.
+private final class DatePillMenuButton: ActionButtonView {
+    /// The shared cell keeps native mouse tracking and reports the pressed appearance.
+    override class var cellClass: AnyClass? {
+        get { NativeHeldButtonCell.self }
+        set {}
+    }
+
+    /// Draws the focus mask exactly around the measured target.
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+    }
+
+    /// The focus mask has the same frame as the button.
+    override var focusRingMaskBounds: CGRect { bounds }
 }

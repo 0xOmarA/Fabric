@@ -2800,5 +2800,13 @@
     ],
     "call": "\\bMemberPressTable\\s*\\(",
     "bypass": "\\bclass\\s+MemberPressTable\\s*:"
+  },
+  {
+    "name": "DatePill",
+    "owners": [
+      "Sources/FabricComponents/Messages/DatePill.swift"
+    ],
+    "call": "\\b(?:DatePillView\\s*\\(|TimelineDatePill\\s*\\.\\s*makeView\\s*\\()",
+    "bypass": "\\b(?:struct|class)\\s+\\w*DatePill\\w*\\s*[:<{]"
   }
 ]
