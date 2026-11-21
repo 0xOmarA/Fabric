@@ -67,6 +67,22 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, Custo
         return String(description.dropLast(key.count)) + keyLabel
     }
 
+    /// Whether a search matches the key glyphs or typed names such as Command or Ctrl.
+    package func matchesSearch(_ query: String) -> Bool {
+        if display.localizedCaseInsensitiveContains(query) { return true }
+        let held: [String: MenuModifiers] = [
+            "command": .command, "cmd": .command, "control": .control, "ctrl": .control,
+            "option": .option, "opt": .option, "alt": .option, "shift": .shift,
+        ]
+        let words = query.lowercased().split { $0.isWhitespace || $0 == "+" }
+        guard !words.isEmpty else { return false }
+        let keyName = display.drop { "⌃⌥⇧⌘".contains($0) }.lowercased()
+        return words.allSatisfy { word in
+            if let modifier = held[String(word)] { return modifiers.contains(modifier) }
+            return keyName == word
+        }
+    }
+
     /// The up arrow's key character.
     package static let upArrow = String(UnicodeScalar(UInt32(NSUpArrowFunctionKey)).map(Character.init) ?? " ")
     /// The down arrow's key character.
@@ -129,12 +145,21 @@ nonisolated package enum ReservedShortcuts {
         package let allowedAction: String?
     }
 
-    /// ⌘`, ⇧⌘`, ⌘Tab, ⌘Space (never in a menu); ⌘Q Quit, ⌘H Hide, ⌥⌘H Hide Others, ⌘M Minimize (only as those).
+    /// System key combinations and the native menu actions that can keep their conventional equivalents.
     package static let all: [Entry] = [
         Entry(shortcut: MenuKeyEquivalent("`", [.command]), allowedAction: nil),
         Entry(shortcut: MenuKeyEquivalent("`", [.command, .shift]), allowedAction: nil),
         Entry(shortcut: MenuKeyEquivalent("\t", [.command]), allowedAction: nil),
         Entry(shortcut: MenuKeyEquivalent(" ", [.command]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent("\t", [.command, .shift]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent(" ", [.command, .option]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent("\u{1b}", [.command, .option]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent("q", [.command, .control]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent("q", [.command, .shift]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent("q", [.command, .option, .shift]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent("3", [.command, .shift]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent("4", [.command, .shift]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent("5", [.command, .shift]), allowedAction: nil),
         Entry(shortcut: MenuKeyEquivalent("q", [.command]), allowedAction: "terminate:"),
         Entry(shortcut: MenuKeyEquivalent("h", [.command]), allowedAction: "hide:"),
         Entry(shortcut: MenuKeyEquivalent("h", [.command, .option]), allowedAction: "hideOtherApplications:"),
