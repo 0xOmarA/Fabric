@@ -10,8 +10,10 @@ import steps
 from kit import Row, row
 
 HELP = "Fabric Help"
-DEFAULT = "Fabric Help ⌘/, ⌘Ö, ⌘・, ⌘', ⌘À"
-SEARCH = "role=AXTextField;exact=Search commands or keys"
+RECORDER_ID = "fabric.shortcut.window.fabricHelp"
+RECORDER = f"id={RECORDER_ID}"
+DEFAULT = "⌘/"
+CUSTOM = "⌥⌘Y"
 
 
 def press_keys(app: kit.App, target: str, *keys: str) -> str:
@@ -36,34 +38,63 @@ def close_help(t: Row, app: kit.App) -> None:
 
 
 def open_preferences(t: Row, app: kit.App) -> None:
-    """Open the Keyboard Shortcuts pane and search for the command to rebind."""
+    """Open the Keyboard Shortcuts pane of the app's test copy."""
     composer.keys(app, "cmd+,")
     steps.select_settings_row(t, app, "Keyboard Shortcuts")
-    app.wait_for("the command search field", 20, role="AXTextField", exact="Search commands or keys")
-    press_keys(app, SEARCH, "cmd+a", "text:Fabric Help")
+
+
+def assignment(t: Row, app: kit.App, keys: str) -> None:
+    """Read the named command's current key from its native record control."""
+    def showing() -> bool:
+        found = next((
+            node for node in app.tree() if node.get("id") == RECORDER_ID or node.get("identifier") == RECORDER_ID
+        ), None)
+        if found is None:
+            return False
+        words = kit.tree_texts([found]) + [found.get("label", "")]
+        return any(keys in str(text) for text in words)
+
+    t.wait(f"Settings to show {keys} for Fabric Help", showing, 20)
+    t.note(f"Settings shows {keys} for Fabric Help")
+
+
+def select_room(t: Row, app: kit.App, name: str) -> None:
+    """Select the fixture conversation even if the relaunched window restores another view."""
+    app.wait_for("the shortcut fixture room", 60, role="AXCell", label=name)
+    app.select(f"role=AXCell;label={name}")
+    steps.wait_open(t, app, name, 30)
 
 
 @row("K19", "A custom shortcut takes effect in the menu and the running window, and Restore Defaults brings back the original key")
 def k19(t: Row) -> None:
     """Use the live recorder, menu equivalent and shortcut panel without posting keys."""
-    app, _, _, _ = composer.open_room(t)
+    server = t.server()
+    reader = server.register("shortcut_reader")
+    name = "Shortcut fixture"
+    reader.create_room(name)
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, server, reader)
+    select_room(t, app, name)
     open_preferences(t, app)
-    recorder = f"role=AXButton;exact={DEFAULT}"
-    app.wait_for("the default shortcut recorder", 20, role="AXButton", exact=DEFAULT)
-    app.press(recorder)
-    press_keys(app, recorder, "opt+cmd+y")
-    app.wait_for("the new binding in settings", 20, role="AXButton", exact="Fabric Help ⌥⌘Y")
+    assignment(t, app, DEFAULT)
+    app.press(RECORDER)
+    press_keys(app, RECORDER, "opt+cmd+y")
+    assignment(t, app, CUSTOM)
     settings.close_settings(t, app)
 
     new_key = composer.keys(app, "opt+cmd+y")
     t.check("Help › Fabric Help" in new_key, "the menu assigns the new combination to Fabric Help")
     close_help(t, app)
 
+    app.quit()
+    app = t.launch(agent=False)
+    select_room(t, app, name)
     open_preferences(t, app)
+    assignment(t, app, CUSTOM)
     app.press("role=AXButton;exact=Restore Defaults…")
     app.wait_for("the Restore Defaults confirmation", 20, role="AXButton", exact="Restore Defaults")
     app.press("role=AXButton;exact=Restore Defaults")
-    app.wait_for("the original assignment in settings", 20, role="AXButton", exact=DEFAULT)
+    assignment(t, app, DEFAULT)
     settings.close_settings(t, app)
 
     default = composer.keys(app, "cmd+/")
