@@ -130,7 +130,6 @@ struct FirstClickInventoryTests {
         "ShellSplitView": "the window's split view, its dividers",
         "SidebarSectionHeaderView": "a list section's header, folding it",
         "SlackModalButton": "decides: Delete Message's Delete refuses, its Cancel takes it",
-        "SpaceRowButton": "decides (a FormButton): the space browser's Join and Ask to Join refuse",
         "StickerDisclosureButton": "the sticker picker's encryption line, showing or hiding the text under it",
         "StickerTabButton": "a sticker picker tab, showing its pack's stickers",
         "StripTabButton": "selects and opens a tab here",
@@ -234,7 +233,7 @@ struct FirstClickInventoryTests {
         // Assert
         #expect(answers.count > 150, "the scan found \(answers.count) view types")
         #expect(answers["KeyStopButton"] == .decides && answers["ReactionPill"] == .refuses && answers["FormButton"] == .decides)
-        #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["SpaceRowButton"] == .decides && answers["RoomListRowView"] == .takes)
+        #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["RoomListRowView"] == .takes)
         #expect(answers["CallFlatButton"] == .decides && answers["DetailsCheckbox"] == .refuses && answers["RowFixButton"] == .decides && answers["SlackModalButton"] == .decides && answers["HoverCellButton"] == .decides && answers["DetailsRowView"] == .decides)
         #expect(unlisted.isEmpty, "view types that take the first click and are not on the list: \(unlisted)")
     }

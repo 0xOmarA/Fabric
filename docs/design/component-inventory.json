@@ -739,5 +739,29 @@
     ],
     "call": "\\b(?:FormSectionBody)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:FormSectionBody)\\s*[:<{]"
+  },
+  {
+    "name": "SpaceBrowserLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/SpaceBrowserLayout.swift"
+    ],
+    "call": "\\bSpaceBrowserLayout\\.(?:install|installHeader)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:FlippedListView|SpaceDocumentView|FlippedFormDocument)\\s*[:{]"
+  },
+  {
+    "name": "SpaceJoinAllLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/SpaceBrowserLayout.swift"
+    ],
+    "call": "\\bSpaceJoinAllLayout\\.(?:present|install|list)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*StandaloneJoinAllCard\\b"
+  },
+  {
+    "name": "SpaceGroupDisclosure",
+    "owners": [
+      "Sources/FabricComponents/Forms/SpaceGroupDisclosure.swift"
+    ],
+    "call": "\\b(?:SpaceGroupDisclosure|GroupHeaderView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SpaceGroupDisclosure\\s*[:{]"
   }
 ]

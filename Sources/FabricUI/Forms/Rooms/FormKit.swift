@@ -250,6 +250,18 @@ package class FormButton: NSButton, PointerHoverable {
     package var litByRow = false {
         didSet { if litByRow != oldValue { applyLook() } }
     }
+    /// Return activates a focused directory button without making it the window's default action.
+    package var activatesFocusedReturn = false
+
+    /// The directory can opt into the same explicit keyboard activation as its rows.
+    override package func keyDown(with event: NSEvent) {
+        if activatesFocusedReturn, ActionButtonView.isUnmodifiedReturn(event) {
+            performClick(nil)
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
     /// The 1 pt edge.
     private let edgeLayer = InsideEdgeLayer()
     /// Whether the button does something other people see at once (sends an invitation, creates a room, saves a room

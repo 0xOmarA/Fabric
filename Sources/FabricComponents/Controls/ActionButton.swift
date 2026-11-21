@@ -48,6 +48,12 @@ open class ActionButtonView: NSButton {
         return isEnabled && !isHiddenOrHasHiddenAncestor && acceptsFirstResponder && keyboardNavigation?() == true
     }
 
+    /// Return or Enter without modifiers activates a focused directory action.
+    package static func isUnmodifiedReturn(_ event: NSEvent) -> Bool {
+        event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+            && [.carriageReturn, .enter].contains(event.specialKey)
+    }
+
     /// Return reaches the default action. Space, mouse tracking and VoiceOver remain native.
     package func setDefaultAction(_ isDefault: Bool) {
         keyEquivalent = isDefault ? "\r" : ""

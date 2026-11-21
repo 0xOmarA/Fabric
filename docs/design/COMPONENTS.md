@@ -46,6 +46,12 @@ publishes a new preferred size on the existing controller. The app supplies cont
 actions. It shares the C67 close size and distance above the actions, while keeping its 520 pt measure, 12 pt
 action gap and capped preview. Drawing, control placement and VoiceOver all read the same preview frames.
 
+## Space browser and Join All
+
+`SpaceBrowserLayout` keeps the header, scrollable directory and footer on one measure. `SpaceGroupDisclosure`
+handles pointer, keyboard and VoiceOver activation and keeps hover and focus on the same plate. `SpaceJoinAllLayout`
+fits the pending and confirmation cards and caps the scrollable room list at eight visible rows.
+
 ## Message action preview
 
 `MessageTargetPreviewView` takes the visible sender, time and excerpt, a decorative account-bound portrait,
