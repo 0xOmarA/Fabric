@@ -142,13 +142,16 @@ extension MainWindowController {
             switch peer {
             case .person(let user):
                 let profile = await session.personProfile(of: user)
-                let name: String? = if case .found(let name) = profile.lookup { name?.revealForDisplay() } else { nil }
-                return VerificationSubject(peer: peer, name: name, photo: profile.photo)
+                if case .found(let name) = profile.lookup {
+                    return VerificationSubject(peer: peer, name: name?.revealForDisplay(), photo: profile.photo)
+                }
+                return VerificationSubject(peer: peer, photo: profile.photo)
             case .ownDevice(let id):
                 let name: String? = if let id { await session.settings.verificationDeviceName(id) } else { nil }
-                let thisMac: Bool = if case .loaded(let overview) = session.settings.security.content,
-                    case .thisDeviceUnverified = overview.identity { true } else { false }
-                return VerificationSubject(peer: peer, name: name, verifyingThisMac: thisMac)
+                if case .loaded(let overview) = session.settings.security.content, case .thisDeviceUnverified = overview.identity {
+                    return VerificationSubject(peer: peer, name: name, verifyingThisMac: true)
+                }
+                return VerificationSubject(peer: peer, name: name)
             }
         }, close: close)
         closeVerificationWindow()

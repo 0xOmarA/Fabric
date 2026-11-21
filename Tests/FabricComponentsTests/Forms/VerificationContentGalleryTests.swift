@@ -43,6 +43,29 @@ struct VerificationContentGalleryTests {
         #expect(ownDevice.frames["LAPTOP7"]?.minY == 20)
     }
 
+    /// A 14 pt arc sits 8 pt from the sentence, and the settled line reclaims its space.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func waitingKeepsItsSpinnerBesideTheSentence(appearance: ComponentGalleryAppearance) {
+        // Arrange
+        func row(_ busy: Bool) -> some View {
+            VerificationProgressRow(busy: busy) {
+                Marker(name: "arc")
+            } sentence: {
+                Marker(name: "sentence").frame(width: 170, height: 20)
+            }
+        }
+
+        // Act
+        let waiting = Self.layout(row(true), appearance)
+        let settled = Self.layout(row(false), appearance)
+
+        // Assert
+        #expect(waiting.frames["arc"] == CGRect(x: 0, y: 3, width: 14, height: 14))
+        #expect(waiting.frames["sentence"] == CGRect(x: 22, y: 0, width: 170, height: 20))
+        #expect(settled.frames["arc"] == nil)
+        #expect(settled.frames["sentence"]?.minX == 0)
+    }
+
     /// The marker frames in top-leading coordinates beneath an offscreen hosting controller.
     private static func layout(
         _ view: some View, _ appearance: ComponentGalleryAppearance

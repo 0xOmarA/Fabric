@@ -116,6 +116,50 @@ struct VerificationStepsAccessibilityTests {
         #expect(cancelCount == 1)
     }
 
+    /// Waiting, negotiating, and finishing show the shared 14 pt progress arc and accept the title's Cancel.
+    @Test func verificationProgressKeepsOneCancelAvailable() async throws {
+        // Arrange
+        let application = try #require(AccessibilityElement(NSApplication.shared))
+        let user = try UserId("@lake:example.org")
+        let pending = PendingSignatures(subjects: VerifiedSubjects(user: user, device: nil, masterKey: nil), pending: [.peerMaster], next: .finish)
+        let phases: [VerificationPhase] = [
+            .requested(RequestInfo(ourMethods: [.sasV1], theirMethods: [], targets: [], origin: .sentByUs, buffered: [])),
+            .sasNegotiating(.startHeld), .confirmingSignatures(pending),
+        ]
+        var samples: [(CGSize?, Int)] = []
+        var cancellations = 0
+
+        // Act
+        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
+        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        for phase in phases {
+            let model = VerificationSheetModel(
+                flow: VerificationFlowSnapshot(id: Self.flowID, phase: phase), gateway: ScriptedVerificationGateway { .accepted },
+                languages: ["en"], time: ManualTimeSource().timeSource, subject: VerificationSubject(peer: .person(user), name: "Lake"))
+            let controller = FormHosting.verification(model, cameras: NoQRCameras()) { cancellations += 1 }
+            let window = SheetPointerTests.laidOut(SheetWindow(contentViewController: controller))
+            defer { window.close() }
+            _ = await Self.treesBuilt(in: window)
+            let spinners = SheetPointerTests.descendants(of: controller.view).compactMap { $0 as? SlackSpinnerView }
+            let root = try #require(AccessibilityElement(window))
+            var active: [AccessibilityElement] = []
+            SuiteDriverCommands.walk([root], depth: 40) { node in
+                let element = node.element
+                if element.role == "AXButton", element.enabled, [element.title, element.label].contains(VerificationCopy.cancel) {
+                    active.append(element)
+                }
+                return true
+            }
+            samples.append((spinners.count == 1 ? spinners.first?.frame.size : nil, active.count))
+            _ = active.first?.perform("AXPress")
+        }
+
+        // Assert
+        #expect(samples.count == 3)
+        #expect(samples.allSatisfy { $0.0 == CGSize(width: 14, height: 14) && $0.1 == 1 })
+        #expect(cancellations == 3)
+    }
+
     /// A known own device supplies the quoted title and full device identifier; a stale lookup cannot name a new peer.
     @Test func ownDeviceIdentityFollowsTheCurrentPeer() throws {
         // Arrange

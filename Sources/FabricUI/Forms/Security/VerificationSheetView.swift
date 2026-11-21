@@ -37,15 +37,15 @@ struct VerificationSheetView: View {
                     subjectRow(subject)
                 }
                 VStack(alignment: .leading, spacing: SheetShellMetrics.verificationContentGap) {
-                    Text(VerificationCopy.text(of: model.state.step, subject: model.state.subject))
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let notice = model.state.notice {
-                        NoticeRow(text: VerificationCopy.notice(notice))
-                    }
-                    if let waiting = model.waitingLine {
-                        Text(waiting)
+                    VerificationProgressRow(busy: model.showsProgress) {
+                        SlackSpinner(side: VerificationContentMetrics.progressSide)
+                    } sentence: {
+                        Text(model.waitingLine ?? VerificationCopy.text(of: model.state.step, subject: model.state.subject))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let notice = model.state.notice {
+                        NoticeRow(text: VerificationCopy.notice(notice))
                     }
                     content
                         .disabled(model.state.pending != nil)

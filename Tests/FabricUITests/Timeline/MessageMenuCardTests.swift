@@ -153,6 +153,37 @@ struct MessageMenuCardTests {
         window.close()
     }
 
+    /// Up selects one menu row while the empty composer holds focus, then reaches the composer again after dismissal.
+    @Test func openingMenuConsumesUpBeforeTheComposerCanEdit() throws {
+        // Arrange
+        let composer = ComposerKeyboard()
+        defer { composer.close() }
+        let window = composer.window
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let edit = menu.addItem(withTitle: "Edit message", action: nil, keyEquivalent: "")
+        let delete = menu.addItem(withTitle: "Delete message", action: nil, keyEquivalent: "")
+        let card = try #require(MenuCard.show(menu, from: composer.view))
+        let up = try Self.key(126, "\u{F700}", in: window)
+        let escape = try Self.key(53, "\u{1b}", in: window)
+
+        // Act
+        let selected = MenuCard.routeLocalEvent(up, to: card)
+        if let selected { composer.view.keyDown(with: selected) }
+        let highlight = card.view.highlighted
+        let requestsWhileShown = composer.actions.requests
+        let dismissed = MenuCard.routeLocalEvent(escape, to: card)
+        let resumed = MenuCard.routeLocalEvent(up, to: MenuCard.showing(in: window))
+        if let resumed { composer.view.keyDown(with: resumed) }
+
+        // Assert
+        #expect(window.firstResponder === composer.view)
+        #expect(selected == nil && dismissed == nil)
+        #expect(highlight == menu.index(of: delete) && highlight != menu.index(of: edit))
+        #expect(requestsWhileShown.isEmpty && !card.isShown)
+        #expect(resumed === up && composer.actions.requests == ["editLast"])
+    }
+
     /// In the 760 × 480 scene the main menu and its wide receipts list stay within the window, including after a menu update.
     @Test func crowdedMenusScrollInsideTheWindow() throws {
         // Arrange

@@ -265,6 +265,15 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         }
     }
 
+    /// Whether the protocol or an outstanding answer is moving the flow to its next step.
+    var showsProgress: Bool {
+        if state.pending != nil { return true }
+        switch state.step {
+        case .waitingForPeer, .negotiating, .waitingForPeerToConfirm, .finishing: return true
+        case .incomingRequest, .incomingRequestWithoutSupportedMethod, .choosingMethod, .comparing, .peerScanned, .finished: return false
+        }
+    }
+
     /// Why the buttons are off: the sentence the sheet shows while an action waits for the flow to move, none otherwise.
     package var waitingLine: String? {
         state.pending == nil ? nil : VerificationCopy.waiting
