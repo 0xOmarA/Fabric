@@ -527,6 +527,9 @@ package final class MainWindowController: NSWindowController {
             guard let self else {
                 return .notHandled
             }
+            if self.answerUndoSend(event) == .handled {
+                return .handled
+            }
             return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
         }
         window.regionKeys = { [weak self] direction in
@@ -536,6 +539,7 @@ package final class MainWindowController: NSWindowController {
             self?.keyViewRegions() ?? []
         }
         configureShell()
+        registerMessageShortcuts(in: window)
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
             delivery: .duringPost

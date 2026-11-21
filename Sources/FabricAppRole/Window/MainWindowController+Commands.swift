@@ -306,11 +306,14 @@ extension MainWindowController: MenuCommandHandling {
         let actions = session.actions
         session.ui.spawn { [weak self, weak session] _ in
             let first = await actions.firstUnread(in: room)
-            guard case .event(let event) = first, let session, session.drawsInWindow, session.shownRoom == room else {
+            guard case .event(let event) = first, let self, let session, session.drawsInWindow, session.shownRoom == room else {
                 return
             }
-            session.show(room, anchor: .around(event), thread: .main)
-            self?.parts.recording.record(.navigated(.event(session.surface.key, room, event)))
+            if !timeline.displayed.contains(where: { $0.shownEvent == event }) {
+                session.show(room, anchor: .around(event), thread: .main)
+            }
+            timeline.focusUnreadMessage(event)
+            parts.recording.record(.navigated(.event(session.surface.key, room, event)))
         }
     }
 

@@ -139,12 +139,31 @@ package final class ComposerTextView: NSTextView {
         case .ignore: break
         case .openCodeBlock(let language): openCodeBlock(language)
         case .closeCodeBlock: closeCodeBlock()
-        case .editLastMessage: actions?.composerShouldEditLastMessage(self)
+        case .editLastMessage:
+            let assignments = ShortcutBindings.shared.keys(for: MessageShortcuts.editLast)
+            let active = interpretedEvent.map { event in assignments.contains { $0.matches(event) } }
+                ?? assignments.contains { $0.modifiers.isEmpty && MessageShortcuts.editLast.defaultKeys.contains($0) }
+            if active {
+                editLastSentMessage()
+            } else {
+                super.doCommand(by: selector)
+            }
         case .cancelReplyOrEdit: actions?.composerShouldCancelReplyOrEdit(self)
         case .returnFocus: actions?.composerShouldReturnFocus(self)
         case .moveFocus(let direction): actions?.composer(self, moveFocus: direction)
         case .popup(let command): actions?.composer(self, popupCommand: command)
         }
+    }
+
+    /// Whether a custom Edit Last Message key can use this composer.
+    package var canEditLastSentMessage: Bool {
+        ComposerKeyRules.action(for: .up, in: keyContext()) == .editLastMessage
+    }
+
+    /// Uses the existing last-message action with the current composer's scope.
+    package func editLastSentMessage() {
+        guard !hasMarkedText() else { return }
+        actions?.composerShouldEditLastMessage(self)
     }
 
     /// While a sheet or alert is up on the main window (DESIGN.md 3.29.2's "Under a sheet"), the composer under it

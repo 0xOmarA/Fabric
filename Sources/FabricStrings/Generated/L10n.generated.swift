@@ -6564,6 +6564,69 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Explanation when a verified sender changes identity.
     case timelineUndecryptableSenderIdentityChanged
 
+    /// Keyboard shortcut command that pins or unpins the focused message.
+    case shortcutMessageTogglePin
+
+    /// Confirmation title before marking all conversations on the selected account read.
+    case shortcutMessageMarkAllReadQuestion
+
+    /// Explains the reach of the account-wide mark as read command.
+    case shortcutMessageMarkAllReadDetail
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessagePrevious
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageNext
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessagePageUp
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessagePageDown
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageOldest
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageNewest
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessagePreviousDay
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageNextDay
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageScroll
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageMore
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageFirstReaction
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageSecondReaction
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageThirdReaction
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageJumpUnread
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageJumpMention
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageOpenPreview
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageRetryMedia
+
+    /// Name of a message list command in keyboard shortcut settings.
+    case shortcutMessageFocusPoll
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -16144,6 +16207,90 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineUndecryptableSenderIdentityChanged:
             return L10nTemplate(segments: [
                 .literal("You verified this person's identity before it changed. Verify them again to read their messages."),
+            ])
+        case .shortcutMessageTogglePin:
+            return L10nTemplate(segments: [
+                .literal("Pin or Unpin Message"),
+            ])
+        case .shortcutMessageMarkAllReadQuestion:
+            return L10nTemplate(segments: [
+                .literal("Mark all messages as read?"),
+            ])
+        case .shortcutMessageMarkAllReadDetail:
+            return L10nTemplate(segments: [
+                .literal("This clears unread messages in every conversation on this account."),
+            ])
+        case .shortcutMessagePrevious:
+            return L10nTemplate(segments: [
+                .literal("Previous Message"),
+            ])
+        case .shortcutMessageNext:
+            return L10nTemplate(segments: [
+                .literal("Next Message"),
+            ])
+        case .shortcutMessagePageUp:
+            return L10nTemplate(segments: [
+                .literal("Previous Page of Messages"),
+            ])
+        case .shortcutMessagePageDown:
+            return L10nTemplate(segments: [
+                .literal("Next Page of Messages"),
+            ])
+        case .shortcutMessageOldest:
+            return L10nTemplate(segments: [
+                .literal("Oldest Message"),
+            ])
+        case .shortcutMessageNewest:
+            return L10nTemplate(segments: [
+                .literal("Newest Message"),
+            ])
+        case .shortcutMessagePreviousDay:
+            return L10nTemplate(segments: [
+                .literal("Previous Day of Messages"),
+            ])
+        case .shortcutMessageNextDay:
+            return L10nTemplate(segments: [
+                .literal("Next Day of Messages"),
+            ])
+        case .shortcutMessageScroll:
+            return L10nTemplate(segments: [
+                .literal("Scroll Messages"),
+            ])
+        case .shortcutMessageMore:
+            return L10nTemplate(segments: [
+                .literal("Message Actions"),
+            ])
+        case .shortcutMessageFirstReaction:
+            return L10nTemplate(segments: [
+                .literal("Toggle First Quick Reaction"),
+            ])
+        case .shortcutMessageSecondReaction:
+            return L10nTemplate(segments: [
+                .literal("Toggle Second Quick Reaction"),
+            ])
+        case .shortcutMessageThirdReaction:
+            return L10nTemplate(segments: [
+                .literal("Toggle Third Quick Reaction"),
+            ])
+        case .shortcutMessageJumpUnread:
+            return L10nTemplate(segments: [
+                .literal("Jump to Unread Line"),
+            ])
+        case .shortcutMessageJumpMention:
+            return L10nTemplate(segments: [
+                .literal("Jump to Previous Mention"),
+            ])
+        case .shortcutMessageOpenPreview:
+            return L10nTemplate(segments: [
+                .literal("Open Link Preview"),
+            ])
+        case .shortcutMessageRetryMedia:
+            return L10nTemplate(segments: [
+                .literal("Load Message Media"),
+            ])
+        case .shortcutMessageFocusPoll:
+            return L10nTemplate(segments: [
+                .literal("Focus Poll Options"),
             ])
         }
     }
@@ -34751,5 +34898,173 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUndecryptableSenderIdentityChanged(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUndecryptableSenderIdentityChanged, arguments: [])
+    }
+
+    /// Keyboard shortcut command that pins or unpins the focused message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageTogglePin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageTogglePin, arguments: [])
+    }
+
+    /// Confirmation title before marking all conversations on the selected account read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageMarkAllReadQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageMarkAllReadQuestion, arguments: [])
+    }
+
+    /// Explains the reach of the account-wide mark as read command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageMarkAllReadDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageMarkAllReadDetail, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessagePrevious(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessagePrevious, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageNext(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageNext, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessagePageUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessagePageUp, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessagePageDown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessagePageDown, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageOldest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageOldest, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageNewest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageNewest, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessagePreviousDay(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessagePreviousDay, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageNextDay(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageNextDay, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageScroll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageScroll, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageMore, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageFirstReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageFirstReaction, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageSecondReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageSecondReaction, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageThirdReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageThirdReaction, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageJumpUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageJumpUnread, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageJumpMention(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageJumpMention, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageOpenPreview(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageOpenPreview, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageRetryMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageRetryMedia, arguments: [])
+    }
+
+    /// Name of a message list command in keyboard shortcut settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutMessageFocusPoll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutMessageFocusPoll, arguments: [])
     }
 }

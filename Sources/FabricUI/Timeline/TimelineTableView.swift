@@ -15,6 +15,8 @@ package final class TimelineTableView: NSTableView {
     /// Takes Return or Space on the selected message (DESIGN.md 3.8.5, 3.29.8): Return opens a thread root's thread,
     /// Space a media message in its viewer; answers whether the key did something, and Space otherwise types.
     package var onSelectionKey: (TranscriptKey) -> Bool = { _ in false }
+    /// Takes a default navigation key before a row has been selected.
+    var onInitialMessageKey: (NSEvent) -> Bool = { _ in false }
     /// Told before the reader scrolls with a wheel or navigation key.
     var onReadingScroll: () -> Void = {}
     /// Told when the table gains or loses keyboard focus.
@@ -56,6 +58,10 @@ package final class TimelineTableView: NSTableView {
     /// With a message selected, Return and Space go to `onSelectionKey` and Escape clears the selection (3.8.5); then
     /// printable keys without command or control modifiers go to `onTyping`.
     package override func keyDown(with event: NSEvent) {
+        // A cleared or replaced assignment must not fall back to AppKit's old table command.
+        if tableDefaultWasReassigned(event) || (selectedRow < 0 && onInitialMessageKey(event)) {
+            return
+        }
         // Tab and Shift-Tab enter the chosen message's controls, a poll's answers and End Poll… (C44); a message without
         // any lets the key go on as usual.
         if selectedRow >= 0, event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
@@ -103,6 +109,16 @@ package final class TimelineTableView: NSTableView {
             break
         }
         super.keyDown(with: event)
+    }
+
+    /// Whether an AppKit table key was cleared or moved in the shortcut settings.
+    private func tableDefaultWasReassigned(_ event: NSEvent) -> Bool {
+        guard ShellWindow.holding(self) != nil else { return false }
+        let commands = MessageListCommand.entryCommands.map(\.shortcut) + [MessageShortcuts.markRead]
+        return commands.contains { command in
+            command.defaultKeys.contains { $0.matches(event) }
+                && !ShortcutBindings.shared.keys(for: command).contains { $0.matches(event) }
+        }
     }
 
     /// Escape with no message chosen (a chosen one is let go of first, in `keyDown(with:)`): the conversation is marked

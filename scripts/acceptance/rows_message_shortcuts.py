@@ -1,0 +1,70 @@
+"""B54. Message shortcuts in the test copy's own window."""
+
+from __future__ import annotations
+
+import backends
+import kit
+import rows_b4_b5 as messages
+import rows_b6 as threads
+import steps
+from kit import Row, row
+
+KEYS_STEP = "message keys pressed in the copy's window in process"
+
+
+def keys(app: kit.App, query: str, *tokens: str) -> str:
+    """Focus the queried control and give the test window the key-downs."""
+    result = app.ax("keys", query, *tokens, backend=backends.IN_APP, check=False)
+    if result.returncode != 0:
+        raise kit.Fail(f"{tokens} in {query}: {(result.stderr or result.stdout).strip()}")
+    if KEYS_STEP not in app.row.in_app_steps:
+        app.row.in_app_steps.append(KEYS_STEP)
+    return result.stdout
+
+
+def editor(app: kit.App, words: str) -> bool:
+    """The inline editor holds the text of the message being edited."""
+    return any(n["role"] == "AXTextArea" and n.get("value") == words for n in app.tree())
+
+
+@row("B54", "Message keyboard shortcuts reach the focused message", unlocked=True)
+def b54(t: Row) -> None:
+    """Select, edit and open a thread, then verify Delete asks before removing a message."""
+    _, alice, bob, app = messages.setup(t, "Message keys")
+    words = "A message for the keyboard"
+    messages.compose(t, app, words)
+    messages.press_send(t, app)
+    event = messages.wait_sent(t, bob, alice.user_id, "m.room.message", words,
+                               lambda candidate: candidate.get("content", {}).get("body") == words)["event_id"]
+    steps.wait_transcript_shows(t, app, t.room_name, words)
+
+    def transcript() -> str:
+        table = steps.conversation(app).table
+        if table is None:
+            raise kit.Fail("the open room has no message list")
+        return f"path={table}"
+
+    keys(app, transcript(), "down", "e")
+    t.wait("the focused message's inline editor", lambda: editor(app, words), 15)
+    app.press("role=AXButton;exact=Cancel")
+    t.check(steps.transcript_shows(app, t.room_name, words), "E opened the selected message for editing")
+
+    keys(app, messages.COMPOSER, "up")
+    t.wait("the last own message's editor", lambda: editor(app, words), 15)
+    app.press("role=AXButton;exact=Cancel")
+    t.check(steps.transcript_shows(app, t.room_name, words), "Up in the empty composer opened the last sent message")
+
+    keys(app, transcript(), "down", "t")
+    t.wait("the selected message in its thread card", lambda: threads.card_shows(app, words), 15)
+    t.check(steps.conversation(app).is_of(t.room_name), "T opened the selected message's thread in the same conversation")
+
+    card = t.wait("the open thread", lambda: threads.thread_card(app), 15)
+    keys(app, f"role=AXTable;within={card['path']}", "escape")
+    t.wait("Escape to close the thread", lambda: threads.thread_card(app) is None, 15)
+
+    keys(app, transcript(), "down", "backspace")
+    t.wait("the message deletion confirmation", lambda: app.find(role="AXButton", exact="Delete"), 15)
+    t.check(not messages.redacted(bob, t.room, event), "Delete opened the confirmation before redacting the message")
+    app.press("role=AXButton;exact=Cancel")
+    t.check(steps.transcript_shows(app, t.room_name, words) and not messages.redacted(bob, t.room, event),
+            "Cancel kept the message in the transcript and on the server")
