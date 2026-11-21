@@ -2318,5 +2318,13 @@
     ],
     "call": "\\bMessageOverlayTarget\\s*\\(",
     "bypass": "\\bclass\\s+\\w*MessageOverlayTarget\\s*[:{]"
+  },
+  {
+    "name": "OriginalFileActionState",
+    "owners": [
+      "Sources/FabricComponents/Media/OriginalFileActionState.swift"
+    ],
+    "call": "\\bOriginalFileActionState\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*OriginalFileActionState\\b"
   }
 ]
