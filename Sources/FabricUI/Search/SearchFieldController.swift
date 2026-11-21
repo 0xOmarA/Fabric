@@ -62,6 +62,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var directConversationExists: ((UserId) async -> Bool)?
     /// Return on the query row: search the query and its filters.
     package var onSubmit: (String) -> Void = { _ in }
+    /// The field's text was edited, including when it already had the keyboard.
+    package var onTextEdit: () -> Void = {}
     /// A conversation suggestion was chosen.
     package var onOpenConversation: (RoomId) -> Void = { _ in }
     /// "Open #room:server" was chosen.
@@ -178,6 +180,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         canMessage = { _ in false }
         directConversationExists = nil
         onSubmit = { _ in }
+        onTextEdit = {}
         onOpenConversation = { _ in }
         onOpenAddress = { _ in }
         onOpenLink = { _ in }
@@ -252,6 +255,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Reads the edited value and updates suggestions.
     package func controlTextDidChange(_ obj: Notification) {
         focused = true
+        onTextEdit()
         driver.textChanged()
     }
 

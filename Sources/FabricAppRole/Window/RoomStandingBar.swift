@@ -60,6 +60,8 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     package let retryEncryptionButton = ComposerBarButton(title: L10n.encryptionChangeTryAgain(), forward: true)
     /// What the buttons do.
     private let actions: RoomStandingActions
+    /// Hands off the keyboard before an explicit Accept disables every invitation action.
+    var beforeAccept: (() -> Void)?
     /// What the bar shows.
     package private(set) var shown = StandingBarContent(line: "", buttons: [])
     /// Whether an Accept pressed on this bar still runs: the bar says "Joining…" and Accept is disabled.
@@ -204,6 +206,7 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         guard !isAccepting else {
             return
         }
+        beforeAccept?()
         showAccepting()
         actions.accept { [weak self] in
             self?.endAccepting()

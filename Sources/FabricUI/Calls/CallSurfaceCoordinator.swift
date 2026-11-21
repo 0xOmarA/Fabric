@@ -11,6 +11,8 @@ package struct CallSurfaceDependencies {
     package let surfaces: any CallVideoSurfaces
     /// The device menu.
     package let deviceMenu: CallDeviceMenu
+    /// Reads local capture availability without opening the camera.
+    package let cameraUnavailable: () -> Bool
     /// Where menus open.
     package let menus: any MenuPresenting
     /// The names of the other side.
@@ -46,13 +48,14 @@ package struct CallSurfaceDependencies {
         labels: any CallLabels, activity: any AppActivitySource, display: SurfaceDisplay, ringAnchor: @escaping () -> RingMirrorAnchor = { .screen },
         showConversation: @escaping (RoomId) -> Void = { _ in }, time: TimeSource? = nil, windowFrames: any CallWindowFrames = MemoryCallWindowFrames(),
         waitsForRoomFacts: Bool = false, alerts: (any CallAlertPresenting)? = nil, poster: any AccessibilityPosting = SystemAccessibilityPoster(),
-        runScreen: WindowScreenPlacement = .process
+        runScreen: WindowScreenPlacement = .process, cameraUnavailable: @escaping () -> Bool = { false }
     ) {
         self.poster = poster
         self.runScreen = runScreen
         self.actions = actions
         self.surfaces = surfaces
         self.deviceMenu = deviceMenu
+        self.cameraUnavailable = cameraUnavailable
         self.menus = menus
         self.labels = labels
         self.activity = activity
@@ -315,7 +318,8 @@ package final class CallSurfaceCoordinator {
 
     /// Takes one session change.
     package func apply(_ snapshot: CallSessionSnapshot) {
-        apply(CallFacts(snapshot, after: facts[snapshot.call.room]))
+        let unavailable = dependencies.cameraUnavailable()
+        apply(CallFacts(snapshot, after: facts[snapshot.call.room], cameraUnavailable: unavailable))
     }
 
     /// Takes the facts of a session change: remembers them and applies the surfaces the plan wants. After `shutDown()`

@@ -124,6 +124,16 @@ package enum AppKitFormLayout {
         return stack
     }
 
+    /// A field and the accessory that adjusts its value, sharing one input row.
+    package static func inputRow(field: NSView, accessory: NSView) -> NSStackView {
+        let row = NSStackView(views: [field, accessory])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 8
+        row.translatesAutoresizingMaskIntoConstraints = false
+        return row
+    }
+
     /// Arranges the title, close, body, notice and footer on a sheet surface of the requested width.
     package static func installSheet(
         in surface: NSView, width: CGFloat, inset: CGFloat, title: NSView, subtitle: NSView?, close: NSView,
@@ -192,6 +202,23 @@ package enum AppKitFormLayout {
         line.spacing = 8
         line.translatesAutoresizingMaskIntoConstraints = false
         return line
+    }
+
+    /// Places the progress sign in the existing primary action while preserving its spoken title.
+    package static func installPendingIndicator(_ indicator: NSView, in action: NSButton, label: String) {
+        action.title = ""
+        action.setAccessibilityLabel(label)
+        action.cell?.setAccessibilityLabel(label)
+        action.toolTip = label
+        indicator.translatesAutoresizingMaskIntoConstraints = false
+        action.addSubview(indicator)
+        let side = FormFeedbackStyle.progressSide
+        NSLayoutConstraint.activate([
+            indicator.widthAnchor.constraint(equalToConstant: side),
+            indicator.heightAnchor.constraint(equalToConstant: side),
+            indicator.centerXAnchor.constraint(equalTo: action.centerXAnchor),
+            indicator.centerYAnchor.constraint(equalTo: action.centerYAnchor),
+        ])
     }
 
     /// Publishes a fitting size only when the current body asks for a different one.

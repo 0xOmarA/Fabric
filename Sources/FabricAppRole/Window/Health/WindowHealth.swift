@@ -152,11 +152,26 @@ package final class WindowHealth {
         footer.show(footer.lines, palette: sidebarPalette)
     }
 
+    /// The active storage problem of the shown account, also used at the head of Settings › Storage.
+    private let storageNotice = ObservedValue<HealthCard?>(nil)
+
+    /// The same card the window draws for an active storage problem, when it has one to show.
+    package var storageWarning: HealthCard? { storageNotice.value }
+
+    /// Publishes a changed storage card or clears one that no longer applies to this account.
+    private func showStorageWarning(_ card: HealthCard?) {
+        let storage: HealthCard? = if let card, case .health(.storage) = card.fact { card } else { nil }
+        if storage != storageNotice.value {
+            storageNotice.value = storage
+        }
+    }
+
     /// Draws the card, the footer and the locked state from the shown session's facts.
     package func refresh() {
         guard let session else {
             relay.target = nil
             card.show(nil)
+            showStorageWarning(nil)
             footer.show([])
             showBanner(nil)
             apply(.active)
@@ -164,11 +179,13 @@ package final class WindowHealth {
         }
         relay.target = session.health.actions
         window?.restrictionAlerts.observe(session.health.restriction, of: session)
+        window?.refreshSearchConnection(for: session)
         let drawn = Self.drawn(
             tiers: session.health.tiers, restriction: session.health.restriction, notices: session.serverNotices.current.notices,
             dismissedNotices: dismissedNotices, migration: session.migrationProgress, wording: HealthWording(user: session.surface.account.userId),
             standing: session.listModel.standing, bootstrap: session.listModel.bootstrap, pathOffline: session.health.isOffline)
         card.show(drawn.card)
+        showStorageWarning(drawn.card)
         let lines = footer.lines
         footer.show(drawn.lines, palette: sidebarPalette)
         let width = footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth

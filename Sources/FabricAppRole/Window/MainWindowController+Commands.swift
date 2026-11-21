@@ -130,7 +130,11 @@ extension MainWindowController: MenuCommandHandling {
             focus.focus(.searchField)
             searchField.noteFocus()
         case .findInConversation: findInConversation()
-        case .home: session?.chooseScope(.all)
+        case .home:
+            if let session {
+                session.chooseScope(.all)
+                openFirstHomeIfNeeded(in: session)
+            }
         case .directMessages: session?.chooseView(.directMessages)
         case .mentions: showMentionsView()
         case .toggleInspector: toggleDetails()
@@ -475,7 +479,7 @@ extension MainWindowController: MenuCommandHandling {
             }
             switch lookup {
             case .existing(let room):
-                session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
+                session.show(room, anchor: session.openingAnchor(for: room), thread: .main, focusConversation: true)
                 self.parts.recording.record(.navigated(.room(session.surface.key, room)))
             case .unreadable:
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
@@ -750,7 +754,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         closeForm()
-        session.show(room, anchor: .liveEnd, thread: .main)
+        session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
     }
 

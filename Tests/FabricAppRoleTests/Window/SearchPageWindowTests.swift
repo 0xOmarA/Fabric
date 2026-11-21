@@ -507,6 +507,36 @@ struct SearchPageWindowTests {
         #expect(asked >= 1)
     }
 
+    /// Starting a toolbar edit or submitting a replacement query dismisses the previous results picker.
+    @Test func toolbarSearchDismissesThePreviousQuerysFacet() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let controller = open.window
+        let window = try #require(controller.window)
+        let page = try await Self.usePage(in: open, query: "message from:\(AppScene.alice.rawValue)")
+        let search = try #require(controller.search)
+        let chip = try #require(page.chips.first { $0.role == .in })
+        let original = page.model.text.text
+        window.makeFirstResponder(page.document)
+
+        // Act
+        page.openFacet(.conversations, under: chip)
+        window.makeFirstResponder(controller.searchField.field)
+        let focused = (closed: page.popover == nil, query: page.model.text.text)
+        page.openFacet(.conversations, under: chip)
+        controller.searchField.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        let edited = page.popover == nil
+        window.makeFirstResponder(page.document)
+        page.openFacet(.conversations, under: chip)
+        await open.scene.settled { search.search(for: "another query") }
+        let submitted = (closed: page.popover == nil, query: page.model.text.text)
+        await open.close()
+
+        // Assert
+        #expect(focused.closed && focused.query == original && edited)
+        #expect(submitted.closed && submitted.query == "another query")
+    }
+
     /// Puts the new page in `open`'s window over the messages its store holds and searches `query` from the field.
     static func usePage(in open: OpenWindow, query: String) async throws -> SearchResultsPageController {
         try await usePage(in: open, corpus: try corpus(of: open.rooms, messages: 40), query: query) { $0.cards.count == 30 }

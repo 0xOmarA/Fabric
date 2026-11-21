@@ -1,0 +1,228 @@
+public import AppKit
+
+/// One resolved shadow of a free-standing shell card.
+package struct FloatingCardShadow {
+    /// The opaque shadow hue and separate opacity.
+    package let colour: CGColor
+    /// The resolved opacity.
+    package let opacity: Float
+    /// The spread provided to Core Animation.
+    package let radius: CGFloat
+    /// The distance downward in window coordinates.
+    package let offsetY: CGFloat
+
+    /// A resolved shadow prepared for the compositor.
+    package init(colour: CGColor, opacity: Float, radius: CGFloat, offsetY: CGFloat) {
+        self.colour = colour
+        self.opacity = opacity
+        self.radius = radius
+        self.offsetY = offsetY
+    }
+}
+
+/// The measured outline and palette of C30, resolved for the card's placement by its window.
+package struct FloatingCardPaint {
+    /// The clipped content backing.
+    package let fill: CGColor
+    /// The four corners by reading direction.
+    package let radii: CornerRadii
+    /// The rim or increased-contrast line.
+    package let edge: CGColor?
+    /// The width of the rim or line.
+    package let edgeWidth: CGFloat
+    /// Whether the preceding card already supplies the leading rim.
+    package let openLeadingEdge: Bool
+    /// The leading divider or free-standing highlight, where each is visible.
+    package let seam: CGColor?
+    /// The highlighted top edge.
+    package let highlight: CGColor?
+    /// The resolved width of the seam and highlight.
+    package let lineWidth: CGFloat
+    /// The shadows the card casts where it floats.
+    package let shadows: [FloatingCardShadow]
+
+    /// A complete card appearance from the active window's theme and placement.
+    package init(
+        fill: CGColor, radii: CornerRadii, edge: CGColor?, edgeWidth: CGFloat,
+        openLeadingEdge: Bool, seam: CGColor?, highlight: CGColor?, lineWidth: CGFloat, shadows: [FloatingCardShadow]
+    ) {
+        self.fill = fill
+        self.radii = radii
+        self.edge = edge
+        self.edgeWidth = edgeWidth
+        self.openLeadingEdge = openLeadingEdge
+        self.seam = seam
+        self.highlight = highlight
+        self.lineWidth = lineWidth
+        self.shadows = shadows
+    }
+}
+
+/// The C30 card owns the surface, mask and decoration above its mounted content.
+open class FloatingCardSurface: NSView {
+    /// The opaque surface that clips the card's native child views.
+    package let contentView: NSView
+    /// The tight and soft shadows behind the card.
+    private let shadows = [CALayer(), CALayer()]
+    /// The decoration above the child views, outside their clip.
+    private let overlay = CardEdgeOverlay()
+    /// The card's dark-mode highlight inside its own clip.
+    private let highlight = CALayer()
+    /// Following the card's corners, independent of the content.
+    private let highlightClip = CALayer()
+    /// The rim or contrast stroke on top of the card.
+    private let edge = ComponentInsideEdgeLayer()
+    /// A hairline at the leading edge.
+    private let seam = CALayer()
+    /// The last physically applied radii.
+    package private(set) var appliedRadii: CornerRadii
+
+    /// The width of the visible inside outline, or zero.
+    package var edgeWidth: CGFloat {
+        edge.isHidden ? 0 : edge.lineWidth
+    }
+
+    /// Mounts the clipped content and its uninterrupted overlay once.
+    package init(frame: CGRect, initialRadii: CornerRadii) {
+        appliedRadii = initialRadii
+        contentView = NSView(frame: CGRect(origin: .zero, size: frame.size))
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        for shadow in shadows {
+            layer?.addSublayer(shadow)
+        }
+        contentView.wantsLayer = true
+        contentView.autoresizingMask = [.width, .height]
+        contentView.layer?.cornerCurve = .continuous
+        contentView.layer?.masksToBounds = true
+        addSubview(contentView)
+        overlay.wantsLayer = true
+        overlay.autoresizingMask = [.width, .height]
+        addSubview(overlay)
+        for line in [highlight, seam, highlightClip] {
+            line.actions = ["bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "backgroundColor": NSNull()]
+        }
+        highlightClip.addSublayer(highlight)
+        overlay.layer?.addSublayer(highlightClip)
+        overlay.layer?.addSublayer(seam)
+        overlay.layer?.addSublayer(edge)
+    }
+
+    /// A card needs its placement and palette.
+    public required init?(coder: NSCoder) { nil }
+
+    /// The content and overlaid decoration keep one frame.
+    override open func layout() {
+        super.layout()
+        contentView.frame = bounds
+        overlay.frame = bounds
+    }
+
+    /// The host resolves the new palette during layout.
+    override public func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+
+    /// Paints the complete surface using the current placement and appearance.
+    package func applyPaint(_ paint: FloatingCardPaint) {
+        let radii = paint.radii
+        appliedRadii = radii
+        guard let surface = contentView.layer else {
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        surface.backgroundColor = paint.fill
+
+        let flipped = contentView.isFlipped
+        let leftToRight = userInterfaceLayoutDirection == .leftToRight
+        let outline = Self.path(in: bounds, radii: radii, flipped: flipped, leftToRight: leftToRight)
+        if radii.isUniform {
+            surface.mask = nil
+            surface.cornerRadius = radii.topLeading
+        } else {
+            surface.cornerRadius = 0
+            let mask = CAShapeLayer()
+            mask.path = outline
+            surface.mask = mask
+        }
+        highlightClip.frame = bounds
+        highlightClip.masksToBounds = radii.isUniform
+        highlightClip.cornerRadius = radii.isUniform ? radii.topLeading : 0
+        highlightClip.cornerCurve = .continuous
+        let highlightMask = CAShapeLayer()
+        highlightMask.path = outline
+        highlightClip.mask = radii.isUniform ? nil : highlightMask
+
+        surface.borderWidth = 0
+        edge.placeEdge(in: bounds, width: paint.edgeWidth, colour: paint.edge) { inset, half in
+            if paint.openLeadingEdge {
+                return Self.path(in: inset, radii: radii.shrunk(by: half), flipped: flipped, leftToRight: leftToRight, openLeading: half)
+            }
+            return radii.isUniform
+                ? ComponentShapes.continuousRoundedRect(inset, radius: max(0, radii.topLeading - half))
+                : Self.path(in: inset, radii: radii.shrunk(by: half), flipped: flipped, leftToRight: leftToRight)
+        }
+        let line = paint.lineWidth
+        seam.isHidden = paint.seam == nil
+        seam.backgroundColor = paint.seam
+        seam.frame = CGRect(x: leftToRight ? 0 : bounds.width - line, y: 0, width: line, height: bounds.height)
+        highlight.isHidden = paint.highlight == nil
+        highlight.backgroundColor = paint.highlight
+        highlight.frame = CGRect(x: 0, y: bounds.height - line, width: bounds.width, height: line)
+
+        for (index, shadow) in shadows.enumerated() {
+            guard paint.shadows.indices.contains(index) else {
+                shadow.isHidden = true
+                continue
+            }
+            let value = paint.shadows[index]
+            shadow.isHidden = false
+            shadow.frame = bounds
+            shadow.shadowPath = outline
+            shadow.shadowColor = value.colour
+            shadow.shadowOpacity = value.opacity
+            shadow.shadowRadius = value.radius
+            shadow.shadowOffset = CGSize(width: 0, height: isFlipped ? value.offsetY : -value.offsetY)
+        }
+    }
+
+    /// The card's outline with `radii` without its leading side: from the leading end of the top edge, `overshoot`
+    /// past it so the line reaches the card's edge, round the trailing corners to the same point of the bottom edge.
+    nonisolated package static func path(in rect: CGRect, radii: CornerRadii, flipped: Bool, leftToRight: Bool, openLeading overshoot: CGFloat) -> CGPath {
+        let right = leftToRight ? (top: radii.topTrailing, bottom: radii.bottomTrailing) : (top: radii.topLeading, bottom: radii.bottomLeading)
+        let left = leftToRight ? (top: radii.topLeading, bottom: radii.bottomLeading) : (top: radii.topTrailing, bottom: radii.bottomTrailing)
+        let topY = flipped ? rect.minY : rect.maxY, bottomY = flipped ? rect.maxY : rect.minY
+        let path = CGMutablePath()
+        if leftToRight {
+            path.move(to: CGPoint(x: rect.minX - overshoot, y: topY))
+            path.addArc(tangent1End: CGPoint(x: rect.maxX, y: topY), tangent2End: CGPoint(x: rect.maxX, y: bottomY), radius: right.top)
+            path.addArc(tangent1End: CGPoint(x: rect.maxX, y: bottomY), tangent2End: CGPoint(x: rect.minX, y: bottomY), radius: right.bottom)
+            path.addLine(to: CGPoint(x: rect.minX - overshoot, y: bottomY))
+        } else {
+            path.move(to: CGPoint(x: rect.maxX + overshoot, y: topY))
+            path.addArc(tangent1End: CGPoint(x: rect.minX, y: topY), tangent2End: CGPoint(x: rect.minX, y: bottomY), radius: left.top)
+            path.addArc(tangent1End: CGPoint(x: rect.minX, y: bottomY), tangent2End: CGPoint(x: rect.maxX, y: bottomY), radius: left.bottom)
+            path.addLine(to: CGPoint(x: rect.maxX + overshoot, y: bottomY))
+        }
+        return path
+    }
+
+    /// The card's outline with `radii`, in a space that is flipped (top-left) or not, mirrored right to left.
+    nonisolated package static func path(in rect: CGRect, radii: CornerRadii, flipped: Bool, leftToRight: Bool = true) -> CGPath {
+        let left = leftToRight ? (top: radii.topLeading, bottom: radii.bottomLeading) : (top: radii.topTrailing, bottom: radii.bottomTrailing)
+        let right = leftToRight ? (top: radii.topTrailing, bottom: radii.bottomTrailing) : (top: radii.topLeading, bottom: radii.bottomLeading)
+        let topY = flipped ? rect.minY : rect.maxY, bottomY = flipped ? rect.maxY : rect.minY
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: rect.minX + left.bottom, y: bottomY))
+        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: bottomY), tangent2End: CGPoint(x: rect.maxX, y: topY), radius: right.bottom)
+        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: topY), tangent2End: CGPoint(x: rect.minX, y: topY), radius: right.top)
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: topY), tangent2End: CGPoint(x: rect.minX, y: bottomY), radius: left.top)
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: bottomY), tangent2End: CGPoint(x: rect.maxX, y: bottomY), radius: left.bottom)
+        path.closeSubpath()
+        return path
+    }
+}

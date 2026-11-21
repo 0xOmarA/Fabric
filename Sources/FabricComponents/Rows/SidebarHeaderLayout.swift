@@ -64,9 +64,14 @@ package enum SidebarHeaderLayout {
             self.chevron = chevron
         }
 
+        /// Formats the full and compact title in the same typeface and ink.
+        package func formattedTitle(_ words: String) -> NSAttributedString {
+            NSAttributedString(string: words, attributes: title)
+        }
+
         /// Applies the same typography to the header's native labels in every scope.
-        package func apply(title words: String, name: NSTextField, topic topicField: NSTextField, unread caption: NSTextField, chevron image: NSImageView) {
-            name.attributedStringValue = NSAttributedString(string: words, attributes: title)
+        package func apply(title words: NSAttributedString, name: NSTextField, topic topicField: NSTextField, unread caption: NSTextField, chevron image: NSImageView) {
+            name.attributedStringValue = words
             topicField.font = topic.0
             topicField.textColor = topic.1
             caption.font = unread.0
@@ -102,7 +107,9 @@ package enum SidebarHeaderLayout {
     nonisolated package struct Frames {
         /// The primary words.
         package let name: CGRect
-        /// Whether the title exhausted its width before the commands.
+        /// Whether the short title fits in the space left by the controls.
+        package let usesCompactName: Bool
+        /// Whether the displayed title exhausted its width before the commands.
         package let truncated: Bool
         /// The space's second line.
         package let topic: CGRect
@@ -116,9 +123,16 @@ package enum SidebarHeaderLayout {
         package let unread: Toggle?
     }
 
+    /// Measures with the native cell that will draw the title.
+    package static func measureName(_ text: NSAttributedString, in field: NSTextField, ascent: CGFloat) -> Label {
+        field.attributedStringValue = text
+        field.sizeToFit()
+        return Label(size: field.frame.size, ascent: ascent)
+    }
+
     /// Measures the header in leading-to-trailing coordinates before the host mirrors its native views.
     nonisolated package static func frames(
-        width: CGFloat, metrics: Metrics, name: Label, topic: Label, buttons count: Int,
+        width: CGFloat, metrics: Metrics, name: Label, compactName: Label? = nil, topic: Label, buttons count: Int,
         chevron: CGSize?, unread: (caption: CGSize, control: CGSize)?
     ) -> Frames {
         let top = (metrics.baseline - name.ascent).rounded()
@@ -142,8 +156,17 @@ package enum SidebarHeaderLayout {
         }
         let textEnd = toggle?.caption.minX ?? occupied
         let reserve = chevron.map { $0.width + chevronGap } ?? 0
-        let maximum = max(textEnd - titleClearance - metrics.leading - reserve, 0)
-        let nameFrame = CGRect(x: metrics.leading - labelPadding, y: top, width: min(name.size.width, maximum), height: name.size.height)
+        let textStart = metrics.leading - labelPadding
+        let maximum = max(textEnd - titleClearance - textStart - reserve, 0)
+        let fittingName: Label? = if let compactName, name.size.width > maximum, compactName.size.width <= maximum {
+            compactName
+        } else {
+            nil
+        }
+        let shownName = fittingName ?? name
+        let nameFrame = CGRect(
+            x: textStart, y: (metrics.baseline - shownName.ascent).rounded(),
+            width: min(shownName.size.width, maximum), height: shownName.size.height)
         let arrow = chevron.map { size in
             CGRect(x: nameFrame.maxX + chevronGap, y: (centre - size.height / 2).rounded(), width: size.width, height: size.height)
         }
@@ -152,7 +175,7 @@ package enum SidebarHeaderLayout {
         }
         let topicFrame = CGRect(x: metrics.leading - labelPadding, y: (metrics.baseline + topicBaseline - topic.ascent).rounded(),
                                 width: min(topic.size.width, max(width - metrics.leading - topicTrailing, 0)), height: topic.size.height)
-        return Frames(name: nameFrame, truncated: metrics.leading + name.size.width + reserve + titleClearance > textEnd,
+        return Frames(name: nameFrame, usesCompactName: fittingName != nil, truncated: shownName.size.width > maximum,
                       topic: topicFrame, chevron: arrow, menu: menu, buttons: buttons, unread: toggle)
     }
 

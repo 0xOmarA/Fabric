@@ -155,7 +155,7 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Design/Components/AvatarView+SuitePicture.swift": [0, 0, 1, 0, 0],
         "FabricUI/Design/Components/DeleteMessageModal.swift": [1, 0, 0, 1, 0],
         "FabricUI/Design/Components/PopoverList.swift": [1, 0, 1, 0, 0],
-        "FabricUI/Design/Gallery/GallerySamples.swift": [1, 0, 3, 0, 0],
+        "FabricUI/Design/Gallery/GallerySamples.swift": [1, 0, 2, 0, 0],
         "FabricUI/Details/DetailsCardView.swift": [2, 0, 0, 0, 0],
         "FabricUI/Details/DetailsMembersFeed.swift": [0, 0, 1, 0, 0],
         "FabricUI/Details/DetailsMembersView.swift": [1, 0, 0, 0, 0],

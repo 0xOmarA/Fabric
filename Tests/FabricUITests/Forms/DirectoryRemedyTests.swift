@@ -1,4 +1,6 @@
 import AppKit
+import FabricAccount
+import FabricAPI
 import FabricCore
 import FabricPresentation
 import FabricTestTime
@@ -65,6 +67,32 @@ struct DirectoryRemedyTests {
         #expect(model.state.rooms == (paginated ? [oldRoom, newRoom] : [newRoom]))
         #expect(retry.title == FormsCopy.tryAgain)
         #expect(page.searchBox?.text == "unsubmitted draft")
+    }
+
+    /// A guest-only refusal has a plain explanation and does not offer an action the directory cannot honour.
+    @Test func guestRefusalExplainsWhyWithoutAnAccountAction() async throws {
+        // Arrange
+        let server = try ServerName("private.example.org")
+        var script = ScriptedRoomGateways.Script()
+        script.search = { _, _ in .hiddenFromGuests(server) }
+        let capabilities = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
+        let model = DirectoryModel(directory: ScriptedRoomGateways(script), capabilities: capabilities, time: ManualTimeSource().timeSource)
+        let page = DirectoryPageController(model: model, server: server.rawValue, placement: .window(CGSize(width: 820, height: 640)))
+        page.createAccount = {}
+        let window = DirectoryPointerTests.window(for: page)
+        defer { window.close() }
+        await model.settled()
+
+        // Act
+        DirectoryPointerTests.apply(page, in: window)
+        let fields = DirectoryPointerTests.views(of: NSTextField.self, in: page.view)
+        let text = try #require(fields.first { $0.stringValue == RoomCopy.notice(.hiddenFromGuests(server)) })
+        let actions = DirectoryPointerTests.views(of: FormButton.self, in: page.view)
+
+        // Assert
+        #expect(text.font?.pointSize == 13 && text.alignment == .center)
+        #expect(actions.allSatisfy { $0.title != FormsCopy.createAccount })
+        #expect(DirectoryPointerTests.views(of: FormWeatherLine.self, in: page.view).isEmpty)
     }
 
     /// The server, search and pagination cursor sent to the directory.

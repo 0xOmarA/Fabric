@@ -48,6 +48,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private let loadingDelay = ModelTasks()
     /// Whether the first-sync grace period has started.
     private var awaitsFirstSync = false
+    /// Retains the actionable failure of one scoped store read beside the last usable list.
+    private var failedScope: (space: RoomId, notice: InlineNoticeView)?
+    /// The scoped Retry target, when a space read failed.
+    package var scopeRetryButton: NSButton? { failedScope?.notice.retry }
     /// The C38 view occupying an empty list body.
     private var emptyView: NSView?
     /// The visible empty state of this scope.
@@ -335,9 +339,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Frames the list from the footer lines' top edge (`footerHeight`, the pane's foot while none show) up to the
     /// header's rule: the footer has no backdrop, so a list that ran on under it would draw its rows under the lines.
     private func frameList() {
+        let inset = FabricMetric[.listRowInset]
+        let width = max(view.bounds.width - inset * 2, 0)
+        let noticeHeight = failedScope?.notice.height(forWidth: width) ?? 0
         let layout = SidebarViewportLayout(
             in: view.bounds, headerHeight: header.height, ruleHeight: headerRuleHeight, heldHeight: heldStrip.height,
-            footerHeight: footerHeight, liveListHeight: 2 * rowDensity.rowHeight(environment.listSize))
+            footerHeight: footerHeight, liveListHeight: 2 * rowDensity.rowHeight(environment.listSize),
+            noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0)
+        failedScope?.notice.frame = CGRect(x: inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
         header.frame = layout.header
         headerRule.frame = layout.headerRule
         headerRule.isHidden = layout.headerRule.height == 0
@@ -389,6 +398,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         self.model = model
         stopLoadingRows()
+        updateScopedRetry(nil)
         showEmptyView(nil, as: nil)
         model.setUnreadRows(needsUnreadRows)
         displayed = []
@@ -408,6 +418,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         defer {
             updateEmptyList()
             updateLoadingRows(model)
+            updateScopedRetry(model.failedSpace)
         }
         let (target, scope, sections) = observedItems(of: model)
         let nextSpace = SidebarSpace(sections, locale: environment.locale)
@@ -602,8 +613,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor and keeps focus in the
-    /// list, or collapses or expands the section whose header has the cursor; false with no cursor.
+    /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor, or collapses or
+    /// expands the section whose header has the cursor; false with no cursor.
     package func openUnderCursor() -> Bool {
         let index = cursorIndex
         guard rows.indices.contains(index) else {
@@ -708,6 +719,24 @@ package final class RoomListViewController: NSViewController, FrameClient {
         loadingDelay.cancelAll()
         loadingRows?.removeFromSuperview()
         loadingRows = nil
+    }
+
+    /// Keeps the previous results usable and puts the retry above them when the requested space fails.
+    private func updateScopedRetry(_ space: RoomId?) {
+        guard isViewLoaded, failedScope?.space != space else { return }
+        failedScope?.notice.removeFromSuperview()
+        failedScope = nil
+        if let space {
+            let retry = StateAction.tryAgain { [weak self] in
+                guard let self, model?.failedSpace == space else { return }
+                model?.refresh()
+            }
+            let notice = makeInlineRetryNotice(sentence: "Conversations in this space couldn’t be loaded.", retry: retry,
+                appearance: DesignAppearance(view.effectiveAppearance))
+            failedScope = (space, notice)
+            view.addSubview(notice)
+        }
+        frameList()
     }
 
     /// The inputs retained while the empty view remains the same.
@@ -860,6 +889,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         withObservationTracking {
             let content = model.content
             _ = model.freshness
+            _ = model.failedSpace
             switch content {
             case .loaded(let loaded), .failedKeeping(let loaded, _): return (content.items, loaded.output.scope, loaded.output.sections)
             case .loading, .failed: return (content.items, .account, .none)
@@ -1519,7 +1549,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         selectedRoom = item.id
         selectedSection = section
         focus(nil)
-        let origin: OpenOrigin = table.keyboardFocus == .focused ? .keyboard : .pointer
+        let origin: OpenOrigin = table.isMovingKeyboardCursor ? .selection : .pointer
         environment.open(item.id, origin)
         reloadRows()
     }
@@ -1713,8 +1743,10 @@ package struct RoomListEnvironment {
 nonisolated package enum OpenOrigin: Sendable, Equatable {
     /// A pointer click: focus moves to the room's composer.
     case pointer
-    /// The keyboard inside the list: focus stays in the list.
+    /// The keyboard explicitly opened a conversation: focus moves to its composer.
     case keyboard
+    /// The user moved the list cursor: the visible conversation follows while the list keeps the keyboard.
+    case selection
 }
 
 /// Counts of one room list view, so tests check the reorder rules with numbers.

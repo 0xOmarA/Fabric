@@ -149,6 +149,15 @@ package final class LinkButtonPresentation {
         return CGSize(width: size.width.rounded(.up), height: max(size.height.rounded(.up), role.minimumHeight))
     }
 
+    /// Styles a transcript's native link while its row owns the target and click policy.
+    package static func setTitle(
+        _ title: String, on button: NSButton, font: NSFont, ink: NSColor, alignment: NSTextAlignment = .natural
+    ) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = alignment
+        button.attributedTitle = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph])
+    }
+
     /// Resolves title and image roles in the current appearance and updates the native title.
     package func refresh(_ button: NSButton) {
         guard !applyingLook else {
