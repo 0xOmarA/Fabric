@@ -29,6 +29,8 @@ nonisolated package enum FormsCopy {
     package static let add = "Add"
     /// Save Changes.
     package static let saveChanges = "Save Changes"
+    /// Shown while the selected room setting is written.
+    package static let savingSettings = "Saving changes…"
     /// Try Again.
     package static let tryAgain = "Try Again"
     /// Edit.

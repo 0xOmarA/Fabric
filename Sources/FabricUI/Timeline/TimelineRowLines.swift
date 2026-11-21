@@ -1,5 +1,6 @@
 package import AppKit
 internal import Foundation
+package import FabricComponents
 package import FabricCore
 internal import FabricE2EE
 internal import FabricMedia
@@ -452,58 +453,37 @@ nonisolated package enum TimelineRowLines {
         let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
         switch item.content {
         case .undecryptable(_, let reason):
+            let words = UndecryptableText.line(of: reason)
             switch UndecryptableText.showing(reason) {
             case .waiting:
-                // While a key may still come, the waiting row's words and nothing else (DESIGN 3.8.3).
-                drawing.lines.append(
-                    RowLine(text: UndecryptableText.line(of: reason) + "…", frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .placeholder))
+                appendCompactNotice(words + "…", leading: leading, top: top, height: height, width: textWidth, into: &drawing)
             case .unable:
                 drawing.marks.append(
-                    RowMark(frame: NSRect(x: leading, y: line + 3, width: 16, height: 16), shape: .symbol(.xmarkShield, size: 13, weight: .regular, colour: .metaText)))
-                let text = UndecryptableText.line(of: reason)
-                if let why = UndecryptableText.link(of: reason) {
-                    linkedLine(text, link: why, leading: leading + 20, top: top, height: height, width: max(textWidth - 20, 0), into: &drawing)
-                } else {
-                    drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading + 20, y: top, width: max(textWidth - 20, 0), height: height), style: .placeholder))
-                }
+                    RowMark(
+                        frame: TranscriptNoticeLayout.mark(at: CGPoint(x: leading, y: line)),
+                        shape: .symbol(.xmarkShield, size: TranscriptNoticeLayout.symbolSize, weight: .regular, colour: .metaText)))
+                let inset = TranscriptNoticeLayout.markedTextInset
+                appendCompactNotice(words, action: UndecryptableText.link(of: reason),
+                                    leading: leading + inset, top: top, height: height, width: textWidth - inset, into: &drawing)
             }
             if let history = context.historyKeys, history.row == item.id {
-                // Once per conversation, under the newest message from before this Mac: what may bring their keys.
-                // Its words wrap at the text column, never cut, and its fix follows the last line, or takes a line of its
-                // own when it does not fit there.
-                let lineHeight = TimelineRowMetrics.noticeHeight
-                // The history block occupies the space after the notice, including the row's bottom padding.
-                let blockTop = line + lineHeight + (TimelineRowMetrics.historyKeysAbove + TimelineRowMetrics.runBottom) / 2
-                let wordsFont = RowLineStyle.secondary.font
-                let linkFont = RowLineStyle.failure.font
-                let ascent = max(wordsFont.ascender, linkFont.ascender)
-                let descent = min(wordsFont.descender, linkFont.descender)
-                let baselineOffset = (lineHeight + ascent + descent) / 2
-                let layout = historyKeysLayout(history, width: textWidth)
-                for (index, words) in layout.lines.enumerated() {
-                    let lineTop = blockTop + CGFloat(index) * lineHeight
-                    drawing.lines.append(
-                        RowLine(
-                            text: words, frame: NSRect(x: leading, y: lineTop, width: textWidth, height: lineHeight),
-                            style: .secondary, baseline: lineTop + baselineOffset))
-                }
-                let linkTop = blockTop + CGFloat(layout.linkLine) * lineHeight
-                let linkFrame = NSRect(x: leading + layout.linkX, y: linkTop, width: layout.linkWidth, height: lineHeight)
-                drawing.inlineAction = InlineFix(action: history.fix.action, title: history.fix.title, frame: linkFrame, baseline: linkTop + baselineOffset)
+                let blockTop = line + TimelineRowMetrics.noticeHeight + (TranscriptNoticeLayout.historyGap + TimelineRowMetrics.runBottom) / 2
+                appendNotice(historyLayout(history, width: textWidth), action: history.fix.action,
+                             style: .secondary, leading: leading, top: blockTop, into: &drawing)
             }
         case .unsupported:
             drawing.marks.append(
                 RowMark(
-                    frame: NSRect(x: leading, y: line + 3, width: 16, height: 16), shape: .symbol(.exclamationmarkCircle, size: 13, weight: .regular, colour: .metaText)))
-            drawing.lines.append(
-                RowLine(
-                    text: TimelineText.summary(of: item.content, context: context), frame: NSRect(x: leading + 20, y: top, width: max(textWidth - 20, 0), height: height),
-                    style: .placeholder))
+                    frame: TranscriptNoticeLayout.mark(at: CGPoint(x: leading, y: line)),
+                    shape: .symbol(.exclamationmarkCircle, size: TranscriptNoticeLayout.symbolSize, weight: .regular, colour: .metaText)))
+            let inset = TranscriptNoticeLayout.markedTextInset
+            appendCompactNotice(TimelineText.summary(of: item.content, context: context),
+                                leading: leading + inset, top: top, height: height, width: textWidth - inset, into: &drawing)
         case .awaitingDecryption:
-            drawing.lines.append(
-                RowLine(text: L10n.timelineAwaitingDecryption() + "…", frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .placeholder))
+            appendCompactNotice(L10n.timelineAwaitingDecryption() + "…", leading: leading, top: top, height: height, width: textWidth, into: &drawing)
         case .fromUnverifiedDevice:
-            linkedLine(TimelineText.summary(of: item.content, context: context), link: .showMessage, leading: leading, top: top, height: height, width: textWidth, into: &drawing)
+            appendCompactNotice(TimelineText.summary(of: item.content, context: context), action: .showMessage,
+                                leading: leading, top: top, height: height, width: textWidth, into: &drawing)
         case .location(let location) where LocationCard(location) != nil:
             if let card = LocationCard(location) {
                 locationCard(card, top: line + TimelineRowMetrics.mediaAbove, textWidth: textWidth, locale: context.locale, into: &drawing)
@@ -541,34 +521,35 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
-    /// The line under the newest message from before this Mac in a text column `width` wide: its words broken at their
-    /// spaces into lines, the fix after the last of them 8 pt on when it fits there, else at the start of a line of its
-    /// own; `lineCount` is the lines the two take, which the row's height counts.
-    package static func historyKeysLayout(_ history: HistoryKeysLine, width: CGFloat) -> HistoryKeysLayout {
-        let font = RowLineStyle.secondary.font
-        let title = history.fix.title
-        let linkWidth = min(ceil(measure(title, font: RowLineStyle.failure.font)) + 2, width)
-        let lines = wrapped(history.words, font: font, width: width)
-        let last = lines.last.map { ceil(measure($0, font: font)) + 1 } ?? 0
-        if !lines.isEmpty, last + 8 + linkWidth <= width {
-            return HistoryKeysLayout(lines: lines, linkLine: lines.count - 1, linkX: last + 8, linkWidth: linkWidth)
-        }
-        return HistoryKeysLayout(lines: lines, linkLine: lines.count, linkX: 0, linkWidth: linkWidth)
+    /// The row's measured history explanation and actionable remedy.
+    package static func historyLayout(_ history: HistoryKeysLine, width: CGFloat) -> TranscriptNoticeLayout {
+        TranscriptNoticeLayout(
+            text: history.words, title: history.fix.title, textFont: RowLineStyle.secondary.font,
+            linkFont: RowLineStyle.failure.font, width: width, flow: .wrapped)
     }
 
-    /// A notice's sentence in the placeholder's grey italic, as Slack sets a hidden or unreadable message, then `link` in
-    /// the link colour: Show Message on a collapsed message, Encryption Settings… on one this Mac cannot decrypt. The
-    /// sentence gives way first in a narrow column; the link stays whole, and VoiceOver offers it as the row's action.
-    private static func linkedLine(
-        _ text: String, link: TimelineRowAction, title: String? = nil, style: RowLineStyle = .placeholder, leading: CGFloat, top: CGFloat, height: CGFloat,
-        width: CGFloat, into drawing: inout RowDrawing
+    /// Measures a replacement message and reserves space for its inline action when offered.
+    private static func appendCompactNotice(
+        _ text: String, action: TimelineRowAction? = nil, leading: CGFloat, top: CGFloat, height: CGFloat, width: CGFloat, into drawing: inout RowDrawing
     ) {
-        let title = title ?? link.title
-        let linkWidth = min(ceil(measure(title, font: RowLineStyle.failure.font)) + 2, width)
-        let wordsWidth = min(ceil(measure(text, font: style.font)) + 1, max(width - 8 - linkWidth, 0))
-        drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top, width: wordsWidth, height: height), style: style))
-        let x = wordsWidth > 0 ? leading + wordsWidth + 8 : leading
-        drawing.inlineAction = InlineFix(action: link, title: title, frame: NSRect(x: x, y: top - 1.5, width: linkWidth, height: height + 2))
+        let layout = TranscriptNoticeLayout(
+            text: text, title: action?.title, textFont: RowLineStyle.placeholder.font,
+            linkFont: RowLineStyle.failure.font, width: width, flow: .compact(height: height))
+        appendNotice(layout, action: action, style: .placeholder, leading: leading, top: top, into: &drawing)
+    }
+
+    /// Places the kit's geometry into the transcript's existing drawing and native action.
+    private static func appendNotice(
+        _ layout: TranscriptNoticeLayout, action: TimelineRowAction?, style: RowLineStyle, leading: CGFloat, top: CGFloat, into drawing: inout RowDrawing
+    ) {
+        for line in layout.lines {
+            drawing.lines.append(
+                RowLine(text: line.text, frame: line.frame.offsetBy(dx: leading, dy: top), style: style, baseline: line.baseline.map { top + $0 }))
+        }
+        if let action, let link = layout.link {
+            drawing.inlineAction = InlineFix(
+                action: action, title: link.title, frame: link.frame.offsetBy(dx: leading, dy: top), baseline: link.baseline.map { top + $0 })
+        }
     }
 
     /// A file or audio clip's card (DESIGN C42, `rich-content/050`): a 360 x 60 pt card with a hairline edge, a 40 pt
@@ -772,27 +753,7 @@ nonisolated package enum TimelineRowLines {
     /// The height of a cancelled upload's notice in a text column of `textWidth`: its title line, then its explanation
     /// wrapped at its spaces onto as many lines as the column needs, so nothing of it is cut off in a narrow window.
     package static func noticeHeight(title: String, text: String, textWidth: CGFloat) -> CGFloat {
-        noticeTitleLine + CGFloat(wrapped(text, font: RowLineStyle.summary.font, width: textWidth).count) * noticeTextLine
-    }
-
-    /// `text` broken at its spaces into lines no wider than `width` in `font`; a word wider than the column keeps a
-    /// line of its own.
-    static func wrapped(_ text: String, font: NSFont, width: CGFloat) -> [String] {
-        var lines: [String] = []
-        var current = ""
-        for word in text.split(separator: " ") {
-            let candidate = current.isEmpty ? String(word) : current + " " + word
-            if current.isEmpty || ceil(measure(candidate, font: font)) + 1 <= width {
-                current = candidate
-            } else {
-                lines.append(current)
-                current = String(word)
-            }
-        }
-        if !current.isEmpty {
-            lines.append(current)
-        }
-        return lines
+        noticeTitleLine + CGFloat(TranscriptNoticeLayout.wrappedWords(text, font: RowLineStyle.summary.font, width: textWidth).count) * noticeTextLine
     }
 
     /// The quiet notice where an own message was whose upload the user cancelled after its file reached the server (owner
@@ -818,7 +779,7 @@ nonisolated package enum TimelineRowLines {
             offersDismiss
             ? InlineFix(action: .dismissNotice, title: dismissTitle, frame: NSRect(x: leading + titleWidth + 8, y: top + 1.5, width: dismissWidth, height: line - 4))
             : nil
-        for (index, words) in wrapped(text, font: RowLineStyle.summary.font, width: textWidth).enumerated() {
+        for (index, words) in TranscriptNoticeLayout.wrappedWords(text, font: RowLineStyle.summary.font, width: textWidth).enumerated() {
             let frame = NSRect(x: leading, y: top + line + CGFloat(index) * noticeTextLine, width: textWidth, height: noticeTextLine)
             drawing.lines.append(RowLine(text: words, frame: frame, style: .summary))
         }
@@ -1305,22 +1266,5 @@ nonisolated package enum TimelineRowLines {
     /// The width `text` takes in `font` on one line.
     package static func measure(_ text: String, font: NSFont) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: font]).width
-    }
-}
-
-/// Where the line under the newest message from before this Mac draws in its column (`TimelineRowLines.historyKeysLayout`).
-nonisolated package struct HistoryKeysLayout: Sendable, Equatable {
-    /// The words, line by line.
-    package let lines: [String]
-    /// The line the fix stands on, counted from 0: the last words' line, or the one after it.
-    package let linkLine: Int
-    /// The fix's distance from the column's leading edge.
-    package let linkX: CGFloat
-    /// The fix's width.
-    package let linkWidth: CGFloat
-
-    /// The lines the words and the fix take together.
-    package var lineCount: Int {
-        max(lines.count, linkLine + 1)
     }
 }

@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricAPI
 internal import FabricAccount
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRuntime
@@ -161,7 +162,7 @@ package final class SignInContainer: NSViewController, NSMenuItemValidation {
 
     /// Builds the container.
     package override func loadView() {
-        view = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 600))
+        view = NSView(frame: NSRect(origin: .zero, size: SetupPageMetrics.containerSize))
     }
 
     /// Frames the form over the whole container.
