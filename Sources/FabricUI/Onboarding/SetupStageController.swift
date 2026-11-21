@@ -202,7 +202,7 @@ final class SetupStageDriver {
 /// ```
 package final class SetupStageController: NSViewController {
     /// The sheet's width: Slack's sign-in column with 60 pt beside it.
-    package static let width: CGFloat = 520
+    package static let width = SetupPageMetrics.authenticationSheetWidth
     /// The stage model.
     package let model: UIAStageModel
     /// The page view.

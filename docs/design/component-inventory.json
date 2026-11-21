@@ -2189,5 +2189,46 @@
     ],
     "call": "\\b(?:(?:ProfilePictureEditorView|ProfilePhotoButton|ProfilePhotoCropEditor)\\s*\\(|class\\s+\\w+\\s*:\\s*ProfilePictureEditorView\\b)",
     "bypass": "\\b(?:class|struct)\\s+\\w*(?:ProfilePictureEditorView|ProfilePhotoCropEditor)\\b"
+  },
+  {
+    "name": "SetupNotice",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupNoticeLayout.swift"
+    ],
+    "call": "\\bSetupNoticeLayout\\.(?:status|warning|callout)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupCalloutPlate\\s*[:{]"
+  },
+  {
+    "name": "RecoveryKeyCard",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/RecoveryKeyCard.swift",
+      "Sources/FabricComponents/Onboarding/RecoveryKeyCardView.swift"
+    ],
+    "call": "\\b(?:RecoveryKeyCardView|RecoveryKeyCard)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+RecoveryKeyCardView\\s*[:{]"
+  },
+  {
+    "name": "SetupDecorativeRows",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupDecorativeRows.swift"
+    ],
+    "call": "\\bSetupDecorativeRows\\.(?:headingImage|header|divider|actions)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupDecorativeRows\\s*[:{]"
+  },
+  {
+    "name": "SetupInlineRows",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupInlineRows.swift"
+    ],
+    "call": "\\bSetupInlineRows\\.(?:aligned|registration|agreement)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupInlineRows\\s*[:{]"
+  },
+  {
+    "name": "SetupTextLayout",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupTextLayout.swift"
+    ],
+    "call": "\\bSetupTextLayout\\.(?:fittedTitle|inlineGlyph)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupTextLayout\\s*[:{]"
   }
 ]

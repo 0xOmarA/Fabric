@@ -8,52 +8,47 @@ internal import FabricMedia
 enum SetupText {
     /// The kicker over a first-run title: 13 pt Regular in `metaText`, Slack's "Step 5 of 5" (gallery
     /// `03-more-web-flows-date-unknown/06-guided-tutorial/01`, 2x: 13 pt, #746E73).
-    static let kickerFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
+    static let kickerFont = FabricFont.font(size: SetupTextMetrics.captionPointSize, weight: .regular, design: .standard)
     /// Text fields: Slack's 18 pt field text and placeholder.
-    static let fieldFont = FabricFont.font(size: 18, weight: .regular, design: .standard)
+    static let fieldFont = FabricFont.font(size: SetupTextMetrics.fieldPointSize, weight: .regular, design: .standard)
     /// A secure field's content: the system font, whose bullets AppKit's resting cell and secure field editor draw on one
     /// line, centred in the box with the insertion point (Lato's sit 5 pt apart between the two); its placeholder is
     /// `fieldFont`, drawn by the field's own cell (`SetupSecureInputCell`).
     static let secureFieldFont = FabricFont.setupSecret
     /// The server inside the user name field's trailing end, Bold, as Slack's ".slack.com" suffix (`states/004`).
-    static let fieldSuffixFont = FabricFont.font(size: 18, weight: .bold, design: .standard)
+    static let fieldSuffixFont = FabricFont.font(size: SetupTextMetrics.fieldPointSize, weight: .bold, design: .standard)
     /// Link buttons: 15 pt, Slack's helper links.
-    static let linkFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
+    static let linkFont = FabricFont.font(size: SetupTextMetrics.helpPointSize, weight: .regular, design: .standard)
     /// Create Account…: 15 pt Bold, as Slack's helper lines end in a bold link.
-    static let linkEmphasisFont = FabricFont.font(size: 15, weight: .bold, design: .standard)
+    static let linkEmphasisFont = FabricFont.font(size: SetupTextMetrics.helpPointSize, weight: .bold, design: .standard)
     /// Lines, notices and the divider's word: 15 pt Regular.
-    static let lineFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
+    static let lineFont = FabricFont.font(size: SetupTextMetrics.helpPointSize, weight: .regular, design: .standard)
     /// The divider's word: 16 pt Regular capitals, Slack's "OR" (`states/002`: 11.5 pt capitals).
-    static let dividerFont = FabricFont.font(size: 16, weight: .regular, design: .standard)
+    static let dividerFont = FabricFont.font(size: SetupTextMetrics.dividerPointSize, weight: .regular, design: .standard)
     /// The primary button's and the method buttons' titles: 18 pt Bold (`states/002`: 13 pt capitals).
-    static let buttonFont = FabricFont.font(size: 18, weight: .bold, design: .standard)
+    static let buttonFont = FabricFont.font(size: SetupTextMetrics.fieldPointSize, weight: .bold, design: .standard)
     /// The leading button of a sign-in page (Back, Cancel): 15 pt Bold.
-    static let quietButtonFont = FabricFont.font(size: 15, weight: .bold, design: .standard)
+    static let quietButtonFont = FabricFont.font(size: SetupTextMetrics.helpPointSize, weight: .bold, design: .standard)
     /// The leading button of an onboarding step (Skip for Now, Later, Not Now): Slack's "Skip this step" in 18 pt Bold, in
     /// `metaText` (#616061; Slack's core is #606060). Measured like for like in gallery `02-desktop-onboarding/05` at its 1.406 px
     /// per pt (1800 px for Slack's 1280 pt window): "Skip this step" is 150.5 px of ink, 107.0 pt, where Lato Bold 18
     /// sets the same words 105.6 pt; the step's other 18 pt Bold title runs past Fabric's by the same share ("Copy Invite
     /// Link" 182.7 px, 129.9 pt, against 128.3), which is the browser's rasteriser, not the size or the weight. "Skip for
     /// Now" is 103.5 pt only because its words are shorter.
-    static let stepSkipFont = FabricFont.font(size: 18, weight: .bold, design: .standard)
+    static let stepSkipFont = FabricFont.font(size: SetupTextMetrics.fieldPointSize, weight: .bold, design: .standard)
     /// The device grant's code: 28 pt Semibold monospaced digits (`deviceGrantCode`).
-    static let grantCodeFont = FabricFont.font(size: 28, weight: .semibold, design: .monospacedDigits)
+    static let grantCodeFont = FabricFont.font(size: SetupTextMetrics.grantPointSize, weight: .semibold, design: .monospacedDigits)
     /// The line height of 15 pt lines.
-    static let lineHeight: CGFloat = 22
+    static let lineHeight = SetupTextMetrics.helpLineHeight
     /// A field's error or weather line under it: 13 pt Regular, Slack's field error (`states/030` at 2x: 13 pt #B02B46).
     /// Measured like for like at 2x, the stems differ by the rasteriser, not the face: Slack's "h" stem is 2.2 px of ink
     /// (`.@@.`) and its "T" 2.55, and Lato Regular's own outline at 26 px, rasterised by plain coverage, gives the same
     /// 2.2 and 2.55; Fabric's render gives 3.1 for both, because CoreText's font smoothing thickens every stem by about
     /// 0.45 pt in all of Fabric's text, where the Chromium capture draws without it. Size, weight, colour and place match.
-    static let fieldLineFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
+    static let fieldLineFont = FabricFont.font(size: SetupTextMetrics.captionPointSize, weight: .regular, design: .standard)
     /// An onboarding step's lead: 15 pt Regular on 22, Slack's step lead (`states/012` at 1x: 15 pt, 22 pt lines; gallery
     /// `06-guided-tutorial/01`).
-    static let stepBodyFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
-
-    /// The success mark's point size: the height of Slack's brand mark, which the header stands in for.
-    static let headerSymbolSize: CGFloat = 28
-    /// The square the success mark is centred in.
-    static let headerSymbolSide: CGFloat = 32
+    static let stepBodyFont = FabricFont.font(size: SetupTextMetrics.helpPointSize, weight: .regular, design: .standard)
 
     /// `text` in `font` and `colour`, aligned.
     static func plain(_ text: String, font: NSFont, colour: ColourRole, alignment: NSTextAlignment, lineHeight: CGFloat? = nil) -> NSAttributedString {
@@ -89,53 +84,9 @@ enum SetupText {
         return attributes
     }
 
-    /// The smallest size a title steps down to in the main window's narrow list pane.
-    static let minimumTitleSize: CGFloat = 16
-
-    /// The title at the largest size from `setupTitle`'s 26 pt down to 16 pt at which every word fits `width` and the
-    /// whole fits two lines, so a long server name is never broken inside or cut off in the list pane; the 16 pt title
-    /// when nothing larger fits. In the setup window's 360 pt column every title keeps its 26 pt.
+    /// Chooses the largest kit title that fits the column and its measured line limit.
     static func title(_ text: String, fitting width: CGFloat, alignment: NSTextAlignment = .center) -> NSAttributedString {
-        let full = titleAttributes(alignment)
-        guard let font = full[.font] as? NSFont else {
-            return title(text, alignment: alignment)
-        }
-        var size = font.pointSize.rounded(.down)
-        var attributes = full
-        while size > minimumTitleSize, !fits(text, attributes, width: width, lines: 2) {
-            size -= 1
-            attributes = scaled(full, by: size / font.pointSize)
-        }
-        return NSAttributedString(string: text, attributes: attributes)
-    }
-
-    /// Whether `text` in `attributes`, drawn as the title's label draws it (`SetupLabel`, whose cell pads the text),
-    /// fits `width` in at most `lines` lines with no word wider than the width.
-    private static func fits(_ text: String, _ attributes: [NSAttributedString.Key: Any], width: CGFloat, lines: Int) -> Bool {
-        let words = text.split(whereSeparator: \.isWhitespace)
-        guard words.allSatisfy({ SetupLabel(NSAttributedString(string: String($0), attributes: attributes), lines: 1).fittingWidth <= width }) else {
-            return false
-        }
-        let line = SetupLabel(NSAttributedString(string: "X", attributes: attributes), lines: 1).height(forWidth: width)
-        let whole = SetupLabel(NSAttributedString(string: text, attributes: attributes)).height(forWidth: width)
-        return whole <= line * CGFloat(lines) + 0.5
-    }
-
-    /// `attributes` with the font, line height and tracking scaled by `factor`.
-    private static func scaled(_ attributes: [NSAttributedString.Key: Any], by factor: CGFloat) -> [NSAttributedString.Key: Any] {
-        var attributes = attributes
-        if let font = attributes[.font] as? NSFont {
-            attributes[.font] = NSFont(descriptor: font.fontDescriptor, size: (font.pointSize * factor).rounded()) ?? font
-        }
-        if let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
-            paragraph.minimumLineHeight = (paragraph.minimumLineHeight * factor).rounded()
-            paragraph.maximumLineHeight = (paragraph.maximumLineHeight * factor).rounded()
-            attributes[.paragraphStyle] = paragraph
-        }
-        if let kern = attributes[.kern] as? NSNumber {
-            attributes[.kern] = kern.doubleValue * Double(factor)
-        }
-        return attributes
+        SetupTextLayout.fittedTitle(text, attributes: titleAttributes(alignment), width: width)
     }
 
     /// The body: `setupBody` (18 pt on 26) in `signInSecondaryText`, Slack's #454245 sign-in lead (`states/002`), centred,
@@ -174,25 +125,18 @@ enum SetupText {
     }
 
     /// The body's line height: `setupBody`'s 26 pt.
-    static let bodyLineHeight: CGFloat = 26
+    static let bodyLineHeight = SetupTextMetrics.bodyLineHeight
 
     /// The device grant's code, centred in `nameText`.
     static func grantCode(_ code: String) -> NSAttributedString {
         let text = NSMutableAttributedString(attributedString: plain(code, font: grantCodeFont, colour: .nameText, alignment: .center))
-        text.addAttribute(.kern, value: 2, range: NSRange(location: 0, length: text.length))
+        text.addAttribute(.kern, value: SetupTextMetrics.grantTracking, range: NSRange(location: 0, length: text.length))
         return text
     }
 
     /// A symbol as an inline glyph in `colour`, sitting on the text's baseline.
     static func glyphString(_ image: NSImage, colour: ColourRole, font: NSFont) -> NSAttributedString {
-        let attachment = NSTextAttachment()
-        let tinted = image.copy() as? NSImage ?? image
-        tinted.isTemplate = true
-        attachment.image = tinted
-        attachment.bounds = CGRect(x: 0, y: (font.capHeight - image.size.height) / 2, width: image.size.width, height: image.size.height)
-        let string = NSMutableAttributedString(attachment: attachment)
-        string.addAttribute(.foregroundColor, value: FabricColor.color(colour), range: NSRange(location: 0, length: string.length))
-        return string
+        SetupTextLayout.inlineGlyph(image, ink: FabricColor.color(colour), font: font)
     }
 }
 
@@ -216,98 +160,53 @@ enum SetupNoticeRow {
         }
     }
 
-    /// The callout, Slack's yellow note under its email field (gallery `02-desktop-onboarding/01`, measured at the
-    /// replica's scale): a `SetupCalloutPlate` in `signInNoteFill` with its pointer up toward the field, the sentence in
-    /// 15 pt `bodyText` on 22 and its actions as Slack's links ("Change") in 15 pt `link` on the next line, 16 pt apart;
-    /// the sentence and the first link both start at the plate's text inset, where Slack's start (27.5 px in at the
-    /// capture's 1800 px).
+    /// The yellow field-attached note with the links the page offers.
     @MainActor
     private static func calloutRow(_ text: String, links: [SetupLink], host: SetupPageView) -> SetupRow {
-        let plate = SetupCalloutPlate(contrast: host.contrast)
         let label = SetupLabel(SetupText.plain(text, font: SetupText.lineFont, colour: .bodyText, alignment: .left, lineHeight: SetupText.lineHeight))
-        let buttons = calloutLinks(links, host: host)
-        plate.addSubview(label)
-        buttons.forEach(plate.addSubview)
-        let inset = SetupCalloutPlate.textInset
-        let top = SetupCalloutPlate.pointerHeight + SetupCalloutPlate.topPadding
-        let textWidth = host.rowWidth - 2 * inset
-        let textHeight = max(SetupText.lineHeight, label.height(forWidth: textWidth + 2 * label.textInset))
-        let origins = NoticeActionFlow.place(sizes: buttons.map { $0.frame.size }, from: inset, to: host.rowWidth - inset, gap: 16, rowGap: 0)
-        let linksHeight = buttons.isEmpty ? 0 : max(SetupText.lineHeight, origins.height)
-        let height = top + textHeight + linksHeight + SetupCalloutPlate.bottomPadding
-        let linksTop = top + textHeight
-        return SetupRow(kind: .callout, height: height, views: [plate]) { frame in
-            plate.frame = frame
-            label.frame = CGRect(x: inset - label.textInset, y: top, width: textWidth + 2 * label.textInset, height: textHeight)
-            place(buttons, at: origins.origins, top: linksTop)
+        let actions = buttons(links, font: SetupText.lineFont, host: host)
+        let contrast = host.contrast
+        return SetupNoticeLayout.callout(label, actions: actions, width: host.rowWidth, lineHeight: SetupText.lineHeight) { appearance in
+            FabricColor.resolved(.signInNoteFill, in: DesignAppearance(appearance, contrast: contrast)).color
         }
     }
 
-    /// The callout's links as Slack's: borderless 15 pt `link` buttons.
-    @MainActor
-    private static func calloutLinks(_ links: [SetupLink], host: SetupPageView) -> [NSButton] {
-        var buttons: [NSButton] = []
-        for item in links {
-            let button = ContentLinkButton(title: item.title, font: SetupText.lineFont)
-            button.contrast = host.contrast
-            button.isEnabled = item.isEnabled
-            host.bind(button, to: item.action)
-            buttons.append(button)
-        }
-        return buttons
-    }
-
-    /// Places each link button, whose title starts at its leading edge, at its origin's x, its title on the 22 pt line
-    /// its origin's y starts under `top`, `SetupCalloutPlate.linkDrop` under the frame's centred place so its baseline is
-    /// a text line's.
-    @MainActor
-    private static func place(_ buttons: [NSButton], at origins: [CGPoint], top: CGFloat) {
-        for (button, origin) in zip(buttons, origins) {
-            let lineTop = top + origin.y
-            button.frame.origin = CGPoint(x: origin.x, y: lineTop + ((SetupText.lineHeight - button.frame.height) / 2).rounded() + SetupCalloutPlate.linkDrop)
-        }
-    }
-
-    /// Slack's 12 pt spinner (`SetupSpinner`, never AppKit's spoked wheel), 6 pt, then the words in 15 pt `metaText`, at
-    /// the column's leading edge; the words alone when `spins` is false, because the page's primary carries the spinner
-    /// of the request that runs.
+    /// A waiting or completed sentence, with a spinner only when it supplies the page's progress indication.
     @MainActor
     private static func statusRow(_ text: String, centred: Bool, spins: Bool, host: SetupPageView) -> SetupRow {
         let side = SetupSpinner.statusSide
         let spinner = spins ? SetupSpinner(side: side, colour: .metaText, contrast: host.contrast, motion: host.motion) : nil
         let label = SetupLabel(SetupText.plain(text, font: SetupText.lineFont, colour: .metaText, alignment: .left, lineHeight: SetupText.lineHeight), lines: 2)
         label.setVoiceOverRole(.staticText)
-        let indent: CGFloat = spinner == nil ? 0 : side + 6
-        let textWidth = host.rowWidth - indent
-        let height = max(SetupText.lineHeight, label.height(forWidth: textWidth))
-        let lineWidth = min(textWidth, label.fittingWidth)
-        return SetupRow(kind: .notice, height: height, views: (spinner.map { [$0] } ?? []) + [label]) { frame in
-            let x = centred ? (frame.midX - (indent + lineWidth) / 2).rounded() : frame.minX
-            spinner?.frame = CGRect(x: x, y: frame.minY + ((SetupText.lineHeight - side) / 2).rounded(), width: side, height: side)
-            label.frame = CGRect(x: x + indent, y: frame.minY, width: centred ? lineWidth : textWidth, height: height)
-        }
+        return SetupNoticeLayout.status(label, spinner: spinner, side: side, lineHeight: SetupText.lineHeight, width: host.rowWidth, centred: centred)
     }
 
-    /// Projects the field refusal or weather copy and the available native links into the kit.
+    /// An input refusal or a weather line with the appropriate semantic ink.
     @MainActor
     private static func glyphLineRow(_ text: String, colour: ColourRole, links: [SetupLink], host: SetupPageView) -> SetupRow {
         let font = SetupText.fieldLineFont
-        let label = SetupLabel(
-            SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: InlineNoticeView.fieldLineHeight))
-        let buttons: [NSButton] = links.map { link in
+        let line = SetupTextMetrics.captionLineHeight
+        let label = SetupLabel(SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: line))
+        return SetupNoticeLayout.warning(
+            label, image: RefusalTriangle.image(), ink: FabricColor.color(colour), lineHeight: line, font: font, width: host.rowWidth,
+            actions: buttons(links, font: font, host: host))
+    }
+
+    /// The links and their existing native actions.
+    @MainActor
+    private static func buttons(_ links: [SetupLink], font: NSFont, host: SetupPageView) -> [NSButton] {
+        links.map { link in
             let button = ContentLinkButton(title: link.title, font: font)
             button.contrast = host.contrast
             button.isEnabled = link.isEnabled
             host.bind(button, to: link.action)
             return button
         }
-        let notice = InlineNoticeView(
-            sentence: label, tint: FabricColor.color(colour),
-            placement: .field(textInset: label.textInset, fontDescender: font.descender), actions: buttons)
-        return SetupRow(kind: .fieldLine, height: notice.height(forWidth: host.rowWidth), views: [notice]) { frame in
-            notice.frame = frame
-            notice.layoutSubtreeIfNeeded()
-        }
+    }
+
+    /// The baseline used for the notice's text and triangle.
+    static func baseline(of font: NSFont, lineHeight: CGFloat) -> CGFloat {
+        SetupNoticeLayout.baseline(of: font, lineHeight: lineHeight)
     }
 }
 
@@ -329,10 +228,22 @@ package final class SetupMethodButton: SetupPointerButton {
     /// An onboarding step's button: its corner radius, its edge and the space beside its content.
     static let step = (radius: SetupButtonMetrics.stepCorner, edge: SetupButtonMetrics.stepEdge, padding: SetupButtonMetrics.stepPadding)
 
-    /// The width `method`'s step button takes: its image and title at 18 pt with 16 pt beside them.
+    /// The width of a step action, with the recovery card's smaller file actions.
     static func stepWidth(of method: SetupMethod) -> CGFloat {
-        contentWidth(of: method, size: titleSizes[0], image: method.image != .none) + 2 * step.padding
+        let padding = isRecoveryFileAction(method) ? SettingsButtonGeometry.textPadding : step.padding
+        return contentWidth(of: method, size: stepTitleSize(for: method), image: method.image != .none) + 2 * padding
     }
+
+    /// The text measure for a step method or a compact file action.
+    static func stepTitleSize(for method: SetupMethod) -> CGFloat {
+        isRecoveryFileAction(method) ? SetupButtonMetrics.recoveryActionTitle : titleSizes.first ?? SetupText.buttonFont.pointSize
+    }
+
+    /// Whether the action belongs to the recovery card's Copy and Save controls.
+    private static func isRecoveryFileAction(_ method: SetupMethod) -> Bool {
+        method.action == .copyRecoveryKey || method.action == .saveRecoveryKey
+    }
+
     /// The least space between the content and each side edge.
     static let inset = SetupButtonMetrics.methodInset
     /// The space above and below a title that wraps.
@@ -405,7 +316,8 @@ package final class SetupMethodButton: SetupPointerButton {
         let room = width - 2 * Self.inset
         showsImage = method.image != .none && Self.contentWidth(of: method, size: titleSize, image: true) <= room
         wraps = Self.contentWidth(of: method, size: titleSize, image: showsImage) > room
-        fittedHeight = wraps ? max(Self.height, Self.titleHeight(of: method, size: titleSize, width: room) + 2 * Self.wrappedPadding) : Self.height
+        let minimum = Self.isRecoveryFileAction(method) ? SetupButtonMetrics.recoveryActionHeight : Self.height
+        fittedHeight = wraps ? max(minimum, Self.titleHeight(of: method, size: titleSize, width: room) + 2 * Self.wrappedPadding) : minimum
     }
 
     /// Keeps the visible title, image and spoken name in the same state.
@@ -1066,79 +978,8 @@ final class SetupPrimaryButtonCell: SetupPointerButtonCell {
     }
 }
 
-/// The callout's plate (DESIGN 3.22.2), Slack's yellow note (gallery `02-desktop-onboarding/01`, measured at the capture's
-/// scale): `signInNoteFill`, radius 4, with a 20 pt wide, 10 pt tall pointer on its top edge 36 pt in from its leading
-/// edge, pointing up at the field it concerns. The view is the plate with the pointer's 10 pt above it.
-package final class SetupCalloutPlate: NSView {
-    /// The pointer's height above the plate.
-    static let pointerHeight = SetupPageMetrics.calloutPointerHeight
-    /// The pointer's width at its base.
-    static let pointerWidth: CGFloat = 20
-    /// The pointer's centre from the plate's leading edge.
-    static let pointerCentre: CGFloat = 36
-    /// The plate's corner radius.
-    static let radius: CGFloat = 4
-    /// Where the sentence's and the links' glyphs start inside the plate: Slack's 27.5 px at the replica's 2.18 px per pt.
-    static let textInset: CGFloat = 12
-    /// The space between the plate's top and the sentence's line, so its capitals start 14.7 pt down as Slack's.
-    static let topPadding: CGFloat = 7
-    /// The space between the links' line and the plate's bottom, so the plate ends 24.5 pt under the links' capitals.
-    static let bottomPadding: CGFloat = 10.5
-    /// How much lower than centred a link's 18 pt frame sits on its 22 pt line, so the links' lines are 22.25 pt apart
-    /// from the sentence's as Slack's are.
-    static let linkDrop: CGFloat = 2.5
-    /// The display options' contrast.
-    let contrast: ContrastSetting
-
-    /// A plate in the fill `contrast` resolves.
-    init(contrast: ContrastSetting) {
-        self.contrast = contrast
-        super.init(frame: .zero)
-    }
-
-    /// Plates are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-down coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The plate's rectangle, under the pointer.
-    package var plateRect: CGRect {
-        CGRect(x: 0, y: Self.pointerHeight, width: bounds.width, height: max(0, bounds.height - Self.pointerHeight))
-    }
-
-    /// The pointer's tip.
-    package var pointerTip: CGPoint {
-        CGPoint(x: Self.pointerCentre, y: 0)
-    }
-
-    /// The fill now.
-    package var fillColour: NSColor {
-        FabricColor.resolved(.signInNoteFill, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color
-    }
-
-    /// Draws the plate and its pointer.
-    override package func draw(_ dirtyRect: NSRect) {
-        fillColour.setFill()
-        NSBezierPath(roundedRect: plateRect, xRadius: Self.radius, yRadius: Self.radius).fill()
-        let pointer = NSBezierPath()
-        pointer.move(to: CGPoint(x: Self.pointerCentre - Self.pointerWidth / 2, y: Self.pointerHeight + 0.5))
-        pointer.line(to: pointerTip)
-        pointer.line(to: CGPoint(x: Self.pointerCentre + Self.pointerWidth / 2, y: Self.pointerHeight + 0.5))
-        pointer.close()
-        pointer.fill()
-    }
-
-    /// Redraws in the new appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-}
+/// The sign-in callout rendered by the component kit.
+package typealias SetupCalloutPlate = FabricComponents.SetupCalloutPlate
 
 /// The page's leading button (Back, Cancel, Skip for Now, Not Now), Slack's quiet text button ("Skip this step",
 /// gallery `02-desktop-onboarding/05`): Bold `metaText` with no bezel, 15 pt centred under the primary on a sign-in page

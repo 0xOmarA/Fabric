@@ -152,9 +152,4 @@ package struct FormSectionBody<Content: View>: View {
 
     /// The inset after a field confirmation's actions.
     package static var confirmationBottom: CGFloat { 10 }
-
-    /// Keeps every character in a shown recovery key equally wide.
-    package static func recoveryKey(_ displayed: String) -> some View {
-        Text(displayed).font(.system(.body, design: .monospaced))
-    }
 }
