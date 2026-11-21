@@ -792,18 +792,11 @@ extension MainWindowController: MenuCommandHandling {
         timeline.restoreSearchJump(jump)
     }
 
-    /// Restyles the timeline at `size` and keeps it in the window's preferences; the shown room's rows are measured again
-    /// at the new size (cached layouts are keyed by the old style and never reused).
+    /// Restyles and persists the size. The mounted transcript observes the style and replaces its measured rows in place.
     func applyTextSize(_ size: TextSize) {
         parts.preferences.textSize = size
         textLayout.restyle(.transcript(textSize: size, appearance: textLayout.style.appearance))
         settingsValuesChanged()
-        guard let model = timeline.model, let session else {
-            return
-        }
-        let jump = timeline.searchJump
-        timeline.showAgain(model, history: session.surface.pagination)
-        timeline.restoreSearchJump(jump)
     }
 
     // MARK: Help
