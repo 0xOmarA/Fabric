@@ -112,6 +112,54 @@ struct SearchCallShortcutTests {
         #expect(menuKeys == [changed])
     }
 
+    /// Changed Find Next and Previous assignments move the chosen result in the production page.
+    @Test func changedFindKeysStepThroughRealSearchResults() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let search = try #require(open.window.search)
+        let window = try #require(open.window.window)
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { search.page.cards.count == 3 }
+        let first = try #require(search.page.cards.first?.result.record.event)
+        let last = try #require(search.page.cards.last?.result.record.event)
+        let originalSelection = search.page.chosen
+        let bindings = ShortcutBindings.shared
+        let next = SearchCallFileShortcuts.findNext
+        let previous = SearchCallFileShortcuts.findPrevious
+        let saved = [next, previous].map { command in (command, bindings.keys(for: command)) }
+        defer { for (command, keys) in saved { bindings.set(keys, for: command) } }
+        let old = try #require(next.defaultKeys.first)
+        let changed = MenuKeyEquivalent("j", [.command, .control, .option])
+        let event = try #require(MenuReachabilityTests.keyDown(changed, in: window))
+
+        // Act
+        let assignedNext = bindings.set([changed], for: next)
+        _ = try Self.press(old, in: open.window)
+        let afterOld = search.page.chosen
+        let movedNext = window.performKeyEquivalent(with: event)
+        let afterNext = search.page.chosen
+        bindings.set([], for: next)
+        let cleared = window.performKeyEquivalent(with: event)
+        let afterClear = search.page.chosen
+        let assignedPrevious = bindings.set([changed], for: previous)
+        let movedPrevious = window.performKeyEquivalent(with: event)
+        let afterPrevious = search.page.chosen
+        bindings.set(next.defaultKeys, for: next)
+        bindings.set(previous.defaultKeys, for: previous)
+        let reset = window.performKeyEquivalent(with: event)
+        _ = try Self.press(old, in: open.window)
+        let afterReset = search.page.chosen
+        await open.close()
+
+        // Assert
+        #expect(assignedNext == .available && afterOld == originalSelection, next.id)
+        #expect(movedNext && afterNext == first, next.id)
+        #expect(!cleared && afterClear == first, next.id)
+        #expect(assignedPrevious == .available && movedPrevious && afterPrevious == last, previous.id)
+        #expect(!reset && afterReset == first, next.id)
+    }
+
     /// A room where the call button is unavailable refuses the call shortcut.
     @Test func callShortcutDoesNothingInAGroupRoom() async throws {
         // Arrange
