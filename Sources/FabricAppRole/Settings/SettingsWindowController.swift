@@ -103,7 +103,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
                                       repetition: .singlePress, perform: { [weak panes] in panes?.privacyShortcut(action)?() })
         }
         for (command, pane, action) in SearchCallFileShortcuts.settingsUtilities {
-            window.shortcuts.register(command, isInScope: { [weak model] in model?.pane == pane },
+            window.shortcuts.register(command, isInScope: { [weak model] in model?.pane.row == .pane(pane) },
                                       isEnabled: { [weak panes] in panes?.utilityShortcut(action, in: pane) != nil },
                                       repetition: .singlePress, perform: { [weak panes] in panes?.utilityShortcut(action, in: pane)?() })
         }
@@ -630,7 +630,7 @@ package final class SettingsPanes {
     }
 
     /// Resolves the controls on the Settings pane that is already open.
-    func utilityShortcut(_ action: SettingsUtilityShortcut, in pane: SettingsPane) -> (() -> Void)? {
+    func utilityShortcut(_ action: SettingsUtilityShortcut, in pane: SettingsPaneKind) -> (() -> Void)? {
         if pane == .agents, let agents = builtAgents, let control = agents.shortcutAction(action) {
             return { agents.perform(control) }
         }

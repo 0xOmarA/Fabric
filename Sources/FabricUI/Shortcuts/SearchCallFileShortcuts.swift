@@ -259,7 +259,7 @@ nonisolated package enum SearchCallFileShortcuts {
         "settings.addAccount", title: .accountMenuAddAccount, keys: [], scope: .settings, menu: .file)
 
     /// Actions from the Agents and Storage Settings panes.
-    package static let settingsUtilities: [(ShortcutCommand, SettingsPane, SettingsUtilityShortcut)] = [
+    package static let settingsUtilities: [(ShortcutCommand, SettingsPaneKind, SettingsUtilityShortcut)] = [
         (ShortcutCommand("settings.agents.toggleAccess", title: .shortcutToggleAgentAccess, keys: [], scope: .settings, menu: .view), .agents, .toggleAgentAccess),
         (ShortcutCommand("settings.agents.retry", title: .shortcutRetryAgentAccess, keys: [], scope: .settings, menu: .view), .agents, .retryAgentAccess),
         (ShortcutCommand("settings.agents.copySetup", title: .shortcutCopyAgentSetup, keys: [], scope: .settings, menu: .view), .agents, .copyAgentSetup),

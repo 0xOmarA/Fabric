@@ -3,7 +3,7 @@ internal import FabricComponents
 package import FabricAccount
 internal import FabricAPI
 package import FabricCore
-internal import Foundation
+package import Foundation
 internal import SwiftUI
 
 /// The sentences of Settings → Accounts → Sessions.
