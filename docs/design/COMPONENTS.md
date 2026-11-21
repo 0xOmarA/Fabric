@@ -437,6 +437,8 @@ read. The opener owns temporary plaintext, selection checks and retry eligibilit
 
 ## Composer field and context
 
+`FlippedContainerView` gives the composer, its native pickers and the shell the same top-down coordinate system.
+
 `ComposerFieldChrome` wraps the native editor and its accessory views in one Liquid Glass container. The 8 pt plate
 takes a 1 pt inside outline. Pointer editing changes the outline role. Keyboard focus also draws a 4 pt outside halo.
 The placeholder passes clicks through and hides for text, marked text, a paragraph block or a replacement bar. Inline

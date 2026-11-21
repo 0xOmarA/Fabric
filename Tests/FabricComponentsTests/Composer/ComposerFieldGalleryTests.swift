@@ -615,7 +615,7 @@ struct ComposerFieldGalleryTests {
     func inlineFailureFitsBelowItsDraft(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let notice = ComposerInlineNotice(image: nil, glyphInk: .orange, font: .systemFont(ofSize: 13), ink: .labelColor)
-        let host = ComposerTopDownView()
+        let host = FlippedContainerView()
         notice.install(in: host)
         let size = CGSize(width: 160, height: 150)
         let message = "Fabric couldn't save this edit. Free some space and press Save again."
