@@ -266,6 +266,7 @@ package final class AccountSession {
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
                 listSize: ListSize.reading(.standard), avatars: avatars, options: services.timeline.environment.options,
                 open: { room, origin in opener(room, origin) }))
+        if let disclosure = services.sidebarDisclosure?(surface.key) { list.rememberDisclosure(disclosure) }
         list.workspaceName = surface.account.userId.server.rawValue
         let filtered = listModel
         rail = SpacesRailViewController(
@@ -1754,6 +1755,8 @@ package enum ShownRoom {
 package struct SessionServices {
     /// The window's frame scheduler.
     package let scheduler: any FrameScheduling
+    /// Access to saved sidebar disclosures for each account on this Mac.
+    package let sidebarDisclosure: ((AccountKey) -> SidebarDisclosureMemory)?
     /// The window's timeline controller.
     package let timeline: TimelineViewController
     /// The window's content pane.
@@ -1823,11 +1826,13 @@ package struct SessionServices {
         readingPlaces: @escaping () -> LeftPlaces = { LeftPlaces(main: nil) }, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
         typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil,
+        sidebarDisclosure: ((AccountKey) -> SidebarDisclosureMemory)? = nil,
         rejoinHeldRoom: @escaping (RoomId, AccountSession) -> Void,
         withdrawRoomRequest: @escaping (RoomId, AccountSession) -> Void,
         previewSuccessor: @escaping (RoomId, [ServerName], AccountSession) -> Void,
         heldRoomListAction: @escaping (HeldRoomListAction, RoomId, AccountSession) -> Void
     ) {
+        self.sidebarDisclosure = sidebarDisclosure
         self.storedRowCap = storedRowCap
         self.activityLinesOffered = activityLinesOffered
         self.scheduler = scheduler
