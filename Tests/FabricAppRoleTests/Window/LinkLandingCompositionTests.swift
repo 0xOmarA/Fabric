@@ -64,6 +64,35 @@ struct LinkLandingCompositionTests {
         #expect(again == .flashing)
     }
 
+    /// Escape from the recipient field reveals the mounted conversation immediately at its prior reading offset.
+    @Test func escapingNewMessagePreservesTheMountedTranscriptAndReadingPosition() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 50)
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        Self.scroll(controller, upBy: 400)
+        let model = try #require(controller.timeline.model)
+        let window = try #require(controller.window)
+        window.makeFirstResponder(controller.timeline.table)
+        let before = try #require(controller.timeline.readingPlace()?.anchors.first)
+
+        // Act
+        controller.perform(.newMessage)
+        let retained = controller.timeline.model === model
+        let blankWhileEditing = controller.pane.view.isHidden
+        let field = try #require(controller.newMessage?.pane.field)
+        let handled = field.control(field.input, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+        let after = controller.timeline.readingPlace()?.anchors.first
+        let mayReadAgain = !controller.pane.view.isHidden && controller.timeline.model === model
+        let returnedFocus = window.firstResponder === controller.timeline.table
+        await open.close()
+
+        // Assert
+        #expect(retained && blankWhileEditing && handled && mayReadAgain && returnedFocus)
+        #expect(after?.row == before.row)
+        #expect(abs((after?.offset ?? .infinity) - before.offset) <= 1)
+    }
+
     @Test func backReturnsToTheRowBeingReadAtItsOffsetAndForwardLandsOnTheLinkAgain() async throws {
         // Arrange
         let time = ManualTimeSource()

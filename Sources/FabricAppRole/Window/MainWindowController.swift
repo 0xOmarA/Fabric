@@ -490,7 +490,7 @@ package final class MainWindowController: NSWindowController {
         toolbar.window = window
         window.setContentSize(Self.initialSize)
         header.options = parts.displayOptions
-        conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
+        conversationCard.slots.fill(.header, with: ViewSlotController(content: header))
         timeline.firstRowsShown = { [weak self] in
             self?.liftPaneCurtainIfReady()
         }
@@ -1043,6 +1043,11 @@ package final class MainWindowController: NSWindowController {
     /// The rail names no account: the account tile's letter, tooltip and VoiceOver label, the own avatar's name and its
     /// presence go with the account shown before, so an account that left is never named there.
     package func showStatus(_ text: String) {
+        showWindowStatus(text)
+    }
+
+    /// Clears the prior account and shows the optional status line in the two empty panes.
+    private func showWindowStatus(_ text: String?) {
         leaveShownAccount(for: nil)
         dismissStorePage()
         session = nil
@@ -1077,7 +1082,7 @@ package final class MainWindowController: NSWindowController {
 
     /// The store page ([S31], 3.3.5) with `text` and `actions`, for `account` when one is named.
     private func showStorePage(_ text: String, of account: RegisteredAccount?, actions: FullPageActions) {
-        showStatus(text)
+        showWindowStatus(nil)
         departedShownAccount = nil
         storePageAccount = account?.key
         if let account {
@@ -1577,7 +1582,7 @@ package final class SidebarController: NSViewController {
     /// The controller shown, if any.
     package private(set) var shown: NSViewController?
     /// The status line.
-    private let status = NSTextField(wrappingLabelWithString: "")
+    private let status = CenteredStatusLine(color: LegacyStyle.color(.secondaryLabel))
     /// Holds the shown controller's view and the status line, filling the sidebar; the locked account's state hides it
     /// whole (`LockedAccountSlots`), and the sidebar never hides it itself.
     package let body = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
@@ -1587,9 +1592,6 @@ package final class SidebarController: NSViewController {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
         body.autoresizingMask = [.width, .height]
         container.addSubview(body)
-        status.alignment = .center
-        status.textColor = LegacyStyle.color(.secondaryLabel)
-        status.setVoiceOverRole(.staticText)
         body.addSubview(status)
         view = container
     }
@@ -1599,7 +1601,7 @@ package final class SidebarController: NSViewController {
         super.viewDidLayout()
         body.frame = view.bounds
         shown?.view.frame = body.bounds
-        status.frame = NSRect(x: 12, y: body.bounds.height / 2 - 20, width: max(body.bounds.width - 24, 0), height: 40)
+        status.center(in: body.bounds, region: .sidebar)
     }
 
     /// Shows `controller` in the sidebar.
@@ -1608,16 +1610,14 @@ package final class SidebarController: NSViewController {
         addChild(controller)
         body.addSubview(controller.view)
         shown = controller
-        status.isHidden = true
+        status.show(nil)
         view.needsLayout = true
     }
 
-    /// Shows `text` instead of a controller.
-    package func showStatus(_ text: String) {
+    /// Clears the controller and displays the optional fallback.
+    package func showStatus(_ text: String?) {
         remove()
-        status.stringValue = text
-        status.setVoiceOverLabel(text)
-        status.isHidden = false
+        status.show(text)
         view.needsLayout = true
     }
 

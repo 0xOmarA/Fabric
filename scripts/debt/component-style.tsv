@@ -11,13 +11,9 @@ Sources/FabricAppRole/Window/MainWindowController+PersonProfile.swift	1	width:2
 Sources/FabricAppRole/Window/MainWindowController+RoomPreview.swift	1	height:560
 Sources/FabricAppRole/Window/MainWindowController+RoomPreview.swift	1	width:640
 Sources/FabricAppRole/Window/MainWindowController+Shell.swift	1	letside:CGFloat=36
-Sources/FabricAppRole/Window/MainWindowController.swift	1	height:40
 Sources/FabricAppRole/Window/MainWindowController.swift	2	height:600
 Sources/FabricAppRole/Window/MainWindowController.swift	2	width:280
-Sources/FabricAppRole/Window/MainWindowController.swift	1	x:12
-Sources/FabricAppRole/Window/RoomPaneController.swift	2	height:40
 Sources/FabricAppRole/Window/RoomPaneController.swift	1	letcomposerHeight:CGFloat=44
-Sources/FabricAppRole/Window/RoomPaneController.swift	2	x:24
 Sources/FabricAppRole/Window/RoomStandingBar.swift	1	size:13
 Sources/FabricAppRole/Window/RoomStandingBar.swift	1	size:14
 Sources/FabricAppRole/Window/SourceWindow.swift	2	height:480
