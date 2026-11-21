@@ -43,21 +43,4 @@ struct SettingsControlRowsTests {
         #expect(questionSize == CGSize(width: 44, height: 22))
         #expect(overall == CGSize(width: 80, height: 86) && bitmap.pixelsHigh == 172)
     }
-
-    /// The visible error mark reserves one measured slot beside the note.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func errorGlyphKeepsItsSlotWithoutReplacingTheNote(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
-        let glyph = NSImage(size: CGSize(width: 8, height: 6))
-        let note = SettingsFieldNote(glyph: glyph, ink: .red) { Color.blue.frame(width: 24, height: 10) }
-        let host = NSHostingView(rootView: note.fixedSize())
-
-        // Act
-        let size = host.fittingSize
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-
-        // Assert
-        #expect(size.width == 38 && bitmap.pixelsWide == 76)
-    }
-
 }

@@ -55,32 +55,6 @@ package struct SettingsConfirmationLine<Prompt: View, Actions: View>: View {
     }
 }
 
-/// An editor refusal note whose decorative glyph aligns on the first text baseline.
-package struct SettingsFieldNote<Content: View>: View {
-    /// The explanatory text.
-    private let content: Content
-
-    /// The decorative mark for an error or warning.
-    private let glyph: NSImage
-    /// The mark's role colour in this placement.
-    private let ink: Color
-
-    /// Keeps the supplied note label and its decorative glyph together.
-    package init(glyph: NSImage, ink: Color, @ViewBuilder content: () -> Content) {
-        self.glyph = glyph
-        self.ink = ink
-        self.content = content()
-    }
-
-    /// The form row places this note below its editor.
-    package var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: SettingsControlRowMetrics.entryGap) {
-            Image(nsImage: glyph).renderingMode(.template).foregroundStyle(ink).accessibilityHidden(true)
-            content
-        }
-    }
-}
-
 /// The measured space occupied by a Settings section's existing banner component.
 package struct SettingsBannerPlacement<Banner: View>: View {
     /// The banner's fitted dimensions.
