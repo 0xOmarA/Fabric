@@ -132,6 +132,9 @@ extension MainWindowController {
     /// that window's sheets). A password sheet that waited for it shows then, unless `presentingHeld` is off because
     /// another form takes its place at once (the sheet then waits for that one).
     package func closeForm(presentingHeld: Bool = true) {
+        if case .serverSupport(let model)? = form?.kind {
+            model.cancel()
+        }
         guard let shown = form else {
             return
         }

@@ -32,6 +32,10 @@ package final class HealthLinesView: NSView {
     package var dismissed: (HealthBanner) -> Void = { _ in }
     /// The drawn card of every line or of a line's whole sentence, while it shows.
     package private(set) var detail: HealthDetailSurface?
+    /// The detail stays mounted while this same row survives a refresh.
+    private weak var detailAnchor: HealthLineRowView?
+    /// The current content height, including a list that grew or shrank.
+    private var detailHeight: CGFloat?
 
     /// The most rows the footer draws.
     package static let maximumRows = 2
@@ -69,25 +73,40 @@ package final class HealthLinesView: NSView {
             return
         }
         self.lines = lines
+        let prior = palette == self.palette ? rows : []
         self.palette = palette
-        closeDetail()
-        rows.forEach { $0.removeFromSuperview() }
+        let overflow = lines.count > Self.maximumRows
+        let visible = overflow ? Array(lines.prefix(1)) : lines
         let actions = actions
         let dismiss = dismissal
-        if lines.count <= Self.maximumRows {
-            rows = lines.map {
-                HealthLineRowView(line: $0, palette: palette, options: options, dismiss: dismiss) { action in Self.perform(action, actions: actions) }
-            }
-        } else {
-            let first = HealthLineRowView(line: lines[0], palette: palette, options: options, dismiss: dismiss) { action in
+        let options = options
+        var next = HealthLineRowView.reconcile(visible, keeping: prior) { line in
+            HealthLineRowView(line: line, palette: palette, options: options, dismiss: dismiss) { action in
                 Self.perform(action, actions: actions)
             }
-            let more = HealthLineRowView(moreCount: lines.count - 1, palette: palette) { [weak self] row in self?.showAll(from: row) }
-            rows = [first, more]
         }
-        for row in rows {
+        if overflow {
+            let count = lines.count - 1
+            let more = prior.last.flatMap { $0.line == nil ? $0 : nil }
+                ?? HealthLineRowView(moreCount: count, palette: palette) { [weak self] row in self?.showAll(from: row) }
+            more.updateOverflow(text: "\(count) more…", spoken: "\(count) more")
+            next.append(more)
+        }
+        let anchorLost = detailAnchor.map { anchor in !next.contains(where: { $0 === anchor }) } ?? false
+        let removed = rows.filter { row in !next.contains(where: { $0 === row }) }
+        let added = next.filter { row in !prior.contains(where: { $0 === row }) }
+        removed.forEach { $0.removeFromSuperview() }
+        if anchorLost {
+            closeDetail()
+        }
+        rows = next
+        for row in added {
             row.detailsAnchor = { [weak self] row, text in self?.showDetails(text, from: row) }
             addSubview(row)
+        }
+        if let detail, let popover = detail.content as? HealthLinesPopoverController {
+            detailHeight = popover.update(lines)
+            detail.card.setAccessibilityLabel("\(lines.count) lines")
         }
         invalidateIntrinsicContentSize()
         needsLayout = true
@@ -127,6 +146,7 @@ package final class HealthLinesView: NSView {
         let old = frame.origin
         super.setFrameOrigin(newOrigin)
         if old != newOrigin {
+            positionDetail()
             placementChanged()
         }
     }
@@ -134,6 +154,7 @@ package final class HealthLinesView: NSView {
     /// The footer, or a view holding it, was hidden.
     override package func viewDidHide() {
         super.viewDidHide()
+        closeDetail()
         placementChanged()
     }
 
@@ -153,6 +174,7 @@ package final class HealthLinesView: NSView {
             row.frame = CGRect(x: 0, y: y, width: bounds.width, height: height)
             y += height
         }
+        positionDetail()
         if abs(total - reportedHeight) > 0.5 {
             reportedHeight = total
             invalidateIntrinsicContentSize()
@@ -200,7 +222,7 @@ package final class HealthLinesView: NSView {
     }
 
     /// Shows `controller`'s view in Fabric's drawn card beside `row`, over the window's content; it closes on a click
-    /// outside it, on Escape, and whenever the footer's lines change (as they do when the shown account leaves).
+    /// outside it, on Escape, when its anchor leaves, or when the account changes.
     private func present(_ controller: NSViewController, label: String, from row: HealthLineRowView) {
         closeDetail()
         guard row.isInWindow, let window = FormKit.window(of: row), let host = window.contentView else {
@@ -209,6 +231,8 @@ package final class HealthLinesView: NSView {
         let surface = HealthDetailSurface(content: controller, label: label) { [weak self] surface in
             if self?.detail === surface {
                 self?.detail = nil
+                self?.detailAnchor = nil
+                self?.detailHeight = nil
             }
         }
         surface.hostWindow = window
@@ -217,15 +241,25 @@ package final class HealthLinesView: NSView {
         surface.frame = host.bounds
         surface.autoresizingMask = [.width, .height]
         host.addSubview(surface)
-        surface.place(beside: host.convert(row.bounds, from: row))
         detail = surface
+        detailAnchor = row
+        positionDetail()
         window.makeFirstResponder(surface)
     }
 
-    /// Takes the drawn card down, if it shows.
-    private func closeDetail() {
+    /// Keeps the card on the same disclosure when its placement or content height changes.
+    private func positionDetail() {
+        if let detail, let detailAnchor {
+            detail.place(beside: detail.convert(detailAnchor.bounds, from: detailAnchor), contentHeight: detailHeight)
+        }
+    }
+
+    /// Takes the drawn card down when its account or anchor leaves.
+    package func closeDetail() {
         let shown = detail
         detail = nil
+        detailAnchor = nil
+        detailHeight = nil
         shown?.close()
     }
 
@@ -309,8 +343,8 @@ package final class HealthDetailSurface: NSView {
 
     /// Places the card beside `anchor`, a rect in this view's coordinates: 8 pt after its trailing edge, its bottom on
     /// the anchor's bottom, kept 8 pt inside the bounds.
-    package func place(beside anchor: CGRect) {
-        let size = card.frame.size
+    package func place(beside anchor: CGRect, contentHeight: CGFloat? = nil) {
+        let size = CGSize(width: card.frame.width, height: contentHeight ?? card.frame.height)
         let x = min(anchor.maxX + Self.gap, bounds.width - size.width - Self.gap)
         let bottomAligned = isFlipped ? anchor.maxY - size.height : anchor.minY
         let y = min(max(bottomAligned, Self.gap), max(bounds.height - size.height - Self.gap, Self.gap))
@@ -323,7 +357,8 @@ package final class HealthDetailSurface: NSView {
             return
         }
         isClosed = true
-        if let hostWindow, hostWindow.firstResponder === self {
+        if let hostWindow, let focused = Self.owner(of: hostWindow.firstResponder) as? NSView,
+           focused === self || focused.isDescendant(of: self) {
             // A view that left the window since cannot take the keyboard back; the window keeps it then.
             let back = returnTo.flatMap { responder -> NSResponder? in
                 guard let view = responder as? NSView else {
@@ -452,7 +487,7 @@ package enum HealthLinePalette: Sendable {
 /// Supplies account status, app symbols and the current controls to the kit's C36 line.
 package final class HealthLineRowView: StatusLineView, PointerHoverable {
     /// The line's account fact, absent on the overflow disclosure.
-    package let line: HealthLine?
+    package private(set) var line: HealthLine?
     /// The host's close control, which supplies the pointer and key stop.
     package let dismissButton: HealthLineDismissButton?
     /// Reports pointer changes from the host window.
@@ -524,6 +559,33 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
     /// Rows are built from presentation data.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// A determinate row keeps its identity while the same operation advances.
+    private func canPresent(_ fact: HealthLine) -> Bool {
+        guard let line else {
+            return false
+        }
+        return line == fact || (line.progress != nil && fact.progress != nil && line.glyph == fact.glyph
+            && line.button == nil && fact.button == nil && line.dismissal == nil && fact.dismissal == nil)
+    }
+
+    /// Keeps each row where its fact or progress operation still exists.
+    static func reconcile(
+        _ facts: [HealthLine], keeping existing: [HealthLineRowView], make: (HealthLine) -> HealthLineRowView
+    ) -> [HealthLineRowView] {
+        var available = existing
+        return facts.map { fact in
+            guard let index = available.firstIndex(where: { $0.canPresent(fact) }) else {
+                return make(fact)
+            }
+            let row = available.remove(at: index)
+            if let fraction = fact.progress, row.line != fact {
+                row.line = fact
+                row.updateProgress(fraction, text: fact.text)
+            }
+            return row
+        }
     }
 
     /// Forward the existing window hit test into the kit's dismiss affordance.
@@ -640,7 +702,7 @@ private final class RowAnchor {
 /// The popover of every line (C36's "N more…"): each line with its glyph, sentence and button, in rank order.
 package final class HealthLinesPopoverController: NSViewController {
     /// The lines.
-    package let lines: [HealthLine]
+    package private(set) var lines: [HealthLine]
     /// The rows.
     package private(set) var rows: [HealthLineRowView] = []
     /// What a row's button does.
@@ -668,22 +730,35 @@ package final class HealthLinesPopoverController: NSViewController {
 
     /// One row per line, 320 pt wide, 6 pt above and below.
     override package func loadView() {
-        let width: CGFloat = 320
-        let container = FlippedClearView(frame: CGRect(x: 0, y: 0, width: width, height: 10))
+        let container = FlippedClearView(frame: CGRect(x: 0, y: 0, width: HealthDetailSurface.width, height: 10))
+        container.frame.size.height = installRows(in: container)
+        view = container
+    }
+
+    /// Reuses existing row controls and returns the new natural height for the mounting card.
+    func update(_ lines: [HealthLine]) -> CGFloat {
+        self.lines = lines
+        return installRows(in: view)
+    }
+
+    /// Lays out the rows while keeping surviving controls in the window and responder chain.
+    private func installRows(in container: NSView) -> CGFloat {
+        let prior = rows
+        rows = HealthLineRowView.reconcile(lines, keeping: prior) { line in
+            HealthLineRowView(line: line, palette: .popover, options: options, dismiss: dismiss, perform: perform)
+        }
+        prior.filter { row in !rows.contains(where: { $0 === row }) }.forEach { $0.removeFromSuperview() }
         var y: CGFloat = 6
-        let perform = perform
-        let options = options
-        let dismiss = dismiss
-        rows = lines.map { HealthLineRowView(line: $0, palette: .popover, options: options, dismiss: dismiss, perform: perform) }
         for row in rows {
-            let height = row.rowHeight(forWidth: width)
-            row.frame = CGRect(x: 0, y: y, width: width, height: height)
-            row.autoresizingMask = [.width]
-            container.addSubview(row)
+            let height = row.rowHeight(forWidth: HealthDetailSurface.width)
+            row.frame = CGRect(x: 0, y: y, width: HealthDetailSurface.width, height: height)
+            if !prior.contains(where: { $0 === row }) {
+                container.addSubview(row)
+            }
             y += height
         }
-        container.frame.size.height = y + 6
-        view = container
+        container.setAccessibilityChildren(rows)
+        return y + 6
     }
 }
 

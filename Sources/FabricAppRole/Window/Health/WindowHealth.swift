@@ -69,6 +69,7 @@ package final class WindowHealth {
     package func show(_ session: AccountSession?) {
         install()
         if self.session !== session {
+            footer.closeDetail()
             window?.restrictionAlerts.shownScopeChanged()
             self.session = session
             locked = nil

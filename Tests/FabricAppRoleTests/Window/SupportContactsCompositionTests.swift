@@ -45,6 +45,42 @@ struct SupportContactsCompositionTests {
         #expect(credentials == [.none])
     }
 
+    /// The restriction alert opens a sheet in its own account with every contact, plus the support page.
+    @Test func alertOpensTheWholeSupportDirectory() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 0)
+        let path = "/.well-known/matrix/support"
+        let document = #"{"contacts":[{"email_address":"admin@example.org","role":"m.role.admin"},{"email_address":"security@example.org","role":"m.role.security"}],"support_page":"https://support.example.org/help"}"#
+        open.scene.transport.answer(.get, path, status: 200, body: document)
+        open.scene.prompts.alertAnswer = .contactServerSupport
+        let process = try #require(open.composition.process)
+        let window = open.window
+
+        // Act
+        process.restrictions.apply(.restricted(open.account.key, .suspended, reason: nil))
+        await open.scene.settle {
+            guard case .serverSupport(let model)? = window.form?.kind else {
+                return false
+            }
+            return model.listing != nil
+        }
+        let form = window.form?.account
+        guard case .serverSupport(let model)? = window.form?.kind else {
+            Issue.record("The restriction alert did not open the support sheet")
+            await open.close()
+            return
+        }
+        let emails = model.listing?.contacts.compactMap(\.email)
+        let page = model.listing?.pageURL?.host
+        let buttons = open.scene.prompts.alerts.first?.buttons
+        await open.close()
+
+        // Assert
+        #expect(form == open.account.key)
+        #expect(emails == ["admin@example.org", "security@example.org"] && page == "support.example.org")
+        #expect(buttons == [.contactServerSupport, .ok])
+    }
+
     /// A current scope ends either with recovery or with another account taking its place.
     enum Superseding: Sendable, CaseIterable, Equatable {
         /// The same account becomes unrestricted.

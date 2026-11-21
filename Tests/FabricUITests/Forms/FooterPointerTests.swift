@@ -137,6 +137,44 @@ struct FooterPointerTests {
         #expect(firstClick)
     }
 
+    /// A progress update keeps the detail and its focused button mounted until the disclosure leaves.
+    @Test func migrationProgressKeepsTheOpenDetailsAndTheirAnchor() throws {
+        // Arrange
+        let prefix = [Self.loginItems, HealthLine.offline]
+        let bench = try FooterBench(lines: prefix + [.migration(fraction: 0.421)], order: .exitsFirst)
+        defer { bench.close() }
+        let more = try #require(bench.footer.rows.last)
+        more.button?.performClick(nil)
+        let surface = try #require(bench.footer.detail)
+        let popover = try #require(surface.content as? HealthLinesPopoverController)
+        let row = try #require(popover.rows.last)
+        let firstResponder = bench.window.firstResponder
+
+        // Act
+        bench.footer.show(prefix + [.migration(fraction: 0.422)])
+        bench.layout()
+        let beforeWordChange = row.label.stringValue
+        let stayed = bench.footer.detail === surface && bench.window.firstResponder === firstResponder && bench.footer.rows.last === more
+        bench.footer.show(prefix + [.migration(fraction: 0.439), Self.unverified])
+        bench.layout()
+        surface.layoutSubtreeIfNeeded()
+        let afterWordChange = row.label.stringValue
+        let drew = row.barFillWidth
+        let track = row.barTrackWidth
+        let retainedProgress = popover.rows[2] === row
+        let roundedHeight = surface.card.frame.height
+        let desiredHeight = popover.rows.map(\.frame.height).reduce(12, +)
+        let disclosure = more.button?.title
+        bench.footer.show([.offline])
+
+        // Assert
+        #expect(stayed && retainedProgress)
+        #expect(beforeWordChange == "Updating your messages… 42%" && afterWordChange == "Updating your messages… 43%")
+        #expect(drew == track.map { ($0 * 0.439).rounded() })
+        #expect(roundedHeight == desiredHeight && disclosure == "3 more…")
+        #expect(surface.isClosed && bench.footer.detail == nil)
+    }
+
     /// The foot banner's link in the shell's foot slot: in light it is underlined only while the pointer is over it, in
     /// dark always; it shows the hand and takes the first click; the ✕ shows the hand and its plate under the pointer.
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])

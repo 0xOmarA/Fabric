@@ -848,6 +848,8 @@ package enum PresentedFormKind {
     case activityLines(ConversationActivityModel, room: RoomId)
     /// The packs the account uses in all conversations (DESIGN.md C57 "Manage Packs…").
     case managePacks
+    /// The account's Contact Server Support sheet.
+    case serverSupport(ServerSupportSheetModel)
     /// An encryption input sheet (Enter Recovery Key…, Import Keys…, Set Up Recovery…) opened from an unreadable message's
     /// fix or the foot's reminder.
     case encryption(EncryptionSheet)
@@ -861,7 +863,7 @@ package enum PresentedFormKind {
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication: AppCopy.quitCancelsAuthentication
-        case .directory, .spaceExplorer, .roomPreview, .activityLines, .managePacks, .encryption: nil
+        case .directory, .spaceExplorer, .roomPreview, .activityLines, .managePacks, .encryption, .serverSupport: nil
         }
     }
 
@@ -870,7 +872,7 @@ package enum PresentedFormKind {
     var holdsTypedText: Bool {
         switch self {
         case .createRoom, .invite, .report: true
-        case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication, .activityLines, .managePacks, .encryption: false
+        case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport: false
         }
     }
 

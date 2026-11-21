@@ -145,6 +145,30 @@ struct StatusLineGalleryTests {
         }
     }
 
+    /// The same mounted bar updates at a fraction and percentage boundary without changing its measure.
+    @Test(arguments: Placement.all)
+    func progressAdvancesInPlace(_ placement: Placement) throws {
+        // Arrange
+        let row = Self.fixture(.progress, placement).row
+        let size = CGSize(width: 320, height: row.rowHeight(forWidth: 320))
+        let initial = try #require(ComponentGallery.bitmap(size: size, appearance: placement.appearance) { _ in row })
+        let track = try #require(row.barTrackWidth)
+        let label = row.label
+
+        // Act
+        row.updateProgress(0.421, text: "Updating your messages… 42%")
+        row.layoutSubtreeIfNeeded()
+        let subpercent = row.barFillWidth
+        row.updateProgress(0.439, text: "Updating your messages… 43%")
+        let updated = try #require(ComponentGallery.bitmap(size: size, appearance: placement.appearance) { _ in row })
+
+        // Assert
+        #expect(initial.pixelsHigh == updated.pixelsHigh)
+        #expect(row.label === label && row.accessibilityLabel() == "Updating your messages… 43%")
+        #expect(row.barFillWidth == (track * 0.439).rounded())
+        #expect(subpercent == (track * 0.421).rounded())
+    }
+
     /// Focus and pointer uncover Dismiss without moving the remedy. VoiceOver uses the same dismiss callback.
     @Test func dismissAndRemedyKeepTheirSeparateActions() throws {
         // Arrange

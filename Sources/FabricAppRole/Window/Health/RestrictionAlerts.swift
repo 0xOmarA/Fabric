@@ -3,13 +3,14 @@ internal import FabricAPI
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricSync
+internal import FabricUI
 internal import Foundation
 internal import os
 
 /// The restriction alert of DESIGN 3.24.8 (`M_USER_SUSPENDED`, `M_USER_LOCKED`; client-server-api "Account suspension"
 /// and "Account locking"): when the server reports the shown account suspended or locked, the window says so once in
 /// Slack's one-button alert, with Contact Server Support… before OK when the homeserver's support document
-/// (`/.well-known/matrix/support`) lists a support page or an email contact. The alert shows once per restriction: it
+/// (`/.well-known/matrix/support`) lists a usable HTTPS page, email or Matrix contact. The alert shows once per restriction: it
 /// shows again only after the restriction was lifted and came back, or for the other kind.
 @MainActor
 final class RestrictionAlerts {
@@ -37,6 +38,11 @@ final class RestrictionAlerts {
     private var visible: (account: AccountKey, prompt: ShownPrompt)?
     /// The support reads.
     private let tasks = ModelTasks()
+    /// Recent usable contacts, tied to the account that read them.
+    private var cached: [AccountKey: ServerSupportListing] = [:]
+    /// Accounts that most recently resolved to an offered contact or page.
+    private var offered: Set<AccountKey> = []
+
 
     /// The alerts of `window`.
     init(window: MainWindowController) {
@@ -67,7 +73,7 @@ final class RestrictionAlerts {
         occurrences[key] = Occurrence(revision: revision, scope: scopeRevision, kind: kind)
         let directory = session.surface.links.directory
         tasks.spawn { [weak self, weak session, weak host] in
-            let support = await Self.supportPage(directory)
+            let support = await Self.supportListing(directory)
             guard let self, let session, let host, self.isCurrent(session, revision: revision, host: host) else {
                 return
             }
@@ -105,21 +111,26 @@ final class RestrictionAlerts {
     }
 
     /// Marks an occurrence only when its host mounted the prompt or returned an immediate answer.
-    private func offerAlert(in session: AccountSession, revision: UInt64, on host: NSWindow, support: URL?) {
+    private func offerAlert(in session: AccountSession, revision: UInt64, on host: NSWindow, support: ServerSupportListing?) {
         let account = session.surface.key
         let user = session.surface.account.userId
         guard isCurrent(session, revision: revision, host: host), let occurrence = occurrences[account] else {
             return
         }
-        let offer: SupportOffer = support == nil ? .notOffered : .offered
+        if let support {
+            publish(support.isOffered ? .known(support) : .absent, for: account)
+        } else {
+            publish(.unknown, for: account)
+        }
+        let offer: SupportOffer = offersSupport(for: account) ? .offered : .notOffered
         let alert = RestrictionAlert(occurrence.kind, user: user, server: user.server.hostname, support: offer)
         let prompt = session.ui.alert(alert, on: host) { [weak self, weak session, weak host] button in
             guard let self, let session, let host, self.isCurrent(session, revision: revision, host: host) else {
                 return
             }
             self.occurrences[account]?.presented = true
-            if button == .contactServerSupport, let support {
-                self.window?.openExternal(support)
+            if button == .contactServerSupport {
+                self.showSupport(for: session, restriction: occurrence.kind)
             }
         }
         guard isCurrent(session, revision: revision, host: host) else {
@@ -139,22 +150,79 @@ final class RestrictionAlerts {
         }
     }
 
-    /// Where Contact Server Support… leads: the support document's page, else its first email contact as a `mailto:`
-    /// link; nil when the document lists neither or cannot be read.
-    static func supportPage(_ directory: DirectoryReader) async -> URL? {
-        let support: ServerSupport
+    /// Opens the account's C67 support sheet, which refreshes its own directory.
+    func showSupport(for session: AccountSession, restriction: AccountRestriction) {
+        guard let window, window.session === session, session.ui.isLive else {
+            return
+        }
+        let account = session.surface.key
+        let directory = session.surface.links.directory
+        let isGuest: Bool
+        if case .guest = session.capabilities.current.tokenAccess {
+            isGuest = true
+        } else {
+            isGuest = false
+        }
+        let model = ServerSupportSheetModel(
+            server: session.surface.account.userId.server.hostname, restriction: restriction, isGuest: isGuest,
+            cached: cached[account], time: window.parts.time,
+            read: { () async throws(NetworkFailure) in try await directory.supportContacts() },
+            report: { [weak self, weak window, weak session] result in
+                if let window, let session, window.session === session, session.ui.isLive {
+                    self?.publish(result, for: account)
+                }
+            },
+            open: { [weak window, weak session] url in
+                if let window, let session, window.session === session, session.ui.isLive {
+                    window.openExternal(url)
+                }
+            },
+            message: { [weak window, weak session] user in
+                guard let window, let session, window.session === session, session.ui.isLive else {
+                    return
+                }
+                window.closeForm()
+                window.openDirectMessage(with: user, in: session)
+            })
+        let controller = FormHosting.serverSupport(model, options: window.parts.displayOptions) { [weak window] in
+            window?.closeForm()
+        }
+        window.present(.serverSupport(model), in: session.ui, controller: controller)
+        model.refresh()
+    }
+
+    /// Both the alert and permanent locked page share the account's current support offer.
+    func offersSupport(for account: AccountKey) -> Bool {
+        offered.contains(account)
+    }
+
+    /// Keeps an offline copy across failures and refreshes the visible offer only when it changes.
+    private func publish(_ result: ServerSupportDirectoryChange, for account: AccountKey) {
+        let changed: Bool
+        switch result {
+        case .known(let listing):
+            cached[account] = listing
+            changed = offered.insert(account).inserted
+        case .absent:
+            cached[account] = nil
+            changed = offered.remove(account) != nil
+        case .unknown:
+            changed = offered.remove(account) != nil
+        }
+        if changed, window?.session?.surface.key == account {
+            window?.windowHealth.refresh()
+        }
+    }
+
+    /// Reads all the offered contacts from the current account's server.
+    private static func supportListing(_ directory: DirectoryReader) async -> ServerSupportListing? {
         do throws(NetworkFailure) {
-            support = try await directory.supportContacts()
+            return ServerSupportListing(try await directory.supportContacts())
+        } catch .rejected(_, status: 404) {
+            return ServerSupportListing(ServerSupport(contacts: [], page: nil))
         } catch {
             Log.ui.notice("the server's support document could not be read: \(cases: error)")
             return nil
         }
-        if let page = support.page, let url = URL(string: page), url.scheme == "https" || url.scheme == "http" {
-            return url
-        }
-        if let email = support.contacts.lazy.compactMap(\.email).first, let url = URL(string: "mailto:\(email)") {
-            return url
-        }
-        return nil
     }
 }

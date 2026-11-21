@@ -73,7 +73,7 @@ open class StatusLineView: NSView {
     /// The complete explanation may grow beyond the usual two-line limit.
     private let wrapsFullText: Bool
     /// Fraction of completed work, if the host has a measurement.
-    private let progress: Double?
+    private var progress: Double?
     /// Resolves native appearance and current colours.
     private let look: (NSAppearance) -> StatusLineLook
     /// The current reduced-motion value.
@@ -365,6 +365,40 @@ open class StatusLineView: NSView {
         bar?.track.frame = frames.track
         bar?.fill.frame = frames.fill
         paint()
+    }
+
+    /// Updates a determinate row in place, keeping its mounted view and announced status.
+    package func updateProgress(_ fraction: Double, text: String) {
+        guard bar != nil else {
+            return
+        }
+        progress = fraction
+        if label.stringValue != text {
+            label.attributedStringValue = Self.replacingText(of: label.attributedStringValue, with: text)
+            label.toolTip = text
+            setAccessibilityLabel(text)
+        }
+        needsLayout = true
+    }
+
+    /// Updates the disclosure's count without replacing its keyboard target.
+    package func updateOverflow(text: String, spoken: String) {
+        guard placement == .overflow, let button, button.title != text else {
+            return
+        }
+        let title = Self.replacingText(of: button.attributedTitle, with: text)
+        button.title = text
+        button.attributedTitle = title
+        label.toolTip = spoken
+        setAccessibilityLabel(spoken)
+        needsLayout = true
+    }
+
+    /// Replaces visible words while keeping the existing text attributes.
+    private static func replacingText(of original: NSAttributedString, with replacement: String) -> NSAttributedString {
+        let copy = NSMutableAttributedString(attributedString: original)
+        copy.replaceCharacters(in: NSRange(location: 0, length: copy.length), with: replacement)
+        return copy
     }
 
     /// The bar's width share (tests).
