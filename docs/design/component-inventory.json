@@ -375,5 +375,14 @@
     ],
     "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
+  },
+  {
+    "name": "AccessibleNativeField",
+    "owners": [
+      "Sources/FabricComponents/Controls/AccessibleTextFields.swift",
+      "Sources/FabricUI/Accessibility/AccessibleTextFields.swift"
+    ],
+    "call": "\\b(?:AccessibleTextField|AccessibleSecureField|AccessibleSecureFieldView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:AccessibleTextField|AccessibleSecureField|AccessibleSecureFieldView)\\s*[:{]"
   }
 ]
