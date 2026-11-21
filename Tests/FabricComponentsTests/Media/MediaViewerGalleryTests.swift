@@ -64,11 +64,14 @@ struct MediaViewerGalleryTests {
         case .retryable, .permanent: viewer.display(.failed(reason: Self.explanation, canRetry: example == .retryable))
         case .saveableFailure: viewer.display(.failed(reason: Self.explanation, canRetry: false), saveWithoutPreview: true)
         }
+        let bareViewer = Self.makeViewer()
         let frames = try [CGSize(width: 760, height: 480), CGSize(width: 1024, height: 576)].map { size in
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
             let sample = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2 - 460, y: bitmap.pixelsHigh / 2))
             let backdrop = try #require(bitmap.colorAt(x: 96, y: bitmap.pixelsHigh / 4))
-            return (size: size, sample: sample, backdrop: backdrop, area: viewer.picture.frame, explanation: viewer.failureReason.frame,
+            let baseline = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in bareViewer })
+            let backdropAtRest = try #require(baseline.colorAt(x: 96, y: baseline.pixelsHigh / 4))
+            return (size: size, sample: sample, backdrop: backdrop, backdropAtRest: backdropAtRest, area: viewer.picture.frame, explanation: viewer.failureReason.frame,
                     title: viewer.failureTitle.frame, retry: viewer.retry.frame, failureTop: viewer.failureTitle.frame.minY - 38,
                     nativePlayer: nativePlayer.frame, picture: viewer.shownPictureFrame())
         }
@@ -88,7 +91,9 @@ struct MediaViewerGalleryTests {
         for frame in frames {
             #expect(frame.area.width == frame.size.width - 144)
             let backdrop = try #require(frame.backdrop.usingColorSpace(.sRGB))
-            #expect(abs(backdrop.redComponent - 0.114) < 0.01, "The failure veil never paints over the viewer backplate.")
+            let backdropAtRest = try #require(frame.backdropAtRest.usingColorSpace(.sRGB))
+            #expect(abs(backdrop.redComponent - backdropAtRest.redComponent) < 0.01,
+                    "The failure veil never paints over the viewer backplate.")
             if example == .video { #expect(frame.nativePlayer == frame.picture) }
             let grey = try #require(frame.sample.usingColorSpace(.sRGB)).redComponent
             if example != .waiting && !failure {
