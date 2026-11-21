@@ -125,6 +125,14 @@ Settings rows place single-line choices on a 26 pt pitch. Inline choices let the
 A dependent placement indents 24 pt and disables the mark and title together while its parent is off.
 The native mark retains the keyboard stop and spoken state.
 
+## Sign-in and onboarding page layout
+
+`SetupPageLayoutView` lays out the rows supplied by the sign-in and first-run hosts. The centred page has a
+400 pt form column, a title that can extend to 600 pt, and a header centred 38 pt from the top. A first-run step
+has a 660 pt column starting 77 pt from the leading edge where it fits. Both keep 20 pt side clearance when
+space is tight. Row gaps follow DESIGN 3.22.2 and 3.23. An overflowing column moves intact into a transparent
+overlay scroller. The host supplies the rows and owns editing, focus, and actions.
+
 ## Gallery, lint and inventory
 
 - Render the shipped component for every applicable state and role size in light, dark, light increased contrast, and dark increased contrast. Inject clocks, asynchronous data, and appearance. Use `ComponentGallery.bitmap` for offscreen cases and the existing design suite for assembled scenes.
