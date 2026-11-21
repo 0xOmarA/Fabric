@@ -49,7 +49,8 @@ struct MainMenuTests {
             [
                 item("New Message", MenuKeyEquivalent("n", [.command])), item("New Group or Room…", MenuKeyEquivalent("n", [.command, .shift])),
                 item("Create Space…"), item("Browse Public Rooms…", MenuKeyEquivalent("j", [.command])),
-                item("Open Link…", MenuKeyEquivalent("o", [.command])), item("Close Window", MenuKeyEquivalent("w", [.command])),
+                item("Open Link…"), item("Close Window", MenuKeyEquivalent("w", [.command])),
+                item("Files…", MenuKeyEquivalent("o", [.command])),
             ]
         ),
         (
@@ -58,6 +59,7 @@ struct MainMenuTests {
                 item("Undo", MenuKeyEquivalent("z", [.command])), item("Redo", MenuKeyEquivalent("z", [.command, .shift])),
                 item("Cut", MenuKeyEquivalent("x", [.command])), item("Copy", MenuKeyEquivalent("c", [.command])),
                 item("Paste", MenuKeyEquivalent("v", [.command])),
+                item("Paste and Match Style", MenuKeyEquivalent("v", [.command, .shift])),
                 item("Paste and Match Style", MenuKeyEquivalent("v", [.command, .option, .shift])), item("Paste as Formatted Markdown"),
                 item("Delete"), item("Select All", MenuKeyEquivalent("a", [.command])), item("Find"),
                 item("Search", MenuKeyEquivalent("f", [.command])), item("Find in Conversation", MenuKeyEquivalent("f", [.command, .option])),
@@ -106,6 +108,12 @@ struct MainMenuTests {
                 item("Add Link…", MenuKeyEquivalent("u", [.command, .shift])), item("Inline Code", MenuKeyEquivalent("c", [.command, .shift])),
                 item("Quote", MenuKeyEquivalent("9", [.command, .shift])), item("Bulleted List", MenuKeyEquivalent("8", [.command, .shift])),
                 item("Numbered List", MenuKeyEquivalent("7", [.command, .shift])), item("Code Block", MenuKeyEquivalent("c", [.command, .option, .shift])),
+                item("Extend Selection Up", MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.shift])),
+                item("Extend Selection Down", MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.shift])),
+                item("Insert New Line", MenuKeyEquivalent("\r", [.shift])),
+                item("Insert New Line", MenuKeyEquivalent("\r", [.option])),
+                item("Send Regardless of Return Preference", MenuKeyEquivalent("\r", [.command])),
+                item("Apply Markdown Formatting", MenuKeyEquivalent("f", [.command, .shift])),
             ]
         ),
         (
@@ -125,7 +133,7 @@ struct MainMenuTests {
 
     /// The items of one menu as the test compares them: no separators, and only Find's submenu opened.
     static func compared(_ menu: NSMenu) -> [Expected] {
-        menu.items.filter { !$0.isSeparatorItem }.flatMap { item -> [Expected] in
+        menu.items.filter { !$0.isSeparatorItem && !$0.isHidden }.flatMap { item -> [Expected] in
             let own = Expected(title: item.title, key: MenuKeyEquivalent(of: item)?.description)
             guard let submenu = item.submenu, item.title == "Find" else {
                 return [own]
