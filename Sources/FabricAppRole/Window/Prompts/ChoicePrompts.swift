@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricUI
 
 extension SheetPrompts {
@@ -12,19 +13,12 @@ extension SheetPrompts {
             answer(.cancelled)
             return .gone
         }
-        let menu = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 26), pullsDown: false)
-        menu.font = FormKit.bodyFont
-        for option in options {
-            menu.menu?.addItem(NSMenuItem(title: option, action: nil, keyEquivalent: ""))
-        }
-        if let selected, options.indices.contains(selected) {
-            menu.selectItem(at: selected)
-        }
-        menu.setVoiceOverLabel(question.message)
-        let sheet = PromptSheet(question: Self.words(of: question), chooser: menu)
+        let picker = AppKitPromptPicker(
+            options.map { AppKitPromptChoice(title: $0) }, selected: selected, label: question.message, font: FormKit.bodyFont)
+        let sheet = PromptSheet(question: Self.words(of: question), control: picker)
         _ = sheet.view
         return begin(sheet, on: window) { response in
-            let index = menu.indexOfSelectedItem
+            let index = picker.selectedIndex
             guard response == .alertFirstButtonReturn, options.indices.contains(index) else {
                 answer(.cancelled)
                 return

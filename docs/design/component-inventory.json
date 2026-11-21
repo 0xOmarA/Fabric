@@ -1,5 +1,13 @@
 [
   {
+    "name": "AppKitPromptPicker",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitPromptPicker.swift"
+    ],
+    "call": "\\bAppKitPromptPicker\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitPromptPicker\\b"
+  },
+  {
     "name": "AccountReminder",
     "owners": [
       "Sources/FabricComponents/Feedback/AccountReminderView.swift",

@@ -38,8 +38,6 @@ package final class PromptSheet: FormSheetController {
     package private(set) var field: FormTextBox?
     /// The line under the field, when the question has one (Remove's and Ban's "The reason is not encrypted.").
     package private(set) var fieldLine: NSTextField?
-    /// Forward…'s conversation menu.
-    package private(set) var chooser: NSPopUpButton?
     /// The question's own control under its detail (Jump to Date…'s calendar).
     package private(set) var control: NSView?
     /// The labelled fields of a question that asks for several values (Add Link's Text and Link), top to bottom.
@@ -78,14 +76,6 @@ package final class PromptSheet: FormSheetController {
         kind = .fields(question, labels: fields.map(\.label), focused: focused)
         super.init()
         self.fields = fields.map(\.box)
-        onCancel = { [weak self] in self?.onEnd(.cancel) }
-    }
-
-    /// A sheet asking `question` with the conversations of `choices` in a menu under its detail.
-    package init(question: PromptQuestion, chooser: NSPopUpButton) {
-        kind = .chooser(question)
-        super.init()
-        self.chooser = chooser
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
@@ -166,11 +156,6 @@ package final class PromptSheet: FormSheetController {
             error.isHidden = true
             errorLabel = error
             body = detail(question.detail) + zip(labels, fields).map { FormKit.labelled($0, $1) } + [error]
-            footer(question)
-        case .chooser(let question):
-            title = question.title
-            closeLabel = FormsCopy.close
-            body = detail(question.detail) + [chooser].compactMap { $0 }
             footer(question)
         case .alert(let alertTitle, let text, let ok, let other):
             title = alertTitle
@@ -405,8 +390,6 @@ private enum PromptSheetKind {
     case field(PromptQuestion)
     /// A question with labelled text fields under it, the focused one first to take the focus.
     case fields(PromptQuestion, labels: [String], focused: Int)
-    /// A question with a menu of choices under it.
-    case chooser(PromptQuestion)
     /// A question with its own control under it.
     case control(PromptQuestion)
     /// A message with one OK.
