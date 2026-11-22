@@ -1426,6 +1426,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Mentions view's empty state line (DESIGN.md 3.5.6).
     case mentionsEmptyLine
 
+    /// The Mentions view while its first read of the mentions on this Mac has not answered.
+    case mentionsLoading
+
     /// VoiceOver's name for the Mentions view's list.
     case mentionsListLabel
 
@@ -4427,6 +4430,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Room list line while the account's rooms are first being loaded.
     case roomListLoading
+
+    /// The sidebar's conversation list when its first read of the conversations on this Mac failed; Try Again reads it again.
+    case roomListReadFailed
 
     /// Room list section of pending invitations and requests to join (DESIGN.md 3.4.3).
     case listSectionInvitations
@@ -8805,6 +8811,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsEmptyLine:
             return L10nTemplate(segments: [
                 .literal("Messages that mention you appear here."),
+            ])
+        case .mentionsLoading:
+            return L10nTemplate(segments: [
+                .literal("Loading mentions…"),
             ])
         case .mentionsListLabel:
             return L10nTemplate(segments: [
@@ -13253,6 +13263,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomListLoading:
             return L10nTemplate(segments: [
                 .literal("Loading rooms…"),
+            ])
+        case .roomListReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Conversations couldn't be loaded."),
             ])
         case .listSectionInvitations:
             return L10nTemplate(segments: [
@@ -21141,6 +21155,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsEmptyLine(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsEmptyLine, arguments: [])
+    }
+
+    /// The Mentions view while its first read of the mentions on this Mac has not answered.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsLoading, arguments: [])
     }
 
     /// VoiceOver's name for the Mentions view's list.
@@ -29473,6 +29495,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomListLoading(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomListLoading, arguments: [])
+    }
+
+    /// The sidebar's conversation list when its first read of the conversations on this Mac failed; Try Again reads it again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomListReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomListReadFailed, arguments: [])
     }
 
     /// Room list section of pending invitations and requests to join (DESIGN.md 3.4.3).

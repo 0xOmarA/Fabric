@@ -1507,6 +1507,9 @@
 /* The Mentions view's empty state line (DESIGN.md 3.5.6). */
 "mentionsEmptyLine" = "Messages that mention you appear here.";
 
+/* The Mentions view while its first read of the mentions on this Mac has not answered. */
+"mentionsLoading" = "Loading mentions…";
+
 /* VoiceOver's name for the Mentions view's list. */
 "mentionsListLabel" = "Mentions";
 
@@ -4759,6 +4762,9 @@
 
 /* Room list line while the account's rooms are first being loaded. */
 "roomListLoading" = "Loading rooms…";
+
+/* The sidebar's conversation list when its first read of the conversations on this Mac failed; Try Again reads it again. */
+"roomListReadFailed" = "Conversations couldn't be loaded.";
 
 /* Room list section of pending invitations and requests to join (DESIGN.md 3.4.3). */
 "listSectionInvitations" = "Invitations";
