@@ -39,4 +39,13 @@ enum GalleryInk {
         }
         return 0
     }
+
+    /// The top and bottom of everything the view and its subviews draw, in points from the view's top edge.
+    static func verticalExtent(of view: NSView) -> (top: CGFloat, bottom: CGFloat)? {
+        guard let rep = drawing(of: view) else { return nil }
+        let scale = CGFloat(rep.pixelsHigh) / view.bounds.height
+        let rows = (0..<rep.pixelsHigh).filter { y in (0..<rep.pixelsWide).contains { inked(rep, x: $0, y: y) } }
+        guard let first = rows.first, let last = rows.last else { return nil }
+        return (CGFloat(first) / scale, CGFloat(last + 1) / scale)
+    }
 }
