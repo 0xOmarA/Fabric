@@ -60,6 +60,10 @@ nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
 
     /// A grant and the permitted status reads are in progress.
     package var checkingAccess = false
+    /// The separately read sessions are still being fetched.
+    package var readingSessions = false
+    /// The latest answer for each of these controls is still being read.
+    package var readingActions: Set<ServerAdministrationAction> = []
     /// The current problem came from a read that can be repeated.
     package var retryRead = false
     /// The active account has no network path.
@@ -129,6 +133,14 @@ package final class ServerAdministrationSheet: FormSheetController {
     private let sessions = AppKitFormViewport(spacing: 8)
     /// The device content already mounted in the viewport.
     private var mountedDevices: [ServerAdministrationDevice] = []
+    /// Identifies the newest complete request for this particular sheet.
+    package private(set) var readGeneration: UInt64 = 0
+
+    /// Begins a new request, so late answers from its predecessor cannot take over.
+    package func beginRead() -> UInt64 {
+        readGeneration &+= 1
+        return readGeneration
+    }
 
     /// A sheet showing `content`, fitted to the measured parent.
     package init(content: ServerAdministrationContent, parentHeight: CGFloat = AppKitFormViewport.defaultParentHeight) {
@@ -169,11 +181,14 @@ package final class ServerAdministrationSheet: FormSheetController {
             let isOn: Bool
             switch state {
             case .absent: continue
-            case .reading: continue
+            case .reading:
+                let title = action == .suspend ? L10n.serverAdminSuspend() : L10n.serverAdminLock()
+                rows.append(.status(reading(label: FormsCopy.adminReading(title))))
+                continue
             case .shown(let on): isOn = on
             }
             let pending = content.pendingActions.contains(action)
-            let unavailable = content.checkingAccess || content.retryRead || pending || content.offline
+            let unavailable = content.checkingAccess || content.retryRead || pending || content.offline || content.readingActions.contains(action)
             switch action {
             case .suspend:
                 rows.append(
@@ -201,9 +216,10 @@ package final class ServerAdministrationSheet: FormSheetController {
             body.append(FormWeatherLine(problem, buttonTitle: content.retryRead ? FormsCopy.tryAgain : nil, target: self, action: #selector(retryPressed)))
         }
         let devices = content.devices ?? []
-        if !devices.isEmpty {
+        if !devices.isEmpty || (content.readingSessions && !content.offline) {
             body.append(FormKit.label(L10n.serverAdminSessions(), font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .metaText))
-            body.append(sessions)
+            if !devices.isEmpty { body.append(sessions) }
+            if content.readingSessions, !content.offline { body.append(reading(label: FormsCopy.adminReading(L10n.serverAdminSessions()))) }
         }
         if content.offline {
             body.append(FormKit.label(L10n.serverAdminOffline(), font: FormKit.metaFont, ink: .metaText, lines: 2))
@@ -224,6 +240,11 @@ package final class ServerAdministrationSheet: FormSheetController {
             sessions.fit(inParent: parentHeight)
         }
         show(sheet)
+    }
+
+    /// Marks a reading region while its own response is still pending.
+    private func reading(label: String) -> NSView {
+        AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: FormKit.label(label, font: FormKit.metaFont, ink: .metaText))
     }
 
     /// Keeps a device's caption next to its existing connection card.

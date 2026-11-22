@@ -122,12 +122,30 @@ nonisolated package struct AdminModeration: Sendable {
         guard target.server == user.server else { return .failed(.notOffered) }
         let trace = TraceID.random()
         do throws(NetworkFailure) {
-            let lock: ModerationStatus = granted.contains(.lock) ? .known(try await reads.lock(of: target, trace: trace)) : .notOffered
+            let lock: ModerationStatus = granted.contains(.lock) ? .known(try await readSwitch(.lock, of: target, trace: trace)) : .notOffered
             let suspension: ModerationStatus =
-                granted.contains(.suspend) ? .known(try await reads.suspension(of: target, trace: trace)) : .notOffered
+                granted.contains(.suspend) ? .known(try await readSwitch(.suspend, of: target, trace: trace)) : .notOffered
             return .read(ModerationState(lock: lock, suspension: suspension))
         } catch {
             return .failed(AdminFailure(error))
+        }
+    }
+
+    /// Reads one offered value independently of another action or the optional sessions disclosure.
+    package func currentSwitch(_ kind: ModerationKind, of target: UserId, granted: Set<ModerationKind>) async -> AdminReading<ModerationSwitch> {
+        guard target.server == user.server, granted.contains(kind) else { return .failed(.notOffered) }
+        do throws(NetworkFailure) {
+            return .read(try await readSwitch(kind, of: target, trace: TraceID.random()))
+        } catch {
+            return .failed(AdminFailure(error))
+        }
+    }
+
+    /// Routes a confirmed grant to the corresponding status read.
+    private func readSwitch(_ kind: ModerationKind, of target: UserId, trace: TraceID) async throws(NetworkFailure) -> ModerationSwitch {
+        switch kind {
+        case .lock: try await reads.lock(of: target, trace: trace)
+        case .suspend: try await reads.suspension(of: target, trace: trace)
         }
     }
 
