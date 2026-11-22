@@ -32,6 +32,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The group glyph, for a direct conversation with two or more others: Slack's group DM mark, the first other
     /// member's avatar (their photo when they have one) with the count, at the row's avatar size (C34).
     private var countTile: GroupGlyphView?
+    /// A standard row's two-member stack for a group conversation without a photo (C28 rule 2, C-142); compact rows keep
+    /// the count tile.
+    private var memberStack: MemberStackView?
     /// The name.
     private let name = RowLabel()
     /// The grey suffix after the name ("removed", "banned").
@@ -337,6 +340,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         if let countTile {
             parts.append(("countTile", countTile))
         }
+        if let memberStack {
+            parts.append(("memberStack", memberStack))
+        }
         if let pill {
             parts.append(("pill", pill))
         }
@@ -398,7 +404,30 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         avatar.presencePlacement = density == .compact ? .sidebarRow : .corner
         let leading = RowLeading(item)
         var glyphMade = false
-        if case .countTile(let count) = leading {
+        let stacked = Self.stacks(item, leading: leading, density: density)
+        if stacked {
+            let side = Self.avatarSide(density: density, listSize: listSize)
+            let current = memberStack.map { !$0.isHidden && $0.frame.width == side } ?? false
+            if !current || sourceChanged || previous?.id != item.id || previous?.stack != item.stack {
+                memberStack?.first.releasePhoto()
+                memberStack?.second.releasePhoto()
+                memberStack?.removeFromSuperview()
+                let stack = MemberStackView(
+                    side: side, surface: .listPane, first: .defaultAvatar(userID: item.stack[0].user), second: .defaultAvatar(userID: item.stack[1].user))
+                stack.frame.size = NSSize(width: side, height: side)
+                stack.setAccessibilityElement(false)
+                addSubview(stack)
+                memberStack = stack
+                stack.first.show(.defaultAvatar(userID: item.stack[0].user), photo: item.stack[0].photo, from: avatars)
+                stack.second.show(.defaultAvatar(userID: item.stack[1].user), photo: item.stack[1].photo, from: avatars)
+            }
+            countTile?.isHidden = true
+        } else {
+            memberStack?.first.releasePhoto()
+            memberStack?.second.releasePhoto()
+            memberStack?.isHidden = true
+        }
+        if !stacked, case .countTile(let count) = leading {
             let side = Self.avatarSide(density: density, listSize: listSize)
             if countTile?.side != side {
                 countTile?.removeFromSuperview()
@@ -470,6 +499,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             part.isHidden = true
         }
         countTile?.isHidden = true
+        memberStack?.isHidden = true
         pill?.isHidden = true
         dot?.isHidden = true
         trailingViews.forEach { $0.isHidden = true }
@@ -561,6 +591,20 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// What the row's leading slot shows (tests read it back): the glyph, an avatar, or the group glyph.
     package var leadingSlot: RowLeading? {
         item.map(RowLeading.init)
+    }
+
+    /// Whether `item`'s row draws the two-member stack: a standard row of a group conversation with two known members
+    /// and no photo of its own; a compact row keeps the count tile (C-142).
+    static func stacks(_ item: RoomListItem, leading: RowLeading, density: RoomListDensity) -> Bool {
+        guard density == .standard, case .countTile = leading else {
+            return false
+        }
+        return item.stack.count == 2
+    }
+
+    /// The row's two-member stack while it shows (tests read it back).
+    package var shownMemberStack: MemberStackView? {
+        memberStack.flatMap { $0.isHidden ? nil : $0 }
     }
 
     /// The row's group glyph while it shows (tests read it back).
@@ -668,7 +712,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         muteMark.image = FabricSymbol.image(SymbolUse(.bellSlash, FabricMetric.listValue(.listTrailingGlyph, listSize) - SidebarRowMetrics.mutedGlyphReduction))
         muteMark.contentTintColor = sidebarPalette.color(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance)
         let avatarShown = showsAvatar(of: item)
-        let tileShown = countTile.map { !$0.isHidden } ?? false
+        let tileShown = (countTile.map { !$0.isHidden } ?? false) || (memberStack.map { !$0.isHidden } ?? false)
         glyph.isHidden = avatarShown || tileShown
         avatar.isHidden = !avatarShown
         avatar.sidebarPalette = sidebarPalette
@@ -951,6 +995,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         if let countTile {
             place(countTile, NSRect(x: leading, y: StandardRowGeometry.avatarTop, width: side, height: side))
         }
+        if let memberStack, !memberStack.isHidden {
+            place(memberStack, NSRect(x: leading, y: StandardRowGeometry.avatarTop, width: side, height: side))
+        }
         let textX = StandardRowGeometry.textX
         let labelX = textX - SidebarRowMetrics.labelPadding
         let trailingInset = FabricMetric[.listTrailingInset]
@@ -1068,6 +1115,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         super.prepareForReuse()
         removeSwipe()
         releaseAvatar()
+        memberStack?.first.releasePhoto()
+        memberStack?.second.releasePhoto()
+        memberStack?.isHidden = true
         if isMention {
             activityMention?.isHidden = true
             activityMention?.reset()
