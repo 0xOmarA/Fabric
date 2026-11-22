@@ -222,7 +222,9 @@ struct ThemeReviewSheet: View {
     var body: some View {
         switch model.review {
         case .refused(let file, let problems):
-            FormSheet(ThemePaneCopy.refusedTitle(file), bodyFit: .settingsReview, close: model.closeReview) {
+            FormSheet(ThemePaneCopy.refusedTitle(file), bodyFit: .settingsReview, close: model.closeReview, shortcuts: [
+                SheetShortcutAction(SearchCallFileShortcuts.closeThemeReview, perform: model.closeReview)
+            ]) {
                 SheetReviewRows(.diagnostics) {
                     PrefsText(ThemePaneCopy.refusedIntro, role: .prefsBody, colour: .fixed(.bodyText))
                     ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
@@ -240,7 +242,11 @@ struct ThemeReviewSheet: View {
             FormSheet(
                 ThemePaneCopy.contrastTitle(review.theme),
                 leading: saving ? AnyView(ThemeProgress(ThemePaneCopy.saving(.keep(review.adjusted, reviewed: true)))) : nil,
-                allowsClose: !saving, bodyFit: .settingsReview, close: model.closeReview
+                allowsClose: !saving, bodyFit: .settingsReview, close: model.closeReview, shortcuts: [
+                    SheetShortcutAction(SearchCallFileShortcuts.closeThemeReview, enabled: !saving, perform: model.closeReview),
+                    SheetShortcutAction(
+                        SearchCallFileShortcuts.addReviewedTheme, enabled: !saving && review.remaining.isEmpty, perform: model.addReviewed),
+                ]
             ) {
                 SheetReviewRows(.diagnostics) {
                     PrefsText(ThemePaneCopy.contrastIntro, role: .prefsBody, colour: .fixed(.bodyText))

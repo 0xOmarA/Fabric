@@ -108,6 +108,8 @@ package final class StorageSettingsModel: StateModel<StorageState> {
     private let listings: AttemptRunner<StorageListing>
     /// Bounds a recovery.
     private let recoveries: AttemptRunner<StorageNotice>
+    /// The damaged file whose controls have keyboard focus.
+    package let focusedFile = ObservedValue<String?>(nil)
 
     /// How long looking for the kept files may take before the pane says so.
     package static let listLimit = Duration.seconds(30)

@@ -14,7 +14,26 @@ internal import FabricComponents
 /// let sheet = SheetWindow(contentViewController: controller)   // the window's title follows controller.title
 /// ```
 @MainActor
-package final class SheetWindow: NSWindow {
+package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
+    /// Commands of the form currently taking the sheet's keyboard.
+    package let shortcuts = ShortcutDispatcher()
+
+    /// Routes a configured key to the active sheet's controls.
+    override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if isComposing {
+            firstResponder?.keyDown(with: event)
+            return true
+        }
+        return takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
+    }
+
+    /// Routes keys AppKit delivers directly to the sheet.
+    override package func sendEvent(_ event: NSEvent) {
+        if !takesRegisteredShortcut(event) {
+            super.sendEvent(event)
+        }
+    }
+
     /// Creates a sheet with its SwiftUI content's natural size before AppKit displays the window.
     package convenience init(fitting controller: NSViewController) {
         self.init(contentViewController: controller)

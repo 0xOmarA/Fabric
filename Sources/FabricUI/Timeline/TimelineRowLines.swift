@@ -1330,13 +1330,9 @@ nonisolated package enum TimelineRowLines {
         return NSRect(x: ((width - textWidth) / 2 - 12).rounded(), y: ((height - 24) / 2).rounded(), width: textWidth + 24, height: 24)
     }
 
-    /// Whether the gap offers to load its history: neither loading, nor offline, nor unavailable.
+    /// Retry is available after a failed history request.
     package static func gapOffersLoading(_ gap: GapItem, context: TimelineRowContext) -> Bool {
-        switch (context.activity(of: gap.gap), context.freshness, gap.fill) {
-        case (.loading(let loading), _, _) where loading == gap.gap: false
-        case (_, .offline, _), (_, _, .unavailable): false
-        default: true
-        }
+        TimelineText.gapState(gap, activity: context.activity(of: gap.gap), freshness: context.freshness) == .failed
     }
 
     /// The words of a window edge's row (DESIGN 3.8.1).

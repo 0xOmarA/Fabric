@@ -697,6 +697,33 @@ package final class AccountFormModel: Observable {
         }
     }
 
+    /// The action the form offers for this command, using the same facts as its controls.
+    package func shortcutAction(_ shortcut: AccountSettingsShortcut, on host: NSWindow?) -> (() -> Void)? {
+        let action: AccountFormAction
+        switch shortcut {
+        case .changePassword where facts.password == .change: action = .changePassword
+        case .manageAccount where facts.password == .accountPage: action = .manageAccount
+        case .signOut where facts.signOut && !facts.removalBlocked: action = .signOut
+        case .signOutAll where facts.signOutAll: action = .signOutAll
+        case .deactivate where facts.deactivate: action = .deactivate
+        case .createAccount where facts.account.isGuest && facts.createAccount: action = .createAccount
+        case .choosePhoto where facts.photoEditable && !facts.photoUploading:
+            return { [weak self, weak host] in self?.choosePhoto(on: host) }
+        case .removePhoto where facts.photoEditable && !facts.photoUploading && facts.hasPhoto: action = .removePhoto
+        case .toggleOnline where !facts.presenceOff:
+            guard let online = facts.showOnline else { return nil }
+            action = .showOnline(!online)
+        case .shareTimeZone:
+            guard let shares = facts.shareTimeZone else { return nil }
+            action = .shareTimeZone(!shares)
+        case .addEmail where facts.contacts != nil && facts.contactChanges == .offered && facts.addsContacts: action = .addContact(.email)
+        case .addPhone where facts.contacts != nil && facts.contactChanges == .offered && facts.addsContacts: action = .addContact(.phone)
+        case .retryContacts where facts.contacts == .failed: action = .readContacts
+        default: return nil
+        }
+        return { [weak self] in self?.perform(action) }
+    }
+
     /// The facts shown.
     package var facts: AccountFormFacts {
         registrar.access(self, keyPath: \.facts)
@@ -1167,7 +1194,20 @@ package struct ChangePasswordSheet: View {
     package var body: some View {
         let state = model.passwordSheet ?? .editing(newPassword: nil, other: nil)
         let sending = state == .sending
-        FormSheet(AccountFormCopy.changePasswordTitle, close: { model.perform(.closePasswordSheet) }) {
+        let close = { model.perform(.closePasswordSheet) }
+        let canSubmit = PasswordFormReadiness.canSubmit(
+            currentRequired: model.facts.asksCurrentPassword, hasCurrent: !current.isEmpty, hasNew: !new.isEmpty,
+            matches: new == verify, pending: sending)
+        let commands: [SheetShortcutAction] = if case .changed = state {
+            [SheetShortcutAction(SearchCallFileShortcuts.finishPassword, perform: close)]
+        } else {
+            [
+                SheetShortcutAction(SearchCallFileShortcuts.cancelPassword, enabled: !sending, perform: close),
+                SheetShortcutAction(SearchCallFileShortcuts.submitPassword, enabled: canSubmit, perform: submit),
+                SheetShortcutAction(SearchCallFileShortcuts.signOutOtherDevices, enabled: !sending) { signOutOthers.toggle() },
+            ]
+        }
+        FormSheet(AccountFormCopy.changePasswordTitle, close: close, shortcuts: commands) {
             if case .changed = state {
                 PrefsText(AccountFormCopy.passwordChanged, role: .prefsBody, colour: .fixed(.bodyText))
             } else {
@@ -1183,16 +1223,17 @@ package struct ChangePasswordSheet: View {
                 }
                 Button(AccountFormCopy.cancel) { model.perform(.closePasswordSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(sending)
-                Button(AccountFormCopy.continueTitle) {
-                    model.perform(.submitPassword(current: current, new: new, signOutOthers: signOutOthers))
-                }
+                Button(AccountFormCopy.continueTitle, action: submit)
                 .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
-                .disabled(!PasswordFormReadiness.canSubmit(
-                    currentRequired: model.facts.asksCurrentPassword, hasCurrent: !current.isEmpty, hasNew: !new.isEmpty,
-                    matches: new == verify, pending: sending))
+                .disabled(!canSubmit)
             }
         }
+    }
+
+    /// Sends the current form through its normal password change flow.
+    private func submit() {
+        model.perform(.submitPassword(current: current, new: new, signOutOthers: signOutOthers))
     }
 
     /// The fields and the checkbox: Current Password only for an account that signed in with a password (3.24.2); without
@@ -1325,6 +1366,11 @@ struct SettingsAccountPopUp: View {
 /// The SwiftUI views of the Settings panes, for the composition: each pane's rows over its model.
 @MainActor
 package enum SettingsPaneViews {
+    /// The Mac's keyboard shortcut preferences.
+    package static func keyboardShortcuts() -> AnyView {
+        AnyView(ShortcutSettingsView())
+    }
+
     /// Appearance.
     package static func appearance(_ local: SettingsLocalModel, themes: ThemeSettingsModel) -> AnyView {
         AnyView(AppearancePane(model: local, themes: themes))

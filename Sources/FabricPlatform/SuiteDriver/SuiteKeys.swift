@@ -33,6 +33,8 @@ package enum SuiteKeys {
         "right": (function(NSRightArrowFunctionKey), 124, [.numericPad, .function]),
         "down": (function(NSDownArrowFunctionKey), 125, [.numericPad, .function]),
         "up": (function(NSUpArrowFunctionKey), 126, [.numericPad, .function]),
+        "home": (function(NSHomeFunctionKey), 115, [.function]), "end": (function(NSEndFunctionKey), 119, [.function]),
+        "pageup": (function(NSPageUpFunctionKey), 116, [.function]), "pagedown": (function(NSPageDownFunctionKey), 121, [.function]),
     ]
 
     /// The key codes of the US layout's characters, for a key equivalent's event.
@@ -84,20 +86,22 @@ package enum SuiteKeys {
     }
 
     /// `keys <pid> <query> <token>...`: makes `view` the first responder of `window`, the window it is in, then presses
-    /// each token's keys in order; one line per token saying what took it. Fails (4) at the first key equivalent nothing
+    /// each token's keys in order; one line per token saying what took it. A window target uses its current first responder. Fails (4) at the first key equivalent nothing
     /// takes, and (64) on a token it cannot read, before any key is pressed.
     static func press(_ tokens: [String], into view: NSView, in window: NSWindow?) -> SuiteDriverCommands.Answer {
         var presses: [(String, [Key])] = []
         for token in tokens {
             guard let keys = keys(token) else {
-                return .failed(64, "keys: cannot read the key “\(token)” (text:<characters>, or [shift+][cmd+][opt+][ctrl+] and return, tab, backspace, escape, space, left, right, up, down or one character)")
+                return .failed(64, "keys: cannot read the key “\(token)” (text:<characters>, or [shift+][cmd+][opt+][ctrl+] and return, tab, backspace, escape, space, left, right, up, down, home, end, pageup, pagedown or one character)")
             }
             presses.append((token, keys))
         }
         guard let window else {
             return .failed(4, "keys: the element's view is in no window")
         }
-        guard window.firstResponder === view || window.makeFirstResponder(view) else {
+        let activeEditor = (view as? NSControl)?.currentEditor()
+        let alreadyFocused = window.firstResponder === view || (activeEditor != nil && window.firstResponder === activeEditor)
+        guard alreadyFocused || window.makeFirstResponder(view) else {
             return .failed(4, "keys: the window would not give the keyboard to the element's view")
         }
         var lines: [String] = []

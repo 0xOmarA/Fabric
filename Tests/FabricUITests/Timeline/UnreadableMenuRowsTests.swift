@@ -36,6 +36,22 @@ struct UnreadableMenuRowsTests {
         return TimelineItem(id: .item(.event(event)), content: .message(item))
     }
 
+    /// A message sent from this Mac while it is not verified (the owner's report 9): the first row says some people may not
+    /// see it, and its fix says verifying this Mac makes their apps show it; the row is not clickable.
+    @Test func aMessageFromAnUnverifiedMacSaysSomePeopleMayNotSeeIt() {
+        // Arrange
+        let people = [Self.person("me", .sentFromUnverifiedMac), Self.person("bob", .unsignedDevices(1))]
+
+        // Act
+        let rows = MessageMenuReceipts.rows(of: people)
+
+        // Assert
+        #expect(rows.first.map { Self.plain($0.title) } == "Some people may not see this: it was sent from this Mac, which isn't verified")
+        #expect(rows.first?.subtitle == "Verify this Mac in Settings › Privacy & security, and their apps show it.")
+        #expect(rows.first?.isEnabled == false)
+        #expect(rows.count == 2)
+    }
+
     /// Each reason has its sentence and its fix under it, the row is not clickable, and VoiceOver hears both.
     @Test func eachReasonSaysWhoAndWhatTheUserCanDo() {
         // Arrange

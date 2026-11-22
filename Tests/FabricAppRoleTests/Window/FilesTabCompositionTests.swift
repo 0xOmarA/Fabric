@@ -16,6 +16,47 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FilesTabCompositionTests {
+    /// Changed assignments reach the Files tab and each segment or media filter in its own window.
+    @Test func liveAssignmentsOpenTheFilesTabAndApplyItsFilters() async throws {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let open = try await OpenWindow.launch(rooms: 1, extra: Self.media) { scene, _ in
+            scene.parts.shortcutBindings = bindings
+        }
+        let room = try #require(open.rooms.first)
+        try await open.showRoomWithRows(room)
+        let window = try #require(open.window.window)
+        await open.scene.settle { open.window.shownFacts?.room == room }
+        let commands = try ["files.openTab", "files.photosOnly", "files.videosOnly", "files.allMedia", "files.documents", "files.photosAndVideos"].map { id in
+            try #require(ShortcutRegistry.commands.first { $0.id == id })
+        }
+        let key = MenuKeyEquivalent("j", [.command, .control, .option])
+        let event = try #require(MenuReachabilityTests.keyDown(key, in: window))
+        let expectedCounts = [3, 2, 1, 3, 1, 3]
+        var outcomes: [(id: String, assigned: Bool, taken: Bool, cleared: Bool, reset: Bool, count: Int)] = []
+
+        // Act
+        for (command, count) in zip(commands, expectedCounts) {
+            let assigned = bindings.set([key], for: command) == .available
+            let taken = window.performKeyEquivalent(with: event)
+            if assigned && taken { await open.scene.settle { open.window.filesTab?.shownEntries.count == count } }
+            let visible = open.window.filesTab?.shownEntries.count ?? 0
+            bindings.set([], for: command)
+            let cleared = !window.performKeyEquivalent(with: event)
+            bindings.set(command.defaultKeys, for: command)
+            let reset = !window.performKeyEquivalent(with: event) && !bindings.hasOverride(for: command)
+            outcomes.append((command.id, assigned, taken, cleared, reset, visible))
+        }
+        await open.close()
+
+        // Assert
+        #expect(outcomes.map(\.count) == expectedCounts)
+        for outcome in outcomes {
+            #expect(outcome.assigned, "\(outcome.id)")
+            #expect(outcome.taken && outcome.cleared && outcome.reset, "\(outcome.id)")
+        }
+    }
+
     /// The room holds two photos, a video and a PDF. Files shows the photos and the video newest first with "3 Items",
     /// in the card in place of the transcript and the composer; Photos narrows it to the two photos ("2 Photos");
     /// Documents shows the PDF alone ("1 Document"); opening the second photo of Photos shows it in the media viewer

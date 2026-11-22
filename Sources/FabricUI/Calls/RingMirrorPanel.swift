@@ -54,8 +54,17 @@ package final class RingMirrorPanel {
         room = content.facts.room
         self.runScreen = runScreen
         row = RingMirrorView(content: content, name: name, face: face, onPress: onPress)
-        panel = MirrorPanel(
+        let mirror = MirrorPanel(
             contentRect: CGRect(origin: .zero, size: RingMirrorView.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel = mirror
+        let buttons: [(ShortcutCommand, CallControl)] = [
+            (SearchCallFileShortcuts.toggleCall, .answer), (WindowShortcuts.answerCall, .answer), (WindowShortcuts.declineCall, .decline),
+        ]
+        for (command, control) in buttons {
+            mirror.shortcuts.register(command, isEnabled: { [weak row] in
+                row?.content.controls.contains { $0.control == control && $0.isEnabled } == true
+            }, repetition: .singlePress, perform: { onPress(control) })
+        }
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
@@ -165,9 +174,24 @@ package final class RingMirrorPanel {
 }
 
 /// The mirror's panel: borderless, yet able to become key so Full Keyboard Access reaches its buttons.
-private final class MirrorPanel: NSPanel {
+private final class MirrorPanel: NSPanel, ShortcutWindowDispatching {
+    /// The controls on the ring currently taking keyboard focus.
+    let shortcuts = ShortcutDispatcher()
+
     /// The panel takes the keyboard when Full Keyboard Access moves to it.
     override var canBecomeKey: Bool {
         true
+    }
+
+    /// Delivers a key equivalent only to the mirror the user is interacting with.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        (isKeyWindow && takesRegisteredShortcut(event)) || super.performKeyEquivalent(with: event)
+    }
+
+    /// Handles rebindings whose key-down reaches the panel directly.
+    override func sendEvent(_ event: NSEvent) {
+        if !isKeyWindow || !takesRegisteredShortcut(event) {
+            super.sendEvent(event)
+        }
     }
 }

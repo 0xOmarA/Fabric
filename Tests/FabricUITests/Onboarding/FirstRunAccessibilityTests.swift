@@ -26,7 +26,6 @@ struct FirstRunAccessibilityTests {
     /// announced once, at medium priority, in order.
     @Test func everyPageIsReadAndAnnouncedAsItComes() async throws {
         // Arrange
-        let application = try #require(AccessibilityElement(NSApplication.shared))
         let withRecovery = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
         let withoutRecovery = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         var findings: [String] = []
@@ -35,8 +34,8 @@ struct FirstRunAccessibilityTests {
         var priorities: Set<VoiceOverPriority> = []
 
         // Act
-        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
-        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
         let first = Self.host(withRecovery)
         let read = { (name: String, host: Host) in
             let page = Self.read(host)
