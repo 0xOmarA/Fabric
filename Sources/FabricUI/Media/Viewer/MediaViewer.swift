@@ -210,7 +210,7 @@ package final class MediaViewer {
         guard let content = window.contentView else {
             return nil
         }
-        showing(in: window)?.close()
+        showing(in: window)?.close(fades: false)
         let viewer = MediaViewer(sequence: sequence, window: window, source: source, avatars: avatars, room: room, onClose: onClose)
         viewer.previousResponder = Self.owner(of: window.firstResponder)
         viewer.fader = fader
@@ -219,7 +219,6 @@ package final class MediaViewer {
             guard screenReader.state == .running else { return }
             poster.announce(text, priority: .medium, from: anchor)
         }
-        viewer.fade(content, unless: source.reducesMotion)
         viewer.view.install(in: content)
         viewer.isShown = true
         shown[ObjectIdentifier(window)] = viewer
@@ -233,6 +232,9 @@ package final class MediaViewer {
         content.layoutSubtreeIfNeeded()
         viewer.retitleClose()
         viewer.showCurrent()
+        if !source.reducesMotion {
+            fader.reveal(viewer.view)
+        }
         window.makeFirstResponder(viewer.view)
         window.recalculateKeyViewLoop()
         AccessibilityNotificationIsland.post(.created, for: viewer.view)
@@ -750,10 +752,10 @@ package final class MediaViewer {
         loading = nil
         tasks.cancelAll()
         releasePlayer()
-        if fades, let content = window?.contentView {
-            fade(content, unless: source?.reducesMotion ?? false)
+        view.uninstall()
+        if fades, source?.reducesMotion != true, let content = window?.contentView {
+            fader.reveal(content)
         }
-        view.removeFromSuperview()
         if let monitor {
             NSEvent.removeMonitor(monitor)
         }

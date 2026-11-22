@@ -67,6 +67,9 @@ struct MediaViewerGalleryTests {
         let bareViewer = Self.makeViewer()
         let frames = try [CGSize(width: 760, height: 480), CGSize(width: 1024, height: 576)].map { size in
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
+            if size.width == 760 {
+                try Self.write(bitmap, named: "media-viewer-\(example)", appearance: appearance)
+            }
             let sample = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2 - 460, y: bitmap.pixelsHigh / 2))
             let backdrop = try #require(bitmap.colorAt(x: 96, y: bitmap.pixelsHigh / 4))
             let baseline = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in bareViewer })
@@ -118,6 +121,35 @@ struct MediaViewerGalleryTests {
         }
     }
 
+    /// The underlying conversation is covered even at the first frame of the viewer's reveal.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func theEntranceMatteCoversThePreviousSurface(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 220, height: 160)
+        let host = NSView(frame: CGRect(origin: .zero, size: size))
+        let conversation = NSView(frame: host.bounds)
+        conversation.wantsLayer = true
+        conversation.layer?.backgroundColor = NSColor.red.cgColor
+        host.addSubview(conversation)
+        let viewer = Self.makeViewer()
+
+        // Act
+        viewer.install(in: host)
+        viewer.isHidden = true
+        let first = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
+        try Self.write(first, named: "media-viewer-opening-matte", appearance: appearance)
+        let before = try #require(first.colorAt(x: 40, y: 40)?.usingColorSpace(.sRGB))
+        viewer.uninstall()
+        let last = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
+        try Self.write(last, named: "media-viewer-returned-content", appearance: appearance)
+        let after = try #require(last.colorAt(x: 40, y: 40)?.usingColorSpace(.sRGB))
+
+        // Assert
+        #expect(before.redComponent < 0.3)
+        #expect(after.redComponent > 0.8 && after.greenComponent < 0.3)
+        #expect(host.subviews.count == 1 && host.subviews.first === conversation)
+    }
+
     /// Layout and repeated indeterminate updates keep the current 1.2 second sweep.
     @Test func anIndeterminateBarKeepsItsSweepThroughResize() throws {
         // Arrange
@@ -138,6 +170,49 @@ struct MediaViewerGalleryTests {
         #expect(resized == first)
         #expect(bar.sweepIdentity == nil)
         #expect(bar.isIndeterminate)
+    }
+
+    /// Samples both tips of the sweep against the surrounding area while the preview remains visible.
+    @Test(arguments: [-0.18, 0.96], ComponentGalleryAppearance.allCases)
+    func everySweepFrameClipsToItsTrack(_ position: CGFloat, _ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let viewer = Self.makeViewer()
+        let bar = viewer.progressBar
+        viewer.reducesMotion = true
+        _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 280, height: 180), appearance: appearance) { _ in viewer })
+        bar.frame = CGRect(x: 30, y: 10, width: 120, height: 3)
+        bar.layoutSubtreeIfNeeded()
+        let track = try #require(bar.layer?.sublayers?.first)
+        let segment = try #require(track.sublayers?.first)
+        let canvas = CALayer()
+        canvas.bounds = CGRect(x: 0, y: 0, width: 180, height: 22)
+        canvas.backgroundColor = NSColor.black.cgColor
+
+        // Act
+        track.removeFromSuperlayer()
+        track.position = CGPoint(x: 30, y: 10)
+        segment.frame.origin.x = position
+        let rendered = try #require(ComponentGallery.blankBitmap(pixelsWide: 180, pixelsHigh: 22))
+        let context = try #require(NSGraphicsContext(bitmapImageRep: rendered))
+        canvas.addSublayer(track)
+        canvas.render(in: context.cgContext)
+        context.flushGraphics()
+        try Self.write(rendered, named: "media-viewer-progress-\(position < 0 ? "entry" : "exit")", appearance: appearance)
+
+        // Assert
+        let inside = position < 0 ? 32 : 147
+        let outside = position < 0 ? 24 : 156
+        #expect(try #require(rendered.colorAt(x: inside, y: 11)?.usingColorSpace(.sRGB)).redComponent >= 0.94)
+        #expect(try #require(rendered.colorAt(x: outside, y: 11)?.usingColorSpace(.sRGB)).redComponent <= 0.02)
+        #expect(track.masksToBounds)
+    }
+
+    /// Writes the measured state to the caller's offscreen gallery.
+    private static func write(_ bitmap: NSBitmapImageRep, named name: String, appearance: ComponentGalleryAppearance) throws {
+        guard let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] else { return }
+        let png = try #require(bitmap.representation(using: .png, properties: [:]))
+        let file = "\(name)-\(appearance.appearance.rawValue).png"
+        try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: file))
     }
 
     /// Measures contrast using linearized sRGB for neutral pixels.

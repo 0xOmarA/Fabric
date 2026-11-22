@@ -43,6 +43,8 @@ open class MediaViewerPane: NSView {
     package let picture = MediaViewerPictureView()
     /// Provides the coordinate space AppKit uses for hit testing.
     private weak var host: NSView?
+    /// The solid matte under the opening fade stays opaque until the live picture and header are visible.
+    private let transitionBackdrop = NSView()
     /// The native playback view installed by the host, when its item is ready.
     private var playbackView: NSView?
     /// The sender's picture.
@@ -205,12 +207,25 @@ open class MediaViewerPane: NSView {
         nil
     }
 
-    /// Installs the overlay over its host's contents and retains its coordinate space weakly.
+    /// Installs an opaque matte before the viewer so its entrance cannot reveal the conversation.
     package func install(in host: NSView) {
         self.host = host
         frame = host.bounds
         autoresizingMask = [.width, .height]
-        host.addSubview(self, positioned: .above, relativeTo: nil)
+        transitionBackdrop.frame = frame
+        transitionBackdrop.autoresizingMask = autoresizingMask
+        transitionBackdrop.wantsLayer = true
+        transitionBackdrop.layer?.backgroundColor = palette(viewerAppearance, increasesContrast).backdrop.cgColor
+        transitionBackdrop.setAccessibilityElement(false)
+        host.addSubview(transitionBackdrop, positioned: .above, relativeTo: nil)
+        host.addSubview(self, positioned: .above, relativeTo: transitionBackdrop)
+    }
+
+    /// Takes away the live viewer and the opening matte together.
+    package func uninstall() {
+        removeFromSuperview()
+        transitionBackdrop.removeFromSuperview()
+        host = nil
     }
 
     /// Top-left origin, as the field.
@@ -865,7 +880,7 @@ package final class MediaViewerProgressBar: NSView {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.masksToBounds = true
+        trackSpace.masksToBounds = true
         trackSpace.anchorPoint = .zero
         trackSpace.addSublayer(fill)
         layer?.addSublayer(trackSpace)

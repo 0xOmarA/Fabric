@@ -68,6 +68,10 @@ nonisolated package enum MediaViewerMetrics {
     package static let opaqueGlassEdge: CGFloat = 1
     /// Keeps both failure text roles above 4.5:1 even over a pure white preview.
     package static let failureVeilOpacity: CGFloat = 0.76
+    /// The beginning of a surface reveal.
+    package static let invisibleOpacity: CGFloat = 0
+    /// The end of a surface reveal.
+    package static let visibleOpacity: CGFloat = 1
     /// Strengthens the backing when Increase Contrast is active.
     static let increasedFailureVeilOpacity: CGFloat = 0.82
     /// Keyboard pan distance in points.

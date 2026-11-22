@@ -623,8 +623,8 @@ struct InWindowMediaViewerTests {
 
     // MARK: Motion
 
-    /// The viewer fades in over the window's content, a page crossfades the viewer, the original replaces the preview
-    /// in a crossfade of the picture, and closing fades the window's content, each through the viewer's fader; under
+    /// Opening reveals the viewer alone, a page crossfades within it, the original replaces the preview
+    /// in a crossfade of the picture, and closing reveals the shell alone, each through the viewer's fader; under
     /// Reduce Motion nothing fades (C71, the lead, 2026-11-17). The fades are recorded, not read back from Core
     /// Animation, which finishes an animation of a window that never shows at the next commit.
     @Test func theViewerFadesUnlessReduceMotion() async throws {
@@ -653,7 +653,7 @@ struct InWindowMediaViewerTests {
         }
 
         // Assert
-        #expect(seen[false] == ["content", "picture", "viewer", "content"], "open, the original, the page, the close: \(String(describing: seen[false]))")
+        #expect(seen[false] == ["viewer", "picture", "viewer", "content"], "open, the original, the page, the close: \(String(describing: seen[false]))")
         #expect(seen[true] == [], "under Reduce Motion: \(String(describing: seen[true]))")
     }
 
@@ -1058,6 +1058,11 @@ final class RecordingFader: MediaViewerFading {
 
     /// Records `view`.
     func fade(_ view: NSView) {
+        faded.append(ObjectIdentifier(view))
+    }
+
+    /// Records the receiving surface's reveal alongside the internal crossfades.
+    func reveal(_ view: NSView) {
         faded.append(ObjectIdentifier(view))
     }
 }
