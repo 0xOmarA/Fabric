@@ -54,7 +54,7 @@ nonisolated package enum MessageMenu {
             Entry(action: action, title: L10n.messageMenuViewSource(), symbol: .chevronLeftForwardslashChevronRight, key: "", modifiers: [], destructive: false)
         case .delete: Entry(action: action, title: L10n.messageMenuDelete(), symbol: .trash, key: "\u{8}", modifiers: [], destructive: true)
         case .report: Entry(action: action, title: L10n.messageMenuReport(), symbol: .flag, key: "", modifiers: [], destructive: false)
-        case .loadMissing: Entry(action: action, title: L10n.timelineGapLoad(), symbol: .arrowDown, key: "", modifiers: [], destructive: false)
+        case .loadMissing: Entry(action: action, title: L10n.timelineFixTryAgain(), symbol: .arrowDown, key: "", modifiers: [], destructive: false)
         case .showMessage: Entry(action: action, title: L10n.timelineShowMessage(), symbol: .eye, key: "", modifiers: [], destructive: false)
         case .openEncryptionSettings:
             Entry(action: action, title: L10n.timelineEncryptionSettings(), symbol: .checkmarkShield, key: "", modifiers: [], destructive: false)

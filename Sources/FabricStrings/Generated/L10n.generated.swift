@@ -3641,7 +3641,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sender shown on the user's own message on its way.
     case timelineYou
 
-    /// Gap row while its missing history is loading.
+    /// Gap row while its missing history is loading, or before the app starts loading it by itself (no one is asked to load it).
     case timelineGapLoading
 
     /// Gap row whose history the server cannot provide.
@@ -3652,9 +3652,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Gap row after loading its history failed; pressing it tries again.
     case timelineGapFailed
-
-    /// Gap row button that loads the missing history.
-    case timelineGapLoad
 
     /// Row at the top of a conversation whose window holds as many stored events as it may, none of them drawn above it, while older messages are stored (DESIGN 3.8.1).
     case timelineOlderMessages
@@ -11858,10 +11855,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineGapFailed:
             return L10nTemplate(segments: [
                 .literal("Couldn't load messages. Try again"),
-            ])
-        case .timelineGapLoad:
-            return L10nTemplate(segments: [
-                .literal("Load missing messages"),
             ])
         case .timelineOlderMessages:
             return L10nTemplate(segments: [
@@ -26724,7 +26717,7 @@ package enum L10n {
         resolver.render(.timelineYou, arguments: [])
     }
 
-    /// Gap row while its missing history is loading.
+    /// Gap row while its missing history is loading, or before the app starts loading it by itself (no one is asked to load it).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -26754,14 +26747,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineGapFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineGapFailed, arguments: [])
-    }
-
-    /// Gap row button that loads the missing history.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineGapLoad(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineGapLoad, arguments: [])
     }
 
     /// Row at the top of a conversation whose window holds as many stored events as it may, none of them drawn above it, while older messages are stored (DESIGN 3.8.1).
