@@ -23,7 +23,8 @@ enum TimelineDatePill {
             }
             return DatePillPalette(
                 ink: FabricColor.color(.bodyText), fill: FabricColor.color(.cardBackground),
-                edge: FabricColor.color(.hairline), shadow: shadow)
+                edge: FabricColor.color(.hairline), shadow: shadow,
+                floatingFill: FabricColor.color(.floatingPillOpaque))
         }
     }
 }
@@ -74,7 +75,7 @@ extension TimelineViewController {
     }
 
     /// The date endpoint is available for a joined conversation, a supported server and a full account.
-    private static func offersDatePresets(in model: TimelineModel) -> Bool {
+    static func offersDatePresets(in model: TimelineModel) -> Bool {
         model.thread == .main && model.roomCapabilities.current.membership == .joined
             && TimelineModel.offersJumpToDate(model.capabilities.current)
     }
