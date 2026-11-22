@@ -952,6 +952,14 @@
     "bypass": "\\b(?:class|struct|enum)\\s+SetupEditorLine\\s*[:{]"
   },
   {
+    "name": "EditorLineFieldCell",
+    "owners": [
+      "Sources/FabricComponents/Controls/EditorLineFieldCell.swift"
+    ],
+    "call": "\\bEditorLineFieldCell\\s*(?:\\.self\\b|\\.noPrompt\\b|\\))",
+    "bypass": "\\b(?:class|struct)\\s+\\w*EditorLineFieldCell\\s*[:{]"
+  },
+  {
     "name": "SetupFieldBox",
     "owners": [
       "Sources/FabricComponents/Onboarding/SetupFieldBoxView.swift"
