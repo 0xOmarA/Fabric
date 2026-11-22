@@ -75,11 +75,8 @@ struct SettingsNavigationCellGalleryTests {
            let png = bitmap.representation(using: .png, properties: [:]) {
             try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("settings-navigation-\(appearance).png"))
         }
-        let image = try #require(bitmap.cgImage)
-        let pixels = try #require(image.dataProvider?.data as Data?)
-        let stride = image.bytesPerRow
-        // Samples the red channel of a premultiplied sRGB bitmap with opaque row plates.
-        let red = { (x: Int, y: Int) in CGFloat(pixels[y * stride + x * 4]) / 255 }
+        let pixels = try GalleryPixels(bitmap)
+        let red: (Int, Int) -> CGFloat = { x, y in pixels.colour(x: x, y: y).redComponent }
         let quietSymbol = (48..<81).contains { x in
             (14..<49).contains { y in abs(red(x, y) - quietInk.redComponent) < 0.08 }
         }
