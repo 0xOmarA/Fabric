@@ -88,6 +88,7 @@ nonisolated package enum SessionsCopy {
     package static func notice(_ notice: SessionsNotice) -> String {
         switch notice {
         case .renamed: "Renamed."
+        case .renamedNotReadBack: "Renamed, but Fabric couldn't read the new name back. Reading the list again."
         case .signedOut(let count): count == 1 ? "Signed out 1 session." : "Signed out \(count) sessions."
         case .oldSessionsKept: "The old sessions of this Mac will not be offered for removal again."
         case .failed(let failure): AuthCopy.connection(failure)

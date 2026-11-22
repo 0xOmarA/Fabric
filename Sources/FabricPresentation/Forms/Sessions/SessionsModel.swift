@@ -144,6 +144,9 @@ nonisolated package enum SessionsActivity: Sendable, Equatable {
 nonisolated package enum SessionsNotice: Sendable, Equatable {
     /// The session was renamed.
     case renamed
+    /// The server took the new name, but reading it back failed: the list is read again once, and the write is not
+    /// repeated (C-331).
+    case renamedNotReadBack
     /// The sessions were signed out.
     case signedOut(count: Int)
     /// The old sessions of this Mac are kept and not offered again.
@@ -333,11 +336,15 @@ package final class SessionsModel: StateModel<SessionsState> {
             }
             switch end {
             case .finished(let rename):
+                let readBack: Bool
                 if case .read(let name, let lastSeen) = rename.reading {
                     show(listing: Self.listing(state.listing, renaming: device, to: name, lastSeen: lastSeen), activity: state.activity, notice: state.notice)
+                    readBack = true
+                } else {
+                    readBack = false
                 }
-                ended(.finished(rename.outcome), success: .renamed)
-                if case .done = rename.outcome, !loads.isSettled, case .loading = state.listing {
+                ended(.finished(rename.outcome), success: readBack ? .renamed : .renamedNotReadBack)
+                if case .done = rename.outcome, !readBack || (!loads.isSettled && state.listing == .loading) {
                     load()
                 }
             case .timedOut:
