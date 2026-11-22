@@ -87,7 +87,8 @@
 # ends in) to the processes, the file with the most `@Test`s first, each to the process that holds the fewest so far;
 # every process but the last selects the tests of its own files (`^<Target>\..*/(?:<File>|...)\.swift:L:C$`, ANDed
 # with the caller's --filter) and the last selects the rest of the bundle by skipping every other process's pattern, so
-# each test runs in exactly one process, also one in a file added after the split was dealt. A suite with one process
+# each test runs in exactly one process, also one in a file added after the split was dealt. The filtered design
+# suite keeps the process-wide theme tests in their own process, as the named shards do. A suite with one process
 # keeps its label; otherwise each process is labelled <label>-<Target>, or <label>-<Target>-<n> for the n-th process of
 # a split bundle. The processes of one suite call run at most FABRIC_SUITE_PROCESS_WIDTH (the Mac's processor count) at
 # a time in numbered places, as unit's bundles do, and each writes its own log, event stream and xUnit report.
@@ -920,8 +921,10 @@ direct_suite() {
 
 # direct_apply: whether this run's suite calls launch their test processes themselves (see the header): the conditions
 # of `unit`'s bundles, which a `swift test` call needs for a test's own duration or SwiftPM's merged coverage.
+# An admission lane with one reserved place can still launch its prebuilt bundles directly.
 direct_apply() {
-    [[ "$UNIT_BUNDLE_WIDTH" -gt 1 && $COVERAGE -eq 0 && $COST -eq 0 ]] && helper_arguments
+    [[ $COVERAGE -eq 0 && $COST -eq 0 ]] &&
+        [[ "$UNIT_BUNDLE_WIDTH" -gt 1 || ( -n "$PROOF_PROCESS_LIMIT" && $PREBUILT -eq 2 ) ]] && helper_arguments
 }
 
 # suite_word SUITE: prints the word every test of SUITE's pattern has in its ID when the pattern names no target
@@ -961,7 +964,8 @@ split_count() {
 # last (see the header): the target's Swift files (Tests/TARGET, by file name) dealt to COUNT processes, the file with
 # the most `@Test`s first (ties by name), each to the process holding the fewest so far (ties to the first); a file
 # without one goes to the last process, which also gets every test a pattern misses. A process dealt no file gets no
-# pattern, so a target of fewer files than COUNT runs in fewer processes.
+# pattern, so a target of fewer files than COUNT runs in fewer processes. The design file that sets the running
+# theme gets the first process to itself.
 split_patterns() {
     local pattern
     SPLIT_PATTERNS=()
@@ -979,6 +983,10 @@ split_patterns() {
             close($fh);
             my $found = () = $text =~ /\@Test\b/g;
             $tests{$name} += $found;
+        }
+        if ($target eq "FabricDesignTests" && delete $tests{"ThemeWindowRenders"}) {
+            print "^\Q$target\E\\..*/ThemeWindowRenders\\.swift:[0-9]+:[0-9]+\$\n";
+            --$count;
         }
         my @files = sort { $tests{$b} <=> $tests{$a} || $a cmp $b } grep { $tests{$_} > 0 } keys %tests;
         my @load = (0) x $count;
@@ -1214,6 +1222,18 @@ if [[ -n "$JOB_PROCESSES" ]]; then
     fi
     [[ -n "${FABRIC_UNIT_BUNDLE_WIDTH:-}" ]] || UNIT_BUNDLE_WIDTH=$((per_suite < 2 ? 2 : per_suite))
     [[ -n "${FABRIC_SUITE_PROCESS_WIDTH:-}" ]] || SUITE_PROCESS_WIDTH=$per_suite
+fi
+# Admission reserves places across its selected lanes. The limiter can grant
+# fewer places to this job, and neither explicit width can widen the reservation.
+PROOF_PROCESS_LIMIT="${FABRIC_TEST_PROCESS_LIMIT:-}"
+unset FABRIC_TEST_PROCESS_LIMIT
+if [[ -n "$PROOF_PROCESS_LIMIT" ]]; then
+    [[ "$PROOF_PROCESS_LIMIT" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_TEST_PROCESS_LIMIT must be a whole number, at least 1"
+    if [[ -n "$JOB_PROCESSES" && "$JOB_PROCESSES" -lt "$PROOF_PROCESS_LIMIT" ]]; then
+        PROOF_PROCESS_LIMIT="$JOB_PROCESSES"
+    fi
+    [[ "$UNIT_BUNDLE_WIDTH" -le "$PROOF_PROCESS_LIMIT" ]] || UNIT_BUNDLE_WIDTH="$PROOF_PROCESS_LIMIT"
+    [[ "$SUITE_PROCESS_WIDTH" -le "$PROOF_PROCESS_LIMIT" ]] || SUITE_PROCESS_WIDTH="$PROOF_PROCESS_LIMIT"
 fi
 # The bundles split across several processes, `<Target>:<processes>` (see the header): the interface targets, whose
 # tests are nearly all @MainActor (FabricUITests 174 of 204 files, FabricAppRoleTests 170 of 197, FabricCapabilityTests

@@ -79,6 +79,7 @@ if verb == 'submit':
                                  start_new_session=independent,
                                  env={**os.environ, 'TOY_LIMITER_LABEL': f'admission rehearsal: {step}' if rehearsal else label})
         fields = dict(child_pid=child.pid, cwd=cwd, started=start, status='running', cmd=call, label=label,
+                      group=opts.get('--group'),
                       independent=independent, stage_group=os.getpgrp())
         metadata = jobs / (id + '.json')
         save(metadata, fields)
@@ -187,7 +188,7 @@ if patterns and not narrow and not focused:
         for name in pattern.split('|'):
             print(f'Suite {name} passed')
     sys.exit(0)
-if 'FABRIC_TEST_REPORT_DIR' in os.environ:
+if not narrow and 'FABRIC_TEST_REPORT_DIR' in os.environ:
     sys.exit('outer report directory leaked into the suite')
 
 def git(*arguments):
@@ -225,7 +226,9 @@ failures = {
     '// watchdog stopped': suite == 'integration',
     '// also fails on green': suite == 'integration' and Path.cwd().name == 'audit',
 }
-selected_failure = mode in ('// selected assertion', '// live selected assertion') and narrow and suite == 'unit'
+parallel_failure = narrow and mode == '// parallel assertions' and suite in ('design', 'system')
+selected_failure = parallel_failure or (mode in ('// selected assertion', '// live selected assertion')
+                                        and narrow and suite == 'unit')
 failed = selected_failure or (not narrow and failures.get(mode, False))
 identities = [identity]
 if (mode in ('// outside several', '// outside stays red', '// mixed reach', '// sibling tests')
@@ -240,11 +243,20 @@ tests = [dict(id=name, fullID=f'{name}/{location}:3:5', file=location, suite=str
          for name in identities] if chosen else []
 run = Path('.tools/run') / f'run-{os.getpid()}'
 run.mkdir(parents=True)
-if selected_failure and mode == '// live selected assertion':
+if parallel_failure:
+    other = 'system' if suite == 'design' else 'design'
+    Path('.build').mkdir(exist_ok=True)
+    Path(f'.build/selected-{suite}-started').touch()
+    deadline = time.monotonic() + 5
+    while not Path(f'.build/selected-{other}-started').exists():
+        if time.monotonic() >= deadline:
+            sys.exit('the other selected suite did not start')
+        time.sleep(0.01)
+if parallel_failure or (selected_failure and mode == '// live selected assertion'):
     event = dict(kind='issueRecorded', testID=full_id, issue=dict(
         isFailure=True, sourceLocation=dict(fileID=location, line=3)),
         instant=dict(since1970=time.time()), messages=[dict(symbol='fail', text='Selected assertion failed')])
-    (run / 'events-unit.jsonl').write_text(json.dumps(dict(kind='event', payload=event)) + '\n')
+    (run / f'events-{suite}.jsonl').write_text(json.dumps(dict(kind='event', payload=event)) + '\n')
     time.sleep(8)
 replay = root / '.tools/testq/state/noon-first-assertion.jsonl'
 if failed and suite == 'integration' and mode == '// first run only' and replay.exists():
@@ -1120,6 +1132,61 @@ done
         self.assertEqual(state["resolved"][head], "refused")
         self.assertIn("Selected assertion failed", state["last"]["refused"])
         self.assertEqual(self.gate_logs(), "")
+
+    def test_selected_suites_share_the_processor_budget(self):
+        stage = runpy.run_path(str(SCRIPTS / "lib/admission-queue-stage.py"))
+        suites = ("calls", "design", "integration", "interop", "system", "ui", "unit")
+        for capacity in (1, 3, 8, 16, 32):
+            with self.subTest(capacity=capacity):
+                waves = list(stage["selected_waves"](suites, capacity))
+                self.assertEqual([suite for wave in waves for suite in wave], list(suites))
+                self.assertTrue(all(sum(wave.values()) <= capacity for wave in waves), waves)
+                self.assertTrue(all(width >= 1 for wave in waves for width in wave.values()), waves)
+        (wide,) = stage["selected_waves"](suites, 16)
+        self.assertGreater(wide["design"], 1)
+        self.assertGreater(wide["ui"], 1)
+
+    def test_parallel_selected_assertions_are_both_reported_without_fallback(self):
+        self.selector_setup()
+        manifest = self.repo / "Package.swift"
+        package = json.loads(manifest.read_text())
+        package["targets"].extend((
+            {"name": "Surface", "type": "regular"},
+            {"name": "DesignFixtureTests", "type": "test"},
+        ))
+        for target in package["targets"]:
+            if target["name"] in ("DesignFixtureTests", "SystemFixtureTests"):
+                target["dependencies"] = [{"target": ["Surface", None]}]
+        manifest.write_text(json.dumps(package))
+        classes = self.repo / "scripts/test-classes.txt"
+        classes.write_text(classes.read_text() + "DesignFixtureTests design\n")
+        for suite in ("design", "system"):
+            self.write(f"Tests/{suite.title()}FixtureTests/Gate.swift", f"@Test func {suite}() {{}}\n")
+        self.write("Sources/Math/Answer.swift", "// parallel assertions\n")
+        self.write("Sources/Surface/Change.swift", "// current\n")
+        self.base = self.commit("Allow both selected fixtures to reach the change")
+        self.git("push", "-q", "origin", "develop")
+        head = self.submit("parallel-red", "Sources/Surface/Change.swift", "// changed\n")
+
+        result = self.queue("--fast-selector")
+
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(state["resolved"][head], "refused", result.stdout)
+        events = (self.state / "events.log").read_text()
+        self.assertEqual(events.count(" | first assertion | "), 1, events)
+        self.assertEqual(events.count(" | selected assertion | "), 1, events)
+        for suite in ("design", "system"):
+            self.assertIn(f"{suite.title()}FixtureTests.Contract/{suite}()", state["last"]["refused"])
+        folder, = self.state.glob("run-*")
+        findings = [json.loads(path.read_text()) for path in folder.glob("first-assertion-*.json")]
+        jobs = self.repo / ".tools/testq/state/jobs"
+        records = [json.loads((jobs / f"{finding['job']}.json").read_text()) for finding in findings]
+        self.assertEqual(len({record["group"] for record in records}), 2)
+        self.assertEqual(
+            set((jobs.parent / "cancelled").read_text().splitlines()), {finding["job"] for finding in findings}
+        )
+        self.assertEqual(self.gate_logs(), "")
+        self.assertNotIn("selected fallback", events)
 
     def test_history_rewrite_guard_refuses_a_range_before_candidate_preflight(self):
         head = self.submit("stale-history", "Sources/math.txt", "4 and a removed path\n")
