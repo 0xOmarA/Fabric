@@ -29,10 +29,10 @@ struct RoomPermissionsCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
             let tab = try await app.openSettings()
-            app.prompts.optionTitle = "Moderators and admins"
+            app.prompts.optionTitles = ["Invite people", "Moderators and admins"]
 
             // Act
-            try await app.pressAdminLink(inRow: "Invite people", of: tab)
+            try await app.pressAdminLink(inCard: "Permissions", of: tab)
             try await app.settle("invite at 50 at tuwunel", untilAsync: {
                 (try? await Self.powerLevels(of: room, as: bob))?["invite"] as? Int == 50
             })
@@ -42,7 +42,8 @@ struct RoomPermissionsCapabilityTests {
             let history = try await bob.stateHistory(in: room)
             #expect(levels["invite"] as? Int == 50)
             #expect(history.all("m.room.power_levels").last?.sender == alice.userID)
-            #expect(app.prompts.optionQuestions.map { $0.options } == [["Everyone", "Moderators and admins", "Admins only"]])
+            #expect(app.prompts.optionQuestions.first?.options.contains("Invite people") == true)
+            #expect(app.prompts.optionQuestions.dropFirst().map { $0.options } == [["Everyone", "Moderators and admins", "Admins only", "Custom…"]])
         }
     }
 
@@ -57,7 +58,7 @@ struct RoomPermissionsCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
             let tab = try await app.openSettings()
-            app.prompts.textAnswers = [.confirmed(reason: bob.user.rawValue)]
+            app.prompts.roleMember = PersonSuggestion(user: bob.user, name: nil, showsUserID: true)
             app.prompts.optionTitle = "Moderator"
 
             // Act
@@ -132,14 +133,16 @@ struct RoomPermissionsCapabilityTests {
             #expect(permissionsButtons == [], "\(String(describing: permissionsButtons))")
             #expect(rolesButtons == [], "\(String(describing: rolesButtons))")
             #expect(labels.contains { $0.hasPrefix("Invite people") })
-            #expect(labels.contains { $0.contains(bob.user.rawValue) && $0.contains("Admin") })
+            #expect(labels.contains { $0.contains(bob.user.rawValue) && ($0.contains("Admin") || $0.contains("Creator")) }, "\(labels)")
             #expect(window.details.sheet?.settings == nil)
         }
     }
 
     /// The admin card titled `title` under `tab`.
     static func card(_ title: String, of tab: RoomSettingsTabController) -> NSView? {
-        tab.appendix.first { card in card.descendants(of: SettingsCardView.self).first?.accessibilityLabel() == title }
+        tab.appendix.first { card in
+            ([card] + card.descendants(of: NSView.self)).lazy.compactMap { $0 as? SettingsCardView }.first?.accessibilityLabel() == title
+        }
     }
 
     /// The room's power levels as Bob's nio client reads them.
@@ -171,6 +174,19 @@ extension CapabilityApp {
         }
         guard let button else {
             throw CapabilityFailure.noForm("the admin row \(label)")
+        }
+        await act { Self.press(button) }
+    }
+
+    /// Presses the Edit in the heading of the admin card titled `title`, once the card shows it.
+    func pressAdminLink(inCard title: String, of tab: RoomSettingsTabController) async throws {
+        var button: NSButton?
+        try await settle("the admin card \(title) with its Edit") {
+            button = RoomPermissionsCapabilityTests.card(title, of: tab)?.descendants(of: NSButton.self).first
+            return button != nil
+        }
+        guard let button else {
+            throw CapabilityFailure.noForm("the admin card \(title)")
         }
         await act { Self.press(button) }
     }
