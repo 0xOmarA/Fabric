@@ -390,6 +390,26 @@ extension ComposerTextView {
         return bottom
     }
 
+    /// Where each laid-out line ends, top to bottom, `width` wide, the empty line after a final line break included: the
+    /// composer shows whole lines of these, so its clip never slices one (A118).
+    package func lineBottoms(width: CGFloat) -> [CGFloat] {
+        if abs(frame.width - width) > 0.25 {
+            frame.size.width = width
+        }
+        guard let layout = textLayoutManager else {
+            return []
+        }
+        var bottoms: [CGFloat] = []
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
+            let top = fragment.layoutFragmentFrame.minY
+            for line in fragment.textLineFragments {
+                bottoms.append(max(top + line.typographicBounds.maxY, bottoms.last ?? 0))
+            }
+            return true
+        }
+        return bottoms
+    }
+
     /// What the caret's line is, for the Return rules.
     func caretLine() -> CaretLine {
         let location = selectedRange().location
