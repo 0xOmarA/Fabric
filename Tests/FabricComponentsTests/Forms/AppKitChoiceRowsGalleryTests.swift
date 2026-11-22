@@ -37,6 +37,8 @@ struct AppKitChoiceRowsGalleryTests {
     func switchStaysTrailingWithOrWithoutASymbol(appearance: ComponentGalleryAppearance, hasSymbol: Bool) throws {
         // Arrange
         let row = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 34))
+        // A form column pins its rows' width; the switch's text now fills the row up to the switch.
+        row.widthAnchor.constraint(equalToConstant: 300).isActive = true
         let native = try #require(NSAppearance(named: appearance.appearance))
         row.appearance = native
         let title = Self.box(width: 140, height: 14)
