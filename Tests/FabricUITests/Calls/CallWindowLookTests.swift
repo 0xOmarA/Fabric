@@ -54,10 +54,6 @@ struct CallWindowLookTests {
         let controls: [CallControl] = [.microphone, .camera, .screenShare]
         let on = FabricColor.color(.callControlOn).cgColor
         let off = FabricColor.color(.callControlOff).cgColor
-        let appearance = DesignAppearance(controller.view.effectiveAppearance)
-        let onInk = FabricColor.resolved(.callControlOnGlyph, in: appearance).color
-        let primaryInk = FabricColor.resolved(.onPrimary, in: appearance).color
-        let disabledInk = FabricColor.resolved(.disabledGlyph, in: appearance).color
 
         // Act
         let live = controls.map { control in controller.circle(for: control).map { (fill: $0.disc.layer?.backgroundColor, ink: $0.ink) } }
