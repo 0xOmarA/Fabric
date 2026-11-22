@@ -16,7 +16,7 @@ internal import FabricVoIP
 ///
 /// | Text | Title | Subtitle | Body |
 /// |------|-------|----------|------|
-/// | message, placeholder | room, or the sender in a two-member room | sender in group rooms | preview, "New message" |
+/// | message, placeholder | room, or the sender in a two-member room | sender in groups and account when several are signed in | preview, "New message" |
 /// | message from another user's session | as a message | as a message | "Unconfirmed sender, via" the owner's user ID, then the preview on its own line (alone at `senderOnly`) |
 /// | message from an unverified device | as a message | as a message | "Alice sent a message from an unverified device", no preview |
 /// | message in clear in an encrypted room | as a message | as a message | "Not encrypted", then the preview on its own line (alone at `senderOnly`) |
@@ -38,9 +38,14 @@ package struct NotificationTextRenderer: Sendable {
 
     /// The rendered text of a ledger notification.
     package func render(_ text: NotificationText) -> RenderedNotificationText {
+        render(text, accountForSubtitle: nil)
+    }
+
+    /// The rendered text in a multi-account setting. Generic hidden previews carry no identity.
+    package func render(_ text: NotificationText, accountForSubtitle account: UserId?) -> RenderedNotificationText {
         switch text {
         case .message(let room, let sender, let preview):
-            return conversation(room: room, sender: sender, body: body(of: preview, sender: sender))
+            return conversation(room: room, sender: sender, account: account, body: body(of: preview, sender: sender))
         case .messageViaOtherUsersDevice(let room, let sender, let owner, let preview):
             let warning = L10n.notificationUnconfirmedSenderVia(owner: UserText(owner.user.rawValue), resolver: resolver)
             let shown: String =
@@ -48,7 +53,7 @@ package struct NotificationTextRenderer: Sendable {
                 case .hidden: warning
                 case .text, .emote, .media, .file, .poll: warning + "\n" + body(of: preview, sender: sender)
                 }
-            return conversation(room: room, sender: sender, body: shown)
+            return conversation(room: room, sender: sender, account: account, body: shown)
         case .messageNotEncrypted(let room, let sender, let preview):
             let warning = L10n.notificationNotEncrypted(resolver: resolver)
             let shown: String =
@@ -56,11 +61,13 @@ package struct NotificationTextRenderer: Sendable {
                 case .hidden: warning
                 case .text, .emote, .media, .file, .poll: warning + "\n" + body(of: preview, sender: sender)
                 }
-            return conversation(room: room, sender: sender, body: shown)
+            return conversation(room: room, sender: sender, account: account, body: shown)
         case .messageFromUnverifiedDevice(let room, let sender):
-            return conversation(room: room, sender: sender, body: L10n.notificationFromUnverifiedDevice(sender: sender.userText, resolver: resolver))
+            return conversation(
+                room: room, sender: sender, account: account,
+                body: L10n.notificationFromUnverifiedDevice(sender: sender.userText, resolver: resolver))
         case .newMessage(let room, let sender):
-            return conversation(room: room, sender: sender, body: L10n.notificationNewMessage(resolver: resolver))
+            return conversation(room: room, sender: sender, account: account, body: L10n.notificationNewMessage(resolver: resolver))
         case .invite(let room, let inviter):
             return roomTitled(room, body: L10n.inviteBody(inviter: inviter.userText, resolver: resolver))
         case .incomingCall(let room, let caller, .voice):
@@ -109,13 +116,19 @@ package struct NotificationTextRenderer: Sendable {
         }
     }
 
-    /// A message or placeholder: the sender is the title in a two-member room, the subtitle elsewhere.
-    private func conversation(room: RoomLabel, sender: SenderLabel, body: String) -> RenderedNotificationText {
+    /// A message or placeholder: the sender is the title in a two-member room, alongside the account in groups.
+    private func conversation(room: RoomLabel, sender: SenderLabel, account: UserId?, body: String) -> RenderedNotificationText {
         switch RoomLabelText.shape(of: room) {
         case .twoMember:
-            RenderedNotificationText(title: Self.isolated(sender.userText), subtitle: nil, body: body)
+            let subtitle = account.map { Self.isolated(UserText($0.rawValue)) }
+            return RenderedNotificationText(title: Self.isolated(sender.userText), subtitle: subtitle, body: body)
         case .group:
-            RenderedNotificationText(title: RoomLabelText.title(room), subtitle: Self.isolated(sender.userText), body: body)
+            let subtitle = if let account {
+                L10n.notificationGroupSenderAndAccount(sender: sender.userText, account: account.rawValue, resolver: resolver)
+            } else {
+                Self.isolated(sender.userText)
+            }
+            return RenderedNotificationText(title: RoomLabelText.title(room), subtitle: subtitle, body: body)
         }
     }
 

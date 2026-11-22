@@ -27,6 +27,8 @@ package struct ReconcilerParts: Sendable {
     package let feed: ChangeFeed
     /// Renders the typed text.
     package let renderer: NotificationTextRenderer
+    /// The current account name for message subtitles, supplied when more than one account is signed in.
+    package let accountForMessageSubtitle: @Sendable () async -> UserId?
     /// The running build, recorded with every add.
     package let build: BuildStamp
     /// Whether the delivered list survives a rebuild.
@@ -46,7 +48,8 @@ package struct ReconcilerParts: Sendable {
     package init(
         account: AccountKey, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, ledger: NotificationLedger, writer: FencedWriter,
         readers: ReaderPool, feed: ChangeFeed, renderer: NotificationTextRenderer, build: BuildStamp, list: DeliveredListMode,
-        poster: ProcessRole, health: (any PosterHealthSink)?, activity: any ActivityAssertions = NoActivityAssertions(), records: (any PassRecordCommitting)? = nil
+        poster: ProcessRole, health: (any PosterHealthSink)?, activity: any ActivityAssertions = NoActivityAssertions(), records: (any PassRecordCommitting)? = nil,
+        accountForMessageSubtitle: @escaping @Sendable () async -> UserId? = { nil }
     ) {
         self.account = account
         self.presenter = presenter
@@ -56,6 +59,7 @@ package struct ReconcilerParts: Sendable {
         self.readers = readers
         self.feed = feed
         self.renderer = renderer
+        self.accountForMessageSubtitle = accountForMessageSubtitle
         self.build = build
         self.list = list
         self.poster = poster

@@ -233,4 +233,36 @@ struct NotificationRenderingTests {
             ])
         }
     }
+
+    /// Account qualifiers distinguish otherwise identical message subtitles at either visible privacy level.
+    @Test(arguments: NotificationPrivacy.allCases)
+    func messageSubtitlesIdentifyTheAccountWhileHiddenPreviewsStayGeneric(_ privacy: NotificationPrivacy) throws {
+        // Arrange
+        let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
+        let other = try UserId("@other:example.org")
+        let group = NotificationText.message(room: Self.lounge, sender: Self.bob, preview: .text(UserText("A note")))
+        let direct = NotificationText.newMessage(room: Self.direct, sender: Self.bob)
+
+        // Act
+        let groupText = group.shown(at: privacy, account: Self.me)
+        let directText = direct.shown(at: privacy, account: Self.me)
+        let first = renderer.render(groupText, accountForSubtitle: Self.me.user)
+        let second = renderer.render(groupText, accountForSubtitle: other)
+        let directNotice = renderer.render(directText, accountForSubtitle: Self.me.user)
+        let single = renderer.render(groupText)
+
+        // Assert
+        #expect(first.body == single.body && first.title == single.title)
+        switch privacy {
+        case .hidden:
+            #expect(first == second && second == directNotice)
+            #expect(first.title == "Fabric" && first.subtitle == nil && first.body == "New activity")
+        case .full, .senderOnly:
+            #expect(first.subtitle == "\u{2068}Bob\u{2069} · \u{2068}@me:example.org\u{2069}")
+            #expect(second.subtitle == "\u{2068}Bob\u{2069} · \u{2068}@other:example.org\u{2069}")
+            #expect(directNotice.title == "\u{2068}Bob\u{2069}" && directNotice.subtitle == "\u{2068}@me:example.org\u{2069}")
+            #expect(single.subtitle == "\u{2068}Bob\u{2069}" && renderer.render(directText).subtitle == nil)
+            #expect(first.body == (privacy == .full ? "\u{2068}A note\u{2069}" : "New message"))
+        }
+    }
 }

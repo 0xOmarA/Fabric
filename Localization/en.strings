@@ -29,6 +29,10 @@
 /* Body of a notification for a message whose text is withheld or that cannot be shown yet. */
 "notificationNewMessage" = "New message";
 
+/* Subtitle of a group message notification when more than one Fabric account is signed in. */
+/* @args sender:user, account:text */
+"notificationGroupSenderAndAccount" = "%1$@ · %2$@";
+
 /* First line of a notification body for a message encrypted by another user's device (a bridge): the sender is not confirmed, and whose session carried the message. */
 /* @args owner:user */
 "notificationUnconfirmedSenderVia" = "Unconfirmed sender, via %1$@";

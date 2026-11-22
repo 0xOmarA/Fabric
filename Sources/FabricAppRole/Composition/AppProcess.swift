@@ -164,12 +164,7 @@ nonisolated package struct AppProcess: Sendable {
 
     /// The accounts of `rows` (the registry's) the window can show: `active` or `softLoggedOut`, in their order.
     package static func signedIn(_ rows: [RegisteredAccount]) -> [RegisteredAccount] {
-        rows.filter { row in
-            switch row.stage {
-            case .active, .softLoggedOut: true
-            case .creating, .retired, .loggingOut, .unknown: false
-            }
-        }
+        rows.filter(\.isSignedIn)
     }
 
     /// The process's one request coordinator, over the registry's homeservers, `credentials` and the system's transport.
