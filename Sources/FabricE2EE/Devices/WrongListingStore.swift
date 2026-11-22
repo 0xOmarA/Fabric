@@ -73,7 +73,8 @@ package enum ListingRefusal: Int64, PersistedCode, CaseIterable, Sendable {
     case userMismatch = 1
     /// The object names another device than it is listed under.
     case deviceMismatch = 2
-    /// The keys are not exactly one Ed25519 and one Curve25519 key named for the device.
+    /// The Ed25519 or the Curve25519 key named for the device is missing (the stored name is kept from when any other
+    /// key also refused the device).
     case keysNotExactlyOnePair = 3
     /// A key does not decode as a valid key.
     case invalidKey = 4
