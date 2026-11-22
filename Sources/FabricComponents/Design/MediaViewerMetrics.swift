@@ -42,6 +42,10 @@ nonisolated package enum MediaViewerMetrics {
     static let playInset: CGFloat = 6
     /// Play glyph size.
     static let playGlyph: CGFloat = 11
+    /// How much denser the Play circle's dim fill gets under the pointer (B-93).
+    static let playHoverStep: CGFloat = 0.15
+    /// How much denser the Play circle's dim fill gets while it is held (B-93).
+    static let playPressedStep: CGFloat = 0.3
     /// Side of the spinner and width of the warning glyph.
     static let spinnerSide: CGFloat = 32
     /// Thickness of the preview's bottom-edge progress bar.

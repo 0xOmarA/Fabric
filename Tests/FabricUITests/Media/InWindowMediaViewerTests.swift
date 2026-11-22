@@ -8,6 +8,7 @@ import FabricProtocol
 import FabricStrings
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricAPI
 import Foundation
@@ -445,37 +446,41 @@ struct InWindowMediaViewerTests {
 
     // MARK: Animated pictures
 
-    /// An animated picture plays when its original arrives; with Reduce Motion it shows its first frame and Play, and
-    /// Play plays it once; a still picture never shows Play.
-    @Test func reduceMotionKeepsAnAnimatedPictureStillUntilPlay() async throws {
+    /// With autoplay off the same button stops a manual run or returns to Play after one cycle.
+    @Test func manualAnimationKeepsItsStopButtonUntilItEnds() async throws {
         // Arrange
         let stage = try Stage()
-        var results: [String: (animates: Bool, play: Bool)] = [:]
+        let time = ManualTimeSource()
+        let source = ScriptedViewerSource(preview: nil)
+        source.animationOptions = .fixed(DisplayOptions(autoplay: .off))
+        source.animationTime = time.timeSource
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        source.answer(.success(try Self.gif()))
+        await arrivals.until(1)
+        stage.window.contentView?.layoutSubtreeIfNeeded()
+        let button = viewer.view.playButton
+        let originalFrame = button.frame
+        let originalZoom = viewer.view.picture.zoom
+        let before = button.toolTip
 
         // Act
-        for (name, reduced, animated) in [("full", false, true), ("reduced", true, true), ("still", true, false)] {
-            let source = ScriptedViewerSource(preview: nil)
-            source.reducesMotion = reduced
-            let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
-            let arrivals = Self.arrivals(of: viewer)
-            await source.asked.until(1)
-            source.answer(.success(animated ? try Self.gif() : try Self.file(png: 40)))
-            await arrivals.until(1)
-            results[name] = (viewer.view.picture.imageView.animates, !viewer.view.playButton.isHidden)
-            if name == "reduced" {
-                viewer.view.playButton.performClick(nil)
-                let rep = viewer.view.picture.imageView.image?.representations.first as? NSBitmapImageRep
-                results["played"] = (viewer.view.picture.imageView.animates && rep?.value(forProperty: .loopCount) as? Int == 1,
-                                     !viewer.view.playButton.isHidden)
-            }
-            viewer.close()
-        }
+        button.performClick(nil)
+        let playing = button.toolTip
+        let isPlaying = viewer.view.picture.imageView.animates && !button.isHidden
+        button.performClick(nil)
+        let stopped = !viewer.view.picture.imageView.animates && button.toolTip == L10n.mediaViewerPlay()
+        button.performClick(nil)
+        await time.advance(by: .milliseconds(200))
+        let completed = !viewer.view.picture.imageView.animates && button.toolTip == L10n.mediaViewerPlay()
+        let stayedPut = viewer.isShown && button.frame == originalFrame && viewer.view.picture.zoom == originalZoom
+        viewer.close()
 
         // Assert
-        #expect(results["full"].map { $0.animates && !$0.play } == true)
-        #expect(results["reduced"].map { !$0.animates && $0.play } == true)
-        #expect(results["played"].map { $0.animates && !$0.play } == true)
-        #expect(results["still"].map { !$0.play } == true)
+        #expect(before == L10n.mediaViewerPlay())
+        #expect(playing == L10n.mediaTileStopAnimation() && isPlaying)
+        #expect(stopped && completed && stayedPut)
     }
 
     // MARK: Pictures no row draws
@@ -957,6 +962,10 @@ final class ScriptedViewerSource: MediaViewerSource {
     let asked = Arrivals()
     /// The waiting requests, oldest first.
     private var waiting: [(progress: @MainActor (MediaViewerProgress) -> Void, answer: CheckedContinuation<Result<OpenedFile, MediaOpenFailure>, Never>)] = []
+    /// The setting and clock used by tests of picture playback.
+    var animationOptions: DisplayOptionsSource = .fixed(DisplayOptions())
+    /// A clock supplied by the test that advances a manual run.
+    var animationTime: TimeSource = .system
     /// Whether a call is connected.
     var callConnected = false
     /// Controls whether players report readiness when asked or wait for the test.

@@ -389,7 +389,10 @@ picture, resolved design roles, the localized item and the available commands. I
 on the same zoom policy, shows a spinner until a preview arrives, and centers the complete failure explanation with
 Retry only when useful. The narrow failure gallery uses a white preview in all four appearance modes. The host binds
 account media, supplies native video playback and connects the commands to the window. Video keeps the preview and
-spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized.
+spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized and stays
+clipped to its track. Opening places an opaque matte under the viewer and reveals the viewer alone, so one picture and
+one header show at every frame. `MediaViewerPlayButton` is the 24 pt Play and Stop circle over an animated picture
+with autoplay off: one native button whose symbol and name change for one run, with denser rest, hover and held fills.
 
 ## Incoming call card
 

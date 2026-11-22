@@ -1,7 +1,9 @@
 import AppKit
 import CoreImage
 import FabricComponents
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 
 /// Renders C71's controls and display states without a window, a download or a player.
 @MainActor
@@ -207,6 +209,41 @@ struct MediaViewerGalleryTests {
         #expect(track.masksToBounds)
     }
 
+    /// Play shows a denser circle under the pointer and a denser one again while held, and returns to rest (B-93).
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func playShowsDistinctHoverAndHeldFaces(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let side = CGFloat(24)
+        let button = MediaViewerPlayButton()
+        button.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: nil)
+        button.contentTintColor = .white
+        button.plateColour = { MediaViewerPlayButton.fill(NSColor.black.withAlphaComponent(0.35), for: $0) }
+        let stage = NSView(frame: CGRect(x: 0, y: 0, width: side, height: side))
+        stage.wantsLayer = true
+        stage.layer?.backgroundColor = NSColor.white.cgColor
+        stage.addSubview(button)
+        func face(_ name: String) throws -> CGFloat {
+            let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: side, height: side), appearance: appearance) { _ in stage })
+            try Self.write(bitmap, named: "media-viewer-play-\(name)", appearance: appearance)
+            return try #require(bitmap.colorAt(x: 24, y: 5)?.usingColorSpace(.sRGB)).redComponent
+        }
+
+        // Act
+        let rest = try face("rest")
+        button.setHovered(true)
+        let hovered = try face("hover")
+        button.isHighlighted = true
+        let held = try face("held")
+        button.isHighlighted = false
+        let restored = try face("hover-after-drag-back")
+        button.setHovered(false)
+        let settled = try face("rest-after-exit")
+
+        // Assert
+        #expect(rest - hovered > 0.08 && hovered - held > 0.08, "rest \(rest), hover \(hovered), held \(held)")
+        #expect(abs(restored - hovered) < 0.01 && abs(settled - rest) < 0.01)
+    }
+
     /// Writes the measured state to the caller's offscreen gallery.
     private static func write(_ bitmap: NSBitmapImageRep, named name: String, appearance: ComponentGalleryAppearance) throws {
         guard let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] else { return }
@@ -221,10 +258,52 @@ struct MediaViewerGalleryTests {
             / ((background <= 0.04045 ? background / 12.92 : pow((background + 0.055) / 1.055, 2.4)) + 0.05)
     }
 
+    /// The same 24 pt control shows both faces without re-laying out the picture.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func theManualAnimationHasVisiblePlayAndStopFaces(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let storage = NSMutableData()
+        let target = try #require(CGImageDestinationCreateWithData(storage, UTType.gif.identifier as CFString, 2, nil))
+        let pictureSize = CGSize(width: 500, height: 300)
+        let bounds = CGRect(origin: .zero, size: pictureSize)
+        for brightness in [0.48, 0.7] {
+            let frame = CIImage(color: CIColor(red: brightness, green: 0.38, blue: 0.53)).cropped(to: bounds)
+            let pixels = try #require(CIContext(options: [.useSoftwareRenderer: true]).createCGImage(frame, from: bounds))
+            CGImageDestinationAddImage(target, pixels, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1]] as CFDictionary)
+        }
+        try #require(CGImageDestinationFinalize(target))
+        let image = try #require(NSImage(data: storage as Data))
+        let viewer = Self.makeViewer()
+        let content = MediaViewerContent(
+            name: "Wave.gif", subtitle: "Aster · 09:00", accessibilityLabel: "Picture viewer",
+            caption: nil, size: pictureSize, isImage: true, failureTitle: "Couldn't load this picture",
+            actions: [.save, .copy, .share], zoomLabel: { _ in "Fitted" }, placeLabel: { "\($0) of \($1)" })
+        let size = CGSize(width: 760, height: 480)
+        viewer.show(content, preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
+        viewer.showOriginal(image, reducesMotion: true, autoplay: false)
+
+        // Act
+        let idle = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
+        try Self.write(idle, named: "media-viewer-animation-play", appearance: appearance)
+        let original = viewer.playButton.frame
+        let defaultTitle = viewer.playButton.toolTip
+        try #require(viewer.beginManualAnimation())
+        let active = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
+        try Self.write(active, named: "media-viewer-animation-stop", appearance: appearance)
+        let runningTitle = viewer.playButton.toolTip
+        let runningFrame = viewer.playButton.frame
+        viewer.finishManualAnimation()
+
+        // Assert
+        #expect(!viewer.playButton.isHidden && defaultTitle == "Play" && runningTitle == "Stop Animation")
+        #expect(original.size == CGSize(width: 24, height: 24) && runningFrame == original && viewer.playButton.frame == original)
+        #expect(!viewer.picture.imageView.animates && viewer.playButton.toolTip == "Play")
+    }
+
     /// Installs the production view with neutral render inputs and the C71 failure veil token.
     static func makeViewer() -> MediaViewerPane {
         MediaViewerPane(
-            avatar: NSView(), controlTitle: { String(describing: $0) }, playTitle: "Play", loadingTitle: "Loading",
+            avatar: NSView(), controlTitle: { String(describing: $0) }, playTitle: "Play", stopTitle: "Stop Animation", loadingTitle: "Loading",
             waitingForDownload: "Available after download", makeButton: { ActionButtonView() },
             symbol: { name, size, weight in
                 NSImage(systemSymbolName: name, accessibilityDescription: nil)?
