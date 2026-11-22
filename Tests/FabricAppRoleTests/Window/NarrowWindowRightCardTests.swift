@@ -33,6 +33,12 @@ struct NarrowWindowRightCardTests {
         controller.shell.view.layoutSubtreeIfNeeded()
         await open.scene.settle { controller.timeline.displayed.contains { $0.id == .item(.event(Self.root)) } }
         let before = window.frame
+        let split = controller.split
+        let list = controller.shell.listPane.view
+        let geometry = {
+            "window \(split.windowWidth), split \(split.splitView.bounds.width), list \(list.frame) visible \(list.visibleRect), collapse \(split.listCollapse)"
+        }
+        let beforeLayout = geometry()
         var resizes: [NSRect] = []
         let observation = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
             resizes.append(window.frame)
@@ -50,10 +56,12 @@ struct NarrowWindowRightCardTests {
                      list: controller.split.listItem.isCollapsed)
         let stacked = panes.stacked && panes.conversation && panes.list
         let cardWidth = controller.shell.rightCard.card.frame.width
+        let openLayout = geometry()
         controller.closeThread()
         await open.scene.settle { !controller.split.isRightCardShown }
         window.layoutIfNeeded()
         let after = window.frame
+        let closedLayout = geometry()
         let home = !controller.split.conversationItem.isCollapsed && controller.split.listItem.isCollapsed
         let reported = resizes
         withExtendedLifetime(observation) {}
@@ -63,7 +71,7 @@ struct NarrowWindowRightCardTests {
         #expect(before.size == CGSize(width: 472, height: 480))
         #expect(during == before && after == before)
         #expect(reported.allSatisfy { $0 == before }, "resize notifications: \(reported)")
-        #expect(stacked && abs(cardWidth - 400) < 1 && home, "panes: \(panes), card width: \(cardWidth), restored: \(home)")
+        #expect(stacked && abs(cardWidth - 400) < 1 && home, "panes \(panes), card width \(cardWidth), restored \(home). Before \(beforeLayout). Open \(openLayout). Closed \(closedLayout).")
     }
 
     /// Leaving a stacked profile for an invite keeps the same window and shows the invitation inside it.
