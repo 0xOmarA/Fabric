@@ -508,9 +508,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let collapsed = rows + [.poll(fields: fields, viewport: 0)]
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: collapsed, chipRows: chipRows) + ComposerLayout.lineHeight
             let viewport = ComposerPollChoiceList.viewportHeight(
-                fields: fields, target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed)
-            let fullHeight = ComposerPollChoiceList.contentHeight(fields: fields)
-            rows.append(.poll(fields: fields, viewport: viewport < fullHeight ? viewport : nil))
+                target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed)
+            rows.append(.poll(fields: fields, viewport: viewport))
         } else if formattingShown {
             // The poll editor hides the tools, Aa's bar with them (C44).
             rows.append(.formatting)

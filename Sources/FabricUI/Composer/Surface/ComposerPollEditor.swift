@@ -53,7 +53,8 @@ nonisolated package struct ComposerPollDraft: Sendable, Equatable {
 
     /// Whether the field at `index` has a remove button: a field after the second, not the trailing empty one.
     package func removable(_ index: Int) -> Bool {
-        index >= 2 && choices.indices.contains(index) && !(index == choices.count - 1 && choices[index].isEmpty)
+        index >= ComposerPollChoiceList.firstRemovableChoice && choices.indices.contains(index)
+            && !(index == choices.count - 1 && choices[index].isEmpty)
     }
 
     /// The poll to start with `question`: nil until there is a question and two choices (C44: Send is tinted then).

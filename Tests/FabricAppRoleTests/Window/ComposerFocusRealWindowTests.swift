@@ -368,6 +368,47 @@ struct ComposerFocusRealWindowTests {
         #expect(keptCaretOnPageUp && keptDraftAndCaret)
     }
 
+    /// B-100: the third choice keeps its geometry and focus as the next field appears, and Tab reveals it when clipped.
+    @Test(arguments: [700.0, 480.0])
+    func addingAPollChoiceKeepsTheActiveFieldAndTranscriptSteady(height: Double) async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = try #require(open.window as? ShellWindow)
+        let composer = try #require(open.controller.pane.composer)
+        let poll = open.controller.pane.composerSurface.pollRow
+        window.keyboardNavigation = { false }
+        window.setContentSize(CGSize(width: 1_000, height: CGFloat(height)))
+        window.becomeKey()
+        composer.beginPoll()
+        composer.setPollChoice(0, "Tuesday")
+        composer.setPollChoice(1, "Wednesday")
+        window.layoutIfNeeded()
+        let third = try #require(poll.fields.last)
+        try #require(window.makeFirstResponder(third))
+        let editor = try #require(third.currentEditor())
+        let before = third.convert(third.bounds, to: nil)
+        let transcript = open.controller.timeline.view.frame
+        let scrollPosition = poll.choiceList.contentView.bounds.origin
+
+        // Act
+        window.sendEvent(try Self.key("z", window, code: 6))
+        window.layoutIfNeeded()
+        let fourth = try #require(poll.fields.dropFirst(3).first)
+        let stable = third.convert(third.bounds, to: nil) == before && open.controller.timeline.view.frame == transcript
+            && poll.choiceList.contentView.bounds.origin == scrollPosition
+        let editingThird = third.currentEditor() === editor && window.firstResponder === editor && editor.string == "z"
+        let beforeTab = poll.choiceList.contentView.documentVisibleRect.contains(fourth.frame)
+        window.sendEvent(try Self.key("\t", window, code: 48))
+        let focusedFourth = fourth.currentEditor() != nil && fourth.currentEditor() === window.firstResponder
+        let afterTab = poll.choiceList.contentView.documentVisibleRect.contains(fourth.frame)
+        await open.close()
+
+        // Assert
+        #expect(stable && editingThird)
+        #expect(beforeTab == (height == 700))
+        #expect(focusedFourth && afterTab)
+    }
+
     /// Typing with nothing or the room list holding the keyboard goes into the box, which takes the keyboard; the
     /// list's selection stays on the conversation shown (no conversation is chosen by its name's letters). A key
     /// equivalent is not typing, and a box that already has the keyboard is left to type for itself.
