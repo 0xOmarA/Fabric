@@ -1031,6 +1031,11 @@ struct SidebarListControllerTests {
             _ = window.window.makeFirstResponder(hit)
         }
         hit?.mouseDown(with: down)
+        // The switch acts on release inside (B-129).
+        hit?.mouseUp(with: try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseUp, location: centre, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 0)))
         let responder = window.window.firstResponder
         let state = toggle.state
         window.window.sendEvent(arrow)
