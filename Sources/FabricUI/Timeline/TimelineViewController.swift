@@ -230,6 +230,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var fitViewportToRows: @MainActor () -> Void = {}
     /// The message edited in place over its row, if any (DESIGN.md C61).
     var inlineEdit: InlineEditPlacement?
+    /// The current height remains the row's measurement while the editor changes size.
+    var inlineEditHeightChange: InlineEditHeightChange?
+    /// The current opening or closing row transition.
+    var inlineEditHeightTask: Task<Void, Never>?
+    /// A passive capture retiring after the native inline editor is gone.
+    var fadingInlineEdit: InlineEditDeparture?
     /// The table height and footer geometry of each shown row.
     var rowMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
     /// The people whose name the pills learned since the rows were last applied: the rows naming them read anew.
@@ -465,6 +471,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
         if scrolling {
+            finishInlineEditHeight()
             stickyDateLingerExpired = false
             stickyDate.cancelLinger()
             model?.keepOpeningPosition()
@@ -483,6 +490,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let inset = min(bottomInset, bounds.height)
         let frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: bounds.height - inset)
         let resized = scrollView.frame.size != frame.size
+        if resized { finishInlineEditHeight() }
         let pinned = resized && isPinnedToLiveEdge
         scrollView.frame = frame
         jumpStatus.frame = frame
@@ -534,6 +542,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.model = model
         self.history = history
         if replaced {
+            cancelInlineEditHeight()
+            cancelInlineDeparture()
             resetStickyDate()
             showsFirstRows = false
             environment.media?.releaseAll()
@@ -603,6 +613,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Drops the shown timeline's rows, images, focus and visibility, and tells the attention publisher none is visible.
     private func clear() {
+        cancelInlineEditHeight()
+        cancelInlineDeparture()
         resetStickyDate()
         model = nil
         displayed = []

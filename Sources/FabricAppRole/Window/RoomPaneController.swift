@@ -806,7 +806,7 @@ extension RoomPaneController: TimelineActionHandling {
 
     /// Shows `editor` in its message's row and follows it until it ends; whether the row is shown.
     private func install(_ editor: InlineEditor) -> Bool {
-        guard timeline.showInlineEditor(editor.view, for: editor.message.event) else {
+        guard timeline.showInlineEditor(editor.view, for: editor.message.event, from: composerSurface) else {
             return false
         }
         inlineEditor = editor
@@ -837,7 +837,7 @@ extension RoomPaneController: TimelineActionHandling {
         }
         inlineEditor = nil
         editor.close()
-        timeline.hideInlineEditor()
+        timeline.hideInlineEditor(toward: composerSurface)
     }
 
     /// The edit leaves with its room: kept when it holds typed changes, ended otherwise.
