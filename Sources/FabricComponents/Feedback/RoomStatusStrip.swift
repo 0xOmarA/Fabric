@@ -100,7 +100,8 @@ open class RoomStatusStrip: NSView {
         caption.font = font
         caption.textColor = ink
         caption.maximumNumberOfLines = 2
-        caption.lineBreakMode = .byTruncatingTail
+        caption.lineBreakMode = .byWordWrapping
+        caption.cell?.truncatesLastVisibleLine = true
         setVoiceOverRole(.staticText)
         addSubview(caption)
         pendingMark.isHidden = true
@@ -142,7 +143,9 @@ open class RoomStatusStrip: NSView {
             caption.attributedStringValue = styled
         } else {
             caption.maximumNumberOfLines = 2
-            caption.lineBreakMode = .byTruncatingTail
+            // A truncating break mode keeps a label to one line; wrapping with a truncated last line keeps both.
+            caption.lineBreakMode = .byWordWrapping
+            caption.cell?.truncatesLastVisibleLine = true
             caption.stringValue = text
         }
         caption.setAccessibilityLabel(text)

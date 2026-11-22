@@ -105,6 +105,7 @@ struct RoomStatusStripGalleryTests {
             #expect(height == 44)
         case .wrapped:
             #expect(height == 64 && strip.caption.frame.height <= 40)
+            #expect(GalleryInk.bands(of: strip.caption) == 2)
         case .notes:
             #expect(height > 64 && strip.caption.frame.height == height - 24)
             #expect(strip.caption.attributedStringValue.string == state.text && strip.caption.maximumNumberOfLines == 0)

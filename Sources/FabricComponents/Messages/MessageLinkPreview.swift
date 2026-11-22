@@ -84,6 +84,9 @@ open class MessageLinkPreview: NSView {
         picture.layer?.contentsGravity = .resizeAspectFill
         picture.setAccessibilityElement(false)
         addSubview(picture)
+        hideControl.isBordered = false
+        hideControl.title = ""
+        hideControl.imagePosition = .imageOnly
         addSubview(hideControl)
     }
 
