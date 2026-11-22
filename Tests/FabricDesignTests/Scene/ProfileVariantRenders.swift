@@ -1,5 +1,7 @@
 import AppKit
+import FabricAccount
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricStrings
 import FabricTestHarness
