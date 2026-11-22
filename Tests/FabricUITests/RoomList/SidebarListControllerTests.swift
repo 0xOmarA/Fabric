@@ -1071,7 +1071,8 @@ struct SidebarListControllerTests {
         let mention = Self.id("mention")
         try await store.joinAll((rooms + [mention]).map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
         try await store.sync(
-            rooms.enumerated().map { ListsMessage("$b\($0)", in: $1, body: "hi", at: 1_700_000_200_000 + Int64($0) * 1_000) } + [
+            // The account's own messages: the busy rooms are read, so only the mention calls the capsule (C-421).
+            rooms.enumerated().map { ListsMessage("$b\($0)", in: $1, from: ListsStore.me, body: "hi", at: 1_700_000_200_000 + Int64($0) * 1_000) } + [
                 ListsMessage(
                     "$mention", in: mention, from: ListsStore.alice, type: "m.room.message",
                     content: #"{"msgtype":"m.text","body":"look","m.mentions":{"user_ids":["@me:example.org"]}}"#, at: 1_700_000_100_000)
@@ -1121,7 +1122,8 @@ struct SidebarListControllerTests {
         let waiting = Self.id("waiting")
         try await store.joinAll((rooms + [waiting]).map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
         try await store.sync(
-            rooms.enumerated().map { ListsMessage("$r\($0)", in: $1, body: "hi", at: 1_700_000_200_000 + Int64($0) * 1_000) } + [
+            // The account's own messages, so these twenty rooms are read and only the waiting one is unread.
+            rooms.enumerated().map { ListsMessage("$r\($0)", in: $1, from: ListsStore.me, body: "hi", at: 1_700_000_200_000 + Int64($0) * 1_000) } + [
                 ListsMessage("$waiting", in: waiting, from: ListsStore.alice, body: "are you around", at: 1_700_000_100_000)
             ])
         let window = RoomListWindow(store: store)
