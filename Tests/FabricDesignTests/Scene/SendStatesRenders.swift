@@ -221,7 +221,7 @@ struct SendStatesRenders {
         for output in modals {
             let views = MessageActionsSidecar.deleteModal(in: output.sidecar)
             let runs = views.flatMap(\.textRuns)
-            let buttons = runs.filter { [L10n.deleteModalCancel(), L10n.deleteModalConfirm()].contains($0.text) }
+            let buttons = views.filter { $0.className.hasSuffix(".SlackModalButton") && $0.visibility == .shown }.flatMap(\.textRuns)
             #expect(buttons.map(\.text).sorted() == [L10n.deleteModalCancel(), L10n.deleteModalConfirm()].sorted(), "\(runs.map(\.text))")
             #expect(buttons.allSatisfy { $0.font == "Lato-Bold" && $0.size == 15 }, "\(buttons.map { ($0.text, $0.font, $0.size) })")
             let ids = Set(views.map(\.id))
