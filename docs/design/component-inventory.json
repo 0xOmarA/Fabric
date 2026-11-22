@@ -2590,6 +2590,15 @@
     "bypass": "\\benum\\s+MessageBodyInk\\b"
   },
   {
+    "name": "VoiceWaveformLayout",
+    "owners": [
+      "Sources/FabricComponents/Messages/VoiceWaveformLayout.swift",
+      "Sources/FabricComponents/Design/VoiceWaveformMetrics.swift"
+    ],
+    "call": "\\bVoiceWaveformLayout\\.",
+    "bypass": "\\benum\\s+VoiceWaveformLayout\\b"
+  },
+  {
     "name": "MessageMediaTile",
     "owners": [
       "Sources/FabricComponents/Messages/MessageMediaTile.swift"
