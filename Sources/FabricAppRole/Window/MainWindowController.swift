@@ -332,7 +332,7 @@ package final class MainWindowController: NSWindowController {
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
-    private(set) var navigationTicket = 0
+    private var navigationTicket = 0
     /// The questions shown about one conversation, closed when the window shows another (`ask(about:of:_:answer:)`).
     var conversationPrompts: [ConversationPrompt] = []
     /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts

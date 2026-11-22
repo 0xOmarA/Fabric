@@ -5211,9 +5211,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The toast after Forward… to another conversation, naming the destination (DESIGN.md C70).
     case designToastForwarded
 
-    /// Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70).
-    case designToastJoinRequestWithdrawn
-
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
     case designLockedHeadline
 
@@ -14281,10 +14278,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Forwarded to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .designToastJoinRequestWithdrawn:
-            return L10nTemplate(segments: [
-                .literal("Join request withdrawn"),
             ])
         case .designLockedHeadline:
             return L10nTemplate(segments: [
@@ -31335,14 +31328,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func designToastForwarded(destination: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.designToastForwarded, arguments: [.plain(destination)])
-    }
-
-    /// Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func designToastJoinRequestWithdrawn(resolver: L10nResolver = .main) -> String {
-        resolver.render(.designToastJoinRequestWithdrawn, arguments: [])
     }
 
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
