@@ -978,6 +978,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
     private func reloadRows() {
+        let sectionBefore = selectedSection
+        let selectedWasVisible = selectedRoom.flatMap(row(of:)).map { table.rows(in: table.visibleRect).contains($0) } ?? false
         let next = layoutRows()
         let diff = ListDiffer.diff(from: rows, to: next)
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
@@ -1025,10 +1027,26 @@ package final class RoomListViewController: NSViewController, FrameClient {
         if footerHeight > 0, isViewLoaded { frameList() }
         restoringSelection = .idle
         restoreSelection()
+        if selectedWasVisible, let sectionBefore, let selectedSection, selectedSection != sectionBefore {
+            revealSelectedRow(in: selectedSection)
+        }
         showKeyboardFocus()
         rowsMovedUnderThePointer()
         updateMentionsCapsule()
         loadMoreIfNeeded()
+    }
+
+    /// The open conversation's row moved to `section` (starred, moved to Low Priority, tagged): its section's header and
+    /// the row come into view together, so the row the person was looking at stays on screen (B-106). The scroll is
+    /// immediate, which is also what Reduce Motion asks for.
+    private func revealSelectedRow(in section: SidebarSectionID) {
+        guard let selectedRoom, let index = row(of: selectedRoom) else {
+            return
+        }
+        if let header = rows.firstIndex(where: { $0.id == .header(section) }) {
+            table.scrollRowToVisible(header)
+        }
+        table.scrollRowToVisible(index)
     }
 
     /// The row under `point` (window coordinates) for the hover: the row the layout puts there, where a click would land

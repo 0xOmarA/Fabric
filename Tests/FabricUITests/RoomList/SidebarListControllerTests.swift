@@ -1108,6 +1108,40 @@ struct SidebarListControllerTests {
         #expect(grown == 38)
     }
 
+    /// Starring the open conversation far down the list moves its row into Favourites at the top; the header and the
+    /// selected row come into view together, so the person still sees the room they are in (B-106).
+    @Test func starringTheOpenRoomKeepsItsRowInView() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let rooms = (0..<40).map { Self.id("room\($0)") }
+        try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)") })
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        let chosen = try #require(list.shownRooms.last)
+        list.select(chosen)
+        let before = try checkedRow(try #require(list.row(of: chosen)), of: list.table.numberOfRows, "the chosen room")
+        list.table.scrollRowToVisible(before)
+        window.window.layoutIfNeeded()
+        let visibleBefore = list.table.rows(in: list.table.visibleRect).contains(before)
+
+        // Act
+        try await store.syncRoomAccountData(chosen, type: "m.tag", content: #"{"tags":{"m.favourite":{}}}"#)
+        await window.run { list.rows.first?.id == .header(.favourites) && window.scheduler.state == .paused }
+        window.window.layoutIfNeeded()
+        let visible = list.table.rows(in: list.table.visibleRect)
+        let after = list.row(of: chosen)
+        let header = list.rows.firstIndex { $0.id == .header(.favourites) }
+        let selected = list.table.selectedRow
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(visibleBefore && before > 20)
+        #expect(after.map { visible.contains($0) } == true && selected == after)
+        #expect(header.map { visible.contains($0) } == true)
+    }
+
     /// A header that becomes the first when the scope changes takes its new height at once, with no animation, as
     /// Slack swaps its lists: Home lists Favourites above Rooms (38 pt with the gap above); in the space Rooms is first
     /// and its row view is 28 pt the moment the rows change, the first room's row starting where it ends.
