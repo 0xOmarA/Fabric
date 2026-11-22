@@ -464,11 +464,15 @@ class Queue:
                           "-p", request.head, "-m", title).stdout.strip()
         return current
 
+    @staticmethod
+    def assertion_detail(candidate, finding):
+        place = f" at {finding['file']}:{finding['line']}" if finding["file"] else ""
+        return f"{candidate} {finding['test']}{place} | {finding['message']} | job {finding['job']}"
+
     def report_first_assertion(self, candidate, folder):
         finding = load(folder / "first-assertion.json")
         if finding and finding.get("candidate") == candidate:
-            place = f" at {finding['file']}:{finding['line']}" if finding["file"] else ""
-            detail = f"{candidate} {finding['test']}{place} | {finding['message']} | job {finding['job']}"
+            detail = self.assertion_detail(candidate, finding)
             if " ".join(detail.split()) != self.history["last"].get("first assertion"):
                 self.event("first assertion", detail, persist=True)
             return finding
@@ -483,6 +487,15 @@ class Queue:
             if label.startswith(prefix) and label[len(prefix):] in SUITES:
                 return job
         return None
+
+    def selected_findings(self, candidate, folder, scratch=None):
+        findings = {}
+        for path in (folder / "first-assertion.json", *sorted(folder.glob("first-assertion-*.json"))):
+            finding = load(path)
+            job = self.selected_assertion_job(candidate, finding, scratch)
+            if job:
+                findings[job] = finding
+        return findings
 
     def start_stage(self, stage, candidate, folder, *args, scratch=None):
         scratch = scratch or self.scratch
@@ -558,25 +571,30 @@ class Queue:
         process = self.start_stage(stage, candidate, folder, *args, scratch=scratch)
         try:
             next_refresh = time.monotonic() + self.args.poll
-            cancelled_for_assertion = False
+            reported = set()
             while not STOP:
                 try:
                     code = process.wait(timeout=min(self.args.poll, 1))
-                    self.report_first_assertion(candidate, folder)
-                    break
                 except subprocess.TimeoutExpired:
-                    finding = self.report_first_assertion(candidate, folder)
-                    if stage == "selected" and not cancelled_for_assertion:
-                        job = self.selected_assertion_job(candidate, finding, scratch)
-                        if job:
+                    code = None
+                first = self.report_first_assertion(candidate, folder)
+                if stage == "selected":
+                    for job, finding in self.selected_findings(candidate, folder, scratch).items():
+                        if job in reported:
+                            continue
+                        reported.add(job)
+                        if not first or first["job"] != job:
+                            self.event("selected assertion", self.assertion_detail(candidate, finding))
+                        if code is None:
                             subprocess.run((*self.limiter, "cancel", job))
-                            cancelled_for_assertion = True
-                    if time.monotonic() >= next_refresh:
-                        if self.args.check_only:
-                            self.write_status()
-                        else:
-                            self.pending()
-                        next_refresh = time.monotonic() + self.args.poll
+                if code is not None:
+                    break
+                if time.monotonic() >= next_refresh:
+                    if self.args.check_only:
+                        self.write_status()
+                    else:
+                        self.pending()
+                    next_refresh = time.monotonic() + self.args.poll
             if STOP:
                 raise Stopped()
         finally:
@@ -782,20 +800,20 @@ class Queue:
                    for suite in selection["suites"])
 
     def selected_failure(self, candidate, folder, log):
-        finding = load(folder / "first-assertion.json")
-        if self.selected_assertion_job(candidate, finding):
-            return f"selected proof failed {finding['test']}: {finding['message']}"
+        failures = {job: f"{finding['test']}: {finding['message']} (job {job})"
+                    for job, finding in self.selected_findings(candidate, folder).items()}
         jobs = dict(re.findall(rf"^ADMISSION JOB (selected-[\w-]+) ({JOB_ID})$", log, re.MULTILINE))
         for suite in SUITES:
             job = jobs.get(f"selected-{suite}")
-            if not job:
+            if not job or job in failures:
                 continue
             receipt = self.job_metadata(job)
             if receipt and receipt.get("exit") == 1:
                 failed = self.assertion_failures(self.job_report(job), require_complete=False)
                 if failed:
-                    return f"selected proof failed {failed[0]['id']} (job {job})"
-        return None
+                    failures[job] = f"{failed[0]['id']} (job {job})"
+        if failures:
+            return "selected proof failed " + " | ".join(failures.values())
 
     def full_check_proven(self, log, scratch=None):
         steps = STEP.findall(log)

@@ -920,8 +920,10 @@ direct_suite() {
 
 # direct_apply: whether this run's suite calls launch their test processes themselves (see the header): the conditions
 # of `unit`'s bundles, which a `swift test` call needs for a test's own duration or SwiftPM's merged coverage.
+# An admission lane with one reserved place can still launch its prebuilt bundles directly.
 direct_apply() {
-    [[ "$UNIT_BUNDLE_WIDTH" -gt 1 && $COVERAGE -eq 0 && $COST -eq 0 ]] && helper_arguments
+    [[ $COVERAGE -eq 0 && $COST -eq 0 ]] &&
+        [[ "$UNIT_BUNDLE_WIDTH" -gt 1 || ( -n "$PROOF_PROCESS_LIMIT" && $PREBUILT -eq 2 ) ]] && helper_arguments
 }
 
 # suite_word SUITE: prints the word every test of SUITE's pattern has in its ID when the pattern names no target
@@ -1214,6 +1216,18 @@ if [[ -n "$JOB_PROCESSES" ]]; then
     fi
     [[ -n "${FABRIC_UNIT_BUNDLE_WIDTH:-}" ]] || UNIT_BUNDLE_WIDTH=$((per_suite < 2 ? 2 : per_suite))
     [[ -n "${FABRIC_SUITE_PROCESS_WIDTH:-}" ]] || SUITE_PROCESS_WIDTH=$per_suite
+fi
+# Admission reserves places across its selected lanes. The limiter can grant
+# fewer places to this job, and neither explicit width can widen the reservation.
+PROOF_PROCESS_LIMIT="${FABRIC_TEST_PROCESS_LIMIT:-}"
+unset FABRIC_TEST_PROCESS_LIMIT
+if [[ -n "$PROOF_PROCESS_LIMIT" ]]; then
+    [[ "$PROOF_PROCESS_LIMIT" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_TEST_PROCESS_LIMIT must be a whole number, at least 1"
+    if [[ -n "$JOB_PROCESSES" && "$JOB_PROCESSES" -lt "$PROOF_PROCESS_LIMIT" ]]; then
+        PROOF_PROCESS_LIMIT="$JOB_PROCESSES"
+    fi
+    [[ "$UNIT_BUNDLE_WIDTH" -le "$PROOF_PROCESS_LIMIT" ]] || UNIT_BUNDLE_WIDTH="$PROOF_PROCESS_LIMIT"
+    [[ "$SUITE_PROCESS_WIDTH" -le "$PROOF_PROCESS_LIMIT" ]] || SUITE_PROCESS_WIDTH="$PROOF_PROCESS_LIMIT"
 fi
 # The bundles split across several processes, `<Target>:<processes>` (see the header): the interface targets, whose
 # tests are nearly all @MainActor (FabricUITests 174 of 204 files, FabricAppRoleTests 170 of 197, FabricCapabilityTests
