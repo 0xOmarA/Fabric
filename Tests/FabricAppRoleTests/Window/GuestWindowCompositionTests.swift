@@ -354,8 +354,6 @@ struct GuestWindowCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        open.scene.transport.answer(
-            .get, "/_matrix/client/v3/profile/\(AppScene.alice.rawValue)", status: 200, body: #"{"displayname":"Example person"}"#)
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
         let lookups = open.scene.transport.count(.get, "/_matrix/client/v3/profile/@alice:fabric.test")
