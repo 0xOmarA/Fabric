@@ -2976,5 +2976,13 @@
     ],
     "call": "\\bReactionsPopoverPlacement\\s*\\.(?:fit|edge)\\s*\\(",
     "bypass": "\\b(?:struct|enum)\\s+\\w*ReactionsPopoverPlacement\\b"
+  },
+  {
+    "name": "TranscriptLoadState",
+    "owners": [
+      "Sources/FabricComponents/Feedback/TranscriptLoadStateView.swift"
+    ],
+    "call": "\\bTranscriptLoadStateView\\s*\\(",
+    "bypass": "\\bclass\\s+TranscriptLoadStateView\\s*:"
   }
 ]

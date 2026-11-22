@@ -165,6 +165,17 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
             applyMark()
         }
     }
+    /// Whether the tile keeps its count and dot to itself: true while the window's account is locked, so no
+    /// conversation-derived count shows or is read on a disabled tile (3.20.6). The mark and count stay stored and show
+    /// again when the lock lifts.
+    package var hidesMarks = false {
+        didSet {
+            guard hidesMarks != oldValue else {
+                return
+            }
+            applyMark()
+        }
+    }
     /// The space's name, which the tile's label leads with.
     private var spaceName = ""
     /// The display options' contrast the tile's colours resolve at: under Increase Contrast every rail role takes its
@@ -454,7 +465,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
 
     /// The unread dot's frame in the tile, if one is shown.
     package var markDotFrame: CGRect? {
-        spaceMark == .dot ? decoration.dotFrame : nil
+        spaceMark == .dot && !hidesMarks ? decoration.dotFrame : nil
     }
 
     /// The mention count drawn on a space tile, nil without one (tests read it back).
@@ -474,7 +485,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         guard case .space = kind else {
             return
         }
-        switch spaceMark {
+        switch hidesMarks ? SpaceTileMark.none : spaceMark {
         case .none:
             markPill?.isHidden = true
             setVoiceOverLabel(spaceName)
@@ -498,7 +509,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// Shows `tab`'s count as the space tiles show theirs (C29's count pill at the top trailing corner) and reads it after
     /// the tab's name; none while it is 0.
     private func applyTabCount(of tab: RailTab) {
-        guard tabCount > 0 else {
+        guard tabCount > 0, !hidesMarks else {
             markPill?.isHidden = true
             setVoiceOverLabel(tab.label)
             needsLayout = true
@@ -910,9 +921,10 @@ package final class RailView: NSView {
     /// The opacity the tabs, their labels and + are drawn at while the account is locked: the system's disabled look.
     package static let lockedAlpha: CGFloat = 0.42
 
-    /// Enables the tabs and + unless the account is locked, and draws them disabled while it is.
+    /// Enables the tabs and + unless the account is locked, and draws them disabled with no count while it is.
     private func applyLock() {
         (tabTiles + [createTile]).forEach { $0.isEnabled = !isLocked }
+        tabTiles.forEach { $0.hidesMarks = isLocked }
         for part in tabTiles + tabLabels + [createTile] as [NSView] {
             part.alphaValue = isLocked ? Self.lockedAlpha : 1
         }

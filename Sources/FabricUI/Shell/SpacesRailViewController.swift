@@ -291,9 +291,10 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         tile.contrast = contrast
     }
 
-    /// Enables `tile`, or disables it and draws it disabled.
+    /// Enables `tile`, or disables it and draws it disabled without its mark.
     private func applyEnabled(to tile: RailTileButton) {
         tile.isEnabled = isEnabled
+        tile.hidesMarks = !isEnabled
         tile.alphaValue = isEnabled ? 1 : RailView.lockedAlpha
     }
 
