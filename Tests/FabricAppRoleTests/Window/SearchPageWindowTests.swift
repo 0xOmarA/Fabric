@@ -686,8 +686,9 @@ struct SearchPageWindowTests {
         let match = (marked.attributedString.string as NSString).range(of: "message")
         try #require(match.location != NSNotFound)
         let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
-        let markedFont = marked.attributedString.attribute(fontKey, at: match.location, effectiveRange: nil) as? NSFont
-        let plainFont = normal.attributedString.attribute(fontKey, at: match.location, effectiveRange: nil) as? NSFont
+        let firstMatched = NSRange(location: match.location, length: 1)
+        let markedFont = marked.attributedString.fontAttributes(in: firstMatched)[fontKey] as? NSFont
+        let plainFont = normal.attributedString.fontAttributes(in: firstMatched)[fontKey] as? NSFont
         let semibold = markedFont.map { Typeface.font(weight: .semibold, slant: .upright, size: $0.pointSize) }
         await open.close()
 
