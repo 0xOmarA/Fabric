@@ -91,6 +91,7 @@ struct FirstClickInventoryTests {
         "AppKitNumberStepper": "the number prompt's stepper, changing the typed value on this Mac until the prompt is confirmed",
         "DatePillMenuButton": "a transcript date pill, opening the native Jump to Date menu on this Mac",
         "FormSwitchControl": "a form's switch (the base of FormToggle)",
+        "MediaViewerPlayButton": "the media viewer's Play over a picture Reduce Motion keeps still, playing it here only (C71)",
         "MessagePicturePlayButton": "the play circle over a still animated picture (the base of PicturePlayButton), playing it here only (C42)",
         "MessageProfileAction": "a conversation intro's View Profile, opening the profile on this Mac",
         "SearchPageDocumentView": "decides (a SearchResultsDocumentView): the search page's results refuse",
@@ -291,8 +292,8 @@ struct FirstClickInventoryTests {
         "VerificationSheetView.swift": (0, 7, "Accept, Decline, Compare Emoji, They Match, They Don't Match, Yes, They Saw It and both footer Cancel placements use the FormButton’s remote-action policy; Scan Their Code, Try Again and Done take the first click"),
         "SecurityInputSheetView.swift": (4, 2, "Confirm and Reset Without Key refuse; Not Now and Choose File… take it"),
         "ServerSupportSheet.swift": (5, 0, "Message opens a conversation or draft, Send Email and Open Support Page open their destination, and Done closes"),
-        "SessionsView.swift": (9, 2, "a session's Sign Out and its native confirmation refuse; Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled; Stop Sign-Out takes it: it withdraws this Mac's own waiting sign-out (or answers its next prompt Cancel) and sends nothing, so no other person and no server sees the press, and the pane says what it did; the Rename sheet's Cancel takes it and Save refuses"),
-        "SignInCodeSheet.swift": (4, 0, "Get Sign-In Code and Get New Code authenticate this account only; Copy and Done act on this Mac"),
+        "SessionsView.swift": (10, 2, "a session's Sign Out and its native confirmation refuse; Get Sign-In Code… (opens this account's code sheet), Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled; Stop Sign-Out takes it: it withdraws this Mac's own waiting sign-out (or answers its next prompt Cancel) and sends nothing, so no other person and no server sees the press, and the pane says what it did; the Rename sheet's Cancel takes it and Save refuses"),
+        "SignInCodeSheet.swift": (3, 0, "Get New Code authenticates this account only; Copy and Done act on this Mac"),
         "StorageSettingsView.swift": (2, 0, "Recover and Remove… act on this Mac's files only, with the shared native removal confirmation"),
         "ThemePane.swift": (11, 0, "Theme buttons act on this Mac's theme catalogue and files. Both retries repeat a local read or write."),
     ]
