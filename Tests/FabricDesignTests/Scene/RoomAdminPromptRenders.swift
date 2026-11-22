@@ -54,7 +54,9 @@ struct RoomAdminPromptRenders {
         // Assert
         #expect(!before && !invalidEnabled && afterReturn.isEmpty)
         #expect(textBeforeCorrection == invalid && field.text == valid)
-        #expect(order.last === error && field.fittingSize.height == 45.5)
+        // The field's frame keeps room for its focus halo; the drawn box is its alignment rectangle.
+        let box = field.alignmentRect(forFrame: NSRect(origin: .zero, size: field.fittingSize))
+        #expect(order.last === error && box.height == 45.5, "\(box)")
         #expect(error.isHidden && confirm.isEnabled && responses == [.alertFirstButtonReturn])
         #expect(invalidRenders.count == 4 && validRenders.count == 4)
         for render in invalidRenders {
