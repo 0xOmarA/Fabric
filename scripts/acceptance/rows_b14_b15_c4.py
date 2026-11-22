@@ -168,7 +168,7 @@ def open_directory(t: Row, app: App) -> None:
         t.note("File › Browse Public Rooms… opened nothing (a menu bar command with no fixed target, which a test "
                "copy that is not frontmost drops)")
     try:
-        app.in_app_menu("role=AXButton;exact=Create", "Browse Public Rooms…", "the rail's Create menu")
+        app.in_app_built_menu("role=AXButton;exact=Create", "Browse Public Rooms…", "the rail's Create menu")
     except Fail as failure:
         raise Fail(f"blocked: no way to open the directory reaches it: File › Browse Public Rooms… is dropped in a test "
                    f"copy, and the rail's Create menu answered: {failure}") from None
@@ -261,7 +261,7 @@ def b15(t: Row) -> None:
 
     def by_directory() -> None:
         # Resize while browsing, then preview a room whose history is private.
-        app.in_app_menu("role=AXButton;exact=Create", "Browse Public Rooms…", "the rail's Create menu")
+        app.in_app_built_menu("role=AXButton;exact=Create", "Browse Public Rooms…", "the rail's Create menu")
         pane = app.wait_for("the directory in the conversation card", 60, role="AXGroup", exact="Browse Public Rooms")
         t.check(app.find(role="AXSheet") is None, "the directory leaves the main window available")
         t.note(app.resize(760, 480))
