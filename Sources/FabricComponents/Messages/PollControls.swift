@@ -162,6 +162,18 @@ package final class PollFacesTarget: NSButton {
 package final class PollOptionButton: PollKeyButton {
     /// The answer it votes for.
     package var answer: String?
+    /// The ink of the hover and held faces (B-102): 5% of it under the pointer, 10% while held.
+    package var faceInk: NSColor = .labelColor {
+        didSet { needsDisplay = true }
+    }
+    /// Whether the pointer is over the answer.
+    package var hovered = false {
+        didSet {
+            if hovered != oldValue { needsDisplay = true }
+        }
+    }
+    /// The tracking area that hears the pointer enter and leave.
+    private var tracking: NSTrackingArea?
 
     /// A titleless, transparent button.
     override package init(frame frameRect: NSRect) {
@@ -194,6 +206,44 @@ package final class PollOptionButton: PollKeyButton {
         cell?.setAccessibilityHelp(control.result)
         isHidden = false
         noteFocusRingMaskChanged()
+        needsDisplay = true
+    }
+
+    /// Hears the pointer over the whole answer while the window is key.
+    override package func updateTrackingAreas() {
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+        super.updateTrackingAreas()
+    }
+
+    /// The pointer came over the answer.
+    override package func mouseEntered(with event: NSEvent) {
+        hovered = true
+    }
+
+    /// The pointer left the answer.
+    override package func mouseExited(with event: NSEvent) {
+        hovered = false
+    }
+
+    /// A button taken out of the window forgets the pointer.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        hovered = false
+    }
+
+    /// Over the card's own drawing of the answer: a quiet face under the pointer and a stronger one while held, only
+    /// while a press can vote; native tracking drops the held face when the pointer is dragged out.
+    override package func draw(_ dirtyRect: NSRect) {
+        let held = cell?.isHighlighted == true
+        if isEnabled, hovered || held {
+            faceInk.withAlphaComponent(held ? 0.1 : 0.05).setFill()
+            let radius = PollResultSpacing.optionRadius
+            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        }
+        super.draw(dirtyRect)
     }
 }
 
