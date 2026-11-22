@@ -37,6 +37,8 @@ struct InvitationBarRenders {
 
     /// `invitationBarNamesItsSender`: each state in the composer's place under Book Club's invitation, light and dark, its
     /// lines drawn with the inviter's ID, the bar as tall as its lines, its caption's frame inside the bar.
+    /// The session puts the room's own invitation back on a later turn whenever what it observes changes, so each
+    /// caption is shown and rendered in one turn after the scene rests.
     @Test func invitationBarNamesItsSender() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "invitation-bar")
@@ -48,8 +50,6 @@ struct InvitationBarRenders {
             await scene.show(try #require(corpus.manifest.rooms[.bookClub]), in: corpus.session)
             try await scene.settle("the invite bar") { window.pane.composerSurface.replacement != nil }
             var outputs: [(RenderOutput, [String], CGFloat)] = []
-            // The session puts the room's own invitation back on a later turn whenever what it observes changes, so each
-            // caption is shown and rendered in one turn after the scene rests.
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
                 for (state, caption, words) in states {
