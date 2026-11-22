@@ -1817,7 +1817,7 @@
       "Sources/FabricComponents/Forms/SpaceBrowserLayout.swift"
     ],
     "call": "\\bSpaceBrowserLayout\\.(?:install|installHeader)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:FlippedListView|SpaceDocumentView|FlippedFormDocument)\\s*[:{]"
+    "bypass": "\\b(?:class|struct)\\s+(?:FlippedListView|SpaceDocumentView)\\s*[:{]"
   },
   {
     "name": "SpaceJoinAllLayout",
@@ -2808,5 +2808,29 @@
     ],
     "call": "\\b(?:DatePillView\\s*\\(|TimelineDatePill\\s*\\.\\s*makeView\\s*\\()",
     "bypass": "\\b(?:struct|class)\\s+\\w*DatePill\\w*\\s*[:<{]"
+  },
+  {
+    "name": "CardPopoverFrame",
+    "owners": [
+      "Sources/FabricComponents/Forms/CardPopoverFrame.swift"
+    ],
+    "call": "\\bCardPopoverFrame\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*CardPopoverFrame\\s*[:{]"
+  },
+  {
+    "name": "AppKitPopoverListView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitPopoverListView.swift"
+    ],
+    "call": "\\bAppKitPopoverListView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitPopoverListView\\s*[:{]"
+  },
+  {
+    "name": "AppKitMenuCardSurface",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitMenuCardSurface.swift"
+    ],
+    "call": "\\bAppKitMenuCardSurface\\.(?:install|draw)\\s*\\(",
+    "bypass": "\\b(?:enum|struct|class)\\s+\\w*AppKitMenuCardSurface\\s*[:{]"
   }
 ]

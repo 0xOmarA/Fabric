@@ -3,6 +3,7 @@ package import FabricPresentation
 package import FabricSync
 internal import FabricStrings
 
+/// The transcript's unread banner with the app's words and glass tokens.
 extension UnreadSinceBar {
     /// The localized transcript banner using the C62 glass tokens.
     package convenience init() {

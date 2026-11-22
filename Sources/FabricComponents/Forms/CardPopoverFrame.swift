@@ -1,0 +1,113 @@
+package import AppKit
+
+/// A popover card with a clipped content surface, an inside edge and room for the soft shadow.
+package final class CardPopoverFrame: NSView {
+    /// The card's corner radius: Slack's 8 pt.
+    package static let radius: CGFloat = 8
+    /// The room round the card for its shadow.
+    package static let margin: CGFloat = 24
+
+    /// The content, filling the card.
+    package let content: NSView
+    /// The card: its fill, its edge, and the clip of the content to its corners.
+    package let card = NSView()
+    /// The card's edge, drawn over the content.
+    private let edge = ComponentInsideEdgeLayer()
+    /// Colors and the soft shadow for the current appearance.
+    private let look: (NSAppearance) -> Look
+
+    /// The appearance roles supplied by the host.
+    package struct Look {
+        /// Card fill.
+        package let fill: NSColor
+        /// One-point interior outline.
+        package let edge: NSColor
+        /// The soft shadow, when the current appearance draws one.
+        package let shadow: Shadow?
+
+        /// Applies the visibility and ink of the current palette.
+        package init(fill: NSColor, edge: NSColor, shadow: Shadow?) {
+            self.fill = fill
+            self.edge = edge
+            self.shadow = shadow
+        }
+    }
+
+    /// The measured soft shadow behind the card.
+    package struct Shadow {
+        /// Shadow color, including its opacity.
+        package let ink: NSColor
+        /// Radius used by Core Animation.
+        package let radius: CGFloat
+        /// Offset in layer coordinates.
+        package let offset: CGSize
+
+        /// Creates a shadow from the host's design tokens.
+        package init(ink: NSColor, radius: CGFloat, offset: CGSize) {
+            self.ink = ink
+            self.radius = radius
+            self.offset = offset
+        }
+    }
+
+    /// A frame round `content`.
+    package init(content: NSView, look: @escaping (NSAppearance) -> Look) {
+        self.content = content
+        self.look = look
+        content.translatesAutoresizingMaskIntoConstraints = true
+        super.init(frame: CGRect(origin: .zero, size: Self.size(for: content.frame.size)))
+        wantsLayer = true
+        layer?.masksToBounds = false
+        card.wantsLayer = true
+        card.layer?.cornerRadius = Self.radius
+        card.layer?.cornerCurve = .continuous
+        card.layer?.masksToBounds = true
+        card.addSubview(content)
+        addSubview(card)
+        layer?.addSublayer(edge)
+    }
+
+    /// Frames are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The frame's size for content of `size`.
+    package static func size(for size: CGSize) -> CGSize {
+        CGSize(width: size.width + 2 * margin, height: size.height + 2 * margin)
+    }
+
+    /// Top-left coordinates.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// Places the card and its content inside the margin, and colours the card, its edge and its shadow.
+    override package func layout() {
+        super.layout()
+        let rect = bounds.insetBy(dx: Self.margin, dy: Self.margin)
+        card.frame = rect
+        content.frame = card.bounds
+        let palette = look(effectiveAppearance)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        card.layer?.backgroundColor = palette.fill.cgColor
+        edge.placeEdge(in: rect, radius: Self.radius, width: 1, colour: palette.edge.cgColor)
+        if let soft = palette.shadow {
+            layer?.shadowOpacity = 1
+            layer?.shadowColor = soft.ink.cgColor
+            layer?.shadowRadius = soft.radius
+            layer?.shadowOffset = soft.offset
+            layer?.shadowPath = ComponentShapes.continuousRoundedRect(rect, radius: Self.radius)
+        } else {
+            layer?.shadowOpacity = 0
+        }
+        CATransaction.commit()
+    }
+
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+}
