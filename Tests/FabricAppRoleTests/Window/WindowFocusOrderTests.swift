@@ -481,7 +481,9 @@ struct WindowFocusOrderTests {
         window.sendEvent(enter)
         let expandedAfterReturn = !list.collapsed.contains(section)
         let listFocusAfterReturn = window.firstResponder === list.table
-        await open.scene.settle { !open.window.timeline.displayed.isEmpty }
+        await open.scene.settle {
+            open.window.timeline.displayed.contains { $0.id == .item(.event(ThreadCardEntryCompositionTests.root)) } && !open.window.paneCurtainShows
+        }
         let timeline = open.window.timeline
         let root = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(ThreadCardEntryCompositionTests.root)) })
         open.window.focus.focus(.timeline(open.rooms[0]))
