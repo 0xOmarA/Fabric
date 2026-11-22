@@ -1080,6 +1080,7 @@ package final class AppComposition {
     /// which also gives the Dock back an account an older read left out), and every open session takes its row and the
     /// count of signed-in accounts.
     private func take(_ registered: [RegisteredAccount]) -> [RegisteredAccount] {
+        window?.explainRetiredReauthentication(in: registered)
         forgetDeparted(Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
         let rows = AppProcess.signedIn(registered)
         window?.signedInAccounts = rows

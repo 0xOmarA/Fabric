@@ -40,6 +40,12 @@ package final class WindowBannerActions: BannerActions {
         self.bundle = bundle
     }
 
+    /// Runs the first-run permission action and waits for macOS to answer.
+    package func answerFirstRunNotificationPermission() async -> AuthorizationRequestOutcome {
+        performed.append(.requestNotificationPermission)
+        return await authorization.answerOnboarding()
+    }
+
     /// Carries out `button`.
     package func perform(_ button: BannerButton) {
         if case .restricted(.locked, _)? = window?.session?.health.restriction {

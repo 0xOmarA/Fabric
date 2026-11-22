@@ -263,6 +263,8 @@ clear action and is also the layout for C69's weather line.
 `DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
 `DetailsMembersSurface` keeps Find members and its inline state above the table on one clear field.
 `DetailsMemberActionRow` aligns the invitation tile with the member portraits.
+`MemberPressTable` holds the Members row and its More slot until release. The shared row plate
+shows its pressed fill while held. Moving the pointer out cancels the press.
 `DetailsMemberRowFace` fits the same portrait, name, secondary text and optional role for
 members, join requests and pending invitations. Its 26 pt More slot stays in layout at rest.
 `MemberRequestActions` keeps the available decisions 8 pt apart and passes their native actions
@@ -389,7 +391,10 @@ picture, resolved design roles, the localized item and the available commands. I
 on the same zoom policy, shows a spinner until a preview arrives, and centers the complete failure explanation with
 Retry only when useful. The narrow failure gallery uses a white preview in all four appearance modes. The host binds
 account media, supplies native video playback and connects the commands to the window. Video keeps the preview and
-spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized.
+spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized and stays
+clipped to its track. Opening places an opaque matte under the viewer and reveals the viewer alone, so one picture and
+one header show at every frame. `MediaViewerPlayButton` is the 24 pt Play and Stop circle over an animated picture
+with autoplay off: one native button whose symbol and name change for one run, with denser rest, hover and held fills.
 
 ## Incoming call card
 

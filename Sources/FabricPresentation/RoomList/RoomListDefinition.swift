@@ -279,7 +279,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp,
                 directMessageDate: entry.directMessageDate, standing: entry.standing,
                 otherMembers: otherMembers(named: summary.displayName) ?? (entry.groupLead != nil ? entry.directOthers : nil), directPeer: entry.directPeer,
-                groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face)
+                groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face,
+                favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority))
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil

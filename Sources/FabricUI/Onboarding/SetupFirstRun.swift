@@ -107,10 +107,11 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
                 layout: .step, header: .none, kicker: kicker, title: SetupCopy.notifyTitle, body: .plain(SetupCopy.notifyBody),
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.notNow, action: .skipStep),
-                    trailing: SetupFooterButton(SetupCopy.turnOnNotifications, action: .turnOnNotifications)))
+                    trailing: SetupFooterButton(SetupCopy.turnOnNotifications, action: .turnOnNotifications)),
+                reservedStatusLine: SetupCopy.awaitingNotificationPermission)
         case .loginItems:
             return SetupPage(
-                layout: .step, header: .none, kicker: kicker, title: SetupCopy.notifyTitle, body: .plain(SetupCopy.loginItemsBody),
+                layout: .step, header: .none, kicker: kicker, title: SetupCopy.loginItemsTitle, body: .plain(SetupCopy.loginItemsBody),
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.notNow, action: .skipStep),
                     trailing: SetupFooterButton(SetupCopy.allowBackgroundActivity, action: .allowBackgroundItem)))

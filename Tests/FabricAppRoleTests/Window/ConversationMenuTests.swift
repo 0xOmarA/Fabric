@@ -55,6 +55,38 @@ struct ConversationMenuTests {
         #expect(removal == [.roomTags(open.rooms[1], .remove(.lowPriority))])
     }
 
+    /// The tagged copy of a room uses the same special-tag action as its Favourites or Low Priority copy.
+    @Test func sidebarCopiesHaveOneSpecialTagAction() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
+            try await scene.tag(try RoomId("!room0:fabric.test"), ["m.favourite", "u.Reading"], in: account.key)
+            try await scene.tag(try RoomId("!room1:fabric.test"), ["m.lowpriority", "u.Reading"], in: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.show(open.rooms[0])
+        let list = open.session.list
+        await open.scene.settle { list.displayed.contains { $0.id == open.rooms[1] && $0.section == .lowPriority } }
+        list.toggle(.lowPriority)
+
+        // Act
+        let favourite = try #require(list.rows.first { $0.id == .room(open.rooms[0], .favourites) })
+        let taggedFavourite = try #require(list.rows.first { $0.id == .room(open.rooms[0], .userTag("Reading")) })
+        let lowPriority = try #require(list.rows.first { $0.id == .room(open.rooms[1], .lowPriority) })
+        let taggedLow = try #require(list.rows.first { $0.id == .room(open.rooms[1], .userTag("Reading")) })
+        let favouriteTitles = [list.rowMenu(favourite), list.rowMenu(taggedFavourite)].map { $0?.items.map(\.title) }
+        let lowTitles = [list.rowMenu(lowPriority), list.rowMenu(taggedLow)].map { $0?.items.map(\.title) }
+        let taggedMenu = try #require(list.rowMenu(taggedFavourite))
+        let action = try #require(taggedMenu.items.firstIndex { $0.title == "Remove from Favourites" })
+        taggedMenu.performActionForItem(at: action)
+        let recorded = try await RoomActionsCompositionTests.waitForTagEdits(1, open, open.rooms[0])
+        await open.close()
+
+        // Assert
+        #expect(favouriteTitles[0] == favouriteTitles[1] && favouriteTitles[0]?.contains("Remove from Favourites") == true)
+        #expect(lowTitles[0] == lowTitles[1] && lowTitles[0]?.contains("Remove from Low Priority") == true)
+        #expect(recorded == [.roomTags(open.rooms[0], .remove(.favourite))])
+    }
+
     /// For a guest Pin, Hide Alerts, Move to Low Priority and Tags › are hidden, since they need a full account, and
     /// Mark as Unread (the conversation is read) and Copy Link to Conversation stay; ⌥⌘M then shows the explanation that
     /// guest accounts can't change alerts and records nothing, and with no conversation shown it only beeps.

@@ -874,6 +874,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once.
     case mediaTilePlay
 
+    /// VoiceOver action and tooltip for the inline animation control.
+    case mediaTileStopAnimation
+
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
     case mediaTileTryAgain
 
@@ -3184,6 +3187,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Date divider label for the day before the current day (DESIGN C45).
     case timelineYesterday
 
+    /// D51 date divider menu. Jump back one week.
+    case timelineDateLastWeek
+
+    /// D51 date divider menu. Jump back one month.
+    case timelineDateLastMonth
+
+    /// D51 date divider menu. Jump to the start of the conversation.
+    case timelineDateBeginning
+
+    /// D51 date divider menu. Choose the date with the calendar.
+    case timelineDateSpecificDay
+
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
     case timelineNotDelivered
 
@@ -4265,6 +4280,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The More actions menu's last row while it reads who has seen the message, before the count is known (owner 2026-11-08).
     case actionsMenuSeenByReading
+
+    /// The same disabled Seen by row after reading the message's receipts fails (DESIGN 3.10, C-114).
+    case actionsMenuSeenByUnavailable
 
     /// The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08).
     case actionsMenuNotSeenYet
@@ -7927,6 +7945,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Play"),
             ])
+        case .mediaTileStopAnimation:
+            return L10nTemplate(segments: [
+                .literal("Stop Animation"),
+            ])
         case .mediaTileTryAgain:
             return L10nTemplate(segments: [
                 .literal("Try Again"),
@@ -11200,6 +11222,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Yesterday"),
             ])
+        case .timelineDateLastWeek:
+            return L10nTemplate(segments: [
+                .literal("Last Week"),
+            ])
+        case .timelineDateLastMonth:
+            return L10nTemplate(segments: [
+                .literal("Last Month"),
+            ])
+        case .timelineDateBeginning:
+            return L10nTemplate(segments: [
+                .literal("The Very Beginning"),
+            ])
+        case .timelineDateSpecificDay:
+            return L10nTemplate(segments: [
+                .literal("Jump to a Specific Date…"),
+            ])
         case .timelineNotDelivered:
             return L10nTemplate(segments: [
                 .literal("Not delivered"),
@@ -12883,6 +12921,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsMenuSeenByReading:
             return L10nTemplate(segments: [
                 .literal("Seen by"),
+            ])
+        case .actionsMenuSeenByUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Read receipts unavailable"),
             ])
         case .actionsMenuNotSeenYet:
             return L10nTemplate(segments: [
@@ -19336,6 +19378,14 @@ package enum L10n {
         resolver.render(.mediaTilePlay, arguments: [])
     }
 
+    /// VoiceOver action and tooltip for the inline animation control.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileStopAnimation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileStopAnimation, arguments: [])
+    }
+
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
     ///
     /// - Parameters:
@@ -25626,6 +25676,38 @@ package enum L10n {
         resolver.render(.timelineYesterday, arguments: [])
     }
 
+    /// D51 date divider menu. Jump back one week.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateLastWeek(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateLastWeek, arguments: [])
+    }
+
+    /// D51 date divider menu. Jump back one month.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateLastMonth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateLastMonth, arguments: [])
+    }
+
+    /// D51 date divider menu. Jump to the start of the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateBeginning(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateBeginning, arguments: [])
+    }
+
+    /// D51 date divider menu. Choose the date with the calendar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateSpecificDay(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateSpecificDay, arguments: [])
+    }
+
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
     ///
     /// - Parameters:
@@ -28699,6 +28781,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsMenuSeenByReading(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsMenuSeenByReading, arguments: [])
+    }
+
+    /// The same disabled Seen by row after reading the message's receipts fails (DESIGN 3.10, C-114).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuSeenByUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuSeenByUnavailable, arguments: [])
     }
 
     /// The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08).

@@ -1616,6 +1616,7 @@ final class HeaderTabCell: NSButtonCell {
 
     /// The symbol's ink, the gap and the label's ink, and the taller of the symbol and the label.
     override var cellSize: NSSize {
+        /// The symbol alone, or the symbol, the gap and the label.
         let width = symbolOnly ? ConversationHeaderChrome.compactTabSide : ink.width + Self.gap + labelInk.width
         return NSSize(width: width, height: max(image?.size.height ?? 0, attributedTitle.size().height).rounded(.up))
     }

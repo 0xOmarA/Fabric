@@ -35,6 +35,10 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     package let access: RoomAccessGlyph
     /// Whether its alerts are hidden (a mute or mentions-only room rule, W7.2's read).
     package let alerts: RowAlerts
+    /// Whether the room carries the Favourites tag, regardless of its row's section.
+    package let favourite: Bool
+    /// Whether the room carries the Low Priority tag.
+    package let lowPriority: Bool
     /// The user tags it carries (`tags.md` `u.*` and bare tags), each with its `order`, for the tag sections.
     package let userTags: [RowUserTag]
     /// Its latest activity's server time in milliseconds, 0 when never bumped (the Home row's time).
@@ -66,7 +70,8 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         encryption: EncryptionDisplay, sendQueue: SendQueueState, health: SummaryHealth, kind: RoomKind = .room, access: RoomAccessGlyph = .closed,
         alerts: RowAlerts = .shown, userTags: [RowUserTag] = [], activity: Int64 = 0, directMessageDate: DirectMessageDate? = nil,
         standing: RoomListStanding = .member, otherMembers: Int? = nil,
-        directPeer: UserId? = nil, groupLead: UserId? = nil, personAvatar: MxcUri? = nil, face: ConversationFace? = nil
+        directPeer: UserId? = nil, groupLead: UserId? = nil, personAvatar: MxcUri? = nil, face: ConversationFace? = nil,
+        favourite: Bool? = nil, lowPriority: Bool? = nil
     ) {
         self.id = id
         self.section = section
@@ -81,6 +86,8 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         self.kind = kind
         self.access = access
         self.alerts = alerts
+        self.favourite = favourite ?? (section == .favourites)
+        self.lowPriority = lowPriority ?? (section == .lowPriority)
         self.userTags = userTags
         self.activity = activity
         self.directMessageDate = directMessageDate

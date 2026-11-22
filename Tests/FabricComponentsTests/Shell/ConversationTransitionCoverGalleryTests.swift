@@ -5,6 +5,68 @@ import Testing
 /// The outbound picture takes the place of an incoming target until its conversation is ready.
 @MainActor
 struct ConversationTransitionCoverGalleryTests {
+    /// A transparent area of the snapshot still hides every pixel of the new title below it.
+    @Test(arguments: [ComponentGalleryAppearance.light, .dark])
+    func theFrozenHeaderRemainsOpaqueBeforeTheSwitch(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 220, height: 70)
+        let backing: NSColor = appearance == .dark ? .black : .white
+        let ink: NSColor = appearance == .dark ? .white : .black
+        let oldFrame = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            let old = NSView()
+            let title = NSTextField(labelWithString: "Previous room")
+            title.font = .systemFont(ofSize: 16, weight: .semibold)
+            title.textColor = ink
+            title.frame = CGRect(x: 20, y: 32, width: 160, height: 24)
+            old.addSubview(title)
+            return old
+        })
+        let picture = NSImage(size: size)
+        picture.addRepresentation(oldFrame)
+        let cover = ConversationTransitionCover(frame: CGRect(origin: .zero, size: size), backing: backing)
+        cover.image = picture
+
+        // Act
+        let rendered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            let pane = ActivityCardField(fill: .systemRed)
+            pane.frame = CGRect(origin: .zero, size: size)
+            let incoming = NSTextField(labelWithString: "Incoming room")
+            incoming.font = .systemFont(ofSize: 16, weight: .semibold)
+            incoming.textColor = .systemYellow
+            incoming.frame = CGRect(x: 20, y: 32, width: 160, height: 24)
+            pane.addSubview(incoming)
+            pane.addSubview(cover)
+            return pane
+        })
+        try FrameGalleryPicture.write(oldFrame, named: "conversation-source-header-\(appearance)")
+        try FrameGalleryPicture.write(rendered, named: "conversation-opaque-header-\(appearance)")
+        let source = try GalleryPixels(oldFrame)
+        let pixels = try GalleryPixels(rendered)
+        let background = pixels.colour(x: 401, y: 70)
+        let backgroundChannel: CGFloat = appearance == .dark ? 0 : 1
+        let inkChannel = 1 - backgroundChannel
+        let sourceHasTitle = (0..<source.height).contains { y in
+            (40..<320).contains { x in source.colour(x: x, y: y).alphaComponent > 0.95 }
+        }
+        let oldTitleSurvives = (0..<pixels.height).contains { y in
+            (40..<320).contains { x in
+                let after = pixels.colour(x: x, y: y)
+                return abs(after.redComponent - inkChannel) < 0.05 && abs(after.greenComponent - inkChannel) < 0.05
+                    && abs(after.blueComponent - inkChannel) < 0.05
+            }
+        }
+
+        // Assert
+        #expect(cover.frame == CGRect(origin: .zero, size: size))
+        #expect(sourceHasTitle)
+        #expect(source.colour(x: 401, y: 70).alphaComponent == 0)
+        #expect(background.alphaComponent == 1)
+        #expect(abs(background.redComponent - backgroundChannel) <= 1 / 255)
+        #expect(abs(background.greenComponent - backgroundChannel) <= 1 / 255)
+        #expect(abs(background.blueComponent - backgroundChannel) <= 1 / 255)
+        #expect(oldTitleSurvives)
+    }
+
     /// A click and keyboard focus stop at the cover while the hidden controls are absent from accessibility.
     @Test func theCoverOwnsInteractionWhileItShows() throws {
         // Arrange

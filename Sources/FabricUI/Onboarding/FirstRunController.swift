@@ -59,6 +59,8 @@ package final class FirstRunController: NSViewController {
         case makingKey
         /// Keep Your Messages Safe when the key could not be made.
         case keyFailed
+        /// macOS is waiting for the person's notification permission answer.
+        case requestingNotifications
         /// The saved-key confirmation is being recorded.
         case confirmingSavedKey
     }
@@ -89,6 +91,8 @@ package final class FirstRunController: NSViewController {
     /// How the last Save to File… ended, said under the key until the next one: saved (written, flushed to disk and read
     /// back equal) or not.
     private var saveNotice: SetupNotice?
+    /// The latest application-visible notification permission answer.
+    private var notificationAnswer: FirstRunNotificationDecision?
     /// Why the last recording of the saved-key confirmation did not finish.
     private var confirmationRefusal: String?
     /// The first security read's local notice, displayed on independent pages while the read has failed.
@@ -180,20 +184,27 @@ package final class FirstRunController: NSViewController {
             confirmationRefusal = nil
             handler.recoveryKeySaved(recoveryKey)
         case (.notify, .tryAgain):
-            guard securityReadNotice != nil, !retriesSecurityRead, let handler else {
+            guard stage == .page, securityReadNotice != nil, !retriesSecurityRead, let handler else {
                 return
             }
             retriesSecurityRead = true
             handler.retrySecurityOverview()
         case (.notify, .turnOnNotifications):
+            guard stage == .page else {
+                return
+            }
+            stage = .requestingNotifications
+            notificationAnswer = nil
             handler?.turnOnNotifications()
-            advance()
         case (.loginItems, .allowBackgroundItem):
             handler?.allowBackgroundItem()
             advance()
         case (.done, .finish):
             handler?.finished()
         case (_, .skipStep):
+            guard stage != .requestingNotifications else {
+                return
+            }
             if step == .verify, stage == .waitingForOtherDevice {
                 handler?.skippedWhileAsking()
             }
@@ -224,6 +235,20 @@ package final class FirstRunController: NSViewController {
         }
         retriesSecurityRead = false
         securityReadNotice = nil
+        redraw()
+    }
+
+    /// Keeps the notification page visible until the system action ends, then shows the separate background step.
+    package func notificationPermissionAnswered(_ answer: FirstRunNotificationDecision) {
+        guard step == .notify, stage == .requestingNotifications else {
+            return
+        }
+        notificationAnswer = answer
+        if answer == .unavailable {
+            stage = .page
+        } else {
+            advance()
+        }
         redraw()
     }
 
@@ -431,6 +456,21 @@ package final class FirstRunController: NSViewController {
                     trailing: SetupFooterButton(
                         SetupCopy.continueButton, action: .submitRecoveryKey, isEnabled: !typed.isEmpty && stage != .checkingKey, isRunning: stage == .checkingKey)),
                 isBusy: stage == .checkingKey, reservedStatusLine: L10n.firstRunRecoveryChecking())
+        case (.notify, .requestingNotifications):
+            return SetupPage(
+                layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body,
+                parts: base.parts + [.notice(.status(SetupCopy.awaitingNotificationPermission))],
+                footer: SetupFooter(
+                    leading: SetupFooterButton(SetupCopy.notNow, action: .skipStep, isEnabled: false),
+                    trailing: SetupFooterButton(SetupCopy.turnOnNotifications, action: .turnOnNotifications, isEnabled: false, isRunning: true)),
+                isBusy: true, reservedStatusLine: base.reservedStatusLine)
+        case (.notify, .page) where retriesSecurityRead:
+            return base.adding(.notice(.status(SetupCopy.firstRunSecurityReading)))
+        case (.notify, .page) where notificationAnswer == .unavailable:
+            let retry = securityReadNotice.map { _ in [SetupLink(SetupCopy.firstRunRetrySecurity, action: .tryAgain)] } ?? []
+            return base.adding(.notice(.weather(SetupCopy.notificationPermissionUnavailable, retry)))
+        case (.loginItems, _) where notificationAnswer != nil && notificationAnswer != .unavailable:
+            return base.adding(.notice(.done(notificationAnswer == .allowed ? SetupCopy.notificationPermissionAllowed : SetupCopy.notificationPermissionDeclined)))
         case (.keepSafe, .offeringKey):
             return SetupPage(
                 layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body,
@@ -463,12 +503,19 @@ package final class FirstRunController: NSViewController {
             guard step == .notify else {
                 return base
             }
-            if retriesSecurityRead {
-                return base.adding(.notice(.status(SetupCopy.firstRunSecurityReading)))
-            }
             return securityReadNotice.map { base.adding(.notice($0)) } ?? base
         }
     }
+}
+
+/// The app-owned first-run result, after macOS answers or the request fails.
+nonisolated package enum FirstRunNotificationDecision: Sendable, Equatable {
+    /// The user allowed notifications.
+    case allowed
+    /// The user declined notifications.
+    case declined
+    /// The question itself could not finish.
+    case unavailable
 }
 
 /// How Save to File… of the recovery key ended.

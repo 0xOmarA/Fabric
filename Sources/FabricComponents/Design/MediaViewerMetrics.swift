@@ -42,6 +42,10 @@ nonisolated package enum MediaViewerMetrics {
     static let playInset: CGFloat = 6
     /// Play glyph size.
     static let playGlyph: CGFloat = 11
+    /// How much denser the Play circle's dim fill gets under the pointer (B-93).
+    static let playHoverStep: CGFloat = 0.15
+    /// How much denser the Play circle's dim fill gets while it is held (B-93).
+    static let playPressedStep: CGFloat = 0.3
     /// Side of the spinner and width of the warning glyph.
     static let spinnerSide: CGFloat = 32
     /// Thickness of the preview's bottom-edge progress bar.
@@ -68,6 +72,10 @@ nonisolated package enum MediaViewerMetrics {
     package static let opaqueGlassEdge: CGFloat = 1
     /// Keeps both failure text roles above 4.5:1 even over a pure white preview.
     package static let failureVeilOpacity: CGFloat = 0.76
+    /// The beginning of a surface reveal.
+    package static let invisibleOpacity: CGFloat = 0
+    /// The end of a surface reveal.
+    package static let visibleOpacity: CGFloat = 1
     /// Strengthens the backing when Increase Contrast is active.
     static let increasedFailureVeilOpacity: CGFloat = 0.82
     /// Keyboard pan distance in points.

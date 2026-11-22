@@ -161,7 +161,7 @@ struct DetailsMemberRowGalleryTests {
     }
 
     /// Supplies a generated picture in the same role as the Members table.
-    private static func portrait() throws -> PersonPictureView {
+    static func portrait() throws -> PersonPictureView {
         let picture = PersonPictureView(size: .avatar(36))
         picture.show(.generated(try UserId("@mara:example.org")))
         return picture

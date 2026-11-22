@@ -40,10 +40,28 @@ extension MainWindowController {
     private func invitationMenu(of item: RoomListItem, session: AccountSession) -> NSMenu? {
         let room = item.id
         let menu = NSMenu()
+        if let decision = session.invitationDecisionContent(in: room) {
+            if decision.buttons.contains(.declineWithoutBlocking) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.declineWithoutBlockingTitle) { [weak session] in
+                    session?.declineWithoutBlocking(in: room)
+                })
+            }
+            if decision.buttons.contains(.retryBlock) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.retryBlockTitle) { [weak session] in
+                    session?.retryInvitationBlock(in: room)
+                })
+            }
+            if decision.buttons.contains(.retryDecline) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.retryDeclineTitle) { [weak session] in
+                    session?.retryInvitationDecline(in: room)
+                })
+            }
+            return menu.items.isEmpty ? nil : menu
+        }
         menu.addItem(DetailsMenuItem(title: AppCopy.declineInvite) { [weak session, weak self] in
             session?.declineInvite(room) { message in self?.session?.ui.inform(message, on: self?.window) }
         })
-        if case .invitation = item.preview, session.capabilities.current.availability(of: .ignoreUser) == .offered {
+        if case .invitation = item.preview, AccountSession.canBlockInvitation(session.capabilities.current) {
             menu.addItem(DetailsMenuItem(title: L10n.invitationBlock()) { [weak session] in session?.blockInviter(of: room) })
         }
         if session.list.displayed.filter({ $0.section == .invites && $0.standing != .knocked }).count > 1 {
@@ -66,7 +84,7 @@ extension MainWindowController {
             var first: [NSMenuItem] = []
             let tags = account.availability(of: .tagRoom) == .offered
             if tags {
-                let favourite = section == .favourites
+                let favourite = item.favourite
                 first.append(
                     DetailsMenuItem(title: favourite ? L10n.headerRemoveFromFavourites() : L10n.headerAddToFavourites()) { [weak self] in
                         self?.setFavourite(room, to: !favourite, in: session)
@@ -78,7 +96,7 @@ extension MainWindowController {
             }
             groups.append(first)
             if tags {
-                let low = section == .lowPriority
+                let low = item.lowPriority
                 let lowItem = DetailsMenuItem(title: low ? L10n.menuRemoveFromLowPriority() : L10n.menuMoveToLowPriority()) { [weak self] in
                     self?.setLowPriority(room, to: !low, in: session)
                 }

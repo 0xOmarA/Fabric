@@ -94,16 +94,16 @@ struct MessageLinkRenders {
 
     /// Three visible bands let a narrow capture show the image's actual crop.
     private static func previewSketch(width: Int) -> CGImage? {
-        let size = CGSize(width: width, height: 80)
-        let image = NSImage(size: size, flipped: false) { rect in
-            let third = rect.width / 3
-            for (index, colour) in [NSColor.systemBlue, .systemYellow, .systemTeal].enumerated() {
-                colour.setFill()
-                CGRect(x: CGFloat(index) * third, y: 0, width: third, height: rect.height).fill()
-            }
-            return true
+        let height = 80
+        guard let context = ViewTreeIsland.bitmapContext(width: width, height: height) else {
+            return nil
         }
-        return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        let third = CGFloat(width) / 3
+        for (index, colour) in [NSColor.systemBlue, .systemYellow, .systemTeal].enumerated() {
+            context.setFillColor(colour.cgColor)
+            context.fill(CGRect(x: CGFloat(index) * third, y: 0, width: third, height: CGFloat(height)))
+        }
+        return context.makeImage()
     }
 
     /// The link's address.
@@ -214,8 +214,8 @@ struct MessageLinkRenders {
                 style: StyleSheet.transcript(textSize: .standard, appearance: dark ? .dark : .light), names: names, details: .allCollapsed))
         let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: names, locale: Locale(identifier: "en_US"))
         let textHeight = CGFloat(prepared.size.height)
-        let stack = LinkPreviewCardLayout.stack(of: previews, column: textWidth, scale: .standard)
-        let measurement = TimelineRowMetrics.measure(of: item, textHeight: textHeight, textWidth: textWidth, previews: stack)
+        let previewHeight = LinkPreviewCardLayout.height(of: previews, column: textWidth, scale: .standard)
+        let measurement = TimelineRowMetrics.measure(of: item, textHeight: textHeight, textWidth: textWidth, previews: previewHeight)
         let height = measurement.height
         let view = TimelineRowView(frame: NSRect(x: 0, y: CGFloat(windowHeight) - height - 40, width: CGFloat(width), height: height))
         view.configure(TimelineRowConfiguration(

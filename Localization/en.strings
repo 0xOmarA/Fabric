@@ -945,6 +945,9 @@
 /* The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once. */
 "mediaTilePlay" = "Play";
 
+/* VoiceOver action and tooltip for the inline animation control. */
+"mediaTileStopAnimation" = "Stop Animation";
+
 /* The Try Again button of a picture row's tile whose picture could not be loaded. */
 "mediaTileTryAgain" = "Try Again";
 
@@ -3355,6 +3358,18 @@
 /* Date divider label for the day before the current day (DESIGN C45). */
 "timelineYesterday" = "Yesterday";
 
+/* D51 date divider menu. Jump back one week. */
+"timelineDateLastWeek" = "Last Week";
+
+/* D51 date divider menu. Jump back one month. */
+"timelineDateLastMonth" = "Last Month";
+
+/* D51 date divider menu. Jump to the start of the conversation. */
+"timelineDateBeginning" = "The Very Beginning";
+
+/* D51 date divider menu. Choose the date with the calendar. */
+"timelineDateSpecificDay" = "Jump to a Specific Date…";
+
 /* Failure line under a message the server refused or never answered (DESIGN 3.12). */
 "timelineNotDelivered" = "Not delivered";
 
@@ -4583,6 +4598,9 @@
 
 /* The More actions menu's last row while it reads who has seen the message, before the count is known (owner 2026-11-08). */
 "actionsMenuSeenByReading" = "Seen by";
+
+/* The same disabled Seen by row after reading the message's receipts fails (DESIGN 3.10, C-114). */
+"actionsMenuSeenByUnavailable" = "Read receipts unavailable";
 
 /* The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08). */
 "actionsMenuNotSeenYet" = "Not seen yet";
