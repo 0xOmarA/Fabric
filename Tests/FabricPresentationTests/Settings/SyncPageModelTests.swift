@@ -67,6 +67,7 @@ struct SyncPageModelTests {
         await watch.settled()
         watch.retry([room])
         watch.retry([])
+        await watch.settled()
 
         // Assert
         #expect(watch.overview == second)
@@ -79,10 +80,15 @@ struct SyncPageModelTests {
     }
 }
 
-/// A source that sends its overviews and ends, and keeps what Try Again asked.
+/// A source whose overview moves through its script, one step per read, with one change per later step and then no
+/// more changes; it keeps what Try Again asked.
 private final class ScriptedSource: SyncPageSource {
-    /// The overviews to send.
+    /// The overviews in order.
     let scripted: [SyncPageOverview]
+    /// How many overviews were read.
+    private let reads = Mutex(0)
+    /// How many times the changes were asked for.
+    private let followed = Mutex(0)
     /// Every Try Again's rooms.
     private let asked = Mutex<[[RoomId]]>([])
 
@@ -96,18 +102,34 @@ private final class ScriptedSource: SyncPageSource {
         asked.withLock { $0 }
     }
 
-    /// Each overview, then the end.
-    func overviews() -> TrackedStream<SyncPageOverview> {
-        let pair = TrackedStream<SyncPageOverview>.makeStream()
-        for overview in scripted {
-            _ = pair.continuation.yield(overview)
+    /// The next overview of the script, the last one once it is read through.
+    func overview() async -> SyncPageOverview? {
+        let index = reads.withLock { count -> Int in
+            defer { count += 1 }
+            return count
+        }
+        return scripted.indices.contains(index) ? scripted[index] : scripted.last
+    }
+
+    /// The first time, one change per later overview and then the end; afterwards nothing more will change.
+    func changes() async -> TrackedStream<Void>? {
+        let first = followed.withLock { count -> Bool in
+            defer { count += 1 }
+            return count == 0
+        }
+        guard first else {
+            return nil
+        }
+        let pair = TrackedStream<Void>.makeStream()
+        for _ in scripted.dropFirst() {
+            _ = pair.continuation.yield(())
         }
         pair.continuation.finish()
         return pair.stream
     }
 
     /// Keeps `rooms`.
-    func retry(_ rooms: [RoomId]) {
+    func retry(_ rooms: [RoomId]) async {
         asked.withLock { $0.append(rooms) }
     }
 }

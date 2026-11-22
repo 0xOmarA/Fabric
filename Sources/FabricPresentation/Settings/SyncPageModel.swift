@@ -244,14 +244,17 @@ nonisolated package enum SyncPageGroup: Int, CaseIterable, Sendable {
 /// adapter that names the conversations; a fixed one in tests and design renders.
 ///
 /// ```swift
-/// for await overview in source.overviews() { page.show(overview) }
+/// if let ticks = await source.changes() { for await _ in ticks { page.show(await source.overview()) } }
 /// source.retry([room])
 /// ```
 nonisolated package protocol SyncPageSource: Sendable {
-    /// The current overview, then each change, until the account closes.
-    func overviews() -> TrackedStream<SyncPageOverview>
+    /// The overview now, nil while it cannot be read.
+    func overview() async -> SyncPageOverview?
+    /// One element per possible change of the overview until the sync it follows ends (an account's lease); nil when
+    /// nothing will ever change (a fixed overview).
+    func changes() async -> TrackedStream<Void>?
     /// Asks again at once for each of `rooms` whose last attempts failed.
-    func retry(_ rooms: [RoomId])
+    func retry(_ rooms: [RoomId]) async
 }
 
 /// One account's sync overview as the Settings page and the window's status follow it: nothing until the source's first
@@ -272,14 +275,21 @@ package final class SyncPageWatch: Observable {
     /// The last overview, nil until the first arrived.
     private var stored: SyncPageOverview?
 
-    /// A watch over `source`, counted in `census`; it starts listening at once.
+    /// A watch over `source`, counted in `census`; it starts listening at once, and follows the next sync whenever one
+    /// ends (a new lease), until the watch goes away.
     package init(source: any SyncPageSource, census: ResourceCensus = .standalone()) {
         self.source = source
         tasks = ModelTasks(census: census)
-        let overviews = source.overviews()
         tasks.spawn { [weak self] in
-            for await overview in overviews {
-                self?.show(overview)
+            while !Task.isCancelled {
+                let ticks = await source.changes()
+                self?.show(await source.overview())
+                guard let ticks else {
+                    return
+                }
+                for await _ in ticks {
+                    self?.show(await source.overview())
+                }
             }
         }
     }
@@ -295,17 +305,20 @@ package final class SyncPageWatch: Observable {
         guard !rooms.isEmpty else {
             return
         }
-        source.retry(rooms)
+        let source = source
+        tasks.spawn {
+            await source.retry(rooms)
+        }
     }
 
-    /// Waits until the listener returned, which it does when the source's stream ends (tests).
+    /// Waits until the listener and every Try Again returned; the listener returns for a source with no changes (tests).
     package func settled() async {
         _ = await tasks.settled()
     }
 
-    /// Shows `overview`, unless it is the one shown.
-    private func show(_ overview: SyncPageOverview) {
-        guard overview != stored else {
+    /// Shows `overview`, unless it is absent or the one shown.
+    private func show(_ overview: SyncPageOverview?) {
+        guard let overview, overview != stored else {
             return
         }
         registrar.withMutation(of: self, keyPath: \.overview) {
@@ -318,28 +331,30 @@ package final class SyncPageWatch: Observable {
 /// tests and design renders show.
 ///
 /// ```swift
-/// let watch = SyncPageWatch(source: FixedSyncPageSource(.off))
+/// let watch = SyncPageWatch(source: FixedSyncPageSource.off)
 /// ```
 nonisolated package struct FixedSyncPageSource: SyncPageSource {
     /// The overview.
-    private let overview: SyncPageOverview
+    private let fixed: SyncPageOverview
 
     /// A source of `overview`.
     package init(_ overview: SyncPageOverview) {
-        self.overview = overview
+        fixed = overview
     }
 
     /// The overview of a copy whose history sync does not run.
     package static let off = FixedSyncPageSource(SyncPageOverview(activity: .off, conversations: []))
 
-    /// The overview, then the end of the stream.
-    package func overviews() -> TrackedStream<SyncPageOverview> {
-        let pair = TrackedStream<SyncPageOverview>.makeStream()
-        _ = pair.continuation.yield(overview)
-        pair.continuation.finish()
-        return pair.stream
+    /// The overview.
+    package func overview() async -> SyncPageOverview? {
+        fixed
+    }
+
+    /// Nothing changes.
+    package func changes() async -> TrackedStream<Void>? {
+        nil
     }
 
     /// Nothing to ask again.
-    package func retry(_ rooms: [RoomId]) {}
+    package func retry(_ rooms: [RoomId]) async {}
 }

@@ -239,7 +239,9 @@ package final class AccountSession {
         activityLines firstActivityLines: ActivityLinesRead? = nil
     ) {
         tasks = ModelTasks(census: surface.feed.census)
-        syncPage = SyncPageWatch(source: FixedSyncPageSource.off, census: surface.feed.census)
+        syncPage = SyncPageWatch(
+            source: LeaseSyncPageSource(owner: surface.owner, readers: surface.readers, locale: services.locale, time: surface.time),
+            census: surface.feed.census)
         activityLines = SessionActivityLines(readers: surface.readers, feed: surface.feed, tasks: tasks, first: firstActivityLines)
         standingTasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
