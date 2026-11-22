@@ -72,6 +72,9 @@ package final class ShellWindow: NSWindow {
     /// first shows an open right card in the conversation card's place, then collapses the list pane (3.3.3).
     package static let minimumSize = NSSize(width: MetricToken.windowMinimum.numbers[0], height: MetricToken.windowMinimum.numbers[1])
 
+    /// A pane exchange must finish in the window's current allocation.
+    private var keepsFrameDuringLayout = false
+
     /// A window of content size `size`, with 3.3.1's chrome.
     package init(size: NSSize, movementLog: WindowMovementLog? = WindowMovementLog.forWindow()) {
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: Self.style, backing: .buffered, defer: false)
@@ -88,14 +91,24 @@ package final class ShellWindow: NSWindow {
 
     /// Records the requested frame before handing it to AppKit.
     override package func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        guard !keepsFrameDuringLayout || frameRect == frame else { return }
         movementLog?.frameRequest(.setFrame, from: frame, to: frameRect)
         super.setFrame(frameRect, display: flag)
     }
 
     /// Records the animation-capable frame request before handing it to AppKit.
     override package func setFrame(_ frameRect: NSRect, display flag: Bool, animate animateFlag: Bool) {
+        guard !keepsFrameDuringLayout || frameRect == frame else { return }
         movementLog?.frameRequest(.setFrameAnimate, from: frame, to: frameRect)
         super.setFrame(frameRect, display: flag, animate: animateFlag)
+    }
+
+    /// Allocates space inside this window when a split item asks AppKit to resize its host during a layout change.
+    func keepingFrameDuringLayout(_ change: () -> Void) {
+        let alreadyKeepingFrame = keepsFrameDuringLayout
+        keepsFrameDuringLayout = true
+        defer { keepsFrameDuringLayout = alreadyKeepingFrame }
+        change()
     }
 
     /// Records the frame implied by the requested bottom-left origin.
