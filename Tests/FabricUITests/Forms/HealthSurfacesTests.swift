@@ -275,10 +275,10 @@ struct HealthSurfacesTests {
         shell.footBanner = nil
         let start = try #require(shell.footBandExitStart)
         shell.advanceFootBandExit(at: start + ShellRootController.footBandExitDuration / 2)
-        let halfway = (banner: banner.frame, split: shell.split.view.frame, inField: banner.superview != nil, reveal: shell.footBandReveal)
+        let halfway = (banner: banner.frame, split: shell.split.view.frame, inField: banner.isDescendant(of: shell.view), reveal: shell.footBandReveal)
         shell.advanceFootBandExit(at: start + ShellRootController.footBandExitDuration)
         shell.view.layoutSubtreeIfNeeded()
-        let after = (split: shell.split.view.frame, inField: banner.superview != nil, running: shell.footBandExitStart != nil)
+        let after = (split: shell.split.view.frame, inField: banner.isDescendant(of: shell.view), running: shell.footBandExitStart != nil)
         window.close()
 
         // Assert

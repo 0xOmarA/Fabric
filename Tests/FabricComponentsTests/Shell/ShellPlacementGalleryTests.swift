@@ -8,10 +8,10 @@ struct ShellPlacementGalleryTests {
     /// A closing account notice eases its shelf out (B-98): at rest it is the notice and its gutter; halfway the split
     /// view's foot stays one gutter above the notice, which keeps its height as it slides under the foot; at 0 the split
     /// view has the room an account with no notice has.
+    /// Its `placement` helper gives the placement with the notice's shelf showing `reveal`.
     @Test func aClosingNoticeShelfMovesTheSplitWithIt() throws {
         // Arrange
         let bounds = CGRect(x: 0, y: 0, width: 760, height: 480)
-        /// The placement with the notice's shelf showing `reveal`.
         func placement(_ height: CGFloat, reveal: CGFloat = 1) -> WindowFieldSurface.ShellPlacement {
             WindowFieldSurface.ShellPlacement(
                 in: bounds, toolbar: 40, railWidth: 72, gutter: 4, rightToLeft: false, accountNoticeHeight: height, callStripHeight: 0,

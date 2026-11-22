@@ -4263,6 +4263,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item that copies a link to the message, in Slack's sentence case (DESIGN.md C65).
     case messageMenuCopyLink
 
+    /// The message menu's item that marks the conversation unread from this message, in Slack's words and sentence case.
+    case messageMenuMarkUnread
+
     /// The message menu's item that sends a copy of the message to a conversation the user chooses, Slack's words (DESIGN.md C65).
     case messageMenuForward
 
@@ -4379,6 +4382,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Message action: reply.
     case actionReply
+
+    /// Message action: mark the conversation unread from this message, the New line above it, until it is read again.
+    case actionMarkUnreadFromHere
 
     /// Message action: add a reaction.
     case actionReact
@@ -4505,6 +4511,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// VoiceOver label of the list's capsule while the unread mentions lie above the visible rows.
     case a11yUnreadMentionsAbove
+
+    /// Part of a conversation row's VoiceOver label while it holds an unsent draft (C-241).
+    case a11yRoomDraft
+
+    /// The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages").
+    case listUnreadMessages
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie below the visible rows.
+    case a11yUnreadMessagesBelow
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows.
+    case a11yUnreadMessagesAbove
 
     /// List status line while Fabric catches up with what happened while it was away.
     case listCatchingUp
@@ -4961,6 +4979,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Marker after an edited message on a result card.
     case searchPageEdited
+
+    /// Quiet mark after the last word of a message edited in place, in the conversation and its thread.
+    case timelineEdited
 
     /// Link after the two file cards of a result card when it has more files.
     case searchPageMoreFiles
@@ -13030,6 +13051,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Copy link"),
             ])
+        case .messageMenuMarkUnread:
+            return L10nTemplate(segments: [
+                .literal("Mark unread"),
+            ])
         case .messageMenuForward:
             return L10nTemplate(segments: [
                 .literal("Forward message…"),
@@ -13195,6 +13220,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionReply:
             return L10nTemplate(segments: [
                 .literal("Reply"),
+            ])
+        case .actionMarkUnreadFromHere:
+            return L10nTemplate(segments: [
+                .literal("Mark Unread from Here"),
             ])
         case .actionReact:
             return L10nTemplate(segments: [
@@ -13372,6 +13401,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11yUnreadMentionsAbove:
             return L10nTemplate(segments: [
                 .literal("Unread mentions above"),
+            ])
+        case .a11yRoomDraft:
+            return L10nTemplate(segments: [
+                .literal("draft"),
+            ])
+        case .listUnreadMessages:
+            return L10nTemplate(segments: [
+                .literal("Unread messages"),
+            ])
+        case .a11yUnreadMessagesBelow:
+            return L10nTemplate(segments: [
+                .literal("Unread messages below"),
+            ])
+        case .a11yUnreadMessagesAbove:
+            return L10nTemplate(segments: [
+                .literal("Unread messages above"),
             ])
         case .listCatchingUp:
             return L10nTemplate(segments: [
@@ -14062,6 +14107,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchPageEdited:
+            return L10nTemplate(segments: [
+                .literal("(edited)"),
+            ])
+        case .timelineEdited:
             return L10nTemplate(segments: [
                 .literal("(edited)"),
             ])
@@ -29040,6 +29089,14 @@ package enum L10n {
         resolver.render(.messageMenuCopyLink, arguments: [])
     }
 
+    /// The message menu's item that marks the conversation unread from this message, in Slack's words and sentence case.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuMarkUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuMarkUnread, arguments: [])
+    }
+
     /// The message menu's item that sends a copy of the message to a conversation the user chooses, Slack's words (DESIGN.md C65).
     ///
     /// - Parameters:
@@ -29359,6 +29416,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionReply(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionReply, arguments: [])
+    }
+
+    /// Message action: mark the conversation unread from this message, the New line above it, until it is read again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionMarkUnreadFromHere(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionMarkUnreadFromHere, arguments: [])
     }
 
     /// Message action: add a reaction.
@@ -29702,6 +29767,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yUnreadMentionsAbove(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yUnreadMentionsAbove, arguments: [])
+    }
+
+    /// Part of a conversation row's VoiceOver label while it holds an unsent draft (C-241).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRoomDraft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRoomDraft, arguments: [])
+    }
+
+    /// The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listUnreadMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listUnreadMessages, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie below the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMessagesBelow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMessagesBelow, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMessagesAbove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMessagesAbove, arguments: [])
     }
 
     /// List status line while Fabric catches up with what happened while it was away.
@@ -30977,6 +31074,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageEdited(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageEdited, arguments: [])
+    }
+
+    /// Quiet mark after the last word of a message edited in place, in the conversation and its thread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEdited(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEdited, arguments: [])
     }
 
     /// Link after the two file cards of a result card when it has more files.

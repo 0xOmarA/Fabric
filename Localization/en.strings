@@ -4588,6 +4588,9 @@
 /* The message menu's item that copies a link to the message, in Slack's sentence case (DESIGN.md C65). */
 "messageMenuCopyLink" = "Copy link";
 
+/* The message menu's item that marks the conversation unread from this message, in Slack's words and sentence case. */
+"messageMenuMarkUnread" = "Mark unread";
+
 /* The message menu's item that sends a copy of the message to a conversation the user chooses, Slack's words (DESIGN.md C65). */
 "messageMenuForward" = "Forward message…";
 
@@ -4711,6 +4714,9 @@
 
 /* Message action: reply. */
 "actionReply" = "Reply";
+
+/* Message action: mark the conversation unread from this message, the New line above it, until it is read again. */
+"actionMarkUnreadFromHere" = "Mark Unread from Here";
 
 /* Message action: add a reaction. */
 "actionReact" = "React";
@@ -4842,6 +4848,18 @@
 
 /* VoiceOver label of the list's capsule while the unread mentions lie above the visible rows. */
 "a11yUnreadMentionsAbove" = "Unread mentions above";
+
+/* Part of a conversation row's VoiceOver label while it holds an unsent draft (C-241). */
+"a11yRoomDraft" = "draft";
+
+/* The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages"). */
+"listUnreadMessages" = "Unread messages";
+
+/* VoiceOver label of the list's capsule while unread conversations without a mention lie below the visible rows. */
+"a11yUnreadMessagesBelow" = "Unread messages below";
+
+/* VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows. */
+"a11yUnreadMessagesAbove" = "Unread messages above";
 
 /* List status line while Fabric catches up with what happened while it was away. */
 "listCatchingUp" = "Updating…";
@@ -5346,6 +5364,9 @@
 
 /* Marker after an edited message on a result card. */
 "searchPageEdited" = "(edited)";
+
+/* Quiet mark after the last word of a message edited in place, in the conversation and its thread. */
+"timelineEdited" = "(edited)";
 
 /* Link after the two file cards of a result card when it has more files. */
 /* @args count:int */

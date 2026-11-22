@@ -102,7 +102,8 @@ struct AgentAsksPressTests {
         return window
     }
 
-    /// Every label, title and value VoiceOver reaches in `window`'s SwiftUI content, in tree order.
+    /// Every label, title and value VoiceOver reaches in `window`'s SwiftUI content, in tree order, then the texts its
+    /// SwiftUI content draws.
     static func labels(in window: NSWindow) -> [String] {
         guard let root = window.contentView else {
             return []
@@ -126,6 +127,8 @@ struct AgentAsksPressTests {
             }
             pending.insert(contentsOf: ((node.accessibilityChildren?() ?? nil) ?? []).map { $0 as AnyObject }, at: 0)
         }
-        return labels
+        // Plain SwiftUI text reaches the element walk only while an assistive client is running; the drawn-text reader
+        // reads it in every process.
+        return labels + DrawnTextReader.strings(of: window).filter { !labels.contains($0) }
     }
 }

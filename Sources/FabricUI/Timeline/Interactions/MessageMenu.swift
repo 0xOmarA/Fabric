@@ -30,7 +30,7 @@ nonisolated package enum MessageMenu {
     /// The groups of `actions`, in the menu's order; empty groups are left out.
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
         let order: [[TimelineRowAction]] = [
-            [.showMessage, .openEncryptionSettings], [.edit], [.react, .viewReactions, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.copyLink, .copy], [.pin, .unpin], [.pollDetails, .endPoll],
+            [.showMessage, .openEncryptionSettings], [.edit], [.react, .viewReactions, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.markUnreadFromHere, .copyLink, .copy], [.pin, .unpin], [.pollDetails, .endPoll],
             [.viewSource], [.report], [.cancelUpload], [.delete, .deleteUnsent],
         ]
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
@@ -47,6 +47,9 @@ nonisolated package enum MessageMenu {
         case .edit: Entry(action: action, title: L10n.actionsMenuEditMessage(), symbol: .pencil, key: "e", modifiers: [], destructive: false)
         case .copy: Entry(action: action, title: L10n.messageMenuCopy(), symbol: .docOnDoc, key: "c", modifiers: .command, destructive: false)
         case .copyLink: Entry(action: action, title: L10n.messageMenuCopyLink(), symbol: .link, key: "l", modifiers: [], destructive: false)
+        // Slack's U is bound by the shortcut registry, not here.
+        case .markUnreadFromHere:
+            Entry(action: action, title: L10n.messageMenuMarkUnread(), symbol: .messageBadge, key: "", modifiers: [], destructive: false)
         case .forward: Entry(action: action, title: L10n.messageMenuForward(), symbol: .arrowshapeTurnUpRight, key: "", modifiers: [], destructive: false)
         case .pin: Entry(action: action, title: L10n.messageMenuPin(), symbol: .pin, key: "p", modifiers: [], destructive: false)
         case .unpin: Entry(action: action, title: L10n.messageMenuUnpin(), symbol: .pinSlash, key: "p", modifiers: [], destructive: false)

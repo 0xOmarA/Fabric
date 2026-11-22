@@ -36,11 +36,17 @@ package final class AppKitPromptPicker: NSStackView {
     private let caption: NSTextField?
     /// Options in the application's order.
     private let choices: [AppKitPromptChoice]
+    /// The menu items before the first choice: one when the picker starts with nothing chosen.
+    private let leading: Int
 
-    /// Builds a native menu from the supplied options and a label styled for the prompt.
-    package init(_ choices: [AppKitPromptChoice], selected: Int? = nil, label: String, font: NSFont, caption: NSTextField? = nil) {
+    /// Builds a native menu from the supplied options and a label styled for the prompt. With `placeholder`, the menu
+    /// starts on that line, which is no choice and cannot be chosen again, until the user picks one.
+    package init(
+        _ choices: [AppKitPromptChoice], selected: Int? = nil, placeholder: String? = nil, label: String, font: NSFont, caption: NSTextField? = nil
+    ) {
         self.choices = choices
         self.caption = caption
+        leading = placeholder == nil ? 0 : 1
         popUp = NSPopUpButton(frame: CGRect(x: 0, y: 0, width: Self.width, height: Self.height), pullsDown: false)
         super.init(frame: .zero)
         orientation = .vertical
@@ -50,6 +56,12 @@ package final class AppKitPromptPicker: NSStackView {
         popUp.translatesAutoresizingMaskIntoConstraints = false
         popUp.font = font
         popUp.setAccessibilityLabel(label)
+        if let placeholder {
+            popUp.autoenablesItems = false
+            let item = NSMenuItem(title: placeholder, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            popUp.menu?.addItem(item)
+        }
         for choice in choices {
             popUp.menu?.addItem(NSMenuItem(title: choice.menuTitle, action: nil, keyEquivalent: ""))
         }
@@ -66,7 +78,7 @@ package final class AppKitPromptPicker: NSStackView {
             popUp.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
         }
         if let selected, choices.indices.contains(selected) {
-            popUp.selectItem(at: selected)
+            popUp.selectItem(at: selected + leading)
         }
         selectionChanged()
     }
@@ -74,8 +86,8 @@ package final class AppKitPromptPicker: NSStackView {
     /// A prompt constructs its picker from current choices.
     package required init?(coder: NSCoder) { nil }
 
-    /// The selected option's index, used only with the same displayed choices.
-    package var selectedIndex: Int { popUp.indexOfSelectedItem }
+    /// The selected option's index, used only with the same displayed choices; -1 while the placeholder shows.
+    package var selectedIndex: Int { popUp.indexOfSelectedItem - leading }
 
     /// Reports the complete distinguishing value beside the current choice.
     @objc private func selectionChanged() {

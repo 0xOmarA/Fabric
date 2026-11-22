@@ -119,7 +119,7 @@ package struct SecurityInputSheetView: View {
 
     /// Random key or passphrase, as Slack's radios, with the passphrase's field under them once it is chosen.
     private var recoveryChoice: some View {
-        FormSectionBody(.adjoiningControls) {
+        FormSectionBody(.sheetFields) {
             PrefsRadioGroup(
                 options: [PrefsRadioOption(SecurityCopy.randomKeyChoice), PrefsRadioOption(SecurityCopy.passphraseChoice)],
                 selection: Binding(get: { randomKey ? 0 : 1 }, set: { randomKey = $0 == 0 }))

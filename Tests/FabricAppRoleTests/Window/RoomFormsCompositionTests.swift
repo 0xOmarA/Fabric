@@ -330,7 +330,7 @@ struct RoomFormsCompositionTests {
             open.session.shownRoom == pending
                 && window.history.current?.room == pending
                 && window.pane.standingBar?.shown.buttons == [.cancelRequest]
-                && open.session.listModel.content.items.contains { $0.id == pending }
+                && open.session.listModel.content.items.contains { $0.id == pending } && !window.paneCurtainShows
         }
 
         // Act

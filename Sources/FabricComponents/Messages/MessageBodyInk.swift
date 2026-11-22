@@ -27,9 +27,8 @@ package enum MessageBodyInk {
     /// Clips the body and fades its last line into the row beneath it, through alpha so selection and theme still show.
     package static func drawFolded(in bounds: CGRect, layout: Fold, context: CGContext, paint: () -> Void) {
         let body = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: layout.textHeight - bounds.minY)
-        let greys = [CGColor(gray: 1, alpha: 1), CGColor(gray: 1, alpha: 0)] as CFArray
-        // No locations (a nil pointer) spreads the two colours evenly; nothing is read through it.
-        guard let fade = unsafe CGGradient(colorsSpace: nil, colors: greys, locations: nil) else {
+        // NSGradient has no pointer-taking initialiser, unlike CGGradient (strict memory safety).
+        guard let fade = NSGradient(starting: NSColor(white: 1, alpha: 1), ending: NSColor(white: 1, alpha: 0)) else {
             paint()
             return
         }
@@ -38,9 +37,12 @@ package enum MessageBodyInk {
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         paint()
         context.setBlendMode(.destinationIn)
-        context.drawLinearGradient(
-            fade, start: CGPoint(x: body.minX, y: body.maxY - layout.linkHeight), end: CGPoint(x: body.minX, y: body.maxY),
-            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        fade.draw(
+            from: CGPoint(x: body.minX, y: body.maxY - layout.linkHeight), to: CGPoint(x: body.minX, y: body.maxY),
+            options: [.drawsBeforeStartingLocation, .drawsAfterEndingLocation])
+        NSGraphicsContext.restoreGraphicsState()
         context.endTransparencyLayer()
         context.restoreGState()
     }

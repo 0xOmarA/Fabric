@@ -24,6 +24,8 @@ package struct FormSheet<Content: View, Footer: View>: View {
     private let footer: Footer
     /// The appearance override used by Settings and its offscreen renders.
     @Environment(\.fabricContrast) private var contrast
+    /// Light or dark, for the width of the sheet's rim.
+    @Environment(\.colorScheme) private var scheme
 
     /// Supplies the content and allowed actions to a fitted sheet.
     package init(
@@ -60,6 +62,7 @@ package struct FormSheet<Content: View, Footer: View>: View {
         } footer: {
             footer
         }
+        .sheetEdge(colour(.cardRim), width: scheme == .dark ? 1 : 0.5)
         .interactiveDismissDisabled(!allowsClose)
     }
 
