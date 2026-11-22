@@ -974,7 +974,12 @@ struct OpenWindow {
     /// that composer runs as tracked work of the scene, and the scene rests only once the send has ended.
     func showRoomWithRows(_ room: RoomId) async throws {
         await openRoom(room)
-        await scene.settle { !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities) }
+        await scene.settle {
+            window.timeline.model?.room == room && !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities)
+        }
+        #expect(
+            window.timeline.model?.room == room && !window.timeline.displayed.isEmpty,
+            "the transcript shows \(String(describing: window.timeline.model?.room)) with \(window.timeline.displayed.count) rows, the session \(String(describing: session.shownRoom))")
     }
 
     /// Opens `room` as the keyboard does, inside a scene operation, so its composer's sends are tracked work of the scene
