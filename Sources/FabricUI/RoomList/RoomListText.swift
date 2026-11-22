@@ -6,6 +6,7 @@ internal import FabricStrings
 internal import FabricSync
 package import Foundation
 
+/// The access rule's glyph in the sidebar.
 extension RoomAccessGlyph {
     /// The glyph shown beside this access rule in the sidebar and Mentions.
     package var sidebarSymbol: SymbolName { self == .open ? .number : .lock }

@@ -41,6 +41,7 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     private let plate = SearchResultPlateView(
         radius: SearchPageMetrics.facetRadius, stroke: SearchPageMetrics.chipStroke, selectedStroke: SearchPageMetrics.chipStroke
     ) { appearance, _ in
+        /// The appearance the plate resolves its colours in.
         let display = DesignAppearance(appearance)
         return .init(fill: FabricColor.resolved(.cardBackground, in: display).color, edge: FabricColor.resolved(.controlEdge, in: display).color)
     }
@@ -56,7 +57,9 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         return lookupNotice.isHidden ? nil : lookupNotice.stringValue
     }
     /// A failed read stays in the picker with the shared local Retry placement.
-    private lazy var failureNotice: InlineNoticeView = {
+    private lazy var failureNotice: InlineNoticeView = makeFailureNotice()
+    /// The failure sentence with Retry, which reads the typed filter again with the field focused.
+    private func makeFailureNotice() -> InlineNoticeView {
         let sentence = SetupFormLabel(
             text: L10n.searchPageUnavailable(), font: FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard),
             ink: FabricColor.color(.metaText))
@@ -68,7 +71,7 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
             FormKit.window(of: self)?.makeFirstResponder(field)
             typed(field.stringValue)
         }
-    }()
+    }
     /// The rows shown, in order.
     package private(set) var rows: [SearchFacetRow] = []
     /// The section headers shown.

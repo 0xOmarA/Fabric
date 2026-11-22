@@ -52,10 +52,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The scroll view.
     private let scrollView = ListScrollView()
     /// The boundary just above the health footer.
-    private lazy var footerEdge = SidebarFooterEdge { [weak self] native in
-        let palette = self?.sidebarPalette ?? .workspace
-        return palette.color(.listRule, in: palette.appearance(native))
-    }
+    private lazy var footerEdge = makeFooterEdge()
     /// First-sync decoration fills the space after the last committed native row.
     private var loadingRows: SidebarLoadingRows?
     /// Keeps short loads from showing placeholders at all.
@@ -229,6 +226,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Gives back the observation on the account window's display settings.
     isolated deinit {
         mentionsDisplay?.cancel()
+    }
+
+    /// The footer boundary, drawn in the sidebar's palette, or the workspace one once the list is gone.
+    private func makeFooterEdge() -> SidebarFooterEdge {
+        SidebarFooterEdge { [weak self] native in
+            let palette = self?.sidebarPalette ?? .workspace
+            return palette.color(.listRule, in: palette.appearance(native))
+        }
     }
 
     /// Controllers are built in code only.
