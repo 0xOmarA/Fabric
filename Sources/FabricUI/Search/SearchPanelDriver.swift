@@ -311,7 +311,7 @@ package final class SearchPanelDriver {
             let people = await directory?.people(matching: terms) ?? []
             answer.conversations = await ordered(conversations, query: terms, use: feeds.use, now: now)
             answer.people = await ordered(people, query: terms, use: feeds.use, now: now)
-        case .missing, .prefixTooShort:
+        case .missing, .unreadableDate, .prefixTooShort:
             break
         }
         return answer
@@ -712,7 +712,7 @@ extension SearchTextReading {
     fileprivate var isTypingTerms: Bool {
         switch place {
         case .words, .modifierName: true
-        case .nothing, .modifierValue, .missing, .prefixTooShort: false
+        case .nothing, .modifierValue, .missing, .unreadableDate, .prefixTooShort: false
         }
     }
 }
