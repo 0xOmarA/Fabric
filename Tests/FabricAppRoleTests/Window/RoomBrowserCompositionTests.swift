@@ -22,6 +22,18 @@ struct RoomBrowserCompositionTests {
     private static let joinPath = "/_matrix/client/v3/join/" + id
     /// The knock request counted by the tests.
     private static let knockPath = "/_matrix/client/v3/knock/" + id
+    /// The account's sync.
+    private static let syncPath = "/_matrix/client/v3/sync"
+    /// The sync that records the account's join, as the server sends it after the join request.
+    private static let joinedSync: String = {
+        let me = AppScene.me.rawValue
+        let create = #"{"event_id":"$directory-create:fabric.test","type":"m.room.create","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000500000,"content":{"room_version":"10"}}"#
+        let name = #"{"event_id":"$directory-name:fabric.test","type":"m.room.name","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000500001,"content":{"name":"Directory Room"}}"#
+        let rule = #"{"event_id":"$directory-rule:fabric.test","type":"m.room.join_rules","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000500002,"content":{"join_rule":"public"}}"#
+        let alice = #"{"event_id":"$directory-alice:fabric.test","type":"m.room.member","state_key":"@alice:fabric.test","sender":"@alice:fabric.test","origin_server_ts":1700000500003,"content":{"membership":"join"}}"#
+        let own = #"{"event_id":"$directory-me:fabric.test","type":"m.room.member","state_key":"\#(me)","sender":"\#(me)","origin_server_ts":1700000500004,"content":{"membership":"join"}}"#
+        return #"{"next_batch":"s-joined","rooms":{"join":{"\#(id)":{"state":{"events":[\#(create),\#(name),\#(rule),\#(alice)]},"timeline":{"events":[\#(own)],"limited":false}}}}}"#
+    }()
 
     /// The rail and File commands share a pane that leaves the account’s search intact.
     @Test func browseAndPickLeaveTheSidebarUsableAndKeepTheSearchEditor() async throws {
@@ -97,8 +109,8 @@ struct RoomBrowserCompositionTests {
         preview.actionButton.performClick(nil)
         await open.scene.settle { open.scene.transport.count(.post, Self.joinPath) == 1 }
         let wasWaitingInPlace = open.window.roomPreviewPage === preview && !preview.actionButton.isEnabled
+        open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.joinedSync)
         open.scene.transport.answerOnce(.post, Self.joinPath, status: 200, body: #"{"room_id":"!directory:fabric.test"}"#)
-        try await open.scene.join([SceneRoom(room: room, name: "Directory Room")], in: open.account.key)
         await open.scene.settle {
             open.session.shownRoom == room && open.window.roomPreviewPage == nil && open.window.pane.composer != nil && !open.window.paneCurtainShows
         }

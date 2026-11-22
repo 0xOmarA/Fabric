@@ -1,5 +1,5 @@
 import FabricAPI
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricTestScratchTesting
@@ -14,7 +14,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PasswordSheetReplacedCompositionTests {
-    /// Change Password asks for the password; File › New Group or Room opens its form on the window meanwhile. The change
+    /// Change Password asks for the password; the space explorer, a form that holds nothing typed, opens on the window
+    /// meanwhile (Browse opens in the window's pane and New Room keeps the prompt waiting for its typed text). The change
     /// ends cancelled with nothing sent but its first request; a second change shows the password sheet again.
     @Test func aReplacedPasswordSheetCancelsItsOperationAndTheNextPromptShows() async throws {
         // Arrange
@@ -32,8 +33,9 @@ struct PasswordSheetReplacedCompositionTests {
         await open.scene.settle { SettingsCompositionTests.showsStageSheet(open.window.form, of: stages) }
 
         // Act
-        open.window.perform(.newRoom)
+        open.window.presentSpaceExplorer(of: open.rooms[0])
         await open.scene.settle { firstEnd.outcome != nil }
+        let replaced: Bool = if case .spaceExplorer? = open.window.form?.kind { true } else { false }
         let ended = firstEnd.outcome
         first.cancel()
         let sentByFirst = transport.count(.post, path)
@@ -50,6 +52,7 @@ struct PasswordSheetReplacedCompositionTests {
         await open.close()
 
         // Assert
+        #expect(replaced)
         #expect(ended == .cancelled)
         #expect(sentByFirst == 1)
         #expect(shownAgain)

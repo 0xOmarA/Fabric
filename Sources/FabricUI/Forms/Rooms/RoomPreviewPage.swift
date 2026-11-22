@@ -120,6 +120,8 @@ package final class RoomPreviewPageController: NSViewController {
         root.setAccessibilityElement(true)
         root.setAccessibilityRole(.group)
         root.setAccessibilityLabel(L10n.roomPreviewTitle())
+        /* The conversation card places the page by frame. */
+        root.translatesAutoresizingMaskIntoConstraints = true
         _ = SpaceBrowserLayout.install(in: root, header: makeHeader(), column: column, band: band)
         let rule = HairlineView()
         actionButton.target = self
