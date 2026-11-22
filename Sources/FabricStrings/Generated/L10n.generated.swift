@@ -3412,16 +3412,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
     case composerTrustUnreadDevicesMany
 
-    /// The composer's trust row when one person's server lists one of their devices wrongly (EI 1.14): Fabric never sends it keys, and nothing is the user's to do.
+    /// The composer's trust row when one of a person's devices failed the check of its keys (EI 1.14: its own signature does not hold, or it is listed under another device's ID): Fabric never sends it keys; signing in again on it gives it keys that pass.
     case composerTrustWronglyListedOne
 
-    /// The composer's trust row when one person's server lists several of their devices wrongly.
+    /// The composer's trust row when several of one person's devices failed the check of their keys.
     case composerTrustWronglyListedOneMany
 
-    /// The composer's trust row when two people's servers list some of their devices wrongly.
+    /// The composer's trust row when devices of two people failed the check of their keys.
     case composerTrustWronglyListedTwo
 
-    /// The composer's trust row when three or more people's servers list some of their devices wrongly.
+    /// The composer's trust row when devices of three or more people failed the check of their keys.
     case composerTrustWronglyListedMany
 
     /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
@@ -3506,13 +3506,13 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What happens next for a person whose devices were still on their way, under the menu row that names them.
     case actionsMenuUnreadablePendingFix
 
-    /// A sent message's menu row naming a person one of whose devices their server listed wrongly, which Fabric sends no key.
+    /// A sent message's menu row naming a person one of whose devices failed the check of its keys, which Fabric sends no key.
     case actionsMenuUnreadableListedWronglyOne
 
-    /// A sent message's menu row naming a person several of whose devices their server listed wrongly.
+    /// A sent message's menu row naming a person several of whose devices failed the check of their keys.
     case actionsMenuUnreadableListedWronglyMany
 
-    /// Why, under the menu row naming a person whose server listed devices wrongly: nothing for the user to do.
+    /// Why, under the menu row naming a person with devices whose keys failed the check, and what they can do.
     case actionsMenuUnreadableListedWronglyFix
 
     /// The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48).
@@ -5385,10 +5385,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Person kind's action that verifies the person.
     case detailsVerifyPerson
 
-    /// The person page's row when their server lists one of their devices wrongly (EI 1.14); no control beside it.
+    /// The person page's row when one of their devices failed the check of its keys (EI 1.14); no control beside it.
     case detailsWronglyListedOne
 
-    /// The person page's row when their server lists several of their devices wrongly.
+    /// The person page's row when several of their devices failed the check of their keys.
     case detailsWronglyListedMany
 
     /// The static row for a verified person.
@@ -11470,29 +11470,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .composerTrustWronglyListedOne:
             return L10nTemplate(segments: [
+                .literal("One of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("'s server lists one of their devices wrongly, so it can't read what you send here."),
+                .literal("'s devices has keys that don't check out, so it won't get what you send here. Signing in again on that device fixes it."),
             ])
         case .composerTrustWronglyListedOneMany:
             return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("'s server lists "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
-                .literal(" of their devices wrongly, so those devices can't read what you send here."),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s devices have keys that don't check out, so they won't get what you send here. Signing in again on those devices fixes it."),
             ])
         case .composerTrustWronglyListedTwo:
             return L10nTemplate(segments: [
-                .literal("The servers of "),
+                .literal("Devices of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" list some of their devices wrongly, so those devices can't read what you send here."),
+                .literal(" have keys that don't check out, so those devices won't get what you send here. Signing in again on those devices fixes it."),
             ])
         case .composerTrustWronglyListedMany:
             return L10nTemplate(segments: [
-                .literal("The servers of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" people here list some of their devices wrongly, so those devices can't read what you send here."),
+                .literal(" people here have a device with keys that don't check out, so those devices won't get what you send here. Signing in again on those devices fixes it."),
             ])
         case .composerTrustUnsignedOne:
             return L10nTemplate(segments: [
@@ -11636,18 +11636,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsMenuUnreadableListedWronglyOne:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" can't read this on a device their server lists wrongly"),
+                .literal(" can't read this on a device whose keys don't check out"),
             ])
         case .actionsMenuUnreadableListedWronglyMany:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" can't read this on "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
-                .literal(" devices their server lists wrongly"),
+                .literal(" devices whose keys don't check out"),
             ])
         case .actionsMenuUnreadableListedWronglyFix:
             return L10nTemplate(segments: [
-                .literal("Fabric doesn't send keys to a device a server lists wrongly."),
+                .literal("Fabric sends keys only to devices whose keys check out. Signing in again on that device fixes it."),
             ])
         case .actionsMenuUnreadableMoreOne:
             return L10nTemplate(segments: [
@@ -14440,13 +14440,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsWronglyListedOne:
             return L10nTemplate(segments: [
-                .literal("Their server lists one of their devices wrongly, so it can't read what you send."),
+                .literal("One of their devices has keys that don't check out, so it can't read what you send. Signing in again on it fixes it."),
             ])
         case .detailsWronglyListedMany:
             return L10nTemplate(segments: [
-                .literal("Their server lists "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" of their devices wrongly, so those devices can't read what you send."),
+                .literal(" of their devices have keys that don't check out, so they can't read what you send. Signing in again on them fixes it."),
             ])
         case .detailsVerified:
             return L10nTemplate(segments: [
@@ -26063,7 +26062,7 @@ package enum L10n {
         resolver.render(.composerTrustUnreadDevicesMany, arguments: [.integer(count)])
     }
 
-    /// The composer's trust row when one person's server lists one of their devices wrongly (EI 1.14): Fabric never sends it keys, and nothing is the user's to do.
+    /// The composer's trust row when one of a person's devices failed the check of its keys (EI 1.14: its own signature does not hold, or it is listed under another device's ID): Fabric never sends it keys; signing in again on it gives it keys that pass.
     ///
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
@@ -26072,7 +26071,7 @@ package enum L10n {
         resolver.render(.composerTrustWronglyListedOne, arguments: [.user(person)])
     }
 
-    /// The composer's trust row when one person's server lists several of their devices wrongly.
+    /// The composer's trust row when several of one person's devices failed the check of their keys.
     ///
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
@@ -26082,7 +26081,7 @@ package enum L10n {
         resolver.render(.composerTrustWronglyListedOneMany, arguments: [.user(person), .integer(count)])
     }
 
-    /// The composer's trust row when two people's servers list some of their devices wrongly.
+    /// The composer's trust row when devices of two people failed the check of their keys.
     ///
     /// - Parameters:
     ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
@@ -26092,7 +26091,7 @@ package enum L10n {
         resolver.render(.composerTrustWronglyListedTwo, arguments: [.user(first), .user(second)])
     }
 
-    /// The composer's trust row when three or more people's servers list some of their devices wrongly.
+    /// The composer's trust row when devices of three or more people failed the check of their keys.
     ///
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
@@ -26341,7 +26340,7 @@ package enum L10n {
         resolver.render(.actionsMenuUnreadablePendingFix, arguments: [])
     }
 
-    /// A sent message's menu row naming a person one of whose devices their server listed wrongly, which Fabric sends no key.
+    /// A sent message's menu row naming a person one of whose devices failed the check of its keys, which Fabric sends no key.
     ///
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
@@ -26350,7 +26349,7 @@ package enum L10n {
         resolver.render(.actionsMenuUnreadableListedWronglyOne, arguments: [.user(person)])
     }
 
-    /// A sent message's menu row naming a person several of whose devices their server listed wrongly.
+    /// A sent message's menu row naming a person several of whose devices failed the check of their keys.
     ///
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
@@ -26360,7 +26359,7 @@ package enum L10n {
         resolver.render(.actionsMenuUnreadableListedWronglyMany, arguments: [.user(person), .integer(count)])
     }
 
-    /// Why, under the menu row naming a person whose server listed devices wrongly: nothing for the user to do.
+    /// Why, under the menu row naming a person with devices whose keys failed the check, and what they can do.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -31592,7 +31591,7 @@ package enum L10n {
         resolver.render(.detailsVerifyPerson, arguments: [.user(name)])
     }
 
-    /// The person page's row when their server lists one of their devices wrongly (EI 1.14); no control beside it.
+    /// The person page's row when one of their devices failed the check of its keys (EI 1.14); no control beside it.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -31600,7 +31599,7 @@ package enum L10n {
         resolver.render(.detailsWronglyListedOne, arguments: [])
     }
 
-    /// The person page's row when their server lists several of their devices wrongly.
+    /// The person page's row when several of their devices failed the check of their keys.
     ///
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
