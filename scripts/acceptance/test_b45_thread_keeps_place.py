@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -51,12 +52,23 @@ class CloseTests(unittest.TestCase):
     """The card's close as the window read it on develop c352f0dd71: "Close Thread" beside Thread Actions, in the
     card's own group; the composer's buttons inside the card are not it."""
 
+    def test_the_card_and_close_are_read_from_one_tree(self) -> None:
+        """A sibling disappears between reads and shifts the whole card, with Close present throughout."""
+        before = [{"role": "AXGroup", "path": "w0/1/26/0", "description": "Thread, 1 reply"},
+                  {"role": "AXButton", "path": "w0/1/26/4", "description": "Close Thread", "enabled": True}]
+        after = [{**node, "path": node["path"].replace("/26/", "/25/")} for node in before]
+        app = Mock()
+        app.tree.side_effect = [before, after]
+
+        self.assertEqual(b45.card_close(app), before[1])
+        app.tree.assert_called_once_with()
+
     def test_the_cards_close_thread_is_found_and_nothing_else(self) -> None:
         nodes = [{"role": "AXGroup", "path": "w0/1/26/0", "title": "", "description": "Thread, \u20681 reply\u2069"},
                  {"role": "AXButton", "path": "w0/1/26/0/17", "title": "", "description": "Send"},
                  {"role": "AXButton", "path": "w0/1/26/3", "title": "", "description": "Thread Actions"},
-                 {"role": "AXButton", "path": "w0/1/26/4", "title": "", "description": "Close Thread"},
-                 {"role": "AXButton", "path": "w0/2/0", "title": "", "description": "Close Thread"}]
+                 {"role": "AXButton", "path": "w0/1/26/4", "title": "", "description": "Close Thread", "enabled": True},
+                 {"role": "AXButton", "path": "w0/2/0", "title": "", "description": "Close Thread", "enabled": True}]
 
         class Copy:
             def tree(self) -> list:
