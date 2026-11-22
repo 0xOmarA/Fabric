@@ -62,7 +62,8 @@ nonisolated package enum TimelineText {
         }
     }
 
-    /// The gap row's line: loading, offline, unavailable, failing, or the offer to load (ES 1.8.5).
+    /// The gap row's line: loading (also while the app is about to fill it by itself), offline, unavailable, or failing
+    /// (ES 1.8.5).
     package static func gapSummary(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> String {
         switch (activity, freshness, gap.fill) {
         case (.loading(let loading), _, _) where loading == gap.gap: L10n.timelineGapLoading()
@@ -71,7 +72,7 @@ nonisolated package enum TimelineText {
         case (_, .offline, _): L10n.timelineGapOffline()
         case (.failing(let failing, _), _, _) where failing == gap.gap: L10n.timelineGapFailed()
         case (_, _, .retrying): L10n.timelineGapFailed()
-        case (_, _, .idle): L10n.timelineGapLoad()
+        case (_, _, .idle): L10n.timelineGapLoading()
         }
     }
 
