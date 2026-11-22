@@ -380,6 +380,7 @@ package final class MainSplitViewController: NSSplitViewController {
             exchangingRightCard = true
             exchangeRightCard(shown)
             exchangingRightCard = false
+            ShellWindow.holding(splitView)?.keepContentAtFrameSize()
             if splitView.frame.size != size {
                 splitView.setFrameSize(size)
             }

@@ -121,6 +121,22 @@ package final class ShellWindow: NSWindow {
         change()
     }
 
+    /// A refused frame still left AppKit's current-size constraints at the size it asked for, and they hold the content
+    /// view at that size (B-63: the title bar laid out 724 pt wide in a 472 pt window, Help outside it). They return to
+    /// the window's own size, and the window's views are laid out for it at once, so the shell fits its panes to it.
+    func keepContentAtFrameSize() {
+        guard let content = contentView, let frameView = unsafe content.superview else { return }
+        for constraint in frameView.constraints {
+            switch constraint.identifier {
+            case "NSWindow-current-width" where constraint.constant != frame.width: constraint.constant = frame.width
+            case "NSWindow-current-height" where constraint.constant != frame.height: constraint.constant = frame.height
+            default: break
+            }
+        }
+        content.needsLayout = true
+        frameView.layoutSubtreeIfNeeded()
+    }
+
     /// Records the frame implied by the requested bottom-left origin.
     override package func setFrameOrigin(_ point: NSPoint) {
         movementLog?.frameRequest(.setFrameOrigin, from: frame, to: NSRect(origin: point, size: frame.size))
