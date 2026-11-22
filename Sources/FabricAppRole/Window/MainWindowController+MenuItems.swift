@@ -251,6 +251,23 @@ extension MainWindowController {
         }
     }
 
+    /// Mark Unread from Here on a message of `timeline`: the conversation is unread from `event` for the account that
+    /// shows it, as Mark as Unread marks it, with its New line moved above the message at once.
+    func markConversationUnread(from event: EventId, _ timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        if self.timeline.model?.key == timeline {
+            self.timeline.conversationMarkedUnread()
+        }
+        let actions = session.actions
+        session.ui.spawn { [weak self] ui in
+            await PressRecording.record(.markUnread, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
+                try await actions.markUnread(timeline.room, from: event)
+            }
+        }
+    }
+
     /// Conversation › Copy Link to Conversation: the conversation's `matrix.to` link by its canonical alias, or by its
     /// ID with the servers that route to it (`Permalink.room`), on the window's pasteboard. The reads are work of the
     /// account's scope: a link read after the account left writes nothing.

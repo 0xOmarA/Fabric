@@ -629,6 +629,9 @@ package final class MainWindowController: NSWindowController {
         pane.reportEvent = { [weak self] event, timeline in
             self?.presentReport(.event(timeline.room, event))
         }
+        pane.markUnreadFrom = { [weak self] event, timeline in
+            self?.markConversationUnread(from: event, timeline)
+        }
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
         }
