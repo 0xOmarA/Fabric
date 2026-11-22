@@ -1400,6 +1400,12 @@
 /* Help menu item that opens Fabric's help. */
 "menuFabricHelp" = "Fabric Help";
 
+/* View menu submenu that switches between signed-in accounts. */
+"menuAccount" = "Account";
+
+/* Help menu item that opens the keyboard shortcut reference. */
+"menuKeyboardShortcuts" = "Keyboard Shortcuts";
+
 /* Help menu item that exports Fabric's logs. */
 "menuExportLogs" = "Export Logs…";
 

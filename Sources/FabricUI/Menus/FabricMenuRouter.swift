@@ -293,6 +293,8 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     @objc package func declineCall(_ sender: Any?) { deliver(.declineCall, sender) }
     /// Help › Fabric Help. Hands it to its registered responder.
     @objc package func showFabricHelp(_ sender: Any?) { deliver(.showFabricHelp, sender) }
+    /// Routes the existing shortcut reference.
+    @objc package func showKeyboardShortcuts(_ sender: Any?) { deliver(.showKeyboardShortcuts, sender) }
     /// Help › Export Logs…. Hands it to its registered responder.
     @objc package func exportLogs(_ sender: Any?) { deliver(.exportLogs, sender) }
     /// Help › Report a Problem…. Hands it to its registered responder.

@@ -120,6 +120,7 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuUnreadFilter, .showUnread, MenuKeyEquivalent("7", [.command, .control]), trace: .feature("Mark as Unread"))),
             .item(.fabric(.menuPeopleFilter, .showPeople, MenuKeyEquivalent("8", [.command, .control]), trace: .feature("Direct messages, New Message"))),
             .item(.fabric(.menuMentionsFilter, .showMentions, MenuKeyEquivalent("9", [.command, .control]), trace: .feature("Mentions list"))),
+            .accounts,
             .separator,
             .item(.fabric(.menuThreads, .showThreads, nil, trace: .feature("Threads and the thread list"))),
             .separator,
@@ -216,6 +217,7 @@ nonisolated package enum MenuLayout {
         title: .menuHelp, role: .help,
         entries: [
             .item(.fabric(.menuFabricHelp, .showFabricHelp, nil, trace: .windowAndNavigation)),
+            .item(.fabric(.menuKeyboardShortcuts, .showKeyboardShortcuts, nil, trace: .windowAndNavigation)),
             .separator,
             .item(.fabric(.menuExportLogs, .exportLogs, nil, trace: .feature("Health tiers, quit sheet, export logs"))),
             .item(.fabric(.menuReportProblem, .reportProblem, nil, trace: .feature("Health tiers, quit sheet, export logs"))),
@@ -268,6 +270,8 @@ nonisolated package indirect enum MenuEntry: Sendable {
     case services
     /// Conversation › Tags ›, whose items W14.4 fills when the submenu opens.
     case tags
+    /// The native submenu for switching signed-in accounts.
+    case accounts
     /// A separator.
     case separator
 }
