@@ -29,6 +29,7 @@ import first_run_account
 import kit
 import matrix
 import rows_h as h
+import rows_i1_i3 as i13
 import steps
 from kit import Fail, Row, row
 
@@ -83,6 +84,7 @@ class Reading:
         self.reads = 0
         self.way = ""
         self.seen = ""
+        self.intervals: List[str] = []
 
     def line(self) -> str:
         c = self.c
@@ -92,13 +94,13 @@ class Reading:
         if self.vanished:
             notes.append("VANISHED after being shown")
         if self.gap_button:
-            notes.append("load-missing button")
+            notes.append("load-missing button on screen")
         if self.shown_after is None:
             notes.append("EMPTY" + (f", shown {self.reselect_after:.2f} s after a second select"
                                     if self.reselect_after is not None else ", a second select did not help")
                          + f"; the window: {self.seen}")
         elif self.shown_after > SHOWN_BOUND:
-            notes.append("SLOW")
+            notes.append("SLOW" + (f"; longest intervals inside: {self.intervals}" if self.intervals else ""))
         return (f"{c['index']:3d} {kind:9s} {c['messages']:6d} msgs  first rows {when:>8s} ({self.count} rows, "
                 f"{self.reads} reads, by {self.way})  {'; '.join(notes)}")
 
@@ -139,6 +141,42 @@ def opener(t: Row, app: kit.App, name: str) -> Tuple[str, Callable[[], None]]:
     return "suggestion", lambda: app.select(h.named_selector(row))
 
 
+def gap_on_screen(tree: List[Dict[str, Any]]) -> bool:
+    """Whether a "Load missing messages" button lies inside the visible part of the transcript (the table lays out rows
+    beyond the screen too, which Accessibility also lists)."""
+    table = next((n for n in tree if n["role"] == "AXTable" and steps.TRANSCRIPT in (n.get("title"), n.get("description"))), None)
+    if table is None:
+        return False
+    area = next((n for n in tree if n["role"] == "AXScrollArea" and table["path"].startswith(n["path"] + "/")), None)
+    shown = (area or table).get("frame") or []
+    for n in tree:
+        if GAP_BUTTON not in (n.get("title") or "") + (n.get("description") or ""):
+            continue
+        frame = n.get("frame") or []
+        if len(frame) == 4 and len(shown) == 4 and frame[1] < shown[1] + shown[3] and frame[1] + frame[3] > shown[1]:
+            return True
+    return False
+
+
+def longest_intervals(watch: Any, pid: int, start_us: int, end_us: int, count: int = 6) -> List[str]:
+    """The `count` longest signpost intervals of `pid` that overlap [start_us, end_us] (the log's wall clock)."""
+    begins: Dict[Tuple[Any, Any], Dict[str, Any]] = {}
+    found: List[Tuple[float, str]] = []
+    for e in watch.matching(lambda e: e.get("processID") == pid and e.get("signpostType") in ("begin", "end")):
+        key = (e.get("signpostID"), e.get("signpostName"))
+        if e.get("signpostType") == "begin":
+            begins[key] = e
+            continue
+        begun = begins.pop(key, None)
+        if begun is None:
+            continue
+        first, last = i13.log_us(begun["timestamp"]), i13.log_us(e["timestamp"])
+        if last >= start_us and first <= end_us:
+            found.append(((last - first) / 1000, f"{e.get('signpostName')} {(last - first) / 1000:.0f} ms "
+                                                 f"(thread {begun.get('threadID')})"))
+    return [text for _, text in sorted(found, reverse=True)[:count]]
+
+
 def uptime_ns() -> int:
     """CLOCK_UPTIME_RAW, the clock the copy stamps its suite report with."""
     return time.clock_gettime_ns(time.CLOCK_UPTIME_RAW)
@@ -169,7 +207,7 @@ class Report:
                 and int(line["uptimeNanoseconds"]) >= since]
 
 
-def time_open(t: Row, app: kit.App, report: Report, c: Dict[str, Any]) -> Reading:
+def time_open(t: Row, app: kit.App, report: Report, c: Dict[str, Any], watch: Any = None) -> Reading:
     """Opens `c` and reads the copy's report until its transcript shows message rows (or `EMPTY_BOUND` passes), then
     watches `STAY_WATCH` seconds for them to go again. The time is the copy's own, from just before the open to the
     report's line; one read of the window afterwards checks the header and looks for a load-missing button."""
@@ -177,6 +215,7 @@ def time_open(t: Row, app: kit.App, report: Report, c: Dict[str, Any]) -> Readin
     name, room = c["name"], c["room_id"]
     reading.way, act = opener(t, app, name)
     started = uptime_ns()
+    started_wall = time.time()
     act()
     deadline = time.monotonic() + EMPTY_BOUND
     while time.monotonic() < deadline:
@@ -192,13 +231,18 @@ def time_open(t: Row, app: kit.App, report: Report, c: Dict[str, Any]) -> Readin
         lines = report.rows(room, started)
         first = next(i for i, (_, count) in enumerate(lines) if count > 0)
         reading.vanished = any(count == 0 for _, count in lines[first + 1:])
-        seen = steps.conversation(app)
-        reading.gap_button = any(GAP_BUTTON in x for x in seen.texts)
+        tree = app.tree()
+        seen = steps.conversation_in(tree)
+        reading.gap_button = gap_on_screen(tree)
+        if watch is not None and reading.shown_after > SHOWN_BOUND:
+            start_us = int(started_wall * 1e6)
+            reading.intervals = longest_intervals(watch, app.pid, start_us, start_us + int(reading.shown_after * 1e6))
         if not seen.is_of(name):
             reading.seen = f"another conversation is open: {seen.describe()}"
         return reading
-    seen = steps.conversation(app)
-    reading.gap_button = any(GAP_BUTTON in x for x in seen.texts)
+    tree = app.tree()
+    seen = steps.conversation_in(tree)
+    reading.gap_button = gap_on_screen(tree)
     reading.seen = seen.describe()
     # Empty: open another conversation and this one again, as the owner did.
     other = first_run_account.PREFIX + (" room 000" if c["index"] != 0 else " room 003")
@@ -223,7 +267,12 @@ def s1(t: Row) -> None:
     server, manifest = first_run_server(t)
     user = main_user(server, manifest)
     report = Report(t.folder / "suite-report.jsonl")
-    app = t.launch(extra_env={"FABRIC_APP_REPORT": str(report.path)})
+    # S1_SIGNPOSTS=1: the copy's signposts on, and the longest intervals inside each slow open printed with it.
+    watch = i13.SignpostWatch() if os.environ.get("S1_SIGNPOSTS") == "1" else None
+    extra = {"FABRIC_APP_REPORT": str(report.path)}
+    if watch is not None:
+        extra["FABRIC_SIGNPOSTS"] = "on"
+    app = t.launch(extra_env=extra)
     steps.sign_in(t, app, server, user)
     signed_in = time.monotonic()
     chosen = sample(manifest)
@@ -232,13 +281,15 @@ def s1(t: Row) -> None:
     readings: List[Reading] = []
     for c in chosen:
         try:
-            reading = time_open(t, app, report, c)
+            reading = time_open(t, app, report, c, watch)
         except Fail as missing:
             t.note(f"{c['index']}: {missing}")
             continue
         readings.append(reading)
         t.note(reading.line())
         print(f"    S1 {reading.line()}", flush=True)
+    if watch is not None:
+        watch.stop()
     shown = [r.shown_after for r in readings if r.shown_after is not None]
     empty = [r for r in readings if r.shown_after is None]
     vanished = [r for r in readings if r.vanished]
