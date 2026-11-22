@@ -2873,5 +2873,29 @@
     ],
     "call": "\\bCallMenuStatusRow\\s*\\.\\s*item\\s*\\(",
     "bypass": "\\bclass\\s+\\w*CallMenuStatusRow\\s*:"
+  },
+  {
+    "name": "FormSectionStack",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormSection.swift"
+    ],
+    "call": "\\b(?:FormSectionStack|PrefsSectionStack)\\s*(?:\\(|\\{)",
+    "bypass": "\\bstruct\\s+\\w*FormSectionStack\\s*[<:{]"
+  },
+  {
+    "name": "FormStatusAction",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormStatusAction.swift"
+    ],
+    "call": "\\bFormStatusAction\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormStatusAction\\s*[<:{]"
+  },
+  {
+    "name": "InlineCodeChip",
+    "owners": [
+      "Sources/FabricComponents/Messages/InlineCodeChip.swift"
+    ],
+    "call": "\\bInlineCodeChip\\s*\\.\\s*draw\\s*\\(",
+    "bypass": "\\b(?:struct|enum|class)\\s+InlineCodeChip\\b"
   }
 ]

@@ -44,7 +44,8 @@ extension AppComposition {
                 let reading = await process.listedAccounts()
                 let accounts = (reading.accounts ?? window.signedInAccounts).filter { window.scopes.admits($0.key) }
                 let concerns = await Self.concerns(of: accounts, in: process, agent: agentStatus)
-                let model = await QuitSheetModel.prepare(concerns: concerns, suppression: suppression, accountsUnreadable: reading.accounts == nil)
+                let model = await QuitSheetModel.prepare(
+                    concerns: concerns, suppression: suppression, signedInAccountCount: accounts.count, accountsUnreadable: reading.accounts == nil)
                 return model.map(PreparedQuitQuestion.ask) ?? .nothingToAsk
             }
             let prepared = await BoundedWait.first(of: read, within: Self.quitQuestionReadBound, on: parts.time, orElse: .notReadInTime)

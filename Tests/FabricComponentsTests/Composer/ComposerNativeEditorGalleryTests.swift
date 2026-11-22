@@ -50,7 +50,7 @@ struct ComposerNativeEditorGalleryTests {
                     ComposerDrawnMark(kind: .codeBox, rect: CGRect(x: 18, y: 5, width: 30, height: 30)),
                     ComposerDrawnMark(kind: .inlineCode, rect: CGRect(x: 55, y: 10, width: 25, height: 20)),
                     ComposerDrawnMark(kind: .marker("1."), rect: CGRect(x: 93, y: 5, width: 20, height: 30)),
-                ], block: (.gray, .black), inline: (.blue, .black), quote: .purple, marker: (font, .labelColor))
+                ], block: (.gray, .black), inline: (.blue, .black, 1, 3), quote: .purple, marker: (font, .labelColor))
         }
         let glyph = ComposerMentionGlyph.render(label, font: font, ink: .white, fill: .blue)
 

@@ -1352,7 +1352,7 @@ package final class AccountSession {
     /// Declines the invite to `room`, followed to the server's answer: one that could not be recorded, or that the server
     /// refused (the server notices room, `server_notices.md`, which keeps the invite), is said through `inform`.
     package func declineInvite(_ room: RoomId, inform: @escaping @MainActor (String) -> Void) {
-        guard !acceptsRunning.contains(room) else {
+        guard !acceptsRunning.contains(room), canDeclineInvitation(in: room) else {
             return
         }
         if let decision = invitationBlocks.value[room] {
@@ -1361,10 +1361,6 @@ package final class AccountSession {
             case .declineRefused: retryInvitationDecline(in: room)
             case .blocking, .declining: break
             }
-            return
-        }
-        if let bulkDecline = bulkDeclines.value[room] {
-            if case .refused(let refusal) = bulkDecline, refusal != .serverNoticeRoom { performBulkDecline([room]) }
             return
         }
         let actions = actions
