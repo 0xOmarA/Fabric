@@ -62,9 +62,7 @@ nonisolated package struct SendingFixes: Equatable {
             let review: [TimelineRowAction] = echo.heldBy.isEmpty ? [] : [.reviewDevices]
             self.init(reasons: [Self.held(by: echo.heldBy)], fixes: review, then: [.sendAnyway, .deleteUnsent])
         case .failed(.rejected(let code)):
-            let kind = MatrixErrorKind.payloadFree(code: code.rawValue) ?? .unrecognizedCode(code)
-            let tryAgain: [TimelineRowAction] = kind == .tooLarge ? [] : [.tryAgain]
-            self.init(reasons: [RoomAdminCopy.failure(.connection(.refused(kind)))], fixes: tryAgain, then: [.deleteUnsent] + copy)
+            self.init(reasons: [Self.refusalReason(code)], fixes: [], then: [.deleteUnsent] + copy)
         case .failed(.userLimited(let limit)):
             let raisable = limit.upgrade == .raisable ? [L10n.timelineReasonUserLimitRaisable()] : []
             let learnMore: [TimelineRowAction] = Self.learnMoreURL(of: echo) == nil ? [] : [.learnMore]
@@ -118,6 +116,12 @@ nonisolated package struct SendingFixes: Equatable {
         case .sent:
             return nil
         }
+    }
+
+    /// The same localized explanation belongs on the failure line and in its native menu.
+    static func refusalReason(_ code: ErrorCode) -> String {
+        let kind = MatrixErrorKind.payloadFree(code: code.rawValue) ?? .unrecognizedCode(code)
+        return RoomAdminCopy.failure(.connection(.refused(kind)))
     }
 
     /// Fixes from their reasons, the row's own fixes and the items after them.

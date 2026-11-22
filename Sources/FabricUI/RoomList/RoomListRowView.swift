@@ -711,16 +711,17 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         needsDisplay = true
     }
 
-    /// The count a row shows (C29): its highlight count, otherwise its notification count, always as plain digits, as
-    /// Slack's sidebar badges are (owner-01, owner-02, sidebar/008, 009, 041, 042 never show "@"); a row with alerts
-    /// hidden shows only a highlight count, a held row none.
-    static func countMark(of item: RoomListItem) -> CountMark {
+    /// The count a row shows (C29), always as plain digits, as Slack's sidebar badges are (owner-01, owner-02,
+    /// sidebar/008, 009, 041, 042 never show "@"): its highlight count; a direct conversation's notification count; a
+    /// room's ordinary unread messages show no count, only its unread name, as in Slack's sidebar, where a badge means
+    /// someone is waiting for you (C-420). A row with alerts hidden shows only a highlight count, a held row none.
+    package static func countMark(of item: RoomListItem) -> CountMark {
         guard item.standing == .member else {
             return .none
         }
         switch CountMark(item.badge) {
         case .none: return .none
-        case .count(let count): return item.alerts == .hidden ? .none : .count(count)
+        case .count(let count): return item.alerts == .hidden || item.directness != .direct ? .none : .count(count)
         case .mention(let count): return .count(count)
         }
     }

@@ -8,7 +8,6 @@ import FabricStore
 import FabricSync
 import FabricWork
 import FabricTestTime
-import Synchronization
 import Testing
 
 @testable import FabricUI
@@ -152,9 +151,9 @@ struct DirectoryAndSpaceTests {
         #expect(time.sleeperCount == 0)
     }
 
-    /// A queued room keeps its pending state, a duplicate join is ignored, and a refused join names the reason; every answer
+    /// Joining a room marks it joined, joining it again is ignored, and a refused join names the reason; every answer
     /// cancels its deadline.
-    @Test func directoryKeepsQueuedJoinsPendingAndNamesARefusalOnAManualClock() async throws {
+    @Test func directoryJoinMarksTheRoomAndARefusalNamesTheReasonOnAManualClock() async throws {
         // Arrange
         let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
@@ -178,74 +177,13 @@ struct DirectoryAndSpaceTests {
         let refused = model.state
 
         // Assert
-        #expect(joined.joined.isEmpty)
-        #expect(joined.queued == [Self.id("!r1:example.org")])
+        #expect(joined.joined == [Self.id("!r1:example.org")])
         #expect(joined.activity == .idle)
         #expect(refused.notice == .failed(.connection(.refused(.forbidden))))
-        #expect(refused.joined.isEmpty)
-        #expect(refused.queued == [Self.id("!r1:example.org")])
+        #expect(refused.joined == [Self.id("!r1:example.org")])
         #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !r1:example.org", "join !r2:example.org"])
         #expect(time.sleeperCount == 0)
         #expect(model.runningTasks == 0)
-    }
-
-    /// Both discovery surfaces name a queued join without treating it as a completed membership.
-    @Test func discoveryRowsKeepQueuedJoinsDistinctFromMembership() async throws {
-        // Arrange
-        let room = Self.summary(1)
-        let child = Self.child(1)
-        let time = ManualTimeSource()
-        let confirmed = Mutex(false)
-        var script = ScriptedRoomGateways.Script()
-        script.search = { _, _ in .page(DirectoryPage(rooms: [room], nextBatch: nil)) }
-        script.children = { _ in
-            .page(SpaceChildrenPage(children: [Self.child(1, joined: confirmed.withLock { $0 })], nextBatch: nil))
-        }
-        script.standing = { _ in confirmed.withLock { $0 } ? [room.id: .joined] : [:] }
-        script.enter = { _, _ in .queued }
-        script.join = { _ in .queued }
-        let gateways = ScriptedRoomGateways(script)
-        let directory = DirectoryModel(directory: gateways, time: time.timeSource)
-        let space = SpaceExplorerModel(space: Self.id("!space:example.org"), browser: gateways, time: time.timeSource)
-        let page = SpaceBrowserPageController(model: space, spaceName: "Design", topic: nil)
-        var opened: [RoomId] = []
-        page.openJoined = { opened.append($0) }
-        let window = SpaceJoinAllQuestionTests.window(page)
-        defer { window.close() }
-        directory.search(text: "", server: nil)
-        await directory.settled()
-        await space.settled()
-
-        // Act
-        directory.join(room)
-        space.join(child)
-        await directory.settled()
-        await space.settled()
-        SpaceJoinAllQuestionTests.apply(page)
-        let offer = directory.offer(for: room)
-        let words = SpaceJoinAllQuestionTests.words(in: page.view)
-        let row = try #require(page.roomRows.first)
-        row.onActivate?()
-        let openedBeforeConfirmation = opened
-        let queuedWasNotJoined = directory.state.joined.isEmpty && space.state.joined.isEmpty
-        let canJoinAgain = !space.joinable.isEmpty
-        confirmed.withLock { $0 = true }
-        directory.search(text: "", server: nil)
-        space.load()
-        await directory.settled()
-        await space.settled()
-        SpaceJoinAllQuestionTests.apply(page)
-        page.roomRows.first?.onActivate?()
-
-        // Assert
-        #expect(offer == .joinQueued)
-        #expect(DirectoryRowsText.caption(offer) == FormsCopy.joinQueued)
-        #expect(queuedWasNotJoined)
-        #expect(words.contains(FormsCopy.joinQueued) && !words.contains(FormsCopy.join))
-        #expect(openedBeforeConfirmation.isEmpty && opened == [child.id])
-        #expect(!canJoinAgain)
-        #expect(directory.offer(for: room) == .joined)
-        #expect(directory.state.queued.isEmpty && space.state.queued.isEmpty)
     }
 
     /// A directory room of `rule`.
@@ -570,8 +508,7 @@ struct DirectoryAndSpaceTests {
         #expect(askedBeforeJoin == ["children after -"])
         #expect(state.notice == .joinedAll(JoinAllReport(joined: 1, queued: 1, failed: ["Child 3"])))
         #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !c1:example.org", "join !c2:example.org", "join !c3:example.org"])
-        #expect(state.joined == [Self.id("!c1:example.org")])
-        #expect(state.queued == [Self.id("!c2:example.org")])
+        #expect(state.joined == [Self.id("!c1:example.org"), Self.id("!c2:example.org")])
         #expect(state.activity == .idle)
         #expect(time.sleeperCount == 0)
         #expect(model.runningTasks == 0)

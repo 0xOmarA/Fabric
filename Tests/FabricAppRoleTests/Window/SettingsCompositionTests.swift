@@ -220,7 +220,7 @@ struct SettingsCompositionTests {
     /// turns it back on and the Settings row follows. The app's user defaults keep it across a new reading of them.
     @Test func spellingCorrectionAppliesToEveryBoxAndIsKept() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.openSettings(.messagesAndMedia)
         let local = try #require(open.window.settings?.panes.local)

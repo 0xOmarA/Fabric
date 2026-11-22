@@ -1063,8 +1063,21 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .outsideWindow:
             break
         }
-        let index = table.row(at: table.convert(point, from: nil))
-        return rows.indices.contains(index) ? rows[index].id : nil
+        let local = table.convert(point, from: nil)
+        let index = table.row(at: local)
+        guard rows.indices.contains(index), isOnFace(of: index, at: local) else {
+            return nil
+        }
+        return rows[index].id
+    }
+
+    /// Whether `point` (table coordinates) is on the drawn part of row `index`: any point of a room's row, only the
+    /// heading of a section header and not the gap above it (B-110).
+    private func isOnFace(of index: Int, at point: NSPoint) -> Bool {
+        guard case .header(let header) = rows[index] else {
+            return true
+        }
+        return SidebarSectionHeaderView.face(of: table.rect(ofRow: index), first: header.first).contains(point)
     }
 
     /// Shows the hover look on the loaded row the hover is on and on no other, and the pointing hand while one is.
@@ -1234,8 +1247,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
         else {
             return
         }
-        table.scrollRowToVisible(row)
+        let clearance = mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
+        table.scrollToVisible(Self.revealRect(ofRow: table.rect(ofRow: row), clearing: clearance))
         updateMentionsCapsule()
+    }
+
+    /// The rect to scroll into view so the whole row `row` (flipped table coordinates) shows above the floating
+    /// capsule: the row extended down by the capsule's height and its gap to the list's foot, so the jump never lands
+    /// under its own button (B-107).
+    package static func revealRect(ofRow row: NSRect, clearing clearance: CGFloat) -> NSRect {
+        NSRect(x: row.minX, y: row.minY, width: row.width, height: row.height + max(clearance, 0))
     }
 
     /// Selects the selected row, or none.
@@ -1366,6 +1387,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     @objc private func rowClicked(_ sender: Any?) {
         let index = table.clickedRow
         guard rows.indices.contains(index), case .header(let header) = rows[index] else {
+            return
+        }
+        if let event = NSApplication.shared.currentEvent, Self.pointerEvents.contains(event.type),
+           !isOnFace(of: index, at: table.convert(event.locationInWindow, from: nil)) {
             return
         }
         toggle(header.section)

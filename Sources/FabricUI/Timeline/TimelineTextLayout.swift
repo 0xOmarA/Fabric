@@ -41,6 +41,8 @@ package final class TimelineTextLayout {
     /// timelines sharing this layout show a message's blocks as opened in either. Not observed: opening a block lays out
     /// its own row again, never every row.
     @ObservationIgnored private var openDetails: [TimelineItemID: Set<DetailsID>] = [:]
+    /// Messages this window's reader explicitly opened to their full height.
+    @ObservationIgnored private var expandedBodies: Set<TimelineRowID> = []
 
     /// A layout over the shared caches, styled by `style`, counting its work on `meter` (nothing in production).
     package init(
@@ -63,6 +65,16 @@ package final class TimelineTextLayout {
     /// used for the new one.
     package func restyle(_ style: StyleSheet) {
         self.style = style
+    }
+
+    /// A visible message's disclosure was activated. Its prepared text is already cached at full height.
+    func expandBody(of row: TimelineRowID) {
+        expandedBodies.insert(row)
+    }
+
+    /// Keeps an opened body full through reloads, width changes and a return to the conversation.
+    func hasExpandedBody(_ row: TimelineRowID) -> Bool {
+        expandedBodies.contains(row)
     }
 
     /// Opens the `details` block `id` of message `item` when it is closed, closes it when it is open; the message's

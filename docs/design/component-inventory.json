@@ -2984,5 +2984,21 @@
     ],
     "call": "\\bTranscriptLoadStateView\\s*\\(",
     "bypass": "\\bclass\\s+TranscriptLoadStateView\\s*:"
+  },
+  {
+    "name": "MessageBodyExpandButton",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageBodyExpandButton.swift"
+    ],
+    "call": "\\bMessageBodyExpandButton\\s*\\(",
+    "bypass": "\\bclass\\s+MessageBodyExpandButton\\b"
+  },
+  {
+    "name": "FormFileChoice",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormFileChoice.swift"
+    ],
+    "call": "\\bFormFileChoice\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormFileChoice\\b"
   }
 ]

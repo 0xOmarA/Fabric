@@ -3,6 +3,48 @@ package import AppKit
 /// Paints the rich message body from rectangles and shaped lines supplied by the text engine (DESIGN C41).
 @MainActor
 package enum MessageBodyInk {
+    /// The body and the disclosure share this single measured reservation in a compact transcript row.
+    nonisolated package struct Fold: Sendable, Equatable {
+        /// The usual body lines still visible before the full text is opened.
+        private static let visibleLines = 10
+        /// The bottom of the visible part of the text, before the link.
+        package let textHeight: CGFloat
+        /// The link takes one normal line. The final line of text fades over that same depth.
+        package let linkHeight: CGFloat
+
+        /// The complete height accounted for by the message row.
+        package var height: CGFloat { textHeight + linkHeight }
+
+        /// Folds only when the preview and disclosure would actually save space.
+        package init?(fullHeight: CGFloat, lineHeight: CGFloat) {
+            let preview = CGFloat(Self.visibleLines) * lineHeight
+            guard fullHeight > preview + lineHeight else { return nil }
+            textHeight = preview
+            linkHeight = lineHeight
+        }
+    }
+
+    /// Clips the body and fades its last line into the row beneath it, through alpha so selection and theme still show.
+    package static func drawFolded(in bounds: CGRect, layout: Fold, context: CGContext, paint: () -> Void) {
+        let body = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: layout.textHeight - bounds.minY)
+        let greys = [CGColor(gray: 1, alpha: 1), CGColor(gray: 1, alpha: 0)] as CFArray
+        // No locations (a nil pointer) spreads the two colours evenly; nothing is read through it.
+        guard let fade = unsafe CGGradient(colorsSpace: nil, colors: greys, locations: nil) else {
+            paint()
+            return
+        }
+        context.saveGState()
+        context.clip(to: body)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        paint()
+        context.setBlendMode(.destinationIn)
+        context.drawLinearGradient(
+            fade, start: CGPoint(x: body.minX, y: body.maxY - layout.linkHeight), end: CGPoint(x: body.minX, y: body.maxY),
+            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
+
     /// The corner shared by inline text plates and image placeholders.
     private static let inlineRadius: CGFloat = 3
     /// The corner of a preformatted block.
