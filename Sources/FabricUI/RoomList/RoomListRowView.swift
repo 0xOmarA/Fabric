@@ -673,7 +673,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         trailingViews = trailing.map { mark in
             let view = DecorativeImageView()
             view.image = FabricSymbol.image(SymbolUse(mark.symbol, FabricMetric.listValue(.listTrailingGlyph, listSize)))
-            view.contentTintColor = sidebarPalette.color(row == .unselected ? mark.role : Self.selectedTextRole(row), in: appearance)
+            view.contentTintColor = sidebarPalette.color(Self.markRole(mark, row: row), in: appearance)
             addSubview(view)
             return view
         }
@@ -740,6 +740,17 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         switch row {
         case .unselected: weight == .unread ? .listTextUnread : .listText
         case .selected, .selectedInactive: selectedTextRole(row)
+        }
+    }
+
+    /// A trailing mark's colour role: its own on an unselected row; on a selected row the selected text's, except a
+    /// failure, which keeps the failure colour the theme gives the selected pill, so it never reads as an ordinary
+    /// badge (C-400).
+    package static func markRole(_ mark: TrailingMark, row: MarkRow) -> ThemeColourRole {
+        switch (mark, row) {
+        case (_, .unselected): mark.role
+        case (.notDelivered, .selected), (.notDelivered, .selectedInactive): .listFailureOnSelected
+        default: selectedTextRole(row)
         }
     }
 
