@@ -250,7 +250,7 @@ nonisolated package struct ConversationTrustRead: Sendable {
         var wronglyListed: [UnsignedDevicesOwner] = []
         for user in people where user != own.user {
             if case .interned(let nid) = try snapshot.lookup(user) {
-                let wrong = try WrongListingStore.listings(of: nid, in: snapshot).count
+                let wrong = try WrongListingStore.refusedDevices(of: nid, in: snapshot).count
                 if wrong > 0 {
                     wronglyListed.append(UnsignedDevicesOwner(user: user, name: try Self.name(of: user, in: room, snapshot: snapshot), devices: wrong))
                 }
