@@ -9,9 +9,8 @@ import Testing
 
 /// A theme brought in through Settings › Appearance in the composed app (DESIGN.md 2.7.6): the main window with Design
 /// Review open, rendered under Aubergine and under the made-up example theme Harbour (`docs/design/themes/
-/// harbour.example.json`) in light and dark, and under Increase Contrast. The suite has a shard of its own
-/// (`scripts/design-shards.txt`, `themes`): it changes the process's running theme, which every drawing reads, so no
-/// other suite renders in its process.
+/// harbour.example.json`) in light and dark, and under Increase Contrast. The suite opts in to the process-wide
+/// running theme so it exercises live redraw. Ordinary design scenes keep their own theme store when they launch.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThemeWindowRenders {
@@ -32,14 +31,15 @@ struct ThemeWindowRenders {
     /// Meadow (the frame, the list and the card's content colours), in light and dark, beside Aubergine: every shown
     /// view keeps its frame (a light render against the light render taken just before its switch, a dark one against
     /// Aubergine's dark); the field takes each theme's hue; and under Meadow the conversation card is Meadow's card
-    /// colour, so the content roles reach the window (piece 3 of R11).
+    /// colour, so the content roles reach the window (piece 3 of R11). Launching a second offscreen scene between
+    /// Meadow's renders must leave the running theme selected by this window in place.
     @Test func twoMadeUpThemesDrawTheWholeWindow() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "themes-whole")
         let files = [("harbour", try Self.example("harbour")), ("meadow", try Self.example("meadow"))]
 
         // Act
-        let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts) { scene, corpus in
+        let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, runningTheme: .shared) { scene, corpus in
             let designReview = try #require(corpus.manifest.rooms[.designReview])
             let controller = try #require(scene.composition.window)
             await scene.show(designReview, in: corpus.session)
@@ -54,6 +54,9 @@ struct ThemeWindowRenders {
                 await scene.rest()
                 try #require(controller.themes.model.chosenListing?.theme.name.lowercased() == name, "\(name) was not kept and chosen")
                 let light = try await Self.render("whole-\(name)", .light, in: scene, into: folder)
+                if name == "meadow" {
+                    _ = try await DesignScene.run(cloning: .signedIn) { _, _ in }
+                }
                 renders[name] = ["light": light, "dark": try await Self.render("whole-\(name)", .dark, in: scene, into: folder)]
             }
             renders["before"] = before
@@ -105,7 +108,7 @@ struct ThemeWindowRenders {
         let file = try Self.harbour
 
         // Act
-        let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts) { scene, corpus in
+        let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, runningTheme: .shared) { scene, corpus in
             let designReview = try #require(corpus.manifest.rooms[.designReview])
             let controller = try #require(scene.composition.window)
             await scene.show(designReview, in: corpus.session)

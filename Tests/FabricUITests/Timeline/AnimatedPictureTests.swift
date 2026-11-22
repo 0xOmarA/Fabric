@@ -17,36 +17,11 @@ import UniformTypeIdentifiers
 
 @testable import FabricUI
 
-/// An animated picture in a row moves (DESIGN C42, ES 1.5.4, the lead's order of 2026-11-17: "play by themselves unless
-/// the setting is off, follow Reduce Motion; off, the first frame and a play button"). Each frame shows for its delay
-/// while the window is key, the app active and the tile on screen; either setting keeps it on its first frame with the
-/// play circle, which plays it once; a window that is not key holds it on its frame and it goes on from there.
-///
-/// The tile's frames are timed on a manual clock, so a frame advances exactly when the test moves the clock by its delay,
-/// and the window's focus is the test's word.
+/// GIFs play in the tile on a manual clock. Each test supplies window exposure independently of AppKit.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AnimatedPictureTests {
-    /// The setting that keeps an animation still.
-    enum StillSetting: String, CaseIterable, Sendable, CustomStringConvertible {
-        /// Auto-play animated images off.
-        case autoplayOff
-        /// Reduce Motion on.
-        case reduceMotion
-
-        /// The display options with this setting.
-        var options: DisplayOptions {
-            switch self {
-            case .autoplayOff: DisplayOptions(autoplay: .off)
-            case .reduceMotion: DisplayOptions(motion: .reduced)
-            }
-        }
-
-        /// The name in results.
-        var description: String { rawValue }
-    }
-
-    /// A box in a window of its own, playing on a manual clock with `options`, its window key and the app active.
+    /// A box in a visible test window, playing on a manual clock with `options`.
     @MainActor
     struct Stage {
         /// The clocks.
@@ -64,7 +39,7 @@ struct AnimatedPictureTests {
         init(options: DisplayOptions = .standard) {
             time = ManualTimeSource()
             self.options = .fixed(options)
-            context = TileAnimationContext(time: time.timeSource, options: self.options, surroundings: .fixed(window: .key, app: .active))
+            context = TileAnimationContext(time: time.timeSource, options: self.options, surroundings: .fixed(window: .visible))
             window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
             box = MediaBoxView(frame: NSRect(x: 20, y: 20, width: 200, height: 150))
@@ -106,10 +81,12 @@ struct AnimatedPictureTests {
         stage.show(animation)
         await stage.time.settle()
         let before = stage.frame
+        let firstPixels = stage.box.drawnImage?.dataProvider?.data
         await stage.advance(99)
         let early = stage.frame
         await stage.advance(1)
         let second = stage.frame
+        let secondPixels = stage.box.drawnImage?.dataProvider?.data
         await stage.advance(100)
         let third = stage.frame
         await stage.advance(100)
@@ -119,6 +96,7 @@ struct AnimatedPictureTests {
         #expect(before == 0)
         #expect(early == 0, "a frame moved before its delay")
         #expect(second == 1)
+        #expect(firstPixels.map { $0 as Data } != secondPixels.map { $0 as Data })
         #expect(third == 2)
         #expect(looped == 0)
         #expect(!stage.box.offersPlay)
@@ -126,39 +104,62 @@ struct AnimatedPictureTests {
         stage.end()
     }
 
-    /// Either setting keeps the picture on its first frame with the play circle; a press plays it once through to its first
-    /// frame, and the circle is back.
-    @Test(arguments: StillSetting.allCases)
-    func aSettingKeepsItStillAndThePlayCirclePlaysItOnce(_ setting: StillSetting) async throws {
+    /// Off draws the first frame and Play. The first click starts a loop and the second returns to the first frame.
+    @Test func manualPlaybackTogglesAtThePlayControl() async throws {
         // Arrange
-        let stage = Stage(options: setting.options)
+        let stage = Stage(options: DisplayOptions(autoplay: .off))
         let animation = try await Self.animation(frames: 3)
         stage.show(animation)
         await stage.advance(500)
-        let stillFrame = stage.frame
-        let circleBefore = stage.box.offersPlay
+        let before = stage.box.drawnImage
+        let offered = stage.box.offersPlay
+        let decoded = await animation.frameDecodes
 
         // Act
         _ = stage.box.playButton.sendAction(stage.box.playButton.action, to: stage.box.playButton.target)
-        let circleWhilePlaying = stage.box.offersPlay
+        await stage.time.settle()
         var frames: [Int?] = []
-        for _ in 0..<5 {
+        for _ in 0..<4 {
             await stage.advance(100)
             frames.append(stage.frame)
         }
+        let action = stage.box.playbackAction
+        _ = stage.box.playButton.sendAction(stage.box.playButton.action, to: stage.box.playButton.target)
+        await stage.advance(500)
 
         // Assert
-        #expect(stillFrame == 0)
-        #expect(circleBefore)
-        #expect(!circleWhilePlaying)
-        #expect(frames == [1, 2, 0, 0, 0], "the frames after one press were \(frames)")
-        #expect(stage.box.offersPlay, "the play circle did not come back")
+        #expect(before === animation.first.image)
+        #expect(decoded == 0)
+        #expect(offered)
+        #expect(frames == [1, 2, 0, 1])
+        #expect(action == L10n.mediaTileStopAnimation())
+        #expect(stage.box.offersPlay)
+        #expect(stage.box.playbackAction == L10n.mediaTilePlay())
+        #expect(stage.box.drawnImage === animation.first.image)
         stage.end()
     }
 
-    /// A window that stops being key holds the picture on the frame it shows, with nothing over it; key again, it goes on
+    /// Reduce Motion leaves GIF playback governed by the separate autoplay setting.
+    @Test func reduceMotionDoesNotDisableAnimatedPictures() async throws {
+        // Arrange
+        let stage = Stage(options: DisplayOptions(motion: .reduced))
+        let animation = try await Self.animation(frames: 3)
+        stage.show(animation)
+        await stage.time.settle()
+
+        // Act
+        await stage.advance(100)
+
+        // Assert
+        #expect(stage.frame == 1)
+        #expect(stage.box.drawnImage !== animation.first.image)
+        #expect(!stage.box.offersPlay)
+        stage.end()
+    }
+
+    /// A covered window holds the picture on its frame. Exposed again, it continues
     /// from that frame.
-    @Test func aWindowThatIsNotKeyHoldsTheFrameAndItGoesOnFromThere() async throws {
+    @Test func aCoveredWindowHoldsPlaybackUntilExposed() async throws {
         // Arrange
         let stage = Stage()
         let animation = try await Self.animation(frames: 4)
@@ -167,11 +168,11 @@ struct AnimatedPictureTests {
         await stage.advance(100)
 
         // Act
-        stage.context.surroundings = .fixed(window: .notKey, app: .active)
+        stage.context.surroundings = .fixed(window: .hidden)
         await stage.advance(1_000)
         let held = stage.frame
         let circleWhileHeld = stage.box.offersPlay
-        stage.context.surroundings = .fixed(window: .key, app: .active)
+        stage.context.surroundings = .fixed(window: .visible)
         await stage.advance(100)
         let resumed = stage.frame
 
@@ -182,8 +183,8 @@ struct AnimatedPictureTests {
         stage.end()
     }
 
-    /// Turning a setting on while the picture plays brings it back to its first frame with the play circle.
-    @Test func aSettingTurnedOnWhileItPlaysStillsItOnItsFirstFrame() async throws {
+    /// Turning autoplay off brings the picture back to its first frame with Play.
+    @Test func turningAutoplayOffRestoresTheFirstFrame() async throws {
         // Arrange
         let stage = Stage()
         let animation = try await Self.animation(frames: 4)
@@ -217,11 +218,91 @@ struct AnimatedPictureTests {
         await stage.advance(1_000)
         let away = stage.frame
         let decision = stage.box.player?.decision
+        let decodes = await animation.frameDecodes
 
         // Assert
+        #expect(decodes == 1)
         #expect(away == 1)
         #expect(decision == .hold)
         stage.window.close()
+    }
+
+    /// Scrolling a manually playing tile out of the clip view cancels playback. Scrolling back leaves Play available.
+    @Test func aManualAnimationStopsAtTheViewportEdge() async throws {
+        // Arrange
+        let stage = Stage(options: DisplayOptions(autoplay: .off))
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 250, height: 180))
+        let document = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 800))
+        scroll.documentView = document
+        scroll.contentView.postsBoundsChangedNotifications = true
+        stage.window.contentView?.addSubview(scroll)
+        document.addSubview(stage.box)
+        scroll.contentView.scroll(to: .zero)
+        let animation = try await Self.animation(frames: 5)
+        stage.show(animation)
+        let started = stage.box.togglePlayback()
+        await stage.time.settle()
+        await stage.advance(100)
+        let decodes = await animation.frameDecodes
+
+        // Act
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: 500))
+        await stage.advance(500)
+        scroll.contentView.scroll(to: .zero)
+        await stage.advance(200)
+
+        // Assert
+        #expect(started)
+        #expect(decodes == 1)
+        #expect(await animation.frameDecodes == decodes)
+        #expect(stage.box.drawnImage === animation.first.image)
+        #expect(stage.box.offersPlay)
+        #expect(stage.box.playbackAction == L10n.mediaTilePlay())
+        stage.end()
+    }
+
+    /// Twenty visible tiles advance independently in one viewport while retaining two decoded frames apiece.
+    @Test func twentyVisibleAnimationsStayWithinTheDecodedPixelBudget() async throws {
+        // Arrange
+        let stage = Stage()
+        let data = Self.gif(frames: 24, width: 192, height: 144)
+        let target = try TargetPixels(192)
+        var animations: [AnimatedImage] = []
+        var boxes: [MediaBoxView] = []
+        for index in 0..<20 {
+            let decoding = try await ImageDecoder.decode(.data(data), target: target)
+            guard case .animated(let decoded) = decoding else {
+                throw AnimatedPictureFailure.notAnimated
+            }
+            let animation = try #require(AnimatedImage.open(decoded))
+            let origin = NSPoint(x: (index % 5) * 65, y: (index / 5) * 49)
+            let box = MediaBoxView(frame: NSRect(origin: origin, size: NSSize(width: 64, height: 48)))
+            box.tileAnimations = stage.context
+            stage.window.contentView?.addSubview(box)
+            box.show(box: nil, shown: .animation(animation), name: "colour.gif")
+            animations.append(animation)
+            boxes.append(box)
+        }
+        await stage.time.settle()
+
+        // Act
+        var peak = 0
+        for _ in 0..<20 {
+            await stage.advance(100)
+            var bytes = 0
+            for animation in animations {
+                bytes += await animation.bufferedBytes
+            }
+            peak = max(peak, bytes)
+        }
+        let frames = boxes.compactMap { $0.player?.frame }
+        boxes.forEach { $0.removeFromSuperview() }
+        stage.end()
+
+        // Assert
+        print("20 GIFs, 192×144, 400 advances: \(peak) peak retained pixel bytes")
+        #expect(frames == Array(repeating: 20, count: 20))
+        #expect(peak > 0 && peak <= 4_423_680)
     }
 
     /// A picture that may move asks the server for an animated thumbnail (`animated=true`); a still kind, or one the sender
@@ -282,7 +363,7 @@ struct AnimatedPictureTests {
         try await store.join(Self.room, name: "Moving", members: [ListsStore.alice])
         try await store.sync(Self.messages())
         let window = TimelineWindow(store: store, media: TimelineMediaInterest(source: media))
-        window.timeline.tileAnimations = TileAnimationContext(time: time.timeSource, options: options, surroundings: .fixed(window: .key, app: .active))
+        window.timeline.tileAnimations = TileAnimationContext(time: time.timeSource, options: options, surroundings: .fixed(window: .visible))
         _ = await window.show(Self.room)
         window.layout()
         let id = TimelineRowID.item(.event(try EventId("$dance")))
@@ -335,13 +416,13 @@ struct AnimatedPictureTests {
     }
 
     /// A GIF of `frames` frames, each a different grey, each shown for 0.1 s.
-    static func gif(frames: Int) -> Data {
+    static func gif(frames: Int, width: Int = 64, height: Int = 48) -> Data {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, frames, nil) else {
             return Data()
         }
         let context = CIContext()
-        let bounds = CGRect(x: 0, y: 0, width: 64, height: 48)
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         for index in 0..<frames {
             let shade = CGFloat(index + 1) / CGFloat(frames + 1)
             let frame = CIImage(color: CIColor(red: shade, green: shade, blue: shade)).cropped(to: bounds)
