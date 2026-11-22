@@ -599,14 +599,15 @@ package final class SettingsPanes {
 
     /// Asks before removing an app-wide damaged UI store file from this Mac.
     private func confirmDamagedStoreRemoval(_ question: PromptQuestion, _ answer: @escaping @MainActor (Bool) -> Void) {
-        window.prompts.confirm(Self.settingsConfirmation(question), on: window.settingsWindow()) { answer($0 == .confirmed) }
+        let confirmation = Self.settingsConfirmation(question, shortcuts: .damagedFileRemoval)
+        window.prompts.confirm(confirmation, on: window.settingsWindow()) { answer($0 == .confirmed) }
     }
 
     /// Carries the pane's complete prompt into the window's presenter.
-    private static func settingsConfirmation(_ question: PromptQuestion) -> Confirmation {
+    private static func settingsConfirmation(_ question: PromptQuestion, shortcuts: Confirmation.ShortcutContext? = nil) -> Confirmation {
         Confirmation(
             message: question.title, detail: question.detail, confirmTitle: question.confirm,
-            destructive: question.destructive, defaultButton: question.defaultButton, reach: question.reach)
+            destructive: question.destructive, defaultButton: question.defaultButton, reach: question.reach, shortcuts: shortcuts)
     }
 
     /// Looks up the displayed Privacy and Security control in its current account.
@@ -677,12 +678,6 @@ package final class SettingsPanes {
                 guard let self else { return }
                 storageModel.askToRemove(file, confirm: self.confirmDamagedStoreRemoval)
             }
-            }
-        case .cancelRemoval, .confirmRemoval:
-            guard let storageModel, case .confirmingRemoval = storageModel.state.activity else { return nil }
-            switch action {
-            case .cancelRemoval: return storageModel.cancelRemoval
-            default: return storageModel.confirmRemoval
             }
         default:
             return nil

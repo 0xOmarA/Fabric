@@ -270,9 +270,15 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("settings.storage.keepEncrypted", title: .shortcutKeepEncryptedHistory, keys: [], scope: .settings, menu: .view), .storage, .keepEncryptedHistory),
         (ShortcutCommand("settings.storage.recoverDrafts", title: .shortcutRecoverKeptDrafts, keys: [], scope: .settings, menu: .view), .storage, .recoverKeptDrafts),
         (ShortcutCommand("settings.storage.removeFile", title: .shortcutRemoveDamagedFile, keys: [], scope: .settings, menu: .view), .storage, .removeDamagedFile),
-        (ShortcutCommand("settings.storage.cancelRemoval", title: .shortcutCancelDamagedRemoval, keys: [], scope: .settings, menu: .view), .storage, .cancelRemoval),
-        (ShortcutCommand("settings.storage.confirmRemoval", title: .shortcutConfirmDamagedRemoval, keys: [], scope: .settings, menu: .view), .storage, .confirmRemoval),
     ]
+
+    /// Cancels the open damaged-file removal question.
+    package static let cancelDamagedRemoval = ShortcutCommand(
+        "settings.storage.cancelRemoval", title: .shortcutCancelDamagedRemoval, keys: [], scope: .sheet, menu: .view)
+
+    /// Confirms the open damaged-file removal question.
+    package static let confirmDamagedRemoval = ShortcutCommand(
+        "settings.storage.confirmRemoval", title: .shortcutConfirmDamagedRemoval, keys: [], scope: .sheet, menu: .view)
 
     /// Commands offered by the account setup or authentication page's current controls.
     static let setupCommands: [ShortcutCommand] = [
@@ -730,7 +736,7 @@ nonisolated package enum SearchCallFileShortcuts {
         allowAppRequest, denyAppRequest, closeDeparture, confirmSignOutAll, confirmDeactivation, toggleEraseOnDeparture,
         stopDeparture, cancelDepartureRequest, closeGuestUpgrade, submitGuestUpgrade, createAccountAfterUpgrade,
         cancelSecurityInput, setUpRecoveryKey, changeRecoveryKey, submitRecoveryKey, chooseKeyExportFile, chooseKeyImportFile,
-        exportMessageKeys, importMessageKeys, chooseRandomRecovery, chooseRecoveryPassphrase,
+        exportMessageKeys, importMessageKeys, chooseRandomRecovery, chooseRecoveryPassphrase, cancelDamagedRemoval, confirmDamagedRemoval,
     ]
 
     /// Commands declared in this scope for the common registry.
@@ -800,10 +806,6 @@ nonisolated package enum SettingsUtilityShortcut: Sendable {
     case recoverKeptDrafts
     /// Offers to remove the focused damaged file or the sole file shown.
     case removeDamagedFile
-    /// Cancels the outstanding removal confirmation.
-    case cancelRemoval
-    /// Confirms the outstanding removal confirmation.
-    case confirmRemoval
 }
 
 extension ShortcutBindings {

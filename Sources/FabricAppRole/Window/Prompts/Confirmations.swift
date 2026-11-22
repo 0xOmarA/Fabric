@@ -296,12 +296,21 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     /// A wider measurement for a choice prompt that starts a form.
     package let chooserWidth: CGFloat?
 
+    /// The answers that have named commands in this question.
+    nonisolated package enum ShortcutContext: Sendable, Equatable {
+        /// Removing a damaged local file in Settings.
+        case damagedFileRemoval
+    }
+
+    /// The scoped commands of this question, when it has them.
+    package let shortcuts: ShortcutContext?
+
     /// A question from its texts.
     package init(
         message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
         reach: FirstClickReach = .others,
         fieldLine: String = "", optionBehavior: OptionPromptBehavior = .choose, stepperRange: ClosedRange<Int64>? = nil,
-        chooserWidth: CGFloat? = nil
+        chooserWidth: CGFloat? = nil, shortcuts: ShortcutContext? = nil
     ) {
         self.message = message
         self.detail = detail
@@ -313,6 +322,7 @@ nonisolated package struct Confirmation: Sendable, Equatable {
         self.optionBehavior = optionBehavior
         self.stepperRange = stepperRange
         self.chooserWidth = chooserWidth
+        self.shortcuts = shortcuts
     }
 }
 
@@ -437,6 +447,11 @@ package final class SheetPrompts: WindowPrompting {
     package static func sheet(asking question: Confirmation) -> PromptSheet {
         let sheet = PromptSheet(question: words(of: question))
         _ = sheet.view
+        if question.shortcuts == .damagedFileRemoval {
+            sheet.registerAnswerShortcuts(
+                cancel: SearchCallFileShortcuts.cancelDamagedRemoval,
+                confirm: SearchCallFileShortcuts.confirmDamagedRemoval)
+        }
         return sheet
     }
 

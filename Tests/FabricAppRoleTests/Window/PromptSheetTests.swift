@@ -52,6 +52,30 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty)
     }
 
+    /// Storage's shortcut answers control the sheet and end it with the same response as its Cancel and Remove buttons.
+    @Test(arguments: [false, true])
+    func damagedFileRemovalShortcutsAnswerTheShownQuestion(confirm: Bool) throws {
+        // Arrange
+        let parent = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        let command = confirm ? SearchCallFileShortcuts.confirmDamagedRemoval : SearchCallFileShortcuts.cancelDamagedRemoval
+        let question = Confirmation(
+            message: "Remove damaged file?", detail: "Removes the file from this Mac.", confirmTitle: "Remove",
+            destructive: true, defaultButton: .cancel, shortcuts: .damagedFileRemoval)
+        var answers: [PromptAnswer] = []
+        let shown = prompts.confirm(question, on: parent) { answers.append($0) }
+        let window = try #require(sheets.attachedSheet as? SheetWindow)
+
+        // Act
+        let performed = window.shortcuts.perform(command.id)
+
+        // Assert
+        #expect(performed)
+        #expect(answers == [confirm ? .confirmed : .cancelled])
+        #expect(!shown.isShown && sheets.sheets.isEmpty)
+    }
+
     /// A message is Slack's one-button alert (`states/058`): the message as the title, no close ×, and one green OK, which
     /// ends it.
     @Test func messagesHaveOneGreenOK() throws {
