@@ -78,7 +78,7 @@ package enum TimeoutProfile: Sendable, Hashable {
     /// poll like any other (ES 1.3.7).
     case longPoll(serverTimeout: Duration, attempt: Int)
     /// A request that makes the server compute a large response (`/sync` with `timeout=0`, the skeleton,
-    /// bootstrap chunks, `GET /state` of a large room): first-byte deadline 120 s x 2^attempt, capped at
+    /// bootstrap chunks, `GET /state` of a large room, a history page `/messages`): first-byte deadline 120 s x 2^attempt, capped at
     /// 15 minutes, where `attempt` counts consecutive first-byte timeouts of the same request kind and
     /// resets on any success; idle 60 s after the first byte.
     case computed(attempt: Int)
