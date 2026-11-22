@@ -55,6 +55,41 @@ import Testing
         #expect(faults == [])
     }
 
+    /// A direct message's date moves to the first preview line once the name would get less than the 64 pt floor: at
+    /// 200 pt the name keeps the floor and the date sits on the preview line, the preview's second line keeps the whole
+    /// width; at 288 pt the date stays beside the name (A14).
+    @Test func aNarrowDirectMessageDateMovesToThePreviewLine() throws {
+        // Arrange
+        let dated = { (name: String, preview: String) throws -> RoomListItem in
+            let local = name.lowercased().filter(\.isLetter)
+            return RoomListItem(
+                id: try RoomId("!dm-\(local):example.org"), section: .rooms, title: .plain(UserText(name)), avatar: .none,
+                preview: .text(UserText(preview)), badge: .notify(.exact(1)), directness: .direct, encryption: .unknown, sendQueue: .empty,
+                health: .healthy, directMessageDate: DirectMessageDate(preview: 0), directPeer: try UserId("@\(local):example.org"))
+        }
+        let samples = [
+            SidebarSample(item: try dated("Folding paper circle", "Bring the square sheets and the bone folder for the crane pattern"), time: "12:37 AM"),
+            SidebarSample(item: try dated("River conversation", "The water was high after the rain"), time: "Wednesday"),
+        ]
+        let floor: CGFloat = 64
+
+        // Act
+        let narrow = samples.map { Self.laidOut($0, density: .standard, width: 200) }
+        let wide = samples.map { Self.laidOut($0, density: .standard, width: 288) }
+        let faults = narrow.flatMap { Self.faults(of: $0, width: 200) } + wide.flatMap { Self.faults(of: $0, width: 288) }
+        let time = { (row: RoomListRowView) in row.shownParts.first { $0.part == "time" }?.frame }
+        let narrowDates = narrow.map(time)
+        let wideDates = wide.map(time)
+
+        // Assert
+        #expect(faults == [])
+        #expect(narrow.allSatisfy { $0.partFrames.name.width >= floor })
+        #expect(narrowDates.allSatisfy { ($0?.minY ?? 0) >= StandardRowGeometry.previewTop })
+        #expect(zip(wide, wideDates).allSatisfy { row, date in date.map { abs($0.midY - row.partFrames.name.midY) <= 1 } ?? false })
+        let tails = narrow[0].previewLineFrames.map(\.frame)
+        #expect(tails.count == 2 && tails[1].width > tails[0].width && tails[1].maxX >= (narrowDates[0]?.maxX ?? .infinity) - 0.5)
+    }
+
     /// Draws each pane at each width at 2x (light), into `FABRIC_SIDEBAR_RENDERS` when it names a folder.
     @Test func panesRenderAtEveryWidth() throws {
         // Arrange
