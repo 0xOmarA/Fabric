@@ -5319,6 +5319,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Dock menu item that opens the Mentions view; with several accounts it is a submenu of the accounts (DESIGN.md 3.28.2).
     case dockShowAllMentions
 
+    /// The second line of a locked account in the Dock's Show All Mentions submenu, under its user ID (DESIGN.md 3.28.2).
+    case dockAccountLocked
+
+    /// The second line of an account whose store can't be read now, in the Dock's Show All Mentions submenu (DESIGN.md 3.28.2).
+    case dockAccountUnreadable
+
     /// What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3).
     case dockSubmenuAnnouncement
 
@@ -14562,6 +14568,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .dockShowAllMentions:
             return L10nTemplate(segments: [
                 .literal("Show All Mentions"),
+            ])
+        case .dockAccountLocked:
+            return L10nTemplate(segments: [
+                .literal("Locked"),
+            ])
+        case .dockAccountUnreadable:
+            return L10nTemplate(segments: [
+                .literal("Can't be read right now"),
             ])
         case .dockSubmenuAnnouncement:
             return L10nTemplate(segments: [
@@ -31922,6 +31936,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func dockShowAllMentions(resolver: L10nResolver = .main) -> String {
         resolver.render(.dockShowAllMentions, arguments: [])
+    }
+
+    /// The second line of a locked account in the Dock's Show All Mentions submenu, under its user ID (DESIGN.md 3.28.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dockAccountLocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dockAccountLocked, arguments: [])
+    }
+
+    /// The second line of an account whose store can't be read now, in the Dock's Show All Mentions submenu (DESIGN.md 3.28.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dockAccountUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dockAccountUnreadable, arguments: [])
     }
 
     /// What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3).

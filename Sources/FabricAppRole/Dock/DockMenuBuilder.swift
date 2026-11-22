@@ -62,7 +62,7 @@ package enum DockMenuBuilder {
                 let account = DockMenuTarget.item(title: choice.name) {
                     actions.showMentions(choice.account)
                 }
-                account.subtitle = choice.user.rawValue
+                account.subtitle = choice.subtitle
                 account.isEnabled = choice.enabled
                 let (uri, source) = picture(choice.account)
                 account.show(person: choice.user, photo: uri, from: source, side: avatarSide)
