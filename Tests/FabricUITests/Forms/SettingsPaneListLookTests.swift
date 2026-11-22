@@ -564,8 +564,6 @@ struct SettingsPaneListLookTests {
         let afterShift = model.pane.row
         model.select(.appearance)
         list.refresh()
-        // A reload's rows exist once the table lays them out, before anything can read them.
-        list.table.layoutSubtreeIfNeeded()
         let otherRow = try hosted.row(.account(otherAva.key))
         let otherElement = try #require(list.table.element(ofRow: otherRow))
         otherElement.setAccessibilitySelected(true)
