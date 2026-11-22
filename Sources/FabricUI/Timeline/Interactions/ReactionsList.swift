@@ -28,6 +28,8 @@ package final class ReactionsListController: NSViewController {
     private let reactions: [ReactionItem]
     /// Writes when each person reacted.
     private let times: TimeFormatter
+    /// The present, which the short times are relative to ("3:28 AM" today, "Yesterday", "Oct 28th"; C-416).
+    private let now: () -> Date
     /// The account's media source.
     private weak var avatars: (any RoomAvatarImages)?
     /// The rows under the title, in order (tests read them).
@@ -57,11 +59,12 @@ package final class ReactionsListController: NSViewController {
     /// A list of `reactions`' people, reading until `show(_:)` gives them. `wait` ends the grace period before the
     /// loading rows appear, on the host's clock; without one the grace period never ends and only the headers show.
     package init(
-        reactions: [ReactionItem], times: TimeFormatter, avatars: (any RoomAvatarImages)? = nil,
+        reactions: [ReactionItem], times: TimeFormatter, avatars: (any RoomAvatarImages)? = nil, now: @escaping () -> Date = Date.init,
         wait: @escaping @MainActor () async throws -> Void = { throw CancellationError() }
     ) {
         self.reactions = reactions
         self.times = times
+        self.now = now
         self.avatars = avatars
         self.wait = wait
         super.init(nibName: nil, bundle: nil)
@@ -116,6 +119,8 @@ package final class ReactionsListController: NSViewController {
     private func show(_ list: ReactionsList, reading: Bool) {
         var rows: [ReactionsListRow] = []
         var photos: [UserId: MxcUri] = [:]
+        let style = RelativeTimeStyle(formatter: times)
+        let present = now()
         switch list {
         case .unknown:
             for reaction in reactions {
@@ -128,7 +133,7 @@ package final class ReactionsListController: NSViewController {
                 rows.append(.header(key: group.key, name: EmojiNames.reaction(group.key), count: count))
                 for person in group.people {
                     let name = person.isAccount ? L10n.actionsReactorYou() : SenderText.text(of: person.label).revealForDisplay()
-                    rows.append(.person(user: person.user, name: name, time: times.moment(of: person.time)))
+                    rows.append(.person(user: person.user, name: name, time: style.resultTime(of: TimeFormatter.date(of: person.time), now: present)))
                     photos[person.user] = person.avatar
                 }
             }
