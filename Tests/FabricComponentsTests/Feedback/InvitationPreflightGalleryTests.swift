@@ -1,0 +1,44 @@
+import AppKit
+import FabricComponents
+import Testing
+
+/// The conditions that stop Decline All use the existing native prompt layout.
+@MainActor
+struct InvitationPreflightGalleryTests {
+    /// A read error offers Retry. A current count below two just explains the unavailable action.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
+    func thePromptFitsThePreflightResult(_ appearance: ComponentGalleryAppearance, _ canRetry: Bool) throws {
+        // Arrange
+        let surface = AppKitFormLayout.sheetContainer(cancel: {})
+        let native = try #require(NSAppearance(named: appearance.appearance))
+        surface.wantsLayer = true
+        native.performAsCurrentDrawingAppearance { surface.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor }
+        let sentence = canRetry ? "Fabric couldn’t read your invitations."
+            : "Your invitations changed. Fewer than two remain."
+        let words = NSTextField(wrappingLabelWithString: sentence)
+        words.font = .systemFont(ofSize: 22, weight: .bold)
+        words.preferredMaxLayoutWidth = 400
+        let close = NSButton(title: "×", target: nil, action: nil)
+        let cancel = NSButton(title: "Cancel", target: nil, action: nil)
+        let forward = NSButton(title: canRetry ? "Try Again" : "OK", target: nil, action: nil)
+        let actions = canRetry ? [cancel, forward] : [forward]
+
+        // Act
+        AppKitFormLayout.installSheet(in: surface, width: 480, inset: 24, title: words, subtitle: nil, close: close,
+                                      body: AppKitFormLayout.column([], spacing: 0), titleGap: 24, notice: nil, leading: nil, actions: actions)
+        let size = surface.fittingSize
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in surface })
+        try FrameGalleryPicture.write(bitmap, named: "invitation-preflight-\(canRetry)-\(appearance)")
+        let wordsFrame = words.convert(words.bounds, to: surface)
+        let actionFrame = forward.convert(forward.bounds, to: surface)
+        let closeFrame = close.convert(close.bounds, to: surface)
+        let wordsMeasure = try #require(words.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: wordsFrame.width, height: 1000)))
+        let heading = words.alignmentRect(forFrame: wordsFrame)
+
+        // Assert
+        #expect(size.width == 480 && heading.minX == 24 && heading.maxX < closeFrame.minX, "\(size), heading \(heading), close \(closeFrame)")
+        #expect(wordsFrame.height >= wordsMeasure.height && actionFrame.minY > wordsFrame.maxY)
+        #expect(surface.bounds.contains(actionFrame) && surface.bounds.contains(closeFrame))
+        #expect(cancel.isDescendant(of: surface) == canRetry)
+    }
+}
