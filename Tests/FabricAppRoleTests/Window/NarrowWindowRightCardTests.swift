@@ -38,7 +38,9 @@ struct NarrowWindowRightCardTests {
         }
 
         // Act
-        let root = try #require(controller.timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) })
+        let root = try #require(
+            controller.timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) },
+            "\(controller.timeline.displayed.map(\.id)) in \(String(describing: controller.timeline.model?.room)), shown \(String(describing: open.session.shownRoom))")
         controller.timeline.table.selectRowIndexes(IndexSet(integer: root), byExtendingSelection: false)
         await open.scene.settled { controller.perform(.replyInThread) }
         await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }

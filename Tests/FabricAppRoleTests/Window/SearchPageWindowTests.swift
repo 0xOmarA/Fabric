@@ -295,7 +295,9 @@ struct SearchPageWindowTests {
         // Assert
         #expect(waiting)
         #expect(prepared && firstFrames.allSatisfy { !$0.isEmpty })
-        #expect(firstFrames == lastFrames)
+        // Choosing a card shows its conversation beside the page, which then stands narrower than over the sidebar
+        // (C-388): each card keeps its place in the list and its height, its row already laid out at the first frame.
+        #expect(firstFrames.map { [$0.minY, $0.height] } == lastFrames.map { [$0.minY, $0.height] }, "\(firstFrames) \(lastFrames)")
         #expect(label == "Room 0, Alice Liddell, \(date), \(first.result.record.text), not encrypted")
         #expect(spoken == [label].compactMap { $0 })
     }
