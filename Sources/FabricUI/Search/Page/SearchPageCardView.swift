@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+internal import FabricPlatform
 package import FabricPresentation
 package import Foundation
 internal import FabricStrings
@@ -558,6 +559,7 @@ package final class SearchPageCardView: NSView {
     /// Draws the card: `resultCard` with a 1 pt `resultCardEdge`, `rowHover` under the pointer, the chosen tint and a
     /// 1.5 pt `accent` edge when chosen.
     override package func draw(_ dirtyRect: NSRect) {
+        SuiteRows.noteDraw("search-result-card")
         let radius = SearchPageMetrics.cardRadius
         let edgeWidth: CGFloat = chosen ? 1.5 : 1
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: edgeWidth / 2, dy: edgeWidth / 2), xRadius: radius, yRadius: radius)

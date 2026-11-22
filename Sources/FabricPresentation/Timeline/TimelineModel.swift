@@ -39,8 +39,10 @@ internal import Observation
 /// table.apply(timeline.content)
 /// ```
 package final class TimelineModel: Observable {
-    /// How many rows a visible-gap demand asks DC to add.
-    package static let pageTarget = 30
+    /// How many rows a visible-gap demand asks DC to add: about six screens of a tall window (25 rows a screen), so the
+    /// page outlasts the 1.5 screens at which the list asks for more (the owner's report of 2026-11-22: 30 rows were
+    /// used up within the next scroll, which asked again at once).
+    package static let pageTarget = 150
 
     /// The account.
     package let account: AccountKey
@@ -394,6 +396,21 @@ package final class TimelineModel: Observable {
         }
         box.dismiss()
         query.update(query.parameters.dismissing())
+    }
+
+    /// Whether the person may be reading this timeline now (`reading`: its window key and visible with the session
+    /// active, and no other tab over it). While not, the New line and the bar follow what the store counts unread at
+    /// every read; once the person may read it again, one read starts at the next frame and its answer is the line they
+    /// read from, which the hold keeps (R10, the lead's decision 2026-11-22). A thread's timeline holds no line.
+    package func windowReading(_ reading: Bool) {
+        guard case .main = thread, let box = query.parameters.unread else {
+            return
+        }
+        if !reading {
+            box.away()
+        } else if box.returned() {
+            query.refresh()
+        }
     }
 
     /// Whether the window holds the timeline's newest rows: the live end of the main timeline, a thread's newest reply.

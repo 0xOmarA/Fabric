@@ -51,6 +51,10 @@ nonisolated package enum UnreadableReason: Sendable, Equatable {
     /// These devices were listed wrongly by the person's server (EI 1.14): Fabric sends them no key under any choice, and
     /// nothing the user does changes it.
     case listedWrongly(Int)
+    /// The message was sent from this Mac while it is not verified: people whose apps hide messages from unverified devices
+    /// don't see it until this Mac is verified (`end_to_end_encryption.md` lines 68 to 71; the owner's report 9). Carried
+    /// by an entry naming the account itself, first in the list.
+    case sentFromUnverifiedMac
 }
 
 /// Reads who cannot read one of the account's messages, in one snapshot, off the main actor.
@@ -114,6 +118,13 @@ nonisolated package struct UnreadableDevicesRead: Sendable {
             }
             let name = try ConversationTrustRead.name(of: user, in: room, snapshot: snapshot)
             people += Self.reasons(refusals, everyDevice: everyDevice).map { UnreadablePerson(user: user, name: name, reason: $0) }
+        }
+        // Sent from this Mac while it is not verified: people whose apps hide messages from unverified devices don't see it.
+        // The receivers judge the sending device as it stands, so the menu reads this Mac's trust now.
+        if case .ownOutbound = decrypted.provenance,
+            try trust.deviceTrust(of: own.user, device: own.device, in: snapshot) == .notCrossSigned
+        {
+            people.insert(UnreadablePerson(user: own.user, name: UserText(own.user.rawValue), reason: .sentFromUnverifiedMac), at: 0)
         }
         return people
     }

@@ -107,8 +107,15 @@ package enum DeviceQueryApplication {
         case .success(let device):
             switch try DeviceStore.upsertListed(device, user: owner.nid, in: &txn) {
             case .inserted, .unchanged, .relisted: return .stored
+            case .replacedAfterDeletion:
+                Log.crypto.notice(
+                    "device \(id.rawValue, privacy: .public) of \(owner.user.rawValue, privacy: .public) was listed again with new keys after it was gone; it is a new device under the same ID"
+                )
+                return .stored
             case .keysChanged:
-                Log.crypto.notice("a listed device presented new keys for a known device ID; refused (C64)")
+                Log.crypto.notice(
+                    "device \(id.rawValue, privacy: .public) of \(owner.user.rawValue, privacy: .public) gets no room keys: the server lists new keys for it while it is still listed (C64)"
+                )
                 return .conflict
             }
         }

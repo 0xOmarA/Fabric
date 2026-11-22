@@ -71,6 +71,9 @@ package actor AccountRuntime {
     let teardownRequested = WakeSignal()
     /// What other parts of the process keep over this lease, ended when the teardown begins (PN 1.15).
     let attachments = LeaseAttachments()
+    /// The history sync's progress for the Settings page and the window's status; `.off` where no sync runs (the agent,
+    /// a test that did not turn it on).
+    package nonisolated let historySync: HistorySyncBoard
 
     /// Builds the owner components over a granted lease (PN 1.3.2 `acquiring → owning`).
     package static func start(
@@ -118,6 +121,13 @@ package actor AccountRuntime {
         self.composition = composition
         self.owner = owner
         self.generation = generation
+        /// Whether this process runs the history sync: only the app, and only where the launch turned it on.
+        let syncs: Bool =
+            switch (context.role.behaviour, environment.historyFetch) {
+            case (.app, .on): true
+            case (.app, .off), (.agent, _): false
+            }
+        historySync = HistorySyncBoard(readers: owner.readers, running: syncs)
     }
 
     /// The lease's writer (tests and the coordinator's diagnostics read through it).

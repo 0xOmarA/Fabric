@@ -2778,7 +2778,7 @@ package enum PaginationState: Sendable, Equatable {
 | Progress required | A response whose `end` equals the request's `from`, or a token already used for this gap, with an empty chunk, is no progress: `fill = retrying` with backoff; three such responses make the gap `unavailable` (renders "history unavailable here", user retry resets). | timeline mode 4 |
 | Empty chunks continue under budget | An empty chunk with a new `end` continues automatically up to 10 requests per demand, then waits for the next user scroll (visible "loading older history"). | synapse#13128 |
 | Errors never mean "start of room" | Failures are `failing`; only the rules of 7.3 create `roomStart` or `visibilityLimit`. | timeline mode 4, server mode 7 |
-| Visible items, not events | `visibleGap` continues until the target count of displayable items (7.8) is added or the budget ends; the request filter excludes nothing (filters would change continuity), page size 50. | timeline mode 7, PERF-08 |
+| Visible items, not events | `visibleGap` continues until the target count of displayable items (7.8) is added or the budget ends; the request filter excludes nothing (filters would change continuity), page size 250 (a page holds several screens; 50 was used up within the next scroll, owner 2026-11-22). | timeline mode 7, PERF-08 |
 | Stale results discarded | The commit checks `room_epoch` and that the gap row still exists with the same tokens; otherwise `discardedStale` (backbone 6.3). | timeline mode 3 |
 | Origin | Commits are `.pagination(trace, purpose)` with the demand's purpose (backbone 2.3). Notification eligibility does not depend on it: every event a page first places after the room's notification horizon is evaluated once by PN's ledger, classified by age, whichever demand fetched it; pages into history before the horizon place nothing eligible (PN 1.7.3). A `visibleGap` page's candidates in the shown room are suppressed as viewed. No demand needs to own a gap: two demands racing for one gap produce one placement per event (unique slots) and therefore one evaluation (attacks R1-IC-01, R1-B1). | notify-once, C1, Law 5 |
 | Notification gap fill | Intent kind `sync.notificationGapFill`, created by PN's ledger in the transaction that placed the gap (PN 1.7.7) through `createNotificationGapFill(room:gap:priority:)`; its payload holds the room only, and its idempotency key (room and the gap ID at creation) only deduplicates creation. `mustSucceed`, lane `.independent`, `userParking = .never`, at most 2 in flight per account ordered by `GapPriority`, executed by whichever process owns the account (the agent included). The order is applied where fills start, not only among fills already waiting for one of the 2 page slots: the kind's `startOrder(in:)` (5.2) returns `GapFillWorkSource.fillOrder(in:)`, PN's work rows by priority, then the older gap's work (smaller `origin_commit`), then intent ID, so the engine's 4 independent slots go to the most urgent fills and `GapFillThrottle` orders the at most 4 it started (PN-S48). The intent addresses its work only through its own intent ID (attack R3-INTEGRITY-04): before each page it asks `GapFillWorkSource.assignment(for:)` (below, implemented by PN over `notify_gap_work`), which returns the gap and priority that the work row carrying this intent ID names now, or `.ended` when no row carries it (the gap was closed by another demand, PN's continuation rule ended the work, or coalescing merged the work into another row that keeps its own intent); `.ended` succeeds the intent without a request, and the priority becomes `deep` after 2 pages (PN 1.7.7). Steps: `page` (remote, idempotent read, 100 events, from the assigned gap, `to`-bounded) → `record` (local: the merge commit with purpose `.notificationGapFill`, inside the room savepoint, after checking that the assigned gap still exists with the tokens the page used, else `discardedStale` and the next `page`; PN's ledger applies its continuation rule in that transaction: gap closed, gap `unavailable`, own join transition placed, oldest placed event older than 7 days, or 50 pages) → repeat. Every end is visible on the gap row, never a terminal intent failure (attacks R3-INTEGRITY-07, R3-NOTIFICATIONS-07): a definitive rejection (`permanent`), the progress rule's third non-progress response, and a merge that throws a non-fatal `StoreFailure` (rolled back to the room savepoint, a deterministic fault such as a quarantined room's) each set the gap `fill = unavailable` in the recording transaction (rendered "history unavailable here", user retry resets it; the last of these also records the room anomaly `quarantined`, 6.9, unless the room is already degraded), and the intent succeeds; transient classes retry under `mustSucceed`. DC keeps no page count. | attacks R1-B1, R1-P4, R2-NOTIFICATIONS-02, R3-INTEGRITY-04 |
@@ -4679,25 +4679,33 @@ has no main timeline. Four index seeks per room (the main sequence, its newest g
 key), whatever the room's history; the joins are `CROSS JOIN` because SQLite's own plan walked every item above the
 gap.
 
-The history fetch (FabricRuntime `HistoryFetch`, `HistoryFetchLoop`; `docs/research/search-coverage.md` 2.2) is off in
-every production build (`HistoryFetchChoice.shipped`, read once at launch into `RuntimeEnvironment.historyFetch`; a
-suite bundle reads `FABRIC_SUITE_HISTORY_FETCH`), and with it off the app's owner starts no fetch task and no timer. On,
+The history fetch (FabricRuntime `HistoryFetch`, `HistoryFetchLoop`; `docs/research/search-coverage.md` 2.2) is on in
+every production build (`HistoryFetchChoice.shipped`, the owner's order of 2026-11-22, read once at launch into
+`RuntimeEnvironment.historyFetch`); a suite bundle and a test's environment keep it off (`HistoryFetchChoice.suiteDefault`)
+unless they turn it on (a suite bundle reads `FABRIC_SUITE_HISTORY_FETCH`), and with it off the app's owner starts no
+fetch task and no timer. On,
 it pages every joined room's main timeline back to its start or visibility limit, in the app only, through the lease's own
 `PaginationController` (`PaginationDemand.historyFetch(room)`: one page of 250 events into the newest gap of main at
 request priority `maintenance`, purpose `searchBackfill`), so each page is placed, decrypted and indexed as a scroll's
 page is. It keeps nothing on disk: its plan is the stored gaps (`HistoryFetchCandidates`: joined rooms whose newest main gap
 is neither `unavailable` nor left by eviction, whose events were stored once and stay searchable through `search_kept`),
-so it resumes after a quit or a crash at the next uncommitted page. Order
-(`HistoryFetchOrder`): rooms asked for first, then age bands of 30 days, 180 days and two years (every room to a band's
-horizon before any goes further), by the newest opening (`room_opened`) within a band, and beyond the last band the
-room covered least far back first. One request at a time; before each page it waits until none of the account's own
-requests of priority `visible` or `userInitiated`, nor a `/sync` waiting at admission, is in the coordinator
-(`RequestCoordinator.untilForegroundQuiet`); at most four page starts a second on mains, two on battery or an
-unknown source, none in Low Power Mode or on a battery below half (`HistoryFetchPace`; the app's reading,
-`SystemHistoryFetchPower`, knows only Low Power Mode until a target may import IOKit, so it runs at two a second); a 429 holds the page at admission for the server's whole
-`retry_after` (`RateLimitGate`). A failed page backs its room off 30 s, doubling to an hour, and after six failures in a
-row the room waits for the next launch. The loop wakes on every commit and network recovery (the drain's wakeups);
-once no room has a gap it may page, it holds no timer.
+so it resumes after a quit or a crash at the next uncommitted page. Order (`HistoryFetchOrder`, the owner's of
+2026-11-22: newest first): rooms asked for first (Retry, a gap on screen); then every room of which only what `/sync`
+brought is stored gets its newest page before any room gets an older one (the room opened most recently first, then
+direct rooms, then the latest activity); then older pages newest first across rooms (the room whose history with
+nothing missing reaches the newest point in time next). Spaces are left out. Up to three pages in flight at once, each of
+another room (`HistoryFetch.inFlightLimit`; the pagination class's fourth slot stays free, and its priority order serves
+the window's `visible` pages first); it does not wait for the app's other requests. At most ten page starts a second on
+mains, five on battery or an unknown source, none in Low Power Mode or on a battery below half (`HistoryFetchPace`; the
+app's reading, `SystemHistoryFetchPower`, knows only Low Power Mode until a target may import IOKit, so it runs at five a
+second), none below 5 GB free on the account's volume (`HistoryFetch.diskFloor`, `SystemHistoryFetchDisk`); a 429 holds
+the page at admission for the server's whole `retry_after` (`RateLimitGate`). A failed page backs its room off 30 s,
+doubling to an hour, and after six failures in a row the room waits for the next launch or a Retry. Its live state
+(asked rooms, failures, pages in flight, running, paused and why, complete) is the account runtime's `HistorySyncBoard`
+(`AccountRuntime.historySync`), which with the store gives `HistorySyncProgress` (`HistorySyncProgressReading`: per room
+the messages stored, whether the beginning is reached, how far back it is covered, an estimate of what is left, and done,
+in progress with a share, not started or failed). The loop wakes on every commit and network recovery (the drain's
+wakeups) and on every Retry or ask of the board; once no room has a gap it may page, it holds no timer.
 
 The table below is the code as built today: the interim of 2026-11-16 (the owner's two reports fixed with the engine
 as it is), which holds until the new engine replaces it with 14.5.0's meaning.

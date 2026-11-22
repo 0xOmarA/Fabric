@@ -49,9 +49,9 @@ final class StandInFileEngine: SearchFileEngineMaking {
     /// The engine handed out, shared so a test can turn its coverage.
     let search: StandInFileSearch
 
-    /// An engine that covers every scope when `covering`, none otherwise.
-    init(covering: Bool) {
-        search = StandInFileSearch(covering: covering)
+    /// An engine that covers every scope when `covering`, none otherwise, and answers before it covers when `answering`.
+    init(covering: Bool, answering: Bool = false) {
+        search = StandInFileSearch(covering: covering, answering: answering)
     }
 
     /// The accounts built for, in order.
@@ -93,9 +93,18 @@ final class StandInFileSearch: SearchFileSearch {
     /// Pages answered.
     private let answered = Mutex(0)
 
-    /// A stand-in that covers every scope when `covering`.
-    init(covering: Bool) {
+    /// Whether it answers before it covers: the file exists and its move has begun.
+    private let answering: Bool
+
+    /// A stand-in that covers every scope when `covering`, and answers before that when `answering`.
+    init(covering: Bool, answering: Bool = false) {
         self.covering = Mutex(covering)
+        self.answering = answering
+    }
+
+    /// Whatever it was made with.
+    var answers: Bool {
+        get async { answering }
     }
 
     /// Turns the coverage: the move reaching the end of the scope.

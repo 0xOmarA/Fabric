@@ -393,6 +393,51 @@ package struct SearchAbilities: OptionSet, Sendable, Hashable {
     package static let todaysIndex: SearchAbilities = [.phrases]
 }
 
+extension SearchAbilities {
+    /// Whether an engine with these abilities answers `request` as asked: its order, and every condition of its query
+    /// (a conversation's `in:` is the request's scope, which every engine keeps).
+    package func honours(_ request: MessagePageRequest) -> Bool {
+        var needed: SearchAbilities = []
+        switch request.sort {
+        case .relevance: needed.insert(.relevance)
+        case .oldest: needed.insert(.oldest)
+        case .newest: break
+        }
+        for requirement in request.query.requirements {
+            if requirement.anyOf.count > 1 {
+                needed.insert(.or)
+            }
+            for condition in requirement.anyOf {
+                if condition.excluded {
+                    needed.insert(.exclusions)
+                }
+                needed.formUnion(Self.needed(by: condition.test))
+            }
+        }
+        return isSuperset(of: needed)
+    }
+
+    /// What answering `test` takes.
+    private static func needed(by test: QueryTest) -> SearchAbilities {
+        switch test {
+        case .term(_, let beginning): beginning ? .prefixes : []
+        case .phrase: .phrases
+        case .sender: .from
+        case .with: .with
+        case .mentions: .mentions
+        case .conversation: []
+        case .time: .dates
+        case .has(.link): .hasLink
+        case .has(.image): .hasImage
+        case .has(.pin): .hasPin
+        case .has(.reaction), .reaction: .hasReaction
+        case .has(.file), .has(.video), .has(.audio), .has(.poll), .has(.location), .fileType: .hasFile
+        case .inThread: .isThread
+        case .inDirectConversation: .isDirect
+        }
+    }
+}
+
 extension MessagePageCursor {
     /// A cursor read back from its parts, the engine as `engineName` wrote it; nil for a name no engine has. A page
     /// keeps a cursor as text without naming the engine that wrote it (the switch's third condition).

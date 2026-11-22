@@ -146,6 +146,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var closeTrustLine: ((Set<String>) -> Void)?
     /// Show People… on the trust row: lists the people with devices they have not verified in the Members tab.
     package var showPeople: (([UserId]) -> Void)?
+    /// Verify This Mac… on the trust row, while this Mac is not verified.
+    package var verifyThisMac: (() -> Void)?
     /// Slack's upload pill above the box, over the list, in the host's `overlayHost`.
     package let uploadPill = ComposerUploadPill()
     /// The view the host lays the card out in, over whose list the upload pill floats: the host sets it once it has
@@ -418,9 +420,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         trustCopy = copy
         if let copy {
-            let action = copy.offersReview
+            let action =
+                copy.offersReview
                 ? L10n.timelineFixReviewDevices()
-                : copy.showsPeople.isEmpty ? nil : L10n.composerTrustShowPeople()
+                : copy.offersVerifyThisMac ? L10n.timelineVerifyThisMac() : copy.showsPeople.isEmpty ? nil : L10n.composerTrustShowPeople()
             trustRow.show(copy.sentence, help: copy.help, actionTitle: action, dismissible: copy.closable)
         }
         refresh()
@@ -1167,10 +1170,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         composer.send()
     }
 
-    /// The trust row's link: Show People… while it lists people with devices they have not verified, Review Devices…
-    /// otherwise.
+    /// The trust row's link: Verify This Mac… while this Mac is not verified, Show People… while it lists people with devices
+    /// they have not verified, Review Devices… otherwise.
     @objc private func reviewTrust(_ sender: Any?) {
-        if let people = trustCopy?.showsPeople, !people.isEmpty {
+        if trustCopy?.offersVerifyThisMac == true {
+            verifyThisMac?()
+        } else if let people = trustCopy?.showsPeople, !people.isEmpty {
             showPeople?(people)
         } else {
             reviewDevices?()

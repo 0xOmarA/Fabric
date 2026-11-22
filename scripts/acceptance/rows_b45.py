@@ -63,14 +63,50 @@ def judge(ticks: List[Dict[str, Any]], words: str, tag: str, before: float, what
 CLOSE = "Close Thread"
 
 
-def card_close(app: kit.App) -> Optional[Dict[str, Any]]:
+def card_close(app: kit.App, tree: Optional[List[Dict[str, Any]]] = None) -> Optional[Dict[str, Any]]:
     """The enabled Close Thread button, read in the same tree as the card it belongs to."""
-    tree = app.tree()
+    if tree is None:
+        tree = app.tree()
     card = b6.thread_card_in(tree)
     if card is None:
         return None
     close = kit.find_named(tree, "AXButton", CLOSE, within=card["path"].rsplit("/", 1)[0])
     return close if close and close.get("enabled") else None
+
+
+def press_close(t: Row, app: kit.App) -> bool:
+    """Waits for one Close press to answer or dismiss the card. Returns whether any answer required another read."""
+    selector = f"role=AXButton;exact={CLOSE}"
+    may_have_pressed = False
+    last_error = ""
+
+    def try_close() -> bool:
+        """Checks the current card, then has the driver resolve and press the named button in its own read."""
+        nonlocal may_have_pressed, last_error
+        tree = app.tree()
+        if may_have_pressed and b6.thread_card_in(tree) is None:
+            return True
+        if card_close(app, tree) is None:
+            return False
+        app.compare_query("press", selector)
+        result = app.ax("press", selector, check=False, quick=True)
+        if result.returncode == 0:
+            return True
+        detail = result.stderr.strip()
+        ambiguous = result.returncode == 4 and detail in {
+            "press failed: AXError -25204",  # kAXErrorCannotComplete
+            "press failed: AXError -25205",  # kAXErrorAttributeUnsupported, observed on build 51
+        }
+        if not ambiguous and result.returncode not in (2, 3, 5, 6):
+            raise Fail(f"{CLOSE}: {detail}")
+        may_have_pressed |= ambiguous
+        if detail != last_error:
+            t.note(f"{CLOSE}: {detail}. Reading the card again.")
+            last_error = detail
+        return False
+
+    t.wait(f"an enabled {CLOSE} press to answer or close the card", try_close, 15)
+    return bool(last_error)
 
 
 def frames_for(t: Row, seconds: float) -> None:
@@ -132,13 +168,21 @@ def b45(t: Row) -> None:
     problems += found
 
     b30.record(app, "start")
+    finished = retried = False
     try:
-        t.wait(f"the thread card's enabled {CLOSE} button", lambda: card_close(app), 15)
-        app.press(f"role=AXButton;exact={CLOSE}")
+        retried = press_close(t, app)
         t.wait("the thread card to close", lambda: b6.thread_card(app) is None, 15)
         frames_for(t, 1.5)
+        finished = True
     finally:
         closing = b30.record(app, "stop")
+        if not finished or retried:
+            (t.folder / "opening-ticks.json").write_text(json.dumps(opening))
+            (t.folder / "closing-ticks.json").write_text(json.dumps(closing))
+            for stage, ticks in (("opening", opening), ("closing", closing)):
+                times = [tick["at"] for tick in ticks]
+                longest = max((end - start for start, end in zip(times, times[1:])), default=0)
+                t.note(f"{stage}: {len(times)} recorded ticks, longest gap {longest:.3f} s")
     found, account = judge(closing, words, tag, before, "closing the thread")
     if found:
         (t.folder / "closing-ticks.json").write_text(json.dumps(closing))

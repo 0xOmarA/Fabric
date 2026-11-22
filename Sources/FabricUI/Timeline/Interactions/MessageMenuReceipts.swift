@@ -186,6 +186,8 @@ package final class MessageMenuReceipts {
                     : L10n.actionsMenuUnreadableListedWronglyMany(person: person.name, count: count),
                 L10n.actionsMenuUnreadableListedWronglyFix()
             )
+        case .sentFromUnverifiedMac:
+            (L10n.actionsMenuUnreadableThisMacUnverified(), L10n.actionsMenuUnreadableThisMacUnverifiedFix())
         }
     }
 
