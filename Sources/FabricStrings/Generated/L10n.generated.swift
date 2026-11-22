@@ -1420,6 +1420,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Mentions view's header in the list pane (DESIGN.md 3.5.6).
     case mentionsHeader
 
+    /// The Unreads view's heading: every conversation's unread messages, in Slack's words.
+    case unreadsHeader
+
+    /// VoiceOver's name of the Unreads view's list.
+    case unreadsListLabel
+
+    /// The Unreads view's empty state: nothing is unread.
+    case unreadsEmptyTitle
+
+    /// The line under the Unreads view's empty state.
+    case unreadsEmptyLine
+
+    /// The Unreads view could not read the messages on this Mac.
+    case unreadsLocalReadFailed
+
+    /// How many messages of a conversation are unread, beside its name in the Unreads view.
+    case unreadsGroupCount
+
+    /// The Unreads view's action that marks one conversation read, in Slack's words.
+    case unreadsMarkRead
+
+    /// The caret that collapses a conversation's group in the Unreads view.
+    case unreadsCollapse
+
+    /// The caret that opens a collapsed conversation's group in the Unreads view.
+    case unreadsExpand
+
+    /// View menu item that shows every conversation's unread messages.
+    case menuAllUnreads
+
     /// The Mentions view's empty state title (DESIGN.md 3.5.6).
     case mentionsEmptyTitle
 
@@ -8824,6 +8854,47 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsHeader:
             return L10nTemplate(segments: [
                 .literal("Mentions"),
+            ])
+        case .unreadsHeader:
+            return L10nTemplate(segments: [
+                .literal("All unreads"),
+            ])
+        case .unreadsListLabel:
+            return L10nTemplate(segments: [
+                .literal("Unread messages"),
+            ])
+        case .unreadsEmptyTitle:
+            return L10nTemplate(segments: [
+                .literal("You're all caught up"),
+            ])
+        case .unreadsEmptyLine:
+            return L10nTemplate(segments: [
+                .literal("Messages you haven't read show up here, grouped by conversation."),
+            ])
+        case .unreadsLocalReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn't read your unread messages."),
+            ])
+        case .unreadsGroupCount:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" new"),
+            ])
+        case .unreadsMarkRead:
+            return L10nTemplate(segments: [
+                .literal("Mark as read"),
+            ])
+        case .unreadsCollapse:
+            return L10nTemplate(segments: [
+                .literal("Collapse"),
+            ])
+        case .unreadsExpand:
+            return L10nTemplate(segments: [
+                .literal("Expand"),
+            ])
+        case .menuAllUnreads:
+            return L10nTemplate(segments: [
+                .literal("All Unreads"),
             ])
         case .mentionsEmptyTitle:
             return L10nTemplate(segments: [
@@ -21188,6 +21259,87 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsHeader(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsHeader, arguments: [])
+    }
+
+    /// The Unreads view's heading: every conversation's unread messages, in Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsHeader, arguments: [])
+    }
+
+    /// VoiceOver's name of the Unreads view's list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsListLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsListLabel, arguments: [])
+    }
+
+    /// The Unreads view's empty state: nothing is unread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsEmptyTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsEmptyTitle, arguments: [])
+    }
+
+    /// The line under the Unreads view's empty state.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsEmptyLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsEmptyLine, arguments: [])
+    }
+
+    /// The Unreads view could not read the messages on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsLocalReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsLocalReadFailed, arguments: [])
+    }
+
+    /// How many messages of a conversation are unread, beside its name in the Unreads view.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsGroupCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsGroupCount, arguments: [.integer(count)])
+    }
+
+    /// The Unreads view's action that marks one conversation read, in Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsMarkRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsMarkRead, arguments: [])
+    }
+
+    /// The caret that collapses a conversation's group in the Unreads view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsCollapse(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsCollapse, arguments: [])
+    }
+
+    /// The caret that opens a collapsed conversation's group in the Unreads view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsExpand(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsExpand, arguments: [])
+    }
+
+    /// View menu item that shows every conversation's unread messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuAllUnreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuAllUnreads, arguments: [])
     }
 
     /// The Mentions view's empty state title (DESIGN.md 3.5.6).
