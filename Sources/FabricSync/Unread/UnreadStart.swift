@@ -88,6 +88,44 @@ package enum UnreadStart {
         }
     }
 
+    /// The unread messages of `room`'s main timeline for `account`, oldest first, at most `limit` of them (the Unreads
+    /// view): the events after the read position that the count counts, by the same position and rules as the New line
+    /// and the sidebar's number, so the view lists exactly what they say is unread. Empty when nothing is unread.
+    package static func unreadEvents(room: RoomNid, roomId: RoomId, account: UserId, limit: Int, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> [EventId]
+    {
+        guard limit > 0, let counted = try mainRow(room, in: snapshot), counted.tally.unread > 0 else {
+            return []
+        }
+        let walk = try ScopeWalk.prepare(room: room, account: account, markedUnread: .honoured, in: snapshot)
+        guard let main = walk.main, case .at(let at) = try ReadPosition.indexed(walk, in: snapshot) else {
+            return []
+        }
+        let facts = try AccountCountingFacts.read(account: account, in: snapshot)
+        let rules = try UnreadRules.prepare(
+            room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: snapshot),
+            facts: facts, plaintext: DecryptedRelationPlaintext(), in: snapshot)
+        var found: [EventId] = []
+        var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, at.key))
+        while true {
+            for item in page {
+                guard case .event(let event) = item.content, event.thread == .main, case .counted = try rules.counts(event, in: snapshot),
+                    case .interned(let id) = try snapshot.identifier(of: event.nid)
+                else {
+                    continue
+                }
+                found.append(id)
+                if found.count == limit {
+                    return found
+                }
+            }
+            guard let last = page.last, page.count == MainItemsAfterQuery.pageSize else {
+                return found
+            }
+            page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, last.key))
+        }
+    }
+
     /// The room's stored main row (the sidebar's number); nil when the room has none.
     private static func mainRow(_ room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UnreadRow? {
         try snapshot.query(UnreadRowsQuery.ofRoom, room).first { $0.row.scope == .timeline(.main) }?.row
