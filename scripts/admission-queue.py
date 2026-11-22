@@ -53,6 +53,10 @@ class Blocked(RuntimeError):
     """The worker must stop modifying refs until the operational problem is resolved."""
 
 
+class Stopped(BaseException):
+    """An operator asked the worker to stop without judging the candidate."""
+
+
 class GateWaiting(RuntimeError):
     """The hand-in stays eligible for a later check."""
 
@@ -124,6 +128,15 @@ def stop(*_):
     STOP = True
 
 
+def interruptible_sleep(seconds):
+    deadline = time.monotonic() + seconds
+    while not STOP:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        time.sleep(min(0.5, remaining))
+
+
 class Queue:
     def __init__(self, args, lock):
         self.repo, self.scratch, self.state = args.repo, args.scratch, args.state
@@ -146,6 +159,7 @@ class Queue:
         self.signers = self.find_signers()
         self.revisions = {}
         self.active = set()
+        self.stages = {}
         self.held = []
         self.waiting = 0
         self.current = None
@@ -382,6 +396,15 @@ class Queue:
         return result.returncode == 0
 
     def verify(self, base, request):
+        common = Path(git(self.repo, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip())
+        guard = common / "history-rewrite/guard.sh"
+        if guard.parent.exists():
+            result = subprocess.run((guard, "check-range", f"{base}..{request.head}"),
+                                    cwd=self.repo, capture_output=True, text=True)
+            if result.returncode == 1:
+                raise Refused(result.stderr.strip() or "the history rewrite guard rejected the range")
+            if result.returncode:
+                raise Blocked(result.stderr.strip() or "the history rewrite guard could not check the range")
         for commit in git(self.repo, "rev-list", f"{base}..{request.head}").stdout.splitlines():
             self.require_signature(commit)
             message = git(self.repo, "show", "-s", "--no-notes", "--format=%B", commit).stdout
@@ -448,31 +471,119 @@ class Queue:
             detail = f"{candidate} {finding['test']}{place} | {finding['message']} | job {finding['job']}"
             if " ".join(detail.split()) != self.history["last"].get("first assertion"):
                 self.event("first assertion", detail, persist=True)
+            return finding
+
+    def selected_assertion_job(self, candidate, finding, scratch=None):
+        if not finding or finding.get("candidate") != candidate:
+            return None
+        job = finding["job"]
+        receipt = self.job_metadata(job, scratch)
+        label = receipt.get("label", "") if receipt else ""
+        for prefix in (f"admission {candidate}: selected-", "OWNER speed act selected-"):
+            if label.startswith(prefix) and label[len(prefix):] in SUITES:
+                return job
+        return None
 
     def start_stage(self, stage, candidate, folder, *args, scratch=None):
+        scratch = scratch or self.scratch
         log = folder / f"{stage}.log"
+        started = time.time()
         with log.open("w", encoding="utf-8") as output:
-            return subprocess.Popen(
-                (PYTHON, "-I", "-B", HERE / "lib/admission-queue-stage.py", stage, self.repo, scratch or self.scratch,
+            process = subprocess.Popen(
+                (PYTHON, "-I", "-B", HERE / "lib/admission-queue-stage.py", stage, self.repo, scratch,
                  candidate, folder, self.tools, *args), stdout=output, stderr=subprocess.STDOUT,
                 pass_fds=(self.lock,), start_new_session=True)
+        self.stages[process] = (candidate, scratch, started)
+        return process
+
+    def stage_jobs(self, candidate, scratch, started):
+        for path in (self.repo / ".tools/testq/state/jobs").glob("*.json"):
+            try:
+                job = load(path, {})
+            except ValueError:
+                continue
+            if (job.get("cwd") != str(scratch) or job.get("submitted", job.get("started", 0)) < started
+                    or job.get("status") not in ("waiting", "running", "cancelling")):
+                continue
+            label = job.get("label", "")
+            owner = label.partition(":")[0]
+            check = owner.removeprefix("merge check ")
+            if (owner == f"admission {candidate}"
+                    or (check != owner and len(check) >= 7 and candidate.startswith(check))
+                    or (self.args.check_only and label.startswith("OWNER speed act "))):
+                yield path.stem, job["status"]
+
+    def stop_stage(self, process):
+        candidate, scratch, started = self.stages.pop(process)
+        jobs = dict(self.stage_jobs(candidate, scratch, started))
+        if process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait(timeout=1)
+        jobs.update(self.stage_jobs(candidate, scratch, started))
+        cancel = [job for job, status in jobs.items() if status != "cancelling"]
+        if cancel:
+            try:
+                subprocess.run((*self.limiter, "cancel", *cancel), check=True, timeout=2)
+            except (OSError, subprocess.SubprocessError) as error:
+                self.event("shutdown pending", f"limiter could not cancel {' '.join(cancel)}: {error}")
+                return
+        deadline = time.monotonic() + 3
+        while jobs and time.monotonic() < deadline:
+            time.sleep(0.1)
+            jobs = dict(self.stage_jobs(candidate, scratch, started))
+        if jobs:
+            self.event("shutdown pending", f"limiter is still cancelling {' '.join(jobs)}")
+
+    def shutdown(self):
+        for process in list(self.stages):
+            self.stop_stage(process)
+        if STOP and self.audit and self.audit.running:
+            self.audit.running = None
+            self.audit.save(active=None, last_start=0)
+            self.write_status()
 
     def stage(self, stage, candidate, folder, *args, scratch=None):
-        with self.start_stage(stage, candidate, folder, *args, scratch=scratch) as process:
+        if STOP:
+            raise Stopped()
+        process = self.start_stage(stage, candidate, folder, *args, scratch=scratch)
+        try:
             next_refresh = time.monotonic() + self.args.poll
-            while True:
+            cancelled_for_assertion = False
+            while not STOP:
                 try:
                     code = process.wait(timeout=min(self.args.poll, 1))
                     self.report_first_assertion(candidate, folder)
                     break
                 except subprocess.TimeoutExpired:
-                    self.report_first_assertion(candidate, folder)
+                    finding = self.report_first_assertion(candidate, folder)
+                    if stage == "selected" and not cancelled_for_assertion:
+                        job = self.selected_assertion_job(candidate, finding, scratch)
+                        if job:
+                            subprocess.run((*self.limiter, "cancel", job))
+                            cancelled_for_assertion = True
                     if time.monotonic() >= next_refresh:
                         if self.args.check_only:
                             self.write_status()
                         else:
                             self.pending()
                         next_refresh = time.monotonic() + self.args.poll
+            if STOP:
+                raise Stopped()
+        finally:
+            if STOP or process.poll() is None:
+                self.stop_stage(process)
+            else:
+                self.stages.pop(process)
         return code, (folder / f"{stage}.log").read_text(errors="replace")
 
     def quiet_command(self, *args):
@@ -509,7 +620,7 @@ class Queue:
         self.event("helper break", f"waiting until {datetime.fromtimestamp(deadline).astimezone():%H:%M:%S}")
         while not STOP and time.time() < deadline:
             self.pending()
-            time.sleep(max(0, min(self.args.poll, deadline - time.time())))
+            interruptible_sleep(max(0, min(self.args.poll, deadline - time.time())))
 
     def quiet_drained(self, status, wait):
         result = self.quiet_command("wait", "--max", str(wait))
@@ -670,6 +781,22 @@ class Queue:
         return all(selector.selected_set_passed(selection, suite, self.job_report(jobs[f"selected-{suite}"]))
                    for suite in selection["suites"])
 
+    def selected_failure(self, candidate, folder, log):
+        finding = load(folder / "first-assertion.json")
+        if self.selected_assertion_job(candidate, finding):
+            return f"selected proof failed {finding['test']}: {finding['message']}"
+        jobs = dict(re.findall(rf"^ADMISSION JOB (selected-[\w-]+) ({JOB_ID})$", log, re.MULTILINE))
+        for suite in SUITES:
+            job = jobs.get(f"selected-{suite}")
+            if not job:
+                continue
+            receipt = self.job_metadata(job)
+            if receipt and receipt.get("exit") == 1:
+                failed = self.assertion_failures(self.job_report(job), require_complete=False)
+                if failed:
+                    return f"selected proof failed {failed[0]['id']} (job {job})"
+        return None
+
     def full_check_proven(self, log, scratch=None):
         steps = STEP.findall(log)
         if Counter((label, status) for label, _, status in steps) != Counter((label, "0") for label in STEPS):
@@ -712,7 +839,7 @@ class Queue:
         self.verify_scratch(candidate)
         return code, log
 
-    def assertion_failures(self, report):
+    def assertion_failures(self, report, *, require_complete=True):
         if not report or report.get("passed") is not False:
             return []
         tests = [test for test in report["tests"] if test["outcome"] == "failed"]
@@ -723,9 +850,12 @@ class Queue:
             if line in runner_exits:
                 continue
             match = re.fullmatch(r"FAILED (.+) \(([^()]+)\): \d+ issue\(s\)", line)
-            if not match:
+            if match:
+                observed.add(match.groups())
+            elif require_complete:
                 return []
-            observed.add(match.groups())
+        if not require_complete:
+            return [test for test in tests if (test["id"], test["suite"]) in observed]
         return tests if expected == observed else []
 
     def failed_suites(self, check_log, scratch=None):
@@ -1014,12 +1144,15 @@ class Queue:
                 if STOP or not self.eligible(heads, base):
                     self.record_shadow(folder, disposition="cancelled-before-full-check")
                     return
+                failure = self.selected_failure(candidate, folder, log)
+                if failure:
+                    raise Refused(failure)
                 if code == 0 and self.verify_selected(selection, log):
                     record["audit_run"] = folder.name
                     atomically(self.publication, json.dumps(record) + "\n")
                     self.audited_publication(record)
                     return
-                self.event("selected fallback", f"{candidate[:12]} selected proof was red or incomplete ({folder})")
+                self.event("selected fallback", f"{candidate[:12]} selected proof had incomplete evidence ({folder})")
             code, check = self.full_check(candidate, folder, " ".join(branches))
             eligible = not STOP and self.eligible(heads, base)
             proved = code == 0 and self.full_check_proven(check)
@@ -1141,10 +1274,13 @@ class Queue:
                     if selection["scope"] == "affected":
                         code, log = self.stage("selected", candidate, folder, "--rehearsal")
                         self.verify_scratch(candidate)
-                        if code == 0 and self.verify_selected(selection, log):
+                        failure = self.selected_failure(candidate, folder, log)
+                        if failure:
+                            reason = failure
+                        elif code == 0 and self.verify_selected(selection, log):
                             result, reason = "PASSED", "preflight and the selected check passed"
                         else:
-                            reason = "selected check was red or had missing job evidence"
+                            reason = "selected check had missing job evidence"
                     else:
                         reason = "path rules require the full check"
                 elif not STOP:
@@ -1156,6 +1292,8 @@ class Queue:
                                       "full check was red or had missing job evidence")
                         if code == 0:
                             reason = "full check had missing job evidence"
+        except Stopped:
+            reason = "rehearsal stopped"
         except (Refused, GateWaiting, Blocked, OSError, ValueError) as error:
             reason = str(error)
         jobs = {}
@@ -1199,10 +1337,7 @@ class Queue:
             if self.args.once and not (self.audit and self.audit.running):
                 return
             self.write_status()
-            time.sleep(self.args.poll)
-        if self.audit:
-            self.audit.finish_running()
-
+            interruptible_sleep(self.args.poll)
 
 
 class DevelopAudit:
@@ -1315,11 +1450,6 @@ class DevelopAudit:
             self.running = self.q.start_stage("check", tip, folder, scratch=self.scratch)
         return self.limit()
 
-    def finish_running(self):
-        if self.running:
-            self.running.wait()
-            self.collect()
-
     def collect(self):
         if not self.running:
             return
@@ -1329,6 +1459,7 @@ class DevelopAudit:
         code = self.running.poll()
         if code is None:
             return
+        self.q.stages.pop(self.running)
         self.running = None
         self.q.verify_scratch(tip, self.scratch)
         self.require_refs(DEVELOP, self.data["tip"])
@@ -1559,7 +1690,8 @@ class DevelopAudit:
         selection = self.q.prepare_selection(tip, revert, [], proof)
         if selection["scope"] == "affected":
             code, log = self.q.stage("selected", revert, proof)
-            passed = not code and self.q.verify_selected(selection, log)
+            passed = (not self.q.selected_failure(revert, proof, log)
+                      and not code and self.q.verify_selected(selection, log))
         else:
             code, log = self.q.full_check(revert, proof, "restoration proof")
             passed = not code and self.q.full_check_proven(log)
@@ -1661,6 +1793,11 @@ def main():
             else:
                 print(f"admission: {error}", file=sys.stderr)
             return 1
+        except Stopped:
+            queue.event("stopped", "queue stopped")
+        finally:
+            if queue:
+                queue.shutdown()
     return 0
 
 
