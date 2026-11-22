@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricE2EE
+import FabricNotify
 import FabricPresentation
 import FabricRuntime
 import FabricStore
