@@ -584,6 +584,11 @@ package final class TimelineRowView: TranscriptRowChrome {
     package func configure(_ configuration: TimelineRowConfiguration) {
         configurationCount &+= 1
         let sameRow = self.configuration?.item == configuration.item
+        let sameIdentity = self.configuration?.item.id == configuration.item.id
+        let animateReactions = sameIdentity && FormKit.window(of: self) != nil && !visibleRect.isEmpty && !isHiddenOrHasHiddenAncestor
+        if !sameIdentity {
+            pills.reset()
+        }
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
@@ -620,7 +625,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         openTarget.onActivate = opens
         media.toolTip = Self.mediaToolTip(of: configuration.item)
         configureGap(configuration)
-        configureInteractions(configuration)
+        configureInteractions(configuration, reactionMotion: animateReactions ? configuration.motion : nil)
         configurePreviews(configuration)
         needsLayout = true
         needsDisplay = true
@@ -877,6 +882,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             view = datePill
         } else {
             view = TimelineDatePill.makeView()
+            view.menuSource = { [weak self] in self?.configuration?.handler?.datePillActions() ?? [] }
             datePill = view
             addSubview(view, positioned: .above, relativeTo: lines)
         }
@@ -1007,6 +1013,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         super.prepareForReuse()
         closeWhy()
         configuration = nil
+        pills.reset()
         inlineEditor = nil
         dividerPillHidden = false
         thread = .closed
@@ -1361,6 +1368,9 @@ package final class TimelineRowView: TranscriptRowChrome {
             children.append(picture)
         }
         var views: [NSView] = []
+        if let dateButton = datePill?.menuButton {
+            views.append(dateButton)
+        }
         // A poll's answers are controls of the message, in reading order before End Poll… (C44).
         for button in ([gapButton, profileButton] as [NSView]) + pollButtons + [pollEndButton, inlineActionButton] where !button.isHidden {
             views.append(button)
@@ -1689,6 +1699,8 @@ package struct TimelineRowConfiguration {
     package let previews: [LinkPreviewCard]
     /// The transcript size used for the sender line and preview cards.
     package let previewScale: TranscriptScale
+    /// The composing window’s motion setting for changes to a mounted reaction strip.
+    package let motion: MotionSetting
     /// The text column's width the row's height was measured at, when the controller measured it: a picture's tile is
     /// fitted to it, so the tile is the height the row recorded whatever width the row is laid out at (the table's width
     /// can differ from the measured one by a scroller's).
@@ -1709,9 +1721,11 @@ package struct TimelineRowConfiguration {
     package init(
         item: TimelineItem, prepared: PreparedText?, textHeight: Double, image: CGImage?, context: TimelineRowContext,
         handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:], previews: [LinkPreviewCard] = [],
-        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil, tile: MediaTileShown? = nil, measurement: TimelineRowMeasurement? = nil
+        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil, tile: MediaTileShown? = nil,
+        measurement: TimelineRowMeasurement? = nil, motion: MotionSetting = .standard
     ) {
         self.previewScale = previewScale
+        self.motion = motion
         self.columnWidth = columnWidth
         self.measurement = measurement
         self.tile = tile
@@ -1736,6 +1750,7 @@ package struct TimelineRowConfiguration {
         photos = base.photos
         previews = base.previews
         previewScale = base.previewScale
+        motion = base.motion
         columnWidth = base.columnWidth
         measurement = base.measurement
         self.tile = tile
@@ -1812,6 +1827,8 @@ package protocol TimelineRowHandling: AnyObject {
     func retryMedia(of item: TimelineItem)
     /// The hover card of one of the row's parts: shown over `view` once the tooltip delay has passed, or withdrawn (nil).
     func hoverCard(_ content: HoverCardContent?, over view: NSView)
+    /// The currently available date divider commands, in menu section order.
+    func datePillActions() -> [[DatePillAction]]
     /// Whether a plain click on this message acts. Used when AppKit lists the message's press action.
     func canClickMessage(_ row: TimelineRowView) -> Bool
     /// A plain click on `row`'s message (its words with no drag and no link, pill or picture under it, or the message's
@@ -1826,6 +1843,9 @@ package protocol TimelineRowHandling: AnyObject {
 
 /// What a handler that does not take them does with a plain click and a time: nothing, as the conversation does.
 extension TimelineRowHandling {
+    /// A host without transcript navigation has no date actions.
+    package func datePillActions() -> [[DatePillAction]] { [] }
+
     /// A plain click has no action in the conversation.
     package func canClickMessage(_ row: TimelineRowView) -> Bool {
         false

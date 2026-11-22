@@ -50,6 +50,8 @@ package final class DetailsMembersView: DetailsMembersSurface {
     package private(set) var hoveredRow: Int?
     /// Invitation actions awaiting the server in this Members view.
     private var revokingInvitations: Set<String> = []
+    /// The row with an active pointer press.
+    private var pressedRow: Int?
     /// Asks for the next page of members.
     package var onNearEnd: (@MainActor () -> Void)?
     /// Where members' photos come from; none draws monograms only.
@@ -91,7 +93,7 @@ package final class DetailsMembersView: DetailsMembersSurface {
     /// An empty Members tab whose rows send `command`.
     package init(command: @escaping @MainActor (DetailsCommand) -> Void) {
         self.command = command
-        let table = NSTableView()
+        let table = MemberPressTable()
         self.table = table
         scrollView = DetailsScrollView(rows: table)
         super.init(inset: DetailsMetrics.sideInset)
@@ -109,6 +111,16 @@ package final class DetailsMembersView: DetailsMembersSurface {
         table.delegate = self
         table.target = self
         table.action = #selector(rowClicked(_:))
+        table.memberAt = { [weak self] index in
+            guard let self, self.rows.indices.contains(index), case .member(let member) = self.rows[index] else { return nil }
+            return AnyHashable(member.id)
+        }
+        table.heldRowChanged = { [weak self] in self?.showPress(atRow: $0) }
+        table.pointerDragged = { [weak self] point in
+            guard let self else { return }
+            self.hover(at: self.convert(point, from: nil))
+        }
+        table.openMember = { [weak self] in self?.activate(row: $0) }
         table.setAccessibilityLabel(L10n.memberListLabel())
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.contentInsets = NSEdgeInsets(top: MemberLookupFieldMetrics.gap, left: 0, bottom: DetailsMetrics.bodyFoot, right: 0)
@@ -144,6 +156,7 @@ package final class DetailsMembersView: DetailsMembersSurface {
         }
         let old = rows
         rows = next
+        (table as? MemberPressTable)?.checkHeldMember()
         if Self.sameSlots(old, next) {
             if moreChanged {
                 askedForMore = false
@@ -376,6 +389,17 @@ package final class DetailsMembersView: DetailsMembersSurface {
         }
     }
 
+    /// Gives the held face to the active member while leaving the hover target in place.
+    private func showPress(atRow row: Int?) {
+        let previous = pressedRow
+        guard row != previous else { return }
+        pressedRow = row
+        for index in [previous, row].compactMap({ $0 }) where rows.indices.contains(index) {
+            let view = table.rowView(atRow: index, makeIfNecessary: false) as? MemberRowView
+            view?.isPressed = index == row
+        }
+    }
+
     /// The find field at the top, as Slack's: 17 pt under the tabs' edge, 36 pt tall, 28 pt from either side; the table
     /// fills the rest from 8 pt under it.
     override package func layout() {
@@ -528,6 +552,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let view = MemberRowView(.details)
         view.isHovered = row == hoveredRow
+        view.isPressed = row == pressedRow
         return view
     }
 

@@ -260,6 +260,10 @@ nonisolated package enum MonogramRenderer {
 /// avatar.mark = .presence(.online)
 /// ```
 package final class AvatarView: AvatarFace {
+    /// The surrounding sidebar palette, for the neutral tile and presence mark.
+    package var sidebarPalette = SidebarPalette.workspace {
+        didSet { if sidebarPalette != oldValue { update() } }
+    }
     /// The surface it sits on.
     package var surface: AvatarSurface {
         didSet { update() }
@@ -389,13 +393,15 @@ package final class AvatarView: AvatarFace {
 
     /// Resolves the neutral tile and the current mark on the active surface.
     private func update() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        applyAppearance(unknownFill: FabricColor.resolved(.skeleton, in: appearance).color, mark: resolvedMark(in: appearance))
+        let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
+        let unknownFill = sidebarPalette == .workspace ? FabricColor.resolved(.skeleton, in: appearance).color
+            : sidebarPalette.color(.listSkeleton, in: appearance)
+        applyAppearance(unknownFill: unknownFill, mark: resolvedMark(in: appearance))
     }
 
     /// Resolves only the corner mark when presence or its placement changes.
     private func updateMark() {
-        showMark(resolvedMark(in: DesignAppearance(effectiveAppearance, contrast: contrast)))
+        showMark(resolvedMark(in: sidebarPalette.appearance(effectiveAppearance, contrast: contrast)))
     }
 
     /// Maps the account or room's visible state to the component's mark.
@@ -406,7 +412,7 @@ package final class AvatarView: AvatarFace {
         case .presence(let state):
             guard let inset = presenceInset else { return .none }
             let role = state == .online ? surface.presenceRole : surface.awayRole
-            return .presence(ink: FabricColor.resolved(role, in: appearance).color, ring: state == .away, inset: inset)
+            return .presence(ink: sidebarPalette.color(role, in: appearance), ring: state == .away, inset: inset)
         case .badge(.seal):
             return .badge(Self.sealImage(side: badgeFrame.width, appearance: appearance))
         case .badge(.avatar(let inner)):

@@ -12,7 +12,6 @@ internal import FabricSync
 package import FabricAccount
 internal import FabricTextLayout
 package import FabricUI
-internal import Observation
 internal import os
 
 /// The main window (ES 1.8.2, 1.8.10, 1.9): created in `applicationWillFinishLaunching` with the effective appearance,
@@ -163,8 +162,8 @@ package final class MainWindowController: NSWindowController {
     /// The store page's following of the display options, while it is up: Increase Contrast turned on or off gives the
     /// page that contrast's colours.
     private var storePageOptions: DisplayOptionsRegistration?
-    /// The typing line's following of the display options (C59: its dots are still under Reduce Motion).
-    private var typingLineOptions: DisplayOptionsRegistration?
+    /// Applies changes to the typing line's motion and the sidebar's contrast.
+    private var windowDisplayOptions: DisplayOptionsRegistration?
     /// The account the window showed when it left (`forget(_:)`), until the window shows another account or the
     /// sign-in: the composition moves on from it to the next account in the menu's order (3.19).
     package private(set) var departedShownAccount: AccountKey?
@@ -485,6 +484,9 @@ package final class MainWindowController: NSWindowController {
             self?.bringForward()
         }
         pane.hostWindow = window
+        timeline.onDatePillJump = { [weak self] jump, model in
+            self?.handleDatePillJump(jump, in: model)
+        }
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
@@ -507,6 +509,7 @@ package final class MainWindowController: NSWindowController {
         window.delegate = router
         router.closing = { [weak self] in
             self?.closeRoomBrowser()
+            self?.firstRun?.finished()
             self?.releaseTyping()
             // The ring mirrors leave the closing window for the screen's corner (3.25.3).
             self?.placeRingMirrors(at: .screen)
@@ -615,8 +618,9 @@ package final class MainWindowController: NSWindowController {
         }
         let typingLine = pane.composerSurface.typingLine
         typingLine.options = shell.options.options
-        typingLineOptions = shell.options.observe { [weak typingLine] options in
+        windowDisplayOptions = shell.options.observe { [weak self, weak typingLine] options in
             typingLine?.options = options
+            self?.followSidebarPalette()
         }
         pane.editPins = { [weak self] event, choice, timeline in
             self?.editPins(event, choice, in: timeline)
@@ -787,6 +791,7 @@ package final class MainWindowController: NSWindowController {
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
             typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.conversationActivityOffered,
             storedRowCap: parts.storedRowCap,
+            sidebarDisclosure: { [preferences = parts.preferences] in preferences.sidebarDisclosure(for: $0) },
             rejoinHeldRoom: { [weak self] room, session in self?.joinPreviewed(room, via: [], guests: false, in: session) },
             withdrawRoomRequest: { [weak self] room, session in self?.cancelRequest(room, in: session) },
             previewSuccessor: { [weak self] room, via, session in self?.presentRoomPreview(.room(room), via: via, in: session) },
@@ -808,8 +813,12 @@ package final class MainWindowController: NSWindowController {
     /// A session whose account left (its UI scope is dead, `AccountUIScope.isLive`) is refused: nothing of it is drawn
     /// (its room list, rail, search or health), the window stays as it is, and false is returned; a session handed back
     /// after a wait its account left during cannot reach the window.
+    ///
+    /// While first run is pending, the matching sign-in container still covers the readying account.
     @discardableResult
-    package func show(session: AccountSession, restoring: Bool = true, initialRoom: RoomId? = nil) -> Bool {
+    package func show(
+        session: AccountSession, restoring: Bool = true, initialRoom: RoomId? = nil, keepingSignIn inline: SignInContainer? = nil
+    ) -> Bool {
         guard session.ui.isLive else {
             statistics.departedSessionsRefused += 1
             Log.ui.notice("a session whose account left was not shown")
@@ -822,9 +831,12 @@ package final class MainWindowController: NSWindowController {
         self.session = session
         departedShownAccount = nil
         dismissStorePage()
-        dismissSignInPage()
-        if case .hidden = toolbar.state {
-            toolbar.apply(.shown)
+        let keepsSetupVisible = signInPage != nil && (signInPage === inline || firstRun?.account == session.surface.key)
+        if !keepsSetupVisible {
+            dismissSignInPage()
+            if case .hidden = toolbar.state {
+                toolbar.apply(.shown)
+            }
         }
         followCallCapability(of: session)
         session.list.heldStrip.onOpen = { [weak self, weak session] index in
@@ -967,7 +979,9 @@ package final class MainWindowController: NSWindowController {
         let readers = session.surface.readers
         firstHomeReading = tasks.spawnCancellable { [weak self, weak session] in
             let found = try? await readers.read { snapshot throws(StoreFailure) in try RoomListPages.mostRecentJoined(in: snapshot) }.value
-            guard !Task.isCancelled, let self, let session, self.canChooseFirstHome(in: session, at: ticket), let found else { return }
+            guard !Task.isCancelled, let self, let session, self.canChooseFirstHome(in: session, at: ticket),
+                case .room(let found)? = found
+            else { return }
             self.firstHomeReading = nil
             session.show(found, anchor: session.openingAnchor(for: found), thread: .main)
             self.focus.roomOpened(found, keepingListFocus: self.focus.hasKeyboard(.roomList))
@@ -992,6 +1006,9 @@ package final class MainWindowController: NSWindowController {
             closeForm(presentingHeld: false)
         }
         closeRoomBrowser()
+        if firstRun?.account == leaving.surface.key {
+            firstRun?.finished()
+        }
         leaving.composing.releaseAll()
         shownFacts = nil
         headerImages.clear()
@@ -1172,6 +1189,18 @@ package final class MainWindowController: NSWindowController {
         followShownConversation()
     }
 
+    /// Reveals the mounted account in the same window when its inline first run finishes.
+    func finishFirstRun(in container: SignInContainer) {
+        guard signInPage === container else {
+            return
+        }
+        dismissSignInPage()
+        if session?.ui.isLive == true {
+            toolbar.apply(.shown)
+            followShownConversation()
+        }
+    }
+
     /// Takes the sign-in page down, if it is up; the shell's views it covered are back, each as its owner left it.
     private func dismissSignInPage() {
         guard let page = signInPage else {
@@ -1201,7 +1230,7 @@ package final class MainWindowController: NSWindowController {
         ) { [weak self] model, file in
             guard purpose == .report, let self, let sheet = exportSheet, sheet.model === model else { return }
             dismissExportLogs(sheet)
-            parts.links.revealInFinder(file)
+            parts.links.selectInFinder(file)
         }
         let sheet = ExportLogsSheet(model: model, chooser: parts.chooser, purpose: purpose) { [weak self] sheet in
             self?.dismissExportLogs(sheet)

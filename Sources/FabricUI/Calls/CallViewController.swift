@@ -379,7 +379,7 @@ package final class CallViewController: NSViewController {
             return
         }
         let room = content.facts.room
-        let keypad = CallKeypadController { [weak self] tone in
+        let keypad = CallKeypadController(cancel: { [weak self] in self?.closeKeypad() }) { [weak self] tone in
             self?.press(tone, in: room)
         }
         let popover = NSPopover()
@@ -397,8 +397,20 @@ package final class CallViewController: NSViewController {
 
     /// Closes the keypad.
     package func closeKeypad() {
-        keypadPopover?.performClose(nil)
-        forgetKeypad()
+        guard let popover = keypadPopover, popover.isShown else {
+            forgetKeypad()
+            return
+        }
+        popover.performClose(nil)
+    }
+
+    /// Routes the native Cancel command when the call panel still has the keyboard.
+    override package func cancelOperation(_ sender: Any?) {
+        guard keypad != nil else {
+            super.cancelOperation(sender)
+            return
+        }
+        closeKeypad()
     }
 
     /// Forgets the closed keypad; tones already pressed are still sent.
@@ -409,6 +421,10 @@ package final class CallViewController: NSViewController {
         if wasOpen {
             showOpenMenus()
             stir()
+            if content.state(of: .more)?.availability == .available, let more = circles[.more]?.button,
+               more.isEnabled, !more.isHiddenOrHasHiddenAncestor {
+                FormKit.window(of: more)?.makeFirstResponder(more)
+            }
         }
     }
 

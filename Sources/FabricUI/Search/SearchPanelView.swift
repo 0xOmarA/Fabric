@@ -76,7 +76,7 @@ package final class SearchPanelView: NSView {
     /// The footer.
     package let footer = SearchSuggestionFooter(
         hints: [(["↑", "↓"], L10n.searchHintSelect()), (["↩"], L10n.searchHintOpen()), (["⇥"], L10n.searchHintComplete())],
-        keyFont: SearchSuggestionStyle.keyFont, labelFont: SearchSuggestionStyle.timeFont, palette: SearchSuggestionStyle.palette)
+        keyFont: FabricFont.SearchPopover.key, labelFont: FabricFont.SearchPopover.time, palette: SearchSuggestionStyle.palette)
     /// The native editor uses the first row while the panel is attached beneath it.
     package var hasQueryRow: Bool {
         get { surface.hasQuery }
@@ -332,24 +332,6 @@ package final class SearchPanelView: NSView {
 
 /// Resolves the app theme and the localized inputs for the suggestions catalogue.
 private enum SearchSuggestionStyle {
-    /// The regular suggestion title.
-    static let titleFont = FabricFont.font(size: 13.5, weight: .regular, design: .standard)
-    /// The title of a person or an emphasized query.
-    static let highlightFont = FabricFont.font(size: 13.5, weight: .semibold, design: .standard)
-    /// The message sender's title.
-    static let senderFont = FabricFont.font(size: 13.5, weight: .bold, design: .standard)
-    /// The result context and filter syntax.
-    static let subtitleFont = FabricFont.font(size: 12, weight: .regular, design: .standard)
-    /// The message preview's timestamp and the keyboard hint label.
-    static let timeFont = FabricFont.font(size: 11.5, weight: .regular, design: .standard)
-    /// The message excerpt.
-    static let bodyFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
-    /// The section label and its action.
-    static let headerFont = FabricFont.font(size: 12, weight: .semibold, design: .standard)
-    /// The quick-filter label.
-    static let chipFont = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
-    /// The symbol in a keyboard hint.
-    static let keyFont = FabricFont.font(size: 11, weight: .semibold, design: .standard)
     /// Text before a row's facts have been projected.
     static let empty = NSAttributedString()
 
@@ -372,7 +354,7 @@ private enum SearchSuggestionStyle {
             chips: filters.map { filter in
                 SearchSuggestionChip(
                     filter, title: SearchPanelWords.chip(filter), image: FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: filter), 12)),
-                    font: chipFont, symbolOnly: filter == .more, palette: palette)
+                    font: FabricFont.SearchPopover.chip, symbolOnly: filter == .more, palette: palette)
             },
             accessibilityLabel: L10n.searchQuickFiltersLabel())
     }
@@ -392,7 +374,7 @@ package final class SearchPanelHeaderView: SearchSuggestionHeader {
         super.init(
             title: SearchPanelWords.header(header),
             actionTitle: header == .recentSearches ? L10n.searchClearRecentSearches() : nil,
-            font: SearchSuggestionStyle.headerFont, palette: SearchSuggestionStyle.palette)
+            font: FabricFont.SearchPopover.header, palette: SearchSuggestionStyle.palette)
     }
 
     /// Headings are built in code.
@@ -409,7 +391,7 @@ package final class SearchPanelNoticeView: SearchSuggestionNotice {
         self.notice = notice
         super.init(
             title: SearchPanelWords.notice(notice), image: FabricSymbol.image(SymbolUse(.exclamationmarkCircle, 13)),
-            font: SearchSuggestionStyle.titleFont, palette: SearchSuggestionStyle.palette)
+            font: FabricFont.SearchPopover.title, palette: SearchSuggestionStyle.palette)
     }
 
     /// Notices are built in code.
@@ -467,8 +449,8 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         avatar = portrait
         super.init(
             message: isMessage, portrait: portrait, removeImage: FabricSymbol.image(SymbolUse(.xmark, 12)), removeTitle: L10n.searchRemoveRecentSearch(),
-            titleFont: SearchSuggestionStyle.titleFont, subtitleFont: SearchSuggestionStyle.subtitleFont,
-            timeFont: SearchSuggestionStyle.timeFont, bodyFont: SearchSuggestionStyle.bodyFont, palette: SearchSuggestionStyle.palette)
+            titleFont: FabricFont.SearchPopover.title, subtitleFont: FabricFont.SearchPopover.subtitle,
+            timeFont: FabricFont.SearchPopover.time, bodyFont: FabricFont.SearchPopover.body, palette: SearchSuggestionStyle.palette)
         apply()
     }
 
@@ -558,8 +540,8 @@ package final class SearchPanelRowView: SearchSuggestionRow {
 
     /// The row's parts.
     private func configure(label: (SearchValueOffer) -> String) {
-        let regular = SearchSuggestionStyle.titleFont
-        let semibold = SearchSuggestionStyle.highlightFont
+        let regular = FabricFont.SearchPopover.title
+        let semibold = FabricFont.SearchPopover.highlight
         func plain(_ string: String) -> NSAttributedString {
             SearchSuggestionStyle.text(string, font: regular)
         }
@@ -616,10 +598,10 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             if let user = preview.sender.user {
                 avatar.show(person: user, photo: preview.sender.photo, from: avatars)
             }
-            text = SearchSuggestionStyle.text(preview.sender.name, font: SearchSuggestionStyle.senderFont)
+            text = SearchSuggestionStyle.text(preview.sender.name, font: FabricFont.SearchPopover.sender)
             subtitle = SearchPanelWords.context(preview.context)
             timestamp = preview.time
-            let font = SearchSuggestionStyle.bodyFont
+            let font = FabricFont.SearchPopover.body
             bodyText = SearchMarking.marked(Self.line(of: preview.body, marks: preview.marks), marks: preview.marks, attributes: [.font: font], bold: font)
         case .modifier(let modifier):
             image = FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: modifier), 13))

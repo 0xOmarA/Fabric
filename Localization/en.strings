@@ -808,6 +808,9 @@
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
 
+/* A late call result kept for the conversation that already has a call. */
+"callExistingInConversation" = "A call is already in progress in this conversation";
+
 /* Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere. */
 "callInviteUnreadable" = "Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices";
 
@@ -831,6 +834,9 @@
 
 /* The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed. */
 "callShareFailed" = "Couldn't share your screen";
+
+/* Start a screen-sharing call: the system picker could not open. */
+"callScreenPickerUnavailable" = "Couldn't open the screen picker";
 
 /* The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9). */
 "callCameraFailed" = "Couldn't turn on the camera";
@@ -1473,6 +1479,9 @@
 
 /* The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6). */
 "mentionsOlderNone" = "No older mentions.";
+
+/* Inline notice when the Mentions list cannot read older or current mentions stored on this Mac. */
+"mentionsLocalReadFailed" = "Mentions couldn't be read on this Mac.";
 
 /* The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6). */
 "mentionsOlderEncryptedUnread" = "Older encrypted messages are checked for mentions once this Mac can read them.";
@@ -3345,6 +3354,18 @@
 
 /* Date divider label for the day before the current day (DESIGN C45). */
 "timelineYesterday" = "Yesterday";
+
+/* D51 date divider menu. Jump back one week. */
+"timelineDateLastWeek" = "Last Week";
+
+/* D51 date divider menu. Jump back one month. */
+"timelineDateLastMonth" = "Last Month";
+
+/* D51 date divider menu. Jump to the start of the conversation. */
+"timelineDateBeginning" = "The Very Beginning";
+
+/* D51 date divider menu. Choose the date with the calendar. */
+"timelineDateSpecificDay" = "Jump to a Specific Date…";
 
 /* Failure line under a message the server refused or never answered (DESIGN 3.12). */
 "timelineNotDelivered" = "Not delivered";

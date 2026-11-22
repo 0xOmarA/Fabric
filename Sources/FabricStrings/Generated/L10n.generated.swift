@@ -742,6 +742,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
 
+    /// A late call result kept for the conversation that already has a call.
+    case callExistingInConversation
+
     /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
     case callInviteUnreadable
 
@@ -765,6 +768,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
     case callShareFailed
+
+    /// Start a screen-sharing call: the system picker could not open.
+    case callScreenPickerUnavailable
 
     /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
     case callCameraFailed
@@ -1395,6 +1401,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6).
     case mentionsOlderNone
+
+    /// Inline notice when the Mentions list cannot read older or current mentions stored on this Mac.
+    case mentionsLocalReadFailed
 
     /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
     case mentionsOlderEncryptedUnread
@@ -3174,6 +3183,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Date divider label for the day before the current day (DESIGN C45).
     case timelineYesterday
+
+    /// D51 date divider menu. Jump back one week.
+    case timelineDateLastWeek
+
+    /// D51 date divider menu. Jump back one month.
+    case timelineDateLastMonth
+
+    /// D51 date divider menu. Jump to the start of the conversation.
+    case timelineDateBeginning
+
+    /// D51 date divider menu. Choose the date with the calendar.
+    case timelineDateSpecificDay
 
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
     case timelineNotDelivered
@@ -7737,6 +7758,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("You're in another call"),
             ])
+        case .callExistingInConversation:
+            return L10nTemplate(segments: [
+                .literal("A call is already in progress in this conversation"),
+            ])
         case .callInviteUnreadable:
             return L10nTemplate(segments: [
                 .literal("Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices"),
@@ -7768,6 +7793,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callShareFailed:
             return L10nTemplate(segments: [
                 .literal("Couldn't share your screen"),
+            ])
+        case .callScreenPickerUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Couldn't open the screen picker"),
             ])
         case .callCameraFailed:
             return L10nTemplate(segments: [
@@ -8625,6 +8654,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsOlderNone:
             return L10nTemplate(segments: [
                 .literal("No older mentions."),
+            ])
+        case .mentionsLocalReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Mentions couldn't be read on this Mac."),
             ])
         case .mentionsOlderEncryptedUnread:
             return L10nTemplate(segments: [
@@ -11178,6 +11211,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineYesterday:
             return L10nTemplate(segments: [
                 .literal("Yesterday"),
+            ])
+        case .timelineDateLastWeek:
+            return L10nTemplate(segments: [
+                .literal("Last Week"),
+            ])
+        case .timelineDateLastMonth:
+            return L10nTemplate(segments: [
+                .literal("Last Month"),
+            ])
+        case .timelineDateBeginning:
+            return L10nTemplate(segments: [
+                .literal("The Very Beginning"),
+            ])
+        case .timelineDateSpecificDay:
+            return L10nTemplate(segments: [
+                .literal("Jump to a Specific Date…"),
             ])
         case .timelineNotDelivered:
             return L10nTemplate(segments: [
@@ -18958,6 +19007,14 @@ package enum L10n {
         resolver.render(.callAnotherCallReason, arguments: [])
     }
 
+    /// A late call result kept for the conversation that already has a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callExistingInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callExistingInConversation, arguments: [])
+    }
+
     /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
     ///
     /// - Parameters:
@@ -19020,6 +19077,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callShareFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.callShareFailed, arguments: [])
+    }
+
+    /// Start a screen-sharing call: the system picker could not open.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenPickerUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenPickerUnavailable, arguments: [])
     }
 
     /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
@@ -20714,6 +20779,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsOlderNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsOlderNone, arguments: [])
+    }
+
+    /// Inline notice when the Mentions list cannot read older or current mentions stored on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsLocalReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsLocalReadFailed, arguments: [])
     }
 
     /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
@@ -25579,6 +25652,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineYesterday(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineYesterday, arguments: [])
+    }
+
+    /// D51 date divider menu. Jump back one week.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateLastWeek(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateLastWeek, arguments: [])
+    }
+
+    /// D51 date divider menu. Jump back one month.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateLastMonth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateLastMonth, arguments: [])
+    }
+
+    /// D51 date divider menu. Jump to the start of the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateBeginning(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateBeginning, arguments: [])
+    }
+
+    /// D51 date divider menu. Choose the date with the calendar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateSpecificDay(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateSpecificDay, arguments: [])
     }
 
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).

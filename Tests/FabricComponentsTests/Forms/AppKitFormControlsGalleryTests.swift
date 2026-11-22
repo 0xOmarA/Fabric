@@ -36,9 +36,7 @@ struct AppKitFormControlsGalleryTests {
         toggle.isEnabled = enabled
         toggle.state = enabled ? .on : .off
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 350, height: 80), appearance: appearance) { _ in column })
-        let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        let name = "fabric-forms-2-controls-\(appearance)-\(enabled).png"
-        try png.write(to: FileManager.default.temporaryDirectory.appending(path: name))
+        try FrameGalleryPicture.write(bitmap, named: "fabric-forms-2-controls-\(appearance)-\(enabled)")
 
         // Assert
         #expect(toggle.intrinsicContentSize == CGSize(width: 54, height: 30))

@@ -240,6 +240,10 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
 /// sampled. It fills the sidebar item's whole area: the frost inside the rounded pane and the unmixed field outside its
 /// corners, so no pixel of the system material shows. Rows draw on it exactly; nothing in it is vibrant.
 package final class ListWashView: WindowFieldSurface, FieldDrawer {
+    /// The window chooses an opaque neutral backing for its Direct Messages destination.
+    package var sidebarPalette = SidebarPalette.workspace {
+        didSet { if sidebarPalette != oldValue { needsDisplay = true } }
+    }
     /// The shared state.
     package let state: FieldState
     /// The window's field, whose coordinates the wash evaluates in.
@@ -300,7 +304,22 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
             background: painter.draw(in:rect:),
             pane: WindowFieldPane(
                 frame: pane, clip: corners.path(in: pane, leftToRight: leftToRight),
-                rim: rim(leftToRight: leftToRight), paint: painter.drawWash(in:paneRect:clip:)))
+                rim: rim(leftToRight: leftToRight), paint: paintWash))
+    }
+
+    /// Paints the chosen palette through the kit's field-aligned pane clip.
+    private func paintWash(in context: CGContext, paneRect: CGRect, clip: CGPath) {
+        switch sidebarPalette {
+        case .workspace:
+            painter.drawWash(in: context, paneRect: paneRect, clip: clip)
+        case .directMessages:
+            context.saveGState()
+            context.addPath(clip)
+            context.clip()
+            let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: state.options.contrast)
+            DirectMessagesPalette.drawSurface(in: context, rect: paneRect, dark: appearance.isDark, increasedContrast: appearance.isHighContrast)
+            context.restoreGState()
+        }
     }
 
     /// The existing dark rim outside Increase Contrast, on the pane's exposed edge.

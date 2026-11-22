@@ -264,6 +264,8 @@ clear action and is also the layout for C69's weather line.
 `DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
 `DetailsMembersSurface` keeps Find members and its inline state above the table on one clear field.
 `DetailsMemberActionRow` aligns the invitation tile with the member portraits.
+`MemberPressTable` holds the Members row and its More slot until release. The shared row plate
+shows its pressed fill while held. Moving the pointer out cancels the press.
 `DetailsMemberRowFace` fits the same portrait, name, secondary text and optional role for
 members, join requests and pending invitations. Its 26 pt More slot stays in layout at rest.
 `MemberRequestActions` keeps the available decisions 8 pt apart and passes their native actions
@@ -396,8 +398,14 @@ spinner until its player opens the file. The progress sweep retains its phase wh
 
 `RingInvitationCard` arranges the caller picture, two-line invitation and authorized response buttons in the 244 × 124 pt
 card from §3.25.3. When long identities compete for space, it measures the localized sentence at its actual width and
-shortens the display names before drawing. The card keeps the full caller name for VoiceOver. A room without permission
-to answer gets a single response in the trailing position.
+shortens the display names before drawing. VoiceOver gets both the full caller name and the called account when it is
+shown. A room without permission to answer gets a single response in the trailing position. The panel enters with a
+12 pt rise and fades out on dismissal. Reduce Motion uses opacity alone.
+
+## Call keypad
+
+`CallKeypadView` places the twelve native telephone keys on an opaque popover field. Each key keeps its 52 pt hit area
+and the same resting appearance. The call supplies the available tone actions and the spoken labels for the two symbols.
 
 ## File cards
 
@@ -539,13 +547,13 @@ The full output gives the qualified name, family, category, matched evidence and
 
 The design gallery seats its captions and samples with `GallerySheetLayoutView`. Cell backdrops, colour swatches and type specimens use `AppKitFormSurface` with circular corners, and the text size gallery displays the same example as Settings.
 
+`RowAccessibilityTarget` exposes the current row's role, name, value and actions. Its host owns input and passes the row's accessibility focus and disclosure state to the target.
+
 ### Views with no family assignment
 
 - `FabricAppRole.HelpWindowController` · by itself · `Sources/FabricAppRole/Window/HelpWindow.swift:12`
 - `FabricAppRole.SourceWindowController` · tokens only · `Sources/FabricAppRole/Window/SourceWindow.swift:15`
 - `FabricAppRole.StatusLineController` · by itself · `Sources/FabricAppRole/Window/MainWindowController+Commands.swift:890`
-- `FabricUI.PressableView` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:13`
-- `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
 
 ## Detached and docked calls
 

@@ -75,7 +75,7 @@ struct RoomStatusStripGalleryTests {
         let mark = state == .pendingRequest ? NSImage(systemSymbolName: "clock", accessibilityDescription: nil) : nil
 
         // Act
-        strip.showCaption(state.text, styled: styled, expands: state == .notes, actions: offered, pendingGlyph: mark, actionsEnabled: state != .joining)
+        strip.showCaption(state.text, styled: styled, expands: state == .notes, actions: offered, glyph: mark, actionsEnabled: state != .joining)
         let height = strip.barHeight(forWidth: state.width)
         let area = CGSize(width: state.width, height: height)
         let pixels = try #require(ComponentGallery.bitmap(size: area, appearance: appearance) { Self.backed(strip, appearance: $0) })
@@ -84,9 +84,9 @@ struct RoomStatusStripGalleryTests {
         // Assert
         #expect(pixels.pixelsWide == Int(state.width * 2))
         #expect(strip.caption.frame.minX == (state == .pendingRequest ? 36 : 12) && strip.caption.frame.midY == height / 2)
-        #expect(strip.pendingMark.isHidden == (state != .pendingRequest))
+        #expect(strip.statusMark.isHidden == (state != .pendingRequest))
         if state == .pendingRequest {
-            #expect(strip.pendingMark.frame == CGRect(x: 12, y: 14, width: 16, height: 16))
+            #expect(strip.statusMark.frame == CGRect(x: 12, y: 14, width: 16, height: 16))
         }
         #expect(strip.caption.cell?.accessibilityRole() == .staticText)
         #expect(strip.accessibilityRole() == .group && strip.accessibilityLabel() == state.text)
@@ -200,6 +200,39 @@ struct RoomStatusStripGalleryTests {
             }
         }
         return zip([false] + hasInk, hasInk).reduce(0) { $0 + (!$1.0 && $1.1 ? 1 : 0) }
+    }
+
+    /// The refusal remains readable above the exact actions that can recover this invitation.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
+    func anInvitationRefusalKeepsItsChoicesBelowTheReason(_ appearance: ComponentGalleryAppearance, _ blocked: Bool) throws {
+        // Arrange
+        let font = NSFont.systemFont(ofSize: RoomStatusStrip.captionFontSize)
+        let strip = Self.backed(RoomStatusStrip(font: font, ink: .labelColor), appearance: appearance)
+        let decline = NSButton(title: "Decline Without Blocking", target: nil, action: nil)
+        let retry = NSButton(title: blocked ? "Retry Decline" : "Try Again", target: nil, action: nil)
+        strip.installControls([.init(decline) { CGSize(width: 166, height: 28) }, .init(retry) { CGSize(width: 98, height: 28) }])
+        let reason = blocked
+            ? "Blocked @river:example.org. You can’t decline this invitation. example.org isn’t responding."
+            : "Couldn’t block @river:example.org. The invitation is still open. example.org refused the change."
+        let glyph = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil)
+
+        // Act
+        strip.showCaption(reason, styled: nil, expands: false, actions: blocked ? [retry] : [decline, retry], glyph: glyph, refusal: true)
+        let width: CGFloat = 320
+        let size = CGSize(width: width, height: strip.barHeight(forWidth: width))
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in strip })
+        try FrameGalleryPicture.write(bitmap, named: "invitation-refusal-\(blocked)-\(appearance)")
+        let labelSize = try #require(strip.caption.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: strip.caption.frame.width, height: 1000)))
+
+        // Assert
+        #expect(strip.caption.stringValue == reason && strip.caption.maximumNumberOfLines == 0)
+        #expect(strip.caption.frame.height >= labelSize.height && retry.frame.minY >= strip.caption.frame.maxY + 8)
+        #expect(strip.statusMark.frame.width == 13 && strip.statusMark.frame.maxX < strip.caption.frame.minX)
+        #expect(retry.frame.maxX == width - 12 && size.height - retry.frame.maxY == 12)
+        #expect(decline.isHidden == blocked)
+        if !blocked {
+            #expect(decline.frame.maxX + 8 == retry.frame.minX && decline.frame.minX >= 12)
+        }
     }
 
     /// The strip draws over the card background in the conversation.

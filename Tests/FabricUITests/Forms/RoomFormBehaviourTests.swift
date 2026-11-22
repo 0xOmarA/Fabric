@@ -436,6 +436,8 @@ struct RoomFormBehaviourTests {
         let encryptionCancel = try #require(encryption.cancelButton)
         let stop = try #require(guests.confirmButton)
         let guestsCancel = try #require(guests.cancelButton)
+        let confirmsTakeFirstClick = ([turnOn, stop] as [NSView]).map { $0.acceptsFirstMouse(for: nil) }
+        let cancelsTakeFirstClick = ([encryptionCancel, guestsCancel] as [NSView]).map { $0.acceptsFirstMouse(for: nil) }
 
         // Assert
         #expect(encryption.title == "Turn On Encryption for \u{201C}Plans\u{201D}?")
@@ -444,8 +446,8 @@ struct RoomFormBehaviourTests {
         #expect([guestsCancel.title, stop.title] == [FormsCopy.cancel, GuestCopy.stopAllowingGuestsButton])
         #expect(stop.style == .destructive && stop.keyEquivalent == "")
         #expect(guestsCancel.keyEquivalent == "\r")
-        #expect(!turnOn.acceptsFirstMouse(for: nil) && !stop.acceptsFirstMouse(for: nil))
-        #expect(encryptionCancel.acceptsFirstMouse(for: nil) && guestsCancel.acceptsFirstMouse(for: nil))
+        #expect(confirmsTakeFirstClick == [false, false])
+        #expect(cancelsTakeFirstClick == [true, true])
     }
 
     /// The space browser (3.16.3) offers Load More while the hierarchy has further pages, and Join All loads every page

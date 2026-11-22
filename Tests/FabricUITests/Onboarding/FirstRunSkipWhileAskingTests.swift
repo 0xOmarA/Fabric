@@ -58,6 +58,32 @@ struct FirstRunSkipWhileAskingTests {
         #expect(handler.calls == ["retrySecurityOverview"])
         #expect(controller.step == .loginItems && controller.page.notice == nil)
     }
+
+    /// The permission screen stays present until the simulated macOS answer lands.
+    @Test func notificationPermissionWaitsForTheAnswerAndNamesTheNextStep() {
+        // Arrange
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: true)
+        let controller = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
+        let handler = RecordingFirstRun()
+        controller.handler = handler
+
+        // Act
+        controller.perform(.turnOnNotifications)
+        controller.perform(.turnOnNotifications)
+        let pending = controller.page
+        controller.notificationPermissionAnswered(.unavailable)
+        let retry = controller.page
+        controller.perform(.turnOnNotifications)
+        controller.notificationPermissionAnswered(.declined)
+
+        // Assert
+        #expect(pending.title == SetupCopy.notifyTitle && pending.notice == .status(SetupCopy.awaitingNotificationPermission))
+        #expect(pending.footer.trailing?.isEnabled == false)
+        #expect(retry.footer.trailing?.action == .turnOnNotifications && retry.footer.trailing?.isEnabled == true)
+        #expect(controller.step == .loginItems && controller.page.title == SetupCopy.loginItemsTitle)
+        #expect(controller.page.notice == .done(SetupCopy.notificationPermissionDeclined))
+        #expect(handler.calls == ["turnOnNotifications", "turnOnNotifications"])
+    }
 }
 
 /// A first-run handler that records which of its calls came, in order (also `RecoveryEntryTests`).

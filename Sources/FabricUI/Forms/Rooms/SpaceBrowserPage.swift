@@ -180,7 +180,7 @@ package final class SpaceBrowserPageController: NSViewController {
         roomRows = []
         let joinable = model.joinable
         if state.activity == .loading && state.children.isEmpty {
-            views.append(DirectoryPageController.container(rows: (0..<6).map { _ in SkeletonRowView() }))
+            views.append(DirectoryPageController.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
         } else if state.children.isEmpty, state.notice == nil {
             let empty = SpaceBrowserLayout.empty([
                 FormKit.label(FormsCopy.noConversations, font: FabricFont.font(.emptyTitle), ink: .bodyText),
@@ -214,7 +214,7 @@ package final class SpaceBrowserPageController: NSViewController {
                 }
                 var rows: [NSView] = roomRows
                 if state.activity == .loading {
-                    rows += (0..<3).map { _ in SkeletonRowView() }
+                    rows += (0..<3).map { _ in makeDirectoryLoadingRow() }
                 }
                 views.append(DirectoryPageController.container(rows: rows))
                 if state.hasMore, state.activity == .idle {
@@ -313,6 +313,8 @@ package final class SpaceBrowserPageController: NSViewController {
             trailing.append(spinner)
         } else if state.knocked.contains(child.id) || (child.knocked && !joined) {
             caption = FormsCopy.requestSent
+        } else if !joined && state.queued.contains(child.id) {
+            caption = FormsCopy.joinQueued
         } else if !joined {
             switch child.offer(in: model.space) {
             case .join: lit.append(button(FormsCopy.join, for: child, action: #selector(joinPressed(_:))))
@@ -408,7 +410,8 @@ final class GroupHeaderView: SpaceGroupDisclosure, RoomRowsHoverable {
         hoverElement = .group(title)
         super.init(
             title: title, row: row, collapsed: collapsed, focusRing: KeyFocusRingView(radius: SpaceBrowserLayout.groupRadius),
-            hoverInk: { FabricColor.resolved(.rowHover, in: DesignAppearance($0)).color })
+            hoverInk: { FabricColor.resolved(.rowHover, in: DesignAppearance($0)).color },
+            pressedInk: { ContentButtonLook.fill(of: .plain, in: .pressed, appearance: DesignAppearance($0)) })
         pointerHand.install(on: self) { [weak self] in self?.onClick != nil }
     }
 

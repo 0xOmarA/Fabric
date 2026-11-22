@@ -100,6 +100,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
     /// above the top.
     package let stickyDate: DatePillView = TimelineDatePill.makeView()
+    /// Applies an existing date jump in the window that owns this transcript.
+    package var onDatePillJump: (DatePillJump, TimelineModel) -> Void = { _, _ in }
     /// The day dividers whose pills are replaced by the sticky pill or covered by the unread bar.
     private var hiddenDividerPills = Set<TimelineRowID>()
     /// The root of the thread open beside this conversation, whose row takes Slack's highlight while it is open; the
@@ -145,7 +147,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// pointer first crossed into the transcript.
     var pointerOver: PointerPlace?
     /// Pending removal after the pointer leaves the row and action strip.
-    var hoverExit: Task<Void, Never>?
+    var hoverExit: ModelTask?
     /// Where the pointer was last reported, which the hover is decided again from when the message menu card goes.
     var pointerReport: PointerReport?
     /// The row views that took a hover look, weakly: the ones the hover takes it from again, never every loaded row.
@@ -426,13 +428,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.onKeyboardFocus = { [weak self] focus in
             self?.keyboardFocusChanged(focus)
         }
-        let container = TimelineContainerView()
+        let container = TimelineResizeHost()
         container.onEndLiveResize = { [weak self] in
             self?.requestFrame()
         }
         container.addSubview(scrollView)
         unreadInkCover.isHidden = true
         container.addSubview(unreadInkCover)
+        stickyDate.menuSource = { [weak self] in self?.datePillActions() ?? [] }
         container.addSubview(stickyDate)
         jumpStatus.retry.target = self
         jumpStatus.retry.action = #selector(retryJump(_:))
@@ -1094,7 +1097,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
             previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale, columnWidth: CGFloat(width.points),
-            tile: mediaTile(of: item), measurement: measurement)
+            tile: mediaTile(of: item), measurement: measurement, motion: environment.options.options.motion)
     }
 
     /// The column whose height and child frames were installed for `row`.
@@ -1767,28 +1770,6 @@ nonisolated enum OriginalSeek: Sendable, Equatable {
     case byTheUser
     /// An update looks again.
     case again
-}
-
-/// The timeline's root view: it re-measures every row at the final width when a live resize ends (ES 1.8.5).
-final class TimelineContainerView: NSView {
-    /// Called when a live resize ends.
-    var onEndLiveResize: () -> Void = {}
-    /// Whether a live resize reached the view: from `viewWillStartLiveResize` until `viewDidEndLiveResize`, which AppKit
-    /// sends every view of a window resized by its edge. `inLiveResize` also answers for a split view's divider drag.
-    private(set) var liveResizing = false
-
-    /// Notes that a live resize started.
-    override func viewWillStartLiveResize() {
-        super.viewWillStartLiveResize()
-        liveResizing = true
-    }
-
-    /// Notes the end of a live resize and hands it to the controller.
-    override func viewDidEndLiveResize() {
-        super.viewDidEndLiveResize()
-        liveResizing = false
-        onEndLiveResize()
-    }
 }
 
 /// Counts of one timeline view, so tests check the update rules with numbers.
