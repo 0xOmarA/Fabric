@@ -976,6 +976,7 @@ struct OpenWindow {
         await openRoom(room)
         await scene.settle {
             window.timeline.model?.room == room && !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities)
+                && !window.paneCurtainShows
         }
         #expect(
             window.timeline.model?.room == room && !window.timeline.displayed.isEmpty,
