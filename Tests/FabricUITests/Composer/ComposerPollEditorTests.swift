@@ -109,7 +109,7 @@ struct ComposerPollEditorTests {
         // Assert
         #expect(titles.last == L10n.composerAddPoll())
         #expect(!bareTitles.contains(L10n.composerAddPoll()))
-        #expect(shown.rows.contains(.poll(fields: 3)))
+        #expect(shown.rows == [.poll(fields: 3, viewport: ComposerPollChoiceList.contentHeight(fields: 4))])
         #expect(shown.plus)
         #expect(shown.placeholder == L10n.pollEditorQuestionPlaceholder())
         #expect(!shown.send)
