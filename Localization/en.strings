@@ -6547,6 +6547,10 @@
 "settingsAnimatedImagesOn" = "On";
 /* Animation choice that keeps images still until played. */
 "settingsAnimatedImagesOff" = "Off";
+/* Under the animation choice while it follows the Mac and the Mac plays animated images. */
+"settingsAnimatedImagesSystemPlays" = "Animated images play now: Auto-play animated images is on in System Settings › Accessibility › Display.";
+/* Under the animation choice while it follows the Mac and the Mac keeps animated images still. */
+"settingsAnimatedImagesSystemStill" = "Animated images stay still now: Auto-play animated images is off in System Settings › Accessibility › Display.";
 
 /* The Settings pane list's row and pane title for messages and media. */
 "settingsPaneMessagesAndMedia" = "Messages & media";
