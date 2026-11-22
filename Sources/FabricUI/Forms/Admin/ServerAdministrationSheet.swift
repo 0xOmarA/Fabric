@@ -62,6 +62,21 @@ nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
     package var checkingAccess = false
     /// The current problem came from a read that can be repeated.
     package var retryRead = false
+    /// Confirmed writes still waiting for the server, one per offered action.
+    package var pendingActions: Set<ServerAdministrationAction> = []
+
+    /// The latest confirmed value of the requested control.
+    package func state(for action: ServerAdministrationAction) -> ServerAdministrationSwitch {
+        action == .suspend ? suspend : lock
+    }
+
+    /// Updates the settled control without replacing the other action's value.
+    package mutating func setState(_ state: ServerAdministrationSwitch, for action: ServerAdministrationAction) {
+        switch action {
+        case .suspend: suspend = state
+        case .lock: lock = state
+        }
+    }
 
     /// Content of its parts.
     package init(
@@ -78,7 +93,7 @@ nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
 }
 
 /// Which switch of the sheet was turned.
-nonisolated package enum ServerAdministrationAction: Sendable, Equatable {
+nonisolated package enum ServerAdministrationAction: Sendable, Hashable {
     /// Suspend Account.
     case suspend
     /// Lock Account.
@@ -155,14 +170,20 @@ package final class ServerAdministrationSheet: FormSheetController {
             case .reading: continue
             case .shown(let on): isOn = on
             }
-            let reading = content.checkingAccess || content.retryRead
+            let pending = content.pendingActions.contains(action)
+            let unavailable = content.checkingAccess || content.retryRead || pending
             switch action {
             case .suspend:
                 rows.append(
                     .toggle(
-                        title: L10n.serverAdminSuspend(), line: L10n.serverAdminSuspendLine(), isOn: isOn, action: reading ? nil : #selector(suspendTurned(_:))))
+                        title: L10n.serverAdminSuspend(), line: L10n.serverAdminSuspendLine(), isOn: isOn, action: unavailable ? nil : #selector(suspendTurned(_:))))
             case .lock:
-                rows.append(.toggle(title: L10n.serverAdminLock(), line: L10n.serverAdminLockLine(), isOn: isOn, action: reading ? nil : #selector(lockTurned(_:))))
+                rows.append(.toggle(title: L10n.serverAdminLock(), line: L10n.serverAdminLockLine(), isOn: isOn, action: unavailable ? nil : #selector(lockTurned(_:))))
+            }
+            if pending {
+                let words = action == .suspend ? L10n.serverAdminUpdatingSuspension() : L10n.serverAdminUpdatingLock()
+                rows.append(.status(AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(),
+                    sentence: FormKit.label(words, font: FormKit.metaFont, ink: .metaText))))
             }
         }
         var body: [NSView] = [FormKit.label(content.person, font: FormKit.bodyFont, ink: .metaText)]
@@ -216,12 +237,20 @@ package final class ServerAdministrationSheet: FormSheetController {
 
     /// Suspend Account was turned.
     @objc private func suspendTurned(_ sender: DetailsCheckbox) {
-        onSwitch?(.suspend, sender.isOn)
+        request(.suspend, from: sender)
     }
 
     /// Lock Account was turned.
     @objc private func lockTurned(_ sender: DetailsCheckbox) {
-        onSwitch?(.lock, sender.isOn)
+        request(.lock, from: sender)
+    }
+
+    /// Leaves the confirmed value in the native control while asking or writing.
+    private func request(_ action: ServerAdministrationAction, from sender: DetailsCheckbox) {
+        guard case .shown(let current) = content.state(for: action) else { return }
+        let requested = sender.isOn
+        sender.isOn = current
+        onSwitch?(action, requested)
     }
 
     /// Retries the read for this sheet.

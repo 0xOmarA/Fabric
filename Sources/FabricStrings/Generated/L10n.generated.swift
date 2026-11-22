@@ -1666,6 +1666,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The line under Lock Account.
     case serverAdminLockLine
 
+    /// Progress while the server settles a confirmed suspension change.
+    case serverAdminUpdatingSuspension
+
+    /// Progress while the server settles a confirmed lock change.
+    case serverAdminUpdatingLock
+
     /// The caption over a person's sessions in Server Administration.
     case serverAdminSessions
 
@@ -9088,6 +9094,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .serverAdminLockLine:
             return L10nTemplate(segments: [
                 .literal("A locked account can't be used until it's unlocked."),
+            ])
+        case .serverAdminUpdatingSuspension:
+            return L10nTemplate(segments: [
+                .literal("Updating suspension…"),
+            ])
+        case .serverAdminUpdatingLock:
+            return L10nTemplate(segments: [
+                .literal("Updating lock…"),
             ])
         case .serverAdminSessions:
             return L10nTemplate(segments: [
@@ -21642,6 +21656,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func serverAdminLockLine(resolver: L10nResolver = .main) -> String {
         resolver.render(.serverAdminLockLine, arguments: [])
+    }
+
+    /// Progress while the server settles a confirmed suspension change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUpdatingSuspension(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUpdatingSuspension, arguments: [])
+    }
+
+    /// Progress while the server settles a confirmed lock change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUpdatingLock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUpdatingLock, arguments: [])
     }
 
     /// The caption over a person's sessions in Server Administration.

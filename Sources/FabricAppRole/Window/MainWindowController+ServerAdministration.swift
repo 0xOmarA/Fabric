@@ -14,7 +14,7 @@ internal import os
 /// with Suspend Account and Lock Account, each read from the server first (`GET /admin/suspend|lock/{userId}`) and
 /// disabled until it answered, and the person's sessions (`GET /admin/whois/{userId}`). Suspending and locking ask first
 /// and say what the person will meet; lifting either asks nothing. Each runs `edge.adminModeration` through the account's
-/// owner, and the switch then shows the server's answer read again, so a refusal, said in the sheet, puts it back.
+/// owner. The switch keeps the last confirmed value while the server settles it.
 /// Handlers hold the window and the sheet weakly.
 extension MainWindowController {
     /// Reads whether the account's server lets it administer its users, for the menus of the open details.
@@ -96,7 +96,7 @@ extension MainWindowController {
 
     /// Check the live grant before making any administrator reads for the active sheet.
     private func refreshAdministration(of user: UserId, into sheet: ServerAdministrationSheet, session: AccountSession) {
-        guard hasAdministration(sheet, in: session), !sheet.content.checkingAccess else { return }
+        guard hasAdministration(sheet, in: session), !sheet.content.checkingAccess, sheet.content.pendingActions.isEmpty else { return }
         var content = sheet.content
         content.problem = nil
         content.retryRead = false
@@ -197,36 +197,12 @@ extension MainWindowController {
         }
     }
 
-    /// Reads `user`'s suspension, lock and sessions into `sheet`.
-    private func readAdministration(of user: UserId, into sheet: ServerAdministrationSheet, session: AccountSession) {
-        let moderation = session.settings.moderation
-        let clock = parts.echoClock
-        session.ui.spawn { [weak sheet] _ in
-            let state = await moderation.state(of: user)
-            let whois = await moderation.whois(of: user)
-            guard let sheet else {
-                return
-            }
-            var content = sheet.content
-            switch state {
-            case .read(let read):
-                content.suspend = Self.shown(read.suspension, was: content.suspend)
-                content.lock = Self.shown(read.lock, was: content.lock)
-            case .failed(let failure):
-                content.problem = Self.sentence(of: failure)
-            }
-            if case .read(let report) = whois {
-                content.devices = Self.devices(of: report, now: TimeFormatter.date(of: clock.now()))
-            }
-            sheet.content = content
-        }
-    }
-
     /// Suspend and Lock ask first, saying what the person will meet; lifting either (Unlock, lifting a suspension) asks
     /// nothing, as lifting a ban or a block does not (DESIGN 3.13.16: turning a switch off sends at once). Cancelled, the
     /// switch goes back; otherwise the change runs (`administer`).
     private func askToAdminister(_ action: ServerAdministrationAction, on: Bool, user: UserId, name: String, sheet: ServerAdministrationSheet) {
-        guard let session, hasAdministration(sheet, in: session), !sheet.content.checkingAccess, !sheet.content.retryRead else {
+        guard let session, hasAdministration(sheet, in: session), !sheet.content.checkingAccess, !sheet.content.retryRead,
+              !sheet.content.pendingActions.contains(action), case .shown(let current) = sheet.content.state(for: action), current != on else {
             return
         }
         guard on else {
@@ -246,24 +222,19 @@ extension MainWindowController {
                     confirmTitle: L10n.serverAdminLockConfirm(), destructive: true)
             }
         session.ui.confirm(question, on: detailsQuestionWindow) { [weak self, weak sheet, weak session] answer in
-            guard let sheet else {
-                return
-            }
-            guard case .confirmed = answer, let self, let session else {
-                // The switch goes back to the server's answer it showed before.
-                let content = sheet.content
-                sheet.content = ServerAdministrationContent(
-                    person: content.person, server: content.server, suspend: .reading, lock: content.lock, devices: content.devices, problem: nil)
-                sheet.content = content
-                return
-            }
+            guard case .confirmed = answer, let self, let sheet, let session else { return }
             self.administer(action, on: true, user: user, sheet: sheet, session: session)
         }
     }
 
-    /// Turns `action` `on` or off for `user` through the account's owner; the switches then show the server's answers
-    /// read again, so a refusal, said in the sheet, puts the switch back.
+    /// Runs one confirmed change while the affected control retains its last server value.
     private func administer(_ action: ServerAdministrationAction, on: Bool, user: UserId, sheet: ServerAdministrationSheet, session: AccountSession) {
+        guard hasAdministration(sheet, in: session), !sheet.content.checkingAccess, !sheet.content.retryRead,
+              !sheet.content.pendingActions.contains(action), case .shown(let current) = sheet.content.state(for: action), current != on else { return }
+        var content = sheet.content
+        content.problem = nil
+        content.pendingActions.insert(action)
+        sheet.content = content
         let moderation = session.settings.moderation
         let switching: ModerationSwitch = on ? .on : .off
         let act: ModerationAction =
@@ -275,19 +246,19 @@ extension MainWindowController {
         // it to the server's answer is ordinary work.
         session.ui.record({ await moderation.record(act, for: user) }) { [weak self, weak sheet, weak session] _, recorded in
             let outcome = await moderation.follow(recorded)
-            guard let self, let sheet, let session else {
-                return
-            }
+            guard let self, let sheet, let session, self.hasAdministration(sheet, in: session) else { return }
             var content = sheet.content
+            content.pendingActions.remove(action)
             switch outcome {
-            case .done: content.problem = nil
-            case .notPermittedByServer: content.problem = L10n.serverAdminNotOffered()
-            case .failed(let failure): content.problem = Self.sentence(of: failure)
+            case .done:
+                content.setState(.shown(isOn: on), for: action)
+            case .notPermittedByServer:
+                content.setState(.absent, for: action)
+                content.problem = L10n.serverAdminNotOffered()
+            case .failed(let failure):
+                content.problem = Self.sentence(of: failure)
             }
-            content.suspend = content.suspend == .absent ? .absent : .reading
-            content.lock = content.lock == .absent ? .absent : .reading
             sheet.content = content
-            self.readAdministration(of: user, into: sheet, session: session)
         }
     }
 
