@@ -497,7 +497,10 @@ package final class SettingsPanes {
                             models.session.settings.retryNotifications()
                         }
                     case .agents: self.readAgents()
-                    case .storage: self.rereadStoreReports()
+                    case .storage:
+                        self.rereadStoreReports()
+                        // Opening Storage again lists the damaged files again after a failed list (C-272).
+                        self.storageModel?.reloadIfListingFailed()
                     default: break
                     }
                     self.followPane()

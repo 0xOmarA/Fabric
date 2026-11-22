@@ -25,6 +25,8 @@ nonisolated package enum StorageCopy {
     package static let removing = "Removing…"
     /// Progress text while listing.
     package static let loading = "Looking for damaged interface data…"
+    /// Lists the damaged interface data again after a failed list.
+    package static let tryAgain = "Try Again"
     /// The account section's title.
     package static let onThisMac = "On this Mac"
     /// A figure being measured.
@@ -97,7 +99,7 @@ nonisolated package enum StorageCopy {
         case .failed(.notADatabase): return "That file is too damaged to read. It is kept."
         case .failed(.cannotRead): return "That file could not be read. It is kept."
         case .failed(.cannotRemove): return "That file could not be removed. It is kept."
-        case .timedOut(.listing): return "Looking for damaged interface data took too long. Open Storage again to look again."
+        case .timedOut(.listing): return "Looking for damaged interface data took too long."
         case .timedOut(.recovering(let name)):
             return "Recovering drafts from \(name) is taking too long. Drafts it already recovered are back; it may still finish."
         }
@@ -265,9 +267,14 @@ struct StoragePane: View {
         case .removing:
             PrefsStatusLine(StorageCopy.removing)
         case .confirmingRemoval, .idle:
-            damagedFiles.disabled(model.state.activity != .idle)
+            if let notice = model.state.notice, model.state.listingFailed {
+                // A failed list says so with a local Try Again, never "nothing kept" above it (C-272).
+                PrefsStatusLine(StorageCopy.notice(notice), button: PrefsButton(StorageCopy.tryAgain) { model.load() })
+            } else {
+                damagedFiles.disabled(model.state.activity != .idle)
+            }
         }
-        if let notice = model.state.notice {
+        if let notice = model.state.notice, !model.state.listingFailed {
             PrefsText(StorageCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
         }
     }

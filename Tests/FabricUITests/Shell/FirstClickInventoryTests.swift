@@ -301,7 +301,7 @@ struct FirstClickInventoryTests {
         "ServerSupportSheet.swift": (5, 0, "Message opens a conversation or draft, Send Email and Open Support Page open their destination, and Done closes"),
         "SessionsView.swift": (11, 2, "a session's Sign Out and its native confirmation refuse; Get Sign-In Code… (opens this account's code sheet), Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled; Stop Sign-Out takes it: it withdraws this Mac's own waiting sign-out (or answers its next prompt Cancel) and sends nothing, so no other person and no server sees the press, and the pane says what it did; the Rename sheet's Cancel takes it and Save refuses; Refresh of an empty list reads this account's own sessions again"),
         "SignInCodeSheet.swift": (3, 0, "Get New Code authenticates this account only; Copy and Done act on this Mac"),
-        "StorageSettingsView.swift": (2, 0, "Recover and Remove… act on this Mac's files only, with the shared native removal confirmation"),
+        "StorageSettingsView.swift": (3, 0, "Recover and Remove… act on this Mac's files only, with the shared native removal confirmation; Try Again lists this Mac's damaged files again"),
         "ThemePane.swift": (11, 0, "Theme buttons act on this Mac's theme catalogue and files. Both retries repeat a local read or write."),
         "ShortcutSettingsView.swift": (6, 0, "opening, cancelling and confirming a shortcut change affect only this Mac"),
         "SyncPane.swift": (1, 0, "Try All Again asks this Mac's history sync to read the failed conversations again: GETs nobody else sees"),

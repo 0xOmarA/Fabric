@@ -39,6 +39,30 @@ struct StorageSettingsModelTests {
         #expect(state.activity == .idle)
     }
 
+    /// A list that cannot be read is a failed list, not an empty one; opening Storage again lists again, and a list that
+    /// worked is not read again (C-272).
+    @Test func aFailedListIsListedAgainWhenStorageOpensAgain() async {
+        // Arrange
+        let access = ScriptedDamagedAccess(listings: [.failure(.cannotList), .success([Self.first])])
+        let model = StorageSettingsModel(access: access, drafts: NoRestorer(), time: ManualTimeSource().timeSource)
+        model.load()
+        await model.settled()
+        let failed = model.state
+
+        // Act
+        model.reloadIfListingFailed()
+        await model.settled()
+        let listed = model.state
+        model.reloadIfListingFailed()
+        await model.settled()
+
+        // Assert
+        #expect(failed.listingFailed && failed.files.isEmpty)
+        #expect(listed == StorageState(files: [Self.first], activity: .idle, notice: nil))
+        #expect(!listed.listingFailed)
+        #expect(model.state == listed)
+    }
+
     /// A listing that never answers ends at its limit, not a second before: the pane says it took too long and lists
     /// nothing, and the late answer changes nothing.
     @Test func aListingThatHangsEndsAtItsLimit() async {
