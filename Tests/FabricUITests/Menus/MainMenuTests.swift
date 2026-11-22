@@ -119,7 +119,7 @@ struct MainMenuTests {
     /// and with no responder registered every Fabric item is disabled, not missing (CR-W14-6).
     @Test func mainMenuFollowsTheSpecTable() throws {
         // Arrange
-        let bar = MainMenuBuilder.build()
+        let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let router = FabricMenuRouter()
         let traceRows = try SpecTables.table(under: "### 1.5").map { $0.first ?? "" }
 
@@ -190,7 +190,7 @@ struct MainMenuTests {
     /// Menu shortcuts are unique in overlapping scopes and macOS keeps its reserved actions.
     @Test func keyEquivalentsAreUniqueAndNeverReserved() {
         // Arrange
-        let items = Self.items(of: MainMenuBuilder.build().menu)
+        let items = Self.items(of: MainMenuBuilder.build(bindings: ShortcutBindings()).menu)
         let registry = Dictionary(uniqueKeysWithValues: ShortcutRegistry.commands.map { ($0.id, $0) })
 
         // Act
@@ -221,7 +221,7 @@ struct MainMenuTests {
     /// two exceptions of CR-W14-6.
     @Test func textSystemShortcutsKeepTheirStandardActionsExceptSearchAndEdit() {
         // Arrange
-        let items = Self.items(of: MainMenuBuilder.build().menu)
+        let items = Self.items(of: MainMenuBuilder.build(bindings: ShortcutBindings()).menu)
 
         // Act
         let wrong = ReservedShortcuts.textSystem.compactMap { binding -> String? in
@@ -246,7 +246,7 @@ struct MainMenuTests {
     /// responder's own answer; withdrawing it disables the items again, and a later registration takes over an action.
     @Test func registeredRespondersCarryTheirActionsAndOthersStayDisabled() throws {
         // Arrange
-        let bar = MainMenuBuilder.build()
+        let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let router = FabricMenuRouter()
         let first = RecordingResponder(enabled: true)
         let second = RecordingResponder(enabled: false)
@@ -307,7 +307,7 @@ struct MainMenuTests {
     /// Hiding every item between two separators hides one of the separators, so no doubled line shows.
     @Test func hidingAGroupLeavesNoDoubledSeparator() throws {
         // Arrange
-        let bar = MainMenuBuilder.build()
+        let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let conversation = try #require(bar.menu(.conversation))
         let facts = FixedFacts()
         facts.answers = [.action(.startVideoCall): .absent, .action(.startVoiceCall): .absent, .action(.shareMyScreen): .absent]

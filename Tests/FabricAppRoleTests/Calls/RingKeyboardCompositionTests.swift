@@ -10,7 +10,7 @@ import FabricVoIP
 import Testing
 
 /// A ringing call reaches VoiceOver and keyboard users in the production window wherever they are (DESIGN.md 3.25.3,
-/// 3.29.6): VoiceOver hears once, at high priority, who calls and how, and Window › Answer Call ⌃⌘A and Decline Call ⌃⌘X
+/// 3.29.6): VoiceOver hears once, at high priority, who calls and how, and Window › Answer Call and Decline Call
 /// answer or decline it while another conversation is shown and with Settings open, as the mirror's Accept and Not Now
 /// do. No sound plays: the mirror is silent and the scene's devices are the silent test devices.
 @MainActor
@@ -50,7 +50,7 @@ struct RingKeyboardCompositionTests {
     /// Window › Answer Call and Decline Call: disabled with nothing ringing; enabled while the first conversation rings and
     /// the second is shown, also with Settings open in front; Answer Call answers (the call window opens and nothing
     /// rings) without changing the shown conversation; a second ring, in the shown conversation, is declined by Decline
-    /// Call (nothing rings and no call window opens for it). Each item is in the Window menu with its key.
+    /// Call (nothing rings and no call window opens for it). Both Window menu items start unassigned.
     @Test func answerAndDeclineCallWorkFromAnywhere() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
@@ -90,8 +90,8 @@ struct RingKeyboardCompositionTests {
         await open.close()
 
         // Assert
-        #expect(answer.title == L10n.menuAnswerCall() && answer.keyEquivalent == "a" && answer.keyEquivalentModifierMask == [.command, .control])
-        #expect(decline.title == L10n.menuDeclineCall() && decline.keyEquivalent == "x" && decline.keyEquivalentModifierMask == [.command, .control])
+        #expect(answer.title == L10n.menuAnswerCall() && answer.keyEquivalent.isEmpty)
+        #expect(decline.title == L10n.menuDeclineCall() && decline.keyEquivalent.isEmpty)
         #expect(idle == (false, false))
         #expect(ringing == (true, true))
         #expect(answered.window && answered.shown == open.rooms[1])
