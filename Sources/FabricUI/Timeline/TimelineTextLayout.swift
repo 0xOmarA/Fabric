@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricPresentation
 package import FabricRichText
+internal import FabricStrings
 internal import FabricSync
 package import FabricTextLayout
 internal import Foundation
@@ -130,7 +131,17 @@ package final class TimelineTextLayout {
         let key = LayoutKey(
             item: identity, revision: ContentRevision(document, pills: pillTexts(of: item)), width: width, style: rowStyle.revision,
             details: details(of: identity), highlightedWords: words)
-        return TextRow(row: item.id, key: key, document: document, style: rowStyle)
+        return TextRow(row: item.id, key: key, document: document, style: rowStyle, mark: Self.editedMark(of: item, style: rowStyle))
+    }
+
+    /// "(edited)" after the last word of a message whose content an edit replaced (C-405, DESIGN C61), at the
+    /// `editedMark` size relative to the body's; nil for any other row.
+    static func editedMark(of item: TimelineItem, style: StyleSheet) -> TrailingTextMark? {
+        guard case .message(let message) = item.content, message.header.edit == .edited else {
+            return nil
+        }
+        let share = Double(TextRole.editedMark.style.pointSize() / TextRole.messageBody.style.pointSize())
+        return TrailingTextMark(text: L10n.timelineEdited(), pointSize: (style.textSize.points * share * 2).rounded() / 2)
     }
 
     /// What the person pills of a message read now (`names`), in the order they appear; empty for any other row.
@@ -257,7 +268,8 @@ package final class TimelineTextLayout {
             }
         }
         return LayoutRequest(
-            document: row.document, width: row.key.width, style: row.style, names: names, details: row.key.details, searchHighlights: highlights)
+            document: row.document, width: row.key.width, style: row.style, names: names, details: row.key.details, searchHighlights: highlights,
+            trailingMark: row.mark)
     }
 }
 
@@ -271,4 +283,6 @@ nonisolated package struct TextRow: Sendable {
     package let document: RichDocument
     /// The style whose revision is in the key.
     package let style: StyleSheet
+    /// The quiet mark after the last word ("(edited)"), if any.
+    package var mark: TrailingTextMark? = nil
 }

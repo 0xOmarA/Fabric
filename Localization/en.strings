@@ -5338,6 +5338,9 @@
 /* Marker after an edited message on a result card. */
 "searchPageEdited" = "(edited)";
 
+/* Quiet mark after the last word of a message edited in place, in the conversation and its thread. */
+"timelineEdited" = "(edited)";
+
 /* Link after the two file cards of a result card when it has more files. */
 /* @args count:int */
 "searchPageMoreFiles" = "+%1$d more";
