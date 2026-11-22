@@ -316,6 +316,11 @@ package final class DatePillView: NSView {
         }
     }
 
+    /// A released pill takes its pending linger with it, so no wait on the host's clock outlives the transcript.
+    isolated deinit {
+        departure?.cancel()
+    }
+
     /// Reopening or scrolling cancels the timer without replacing the mounted capsule.
     package func cancelLinger() {
         guard departure != nil || isDeparting else { return }
