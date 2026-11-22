@@ -1702,8 +1702,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The footer when the selected account is offline.
     case serverAdminOffline
 
-    /// What is said when the server refuses an administration read or change.
-    case serverAdminRefused
+    /// The target of the refused request is another administrator.
+    case serverAdminOtherAdministrator
+
+    /// An administration permission check confirmed that the active account lost its grant.
+    case serverAdminLostAccess
+
+    /// The administration endpoint could not find an active target account.
+    case serverAdminInactiveSubject
+
+    /// A failed read that may be tried again in Server Administration.
+    case serverAdminReadFailed
 
     /// What is said when the server does not offer an administration action.
     case serverAdminNotOffered
@@ -9166,9 +9175,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("You’re offline. Reconnect to administer this account."),
             ])
-        case .serverAdminRefused:
+        case .serverAdminOtherAdministrator:
             return L10nTemplate(segments: [
-                .literal("Your server refused this. Only its administrators can do it, and not to another administrator."),
+                .literal("You can’t suspend or lock "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("’s account. Administrators of "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" can’t act on each other’s accounts."),
+            ])
+        case .serverAdminLostAccess:
+            return L10nTemplate(segments: [
+                .literal("You’re no longer an administrator of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .serverAdminInactiveSubject:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn’t have an active account on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
+            ])
+        case .serverAdminReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t load "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("’s account."),
             ])
         case .serverAdminNotOffered:
             return L10nTemplate(segments: [
@@ -21811,12 +21843,42 @@ package enum L10n {
         resolver.render(.serverAdminOffline, arguments: [])
     }
 
-    /// What is said when the server refuses an administration read or change.
+    /// The target of the refused request is another administrator.
     ///
     /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - server: Text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func serverAdminRefused(resolver: L10nResolver = .main) -> String {
-        resolver.render(.serverAdminRefused, arguments: [])
+    package static func serverAdminOtherAdministrator(name: UserText, server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminOtherAdministrator, arguments: [.user(name), .plain(server)])
+    }
+
+    /// An administration permission check confirmed that the active account lost its grant.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLostAccess(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLostAccess, arguments: [.plain(server)])
+    }
+
+    /// The administration endpoint could not find an active target account.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - server: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminInactiveSubject(name: UserText, server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminInactiveSubject, arguments: [.user(name), .plain(server)])
+    }
+
+    /// A failed read that may be tried again in Server Administration.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminReadFailed(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminReadFailed, arguments: [.user(name)])
     }
 
     /// What is said when the server does not offer an administration action.
