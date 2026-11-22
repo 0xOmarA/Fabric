@@ -89,25 +89,28 @@ package final class ComposerSymbolButton: ComposerIconAction, PointerHoverable {
 
 /// The window's Send adapter supplies theme roles, pointing-hand feedback, and the shell's key loop.
 package final class ComposerSendButton: ComposerSendAction {
-    /// Supplies the hand when the pointer reaches the button.
-    private let pointerHand = PointerHand()
+    /// Supplies the hand when the pointer reaches the button, only while the draft can be sent (B-121).
+    package let pointerHand = PointerHand()
 
     /// The glyph shared by conversation and thread Send actions.
     private static let plane = FabricSymbol.image(SymbolUse(.paperplaneFill, ComposerToolbarMetrics.glyphSize)).map { rightPointingPlane($0) }
 
     /// Registers the shared Send face with the host window's input policy.
     package init() {
-        super.init(image: Self.plane, label: L10n.composerSend()) { appearance, ready in
+        super.init(image: Self.plane, label: L10n.composerSend()) { appearance, ready, state in
             let design = DesignAppearance(appearance)
             return ContentButtonColours(
-                fill: ready ? FabricColor.resolved(.primaryGreen, in: design).color : nil,
+                fill: ready ? ContentButtonLook.fill(of: .green, in: ContentButtonState(state), appearance: design) : nil,
                 ink: FabricColor.resolved(ready ? .onPrimary : .composerGlyphIdle, in: design).color)
         }
         keyboardNavigation = { [weak self] in
             guard let self else { return false }
             return ShellWindow.keyboardNavigation(for: self)
         }
-        pointerHand.install(on: self)
+        pointerHand.install(on: self) { [weak self] in
+            guard let self else { return false }
+            return self.isEnabled && self.isTinted
+        }
     }
 
     /// The Send action is attached in code.
