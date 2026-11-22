@@ -25,7 +25,7 @@ struct SettingsWindowTests {
     }
 
     /// The list holds the account rows in the registry's order, then Add Account… (with the hairline at its foot, no row of
-    /// its own) and the nine panes with Agents right after Privacy & Security (`settingsPaneListOrderIsFixed`).
+    /// its own) and the ten panes with Agents right after Privacy & Security (`settingsPaneListOrderIsFixed`).
     @Test func settingsPaneListOrderIsFixed() {
         // Arrange
         let accounts = [ben, ava]
@@ -37,9 +37,9 @@ struct SettingsWindowTests {
         #expect(
             rows == [
                 .account(ben.key), .account(ava.key), .addAccount, .pane(.notifications), .pane(.appearance),
-                .pane(.messagesAndMedia), .pane(.calls), .pane(.privacyAndSecurity), .pane(.agents), .pane(.storage), .pane(.advanced), .pane(.accessibility),
+                .pane(.messagesAndMedia), .pane(.calls), .pane(.privacyAndSecurity), .pane(.agents), .pane(.storage), .pane(.sync), .pane(.advanced), .pane(.accessibility),
             ])
-        #expect(rows.map(\.height) == [32, 32, 49] + Array(repeating: 32, count: 9))
+        #expect(rows.map(\.height) == [32, 32, 49] + Array(repeating: 32, count: 10))
         #expect(rows.filter { $0.selectable == nil } == [.addAccount])
     }
 
@@ -162,7 +162,7 @@ struct SettingsWindowTests {
         let hidden = SettingsPaneKind.allCases.compactMap { none.badge(of: $0) }
 
         // Assert
-        #expect(shown == [nil, nil, nil, nil, .dot, .count(2), nil, nil, nil])
+        #expect(shown == [nil, nil, nil, nil, .dot, .count(2), nil, nil, nil, nil])
         #expect(hidden.isEmpty)
         #expect(SettingsCopy.accessibilityLabel(.agents, badge: .count(1)) == "Agents, 1 request waiting")
     }
@@ -205,10 +205,10 @@ struct SettingsWindowTests {
         let selectable = (0..<list.rows.count).filter { list.tableView(list.table, shouldSelectRow: $0) }
 
         // Assert
-        #expect(list.table.numberOfRows == 11)
+        #expect(list.table.numberOfRows == 12)
         #expect(list.rows[list.table.selectedRow] == .pane(.agents))
         #expect(selectable.map { list.rows[$0] }.contains(.addAccount) == false)
-        #expect(selectable.count == 10)
+        #expect(selectable.count == 11)
         #expect(added == 0)
     }
 }
