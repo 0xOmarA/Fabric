@@ -121,6 +121,40 @@ struct ConversationMenuTests {
         #expect(states == [[.on, .off], [.on, .off]])
     }
 
+    /// A shown tag name stands for every key behind it: one item, checked where the room has either key, cleared of both
+    /// in one press, and added with the account's `u.` key (C-267).
+    @Test func oneTagsItemCoversEveryKeyOfItsName() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
+            try await scene.tag(try RoomId("!room0:fabric.test"), ["work", "u.work"], in: account.key)
+        }
+        await open.waitUntilOwned()
+        let list = open.session.list
+        await open.scene.settle {
+            list.rows.contains { $0.id == .room(open.rooms[0], .userTag("work")) } && list.rows.contains { $0.id == .room(open.rooms[1], .rooms) }
+        }
+        let tagged = try #require(list.rows.first { $0.id == .room(open.rooms[0], .userTag("work")) })
+        let plain = try #require(list.rows.first { $0.id == .room(open.rooms[1], .rooms) })
+
+        // Act
+        let taggedMenu = try #require(list.rowMenu(tagged)?.items.first { $0.title == "Tags" }?.submenu)
+        let plainMenu = try #require(list.rowMenu(plain)?.items.first { $0.title == "Tags" }?.submenu)
+        let taggedStates = taggedMenu.items.filter { $0.title == "work" }.map(\.state)
+        let plainStates = plainMenu.items.filter { $0.title == "work" }.map(\.state)
+        plainMenu.performActionForItem(at: try #require(plainMenu.items.firstIndex { $0.title == "work" }))
+        let added = try await RoomActionsCompositionTests.waitForTagEdits(1, open, open.rooms[1])
+        taggedMenu.performActionForItem(at: try #require(taggedMenu.items.firstIndex { $0.title == "work" }))
+        let removed = try await RoomActionsCompositionTests.waitForTagEdits(2, open, open.rooms[0])
+        await open.close()
+
+        // Assert
+        #expect(taggedStates == [.on] && plainStates == [.off])
+        #expect(added == [.roomTags(open.rooms[1], .add(.unknown("u.work"), nil))])
+        #expect(removed.count == 2)
+        #expect(removed.contains(.roomTags(open.rooms[0], .remove(.unknown("work")))))
+        #expect(removed.contains(.roomTags(open.rooms[0], .remove(.unknown("u.work")))))
+    }
+
     /// For a guest Pin, Hide Alerts, Move to Low Priority and Tags › are hidden, since they need a full account, and
     /// Mark as Unread (the conversation is read) and Copy Link to Conversation stay; ⌥⌘M then shows the explanation that
     /// guest accounts can't change alerts and records nothing, and with no conversation shown it only beeps.
