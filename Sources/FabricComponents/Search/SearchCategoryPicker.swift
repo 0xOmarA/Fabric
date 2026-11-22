@@ -29,6 +29,15 @@ package final class SearchCategoryPicker: NSPopUpButton {
     /// Receives the chosen index in the caller's category order.
     package var chosen: (Int) -> Void = { _ in }
 
+    /// The chip look of the closed control, when the host gives one.
+    package var chipLook: SearchCategoryChipLook? {
+        didSet {
+            isBordered = chipLook == nil
+            invalidateIntrinsicContentSize()
+            needsDisplay = true
+        }
+    }
+
     /// A native pull-down anchored to the filter row.
     package init(accessibilityName: String) {
         super.init(frame: .zero, pullsDown: true)
@@ -46,9 +55,18 @@ package final class SearchCategoryPicker: NSPopUpButton {
         nil
     }
 
-    /// The measured native width fits the category name and its symbol.
+    /// The measured native width fits the category name and its symbol; with the chip look, the chip's width for the
+    /// category shown.
     override package var intrinsicContentSize: NSSize {
-        NSSize(width: super.intrinsicContentSize.width, height: Self.rowHeight)
+        chipLook?.size(of: face.title) ?? NSSize(width: super.intrinsicContentSize.width, height: Self.rowHeight)
+    }
+
+    /// With the chip look, draws the chip of the shown category; otherwise the native face.
+    override package func draw(_ dirtyRect: NSRect) {
+        if chipLook == nil {
+            super.draw(dirtyRect)
+        }
+        chipLook?.draw(face.title, symbol: face.image, in: bounds, appearance: effectiveAppearance, rightToLeft: userInterfaceLayoutDirection == .rightToLeft)
     }
 
     /// The selectable items, after the native pull-down's hidden title item.
@@ -97,5 +115,71 @@ package final class SearchCategoryPicker: NSPopUpButton {
     /// The click that only brings the app forward leaves the search unchanged.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         false
+    }
+}
+
+/// The ink, fill and optional edge of a chip in one appearance.
+package struct SearchCategoryChipColours {
+    /// The words, symbol and chevron.
+    package let ink: NSColor
+    /// The plate.
+    package let fill: NSColor
+    /// The outline, if any.
+    package let edge: NSColor?
+
+    /// Colours of a chip.
+    package init(ink: NSColor, fill: NSColor, edge: NSColor?) {
+        self.ink = ink
+        self.fill = fill
+        self.edge = edge
+    }
+}
+
+/// The filter chips' look, which the results kind chooser takes so the bar's dropdowns are one chip family (A123):
+/// symbol, gap, the shown category, gap, chevron, sized to the category shown.
+package struct SearchCategoryChipLook {
+    /// The chips' measured face.
+    package let face: SearchFilterChipFace
+    /// The chips' height.
+    package let height: CGFloat
+    /// The colours in an appearance.
+    package let colours: (NSAppearance) -> SearchCategoryChipColours
+    /// The chevron drawn in an ink.
+    package let chevron: (NSColor) -> NSImage?
+
+    /// A look of the chips' face, height, colours and chevron.
+    package init(
+        face: SearchFilterChipFace, height: CGFloat, colours: @escaping (NSAppearance) -> SearchCategoryChipColours,
+        chevron: @escaping (NSColor) -> NSImage?
+    ) {
+        self.face = face
+        self.height = height
+        self.colours = colours
+        self.chevron = chevron
+    }
+
+    /// The chip's size for `words` with its chevron; nil for no words.
+    func size(of words: String) -> NSSize? {
+        words.isEmpty ? nil : NSSize(width: ceil(face.width(words: words, end: .disclosure)), height: height)
+    }
+
+    /// Draws the chip of `words` with `symbol` in `bounds`.
+    @MainActor
+    func draw(_ words: String, symbol: NSImage?, in bounds: CGRect, appearance: NSAppearance, rightToLeft: Bool) {
+        let resolved = self.colours(appearance)
+        face.draw(
+            in: bounds, words: words, end: .disclosure, images: (Self.tinted(symbol, resolved.ink), chevron(resolved.ink)),
+            rightToLeft: rightToLeft, ink: resolved.ink, fill: resolved.fill, edge: resolved.edge)
+    }
+
+    /// A template symbol drawn in `ink`; any other picture as it is.
+    private static func tinted(_ image: NSImage?, _ ink: NSColor) -> NSImage? {
+        guard let image, image.isTemplate else { return image }
+        return NSImage(size: image.size, flipped: false) { rect in
+            image.draw(in: rect)
+            ink.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
     }
 }

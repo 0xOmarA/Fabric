@@ -145,8 +145,8 @@ package final class SearchFilterChip: NSButton {
         face.width(words: words, end: trailing.map { $0 == .xmark ? .removal : .disclosure })
     }
 
-    /// The shared rendering and geometry of the chip's face.
-    private static var face: SearchFilterChipFace {
+    /// The shared rendering and geometry of the chip's face, which the results kind chooser draws too (A123).
+    static var face: SearchFilterChipFace {
         let metrics = SearchPageMetrics.self
         return SearchFilterChipFace(
             metrics: .init(
