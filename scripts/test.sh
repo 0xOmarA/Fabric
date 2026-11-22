@@ -87,7 +87,8 @@
 # ends in) to the processes, the file with the most `@Test`s first, each to the process that holds the fewest so far;
 # every process but the last selects the tests of its own files (`^<Target>\..*/(?:<File>|...)\.swift:L:C$`, ANDed
 # with the caller's --filter) and the last selects the rest of the bundle by skipping every other process's pattern, so
-# each test runs in exactly one process, also one in a file added after the split was dealt. A suite with one process
+# each test runs in exactly one process, also one in a file added after the split was dealt. The filtered design
+# suite keeps the process-wide theme tests in their own process, as the named shards do. A suite with one process
 # keeps its label; otherwise each process is labelled <label>-<Target>, or <label>-<Target>-<n> for the n-th process of
 # a split bundle. The processes of one suite call run at most FABRIC_SUITE_PROCESS_WIDTH (the Mac's processor count) at
 # a time in numbered places, as unit's bundles do, and each writes its own log, event stream and xUnit report.
@@ -963,7 +964,8 @@ split_count() {
 # last (see the header): the target's Swift files (Tests/TARGET, by file name) dealt to COUNT processes, the file with
 # the most `@Test`s first (ties by name), each to the process holding the fewest so far (ties to the first); a file
 # without one goes to the last process, which also gets every test a pattern misses. A process dealt no file gets no
-# pattern, so a target of fewer files than COUNT runs in fewer processes.
+# pattern, so a target of fewer files than COUNT runs in fewer processes. The design file that sets the running
+# theme gets the first process to itself.
 split_patterns() {
     local pattern
     SPLIT_PATTERNS=()
@@ -981,6 +983,10 @@ split_patterns() {
             close($fh);
             my $found = () = $text =~ /\@Test\b/g;
             $tests{$name} += $found;
+        }
+        if ($target eq "FabricDesignTests" && delete $tests{"ThemeWindowRenders"}) {
+            print "^\Q$target\E\\..*/ThemeWindowRenders\\.swift:[0-9]+:[0-9]+\$\n";
+            --$count;
         }
         my @files = sort { $tests{$b} <=> $tests{$a} || $a cmp $b } grep { $tests{$_} > 0 } keys %tests;
         my @load = (0) x $count;
