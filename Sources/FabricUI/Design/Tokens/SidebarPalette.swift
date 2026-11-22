@@ -21,6 +21,15 @@ nonisolated package enum SidebarPalette: Sendable, Equatable {
         }
     }
 
+    /// The tone of the pane this palette paints, for the system controls on it: the workspace's wash, or the Direct
+    /// Messages surface, which is light in light mode and dark in dark mode.
+    package func paneTone(in appearance: DesignAppearance) -> PaneTone {
+        switch self {
+        case .workspace: .listPane(in: appearance)
+        case .directMessages: appearance.isDark ? .dark : .light
+        }
+    }
+
     /// Resolves a mark role while leaving non-list roles with their own design tokens.
     package func color(_ role: PaintRole, in appearance: DesignAppearance) -> NSColor {
         if case .theme(let role) = role { return color(role, in: appearance) }

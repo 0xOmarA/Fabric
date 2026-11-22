@@ -831,7 +831,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let text = stateText(line, role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, alignment: .center)
         let heading = NSMutableAttributedString(attributedString: text)
         heading.addAttribute(.foregroundColor, value: sidebarPalette.color(.listMeta, in: appearance), range: NSRange(location: 0, length: heading.length))
-        let tone = PaneTone.listPane(in: appearance)
+        let tone = sidebarPalette.paneTone(in: appearance)
         let status = SidebarEmptyFilterView(
             heading: heading, command: command, buttonAppearance: tone.controlAppearance(contrast: appearance), wrapsHeading: filter.tag != nil)
         showEmptyView(status, as: kind)
