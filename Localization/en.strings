@@ -2636,6 +2636,13 @@
 /* The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to). */
 "composerForwardNoDestination" = "The message wasn't forwarded because none of your conversations can take it right now.";
 
+/* Forward retry when the selected conversation is no longer eligible. */
+"forwardDestinationUnavailable" = "The message wasn't forwarded because the selected conversation can't take it right now.";
+
+/* The existing explanation and the confirmed destination of a failed forward in the sidebar. */
+/* @args reason:text, destination:text */
+"forwardFailureWithDestination" = "%1$@ The destination was %2$@.";
+
 /* Button that sends an unknown slash command as ordinary text. */
 "composerSendAsText" = "Send as Text";
 
