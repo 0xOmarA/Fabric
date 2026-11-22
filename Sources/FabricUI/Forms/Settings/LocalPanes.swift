@@ -128,9 +128,8 @@ struct AppearancePane: View {
     /// The pane.
     var body: some View {
         let values = model.values
-        VStack(alignment: .leading, spacing: 0) {
+        PrefsSectionStack {
             ThemeRows(model: themes)
-            PrefsSectionDivider()
             PrefsSection(LocalPaneCopy.textSize, description: LocalPaneCopy.textSizeDescription) {
                 PrefsTextSizeRow(
                     LocalPaneCopy.textSize, scale: Binding(get: { model.values.textScale }, set: { scale in model.change { $0.textScale = scale } }),
@@ -193,7 +192,7 @@ struct MessagesAndMediaPane: View {
     /// The pane.
     var body: some View {
         let values = model.values
-        VStack(alignment: .leading, spacing: 0) {
+        PrefsSectionStack {
             PrefsSection(LocalPaneCopy.linkPreviews) {
                 switch model.facts.linkPreviews {
                 case .offered:
@@ -206,7 +205,6 @@ struct MessagesAndMediaPane: View {
                     PrefsText(LocalPaneCopy.linkPreviewsNotOffered, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 }
             }
-            PrefsSectionDivider()
             PrefsSection(LocalPaneCopy.media) {
                 PrefsPopUpRow(
                     LocalPaneCopy.downloadLabel, items: LocalPaneCopy.limits,
@@ -214,12 +212,13 @@ struct MessagesAndMediaPane: View {
                         get: { SettingsLocalPanes.limits.firstIndex(of: values.downloadLimit) ?? 1 },
                         set: { index in model.change { $0.downloadLimit = SettingsLocalPanes.limits[index] } }),
                     help: LocalPaneCopy.downloadHelp)
-                PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache), button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache))
+                PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache),
+                                button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache),
+                                placement: .trailingWhenFits)
                 if model.facts.mediaCacheNotCleared {
                     PrefsErrorLine(LocalPaneCopy.mediaCacheNotCleared, retry: model.actions.clearMediaCache).padding(.top, 6)
                 }
             }
-            PrefsSectionDivider()
             PrefsSection(LocalPaneCopy.typing) {
                 PrefsCheckboxRow(
                     LocalPaneCopy.correctSpelling, help: LocalPaneCopy.correctSpellingHelp,
@@ -229,18 +228,18 @@ struct MessagesAndMediaPane: View {
             case .notOffered:
                 EmptyView()
             case .noAccount:
-                PrefsSectionDivider()
                 PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             case .account(let contents):
-                PrefsSectionDivider()
-                if let accountPicker {
-                    accountPicker.padding(.bottom, 16)
-                }
-                switch contents {
-                case .waiting(let message):
-                    PrefsText(message, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                case .ready(let section):
-                    ActivityLinesSection(model: section)
+                VStack(alignment: .leading, spacing: 0) {
+                    if let accountPicker {
+                        accountPicker.padding(.bottom, 16)
+                    }
+                    switch contents {
+                    case .waiting(let message):
+                        PrefsText(message, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    case .ready(let section):
+                        ActivityLinesSection(model: section)
+                    }
                 }
             }
         }
@@ -262,20 +261,21 @@ struct CallsPane: View {
                     kind: .warning, text: BannerText(title: LocalPaneCopy.microphoneBanner, body: ""),
                     action: StateAction(title: LocalPaneCopy.openPrivacySettings) { model.actions.openPrivacySettings(.microphone) })
             }
-            PrefsSection(LocalPaneCopy.camera) {
-                PrefsPopUpRow(
-                    label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + CallCameraLabels.names(for: facts.cameras),
-                    selection: Binding(
-                        get: { CameraRow.index(of: model.values.camera, in: facts.cameras) },
-                        set: { index in model.change { $0.camera = CameraRow.camera(at: index, in: facts.cameras) } }),
-                    help: LocalPaneCopy.cameraHelp)
-            }
-            PrefsSectionDivider()
-            PrefsSection(LocalPaneCopy.permissions) {
-                VStack(alignment: .leading, spacing: 8) {
-                    permission(.camera, facts.camera)
-                    permission(.microphone, facts.microphone)
-                    PrefsText(LocalPaneCopy.screenShare, role: .prefsHelp, colour: .fixed(.metaText))
+            PrefsSectionStack {
+                PrefsSection(LocalPaneCopy.camera) {
+                    PrefsPopUpRow(
+                        label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + CallCameraLabels.names(for: facts.cameras),
+                        selection: Binding(
+                            get: { CameraRow.index(of: model.values.camera, in: facts.cameras) },
+                            set: { index in model.change { $0.camera = CameraRow.camera(at: index, in: facts.cameras) } }),
+                        help: LocalPaneCopy.cameraHelp)
+                }
+                PrefsSection(LocalPaneCopy.permissions) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        permission(.camera, facts.camera)
+                        permission(.microphone, facts.microphone)
+                        PrefsText(LocalPaneCopy.screenShare, role: .prefsHelp, colour: .fixed(.metaText))
+                    }
                 }
             }
         }
@@ -285,7 +285,8 @@ struct CallsPane: View {
     private func permission(_ pane: CapturePrivacyPane, _ state: CapturePermissionState) -> some View {
         PrefsStatusLine(
             LocalPaneCopy.permission(pane, state),
-            button: state == .notAllowed ? PrefsButton(LocalPaneCopy.openPrivacySettings) { model.actions.openPrivacySettings(pane) } : nil)
+            button: state == .notAllowed ? PrefsButton(LocalPaneCopy.openPrivacySettings) { model.actions.openPrivacySettings(pane) } : nil,
+            placement: .trailingWhenFits)
     }
 }
 
@@ -318,7 +319,7 @@ struct AdvancedPane: View {
 
     /// The pane.
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        PrefsSectionStack {
             PrefsSection(LocalPaneCopy.messageSearch) {
                 let usesNewSearch = model.values.searchEngine == .searchFile
                 PrefsButtonRow([
