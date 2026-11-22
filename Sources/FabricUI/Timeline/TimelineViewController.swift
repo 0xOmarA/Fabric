@@ -556,12 +556,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
             countedBeyond = nil
             shownReachLiveEnd = false
             shownHoldsNewest = false
-            hideJumpPill()
+            hideJumpPill(animated: false)
             jumpTracker = JumpPillTracker()
             pendingNewLine = false
             barSince = nil
             placeUnreadBar()
-            showAbovePills(.none)
+            showAbovePills(.none, animated: false)
             searchJump = nil
             adoptExpectedPlace(for: model)
             table.reloadData()
@@ -1220,42 +1220,47 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         // The pills sit under the bar while it shows.
         let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + TranscriptOverlayMetrics.gap
-        let shown = [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
-        let sizes = shown.map(\.intrinsicContentSize)
-        let total = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(shown.count - 1, 0)) * 8
-        var x = ((view.bounds.width - total) / 2).rounded()
-        for (pill, size) in zip(shown, sizes) {
-            let top = view.isFlipped ? below : view.bounds.height - below - size.height
-            pill.frame = NSRect(x: x, y: top, width: size.width, height: size.height)
-            x += size.width + 8
+        let shown = visibleJumpPills
+        let frames = TranscriptOverlayMetrics.jumpFrames(
+            sizes: shown.map(\.intrinsicContentSize), in: view.bounds, top: below, flipped: view.isFlipped)
+        for (pill, frame) in zip(shown, frames) {
+            pill.frame = frame
         }
         placeUnreadLandingCover()
         // The sticky date pill gives way to the jump pills, which sit where it would.
         placeStickyDate()
     }
 
+    /// Includes departing capsules until their visual has faded.
+    private var visibleJumpPills: [NewMessagesCapsule] {
+        [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
+    }
+
     /// Shows the up pills of `pills`, each in the view only while it shows, and lays the row of pills out again.
-    func showAbovePills(_ pills: AbovePills) {
+    func showAbovePills(_ pills: AbovePills, animated: Bool = true) {
         abovePills = pills
         // The bar says what the unread pill would, and scrolls to the same place.
-        show(unreadAbovePill, count: unreadBar.isHidden ? pills.unread : nil)
-        show(mentionsAbovePill, count: pills.mentions.isEmpty ? nil : pills.mentions.count)
+        show(unreadAbovePill, count: unreadBar.isHidden ? pills.unread : nil, animated: animated)
+        show(mentionsAbovePill, count: pills.mentions.isEmpty ? nil : pills.mentions.count, animated: animated)
         layoutJumpPill()
     }
 
-    /// Shows `pill` with `count`, or takes it out of the view when `count` is nil.
-    private func show(_ pill: NewMessagesCapsule, count: Int?) {
-        guard let count else {
-            pill.isHidden = true
-            pill.removeFromSuperview()
-            return
-        }
-        if pill.count != count {
-            pill.update(count: count)
-        }
-        pill.isHidden = false
-        if !pill.isDescendant(of: view) {
-            view.addSubview(pill)
+    /// Shows the new count or lets the visual leave its reserved position before the strip recentres.
+    private func show(_ pill: NewMessagesCapsule, count: Int?, animated: Bool = true) {
+        if let count {
+            if pill.count != count { pill.update(count: count) }
+            pill.offer(in: view, fade: animated ? MotionToken.quick.seconds : 0)
+        } else if animated {
+            let clock = environment.clock
+            let deadline = clock.now().advanced(by: MotionToken.quick.duration)
+            pill.withdraw(fade: MotionToken.quick.seconds, wait: { try await clock.sleep(until: deadline) }) { [weak self] in
+                self?.layoutJumpPill()
+            }
+            if let window = FormKit.window(of: pill), window.firstResponder === pill.button {
+                window.selectNextKeyView(pill.button)
+            }
+        } else {
+            pill.removeImmediately()
         }
     }
 
@@ -1361,12 +1366,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The count the unread-above pill shows, or nil while it is hidden (tests and diagnostics).
     package var unreadAbovePillCount: Int? {
-        unreadAbovePill.isHidden ? nil : abovePills.unread
+        unreadAbovePill.isOffered ? abovePills.unread : nil
     }
 
     /// The count the mentions-above pill shows, or nil while it is hidden (tests and diagnostics).
     package var mentionsAbovePillCount: Int? {
-        mentionsAbovePill.isHidden ? nil : abovePills.mentions.count
+        mentionsAbovePill.isOffered ? abovePills.mentions.count : nil
     }
 
     /// Shows the jump pill with `count` more messages below. The pill is in the view only while it shows, so nothing
@@ -1379,13 +1384,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The count the jump pill shows, or nil while it is hidden (tests and diagnostics).
     package var jumpPillCount: Int? {
-        newMessagesPill.isHidden ? nil : unseenBelow
+        newMessagesPill.isOffered ? unseenBelow : nil
     }
 
     /// Hides the jump pill and forgets the unseen count.
-    func hideJumpPill() {
+    func hideJumpPill(animated: Bool = true) {
         unseenBelow = 0
-        show(newMessagesPill, count: nil)
+        show(newMessagesPill, count: nil, animated: animated)
         layoutJumpPill()
     }
 
@@ -1489,7 +1494,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let top = view.isFlipped ? scrollView.frame.minY : scrollView.frame.maxY - height
         stickyDate.frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
         let stuck = placed.map { displayed[$0.separator].id }
-        if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, abovePills == .none, newMessagesPill.isHidden,
+        if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, visibleJumpPills.isEmpty,
             unreadBar.isHidden
         {
             let label = DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale)

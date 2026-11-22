@@ -18,4 +18,15 @@ nonisolated package enum TranscriptOverlayMetrics {
     package static let typingDot: CGFloat = 4
     /// The C59 gap between the typing dots and text.
     static let typingGap: CGFloat = 6
+    /// Places the currently visible transcript jump capsules, including any that are fading out.
+    package static func jumpFrames(sizes: [CGSize], in bounds: CGRect, top: CGFloat, flipped: Bool) -> [CGRect] {
+        let used = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(sizes.count - 1, 0)) * gap
+        var x = bounds.minX + ((bounds.width - used) / 2).rounded()
+        return sizes.map { size in
+            let y = flipped ? bounds.minY + top : bounds.maxY - top - size.height
+            let frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
+            x += size.width + gap
+            return frame
+        }
+    }
 }
