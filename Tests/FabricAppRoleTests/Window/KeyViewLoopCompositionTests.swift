@@ -18,13 +18,13 @@ struct KeyViewLoopCompositionTests {
     /// enabled control that shows, the toolbar's and both composers' included, closes, and runs through the regions in
     /// 3.32.5's order; in the conversation card the header's buttons come before the tabs, the tabs before the
     /// transcript, the transcript before the composer, and the composer's text view before its buttons.
+    /// The card's slide keeps pictures of the old layout up until Core Animation ends it; the loop is read at rest.
     @Test func keyViewLoopReachesEveryControl() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
         let controller = open.window
         let window = try #require(controller.window)
-        // The card's slide keeps pictures of the old layout up until Core Animation ends it; the loop is read at rest.
         controller.shell.cancelRightCardTransition()
 
         // Act

@@ -17,7 +17,7 @@ struct FormCaretMemoryTests {
         let root = NSView(frame: CGRect(x: 0, y: 0, width: 240, height: 60))
         root.addSubview(field)
         root.addSubview(other)
-        let window = NSWindow(contentRect: root.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: root.frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = root
         defer { window.close() }
