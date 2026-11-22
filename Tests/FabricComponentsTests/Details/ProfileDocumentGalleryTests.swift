@@ -26,6 +26,9 @@ struct ProfileDocumentGalleryTests {
         profile.showPresence(.online, online: .systemGreen, away: .secondaryLabelColor)
         let primary = NSButton(title: "Message", target: nil, action: nil)
         let more = NSButton()
+        more.title = ""
+        more.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "More")
+        more.imagePosition = .imageOnly
         profile.addSubview(primary)
         profile.addSubview(more)
         profile.actionSlots = [.init(primary, overflow: false), .init(more, overflow: true)]
