@@ -34,6 +34,19 @@ package enum WrongListingStore {
         try txn.execute(WrongListingDelete.ofUser, nid, effect: .changes([.trust: [.user(user)]]))
     }
 
+    /// Every device ID of `user` that gets no room keys because its keys don't check out, in device order: the devices the
+    /// last answer listed wrongly, and the listed devices whose keys the server changed while they stayed listed (C64), which
+    /// are never recipients either. What the composer's line, a sent message's menu and the person's page count, so a device
+    /// left out is never left out silently (the owner's report 9 of 2026-11-22).
+    package static func refusedDevices<Source: CryptoStateSource & ~Copyable>(of user: UserNid, in source: borrowing Source)
+        throws(StoreFailure) -> [String]
+    {
+        let wrong = try listings(of: user, in: source).map(\.device)
+        let changed = try DeviceStore.devices(of: user, in: source).filter { $0.listing == .listed && $0.conflict == .serverChangedKeys }
+            .map(\.id.rawValue)
+        return Array(Set(wrong + changed)).sorted()
+    }
+
     /// The wrongly listed devices of `user`, in device order.
     package static func listings<Source: CryptoStateSource & ~Copyable>(of user: UserNid, in source: borrowing Source) throws(StoreFailure)
         -> [WrongListing]

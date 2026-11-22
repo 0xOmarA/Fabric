@@ -2833,7 +2833,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Back button of a first-run page.
     case firstRunBack
 
-    /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages.
+    /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages, and clients that hide messages from unverified devices hide what is sent from it.
     case bannerThisMacUnverified
 
     /// The link of the foot banner of an unverified Mac, which starts verifying it.
@@ -3412,6 +3412,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
     case composerTrustUnreadDevicesMany
 
+    /// The composer's trust row in an encrypted conversation while this Mac is not verified by the account's identity: clients that follow the specification do not show messages from an unverified device, so people here may not see what is sent. Its button is Verify This Mac….
+    case composerTrustThisMacUnverified
+
+    /// The help of the composer's trust row about this Mac not being verified.
+    case composerTrustThisMacUnverifiedHelp
+
     /// The composer's trust row when one of a person's devices failed the check of its keys (EI 1.14: its own signature does not hold, or it is listed under another device's ID): Fabric never sends it keys; signing in again on it gives it keys that pass.
     case composerTrustWronglyListedOne
 
@@ -3505,6 +3511,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// What happens next for a person whose devices were still on their way, under the menu row that names them.
     case actionsMenuUnreadablePendingFix
+
+    /// A sent message's menu row, first, when the message was sent from this Mac and this Mac is not verified: apps that follow the specification hide messages from unverified devices.
+    case actionsMenuUnreadableThisMacUnverified
+
+    /// What the user can do, under the menu row about a message sent from this unverified Mac.
+    case actionsMenuUnreadableThisMacUnverifiedFix
 
     /// A sent message's menu row naming a person one of whose devices failed the check of its keys, which Fabric sends no key.
     case actionsMenuUnreadableListedWronglyOne
@@ -10624,7 +10636,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .bannerThisMacUnverified:
             return L10nTemplate(segments: [
-                .literal("This Mac isn't verified, so it can't read your earlier encrypted messages."),
+                .literal("This Mac isn't verified, so it can't read your earlier encrypted messages, and some people won't see what you send from it."),
             ])
         case .bannerVerifyThisMac:
             return L10nTemplate(segments: [
@@ -11465,6 +11477,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer."),
             ])
+        case .composerTrustThisMacUnverified:
+            return L10nTemplate(segments: [
+                .literal("This Mac isn't verified, so people whose apps hide messages from unverified devices won't see what you send here."),
+            ])
+        case .composerTrustThisMacUnverifiedHelp:
+            return L10nTemplate(segments: [
+                .literal("Verify this Mac with another device you're signed in on, or enter your recovery key. Until then, apps that follow the Matrix rules for unverified devices hide what you send from it."),
+            ])
         case .composerTrustWronglyListedOne:
             return L10nTemplate(segments: [
                 .literal("One of "),
@@ -11629,6 +11649,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsMenuUnreadablePendingFix:
             return L10nTemplate(segments: [
                 .literal("Fabric sends the key as soon as their devices arrive."),
+            ])
+        case .actionsMenuUnreadableThisMacUnverified:
+            return L10nTemplate(segments: [
+                .literal("Some people may not see this: it was sent from this Mac, which isn't verified"),
+            ])
+        case .actionsMenuUnreadableThisMacUnverifiedFix:
+            return L10nTemplate(segments: [
+                .literal("Verify this Mac in Settings › Privacy & security, and their apps show it."),
             ])
         case .actionsMenuUnreadableListedWronglyOne:
             return L10nTemplate(segments: [
@@ -24469,7 +24497,7 @@ package enum L10n {
         resolver.render(.firstRunBack, arguments: [])
     }
 
-    /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages.
+    /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages, and clients that hide messages from unverified devices hide what is sent from it.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -26055,6 +26083,22 @@ package enum L10n {
         resolver.render(.composerTrustUnreadDevicesMany, arguments: [.integer(count)])
     }
 
+    /// The composer's trust row in an encrypted conversation while this Mac is not verified by the account's identity: clients that follow the specification do not show messages from an unverified device, so people here may not see what is sent. Its button is Verify This Mac….
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustThisMacUnverified(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustThisMacUnverified, arguments: [])
+    }
+
+    /// The help of the composer's trust row about this Mac not being verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustThisMacUnverifiedHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustThisMacUnverifiedHelp, arguments: [])
+    }
+
     /// The composer's trust row when one of a person's devices failed the check of its keys (EI 1.14: its own signature does not hold, or it is listed under another device's ID): Fabric never sends it keys; signing in again on it gives it keys that pass.
     ///
     /// - Parameters:
@@ -26331,6 +26375,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsMenuUnreadablePendingFix(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsMenuUnreadablePendingFix, arguments: [])
+    }
+
+    /// A sent message's menu row, first, when the message was sent from this Mac and this Mac is not verified: apps that follow the specification hide messages from unverified devices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableThisMacUnverified(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableThisMacUnverified, arguments: [])
+    }
+
+    /// What the user can do, under the menu row about a message sent from this unverified Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableThisMacUnverifiedFix(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableThisMacUnverifiedFix, arguments: [])
     }
 
     /// A sent message's menu row naming a person one of whose devices failed the check of its keys, which Fabric sends no key.

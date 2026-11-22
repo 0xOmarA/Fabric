@@ -95,6 +95,41 @@ struct ComposerTrustRowTests {
         #expect(reviews == 1)
     }
 
+    /// This Mac not verified (the owner's report 9): every person here whose client follows the specification hides what is
+    /// sent from it, so the row says so before anything but a changed identity, its Verify This Mac… asks the host to start
+    /// verifying, and its close covers this Mac's line itself (the host keeps it closed until the next launch); it never
+    /// blames the people here.
+    @Test func anUnverifiedMacSaysPeopleMayNotSeeWhatIsSentAndOffersVerifyThisMac() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
+        var verifies = 0
+        var reviews = 0
+        surface.verifyThisMac = { verifies += 1 }
+        surface.reviewDevices = { reviews += 1 }
+        let unsigned = [UnsignedDevicesOwner(user: Self.bob, name: UserText("Bob"), devices: 1)]
+
+        // Act
+        surface.showTrust(ConversationTrust(changed: [], unsigned: unsigned, thisMacUnverified: true))
+        ComposerSurfaceTests.lay(surface)
+        let words = Self.plain(surface.trustRow.sentence.stringValue)
+        let link = surface.trustReview.isHidden ? nil : surface.trustReview.title
+        let closable = !surface.trustClose.isHidden
+        _ = surface.trustReview.sendAction(surface.trustReview.action, to: surface.trustReview.target)
+        let behindChange = ComposerTrustCopy(
+            ConversationTrust(changed: [HeldPerson(user: Self.alice, name: UserText("Alice"), verified: true)], unsigned: [], thisMacUnverified: true))
+
+        // Assert
+        #expect(words == "This Mac isn't verified, so people whose apps hide messages from unverified devices won't see what you send here.")
+        #expect(link == "Verify This Mac…")
+        #expect(closable)
+        #expect(ComposerTrustCopy(ConversationTrust(changed: [], unsigned: unsigned, thisMacUnverified: true))?.covers == [ComposerTrustCopy.thisMacCover])
+        #expect(verifies == 1)
+        #expect(reviews == 0)
+        #expect(behindChange?.offersReview == true)
+        #expect(!ConversationTrust(changed: [], unsigned: [], thisMacUnverified: true).isQuiet)
+    }
+
     /// Review Devices sits on the first line of a wrapped trust notice.
     @Test func wrappedTrustNoticeAlignsItsActionWithTheFirstLine() throws {
         // Arrange

@@ -193,6 +193,49 @@ struct ConversationTrustCompositionTests {
         #expect(signed == .quiet)
     }
 
+    /// This Mac not cross-signed by the account's identity (the owner's report 9): the composer of an encrypted conversation
+    /// says people whose clients hide messages from unverified devices won't see what is sent here, with Verify This Mac…;
+    /// once the identity signs this Mac, the row goes. Each state arrives in its own commit.
+    @Test func anUnverifiedMacIsSaidAboveTheBoxUntilTheIdentitySignsIt() async throws {
+        // Arrange
+        let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+        let identity = try SceneCrossSigning.create(for: AppScene.me)
+        let secrets = try OlmAccountSecrets.generate()
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]])
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+        let quietAtFirst = await Self.statement(of: open)
+        let unsignedMac = try identity.deviceKeys(open.account.deviceId, secrets: secrets, crossSigned: false)
+        let signedMac = try identity.deviceKeys(open.account.deviceId, secrets: secrets, crossSigned: true)
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        let install: ([DeviceKeysObject]) async throws -> Void = { devices in
+            _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+                try identity.install(devices, in: &txn)
+            }
+        }
+
+        // Act
+        try await install([unsignedMac])
+        var unverified = ConversationTrust.quiet
+        await open.scene.settle {
+            unverified = open.window.timeline.model?.trust?.state ?? .quiet
+            return unverified.thisMacUnverified && Self.shows(unverified, in: open)
+        }
+        let words = Self.plain(Self.surface(open).trustRow.sentence.stringValue)
+        let link = Self.surface(open).trustReview.isHidden ? nil : Self.surface(open).trustReview.title
+        try await install([signedMac])
+        await open.scene.settle { Self.shows(.quiet, in: open) && open.window.timeline.model?.trust?.state == .quiet }
+        let signed = await Self.statement(of: open)
+        await open.close()
+
+        // Assert
+        #expect(quietAtFirst == .quiet)
+        #expect(unverified.thisMacUnverified)
+        #expect(words == Self.plain(L10n.composerTrustThisMacUnverified()))
+        #expect(link == L10n.timelineVerifyThisMac())
+        #expect(signed == .quiet)
+    }
+
     /// Alice's server lists a phone of hers wrongly (EI 1.14): the composer says she has a device that cannot read what is
     /// sent, with no button; the account's choice of every device leaves the sentence, since the phone gets no key under
     /// any choice; once an answer lists nothing wrongly, the row goes. Each state arrives in its own commit.

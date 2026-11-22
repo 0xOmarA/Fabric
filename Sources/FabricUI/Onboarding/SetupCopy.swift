@@ -408,7 +408,8 @@ nonisolated package enum SetupCopy {
     /// Verify This Mac's title.
     package static let verifyTitle = "Verify this Mac"
     /// Verify This Mac's body.
-    package static let verifyBody = "Confirm it's you so this Mac can read your encrypted messages."
+    package static let verifyBody =
+        "Confirm it's you so this Mac can read your encrypted messages. If you skip this for now, people whose apps hide messages from unverified devices won't see what you send from this Mac until you verify it."
     /// Verify This Mac's first method.
     package static let useAnotherDevice = "Use Another Device"
     /// Verify This Mac's second method.

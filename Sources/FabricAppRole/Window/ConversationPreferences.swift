@@ -34,6 +34,8 @@ nonisolated package final class ConversationPreferences: Sendable {
     private let dismissals: Mutex<[String: [String]]>
     /// Keeps the closed lines after each change.
     private let persistDismissals: @Sendable ([String: [String]]) -> Void
+    /// The accounts whose line about this Mac not being verified was closed in this launch; kept in memory only.
+    private let thisMacClosed = Mutex<Set<AccountKey>>([])
 
     /// Switches holding `values` and closed lines holding `dismissals`, each change kept through `persist` and
     /// `persistDismissals`.
@@ -67,6 +69,17 @@ nonisolated package final class ConversationPreferences: Sendable {
     package func closedUnverifiedDevices(of room: RoomId, account: AccountKey) -> Set<String> {
         let key = Self.dismissalKey(room: room, account: account)
         return dismissals.withLock { Set($0[key] ?? []) }
+    }
+
+    /// Whether the person closed the line about this Mac not being verified in this launch, for `account`.
+    package func thisMacLineClosed(account: AccountKey) -> Bool {
+        thisMacClosed.withLock { $0.contains(account) }
+    }
+
+    /// Records that the person closed the line about this Mac not being verified: it stays closed in every conversation of
+    /// `account` until the next launch, and is never written down (the lead's decision of 2026-11-22).
+    package func closeThisMacLine(account: AccountKey) {
+        thisMacClosed.withLock { _ = $0.insert(account) }
     }
 
     /// Records that the person closed the line in `room` of `account` while it covered `devices`.

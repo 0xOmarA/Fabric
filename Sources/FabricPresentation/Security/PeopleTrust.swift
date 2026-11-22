@@ -57,7 +57,7 @@ nonisolated package enum PeopleTrust {
         guard case .interned(let nid) = try snapshot.lookup(user) else {
             return PersonTrust(standing: standing)
         }
-        return PersonTrust(standing: standing, wronglyListed: try WrongListingStore.listings(of: nid, in: snapshot).count)
+        return PersonTrust(standing: standing, wronglyListed: try WrongListingStore.refusedDevices(of: nid, in: snapshot).count)
     }
 
     /// The people of `room` whose trust the window shows: its joined and invited members other than `account`, in the

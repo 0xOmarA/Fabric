@@ -75,17 +75,18 @@ package enum WithheldShareRecord {
         try txn.execute(WithheldShareDelete.one, Parameters(session.rawValue, user, ""), effect: .bookkeeping)
     }
 
-    /// Records the devices of `users` their server listed wrongly as not getting `session`'s key, from `fromIndex`, the
+    /// Records the devices of `users` whose keys don't check out (listed wrongly, or keys changed while listed, C64) as not
+    /// getting `session`'s key, from `fromIndex`, the
     /// message the send uses; a device already recorded keeps the first message it missed. No notice goes out: the device
     /// is none Fabric knows.
     static func listedWrongly(_ users: [UserNid], session: FabricCore.MegolmSessionId, fromIndex: UInt32, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
         for user in users {
-            for listing in try WrongListingStore.listings(of: user, in: txn) {
+            for refused in try WrongListingStore.refusedDevices(of: user, in: txn) {
                 try txn.execute(
                     WithheldShareFirst.insert,
-                    Parameters(session.rawValue, user, listing.device, WithheldCode.blacklisted.wireValue, Int64(fromIndex), KeyRefusalReason.listedWrongly),
+                    Parameters(session.rawValue, user, refused, WithheldCode.blacklisted.wireValue, Int64(fromIndex), KeyRefusalReason.listedWrongly),
                     effect: .bookkeeping)
             }
         }
