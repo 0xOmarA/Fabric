@@ -1,4 +1,4 @@
-"""H24. Search shortcuts move focus, scope the query, and select a result in the app's own window."""
+"""H24K. Search shortcuts move focus, scope the query, and select a result in the app's own window."""
 
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ def keys(app: kit.App, target: str, *tokens: str) -> str:
     return app.ax("keys", target, *tokens, backend=backends.IN_APP).stdout
 
 
-@row("H24", "Slack search keys reach the toolbar and the search results", unlocked=True)
-def h24(t: Row) -> None:
+@row("H24K", "Slack search keys reach the toolbar and the search results", unlocked=True)
+def h24k(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     tag = secrets.token_hex(2)
