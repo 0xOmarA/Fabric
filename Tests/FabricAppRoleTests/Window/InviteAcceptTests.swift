@@ -192,6 +192,7 @@ struct InviteAcceptTests {
         joins.forEach { transport.hold(.post, $0) }
         await open.waitUntilOwned()
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        await open.scene.settle { !open.window.paneCurtainShows }
         let window = try #require(open.window.window as? ShellWindow)
         window.keyboardNavigation = { true }
         let oldComposer = try #require(open.window.pane.composer?.textView)

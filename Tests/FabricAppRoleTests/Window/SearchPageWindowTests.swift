@@ -443,6 +443,9 @@ struct SearchPageWindowTests {
         let open = try await OpenWindow.launch(rooms: 2, messages: 0, extra: [message], state: Self.privateRooms, time: ManualTimeSource()) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: room, of: account.key)
         }
+        // The first Home visit opened the newest conversation, the result's (A61); the window shows none instead.
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let window = try #require(open.window.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
         let corpus = try Self.corpus(rooms: [room], messages: [(event, room, body)])

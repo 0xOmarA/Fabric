@@ -395,7 +395,7 @@ struct WindowFocusOrderTests {
         let collapsed = try Self.press(.forward, times: 3, in: window, reading: open.window)
         open.window.perform(.toggleSidebar)
         try await open.show(try RoomId("!invite:fabric.test"), expecting: .invited)
-        await open.scene.settle { open.window.pane.standing != .composer }
+        await open.scene.settle { open.window.pane.standing != .composer && !open.window.paneCurtainShows }
         window.makeFirstResponder(open.session.list.table)
         let invite = try Self.press(.forward, times: 3, in: window, reading: open.window)
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
