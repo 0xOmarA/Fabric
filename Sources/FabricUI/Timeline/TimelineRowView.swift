@@ -894,7 +894,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         layoutInlineAction(drawing.inlineAction)
         layoutPollOptions(drawing.pollOptions)
         layoutPollFaces(drawing.pollFaces, photos: configuration.photos)
-        layoutPollFaceTargets(drawing.pollFaces)
+        layoutPollFaceTargets(drawing.pollTallies)
         layoutPollEnd(drawing.pollEnd)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
