@@ -1078,6 +1078,39 @@ struct SidebarListControllerTests {
         #expect(after == (true, false))
     }
 
+    /// An unread conversation with no mention below the visible rows gets Slack's "Unread messages" capsule and a rule
+    /// at the list's foot; the capsule's click brings the row into view, and with the list's end in view both go (C-421).
+    @Test func unreadMessagesBelowTheFoldGetTheCapsuleAndAFootRule() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let rooms = (0..<20).map { Self.id("read\($0)") }
+        let waiting = Self.id("waiting")
+        try await store.joinAll((rooms + [waiting]).map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
+        try await store.sync(
+            rooms.enumerated().map { ListsMessage("$r\($0)", in: $1, body: "hi", at: 1_700_000_200_000 + Int64($0) * 1_000) } + [
+                ListsMessage("$waiting", in: waiting, from: ListsStore.alice, body: "are you around", at: 1_700_000_100_000)
+            ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.last?.id == waiting && list.displayed.last.map { if case .notify = $0.badge { true } else { false } } == true && window.scheduler.state == .paused }
+        let waitingRow = try #require(list.row(of: waiting))
+        let before = (list.mentionsCapsule.isHidden, list.mentionsCapsule.shownCaption, list.mentionsCapsule.direction, list.footEdge.isHidden)
+
+        // Act
+        list.mentionsCapsule.button.performClick(nil)
+        window.window.layoutIfNeeded()
+        let visible = list.table.rows(in: list.table.visibleRect)
+        let after = (list.mentionsCapsule.isHidden, list.footEdge.isHidden)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(before.0 == false && before.1 == "Unread messages" && before.2 == .below)
+        #expect(before.3 == false && list.footEdge.frame.height == 1)
+        #expect(NSLocationInRange(waitingRow, visible))
+        #expect(after == (true, true))
+    }
+
     /// A section header scrolled out of view whose "first" flag changes (Favourites appears above Rooms) is asked for
     /// its new height: Rooms' header grows from 28 to 38 pt though its view was not loaded.
     @Test func scrolledOffHeaderTakesItsNewHeight() async throws {

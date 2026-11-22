@@ -1221,6 +1221,46 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
+    /// The table rows whose names read unread, the open conversation aside: what "Unread messages" points at (C-421).
+    private var unreadRows: [Int] {
+        rows.indices.filter { index in
+            guard let item = rows[index].item, item.id != selectedRoom else {
+                return false
+            }
+            return RowNameWeight.isBold(item)
+        }
+    }
+
+    /// What the capsule points at: the rows with an unread mention while one is out of view, else every unread row
+    /// while one is out of view, as Slack's sidebar offers "Unread messages" (C-421); nil when every one is in view.
+    private var capsuleTarget: (rows: [Int], direction: UnreadMentionsDirection, mentions: Bool)? {
+        let visible = visibleRows
+        let mentions = mentionRows
+        if let direction = UnreadMentionsDirection.of(mentionRows: mentions, visible: visible) {
+            return (mentions, direction, true)
+        }
+        let unread = unreadRows
+        return UnreadMentionsDirection.of(mentionRows: unread, visible: visible).map { (unread, $0, false) }
+    }
+
+    /// The 1 pt rule at the list's foot, shown while rows continue below the visible ones, so a row cut by the footer
+    /// or the pane's edge reads as scrolled, not broken (C-421).
+    package let footEdge = SidebarDropLayerView()
+
+    /// Places and shows the foot rule.
+    private func updateFootEdge() {
+        guard isViewLoaded else {
+            return
+        }
+        if !view.subviews.contains(where: { $0 === footEdge }) {
+            view.addSubview(footEdge, positioned: .above, relativeTo: scrollView)
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        footEdge.isHidden = table.bounds.height - visible.maxY <= 0.5
+        footEdge.fill = sidebarPalette.color(.listRule, in: sidebarPalette.appearance(view.effectiveAppearance))
+        footEdge.frame = NSRect(x: scrollView.frame.minX, y: scrollView.frame.minY, width: scrollView.frame.width, height: 1)
+    }
+
     /// The table rows in view.
     private var visibleRows: Range<Int> {
         let range = table.rows(in: scrollView.contentView.documentVisibleRect)
@@ -1232,7 +1272,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// host, the pane's `list-capsule-host`, as large as the capsule; a hidden capsule's host leaves the view tree, so no
     /// glass of it is ever drawn.
     private func updateMentionsCapsule() {
-        guard isViewLoaded, let direction = UnreadMentionsDirection.of(mentionRows: mentionRows, visible: visibleRows) else {
+        updateFootEdge()
+        guard isViewLoaded, let target = capsuleTarget else {
             mentionsCapsule.isHidden = true
             if case .attached = capsulePlacement {
                 mentionsCapsuleHost.removeFromSuperview()
@@ -1240,8 +1281,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
             }
             return
         }
-        if mentionsCapsule.direction != direction || mentionsCapsule.isHidden {
-            mentionsCapsule.show(direction)
+        let direction = target.direction
+        if target.mentions {
+            if mentionsCapsule.direction != direction || mentionsCapsule.isHidden || mentionsCapsule.shownCaption != L10n.listUnreadMentions() {
+                mentionsCapsule.show(direction)
+            }
+        } else if mentionsCapsule.direction != direction || mentionsCapsule.isHidden || mentionsCapsule.shownCaption != L10n.listUnreadMessages() {
+            let spoken = direction == .below ? L10n.a11yUnreadMessagesBelow() : L10n.a11yUnreadMessagesAbove()
+            mentionsCapsule.show(direction, caption: L10n.listUnreadMessages(), spoken: spoken)
         }
         if case .detached = capsulePlacement {
             view.addSubview(mentionsCapsuleHost)
@@ -1257,10 +1304,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Scrolls the nearest row with an unread mention into view; the selection stays.
     @objc private func scrollToUnreadMention(_ sender: Any?) {
-        let visible = visibleRows
-        guard let direction = UnreadMentionsDirection.of(mentionRows: mentionRows, visible: visible),
-            let row = direction.nearest(of: mentionRows, visible: visible)
-        else {
+        guard let target = capsuleTarget, let row = target.direction.nearest(of: target.rows, visible: visibleRows) else {
             return
         }
         let clearance = mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
