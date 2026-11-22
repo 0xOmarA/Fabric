@@ -73,6 +73,36 @@ class SelectorTests(unittest.TestCase):
         self.assertEqual(plan["filters"], {"unit": {"FabricSyncTests": None}})
         self.assertIn("OtherTests", plan["retry"]["targets"])
 
+    def test_timeline_model_runs_the_targets_that_missed_the_live_proof(self):
+        package = {**PACKAGE, "targets": PACKAGE["targets"] + [
+            target("FabricPresentation", "regular"),
+            target("FabricPresentationTests", "test", "FabricPresentation"),
+            target("FabricRuntimeTests", "test"),
+            target("FabricSystemTests", "test"),
+            target("FabricCapabilityTests", "test"),
+        ]}
+        classes = (CLASSES + "FabricPresentationTests unit\nFabricRuntimeTests unit\n"
+                   "FabricSystemTests system\nFabricCapabilityTests integration\n")
+        path = "Sources/FabricPresentation/Timeline/"
+        plan = self.select(change(path + "TimelineModel.swift"), package=package, classes=classes)
+        self.assertEqual(plan["scope"], "affected")
+        self.assertEqual(plan["filters"], {
+            "unit": {"FabricPresentationTests": None, "FabricRuntimeTests": None},
+            "system": {"FabricSystemTests": None},
+            "integration": {"FabricCapabilityTests": None},
+        })
+        missed = (
+            "FabricRuntimeTests.FillHistoryRuntimeTests/fillHistoryRunsInWhicheverProcessOwns(role:)",
+            "FabricSystemTests.PlacementRaceSystemTests/evictedAndRepaginatedHistoryNeverNotifies()",
+            "FabricCapabilityTests.OwnPictureCapabilityTests/ownPictureSetElsewhereShowsOnTheRailAndInTheMenus(on:)",
+            "FabricCapabilityTests.OwnDeviceSecretsCapabilityTests/aVerifiedOwnDeviceGetsTheSecretAndAnUnverifiedOneGetsNone(on:)",
+        )
+        for identity in missed:
+            with self.subTest(identity=identity):
+                self.assertTrue(selector.includes(plan, {"id": identity}))
+        sibling = self.select(change(path + "TimelineDefinition.swift"), package=package, classes=classes)
+        self.assertEqual(sibling["filters"], {"unit": {"FabricPresentationTests": None}})
+
     def test_source_without_own_target_runs_direct_test_dependents(self):
         plan = self.select(change("Sources/Intermediate/Value.swift"))
         self.assertEqual(plan["filters"], {"unit": {"MathTests": None}})

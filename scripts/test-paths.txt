@@ -18,6 +18,8 @@ scripts/lib/** tooling
 scripts/lint/** tooling
 scripts/debt/** tooling
 Sources/FabricTestHarness/** harness
+# The timeline model is read by the runtime, system placement, and live room capabilities.
+Sources/FabricPresentation/Timeline/TimelineModel.swift targets FabricPresentationTests FabricRuntimeTests FabricSystemTests FabricCapabilityTests
 # Peer routes name the test targets that launch each peer family.
 Tests/Peers/EI/** peers FabricCapabilityTests FabricIntegrationTests FabricInteropTests FabricRuntimeTests FabricSystemTests
 Tests/Peers/calls/** peers FabricCallMediaTests FabricCapabilityTests FabricSystemTests
