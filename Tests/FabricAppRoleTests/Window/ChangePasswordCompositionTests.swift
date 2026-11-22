@@ -45,7 +45,7 @@ struct ChangePasswordCompositionTests {
         window.contentView = host
         host.setFrameSize(host.fittingSize)
         host.layoutSubtreeIfNeeded()
-        let changed = MenuKeyEquivalent("j", [.command, .control, .option])
+        let changed = MenuKeyEquivalent("p", [.command, .control, .option, .shift])
         let event = try #require(MenuReachabilityTests.keyDown(changed, in: window))
 
         // Act

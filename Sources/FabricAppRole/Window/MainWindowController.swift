@@ -387,7 +387,7 @@ package final class MainWindowController: NSWindowController {
         let echoClock = parts.echoClock
         linkPreviewSource = WindowLinkPreviews(support: LinkPreviewServerSupport(store: parts.preferences) { echoClock.now() })
         settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
-        let window = ShellWindow(size: Self.initialSize)
+        let window = ShellWindow(size: Self.initialSize, shortcuts: ShortcutDispatcher(bindings: parts.shortcutBindings))
         window.title = AppCopy.windowTitle
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed

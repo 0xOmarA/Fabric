@@ -36,13 +36,15 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
     /// while the window is hidden (3.25.2).
     package var minimisedChanged: (RoomId, Bool) -> Void = { _, _ in }
 
-    /// A panel for the call of `room` showing `callViewController`, opened and kept as `placement` says; `onClose`
-    /// hears about the user closing it.
+    /// A panel for the call of `room` showing `callViewController`, opened and kept as `placement` says.
+    /// Its `shortcuts` dispatch the panel's controls and `onClose` hears about the user closing it.
     package convenience init(
         room: RoomId, callViewController: CallViewController, placement: CallWindowPlacement = CallWindowPlacement(),
+        shortcuts: ShortcutDispatcher = ShortcutDispatcher(),
         onClose: @escaping (RoomId) -> Void
     ) {
         let panel = CallPanel(contentRect: CGRect(origin: .zero, size: CallWindowLayout.videoSize), styleMask: CallPanel.style, backing: .buffered, defer: true)
+        panel.shortcuts = shortcuts
         self.init(room: room, callViewController: callViewController, placement: placement, panel: panel, onClose: onClose)
     }
 
@@ -216,7 +218,7 @@ class CallPanel: NSPanel, PlacedFrameKeeping, ShortcutWindowDispatching {
     var wasPlaced = false
 
     /// This panel's call controls.
-    let shortcuts = ShortcutDispatcher()
+    lazy var shortcuts = ShortcutDispatcher()
 
     /// Gives the call controls the first chance to answer configured key equivalents.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

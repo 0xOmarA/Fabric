@@ -18,17 +18,17 @@ struct FilesTabCompositionTests {
     /// Changed assignments reach the Files tab and each segment or media filter in its own window.
     @Test func liveAssignmentsOpenTheFilesTabAndApplyItsFilters() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, extra: Self.media)
+        let bindings = ShortcutBindings()
+        let open = try await OpenWindow.launch(rooms: 1, extra: Self.media) { scene, _ in
+            scene.parts.shortcutBindings = bindings
+        }
         let room = try #require(open.rooms.first)
         try await open.showRoomWithRows(room)
         let window = try #require(open.window.window)
         await open.scene.settle { open.window.shownFacts?.room == room }
-        let bindings = ShortcutBindings.shared
         let commands = try ["files.openTab", "files.photosOnly", "files.videosOnly", "files.allMedia", "files.documents", "files.photosAndVideos"].map { id in
             try #require(ShortcutRegistry.commands.first { $0.id == id })
         }
-        let saved = commands.map { bindings.keys(for: $0) }
-        defer { for (command, keys) in zip(commands, saved) { bindings.set(keys, for: command) } }
         let key = MenuKeyEquivalent("j", [.command, .control, .option])
         let event = try #require(MenuReachabilityTests.keyDown(key, in: window))
         let expectedCounts = [3, 2, 1, 3, 1, 3]
@@ -38,7 +38,7 @@ struct FilesTabCompositionTests {
         for (command, count) in zip(commands, expectedCounts) {
             let assigned = bindings.set([key], for: command) == .available
             let taken = window.performKeyEquivalent(with: event)
-            await open.scene.settle { open.window.filesTab?.shownEntries.count == count }
+            if assigned && taken { await open.scene.settle { open.window.filesTab?.shownEntries.count == count } }
             let visible = open.window.filesTab?.shownEntries.count ?? 0
             bindings.set([], for: command)
             let cleared = !window.performKeyEquivalent(with: event)
@@ -51,7 +51,8 @@ struct FilesTabCompositionTests {
         // Assert
         #expect(outcomes.map(\.count) == expectedCounts)
         for outcome in outcomes {
-            #expect(outcome.assigned && outcome.taken && outcome.cleared && outcome.reset, "\(outcome.id)")
+            #expect(outcome.assigned, "\(outcome.id)")
+            #expect(outcome.taken && outcome.cleared && outcome.reset, "\(outcome.id)")
         }
     }
 

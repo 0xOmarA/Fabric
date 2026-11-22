@@ -141,16 +141,15 @@ struct CallWindowTests {
         // Arrange
         let facts = CallFacts.test(.connected(.good), microphone: .muted)
         let fixture = makeWindow(facts)
-        let host = CallWindowController(room: facts.room, callViewController: fixture.controller) { _ in }
+        let bindings = ShortcutBindings()
+        let dispatcher = ShortcutDispatcher(bindings: bindings)
+        let host = CallWindowController(room: facts.room, callViewController: fixture.controller, shortcuts: dispatcher) { _ in }
         let window = try #require(host.window)
         let command = SearchCallFileShortcuts.toggleMicrophone
-        let bindings = ShortcutBindings.shared
-        let original = bindings.keys(for: command)
-        let old = try #require(original.first)
+        let old = try #require(command.defaultKeys.first)
         let new = MenuKeyEquivalent("k", [.control, .option, .shift])
         let oldEvent = try Self.shortcutEvent(old, in: window)
         let newEvent = try Self.shortcutEvent(new, in: window)
-        defer { bindings.set(original, for: command) }
 
         // Act
         let assigned = bindings.set([new], for: command)
@@ -174,13 +173,11 @@ struct CallWindowTests {
         // Arrange
         let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
         let fixture = makeWindow(facts)
-        let host = CallWindowController(room: facts.room, callViewController: fixture.controller) { _ in }
+        let bindings = ShortcutBindings()
+        let shortcuts = ShortcutDispatcher(bindings: bindings)
+        let host = CallWindowController(room: facts.room, callViewController: fixture.controller, shortcuts: shortcuts) { _ in }
         let window = try #require(host.window)
-        let shortcuts = try #require((window as? any ShortcutWindowDispatching)?.shortcuts)
         let command = try #require(ShortcutRegistry.commands.first { $0.id == id })
-        let bindings = ShortcutBindings.shared
-        let saved = bindings.keys(for: command)
-        defer { bindings.set(saved, for: command) }
         let changed = MenuKeyEquivalent("j", [.command, .control, .option])
         let newEvent = try Self.shortcutEvent(changed, in: window)
         let oldEvents = try command.defaultKeys.map { try Self.shortcutEvent($0, in: window) }
@@ -202,7 +199,9 @@ struct CallWindowTests {
         let afterReset = window.performKeyEquivalent(with: newEvent)
 
         // Assert
-        #expect(assigned == .available && enabled && taken && !stale, "\(id)")
+        #expect(assigned == .available, "\(id)")
+        #expect(enabled, "\(id)")
+        #expect(taken && !stale, "\(id)")
         #expect(requests == [expected], "\(id)")
         #expect(!afterClear && !afterReset && !bindings.hasOverride(for: command), "\(id)")
     }
