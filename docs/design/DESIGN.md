@@ -19327,11 +19327,10 @@ ES 1.6.6 has: the camera choice and the capture permissions. Audio input and out
   the next call's capturer uses the pinned camera; unplugging it falls back to the default and the pop-up follows).
 - Permissions: one status line per capture permission, from `CaptureAuthorizer` without ever asking (reading never
   triggers a prompt, E5): "Camera: allowed", "Camera: not allowed", "Camera: Fabric asks when a call first needs it",
-  and the same for Microphone. A line that reads "not allowed" has "Open Privacy Settings…" trailing, which opens
-  System Settings › Privacy & Security › Camera (or Microphone) through the system settings opener. Then the help
-  line "macOS asks before your first screen share." (Fabric never asks for screen recording itself, 3.25.) When the
-  microphone is not allowed, a warning [C37 Banner] heads the pane, "Fabric can't use your microphone, so calls
-  can't send your voice." with the same button, as Slack's permission banner (`states/036`). Checks:
+  and the same for Microphone. Each denied permission has one trailing action, "Camera Privacy…" or "Microphone Privacy…",
+  which opens its destination in System Settings › Privacy & Security through the system settings opener.
+  The help line says "macOS asks before your first screen share." (Fabric never asks for screen recording itself, 3.25.)
+  When microphone access is denied, a warning [C37 Banner] heads the pane and points to the Permissions section below. Checks:
   `capturePermissionLinesReadWithoutAsking` (each state from an injected provider; no `requestAccess` call is ever
   made by the pane); `openPrivacySettingsOpensTheRightPane` (a recording opener).
 

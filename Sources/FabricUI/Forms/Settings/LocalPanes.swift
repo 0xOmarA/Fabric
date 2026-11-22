@@ -45,12 +45,10 @@ nonisolated package enum LocalPaneCopy {
     package static let cameraHelp = "The camera your next call uses. Microphone and speakers follow System Settings › Sound."
     /// Calls › Permissions.
     package static let permissions = "Permissions"
-    /// Open Privacy Settings….
-    package static let openPrivacySettings = "Open Privacy Settings…"
     /// The screen share line.
     package static let screenShare = "macOS asks before your first screen share."
-    /// The microphone banner.
-    package static let microphoneBanner = "Fabric can't use your microphone, so calls can't send your voice."
+    /// The microphone warning above the controls that restore capture access.
+    package static let microphoneBanner = "Fabric can't use your microphone, so calls can't send your voice. See Permissions below."
     /// Logs.
     package static let logs = "Logs"
     /// Advanced › Message search.
@@ -98,6 +96,14 @@ nonisolated package enum LocalPaneCopy {
         case .allowed: "\(name): allowed"
         case .notAllowed: "\(name): not allowed"
         case .notAsked: "\(name): Fabric asks when a call first needs it"
+        }
+    }
+
+    /// Names the privacy destination before opening it.
+    package static func privacyAction(_ pane: CapturePrivacyPane) -> String {
+        switch pane {
+        case .camera: "Camera Privacy…"
+        case .microphone: "Microphone Privacy…"
         }
     }
 
@@ -258,8 +264,7 @@ struct CallsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             if facts.microphone == .notAllowed {
                 PrefsBannerRow(
-                    kind: .warning, text: BannerText(title: LocalPaneCopy.microphoneBanner, body: ""),
-                    action: StateAction(title: LocalPaneCopy.openPrivacySettings) { model.actions.openPrivacySettings(.microphone) })
+                    kind: .warning, text: BannerText(title: LocalPaneCopy.microphoneBanner, body: ""))
             }
             PrefsSectionStack {
                 PrefsSection(LocalPaneCopy.camera) {
@@ -281,11 +286,11 @@ struct CallsPane: View {
         }
     }
 
-    /// One permission's status line, with Open Privacy Settings… while it is not allowed.
+    /// A denied permission offers its own System Settings destination.
     private func permission(_ pane: CapturePrivacyPane, _ state: CapturePermissionState) -> some View {
         PrefsStatusLine(
             LocalPaneCopy.permission(pane, state),
-            button: state == .notAllowed ? PrefsButton(LocalPaneCopy.openPrivacySettings) { model.actions.openPrivacySettings(pane) } : nil,
+            button: state == .notAllowed ? PrefsButton(LocalPaneCopy.privacyAction(pane)) { model.actions.openPrivacySettings(pane) } : nil,
             placement: .trailingWhenFits)
     }
 }
