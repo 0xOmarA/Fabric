@@ -1152,6 +1152,9 @@ private struct RecoveryKeyConfirmation: View {
     var body: some View {
         FormSectionBody(.confirmation) {
             PrefsFillableInput(SecurityCopy.recoveryKeyLastGroup, text: $typed)
+            if RecoveryKeyLastGroup.isWrong(typed, key: key) {
+                PrefsErrorLine(SecurityCopy.recoveryKeyGroupWrong)
+            }
             HStack(spacing: PrefsButtonRow.spacing) {
                 Button(SecurityCopy.later) { actions.dismiss() }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SecurityCopy.later)
                 Button(SecurityCopy.recoveryKeySaved) { actions.begin(.confirmRecoveryKeySaved(RecoveryKeyText(key))) }
@@ -1176,6 +1179,14 @@ package enum RecoveryKeyLastGroup {
     package static func matches(_ typed: String, key: String) -> Bool {
         let group = of(key)
         return !group.isEmpty && typed.trimmingCharacters(in: .whitespaces) == group
+    }
+
+    /// Whether `typed` is a whole group that is not `key`'s last one: said under the field, while a group still being
+    /// typed says nothing (C-236).
+    package static func isWrong(_ typed: String, key: String) -> Bool {
+        let group = of(key)
+        let entry = typed.trimmingCharacters(in: .whitespaces)
+        return !group.isEmpty && entry.count >= group.count && entry != group
     }
 }
 
