@@ -772,47 +772,26 @@ package final class SuggestionRowView: NSView {
     }
 }
 
-/// The To field's input. AppKit's cell, and the field editor when it draws a placeholder, lay the app's 18 pt face out
-/// about 5 pt above the line the field editor types on, so the placeholder hung above the caret, the typed text and the
-/// To label. The input keeps its placeholder itself and its cell draws it, and the resting text, on the editor's line.
+/// The To field's input: its prompt and resting text drawn on the field editor's line by the kit's cell
+/// (`EditorLineFieldCell`), so the 18 pt prompt never hangs above the caret, the typed text or the To label (A114).
 package final class PeopleTokenInput: AccessibleTextField {
     /// The prompt shown while the field holds nothing, also while it has the keyboard.
-    package var placeholder = NSAttributedString() {
-        didSet { needsDisplay = true }
+    package var placeholder: NSAttributedString {
+        get { (cell as? EditorLineFieldCell)?.prompt ?? EditorLineFieldCell.noPrompt }
+        set {
+            (cell as? EditorLineFieldCell)?.prompt = newValue
+            needsDisplay = true
+        }
     }
 
     /// The cell that draws on the field editor's line.
     override package class var cellClass: AnyClass? {
-        get { PeopleTokenInputCell.self }
+        get { EditorLineFieldCell.self }
         set {}
     }
 
     /// VoiceOver and other assistive clients still read the prompt the field shows.
     override package func accessibilityPlaceholderValue() -> String? {
         placeholder.length > 0 ? placeholder.string : nil
-    }
-}
-
-/// Draws the resting text, and the placeholder while the field or its field editor holds nothing, with the text
-/// system's line layout (`SetupEditorLine`), the layout the field editor types on.
-final class PeopleTokenInputCell: AccessibleTextFieldCell {
-    /// The field's prompt for assistive clients that reach the cell.
-    override func accessibilityPlaceholderValue() -> String? {
-        (unsafe controlView as? PeopleTokenInput)?.accessibilityPlaceholderValue()
-    }
-
-    /// The field editor draws typed text while the field is edited; the placeholder is drawn here in every state.
-    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
-        let editor = (controlView as? NSControl)?.currentEditor()
-        let line = drawingRect(forBounds: cellFrame)
-        if let editor {
-            super.drawInterior(withFrame: cellFrame, in: controlView)
-            if editor.string.isEmpty, let input = controlView as? PeopleTokenInput {
-                SetupEditorLine.draw((input.placeholder, 0), in: line, cell: self)
-            }
-            return
-        }
-        let shown = stringValue.isEmpty ? (controlView as? PeopleTokenInput)?.placeholder ?? NSAttributedString() : attributedStringValue
-        SetupEditorLine.draw((shown, 0), in: line, cell: self)
     }
 }
