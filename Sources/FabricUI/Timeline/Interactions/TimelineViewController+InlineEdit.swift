@@ -186,7 +186,7 @@ extension TimelineViewController {
         let clock = environment.clock
         let started = clock.now()
         let deadline = started.advanced(by: .seconds(motion.duration))
-        inlineEditHeightTask = Task { @MainActor [weak self] in
+        inlineEditHeightTask = tasks.spawnCancellable { [weak self] in
             while !Task.isCancelled {
                 do {
                     try await clock.sleep(until: min(deadline, clock.now().advanced(by: .milliseconds(16))))

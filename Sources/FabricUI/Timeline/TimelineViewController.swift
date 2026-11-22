@@ -233,7 +233,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The current height remains the row's measurement while the editor changes size.
     var inlineEditHeightChange: InlineEditHeightChange?
     /// The current opening or closing row transition.
-    var inlineEditHeightTask: Task<Void, Never>?
+    var inlineEditHeightTask: ModelTask?
     /// A passive capture retiring after the native inline editor is gone.
     var fadingInlineEdit: InlineEditDeparture?
     /// The table height and footer geometry of each shown row.

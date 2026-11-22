@@ -180,7 +180,7 @@ package final class InlineEditDeparture: NSImageView {
             }
             InlineEditMotion.animateOpacity(layer, from: 1, to: 0, duration: motion.duration)
         }
-        retirement = Task { @MainActor [weak self] in
+        retirement = ComponentTask.start { [weak self] in
             try? await wait()
             guard let self, !Task.isCancelled else { return }
             self.retirement = nil
