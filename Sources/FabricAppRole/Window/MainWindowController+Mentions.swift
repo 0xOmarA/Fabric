@@ -51,7 +51,8 @@ extension MainWindowController {
         // The account retains this list across a switch. Keep its source bound to the account whose rows it reads.
         let source = peoplePhotos.current ?? session.avatars
         let list = MentionsListViewController(
-            scheduler: scheduler, locale: parts.locale, people: TimelinePeoplePhotos(source: source), keptPictures: session.keptPictures
+            scheduler: scheduler, locale: parts.locale, people: TimelinePeoplePhotos(source: source), keptPictures: session.keptPictures,
+            clock: parts.clock
         ) { [weak self] destination in
             self?.openMention(destination)
         }
