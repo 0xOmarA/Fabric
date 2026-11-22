@@ -108,12 +108,14 @@ struct LaunchPathTests {
         let composition = scene.composition()
 
         // Act
+        let launched = scene.time.continuous.now.offset
         let run = scene.launch(composition)
         _ = await scene.rest()
         let now = scene.time.continuous.now.offset
         let sleepers = scene.time.continuous.sleepers
         let phase = composition.phase
-        let deadlines = sleepers.filter { $0.deadline - now == AppComposition.firstFrameDeadline }
+        // The deadline counts from the launch; the covered window's frame ticks may move the clock while it waits.
+        let deadlines = sleepers.filter { $0.deadline - launched == AppComposition.firstFrameDeadline }
         let end = await scene.quit(composition, run: run)
 
         // Assert
