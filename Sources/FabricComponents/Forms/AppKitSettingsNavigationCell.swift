@@ -161,7 +161,7 @@ package final class AppKitSettingsNavigationCell: NSView {
     /// The appearance the row's inks resolve in: the window's. AppKit may give a selected row's cells an appearance of their
     /// own as the row loses emphasis, which drops Increase Contrast; the rail draws flat and opaque in the window's.
     private var inkAppearance: NSAppearance {
-        unsafe window?.effectiveAppearance ?? effectiveAppearance
+        window?.effectiveAppearance ?? effectiveAppearance
     }
 
     /// The labels start inside the leading edge of the row plate.
