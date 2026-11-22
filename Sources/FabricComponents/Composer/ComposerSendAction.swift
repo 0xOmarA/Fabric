@@ -2,8 +2,9 @@ public import AppKit
 
 /// The native Send action follows the editor's sendability and waits for a key window on first click.
 open class ComposerSendAction: ContentButtonView {
-    /// Resolves the app's idle and ready palettes in the current appearance.
-    private let palette: (NSAppearance, Bool) -> ContentButtonColours
+    /// Resolves the app's idle and ready palettes in the current appearance; the face state is hover or press only while
+    /// the draft can be sent, so the gray idle face never reacts (B-112, B-121).
+    private let palette: (NSAppearance, Bool, ButtonFaceState) -> ContentButtonColours
 
     /// The editor currently has content that can be sent.
     package var isTinted = false {
@@ -13,7 +14,7 @@ open class ComposerSendAction: ContentButtonView {
     }
 
     /// Puts the Send control on the shared native content button.
-    package init(image: NSImage?, label: String, palette: @escaping (NSAppearance, Bool) -> ContentButtonColours) {
+    package init(image: NSImage?, label: String, palette: @escaping (NSAppearance, Bool, ButtonFaceState) -> ContentButtonColours) {
         self.palette = palette
         super.init(
             .icon(image, label),
@@ -22,7 +23,7 @@ open class ComposerSendAction: ContentButtonView {
                 padding: 0, outlineWidth: 0, fixedWidth: ComposerToolbarMetrics.sendSize.width),
             reach: .shared,
             palette: ContentButtonPalette { appearance, _, _ in
-                palette(appearance, false)
+                palette(appearance, false, .rest)
             }
         )
         setButtonType(.momentaryChange)
@@ -63,8 +64,8 @@ open class ComposerSendAction: ContentButtonView {
         let tinted = isTinted
         let palette = palette
         setAccessibilityEnabled(tinted)
-        setColours { appearance, _, _ in
-            palette(appearance, tinted)
+        setColours { appearance, state, _ in
+            palette(appearance, tinted, tinted ? state : .rest)
         }
     }
 }

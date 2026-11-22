@@ -66,4 +66,27 @@ struct TranscriptLoadStateGalleryTests {
         #expect(outsideHit == nil && retries == 0)
         #expect(waiting.pixelsWide == Int(width) * 2 && failed.pixelsWide == Int(width) * 2)
     }
+
+    /// The Mentions list's first read in the sidebar's column: the arc and "Loading mentions…" fit inside it, centred.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func theMentionsListSaysItIsLoading(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 260, height: 300)
+        let colours = DetailsGalleryPictures.palette(appearance)
+        let state = TranscriptLoadStateView(font: .systemFont(ofSize: 13), ink: colours.ink, arcInk: { _ in colours.ink })
+        state.frame.size = size
+
+        // Act
+        state.showWaiting("Loading mentions…")
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            DetailsGalleryPictures.card(state, size: size, appearance: appearance)
+        })
+        try DetailsGalleryPictures.write(bitmap, named: "mentions-loading", appearance: appearance)
+
+        // Assert
+        #expect(state.state == .waiting && state.sentence.stringValue == "Loading mentions…")
+        #expect(state.arc.frame.minX >= 16 && state.sentence.frame.maxX <= size.width - 16)
+        #expect(abs((state.arc.frame.minX + state.sentence.frame.maxX) / 2 - size.width / 2) <= 1)
+        #expect(state.sentence.frame.width >= state.sentence.fittingSize.width)
+    }
 }

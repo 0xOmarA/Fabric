@@ -15,9 +15,9 @@ extension TimelineViewController {
         }
         let clock = environment.clock
         let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
-        let list = ReactionsListController(reactions: header.reactions, times: model.formatter, avatars: environment.people?.source) {
-            try await clock.sleep(until: deadline)
-        }
+        let list = ReactionsListController(
+            reactions: header.reactions, times: model.formatter, avatars: environment.people?.source,
+            wait: { try await clock.sleep(until: deadline) })
         _ = list.view
         showReactionsPopover(list, from: reactionsAnchor(of: item))
         let event = header.event

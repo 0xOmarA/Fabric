@@ -629,7 +629,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             case .codeBlock: .codeBlock(edge: FabricColor.color(.codeBlockEdge))
             case .inlineCode: .inlineCode(edge: FabricColor.color(.inlineCodeEdge), width: InlineCodeLayout.border, radius: InlineCodeLayout.radius)
             case .pill: .mention
-            case .highlight, .spoiler, .inlineImage: .inlinePlate
+            case .spoiler: .spoiler(surface: FabricColor.color(.cardBackground))
+            case .highlight, .inlineImage: .inlinePlate
             case .quoteBar: .quote
             case .strikethrough, .rule: .plain
             }
@@ -972,7 +973,7 @@ package enum TextDecorationStyle {
     package static func color(of kind: DecorationKind, ownMention: MentionTarget? = nil) -> NSColor {
         switch kind {
         case .pill(let target): FabricColor.color(target == ownMention || target == .roomNotification ? .mentionSelfFill : .mentionOtherFill)
-        case .spoiler: FabricColor.color(.nameText)
+        case .spoiler: FabricColor.color(.quoteBar)
         case .inlineCode: FabricColor.color(.inlineCodeFill)
         case .codeBlock: FabricColor.color(.codeBlockFill)
         case .highlight(let color):

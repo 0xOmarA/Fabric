@@ -49,6 +49,8 @@ package enum MessageBodyInk {
 
     /// The corner shared by inline text plates and image placeholders.
     private static let inlineRadius: CGFloat = 3
+    /// The corner radius of a hidden spoiler's mask.
+    package static let spoilerRadius: CGFloat = 4
     /// The corner of a preformatted block.
     private static let codeRadius: CGFloat = 4
     /// The inside edge of a preformatted block.
@@ -80,6 +82,9 @@ package enum MessageBodyInk {
         case mention
         /// The leading rule alongside a quote.
         case quote
+        /// A hidden spoiler: the row's opaque `surface`, then the mid-tone mask in the fill, rounded, so the words never
+        /// show through and the mask never outshines the text around it (C-409).
+        case spoiler(surface: NSColor)
         /// A preformatted block with an inside edge.
         case codeBlock(edge: NSColor)
         /// An inline code chip using the text engine's measured edge and radius.
@@ -95,6 +100,12 @@ package enum MessageBodyInk {
                 NSBezierPath(roundedRect: frame, xRadius: MessageBodyInk.inlineRadius, yRadius: MessageBodyInk.inlineRadius).fill()
             case .mention:
                 InlineMentionPill.fill(in: frame)
+            case .spoiler(let surface):
+                let plate = NSBezierPath(roundedRect: frame, xRadius: MessageBodyInk.spoilerRadius, yRadius: MessageBodyInk.spoilerRadius)
+                surface.setFill()
+                plate.fill()
+                fill.setFill()
+                plate.fill()
             case .quote:
                 let radius = frame.width / 2
                 NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius).fill()
