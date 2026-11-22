@@ -107,7 +107,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             if case .summarised(let record) = summary {
                 // Who the row is drawn as, by the one rule the header and the intro follow (`ConversationFaces`).
                 face = try ConversationFaces.face(of: row.room, own: own.user, summary: record, in: snapshot)
-                people = try Self.people(of: face, in: row.room, facts: facts, snapshot: snapshot)
+                people = try Self.people(of: face, in: row.room, own: own.user, facts: facts, snapshot: snapshot)
                 if let peer = people.peer {
                     if case .people = parameters.filter, record.directness == .direct, case .empty = record.displayName {
                         peerTitle = try DepartedMemberName.read(of: peer, in: row.room, snapshot: snapshot) ?? UserText(peer.rawValue)
@@ -125,7 +125,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
                     personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, face: face, directMessageDate: dates[row.room],
-                    outgoingSuspended: suspended))
+                    outgoingSuspended: suspended, stack: people.stack))
         }
         return RoomListPage(entries: entries, continuation: page.continuation,
                             scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot), accountTags: tags)
@@ -135,18 +135,44 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// its first other member by user ID, whose avatar its glyph shows with the count, as Slack's group DMs do; each with
     /// that person's photo from their member event (`avatar_url`, also a left member's last one), so the row shows the
     /// same face as their messages.
-    private static func people(of face: ConversationFace, in room: RoomId, facts: RoomFacts, snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> DirectPeople
+    private static func people(
+        of face: ConversationFace, in room: RoomId, own: UserId, facts: RoomFacts, snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> DirectPeople
     {
         switch face {
         case .person(let user):
             return DirectPeople(peer: user, lead: nil, avatar: try photo(of: user, in: room, facts: facts, snapshot: snapshot), others: 1)
         case .group(let lead, let others):
-            return DirectPeople(peer: nil, lead: lead, avatar: try photo(of: lead, in: room, facts: facts, snapshot: snapshot), others: others)
+            let stack = try stackMembers(of: room, lead: lead, own: own, facts: facts, snapshot: snapshot)
+            return DirectPeople(
+                peer: nil, lead: lead, avatar: try photo(of: lead, in: room, facts: facts, snapshot: snapshot), others: others, stack: stack)
         case .personNotKnown, .room:
             return .none
         }
     }
+
+    /// A group's two stacked members (C28 rule 2, `MemberStackMembers`): the two most recent speakers among its current
+    /// members, then its members by user ID from the lead, never the account; each with their photo (C-142).
+    private static func stackMembers(
+        of room: RoomId, lead: UserId, own: UserId, facts: RoomFacts, snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> [StackMember] {
+        guard case .interned(let nid) = try snapshot.lookup(room) else {
+            return []
+        }
+        let current = try facts.members(of: room, in: snapshot).members
+            .filter { $0.user != own && ($0.membership == .join || $0.membership == .invite) }.map(\.user)
+        let byID = [lead] + current.filter { $0 != lead }.sorted { $0.rawValue < $1.rawValue }
+        let members = Set(byID)
+        let speakers = try snapshot.query(RecentSpeakerQuery.newest, FabricStore.Parameters(nid.value, Self.speakerWindow)).map(\.user).filter(members.contains)
+        var stack: [StackMember] = []
+        for user in MemberStackMembers.pick(recentSpeakers: speakers, joinedMembers: byID, ownUser: own) {
+            stack.append(StackMember(user: user, photo: try photo(of: user, in: room, facts: facts, snapshot: snapshot)))
+        }
+        return stack
+    }
+
+    /// How many of a group's newest messages are read for its recent speakers.
+    private static let speakerWindow: Int64 = 50
 
     /// The photo `user`'s member event in `room` names (`avatar_url`), nil without a valid one.
     private static func photo(of user: UserId, in room: RoomId, facts: RoomFacts, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MxcUri? {
@@ -282,7 +308,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 directMessageDate: entry.directMessageDate, standing: entry.standing,
                 otherMembers: otherMembers(named: summary.displayName) ?? (entry.groupLead != nil ? entry.directOthers : nil), directPeer: entry.directPeer,
                 groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face,
-                favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority))
+                favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority), stack: entry.stack)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
@@ -522,6 +548,8 @@ nonisolated package struct RoomListEntry: Sendable {
     package var directMessageDate: DirectMessageDate? = nil
     /// Whether the room's own latest message waits only because the account is suspended (C-244).
     package var outgoingSuspended = false
+    /// A group direct conversation's two stacked members (C-142).
+    package var stack: [StackMember] = []
 }
 
 /// The people a direct conversation's row draws: its one other person, or a group's first other member, with that
@@ -535,6 +563,8 @@ nonisolated struct DirectPeople: Sendable, Equatable {
     var avatar: MxcUri? = nil
     /// The others, joined or invited.
     var others: Int? = nil
+    /// A group's two stacked members.
+    var stack: [StackMember] = []
 
     /// No one known.
     static let none = DirectPeople(peer: nil, lead: nil)
