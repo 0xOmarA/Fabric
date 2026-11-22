@@ -2541,6 +2541,15 @@
     "bypass": "\\benum\\s+MessageBodyInk\\b"
   },
   {
+    "name": "UnreadGroupHeader",
+    "owners": [
+      "Sources/FabricComponents/Rows/UnreadGroupHeaderView.swift",
+      "Sources/FabricComponents/Design/UnreadGroupMetrics.swift"
+    ],
+    "call": "\\bUnreadGroupHeaderView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*UnreadGroupHeaderView\\s*:"
+  },
+  {
     "name": "MessageMediaTile",
     "owners": [
       "Sources/FabricComponents/Messages/MessageMediaTile.swift"

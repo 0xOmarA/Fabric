@@ -528,6 +528,8 @@ carries the inline image and link help while leaving the message text reachable.
 `MessageBodyInk` paints the measured transcript line, formula, inline image, selection and marks. `MessageMediaTile`
 lays out the loading, failed, picture and video states without taking over requests or playback. `MessagePicturePlayButton`
 draws the native play action for a still animation.
+`UnreadGroupHeaderView` heads one conversation's group in the Unreads view: a native caret that opens or collapses it,
+the conversation's mark, name and unread count, and a native Mark as read that stays whole at the trailing edge.
 `VoiceWaveformLayout` spreads a voice message's sent waveform over its file card as rounded bars, each the loudest
 level of its stretch, with flat bars when none was sent; the card puts the clip's length after them.
 
