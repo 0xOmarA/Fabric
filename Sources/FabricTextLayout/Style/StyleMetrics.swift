@@ -5,10 +5,6 @@ internal import FabricRichText
 package enum RichMessageTypography {
     /// Large emoji sit on a dedicated text line when there are at most three.
     package static let largeEmojiLimit = 3
-    /// The glyph point size and custom emote height at the standard transcript size.
-    package static let largeEmojiPointSize = 28.0
-    /// The exact line height at the standard transcript size.
-    package static let largeEmojiLineHeight = 34.0
 }
 
 /// Every size, indent, spacing and baked colour a layout uses, derived from one `StyleSheet`.
@@ -38,11 +34,12 @@ struct StyleMetrics {
         return scaled(standard)
     }
 
-    /// The size of an emoji-only message, which renders large with the system emoji font (ES 1.7.5).
-    var largeEmojiSize: Double { scaled(RichMessageTypography.largeEmojiPointSize) }
+    /// The size of an emoji-only message, which renders large with the system emoji font (ES 1.7.5): 28 pt glyphs and
+    /// custom emotes at the standard transcript size (C41's emoji-only role).
+    var largeEmojiSize: Double { scaled(28) }
 
-    /// The line shared by oversized Unicode emoji and custom emotes.
-    var largeEmojiLineHeight: Double { scaled(RichMessageTypography.largeEmojiLineHeight) }
+    /// The line shared by oversized Unicode emoji and custom emotes: 34 pt at the standard transcript size.
+    var largeEmojiLineHeight: Double { scaled(34) }
 
     /// A design value at the chosen size, rounded to the same half point as a transcript role.
     private func scaled(_ standard: Double) -> Double { (2 * standard * base / TextSize.standard.points).rounded() / 2 }
