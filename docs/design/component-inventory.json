@@ -114,7 +114,7 @@
       "Sources/FabricComponents/Controls/TextField.swift",
       "Sources/FabricComponents/Forms/AppKitFormLayout.swift"
     ],
-    "call": "\\b(?:TextFieldEditor|TextFieldChrome|AppKitFormLayout\\.installField)\\s*\\(",
+    "call": "\\b(?:TextFieldEditor|TextFieldChrome|PrefsTextArea|AppKitFormLayout\\.installField)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]"
   },
   {
@@ -735,11 +735,27 @@
     "bypass": "\\bstruct\\s+\\w*(?:FormTitleBar|FormTitleCloseButton)\\s*[<:{]"
   },
   {
+    "name": "AppKitFormAccessoryRows",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormAccessoryRows.swift"
+    ],
+    "call": "\\bAppKitFormAccessoryRows\\.install(?:Reason|Request)\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitFormAccessoryRows\\s*[:{]"
+  },
+  {
+    "name": "FormLabelAccessoryRow",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormAccessoryRows.swift"
+    ],
+    "call": "\\bFormLabelAccessoryRow\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormLabelAccessoryRow\\s*[<:{]"
+  },
+  {
     "name": "SettingsWindowLayout",
     "owners": [
       "Sources/FabricComponents/Forms/SettingsWindowLayout.swift"
     ],
-    "call": "\\b(?:SettingsPaneLayout|SettingsWindowLayout\\.install(?:Columns|Title))\\s*\\(",
+    "call": "\\b(?:SettingsPaneLayout|SettingsWindowLayout\\.(?:configure|install(?:Columns|Title)))\\s*\\(",
     "bypass": "\\b(?:enum|struct)\\s+(?:SettingsColumnMetrics|\\w*SettingsPaneLayout)\\s*[<:{]"
   },
   {
