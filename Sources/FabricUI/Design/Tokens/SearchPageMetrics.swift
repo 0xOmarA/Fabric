@@ -56,6 +56,12 @@ nonisolated package enum SearchPageMetrics {
     static let choiceAddressGap: CGFloat = 6
     /// The line height of a choice's secondary address.
     static let choiceAddressHeight: CGFloat = 16
+    /// A Files result row's height (DESIGN 3.6.3).
+    static let fileRowHeight: CGFloat = 52
+    /// The space under a Files result row.
+    static let fileRowGap: CGFloat = 6
+    /// A Conversations or People result row's height.
+    static let otherRowHeight: CGFloat = 46
     /// The inset after the choice name or its address.
     static let facetTrailingInset: CGFloat = 12
     /// Clear Filters sits on the chip's optical centre line.

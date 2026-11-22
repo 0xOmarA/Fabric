@@ -44,6 +44,35 @@ struct SidebarListControllerTests {
         list.rows.compactMap { $0.item?.id }
     }
 
+    /// The empty Direct Messages pane's New Message button takes the pane's own tone: Aqua on the light DMs pane in light
+    /// mode (it took the purple list's Dark Aqua and drew a white title on the light pane), Dark Aqua on the dark one.
+    @Test(arguments: [false, true])
+    func emptyDirectMessagesButtonFollowsThePanesTone(dark: Bool) async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = Self.id("room")
+        try await store.joinAll([ListsRoom(room: room, name: "Room")])
+        let window = RoomListWindow(store: store)
+        window.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let list = window.list
+        list.emptyAccountActions = { [StateAction(title: "New Message") {}] }
+        func state() -> SidebarEmptyFilterView? {
+            list.view.subviews.compactMap { $0 as? SidebarEmptyFilterView }.first
+        }
+        await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
+
+        // Act
+        list.sidebarPalette = .directMessages(contrast: .standard)
+        window.model.setFilter(.people)
+        await window.run { state()?.accessibilityLabel() == "No Direct Messages" }
+        let button = state()?.button
+
+        // Assert
+        #expect(button?.title == "New Message")
+        #expect(button?.appearance?.name == (dark ? .darkAqua : .aqua))
+        window.close()
+    }
+
     @Test func emptyFiltersNameTheirScopeAndExposeOnlyAvailableActions() async throws {
         // Arrange
         let store = try await ListsStore.make()

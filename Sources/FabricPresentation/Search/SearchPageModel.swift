@@ -603,18 +603,28 @@ package final class SearchPageModel: Observable {
         mutate(\.server) { storedServer = progress }
     }
 
-    /// Reads each locally available message before its result can show. Remote-only hits still use their excerpts.
+    /// Reads each locally available message before its result can show, and each file's message, whose picture its row
+    /// draws as the transcript does (C-62). Remote-only hits still use their excerpts.
     private func readItems(of results: [SearchResultItem], sequence: UInt64) async {
         guard let itemReader else {
             return
         }
         let records = results.compactMap { item -> SearchPageRecord? in
-            if case .message(let hit) = item, storedItems[hit.record.event] == nil { hit.record } else { nil }
+            switch item {
+            case .message(let hit) where storedItems[hit.record.event] == nil:
+                return hit.record
+            case .file(let hit) where storedItems[hit.event] == nil:
+                guard let sender = hit.sender.user else { return nil }
+                return SearchPageRecord(event: hit.event, room: hit.room, sender: sender, threadRoot: nil, kinds: [], text: hit.file.name, sent: hit.sent)
+            case .message, .file, .conversation, .person:
+                return nil
+            }
         }
         guard !records.isEmpty else {
             return
         }
-        let read = await itemReader.items(of: records)
+        var seen: Set<EventId> = []
+        let read = await itemReader.items(of: records.filter { seen.insert($0.event).inserted })
         guard sequence == newest, !read.isEmpty else { return }
         mutate(\.items) { storedItems.merge(read) { _, new in new } }
     }

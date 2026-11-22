@@ -13,6 +13,14 @@ open class DecorativeImageView: NSImageView {
         nil
     }
 
+    /// Whether the glyph draws flat instead of blending with a material behind it, as a tinted list glyph must.
+    package var drawsFlat = false
+
+    /// Flat glyphs keep their tinted colour on vibrant backgrounds.
+    override open var allowsVibrancy: Bool {
+        drawsFlat ? false : super.allowsVibrancy
+    }
+
     /// The row or tile owns the accessible element.
     override public func isAccessibilityElement() -> Bool {
         false

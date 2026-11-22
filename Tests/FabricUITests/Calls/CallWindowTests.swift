@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricProtocol
+import FabricStrings
 import FabricUI
 import FabricVoIP
 import Testing
@@ -208,11 +209,13 @@ struct CallWindowTests {
         window.controller.button(for: .more)?.performClick(nil)
         _ = await window.menus.next()
         let chose = window.menus.choose("Hold Call")
+        window.menus.close()
         let holding = chose ? await window.actions.next(1) : []
         window.controller.apply(held)
         window.controller.button(for: .more)?.performClick(nil)
         _ = await window.menus.next()
         let choseResume = window.menus.choose("Resume Call")
+        window.menus.close()
         let resuming = choseResume ? await window.actions.next(1) : []
 
         // Assert
@@ -306,6 +309,7 @@ struct CallWindowTests {
         _ = await window.menus.next()
         let offered = window.menus.shown.last?.map(\.title).prefix(2)
         let chose = window.menus.choose("Show Keypad")
+        window.menus.close()
         let keypad = try #require(window.controller.keypad)
         for tone in [DialTone.seven, .star, .zero] {
             keypad.key(for: tone)?.performClick(nil)
@@ -465,7 +469,9 @@ struct CallWindowTests {
         let first = CameraDescription(uniqueID: "cam-4", name: "Desk Camera")
         let second = CameraDescription(uniqueID: "cam-9", name: "Desk Camera")
         let menu = CallDeviceMenu(listing: FixedCameras(list: [second, first]), choice: choice)
-        let item = menu.makeMenu().items.first { $0.title == "Desk Camera (2)" }
+        let second2 = L10n.callNumberedCamera(name: UserText("Desk Camera"), number: 2)
+        let first1 = L10n.callNumberedCamera(name: UserText("Desk Camera"), number: 1)
+        let item = menu.makeMenu().items.first { $0.title == second2 }
 
         // Act
         if let item, let action = item.action {
@@ -475,8 +481,8 @@ struct CallWindowTests {
 
         // Assert
         #expect(choice.camera == .pinned(uniqueID: "cam-9"))
-        #expect(reopened.first { $0.title == "Desk Camera (2)" }?.isChecked == true)
-        #expect(reopened.first { $0.title == "Desk Camera (1)" }?.isChecked == false)
+        #expect(reopened.first { $0.title == second2 }?.isChecked == true)
+        #expect(reopened.first { $0.title == first1 }?.isChecked == false)
         #expect(reopened.first { $0.title == "System default camera" }?.isChecked == false)
     }
 }

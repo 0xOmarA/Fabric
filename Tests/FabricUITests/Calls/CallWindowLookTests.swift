@@ -64,10 +64,28 @@ struct CallWindowLookTests {
 
         // Assert
         #expect(live.map { $0?.fill } == [on, off, on])
-        #expect(live.map { $0?.ink } == [FabricColor.color(.callControlOnGlyph), FabricColor.color(.onPrimary), FabricColor.color(.callControlOnGlyph)])
+        let appearance = controller.view.effectiveAppearance
+        #expect(Self.resolved(live.map { $0?.ink }, in: appearance) == Self.resolved([.callControlOnGlyph, .onPrimary, .callControlOnGlyph], in: appearance))
         #expect(held.map { $0?.fill == on } == [false, false, false])
         #expect(held.map { $0?.fill == off } == [false, true, false])
-        #expect(held.map { $0?.ink } == [FabricColor.color(.callControlOnGlyph), FabricColor.color(.disabledGlyph), FabricColor.color(.callControlOnGlyph)])
+        #expect(Self.resolved(held.map { $0?.ink }, in: appearance) == Self.resolved([.callControlOnGlyph, .disabledGlyph, .callControlOnGlyph], in: appearance))
+    }
+
+    /// `colours` as sRGB components in `appearance`, where a dynamic colour resolves as it draws there.
+    static func resolved(_ colours: [NSColor?], in appearance: NSAppearance) -> [[Int]] {
+        var values: [[Int]] = []
+        appearance.performAsCurrentDrawingAppearance {
+            values = colours.map { colour in
+                guard let rgb = colour?.usingColorSpace(.sRGB) else { return [] }
+                return [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent].map { Int(($0 * 255).rounded()) }
+            }
+        }
+        return values
+    }
+
+    /// The roles' colours in sRGB components in `appearance`.
+    static func resolved(_ roles: [ColourRole], in appearance: NSAppearance) -> [[Int]] {
+        resolved(roles.map { FabricColor.color($0) }, in: appearance)
     }
 
     /// The large window's row is Slack's (`huddles/013`): 47 pt rounded squares 9 pt apart in a 60 pt band, 4 pt above
@@ -238,7 +256,7 @@ struct CallWindowLookTests {
             "\u{2068}Alice\u{2069} is inviting you to a voice call \u{00B7} Work", "\u{2068}Alice\u{2069} is inviting you to a video call",
         ])
         #expect(mirrors.map(\.text) == [
-            "Video call from \u{2068}Alice\u{2069}", "Screen sharing from \u{2068}Alice\u{2069}", "Voice call from \u{2068}Alice\u{2069}",
+            "Video call from \u{2068}Alice\u{2069}", "Screen sharing from \u{2068}Alice\u{2069}", "Voice call from \u{2068}Alice\u{2069} \u{00B7} Work",
             "Video call from \u{2068}Alice\u{2069}",
         ])
         #expect(RingKind.screenSharing.acceptSymbol == .headphones && RingKind.video.acceptSymbol == .headphones)

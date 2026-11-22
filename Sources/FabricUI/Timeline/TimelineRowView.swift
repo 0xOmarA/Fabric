@@ -28,6 +28,8 @@ package final class TimelineRowView: TranscriptRowChrome {
     private var datePill: DatePillView?
     /// The message's text.
     private let messageText = MessageTextView()
+    /// The measured disclosure at the end of a compact long message.
+    private let expandBody = MessageBodyExpandButton()
     /// A media row's box.
     private let media = MediaBoxView()
     /// The target over a file's card or a picture's name line, which opens the file on a click (C42).
@@ -83,6 +85,8 @@ package final class TimelineRowView: TranscriptRowChrome {
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
     private let introAvatar = AvatarView(side: TimelineRowMetrics.introAvatarSide, surface: .card)
+    /// An invitation's 72 pt intro portrait (DESIGN 3.15.2).
+    private let invitationAvatar = AvatarView(side: TimelineRowMetrics.invitationAvatarSide, surface: .card)
     /// The direct conversation intro's View Profile button over the outline and title the row draws: it draws Slack's
     /// hover, pressed and focus states itself (`IntroProfileButtonView`).
     private let profileButton = IntroProfileButtonView()
@@ -164,12 +168,16 @@ package final class TimelineRowView: TranscriptRowChrome {
         lines.clipsToBounds = false
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
-            lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
+            lines, avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
             replyQuote, pills, repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
+            expandBody,
         ] as [NSView] {
             addSubview(view)
         }
         openTarget.isHidden = true
+        expandBody.target = self
+        expandBody.action = #selector(activateMessageExpansion(_:))
+        expandBody.isHidden = true
         for target in [senderPictureTarget, senderNameTarget] {
             target.isHidden = true
             target.hideFromVoiceOver(because: .rowAction)
@@ -295,8 +303,8 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
     private var parts: [NSView] {
         [
-            avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
+            avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
+            repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip, expandBody,
         ] + previewCards + pollButtons + pollFaceViews + pollFaceTargets
     }
 
@@ -559,7 +567,7 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// What the conversation intro's avatar shows (tests read it).
     package var introAvatarContent: AvatarContent? {
-        introAvatar.isHidden ? nil : introAvatar.content
+        introAvatar.isHidden ? (invitationAvatar.isHidden ? nil : invitationAvatar.content) : introAvatar.content
     }
 
     /// The direct intro's View Profile button, while it shows (tests hover and press it).
@@ -612,6 +620,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         let animateReactions = sameIdentity && FormKit.window(of: self) != nil && !visibleRect.isEmpty && !isHiddenOrHasHiddenAncestor
         if !sameIdentity {
             pills.reset()
+            expandBody.cancelPress()
         }
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
@@ -820,12 +829,15 @@ package final class TimelineRowView: TranscriptRowChrome {
         placeSenderTargets(over: drawing)
         placeNotEncryptedTip(over: drawing)
         if let shown = drawing.introAvatar {
-            introAvatar.isHidden = false
+            let view = shown.invitation ? invitationAvatar : introAvatar
+            (shown.invitation ? introAvatar : invitationAvatar).isHidden = true
+            view.isHidden = false
             let photo = shown.photo.flatMap { configuration.photos[PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.introPixels)] }
-            introAvatar.show(photo.map(AvatarContent.photo) ?? shown.content)
-            introAvatar.frame = shown.frame
+            view.show(photo.map(AvatarContent.photo) ?? shown.content)
+            view.frame = shown.frame
         } else {
             introAvatar.isHidden = true
+            invitationAvatar.isHidden = true
         }
         if let shown = drawing.profileButton {
             profileButton.isHidden = false
@@ -835,15 +847,25 @@ package final class TimelineRowView: TranscriptRowChrome {
             profileButton.isHidden = true
             profilePerson = nil
         }
-        let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
+        let fold = measurement?.bodyFold
+        let textHeight = fold?.textHeight ?? CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
         // The text's view reaches into the row's top and bottom space, in the text's own coordinates, so a code box that
         // starts or ends the message keeps its edge there.
         let overhang = TimelineRowMetrics.runBottom
         let contentTop = TimelineRowMetrics.contentTop(of: item, scale: scale)
+        let textViewHeight = textHeight + (fold == nil ? 2 * overhang : overhang)
         messageText.frame = NSRect(
-            x: TimelineRowMetrics.textLeading, y: contentTop - overhang, width: textWidth, height: textHeight + 2 * overhang)
-        messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textHeight + 2 * overhang)
-        layoutPreviews(textBottom: contentTop + textHeight, textWidth: textWidth)
+            x: TimelineRowMetrics.textLeading, y: contentTop - overhang, width: textWidth, height: textViewHeight)
+        messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textViewHeight)
+        messageText.bodyFold = fold
+        messageText.clipsToBounds = fold != nil
+        expandBody.isHidden = fold == nil
+        if let fold {
+            expandBody.show(L10n.searchPageShowMore(), font: FabricFont.font(.messageBody, scale: scale)) { FabricColor.color(.link) }
+            expandBody.frame = CGRect(x: TimelineRowMetrics.textLeading, y: contentTop + fold.textHeight,
+                                      width: min(textWidth, expandBody.intrinsicContentSize.width), height: fold.linkHeight)
+        }
+        layoutPreviews(textBottom: contentTop + (fold?.height ?? textHeight), textWidth: textWidth)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
             media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth), scale: scale)
         }
@@ -1053,6 +1075,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
+        invitationAvatar.isHidden = true
         senderPictureTarget.isHidden = true
         senderNameTarget.isHidden = true
         notEncryptedTip.isHidden = true
@@ -1394,6 +1417,9 @@ package final class TimelineRowView: TranscriptRowChrome {
         if let dateButton = datePill?.menuButton {
             views.append(dateButton)
         }
+        if !expandBody.isHidden {
+            views.append(expandBody)
+        }
         // A poll's answers are controls of the message, in reading order before End Poll… (C44).
         for button in ([gapButton, profileButton] as [NSView]) + pollButtons + [pollEndButton, inlineActionButton] where !button.isHidden {
             views.append(button)
@@ -1678,6 +1704,11 @@ package final class TimelineRowView: TranscriptRowChrome {
             return
         }
         perform(inlineAction)
+    }
+
+    /// The transcript controller expands this row and keeps its reading position.
+    @objc private func activateMessageExpansion(_ sender: NSButton) {
+        _ = tryToPerform(#selector(TimelineViewController.expandMessageBody(_:)), with: sender)
     }
 
     /// Delete was pressed: the message that never left this Mac goes.

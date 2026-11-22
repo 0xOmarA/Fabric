@@ -30,6 +30,8 @@ nonisolated enum MediaStrings {
     static func documentCount(_ count: Int) -> String { L10n.filesTabDocumentCount(count: count) }
     /// The empty Photos & Videos title.
     static var noPhotos: String { L10n.filesTabNoPhotos() }
+    /// The empty Photos & Videos title with no filter, naming both kinds the segment holds.
+    static var noPhotosOrVideos: String { L10n.filesTabNoPhotosOrVideos() }
     /// The empty Photos & Videos body.
     static var noPhotosBody: String { L10n.filesTabNoPhotosBody() }
     /// The empty Videos filter's heading.

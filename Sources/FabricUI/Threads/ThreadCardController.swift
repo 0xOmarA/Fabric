@@ -400,7 +400,7 @@ package final class ThreadCardController: NSViewController {
 
     /// Shows `editor` in its reply's row and follows it until it ends; whether the row is shown.
     private func install(_ editor: InlineEditor) -> Bool {
-        guard timeline.showInlineEditor(editor.view, for: editor.message.event) else {
+        guard timeline.showInlineEditor(editor.view, for: editor.message.event, from: composerSurface) else {
             return false
         }
         inlineEditor = editor
@@ -432,7 +432,7 @@ package final class ThreadCardController: NSViewController {
         }
         inlineEditor = nil
         editor.close()
-        timeline.hideInlineEditor()
+        timeline.hideInlineEditor(toward: composerSurface)
     }
 
     /// The edit leaves with its thread: kept when it holds typed changes, ended otherwise.
@@ -524,7 +524,7 @@ package final class ThreadCardController: NSViewController {
         case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport,
             .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,
-            .viewReactions, .pollDetails:
+            .viewReactions, .pollDetails, .markUnreadFromHere:
             fallback?.perform(action, on: item, in: key)
         }
     }

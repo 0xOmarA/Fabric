@@ -29,6 +29,10 @@
 /* Body of a notification for a message whose text is withheld or that cannot be shown yet. */
 "notificationNewMessage" = "New message";
 
+/* Subtitle of a group message notification when more than one Fabric account is signed in. */
+/* @args sender:user, account:text */
+"notificationGroupSenderAndAccount" = "%1$@ · %2$@";
+
 /* First line of a notification body for a message encrypted by another user's device (a bridge): the sender is not confirmed, and whose session carried the message. */
 /* @args owner:user */
 "notificationUnconfirmedSenderVia" = "Unconfirmed sender, via %1$@";
@@ -1407,6 +1411,15 @@
 /* Help menu item that opens Fabric's help. */
 "menuFabricHelp" = "Fabric Help";
 
+/* The Conversation submenu that holds the favourite conversations and the first one after them. */
+"menuGoToFavourite" = "Go to Favourite";
+
+/* View menu submenu that switches between signed-in accounts. */
+"menuAccount" = "Account";
+
+/* Help menu item that opens the keyboard shortcut reference. */
+"menuKeyboardShortcuts" = "Keyboard Shortcuts";
+
 /* Help menu item that exports Fabric's logs. */
 "menuExportLogs" = "Export Logs…";
 
@@ -1589,7 +1602,7 @@
 "menuPreviousConversation" = "Previous Conversation";
 
 /* Conversation menu item that opens the first conversation after the pinned ones. */
-"menuFirstUnpinned" = "First Unpinned";
+"menuFirstUnpinned" = "First Conversation After Favourites";
 
 /* Conversation menu item that asks for a date and shows the conversation there. */
 "menuJumpToDate" = "Jump to Date…";
@@ -1786,8 +1799,21 @@
 /* The footer when the selected account is offline. */
 "serverAdminOffline" = "You’re offline. Reconnect to administer this account.";
 
-/* What is said when the server refuses an administration read or change. */
-"serverAdminRefused" = "Your server refused this. Only its administrators can do it, and not to another administrator.";
+/* The target of the refused request is another administrator. */
+/* @args name:user, server:text */
+"serverAdminOtherAdministrator" = "You can’t suspend or lock %1$@’s account. Administrators of %2$@ can’t act on each other’s accounts.";
+
+/* An administration permission check confirmed that the active account lost its grant. */
+/* @args server:text */
+"serverAdminLostAccess" = "You’re no longer an administrator of %1$@.";
+
+/* The administration endpoint could not find an active target account. */
+/* @args name:user, server:text */
+"serverAdminInactiveSubject" = "%1$@ doesn’t have an active account on %2$@.";
+
+/* A failed read that may be tried again in Server Administration. */
+/* @args name:user */
+"serverAdminReadFailed" = "Couldn’t load %1$@’s account.";
 
 /* What is said when the server does not offer an administration action. */
 "serverAdminNotOffered" = "Your server doesn't offer this.";
@@ -2340,6 +2366,9 @@
 /* Title of the Files tab's empty Photos & Videos segment. */
 "filesTabNoPhotos" = "No Photos";
 
+/* Title of the Files tab's empty Photos & Videos segment with no filter. */
+"filesTabNoPhotosOrVideos" = "No Photos or Videos";
+
 /* Body of the Files tab's empty Photos & Videos segment. */
 "filesTabNoPhotosBody" = "Photos and videos shared here appear here.";
 
@@ -2577,7 +2606,7 @@
 
 /* Conversation menu item that opens one of the first nine pinned conversations; the argument is its place. */
 /* @args number:int */
-"menuGoToPinned" = "Go to Pinned %1$d";
+"menuGoToPinned" = "Favourite %1$d";
 
 /* Conversation menu item that verifies the person of the conversation; the argument is their name. */
 /* @args name:user */
@@ -4556,6 +4585,9 @@
 /* The message menu's item that copies a link to the message, in Slack's sentence case (DESIGN.md C65). */
 "messageMenuCopyLink" = "Copy link";
 
+/* The message menu's item that marks the conversation unread from this message, in Slack's words and sentence case. */
+"messageMenuMarkUnread" = "Mark unread";
+
 /* The message menu's item that sends a copy of the message to a conversation the user chooses, Slack's words (DESIGN.md C65). */
 "messageMenuForward" = "Forward message…";
 
@@ -4679,6 +4711,9 @@
 
 /* Message action: reply. */
 "actionReply" = "Reply";
+
+/* Message action: mark the conversation unread from this message, the New line above it, until it is read again. */
+"actionMarkUnreadFromHere" = "Mark Unread from Here";
 
 /* Message action: add a reaction. */
 "actionReact" = "React";
@@ -4872,6 +4907,9 @@
 
 /* Accessibility label of the spaces rail. */
 "spacesRailLabel" = "Spaces";
+
+/* What VoiceOver reads for the placeholder tiles of the spaces rail while its first read has not answered. */
+"spacesRailLoading" = "Loading spaces…";
 
 /* Accessibility label of a room's member list. */
 "memberListLabel" = "Members";
@@ -5710,6 +5748,12 @@
 
 /* Dock menu item that opens the Mentions view; with several accounts it is a submenu of the accounts (DESIGN.md 3.28.2). */
 "dockShowAllMentions" = "Show All Mentions";
+
+/* The second line of a locked account in the Dock's Show All Mentions submenu, under its user ID (DESIGN.md 3.28.2). */
+"dockAccountLocked" = "Locked";
+
+/* The second line of an account whose store can't be read now, in the Dock's Show All Mentions submenu (DESIGN.md 3.28.2). */
+"dockAccountUnreadable" = "Can't be read right now";
 
 /* What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3). */
 "dockSubmenuAnnouncement" = "menu";

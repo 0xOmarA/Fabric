@@ -15,8 +15,8 @@ internal import FabricWork
 /// a user of the account's own server, since a server administers only its own users. The current state is read
 /// through `AccountReads` (`GET /admin/lock/{userId}`, `GET /admin/suspend/{userId}`), a change runs
 /// `edge.adminModeration` in the account's owner through `OwnerOperations`, whose send step asks the policy again, and
-/// `whois(of:)` reads `GET /admin/whois/{userId}`. The server's own refusals come back typed: `M_FORBIDDEN` means the
-/// account is not an administrator, `M_UNRECOGNIZED` that the server has no such endpoint.
+/// `whois(of:)` reads `GET /admin/whois/{userId}`. `M_FORBIDDEN` can mean that the caller lost access or the target is
+/// another administrator. `M_UNRECOGNIZED` means the server has no such endpoint.
 ///
 /// ```swift
 /// let moderation = settings.moderation
@@ -257,7 +257,7 @@ nonisolated package enum AdminReading<Value: Sendable & Equatable>: Sendable, Eq
 
 /// Why an administration read or change did not happen.
 nonisolated package enum AdminFailure: Sendable, Equatable {
-    /// The server refused it: the account is not a server administrator (`M_FORBIDDEN`).
+    /// The server forbade the request before the sheet reconciled its current grant (`M_FORBIDDEN`).
     case notAnAdministrator
     /// The server does not serve this endpoint (`M_UNRECOGNIZED`).
     case notSupportedByServer
@@ -283,6 +283,7 @@ nonisolated package enum AdminFailure: Sendable, Equatable {
         switch reason {
         case .rejected(let code) where code.rawValue == "M_FORBIDDEN": self = .notAnAdministrator
         case .rejected(let code) where code.rawValue == "M_UNRECOGNIZED": self = .notSupportedByServer
+        case .rejected(let code) where code.rawValue == "M_NOT_FOUND": self = .inactiveSubject
         case .notPermittedByServer: self = .notOffered
         default: self = .connection(ConnectionNotice(reason))
         }

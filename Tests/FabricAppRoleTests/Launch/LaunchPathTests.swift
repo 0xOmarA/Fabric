@@ -108,14 +108,18 @@ struct LaunchPathTests {
         let composition = scene.composition()
 
         // Act
+        let launched = scene.time.continuous.now.offset
         let run = scene.launch(composition)
         _ = await scene.rest()
         let now = scene.time.continuous.now.offset
-        let deadlines = scene.time.continuous.sleepers.filter { $0.deadline - now == AppComposition.firstFrameDeadline }
+        let sleepers = scene.time.continuous.sleepers
+        let phase = composition.phase
+        // The deadline counts from the launch; the covered window's frame ticks may move the clock while it waits.
+        let deadlines = sleepers.filter { $0.deadline - launched == AppComposition.firstFrameDeadline }
         let end = await scene.quit(composition, run: run)
 
         // Assert
-        #expect(deadlines.count == 1)
+        #expect(deadlines.count == 1, "phase \(phase), sleeping: \(sleepers.map { "\($0.label ?? "unlabelled") in \($0.deadline - now)" })")
         #expect(deadlines.first?.label != nil, "\(deadlines)")
         #expect(end == .quit)
     }

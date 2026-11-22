@@ -145,6 +145,10 @@ struct RowPointerTests {
         for (name, point) in [("more", inMore), ("along more", alongMore), ("outside", NSPoint(x: -40, y: inMore.y))] {
             HoverWork.reset()
             pointer.move(to: point)
+            if name == "outside" {
+                // Out of the window the hover bar lingers (`hoverBarLinger`) before the row lets its look go.
+                await window.wait { Self.lit(in: window).isEmpty }
+            }
             looks.append(HoverWork.lookChanges)
             seen.append("\(name): \(Self.lit(in: window)), gutter \(gutter())")
         }
