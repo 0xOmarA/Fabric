@@ -190,11 +190,12 @@ struct PollDetailsTests {
         // Act
         list.takeKeyboard()
         let first = window.firstResponder as? AppKitPopoverListView
+        let firstInList = first?.isDescendant(of: list.view) == true
         list.show(PopoverListContent(title: "Poll Details", groups: [PopoverListGroup(title: "Tuesday", count: 2, rows: people + people)]))
         let second = window.firstResponder as? AppKitPopoverListView
 
         // Assert
-        #expect(first != nil && first?.isDescendant(of: list.view) == true)
+        #expect(first != nil && firstInList)
         #expect(second != nil && second !== first && second?.isDescendant(of: list.view) == true)
         window.close()
     }

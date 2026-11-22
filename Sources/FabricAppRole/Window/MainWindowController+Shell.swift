@@ -1047,7 +1047,11 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         let mentions = session.listView.tab == .mentions
-        showMentionsList(mentions)
+        if !mentions, session.listView.showsUnreads {
+            showUnreadsList()
+        } else {
+            showMentionsList(mentions)
+        }
         shell.rail.choose(session.railSelection.tab)
         session.markChosenSpace()
         // Follow the list on screen. A pending Home or DM page installs its own width once its rows arrive (3.3.3).
