@@ -213,7 +213,7 @@ nonisolated package enum FabricFont {
     @MainActor static let headerPrivacyBadge = font(size: 11.5, weight: .semibold, design: .standard)
 
     /// The name and address in an invitation's caption.
-    @MainActor static func invitationCaption(emphasized: Bool = false) -> NSFont {
+    @MainActor package static func invitationCaption(emphasized: Bool = false) -> NSFont {
         font(size: 14, weight: emphasized ? .semibold : .regular, design: .standard)
     }
 
