@@ -117,7 +117,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 }
             }
             var suspended = false
-            if case .summarised(let record) = summary, case .none = record.preview, case .outgoing(let transaction) = record.latest {
+            if case .summarised(let record) = summary, case .outgoing(let transaction) = record.latest {
                 suspended = try OutgoingParking.waitsForSuspension(transaction, in: row.room, snapshot: snapshot)
             }
             entries.append(
@@ -359,6 +359,10 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         if let inviter {
             return .invitation(from: inviter)
         }
+        // A send a suspension holds says it waits, whatever it says (C-244).
+        if suspended, case .outgoing(let transaction) = summary.latest {
+            return .waitingSuspended(transaction)
+        }
         switch latest {
         case .refused: return .undecryptable
         case .described(let line): return .event(line)
@@ -371,8 +375,6 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case .ordinary: break
         }
         return switch (summary.preview, summary.latest) {
-        // A send a suspension holds says it waits, whatever it says (C-244).
-        case (_, .outgoing(let transaction)) where suspended: .waitingSuspended(transaction)
         case (.text(let text), _): .text(text)
         case (.undecryptable, _): .undecryptable
         case (.redacted, _): .redacted
