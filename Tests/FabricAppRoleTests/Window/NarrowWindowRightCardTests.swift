@@ -31,6 +31,8 @@ struct NarrowWindowRightCardTests {
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.setContentSize(NSSize(width: 472, height: 480))
         window.layoutIfNeeded()
+        let emptiedByResize = !controller.timeline.displayed.contains { $0.id == .item(.event(Self.root)) }
+        await open.scene.settle { controller.timeline.displayed.contains { $0.id == .item(.event(Self.root)) } }
         let before = window.frame
         var resizes: [NSRect] = []
         let observation = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
@@ -58,6 +60,7 @@ struct NarrowWindowRightCardTests {
         await open.close()
 
         // Assert
+        #expect(!emptiedByResize, "resizing the window to its minimum emptied the transcript")
         #expect(before.size == CGSize(width: 472, height: 480))
         #expect(during == before && after == before)
         #expect(reported.allSatisfy { $0 == before }, "resize notifications: \(reported)")

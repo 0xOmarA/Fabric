@@ -112,11 +112,12 @@ struct LaunchPathTests {
         _ = await scene.rest()
         let now = scene.time.continuous.now.offset
         let sleepers = scene.time.continuous.sleepers
+        let phase = composition.phase
         let deadlines = sleepers.filter { $0.deadline - now == AppComposition.firstFrameDeadline }
         let end = await scene.quit(composition, run: run)
 
         // Assert
-        #expect(deadlines.count == 1, "sleeping: \(sleepers.map { "\($0.label ?? "unlabelled") in \($0.deadline - now)" })")
+        #expect(deadlines.count == 1, "phase \(phase), sleeping: \(sleepers.map { "\($0.label ?? "unlabelled") in \($0.deadline - now)" })")
         #expect(deadlines.first?.label != nil, "\(deadlines)")
         #expect(end == .quit)
     }

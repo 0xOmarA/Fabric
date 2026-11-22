@@ -167,6 +167,8 @@ struct InviteAcceptTests {
         try #require(window.makeFirstResponder(oldComposer))
 
         // Act
+        // A click on the invitation's row gives the list the keyboard before the row opens, as the table takes a click.
+        window.makeFirstResponder(open.session.list.table)
         open.session.open(invited, origin: .pointer)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
         let pendingFocus = window.firstResponder === open.session.list.table

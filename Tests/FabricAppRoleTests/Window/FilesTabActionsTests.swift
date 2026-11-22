@@ -36,6 +36,11 @@ struct FilesTabActionsTests {
         [UInt8](try #require(RoomPhotoCompositionTests.pngBytes))
     }
 
+    /// Every bar button under `view`.
+    static func barButtons(in view: NSView) -> [FilesBarButton] {
+        ((view as? FilesBarButton).map { [$0] } ?? []) + view.subviews.flatMap { barButtons(in: $0) }
+    }
+
     /// Shows the Files tab of the window's first room and waits until it lists `count` items.
     static func showFilesTab(in open: OpenWindow, count: Int) async throws -> FilesTabViewController {
         try await open.showRoomWithRows(open.rooms[0])
@@ -194,6 +199,7 @@ struct FilesTabActionsTests {
         window.sendEvent(right)
         await open.scene.settle { tab.litItems == [ids[1]] }
         let afterArrow = (tab.grid.selectionIndexPaths.first?.item, tab.litItems)
+        let barStates = Self.barButtons(in: tab.view).map { "\(String(describing: $0.barAction)) \($0.isEnabled) \($0.isHidden) \($0.toolTip ?? "")" }
         var walked: [FilesItemAction?] = []
         var shownWhileWalking: [[EventId]] = []
         var responders: [String] = []
@@ -214,7 +220,7 @@ struct FilesTabActionsTests {
         #expect(beforeFocus.isEmpty)
         #expect(onFocus == [ids[0]])
         #expect(afterArrow.0 == 1 && afterArrow.1 == [ids[1]])
-        #expect(walked == [.save, .forward, .showInConversation, .more], "\(responders)")
+        #expect(walked == [.save, .forward, .showInConversation, .more], "\(responders) \(barStates)")
         #expect(shownWhileWalking == Array(repeating: [ids[1]], count: 4))
         #expect(afterLeaving.isEmpty, "focus went to \(leftFor ?? "nothing")")
         #expect(!(window.firstResponder is FilesBarButton))
