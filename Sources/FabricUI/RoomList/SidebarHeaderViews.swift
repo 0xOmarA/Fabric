@@ -671,15 +671,31 @@ package final class ListSwitch: NSControl {
         SidebarHeaderLayout.drawSwitch(
             in: bounds, knob: knobFrame, isOn: state == .on, off: sidebarPalette.color(.listText, in: appearance),
             track: sidebarPalette.color(.listSelected, in: appearance),
-            onKnob: sidebarPalette.color(.listSelectedText, in: appearance))
+            onKnob: sidebarPalette.color(.listSelectedText, in: appearance), pressed: press.isPressed)
     }
 
-    /// Flips the switch on a click.
+    /// The pointer's press: the knob stretches on pointer-down, the switch flips on release inside, and a drag out
+    /// cancels it (DECISIONS rule 6, B-129).
+    private lazy var press = PressGesture(face: { [weak self] _ in self?.needsDisplay = true }) { [weak self] in self?.flip() }
+
+    /// Whether the switch shows its held look (tests read it back).
+    package var isPressed: Bool {
+        press.isPressed
+    }
+
+    /// A press begins; nothing flips until the release.
     package override func mouseDown(with event: NSEvent) {
-        guard isEnabled else {
-            return
-        }
-        flip()
+        press.mouseDown(event, in: self, enabled: isEnabled)
+    }
+
+    /// A drag out cancels the press.
+    package override func mouseDragged(with event: NSEvent) {
+        press.mouseDragged(event, in: self)
+    }
+
+    /// A release inside flips the switch.
+    package override func mouseUp(with event: NSEvent) {
+        press.mouseUp(event, in: self)
     }
 
     /// Takes keyboard focus while enabled and Keyboard Navigation is on, as the system switch it stands in for and the
