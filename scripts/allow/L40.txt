@@ -19,6 +19,7 @@ Sources/FabricAppRole/Window/AccountUIScope.swift:chooseConversation  # scope: t
 Sources/FabricAppRole/Window/MainWindowController+Calls.swift:shareEnded  # app: a screen share the Mac refused, which offers System Settings and names nothing of an account
 Sources/FabricAppRole/Window/MainWindowController+Commands.swift:openHelp  # app: the Help window
 Sources/FabricAppRole/Window/MainWindowController+Drafts.swift:keepDraftsBeforeQuit  # app: the quit question about a draft the file refuses, which names no account and asks only whether the app may quit
+Sources/FabricAppRole/Window/MainWindowController+Reauthentication.swift:explainRetiredReauthentication  # app: says on the window that a signed-out account's device was replaced, once its registry row retired; the account's scope is closing, so its own inform would be dismissed unread, and the message names only the account's user ID
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:showSettingsWindow  # app: the Settings window, whose account rows follow the registry (SettingsPanes.showAccounts)
 Sources/FabricAppRole/Window/MainWindowController+UnsentReply.swift:sayReplyNotKept  # app: a notification reply the store could not place, said with its own text while no conversation of it can open; nothing else of an account shows
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:refuseLeaving  # app: says on the Settings window that an account is not signed in or that the accounts cannot be read, and names no account
