@@ -51,12 +51,14 @@ struct SheetRefitGalleryTests {
         window.contentRect(forFrameRect: window.frame).height
     }
 
-    /// Lays out `host` and lets the main queue run the fit it deferred to its next turn.
+    /// Lays out `host`, waits for the main queue to run the fit the layout deferred to it (a block queued after the fit
+    /// runs after it), and lays out the refitted window again.
     private static func settle(_ host: NSView) async {
-        for _ in 0..<5 {
-            host.layoutSubtreeIfNeeded()
-            await Task.yield()
+        host.layoutSubtreeIfNeeded()
+        await withCheckedContinuation { (queued: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { queued.resume() }
         }
+        host.layoutSubtreeIfNeeded()
     }
 
     /// A sheet window that reports its parent as attached without asking the window server to attach it: the shell
