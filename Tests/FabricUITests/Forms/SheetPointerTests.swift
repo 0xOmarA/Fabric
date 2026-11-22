@@ -288,6 +288,7 @@ struct SheetPointerTests {
     /// card fill and Delete darkens, each only while the pointer is over it and with the hand; everything goes back when
     /// the pointer leaves; a button of the window behind the scrim neither lights nor shows the hand. Delete opens with
     /// Slack's focus ring and loses it when the keyboard moves to Cancel, which keeps the system's.
+    /// The card holds the keyboard at open and no button wears a ring until Tab (C-407).
     @Test(arguments: PointerPath.Order.allCases)
     func deleteModalLightsOnlyItsButtonUnderThePointer(order: PointerPath.Order) throws {
         // Arrange
@@ -306,7 +307,6 @@ struct SheetPointerTests {
         content.layoutSubtreeIfNeeded()
         let pointer = PointerPath(window: window, order: order)
         let outside = Self.middle(of: behind)
-        // The card holds the keyboard at open and no button wears a ring until Tab (C-407).
         let ringAtOpen = (card.deleteButton.showsSlackFocus, window.firstResponder === card)
 
         // Act
