@@ -1399,7 +1399,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Opens the Filter menu under the Filter button.
     @objc private func showFilterMenu(_ sender: NSButton) {
         let menu = filterMenu()
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.maxY + 4 : -4), in: sender)
+        menu.popUp(positioning: nil, at: Self.filterMenuOrigin(button: sender.bounds, menuWidth: menu.size.width, flipped: sender.isFlipped), in: sender)
+    }
+
+    /// Where the Filter menu opens in its button's coordinates: 4 pt below the button with its trailing edge on the
+    /// button's trailing edge, so it grows into the sidebar and never across the column edge onto the conversation
+    /// (A115).
+    package static func filterMenuOrigin(button: NSRect, menuWidth: CGFloat, flipped: Bool) -> NSPoint {
+        NSPoint(x: button.maxX - menuWidth, y: flipped ? button.maxY + 4 : button.minY - 4)
     }
 
     /// New Message does what ⌘N does. Its name is not the menu's `newMessage(_:)`: with focus in the list this controller
