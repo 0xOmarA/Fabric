@@ -347,20 +347,22 @@ struct SearchPanelWindowTests {
         // Arrange
         let (open, field) = try await Self.launch(recents: ["budget"])
         await Self.focus(open, field)
-        await open.scene.settle { !field.driver.panel.rowViews.isEmpty }
         let panel = field.driver.panel
-        panel.select(.row(0))
+        await open.scene.settle { panel.rowViews.contains { $0.row == .recentSearch("budget") } }
+        let recent = try #require(panel.rowViews.firstIndex { $0.row == .recentSearch("budget") })
+        panel.select(.row(recent))
 
         // Act
-        var parts = panel.rowViews as [NSView]
-        parts += panel.rowViews.map(\.remove) as [NSView]
-        parts += panel.headerViews.compactMap(\.clearLink) as [NSView]
+        let rows = panel.rowViews
+        let remove = rows.map(\.remove).filter { !$0.isHidden }
+        let clear = panel.headerViews.compactMap(\.clearLink)
+        let parts = (rows as [NSView]) + remove + clear
         let taking = parts.filter { $0.acceptsFirstMouse(for: nil) }.map { String(describing: Swift.type(of: $0)) }
         let hits = panel.rowViews.compactMap { row in row.hitTest(CGPoint(x: row.frame.minX + 40, y: row.frame.minY + 10)) }
         await open.close()
 
         // Assert
-        #expect(parts.count >= 7)
+        #expect(remove.count == 1 && clear.count == 1)
         #expect(taking.isEmpty, "\(taking)")
         #expect(hits.allSatisfy { !$0.acceptsFirstMouse(for: nil) })
     }

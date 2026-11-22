@@ -35,6 +35,10 @@ struct CallWindowLookTests {
         let controls: [CallControl] = [.microphone, .camera, .screenShare]
         let on = FabricColor.color(.callControlOn).cgColor
         let off = FabricColor.color(.callControlOff).cgColor
+        let appearance = DesignAppearance(controller.view.effectiveAppearance)
+        let onInk = FabricColor.resolved(.callControlOnGlyph, in: appearance).color
+        let primaryInk = FabricColor.resolved(.onPrimary, in: appearance).color
+        let disabledInk = FabricColor.resolved(.disabledGlyph, in: appearance).color
 
         // Act
         let live = controls.map { control in controller.circle(for: control).map { (fill: $0.disc.layer?.backgroundColor, ink: $0.ink) } }
@@ -45,10 +49,10 @@ struct CallWindowLookTests {
 
         // Assert
         #expect(live.map { $0?.fill } == [on, off, on])
-        #expect(live.map { $0?.ink } == [FabricColor.color(.callControlOnGlyph), FabricColor.color(.onPrimary), FabricColor.color(.callControlOnGlyph)])
+        #expect(live.map { $0?.ink } == [onInk, primaryInk, onInk])
         #expect(held.map { $0?.fill == on } == [false, false, false])
         #expect(held.map { $0?.fill == off } == [false, true, false])
-        #expect(held.map { $0?.ink } == [FabricColor.color(.callControlOnGlyph), FabricColor.color(.disabledGlyph), FabricColor.color(.callControlOnGlyph)])
+        #expect(held.map { $0?.ink } == [onInk, disabledInk, onInk])
     }
 
     /// The large window's row is Slack's (`huddles/013`): 47 pt rounded squares 9 pt apart in a 60 pt band, 4 pt above
