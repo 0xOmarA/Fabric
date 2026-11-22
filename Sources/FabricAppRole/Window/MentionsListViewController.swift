@@ -193,6 +193,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         }
         let nextEnd = loaded ? Self.endLine(of: older, history: history) : nil
         let endOnly = items == displayed && (nextEnd == nil) == (endLine == nil)
+        let selectedMention = displayed.indices.contains(table.selectedRow) ? displayed[table.selectedRow].id : nil
         displayed = items
         people?.want(Set(items.compactMap { row in
             Self.senderHeader(of: row)?.senderAvatar.map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) }
@@ -208,6 +209,22 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             }
         } else {
             table.reloadData()
+            keepSelection(on: selectedMention)
+        }
+    }
+
+    /// Selects `mention` again at its row in the new page, so cards arriving above it keep its selection and the
+    /// keyboard's Return target (B-86); nothing is selected once it leaves the list.
+    private func keepSelection(on mention: EventId?) {
+        guard let mention else {
+            return
+        }
+        guard let index = displayed.firstIndex(where: { $0.id == mention }) else {
+            table.deselectAll(nil)
+            return
+        }
+        if table.selectedRow != index {
+            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }
     }
 
