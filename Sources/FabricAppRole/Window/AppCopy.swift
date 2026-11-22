@@ -147,6 +147,8 @@ nonisolated package enum AppCopy {
     package static let forwardDetail = "A copy of the message is sent to the conversation you choose. It mentions nobody."
     /// The chooser's confirming button.
     package static let forwardConfirm = "Forward"
+    /// The chooser's first line, before a conversation is chosen.
+    package static let forwardChoose = "Choose a conversation"
     /// Pin to Conversation or Unpin from Conversation that the room's power levels refuse (DESIGN.md 3.8.5).
     package static let pinRefused = "You can't change the pinned messages of this conversation."
     /// What a row's Delete does.
