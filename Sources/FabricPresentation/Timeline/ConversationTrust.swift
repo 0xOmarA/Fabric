@@ -23,6 +23,11 @@ internal import os
 /// - last, people whose server listed some of their devices wrongly (EI 1.14): such a device is none Fabric stores, so it
 ///   never gets the keys, under any choice, the account's every device included; the row says so, with nothing to do.
 ///
+/// Before all but a changed identity: this Mac itself, while the account publishes an identity that has not signed it
+/// (`DeviceTrust.notCrossSigned`). The specification says messages from such a device SHOULD NOT be displayed
+/// (`end_to_end_encryption.md` lines 68 to 71), so people whose clients follow it see nothing of what is sent from here
+/// until this Mac is verified (the owner's report 9 of 2026-11-22: a colleague could not read a message sent from Fabric).
+///
 /// Only the people the room's keys go to are read (joined and invited, `RoomFacts.recipients`, or the members known so far
 /// while the full list is not loaded), never the account itself
 /// (its own devices are Settings' and the health line's). A user who publishes no cross-signing identity is not named:
@@ -45,24 +50,29 @@ nonisolated package struct ConversationTrust: Sendable, Equatable {
     /// the room's member order.
     package let wronglyListed: [UnsignedDevicesOwner]
 
+    /// Whether this Mac is not cross-signed by the account's published identity, so clients that hide messages from
+    /// unverified devices hide what is sent from here.
+    package let thisMacUnverified: Bool
+
     /// Nothing to say.
     package static let quiet = ConversationTrust(changed: [], unsigned: [])
 
     /// A statement from its parts.
     package init(
         changed: [HeldPerson], unsigned: [UnsignedDevicesOwner], unreadDevices: [UnreadDevicesOwner] = [], unverifiedPeople: [UnsignedDevicesOwner]? = nil,
-        wronglyListed: [UnsignedDevicesOwner] = []
+        wronglyListed: [UnsignedDevicesOwner] = [], thisMacUnverified: Bool = false
     ) {
         self.changed = changed
         self.unsigned = unsigned
         self.unreadDevices = unreadDevices
         self.unverifiedPeople = unverifiedPeople ?? unsigned
         self.wronglyListed = wronglyListed
+        self.thisMacUnverified = thisMacUnverified
     }
 
     /// Whether the conversation has nothing to say.
     package var isQuiet: Bool {
-        changed.isEmpty && unsigned.isEmpty && unreadDevices.isEmpty && wronglyListed.isEmpty
+        changed.isEmpty && unsigned.isEmpty && unreadDevices.isEmpty && wronglyListed.isEmpty && !thisMacUnverified
     }
 }
 
@@ -234,6 +244,7 @@ nonisolated package struct ConversationTrustRead: Sendable {
         let small = try Self.size(of: room, people: people, own: own.user, in: snapshot) <= Self.smallConversation
         let everyDevice = try SharingPolicyStore.settings(of: room, in: snapshot).effective == .allDevices
         let trust = TrustReader(device: own)
+        let thisMacUnverified = try trust.deviceTrust(of: own.user, device: own.device, in: snapshot) == .notCrossSigned
         var unsigned: [UnsignedDevicesOwner] = []
         var unread: [UnreadDevicesOwner] = []
         var wronglyListed: [UnsignedDevicesOwner] = []
@@ -259,7 +270,9 @@ nonisolated package struct ConversationTrustRead: Sendable {
                         deviceIDs: devices.map(\.id), deviceNames: devices.map { $0.name ?? $0.id.rawValue }))
             }
         }
-        return ConversationTrust(changed: changed, unsigned: small ? unsigned : [], unreadDevices: unread, unverifiedPeople: unsigned, wronglyListed: wronglyListed)
+        return ConversationTrust(
+            changed: changed, unsigned: small ? unsigned : [], unreadDevices: unread, unverifiedPeople: unsigned, wronglyListed: wronglyListed,
+            thisMacUnverified: thisMacUnverified)
     }
 
     /// The most people a conversation holds for the composer's line to speak of devices their owners have not verified.

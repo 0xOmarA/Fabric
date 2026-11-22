@@ -60,6 +60,9 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
         return storedTiers
     }
 
+    /// Whether this launch's log already says this Mac is not verified.
+    private var loggedThisMacUnverified = false
+
     /// Closes the card of `banner` for this launch; its fact no longer ranks, so the next fact's card or nothing shows.
     package func dismiss(_ banner: HealthBanner) {
         guard !dismissed.contains(banner) else {
@@ -79,6 +82,11 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
     /// backup's key came here): if the state changes back, the person hears about it again.
     private func publish(_ facts: BannerFacts) {
         let present = HealthBanner.tiers(facts)
+        if !loggedThisMacUnverified, present.card == .thisMacUnverified || present.lines.contains(.thisMacUnverified) {
+            // Once a launch, in the account's own log (the lead's decision of 2026-11-22).
+            loggedThisMacUnverified = true
+            Log.ui.notice("this Mac is not verified: people whose apps hide messages from unverified devices won't see what is sent from it")
+        }
         let remembered = Set(dismissed.compactMap(\.rememberedName))
         dismissed.removeAll { closed in
             let gone = present.card != closed && !present.lines.contains(closed)

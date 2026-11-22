@@ -2996,8 +2996,8 @@
 /* The Back button of a first-run page. */
 "firstRunBack" = "Back";
 
-/* The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages. */
-"bannerThisMacUnverified" = "This Mac isn't verified, so it can't read your earlier encrypted messages.";
+/* The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages, and clients that hide messages from unverified devices hide what is sent from it. */
+"bannerThisMacUnverified" = "This Mac isn't verified, so it can't read your earlier encrypted messages, and some people won't see what you send from it.";
 
 /* The link of the foot banner of an unverified Mac, which starts verifying it. */
 "bannerVerifyThisMac" = "Verify…";
@@ -3608,6 +3608,12 @@
 /* @args count:int */
 "composerTrustUnreadDevicesMany" = "Fabric couldn't get the devices of %1$d people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer.";
 
+/* The composer's trust row in an encrypted conversation while this Mac is not verified by the account's identity: clients that follow the specification do not show messages from an unverified device, so people here may not see what is sent. Its button is Verify This Mac…. */
+"composerTrustThisMacUnverified" = "This Mac isn't verified, so people whose apps hide messages from unverified devices won't see what you send here.";
+
+/* The help of the composer's trust row about this Mac not being verified. */
+"composerTrustThisMacUnverifiedHelp" = "Verify this Mac with another device you're signed in on, or enter your recovery key. Until then, apps that follow the Matrix rules for unverified devices hide what you send from it.";
+
 /* The composer's trust row when one of a person's devices failed the check of its keys (EI 1.14: its own signature does not hold, or it is listed under another device's ID): Fabric never sends it keys; signing in again on it gives it keys that pass. */
 /* @args person:user */
 "composerTrustWronglyListedOne" = "One of %1$@'s devices has keys that don't check out, so it won't get what you send here. Signing in again on that device fixes it.";
@@ -3720,6 +3726,12 @@
 
 /* What happens next for a person whose devices were still on their way, under the menu row that names them. */
 "actionsMenuUnreadablePendingFix" = "Fabric sends the key as soon as their devices arrive.";
+
+/* A sent message's menu row, first, when the message was sent from this Mac and this Mac is not verified: apps that follow the specification hide messages from unverified devices. */
+"actionsMenuUnreadableThisMacUnverified" = "Some people may not see this: it was sent from this Mac, which isn't verified";
+
+/* What the user can do, under the menu row about a message sent from this unverified Mac. */
+"actionsMenuUnreadableThisMacUnverifiedFix" = "Verify this Mac in Settings › Privacy & security, and their apps show it.";
 
 /* A sent message's menu row naming a person one of whose devices failed the check of its keys, which Fabric sends no key. */
 /* @args person:user */
