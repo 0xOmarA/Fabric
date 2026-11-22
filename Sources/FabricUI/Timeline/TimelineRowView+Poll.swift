@@ -70,11 +70,9 @@ extension TimelineRowView {
         }
     }
 
-    /// Places a target over each answer's faces, which opens Poll Details: the faces of one answer are those whose frames
-    /// share a row.
-    func layoutPollFaceTargets(_ faces: [PollFace]) {
-        let groups = Dictionary(grouping: faces) { $0.frame.midY }.values.map { $0.map(\.frame).reduce(NSRect.null) { $0.union($1) } }
-            .sorted { $0.minY < $1.minY }
+    /// Places a target over each answer's tally, its voters' faces and its count, which opens Poll Details and never votes
+    /// (B-104).
+    func layoutPollFaceTargets(_ groups: [NSRect]) {
         while pollFaceTargets.count < groups.count {
             let target = PollFacesTarget(frame: .zero)
             target.hideFromVoiceOver(because: .rowAction)

@@ -75,9 +75,12 @@ extension TimelineViewController {
         }
     }
 
-    /// The actual body rectangle the person was editing, in the window before or after the row was fitted.
+    /// The actual body rectangle the person was editing, in the window before or after the row was fitted; none while
+    /// the table does not hold that row yet (an edit restored as `displayed` changes, before the table took the rows).
     private func inlineEditBodyInWindow(at index: Int) -> CGRect? {
-        guard let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, !row.textView.isHidden else { return nil }
+        guard index < table.numberOfRows,
+            let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, !row.textView.isHidden
+        else { return nil }
         return row.textView.convert(row.textView.bounds, to: nil)
     }
 

@@ -125,12 +125,17 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         label.textColor
     }
 
-    /// Shows `header`.
-    package func configure(_ header: SidebarHeader, listSize: ListSize = .medium) {
+    /// Shows `header`; a person's fold of the same section turns its caret over `caretTurn` seconds (B-24), every other
+    /// change at once.
+    package func configure(_ header: SidebarHeader, listSize: ListSize = .medium, caretTurn: TimeInterval = 0) {
+        let turns = caretTurn > 0 && self.header?.section == header.section && self.header?.collapsed != header.collapsed
         self.header = header
         self.listSize = listSize
         label.stringValue = header.section.title
         restyle()
+        if turns {
+            chevron.point(ahead: header.collapsed, turningFor: caretTurn)
+        }
     }
 
     /// Applies the symbols, font and colours.
@@ -272,6 +277,19 @@ package final class ListHeaderView: NSView {
     /// The parts mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
 
+    /// A click on the Unread caption flips the switch beside it, sending its action as a click on the switch does.
+    @objc private func captionClicked(_ sender: NSClickGestureRecognizer) {
+        pressCaption()
+    }
+
+    /// The Unread caption's press: flips the enabled switch (tests press it here).
+    package func pressCaption() {
+        guard !unreadSwitch.isHidden, unreadSwitch.isEnabled else {
+            return
+        }
+        unreadSwitch.performClick(nil)
+    }
+
     /// Whether the DMs view's Unread switch shows (tests read it back).
     package var unreadSwitchShown: Bool {
         !unreadSwitch.isHidden
@@ -290,6 +308,9 @@ package final class ListHeaderView: NSView {
         unreadSwitch.setVoiceOverLabel(L10n.a11yUnreadOnly())
         unreadSwitch.toolTip = L10n.menuUnreadFilter()
         switchLabel.stringValue = L10n.menuUnreadFilter()
+        // The caption is part of the switch, as a titled macOS switch's title is: a click on it, acting on release,
+        // flips the switch (B-117).
+        switchLabel.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(captionClicked(_:))))
         name.setVoiceOverElement(true)
         name.setVoiceOverRole(.staticText)
         topic.setVoiceOverElement(true)

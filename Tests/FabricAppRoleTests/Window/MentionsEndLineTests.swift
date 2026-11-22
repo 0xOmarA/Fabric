@@ -33,13 +33,14 @@ struct MentionsEndLineTests {
         let waiting = (empty: list.showsEmptyState, rows: list.table.numberOfRows, line: list.endLine)
         server.answer(.stored(OlderMentionsPage(reported: 0, added: 0, next: .end)))
         await open.scene.settle { list.older == .none }
-        let ended = (empty: list.showsEmptyState, line: list.endLine)
+        let ended = (empty: list.showsEmptyState, line: list.endLine, asked: server.asked)
+        server.answerAll(.stored(OlderMentionsPage(reported: 0, added: 0, next: .end)))
         host.close()
         await open.close()
 
         // Assert
-        #expect(waiting.empty == false && waiting.rows == 1 && waiting.line == "Loading older mentions…")
-        #expect(ended.empty && ended.line == "No older mentions.")
+        #expect(waiting.empty == false && waiting.rows == 1 && waiting.line == "Loading older mentions…", "\(waiting)")
+        #expect(ended.empty && ended.line == "No older mentions." && ended.asked == 1, "\(ended)")
     }
 
     /// A first local read refusal offers a local retry before any older-history request can begin.
@@ -353,6 +354,15 @@ final class HeldOlderMentions: OlderMentionsRequesting {
     func answer(_ result: OlderMentionsResult) {
         let waiter = state.withLock { $0.waiting.isEmpty ? nil : $0.waiting.removeFirst() }
         waiter?.resume(returning: result)
+    }
+
+    /// Answers every request still waiting with `result`, so none outlives the test.
+    func answerAll(_ result: OlderMentionsResult) {
+        let waiters = state.withLock { state in
+            defer { state.waiting.removeAll() }
+            return state.waiting
+        }
+        waiters.forEach { $0.resume(returning: result) }
     }
 
     /// Waits for the test's answer.

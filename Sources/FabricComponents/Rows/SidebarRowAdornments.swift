@@ -36,9 +36,36 @@ package final class RowLabel: NSTextField {
 package final class SectionCaretView: NSView {
     /// The square the caret is centred in.
     nonisolated package static let side: CGFloat = 10
-    /// Whether the caret points toward the name (a collapsed section).
+    /// Whether the caret points toward the name (a collapsed section); setting it turns the caret at once.
     package var pointsAhead = false {
+        didSet { turn = pointsAhead ? 1 : 0 }
+    }
+    /// How far the caret has turned from pointing down (0) to pointing toward the name (1); AppKit's animator moves it
+    /// through the turn.
+    @objc package dynamic var turn: CGFloat = 0 {
         didSet { needsDisplay = true }
+    }
+
+    /// Points the caret toward the name or down, turning through 90° over `duration` seconds (DESIGN §2.10's 150 ms
+    /// for a person's fold, B-24); zero, as Reduce Motion asks, swaps it at once.
+    package func point(ahead: Bool, turningFor duration: TimeInterval) {
+        guard duration > 0 else {
+            pointsAhead = ahead
+            return
+        }
+        pointsAhead = ahead
+        let target = turn
+        turn = ahead ? 0 : 1
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animator().turn = target
+        }
+    }
+
+    /// `turn` animates through AppKit's animator.
+    package override class func defaultAnimation(forKey key: NSAnimatablePropertyKey) -> Any? {
+        key == "turn" ? CABasicAnimation() : super.defaultAnimation(forKey: key)
     }
     /// The direction changed: a collapsed caret points the other way.
     package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
@@ -78,17 +105,21 @@ package final class SectionCaretView: NSView {
         let mid = NSPoint(x: bounds.midX, y: bounds.midY)
         let half: CGFloat = 3.5
         let depth: CGFloat = 4.5
-        let path = NSBezierPath()
-        if pointsAhead {
-            let ahead: CGFloat = userInterfaceLayoutDirection == .rightToLeft ? -1 : 1
-            path.move(to: NSPoint(x: mid.x - ahead * depth / 2, y: mid.y - half))
-            path.line(to: NSPoint(x: mid.x + ahead * depth / 2, y: mid.y))
-            path.line(to: NSPoint(x: mid.x - ahead * depth / 2, y: mid.y + half))
-        } else {
-            path.move(to: NSPoint(x: mid.x - half, y: mid.y - depth / 2))
-            path.line(to: NSPoint(x: mid.x + half, y: mid.y - depth / 2))
-            path.line(to: NSPoint(x: mid.x, y: mid.y + depth / 2))
+        // The caret pointing down (y grows downward here), turned by `turn` of a quarter toward the name: to the right
+        // in a left-to-right layout, to the left in a right-to-left one.
+        let ahead: CGFloat = userInterfaceLayoutDirection == .rightToLeft ? 1 : -1
+        let angle = ahead * min(max(turn, 0), 1) * .pi / 2
+        let sine = sin(angle)
+        let cosine = cos(angle)
+        let shape: [NSPoint] = [NSPoint(x: -half, y: -depth / 2), NSPoint(x: half, y: -depth / 2), NSPoint(x: 0, y: depth / 2)]
+        var corners: [NSPoint] = []
+        for point in shape {
+            corners.append(NSPoint(x: mid.x + point.x * cosine - point.y * sine, y: mid.y + point.x * sine + point.y * cosine))
         }
+        let path = NSBezierPath()
+        path.move(to: corners[0])
+        path.line(to: corners[1])
+        path.line(to: corners[2])
         path.close()
         colour.setFill()
         path.fill()

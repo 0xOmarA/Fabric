@@ -319,7 +319,8 @@ extension TimelineViewController: TimelineRowHandling {
             }
             model.showFromUnverifiedDevice(event)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore,
-            .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
+            .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,
+            .markUnreadFromHere:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

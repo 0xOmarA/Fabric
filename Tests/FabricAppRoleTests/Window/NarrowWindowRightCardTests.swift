@@ -20,6 +20,7 @@ struct NarrowWindowRightCardTests {
     nonisolated static let root = ThreadCardCompositionTests.root
 
     /// Thread replaces the conversation at the exact minimum without changing its outer window.
+    /// The narrower transcript forms its rows again for the new width before the root can be selected.
     @Test(arguments: [false, true])
     func openingAndClosingThreadKeepsTheMinimumWindow(dark: Bool) async throws {
         // Arrange
@@ -31,7 +32,6 @@ struct NarrowWindowRightCardTests {
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.setContentSize(NSSize(width: 472, height: 480))
         window.layoutIfNeeded()
-        // The narrower transcript forms its rows again for the new width before the root can be selected.
         await open.scene.settle { controller.timeline.displayed.contains { $0.id == .item(.event(Self.root)) } }
         let before = window.frame
         var resizes: [NSRect] = []
@@ -40,7 +40,9 @@ struct NarrowWindowRightCardTests {
         }
 
         // Act
-        let root = try #require(controller.timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) })
+        let root = try #require(
+            controller.timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) },
+            "\(controller.timeline.displayed.map(\.id)) in \(String(describing: controller.timeline.model?.room)), shown \(String(describing: open.session.shownRoom))")
         controller.timeline.table.selectRowIndexes(IndexSet(integer: root), byExtendingSelection: false)
         await open.scene.settled { controller.perform(.replyInThread) }
         await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }

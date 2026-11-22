@@ -369,9 +369,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// so a transcript with nothing to bring does not say it is loading.
     package var expectsArrivals = true {
         didSet {
-            if expectsArrivals != oldValue, let model {
-                updateLoadState(of: model)
+            if expectsArrivals != oldValue {
+                updateLoadStateForArrivals()
             }
+        }
+    }
+    /// Says again what the transcript is waiting for, once whether messages may still arrive has changed.
+    private func updateLoadStateForArrivals() {
+        if let model {
+            updateLoadState(of: model)
         }
     }
     /// The custom rotors, retained for the table.
@@ -861,6 +867,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
             break
         }
         showsFirstRows = true
+        // A conversation with nothing to show applies no rows, so the intro would never start reading there; an
+        // invitation's intro is all such a pane shows (A80). Starting it again is a no-op.
+        model.rowsShown()
         firstRowsShown()
     }
 
@@ -1395,6 +1404,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.actions.markRead(model.key)
     }
 
+    /// The conversation of this timeline was marked unread from one of its messages: the New line and the bar move to it
+    /// with the store's next answer.
+    package func conversationMarkedUnread() {
+        model?.markedUnread()
+    }
+
     /// Escape in the transcript with no message chosen marks the conversation read while it has unread messages (Slack's
     /// Escape, the lead's decision for R10); false when there is nothing to mark, so the key goes on.
     func escapeMarksRead() -> Bool {
@@ -1586,6 +1601,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
         unreadInkCover.frame = UnreadBannerClearance.coverFrame(in: viewport, height: height, flipped: view.isFlipped)
         unreadInkCover.isHidden = unreadInkCover.frame.isEmpty
+        // The New line's label overhangs its row upwards into the covered band: the cover leaves it unpainted.
+        if let marker = index(of: .readMarker) {
+            let row = table.rect(ofRow: marker)
+            let label = TimelineRowLines.newLineLabelFrame(width: row.width).offsetBy(dx: row.minX, dy: row.minY).insetBy(dx: -1, dy: -1)
+            unreadInkCover.notch = unreadInkCover.convert(view.convert(label, from: table), from: view)
+        } else {
+            unreadInkCover.notch = .null
+        }
     }
 
     /// Whether `row` lies behind the resting banner and is absent from the visible ink.

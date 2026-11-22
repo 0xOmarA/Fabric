@@ -1,6 +1,6 @@
 package import AppKit
 package import FabricComponents
-internal import FabricCore
+package import FabricCore
 internal import FabricAccount
 internal import FabricAPI
 package import FabricPresentation
@@ -64,6 +64,8 @@ package final class DirectoryPageController: NSViewController {
     package private(set) var roomRows: [RoomRowView] = []
     /// The stops the page linked last, in a window of its own.
     private var linkedStops: [NSView] = []
+    /// The scrolling documents watched so the key-view loop follows their rows (`PageKeyViews.watchDocuments`).
+    private var documentWatches: [NotificationObservation] = []
     /// The rows' column.
     private let column = FormKit.column([], spacing: 12)
     /// The rows' one hover (3.16.1: `rowHover` on the row under the pointer, and its Join or Ask to Join green).
@@ -176,6 +178,9 @@ package final class DirectoryPageController: NSViewController {
         super.viewDidLayout()
         hover.laidOut()
         if placement != .page {
+            if documentWatches.isEmpty {
+                documentWatches = PageKeyViews.watchDocuments(in: view) { [weak self] in self?.view.needsLayout = true }
+            }
             linkedStops = PageKeyViews.link(view, replacing: linkedStops)
         }
     }
@@ -1063,6 +1068,27 @@ package enum PageKeyViews {
         let chain = KeyViewLoop.chain(toolbar: [], regions: [], rest: root)
         KeyViewLoop.link(chain, replacing: previous)
         return chain.stops
+    }
+
+    /// Calls `relink` whenever a scrolling document under `root` changes size or scrolls: those documents lay their rows
+    /// out after the page's own pass, so the loop the page linked would otherwise keep the rows' earlier places.
+    package static func watchDocuments(in root: NSView, relink: @escaping @MainActor () -> Void) -> [NotificationObservation] {
+        scrollViews(in: root).flatMap { scroll -> [NotificationObservation] in
+            scroll.contentView.postsBoundsChangedNotifications = true
+            var watches = [NotificationObservation(
+                center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost, handler: relink)]
+            if let document = scroll.documentView {
+                document.postsFrameChangedNotifications = true
+                watches.append(NotificationObservation(
+                    center: .default, names: [NSView.frameDidChangeNotification], object: document, delivery: .duringPost, handler: relink))
+            }
+            return watches
+        }
+    }
+
+    /// The scroll views under `view`, outermost first.
+    private static func scrollViews(in view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews(in:))
     }
 }
 

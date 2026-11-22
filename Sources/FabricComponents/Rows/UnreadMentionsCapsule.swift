@@ -73,12 +73,21 @@ package final class UnreadMentionsCapsule: GlassJumpCapsule {
         nil
     }
 
-    /// Shows `direction`.
+    /// The caption shown now (tests read it back).
+    package private(set) var shownCaption = ""
+
+    /// Shows `direction` with the mentions caption.
     package func show(_ direction: UnreadMentionsDirection) {
+        show(direction, caption: caption, spoken: spoken(direction))
+    }
+
+    /// Shows `direction` with `text` and the spoken `label`, as the list does for unread conversations without a
+    /// mention ("Unread messages", C-421).
+    package func show(_ direction: UnreadMentionsDirection, caption text: String, spoken label: String) {
         self.direction = direction
-        let label = spoken(direction)
+        shownCaption = text
         let colours = appearanceColours
-        show(text: caption, symbol: symbol(direction), spoken: label, toolTip: label, ink: colours.ink, fill: colours.fill)
+        show(text: text, symbol: symbol(direction), spoken: label, toolTip: label, ink: colours.ink, fill: colours.fill)
     }
 
     /// Repaints with the window's own display options, including the injected gallery options.

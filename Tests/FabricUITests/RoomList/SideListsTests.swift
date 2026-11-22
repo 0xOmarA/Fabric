@@ -575,6 +575,37 @@ struct SideListsTests {
         #expect(released == 2)
     }
 
+    /// A space region whose first read has not answered is pending, not empty (C-14): it shows two placeholder tiles,
+    /// read as loading, and keeps its place under the tabs; once the read answers with no space the placeholder and the
+    /// region go, and an answer with spaces replaces the placeholder with their tiles.
+    @Test func aPendingSpaceRegionIsToldApartFromAnEmptyOne() async throws {
+        // Arrange
+        let empty = try await ListsStore.make()
+        let filled = try await ListsStore.make()
+        try await filled.joinAll([ListsRoom(room: try RoomId("!space:example.org"), name: "Design", kind: .space)])
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let none = SpacesRailViewController(
+            scheduler: scheduler, reader: empty.readers, feed: empty.feed, locale: Locale(identifier: "en_US_POSIX"), account: ListsStore.me, choose: { _ in })
+        let some = SpacesRailViewController(
+            scheduler: scheduler, reader: filled.readers, feed: filled.feed, locale: Locale(identifier: "en_US_POSIX"), account: ListsStore.me, choose: { _ in })
+        var regionShown: [Bool] = []
+        none.spacesChanged = { regionShown.append($0) }
+        let windows = [Self.window(for: none), Self.window(for: some)]
+        let pending = (none.showsRegion, none.hasRead, none.pendingTiles?.accessibilityLabel(), none.pendingTiles?.placeholderLayers.count)
+
+        // Act
+        await frames.run { none.hasRead && some.hasRead && some.displayed.count == 1 && scheduler.state == .paused }
+
+        // Assert
+        #expect(pending.0 && !pending.1 && pending.2 == "Loading spaces…" && pending.3 == 2)
+        #expect(!none.showsRegion && none.pendingTiles == nil && regionShown == [false])
+        #expect(some.showsRegion && some.pendingTiles == nil && some.tiles.count == 1)
+        windows.forEach { $0.close() }
+        await empty.release()
+        await filled.release()
+    }
+
     /// A data-only change to one space keeps every tile (C-144): the tile of another space holding the keyboard stays
     /// the same view, keeps the keyboard, and the region does not scroll back to the chosen space.
     @Test func renamingASpaceKeepsTheOtherTilesAndTheKeyboard() async throws {

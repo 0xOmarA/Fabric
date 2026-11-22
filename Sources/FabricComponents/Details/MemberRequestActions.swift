@@ -36,8 +36,19 @@ package final class MemberRequestActions: NSView {
 
     /// Places the offered controls and reports where the row's identity column can end.
     package func place(trailing: CGFloat, rowHeight: CGFloat) -> CGFloat {
+        guard let placed = fit(trailing: trailing, rowHeight: rowHeight) else { return trailing }
+        if frame != placed {
+            frame = placed
+        }
+        return placed.minX - DetailsMemberRowMetrics.gutter
+    }
+
+    /// Places the offered controls inside this view and returns the frame the pair needs in the row, ending at
+    /// `trailing`, without moving this view: a caller that hosts it elsewhere seats it once. Nil when none is offered.
+    /// Every frame is assigned only when it changes, so a layout pass that places the pair leaves the window settled.
+    package func fit(trailing: CGFloat, rowHeight: CGFloat) -> CGRect? {
         let visible = buttons.filter { !$0.view.isHidden }
-        guard !visible.isEmpty else { return trailing }
+        guard !visible.isEmpty else { return nil }
         var edge = trailing
         var frames: [(NSButton, CGRect)] = []
         for item in visible {
@@ -48,10 +59,12 @@ package final class MemberRequestActions: NSView {
         }
         let leading = edge + Self.gap
         let height = frames.map(\.1.height).max() ?? 0
-        frame = CGRect(x: leading, y: ((rowHeight - height) / 2).rounded(), width: trailing - leading, height: height)
         for (view, rect) in frames {
-            view.frame = rect.offsetBy(dx: -leading, dy: 0)
+            let local = rect.offsetBy(dx: -leading, dy: 0)
+            if view.frame != local {
+                view.frame = local
+            }
         }
-        return leading - DetailsMemberRowMetrics.gutter
+        return CGRect(x: leading, y: ((rowHeight - height) / 2).rounded(), width: trailing - leading, height: height)
     }
 }

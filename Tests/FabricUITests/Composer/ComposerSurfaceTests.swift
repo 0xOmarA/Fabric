@@ -54,7 +54,7 @@ struct ComposerLayoutTests {
     }
 
     /// Text pasted to 40 lines stops growing at 40 percent of the card and shows fewer lines than it holds; with the
-    /// reply, formatting and notice bands in a short card one full text line still shows, past the cap.
+    /// reply, formatting and notice bands in a short card three full text lines still show, past the cap (A117).
     @Test func composerGrowsThenScrollsAtItsCap() {
         // Arrange
         let tall: CGFloat = 822
@@ -69,8 +69,23 @@ struct ComposerLayoutTests {
         // Assert
         #expect(pasted.glass <= tall * 0.4 && pasted.visibleLines < 40 && pasted.visibleLines > 4)
         #expect(pastedShort.glass <= short * 0.4 && pastedShort.visibleLines < pasted.visibleLines)
-        #expect(crowded.visibleLines == 1)
-        #expect(crowded.glass == 36 + 48 + 39 + 8 + 22 + 9 + 40 as CGFloat)
+        #expect(crowded.visibleLines == 3)
+        #expect(crowded.glass == 36 + 48 + 39 + 8 + 3 * 22 + 9 + 40 as CGFloat)
+    }
+
+    /// A117: in the minimum window, where the 40 percent cap leaves less than one line beside the formatting bar, a
+    /// fourteen-line draft still shows three lines, and a two-line draft shows both.
+    @Test func longDraftShowsThreeLinesInTheMinimumWindow() {
+        // Arrange
+        let card: CGFloat = 300
+
+        // Act
+        let long = ComposerLayout.glassHeight(lines: 14, fillRows: [.formatting], chipRows: 0, cardHeight: card)
+        let short = ComposerLayout.glassHeight(lines: 2, fillRows: [.formatting], chipRows: 0, cardHeight: card)
+
+        // Assert
+        #expect(long == ComposerHeight(glass: 118 + 2 * 22, visibleLines: 3))
+        #expect(short == ComposerHeight(glass: 118 + 22, visibleLines: 2))
     }
 
     /// Three chips wrap into the band's rows by width; ten chips need more rows than the band shows, so the band

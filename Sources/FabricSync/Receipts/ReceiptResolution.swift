@@ -71,8 +71,10 @@ enum MarkedUnreadEcho {
     }
 
     /// Writes the flag a command sets; the intent the command ensures publishes it, so the value is the account's.
-    static func write(_ flag: MarkedUnread, room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try store(flag, room: room, nid: nid, in: &txn)
+    static func write(_ flag: MarkedUnread, from: EventId? = nil, room: RoomId, nid: RoomNid, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        try store(flag, from: from, room: room, nid: nid, in: &txn)
         try settle(nid, in: &txn)
     }
 
@@ -82,13 +84,12 @@ enum MarkedUnreadEcho {
         try txn.execute(MarkedUnreadClearStatement.forget, nid, effect: .bookkeeping)
     }
 
-    /// Writes the flag as room account data, marking `accountData` at the room.
-    private static func store(_ flag: MarkedUnread, room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let content: [UInt8] =
-            switch flag {
-            case .yes: Array("{\"unread\":true}".utf8)
-            case .no: Array("{\"unread\":false}".utf8)
-            }
+    /// Writes the flag as room account data, with the message the room is unread from when there is one, marking
+    /// `accountData` at the room.
+    private static func store(_ flag: MarkedUnread, from: EventId? = nil, room: RoomId, nid: RoomNid, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        let content = MarkedUnreadDocument.content(flag, from: from)
         try txn.execute(
             AccountDataUpsert.roomDocument, Parameters(nid.value, AccountDataTypes.markedUnread, content),
             effect: .changes([.accountData: [.room(room)]]))

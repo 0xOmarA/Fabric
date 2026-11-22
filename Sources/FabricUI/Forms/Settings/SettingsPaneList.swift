@@ -482,9 +482,10 @@ package final class SettingsPaneTable: AppKitSettingsNavigationTable {
     }
 
     /// The element that reads row `index` to an assistive application (`SettingsNavigationElement`), once AppKit has loaded
-    /// the row.
+    /// the row: a reload's rows are loaded by the table's next layout, which an assistive read waits for too.
     package func element(ofRow index: Int) -> NSView? {
-        (view(atColumn: 0, row: index, makeIfNecessary: false) as? SettingsRowCell)?.element
+        layoutSubtreeIfNeeded()
+        return (view(atColumn: 0, row: index, makeIfNecessary: false) as? SettingsRowCell)?.element
     }
 }
 

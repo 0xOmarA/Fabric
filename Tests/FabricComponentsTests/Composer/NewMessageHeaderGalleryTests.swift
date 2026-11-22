@@ -59,7 +59,7 @@ struct NewMessageHeaderGalleryTests {
         // Arrange
         let width: CGFloat = 240
         let host = NewMessageOverlayView(frame: CGRect(x: 0, y: 0, width: width, height: PeopleTokenLayout.height))
-        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.contentView = host
         let font = NSFont.systemFont(ofSize: 18)
         let input = NSTextField(string: "")
@@ -86,8 +86,10 @@ struct NewMessageHeaderGalleryTests {
         let typed = try #require(GalleryInk.verticalExtent(of: host))
         editor.insertionPointColor = .black
         editor.setSelectedRange(NSRange(location: 0, length: 0))
-        let caretFrame = unsafe editor.firstRect(forCharacterRange: NSRange(location: 0, length: 0), actualRange: nil)
-        let caret = host.convert(window.convertFromScreen(caretFrame), from: nil)
+        let layout = try #require(editor.value(forKey: "layoutManager") as? NSLayoutManager)
+        let container = try #require(layout.textContainers.first)
+        let caretLine = layout.boundingRect(forGlyphRange: NSRange(location: 0, length: 1), in: container)
+        let caret = host.convert(caretLine.offsetBy(dx: editor.textContainerOrigin.x, dy: editor.textContainerOrigin.y), from: editor)
 
         // Assert
         let row = PeopleTokenLayout.height / 2

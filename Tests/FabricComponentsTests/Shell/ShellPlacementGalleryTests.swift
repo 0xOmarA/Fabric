@@ -5,6 +5,33 @@ import Testing
 /// The window field leaves room for only the currently mounted bottom accessories.
 @MainActor
 struct ShellPlacementGalleryTests {
+    /// A closing account notice eases its shelf out (B-98): at rest it is the notice and its gutter; halfway the split
+    /// view's foot stays one gutter above the notice, which keeps its height as it slides under the foot; at 0 the split
+    /// view has the room an account with no notice has.
+    /// Its `placement` helper gives the placement with the notice's shelf showing `reveal`.
+    @Test func aClosingNoticeShelfMovesTheSplitWithIt() throws {
+        // Arrange
+        let bounds = CGRect(x: 0, y: 0, width: 760, height: 480)
+        func placement(_ height: CGFloat, reveal: CGFloat = 1) -> WindowFieldSurface.ShellPlacement {
+            WindowFieldSurface.ShellPlacement(
+                in: bounds, toolbar: 40, railWidth: 72, gutter: 4, rightToLeft: false, accountNoticeHeight: height, callStripHeight: 0,
+                accountNoticeReveal: reveal)
+        }
+
+        // Act
+        let none = placement(0)
+        let rest = placement(48)
+        let halfway = placement(48, reveal: 0.5)
+        let gone = placement(48, reveal: 0)
+        let notice = try #require(halfway.accountNotice)
+
+        // Assert
+        #expect(rest.accountNotice?.maxY == bounds.height - 4 && rest.split.maxY == bounds.height - 4 - 4 - 48)
+        #expect(notice.height == 48 && notice.minY == bounds.height - 26 && notice.minY - halfway.split.maxY == 4)
+        #expect(halfway.split.maxY > rest.split.maxY && halfway.split.maxY < none.split.maxY)
+        #expect(gone.split == none.split)
+    }
+
     /// A visible transcript with a sidebar permission remedy keeps its empty space through the window's foot.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func compactPermissionPreservesTheConversationHeight(_ appearance: ComponentGalleryAppearance) throws {
