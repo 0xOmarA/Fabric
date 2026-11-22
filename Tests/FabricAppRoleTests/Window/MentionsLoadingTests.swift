@@ -22,11 +22,13 @@ struct MentionsLoadingTests {
     @Test
     func aPendingFirstReadSaysMentionsAreLoading() async throws {
         // Arrange
-        let time = ManualTimeSource()
-        let open = try await OpenWindow.launch(rooms: 1, time: time)
+        // The list's 150 ms are read on a clock of its own: the scene cannot rest while the test holds the read, so the
+        // scene's clock, which moves only at rest, would never pass them.
+        let listTime = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 1)
         let reader = MentionsReadHold(open.session.surface.readers)
         let list = MentionsListViewController(
-            scheduler: open.window.scheduler, locale: Locale(identifier: "en_US"), clock: TimeSourceInstantClock(time.timeSource)) { _ in }
+            scheduler: open.window.scheduler, locale: Locale(identifier: "en_US"), clock: TimeSourceInstantClock(listTime.timeSource)) { _ in }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = list
@@ -39,8 +41,10 @@ struct MentionsLoadingTests {
                 formatter: TimeFormatter(calendar: Calendar(identifier: .gregorian), locale: Locale(identifier: "en_US")), older: HeldOlderMentions()))
         await open.scene.settle(untilAsync: { await reader.held > 0 })
         let early = list.loadingState
-        await time.advance(by: .milliseconds(150))
-        await open.scene.settle { list.loadingState != nil }
+        await listTime.advance(by: .milliseconds(150))
+        for _ in 0..<1_000 where list.loadingState == nil {
+            await Task.yield()
+        }
         let waiting = list.loadingState?.sentence.stringValue
         await reader.release()
         await open.scene.settle { list.loadingState == nil }
