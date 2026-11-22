@@ -261,9 +261,9 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     @objc package func nextUnreadConversation(_ sender: Any?) { deliver(.nextUnreadConversation, sender) }
     /// Conversation › Previous Unread ⌥⇧↑. Hands it to its registered responder.
     @objc package func previousUnreadConversation(_ sender: Any?) { deliver(.previousUnreadConversation, sender) }
-    /// Conversation › Go to Pinned 1 to 9 ⌘1 to ⌘9, the item's tag naming the pin's place. Hands it to its registered responder.
+    /// Conversation › Go to Favourite › Favourite 1 to 9 ⌘1 to ⌘9, the item's tag naming the pin's place. Hands it to its registered responder.
     @objc package func goToPinned(_ sender: Any?) { deliver(.goToPinned, sender) }
-    /// Conversation › First Unpinned ⌥⌘1. Hands it to its registered responder.
+    /// Conversation › Go to Favourite › First Conversation After Favourites ⌥⌘1. Hands it to its registered responder.
     @objc package func goToFirstUnpinned(_ sender: Any?) { deliver(.goToFirstUnpinned, sender) }
     /// Conversation › Jump to Latest ⌘↓. Hands it to its registered responder.
     @objc package func jumpToLatest(_ sender: Any?) { deliver(.jumpToLatest, sender) }

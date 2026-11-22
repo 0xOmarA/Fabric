@@ -1321,6 +1321,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help menu item that opens Fabric's help.
     case menuFabricHelp
 
+    /// The Conversation submenu that holds the favourite conversations and the first one after them.
+    case menuGoToFavourite
+
     /// View menu submenu that switches between signed-in accounts.
     case menuAccount
 
@@ -8613,6 +8616,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Fabric Help"),
             ])
+        case .menuGoToFavourite:
+            return L10nTemplate(segments: [
+                .literal("Go to Favourite"),
+            ])
         case .menuAccount:
             return L10nTemplate(segments: [
                 .literal("Account"),
@@ -8866,7 +8873,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .menuFirstUnpinned:
             return L10nTemplate(segments: [
-                .literal("First Unpinned"),
+                .literal("First Conversation After Favourites"),
             ])
         case .menuJumpToDate:
             return L10nTemplate(segments: [
@@ -10205,7 +10212,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .menuGoToPinned:
             return L10nTemplate(segments: [
-                .literal("Go to Pinned "),
+                .literal("Favourite "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
             ])
         case .menuVerifyPerson:
@@ -20715,6 +20722,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuFabricHelp(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuFabricHelp, arguments: [])
+    }
+
+    /// The Conversation submenu that holds the favourite conversations and the first one after them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuGoToFavourite(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuGoToFavourite, arguments: [])
     }
 
     /// View menu submenu that switches between signed-in accounts.
