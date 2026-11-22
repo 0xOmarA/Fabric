@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricPresentation
+internal import FabricRuntime
 
 /// View reactions (owner report R3 of 2026-11-17; DESIGN.md C49, C66): the message menu's item and VoiceOver's action
 /// open the list of everyone who reacted, every reaction with every person, from the message's pills (the row when its
@@ -11,7 +12,11 @@ extension TimelineViewController {
         guard let model, let header = TimelineRowHeader.header(of: item.content), !header.reactions.isEmpty else {
             return
         }
-        let list = ReactionsListController(reactions: header.reactions, times: model.formatter, avatars: environment.people?.source)
+        let clock = environment.clock
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        let list = ReactionsListController(reactions: header.reactions, times: model.formatter, avatars: environment.people?.source) {
+            try await clock.sleep(until: deadline)
+        }
         _ = list.view
         showReactionsPopover(list, from: reactionsAnchor(of: item))
         let event = header.event
@@ -36,6 +41,7 @@ extension TimelineViewController {
         popover.behavior = .transient
         popover.contentViewController = list
         popover.contentSize = list.preferredContentSize
+        list.fitPopover = { [weak popover] size in popover?.contentSize = size }
         reactionsPopover = popover
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
     }

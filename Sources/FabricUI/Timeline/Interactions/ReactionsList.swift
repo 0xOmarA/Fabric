@@ -32,18 +32,28 @@ package final class ReactionsListController: NSViewController {
     private weak var avatars: (any RoomAvatarImages)?
     /// The rows under the title, in order (tests read them).
     package private(set) var rows: [ReactionsListRow] = []
+    /// The view keeps the known groups while it waits for the people.
+    private let wait: @MainActor () async throws -> Void
+    /// The native presenter follows the view's fitted height as the data arrives.
+    package var fitPopover: (CGSize) -> Void = { _ in }
     /// The shared result surface.
     private lazy var surface = ReactionsPopoverView(
         title: L10n.reactionsListTitle(),
-        font: FabricFont.font(size: ReactionsPopoverView.titlePointSize, weight: .semibold, design: .standard),
-        ink: FabricColor.color(.bodyText), variant: Self.variant
-    )
+        font: FabricFont.font(size: ReactionsPopoverView.titlePointSize, weight: .semibold, design: .standard), ink: FabricColor.color(.bodyText),
+        variant: Self.variant, loadingLabel: L10n.designLoading()
+    ) { appearance in
+        FabricColor.resolved(SkeletonSurface.card.role, in: DesignAppearance(appearance)).color
+    }
 
     /// A list of `reactions`' people, reading until `show(_:)` gives them.
-    package init(reactions: [ReactionItem], times: TimeFormatter, avatars: (any RoomAvatarImages)? = nil) {
+    package init(
+        reactions: [ReactionItem], times: TimeFormatter, avatars: (any RoomAvatarImages)? = nil,
+        wait: @escaping @MainActor () async throws -> Void = { try await Task.sleep(for: MotionToken.loadingDelay.duration) }
+    ) {
         self.reactions = reactions
         self.times = times
         self.avatars = avatars
+        self.wait = wait
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -55,6 +65,10 @@ package final class ReactionsListController: NSViewController {
     /// The title, then the scrolling rows; the groups' headers while the read is under way.
     override package func loadView() {
         view = surface
+        surface.sizeChanged = { [weak self] size in
+            self?.preferredContentSize = size
+            self?.fitPopover(size)
+        }
         show(.groups(reactions.map { ReactionListGroup(key: $0.key, people: []) }), reading: true)
     }
 
@@ -115,7 +129,11 @@ package final class ReactionsListController: NSViewController {
             if case .header = row { return .init(view: view, startsGroup: true) }
             return .init(view: view)
         }
-        preferredContentSize = surface.show(arranged)
+        if reading {
+            surface.beginReading(arranged, wait: wait)
+        } else {
+            _ = surface.show(arranged)
+        }
     }
 
     /// Supplies the data and typography of a reaction row to the compact kit.
