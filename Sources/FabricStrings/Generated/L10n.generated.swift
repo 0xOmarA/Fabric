@@ -4506,6 +4506,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of the list's capsule while the unread mentions lie above the visible rows.
     case a11yUnreadMentionsAbove
 
+    /// The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages").
+    case listUnreadMessages
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie below the visible rows.
+    case a11yUnreadMessagesBelow
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows.
+    case a11yUnreadMessagesAbove
+
     /// List status line while Fabric catches up with what happened while it was away.
     case listCatchingUp
 
@@ -13372,6 +13381,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11yUnreadMentionsAbove:
             return L10nTemplate(segments: [
                 .literal("Unread mentions above"),
+            ])
+        case .listUnreadMessages:
+            return L10nTemplate(segments: [
+                .literal("Unread messages"),
+            ])
+        case .a11yUnreadMessagesBelow:
+            return L10nTemplate(segments: [
+                .literal("Unread messages below"),
+            ])
+        case .a11yUnreadMessagesAbove:
+            return L10nTemplate(segments: [
+                .literal("Unread messages above"),
             ])
         case .listCatchingUp:
             return L10nTemplate(segments: [
@@ -29702,6 +29723,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yUnreadMentionsAbove(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yUnreadMentionsAbove, arguments: [])
+    }
+
+    /// The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listUnreadMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listUnreadMessages, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie below the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMessagesBelow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMessagesBelow, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMessagesAbove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMessagesAbove, arguments: [])
     }
 
     /// List status line while Fabric catches up with what happened while it was away.

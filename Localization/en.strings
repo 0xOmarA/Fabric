@@ -4843,6 +4843,15 @@
 /* VoiceOver label of the list's capsule while the unread mentions lie above the visible rows. */
 "a11yUnreadMentionsAbove" = "Unread mentions above";
 
+/* The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages"). */
+"listUnreadMessages" = "Unread messages";
+
+/* VoiceOver label of the list's capsule while unread conversations without a mention lie below the visible rows. */
+"a11yUnreadMessagesBelow" = "Unread messages below";
+
+/* VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows. */
+"a11yUnreadMessagesAbove" = "Unread messages above";
+
 /* List status line while Fabric catches up with what happened while it was away. */
 "listCatchingUp" = "Updating…";
 
