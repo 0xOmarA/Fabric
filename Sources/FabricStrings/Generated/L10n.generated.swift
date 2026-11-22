@@ -874,6 +874,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once.
     case mediaTilePlay
 
+    /// VoiceOver action and tooltip for the inline animation control.
+    case mediaTileStopAnimation
+
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
     case mediaTileTryAgain
 
@@ -7941,6 +7944,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaTilePlay:
             return L10nTemplate(segments: [
                 .literal("Play"),
+            ])
+        case .mediaTileStopAnimation:
+            return L10nTemplate(segments: [
+                .literal("Stop Animation"),
             ])
         case .mediaTileTryAgain:
             return L10nTemplate(segments: [
@@ -19369,6 +19376,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaTilePlay(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaTilePlay, arguments: [])
+    }
+
+    /// VoiceOver action and tooltip for the inline animation control.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileStopAnimation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileStopAnimation, arguments: [])
     }
 
     /// The Try Again button of a picture row's tile whose picture could not be loaded.

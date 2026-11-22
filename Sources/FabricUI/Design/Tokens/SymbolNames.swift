@@ -171,6 +171,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case rectanglePortraitAndArrowRight = "rectangle.portrait.and.arrow.right"
     /// 2.8: Media.
     case playFill = "play.fill"
+    /// Stops a manually playing inline animation.
+    case stopFill = "stop.fill"
     /// 2.8: Media.
     case squareAndArrowDown = "square.and.arrow.down"
     /// 2.8: File types.
