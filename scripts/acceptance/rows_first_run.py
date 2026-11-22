@@ -20,7 +20,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import socket
 import statistics
+import threading
+import uuid
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -180,6 +184,113 @@ def longest_intervals(watch: Any, pid: int, start_us: int, end_us: int, count: i
     return [text for _, text in sorted(found, reverse=True)[:count]]
 
 
+class SlowServer:
+    """A TCP proxy in front of the row's tuwunel that makes it as slow as a large company server: every `/sync` without
+    `since` after the first (the first sync's room snapshots; the first is the skeleton) is held `snapshot` seconds
+    before it is passed on, and every `/messages` `messages` seconds. Each connection's requests are passed on in
+    order, so holding one holds the requests behind it on that connection only, as a busy server does."""
+
+    def __init__(self, port: int, upstream: int, snapshot: float, messages: float):
+        self.url = f"http://127.0.0.1:{port}"
+        self.upstream, self.snapshot, self.messages = upstream, snapshot, messages
+        self.lock = threading.Lock()
+        self.skeleton_seen = False
+        self.held: List[Tuple[str, float]] = []
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", port))
+        self.sock.listen(128)
+        self.sock.settimeout(0.2)
+        self.running = True
+        self.open: List[socket.socket] = []
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self) -> None:
+        while self.running:
+            try:
+                client, _ = self.sock.accept()
+            except OSError:
+                continue
+            try:
+                server = socket.create_connection(("127.0.0.1", self.upstream), timeout=10)
+                server.settimeout(None)
+            except OSError:
+                client.close()
+                continue
+            self.open += [client, server]
+            threading.Thread(target=self._requests, args=(client, server), daemon=True).start()
+            threading.Thread(target=i13.CountingProxy._pipe, args=(server, client), daemon=True).start()
+
+    def delay(self, head: str) -> float:
+        target = head.split(" ", 2)[1] if head.count(" ") >= 2 else ""
+        path, _, query = target.partition("?")
+        if path.endswith("/sync") and "since=" not in query:
+            with self.lock:
+                first = not self.skeleton_seen
+                self.skeleton_seen = True
+            return 0.0 if first else self.snapshot
+        if path.endswith("/messages"):
+            return self.messages
+        return 0.0
+
+    def _requests(self, client: socket.socket, server: socket.socket) -> None:
+        """Passes the client's requests on one at a time, each after its delay (HTTP/1.1: a head, then Content-Length
+        bytes)."""
+        pending = b""
+        try:
+            while True:
+                end = pending.find(b"\r\n\r\n")
+                while end < 0:
+                    data = client.recv(65536)
+                    if not data:
+                        return
+                    pending += data
+                    end = pending.find(b"\r\n\r\n")
+                head = pending[:end].decode("latin-1")
+                match = re.search(r"(?im)^content-length:\s*(\d+)", head)
+                total = end + 4 + (int(match.group(1)) if match else 0)
+                while len(pending) < total:
+                    data = client.recv(65536)
+                    if not data:
+                        return
+                    pending += data
+                wait = self.delay(head)
+                if wait > 0:
+                    with self.lock:
+                        self.held.append((head.split(" ", 2)[1].split("?", 1)[0], wait))
+                    time.sleep(wait)
+                server.sendall(pending[:total])
+                pending = pending[total:]
+        except OSError:
+            pass
+        finally:
+            for s in (client, server):
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def close(self) -> None:
+        self.running = False
+        for s in self.open:
+            try:
+                s.close()
+            except OSError:
+                pass
+        self.sock.close()
+
+
+def react_last(server: kit.Server, manifest: Dict[str, Any], conversations: List[Dict[str, Any]]) -> None:
+    """Makes a reaction the newest event of each of `conversations` (plain ones): their partner or a member reacts to
+    the conversation's last message, as people do, so the first sync's one newest event draws no row of its own."""
+    users = {u["user_id"]: u for u in manifest["users"]}
+    for c in conversations:
+        sender = users[c["partner"]] if c["partner"] else users[manifest["users"][1]["user_id"]]
+        matrix.request(server.url, "PUT", f"/_matrix/client/v3/rooms/{matrix.quote(c['room_id'])}/send/m.reaction/"
+                       f"{uuid.uuid4().hex}", sender["token"],
+                       {"m.relates_to": {"rel_type": "m.annotation", "event_id": c["last_event"], "key": "👍"}})
+
+
 def uptime_ns() -> int:
     """CLOCK_UPTIME_RAW, the clock the copy stamps its suite report with."""
     return time.clock_gettime_ns(time.CLOCK_UPTIME_RAW)
@@ -277,6 +388,15 @@ def time_open(t: Row, app: kit.App, report: Report, c: Dict[str, Any], watch: An
 def s1(t: Row) -> None:
     server, manifest = first_run_server(t)
     user = main_user(server, manifest)
+    # S1_SLOW="<snapshot seconds>,<messages seconds>": the server as slow as a large company server (`SlowServer`), and
+    # a reaction as the newest event of every plain direct conversation.
+    slow: Optional[SlowServer] = None
+    if os.environ.get("S1_SLOW"):
+        snapshot, messages = (float(v) for v in os.environ["S1_SLOW"].split(","))
+        react_last(server, manifest, [c for c in manifest["conversations"] if c["kind"] == "direct" and not c["encrypted"]])
+        slow = SlowServer(t.instance.port_base + 5, server.port, snapshot, messages)
+        t.note(f"slow server: first-sync room snapshots held {snapshot:g} s, history pages {messages:g} s; a reaction is "
+               f"the newest event of every plain direct conversation")
     report = Report(t.folder / "suite-report.jsonl")
     # S1_SIGNPOSTS=1: the copy's signposts on, and the longest intervals inside each slow open printed with it.
     watch = i13.SignpostWatch() if os.environ.get("S1_SIGNPOSTS") == "1" else None
@@ -284,7 +404,7 @@ def s1(t: Row) -> None:
     if watch is not None:
         extra["FABRIC_SIGNPOSTS"] = "on"
     app = t.launch(extra_env=extra)
-    steps.sign_in(t, app, server, user)
+    steps.sign_in(t, app, type("Through", (), {"url": slow.url})() if slow else server, user)
     signed_in = time.monotonic()
     chosen = sample(manifest)
     t.wait("the conversation list to show the account's conversations", lambda: sidebar_parts(app.tree()), 120)
@@ -301,6 +421,10 @@ def s1(t: Row) -> None:
         print(f"    S1 {reading.line()}", flush=True)
     if watch is not None:
         watch.stop()
+    if slow is not None:
+        t.note(f"slow server held {len(slow.held)} requests: {sum(1 for p, _ in slow.held if p.endswith('/sync'))} "
+               f"snapshots, {sum(1 for p, _ in slow.held if p.endswith('/messages'))} history pages")
+        slow.close()
     shown = [r.shown_after for r in readings if r.shown_after is not None]
     empty = [r for r in readings if r.shown_after is None]
     vanished = [r for r in readings if r.vanished]
