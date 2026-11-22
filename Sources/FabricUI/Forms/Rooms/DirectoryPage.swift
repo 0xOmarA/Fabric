@@ -1059,6 +1059,8 @@ package struct RoomRowsKeyFocus {
 package enum PageKeyViews {
     /// Links the stops under `root`, replacing `previous`; the stops linked.
     package static func link(_ root: NSView, replacing previous: [NSView]) -> [NSView] {
+        // The rows in the scrolling document are laid out after the page's own pass: reading order needs their frames.
+        root.layoutSubtreeIfNeeded()
         let chain = KeyViewLoop.chain(toolbar: [], regions: [], rest: root)
         KeyViewLoop.link(chain, replacing: previous)
         return chain.stops

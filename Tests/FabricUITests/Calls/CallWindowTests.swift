@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricProtocol
+import FabricStrings
 import FabricUI
 import FabricVoIP
 import Testing
@@ -465,7 +466,9 @@ struct CallWindowTests {
         let first = CameraDescription(uniqueID: "cam-4", name: "Desk Camera")
         let second = CameraDescription(uniqueID: "cam-9", name: "Desk Camera")
         let menu = CallDeviceMenu(listing: FixedCameras(list: [second, first]), choice: choice)
-        let item = menu.makeMenu().items.first { $0.title == "Desk Camera (2)" }
+        let second2 = L10n.callNumberedCamera(name: UserText("Desk Camera"), number: 2)
+        let first1 = L10n.callNumberedCamera(name: UserText("Desk Camera"), number: 1)
+        let item = menu.makeMenu().items.first { $0.title == second2 }
 
         // Act
         if let item, let action = item.action {
@@ -475,8 +478,8 @@ struct CallWindowTests {
 
         // Assert
         #expect(choice.camera == .pinned(uniqueID: "cam-9"))
-        #expect(reopened.first { $0.title == "Desk Camera (2)" }?.isChecked == true)
-        #expect(reopened.first { $0.title == "Desk Camera (1)" }?.isChecked == false)
+        #expect(reopened.first { $0.title == second2 }?.isChecked == true)
+        #expect(reopened.first { $0.title == first1 }?.isChecked == false)
         #expect(reopened.first { $0.title == "System default camera" }?.isChecked == false)
     }
 }
