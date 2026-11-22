@@ -235,6 +235,7 @@ struct ComponentTests {
                 case .codeCopied: "Copied"
                 case .forwarded(let destination): "Forwarded to \(destination)"
                 case .joinRequestWithdrawn: "Join request withdrawn"
+                case .invitationDeclined: "Invitation declined"
                 }
             }, schedule: { _, fire in departures.append(fire); return ToastDeparture {} }, announce: { announced.append($0) })
 

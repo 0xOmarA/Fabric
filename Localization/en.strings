@@ -5638,6 +5638,9 @@
 /* Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70). */
 "designToastJoinRequestWithdrawn" = "Join request withdrawn";
 
+/* Confirms that the server took a declined invitation, after its room leaves the window (DESIGN.md C70). */
+"designToastInvitationDeclined" = "Invitation declined";
+
 /* The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page). */
 "designLockedHeadline" = "Your Account Is Locked";
 
