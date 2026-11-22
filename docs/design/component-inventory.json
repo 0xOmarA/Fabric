@@ -2000,6 +2000,14 @@
     "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultPlateView\\w*\\s*[:{]"
   },
   {
+    "name": "SearchFileLeadView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchFileLeadView.swift"
+    ],
+    "call": "\\bSearchFileLeadView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchFileLeadView\\w*\\s*[:{]"
+  },
+  {
     "name": "SearchResultBadge",
     "owners": [
       "Sources/FabricComponents/Search/SearchResultBadge.swift"
