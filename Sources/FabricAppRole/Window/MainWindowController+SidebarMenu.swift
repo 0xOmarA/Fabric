@@ -196,14 +196,30 @@ extension MainWindowController {
 
     // MARK: Tags
 
-    /// The Tags › submenu of `room`: the account's user tags as the list knows them, by name, each checked where the
-    /// room has it and toggling it; then New Tag…, which asks for a name and tags the room with it.
+    /// The tags `room` carries and the account's tag choices: the shown conversation's stored tags when `room` is it,
+    /// else its list row's, so a room outside the sidebar's current space still shows its own checks (C-268).
+    private func userTagFacts(of room: RoomId, in session: AccountSession) -> (known: [UserTag], applied: Set<TagName>) {
+        let applied: Set<TagName>
+        if session === self.session, room == session.shownRoom, case .joined(let read) = conversation {
+            applied = read.tags.names
+        } else {
+            applied = Set(session.listModel.content.items.first { $0.id == room }?.userTags.map(\.name) ?? [])
+        }
+        let carried = applied.compactMap { name -> UserTag? in
+            if case .user(let tag) = name.meaning { return tag }
+            return nil
+        }
+        return (session.listModel.accountTags + carried, applied)
+    }
+
+    /// The Tags › submenu of `room`: every user tag of the account, whatever space or page the sidebar shows, by name,
+    /// each checked where the room has it and toggling it; then New Tag…, which asks for a name and tags the room.
     func tagsMenu(of room: RoomId, in session: AccountSession) -> NSMenu {
         let menu = NSMenu(title: L10n.menuTags())
-        let items = session.listModel.content.items
-        let own = Set(items.first { $0.id == room }?.userTags.map(\.name) ?? [])
+        let facts = userTagFacts(of: room, in: session)
+        let own = facts.applied
         var known: [TagName: String] = [:]
-        for tag in items.flatMap(\.userTags) where known[tag.name] == nil {
+        for tag in facts.known where known[tag.name] == nil {
             known[tag.name] = tag.displayName
         }
         for (name, title) in known.sorted(by: { $0.value.localizedStandardCompare($1.value) == .orderedAscending }) {

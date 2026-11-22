@@ -87,6 +87,40 @@ struct ConversationMenuTests {
         #expect(recorded == [.roomTags(open.rooms[0], .remove(.favourite))])
     }
 
+    /// The shown conversation's Tags menus keep the account's choices and its own checks after the sidebar moves to a
+    /// space that holds neither the room nor either tag (C-268).
+    @Test func tagChoicesAndChecksSurviveLeavingTheRoomsScope() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 3, space: "Walking", spaceChildren: [2]) { scene, account in
+            try await scene.tag(try RoomId("!room0:fabric.test"), ["u.Reading"], in: account.key)
+            try await scene.tag(try RoomId("!room1:fabric.test"), ["u.Reference"], in: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.show(open.rooms[0])
+        let list = open.session.list
+        await open.scene.settle { list.displayed.contains { $0.id == open.rooms[1] } }
+        let space = try RoomId("!space:fabric.test")
+
+        // Act
+        open.session.listModel.setFilter(.space(space))
+        await open.scene.settle {
+            if case .space(let shown, _, _) = list.scope { return shown == space }
+            return false
+        }
+        let visible = list.displayed.map(\.id)
+        let tags = open.window.menuBar.tagsMenu
+        open.window.menuBar.menuNeedsUpdate(tags)
+        let header = try #require(open.window.headerMenu()?.items.first { $0.title == "Tags" }?.submenu)
+        let states = [tags, header].map { menu in
+            [menu.item(withTitle: "Reading")?.state, menu.item(withTitle: "Reference")?.state]
+        }
+        await open.close()
+
+        // Assert
+        #expect(!visible.contains(open.rooms[0]) && !visible.contains(open.rooms[1]))
+        #expect(states == [[.on, .off], [.on, .off]])
+    }
+
     /// For a guest Pin, Hide Alerts, Move to Low Priority and Tags › are hidden, since they need a full account, and
     /// Mark as Unread (the conversation is read) and Copy Link to Conversation stay; ⌥⌘M then shows the explanation that
     /// guest accounts can't change alerts and records nothing, and with no conversation shown it only beeps.
