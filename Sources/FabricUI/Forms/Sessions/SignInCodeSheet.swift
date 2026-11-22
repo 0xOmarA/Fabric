@@ -25,18 +25,6 @@ package struct SignInCodePresentation {
     }
 }
 
-/// The action shared by the Devices list and its gallery.
-struct DeviceSignInCodeAction: View {
-    /// Starts the existing model's flow.
-    let open: () -> Void
-
-    /// The standard Settings action, at its natural width.
-    var body: some View {
-        Button(SignInCodeWords.open, action: open).buttonStyle(PrefsButtonStyle()).fixedSize()
-            .accessibilityLabel(SignInCodeWords.open)
-    }
-}
-
 /// The 440 pt producer sheet of DESIGN 3.14.14.
 package struct SignInCodeSheet: View {
     /// Its issuing account, state and actions.

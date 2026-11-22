@@ -29,6 +29,8 @@ struct AccountSessionCensusTests {
         // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let session = open.session
         let surface = session.surface
         let room = open.rooms[0]

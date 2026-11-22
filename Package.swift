@@ -387,6 +387,7 @@ func unitTestDependencies(of library: String) -> [String] {
 let unitTestExtras: [String: [String]] = [
     "FabricAppRole": ["FabricComponents"],
     "FabricCallMedia": ["FabricTestHarness"],
+    "FabricComponents": ["FabricRichText", "FabricTextLayout"],
     "FabricUI": ["FabricComponents"],
     "FabricSearch": ["FabricTestSearchQuality", "FabricAccount", "FabricCrypto", "FabricNotify", "FabricE2EE"],
 ]

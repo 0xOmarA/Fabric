@@ -60,8 +60,31 @@ nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
 
     /// A grant and the permitted status reads are in progress.
     package var checkingAccess = false
+    /// The separately read sessions are still being fetched.
+    package var readingSessions = false
+    /// The latest answer for each of these controls is still being read.
+    package var readingActions: Set<ServerAdministrationAction> = []
     /// The current problem came from a read that can be repeated.
     package var retryRead = false
+    /// The server rejected further commands for this subject.
+    package var commandsRefused = false
+    /// The active account has no network path.
+    package var offline = false
+    /// Confirmed writes still waiting for the server, one per offered action.
+    package var pendingActions: Set<ServerAdministrationAction> = []
+
+    /// The latest confirmed value of the requested control.
+    package func state(for action: ServerAdministrationAction) -> ServerAdministrationSwitch {
+        action == .suspend ? suspend : lock
+    }
+
+    /// Updates the settled control without replacing the other action's value.
+    package mutating func setState(_ state: ServerAdministrationSwitch, for action: ServerAdministrationAction) {
+        switch action {
+        case .suspend: suspend = state
+        case .lock: lock = state
+        }
+    }
 
     /// Content of its parts.
     package init(
@@ -78,7 +101,7 @@ nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
 }
 
 /// Which switch of the sheet was turned.
-nonisolated package enum ServerAdministrationAction: Sendable, Equatable {
+nonisolated package enum ServerAdministrationAction: Sendable, Hashable {
     /// Suspend Account.
     case suspend
     /// Lock Account.
@@ -109,9 +132,17 @@ package final class ServerAdministrationSheet: FormSheetController {
     /// The parent's content height measured before the sheet attaches.
     private let initialParentHeight: CGFloat
     /// Keeps the sessions at the same position when the moderation controls refresh.
-    private let sessions = AppKitFormViewport(spacing: 8)
+    private let sessions = AppKitFormViewport(spacing: AppKitFormLayout.listEntryGap)
     /// The device content already mounted in the viewport.
     private var mountedDevices: [ServerAdministrationDevice] = []
+    /// Identifies the newest complete request for this particular sheet.
+    package private(set) var readGeneration: UInt64 = 0
+
+    /// Begins a new request, so late answers from its predecessor cannot take over.
+    package func beginRead() -> UInt64 {
+        readGeneration &+= 1
+        return readGeneration
+    }
 
     /// A sheet showing `content`, fitted to the measured parent.
     package init(content: ServerAdministrationContent, parentHeight: CGFloat = AppKitFormViewport.defaultParentHeight) {
@@ -152,17 +183,26 @@ package final class ServerAdministrationSheet: FormSheetController {
             let isOn: Bool
             switch state {
             case .absent: continue
-            case .reading: continue
+            case .reading:
+                let title = action == .suspend ? L10n.serverAdminSuspend() : L10n.serverAdminLock()
+                rows.append(.status(reading(label: FormsCopy.adminReading(title))))
+                continue
             case .shown(let on): isOn = on
             }
-            let reading = content.checkingAccess || content.retryRead
+            let pending = content.pendingActions.contains(action)
+            let unavailable = content.checkingAccess || content.retryRead || content.commandsRefused || pending || content.offline || content.readingActions.contains(action)
             switch action {
             case .suspend:
                 rows.append(
                     .toggle(
-                        title: L10n.serverAdminSuspend(), line: L10n.serverAdminSuspendLine(), isOn: isOn, action: reading ? nil : #selector(suspendTurned(_:))))
+                        title: L10n.serverAdminSuspend(), line: L10n.serverAdminSuspendLine(), isOn: isOn, action: unavailable ? nil : #selector(suspendTurned(_:))))
             case .lock:
-                rows.append(.toggle(title: L10n.serverAdminLock(), line: L10n.serverAdminLockLine(), isOn: isOn, action: reading ? nil : #selector(lockTurned(_:))))
+                rows.append(.toggle(title: L10n.serverAdminLock(), line: L10n.serverAdminLockLine(), isOn: isOn, action: unavailable ? nil : #selector(lockTurned(_:))))
+            }
+            if pending {
+                let words = action == .suspend ? L10n.serverAdminUpdatingSuspension() : L10n.serverAdminUpdatingLock()
+                rows.append(.status(AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(),
+                    sentence: FormKit.label(words, font: FormKit.metaFont, ink: .metaText))))
             }
         }
         var body: [NSView] = [FormKit.label(content.person, font: FormKit.bodyFont, ink: .metaText)]
@@ -171,16 +211,24 @@ package final class ServerAdministrationSheet: FormSheetController {
             card.setAccessibilityLabel(L10n.serverAdminTitle())
             body.append(card)
         }
-        if content.checkingAccess {
+        if content.checkingAccess, !content.offline {
             body.append(FormKit.label(FormsCopy.adminReading(L10n.serverAdminTitle()), font: FormKit.metaFont, ink: .metaText))
         }
-        if let problem = content.problem {
-            body.append(FormWeatherLine(problem, buttonTitle: content.retryRead ? FormsCopy.tryAgain : nil, target: self, action: #selector(retryPressed)))
+        if let problem = content.problem, !content.offline {
+            if content.retryRead {
+                body.append(FormWeatherLine(problem, buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(retryPressed)))
+            } else {
+                body.append(FormKit.label(problem, font: FormKit.metaFont, ink: .metaText, lines: 0))
+            }
         }
         let devices = content.devices ?? []
-        if !devices.isEmpty {
+        if !devices.isEmpty || (content.readingSessions && !content.offline) {
             body.append(FormKit.label(L10n.serverAdminSessions(), font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .metaText))
-            body.append(sessions)
+            if !devices.isEmpty { body.append(sessions) }
+            if content.readingSessions, !content.offline { body.append(reading(label: FormsCopy.adminReading(L10n.serverAdminSessions()))) }
+        }
+        if content.offline {
+            body.append(FormKit.label(L10n.serverAdminOffline(), font: FormKit.metaFont, ink: .metaText, lines: 2))
         }
         body.append(FormKit.label(L10n.serverAdminFooter(server: content.server), font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2))
         let done = FormKit.dialogButton(L10n.serverAdminDone(), style: .green)
@@ -200,6 +248,11 @@ package final class ServerAdministrationSheet: FormSheetController {
         show(sheet)
     }
 
+    /// Marks a reading region while its own response is still pending.
+    private func reading(label: String) -> NSView {
+        AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: FormKit.label(label, font: FormKit.metaFont, ink: .metaText))
+    }
+
     /// Keeps a device's caption next to its existing connection card.
     private static func deviceViews(_ device: ServerAdministrationDevice) -> [NSView] {
         let rows: [SettingsRow] = device.connections.map { connection in
@@ -216,12 +269,20 @@ package final class ServerAdministrationSheet: FormSheetController {
 
     /// Suspend Account was turned.
     @objc private func suspendTurned(_ sender: DetailsCheckbox) {
-        onSwitch?(.suspend, sender.isOn)
+        request(.suspend, from: sender)
     }
 
     /// Lock Account was turned.
     @objc private func lockTurned(_ sender: DetailsCheckbox) {
-        onSwitch?(.lock, sender.isOn)
+        request(.lock, from: sender)
+    }
+
+    /// Leaves the confirmed value in the native control while asking or writing.
+    private func request(_ action: ServerAdministrationAction, from sender: DetailsCheckbox) {
+        guard case .shown(let current) = content.state(for: action) else { return }
+        let requested = sender.isOn
+        sender.isOn = current
+        onSwitch?(action, requested)
     }
 
     /// Retries the read for this sheet.

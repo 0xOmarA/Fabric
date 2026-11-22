@@ -116,7 +116,7 @@ enum SpanGeometry {
             case .rule:
                 let y = frame.top + (frame.bottom - frame.top - metrics.ruleThickness) / 2
                 return TextDecoration(kind: .rule, rects: [LayoutRect(x: extent.x, y: y, width: extent.width, height: metrics.ruleThickness)])
-            case .text, .listItem, .tableRow:
+            case .text, .emojiOnly, .listItem, .tableRow:
                 return nil
             }
         }

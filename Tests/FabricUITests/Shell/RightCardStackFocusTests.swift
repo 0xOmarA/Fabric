@@ -18,8 +18,7 @@ import Testing
         window.contentViewController = split
         split.listItem.viewController.view.addSubview(search)
         split.conversationItem.viewController.view.addSubview(conversation)
-        conversation.nextKeyView = search
-        search.nextKeyView = conversation
+        KeyViewLoop.link([conversation, search], replacing: [])
         window.setContentSize(NSSize(width: 1440, height: 800))
         window.layoutIfNeeded()
         return window

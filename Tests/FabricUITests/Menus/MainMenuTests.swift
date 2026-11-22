@@ -89,8 +89,7 @@ struct MainMenuTests {
                 item("Previous Conversation", MenuKeyEquivalent("\t", [.control, .shift])),
                 item("Next Unread", MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option, .shift])),
                 item("Previous Unread", MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option, .shift])),
-            ] + (1...9).map { item("Go to Pinned \($0)", MenuKeyEquivalent(String($0), [.command])) } + [
-                item("First Unpinned", MenuKeyEquivalent("1", [.command, .option])),
+                item("Go to Favourite"),
                 item("Jump to Latest", MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.command])),
                 item("Jump to First Unread", MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift])),
                 item("Jump to Date…", MenuKeyEquivalent("t", [.command, .shift])), item("Back", MenuKeyEquivalent("[", [.command])),
@@ -116,18 +115,38 @@ struct MainMenuTests {
                 item("Decline Call", MenuKeyEquivalent("x", [.command, .control])), item("Bring All to Front"),
             ]
         ),
-        ("Help", [item("Fabric Help"), item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]),
+        ("Help", [item("Fabric Help"), item("Keyboard Shortcuts"), item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]),
     ]
 
-    /// The items of one menu as the test compares them: no separators, and only Find's submenu opened.
+    /// The items of one menu as the test compares them: no separators, no account holder filled only while several
+    /// accounts are signed in, and only Find's submenu opened.
     static func compared(_ menu: NSMenu) -> [Expected] {
-        menu.items.filter { !$0.isSeparatorItem }.flatMap { item -> [Expected] in
+        menu.items.filter { !$0.isSeparatorItem && $0.identifier != FabricMenuBar.accountsIdentifier }.flatMap { item -> [Expected] in
             let own = Expected(title: item.title, key: MenuKeyEquivalent(of: item)?.description)
             guard let submenu = item.submenu, item.title == "Find" else {
                 return [own]
             }
             return [own] + compared(submenu)
         }
+    }
+
+    /// The grouped favourite commands retain their key equivalents and occupy one parent item.
+    @Test func favouriteShortcutsAreGrouped() throws {
+        // Arrange
+        let bar = MainMenuBuilder.build()
+        let conversation = try #require(bar.menu(.conversation))
+
+        // Act
+        let holder = try #require(conversation.items.first { $0.title == "Go to Favourite" })
+        let submenu = try #require(holder.submenu)
+        let favourites = submenu.items.filter { $0.action == FabricMenuAction.goToPinned.selector }
+        let after = submenu.items.first { $0.action == FabricMenuAction.goToFirstUnpinned.selector }
+
+        // Assert
+        #expect(favourites.map(\.keyEquivalent) == (1...9).map(String.init))
+        #expect(favourites.allSatisfy { $0.keyEquivalentModifierMask == .command })
+        #expect(after?.keyEquivalentModifierMask == [.command, .option])
+        #expect(!conversation.items.contains { $0.action == FabricMenuAction.goToPinned.selector })
     }
 
     /// The menus, their titles, keys and order are 3.29's table; every Fabric item sends a `FabricMenuActions` selector,
@@ -177,7 +196,7 @@ struct MainMenuTests {
                 switch entry {
                 case .item(let item): [item.trace]
                 case .submenu(let inner): traces(of: [inner])
-                case .services, .tags, .separator: []
+                case .services, .tags, .accounts, .separator: []
                 }
             }
         }

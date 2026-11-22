@@ -148,6 +148,36 @@ struct PollDetailsTests {
         #expect(closed == 1)
     }
 
+    /// The opened list takes the keyboard from the field that had it and keeps it when its content is replaced (B-109:
+    /// the composer kept it, so the first Tab opened Search under the popover).
+    @Test func openedListTakesTheKeyboardAndKeepsItAcrossContent() throws {
+        // Arrange
+        _ = NSApplication.shared
+        let people = [PopoverListRow(user: "@v1:example.org", name: "A")]
+        let list = PopoverListController(content: PopoverListContent(title: "Poll Details", groups: [
+            PopoverListGroup(title: "Tuesday", count: 1, rows: people),
+        ]))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 22))
+        let root = NSView(frame: window.contentLayoutRect)
+        window.contentView = root
+        root.addSubview(field)
+        window.makeFirstResponder(field)
+        root.addSubview(list.view)
+
+        // Act
+        list.takeKeyboard()
+        let first = window.firstResponder as? AppKitPopoverListView
+        list.show(PopoverListContent(title: "Poll Details", groups: [PopoverListGroup(title: "Tuesday", count: 2, rows: people + people)]))
+        let second = window.firstResponder as? AppKitPopoverListView
+
+        // Assert
+        #expect(first != nil && first?.isDescendant(of: list.view) == true)
+        #expect(second != nil && second !== first && second?.isDescendant(of: list.view) == true)
+        window.close()
+    }
+
     /// Off screen, Poll Details is recorded as shown and kept for the test, and its own dismissal hides it.
     @Test func pollDetailsIsRecordedOffScreenUntilDismissed() {
         // Arrange

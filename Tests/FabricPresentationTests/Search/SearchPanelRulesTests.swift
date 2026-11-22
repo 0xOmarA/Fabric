@@ -125,7 +125,7 @@ struct SearchPanelRulesTests {
         #expect(from.rows == [.value(.from, .me), .value(.from, .person(Self.person("maya", "Maya Patel")))])
         #expect(chosen == .write(SearchFieldEdit(text: "budget from:@maya:example.org ", caret: 30)))
         #expect(dates.rows == [.query("before:")])
-        #expect(yes.rows == [.query("on:yes")])
+        #expect(yes.rows.isEmpty && yes.sections.first?.notice == .unreadableDate("yes"))
         #expect(has.rows == [.query("-has:li")])
     }
 
@@ -144,7 +144,7 @@ struct SearchPanelRulesTests {
         #expect(month == "during:2026-09")
     }
 
-    /// An unresolved person or conversation produces a notice while explicit date syntax stays searchable.
+    /// Unreadable filter values show a notice. Calendar-checked date syntax stays searchable.
     @Test func unresolvedFilterSaysSoAndOffersMatches() {
         // Arrange
         var inputs = SearchPanelInputs()
@@ -154,13 +154,15 @@ struct SearchPanelRulesTests {
         let person = Self.content("from:avva", inputs)
         let conversation = Self.content("in:desgn", inputs)
         let someday = Self.content("before:someday", inputs)
-        let typed = Self.content("before:2026-10-02", inputs)
+        let impossible = Self.content("on:2026-02-29", inputs)
+        let typed = Self.content("on:2028-02-29", inputs)
 
         // Assert
         #expect(person.sections.first?.notice == .noPerson("avva"))
         #expect(conversation.sections.first?.notice == .noConversation("desgn"))
-        #expect(someday.rows == [.query("before:someday")])
-        #expect(typed.rows == [.query("before:2026-10-02")])
+        #expect(someday.rows.isEmpty && someday.sections.first?.notice == .unreadableDate("someday"))
+        #expect(impossible.rows.isEmpty && impossible.sections.first?.notice == .unreadableDate("2026-02-29"))
+        #expect(typed.rows == [.query("on:2028-02-29")] && typed.sections.first?.notice == nil)
     }
 
     /// S8, S9, Q13: a modifier Fabric does not have, and a star with fewer than three letters, show one notice and

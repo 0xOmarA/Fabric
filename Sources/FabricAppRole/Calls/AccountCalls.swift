@@ -131,7 +131,8 @@ package final class AccountCalls {
         time: TimeSource,
         sender: any RequestSender, networkChanges: any NetworkChangeSource,
         recording: any LaunchRecording, start: CallIntakeStart, started: ReceiptStamp, capabilities: LiveCapabilities,
-        poster: any AccessibilityPosting = SystemAccessibilityPoster(), captureAccess: (any CaptureAccessProvider)? = nil
+        poster: any AccessibilityPosting = SystemAccessibilityPoster(), captureAccess: (any CaptureAccessProvider)? = nil,
+        chooseCamera: ((CameraChoice) -> Void)? = nil
     ) {
         tasks = ModelTasks(census: surface.feed.census)
         user = surface.account.userId
@@ -166,7 +167,7 @@ package final class AccountCalls {
             }
         coordinator = CallSurfaceCoordinator(
             CallSurfaceDependencies(
-                actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: cameras, choice: devices),
+                actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: cameras, choice: devices, choose: chooseCamera),
                 menus: PopUpMenuPresenter(), labels: UserIdLabels(own: surface.account.userId), activity: activity, display: display,
                 time: time, windowFrames: frames, waitsForRoomFacts: true, poster: poster,
                 cameraUnavailable: {

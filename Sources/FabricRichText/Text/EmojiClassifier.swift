@@ -3,8 +3,8 @@ internal import FabricCore
 /// Decides whether a message is emoji only, which renders large with the system emoji font (ES 1.7.5,
 /// RENDER-08).
 ///
-/// A message is emoji only when it is a single paragraph of plain text whose grapheme clusters, ignoring
-/// whitespace, are 1 to `maximumCount` emoji: a scalar with emoji presentation (with an optional skin-tone
+/// A message is emoji only when it is a single paragraph of one to `maximumCount` emoji or custom emotes,
+/// ignoring whitespace. A Unicode emoji is a scalar with emoji presentation (with an optional skin-tone
 /// modifier), an emoji followed by VS16, a keycap sequence, a flag, a tag sequence, or a ZWJ sequence of
 /// these.
 package enum EmojiClassifier {
@@ -16,31 +16,48 @@ package enum EmojiClassifier {
         guard document.blocks.count == 1, case .paragraph(let inlines) = document.blocks.first else {
             return .mixed
         }
-        let texts = inlines.compactMap { inline -> String? in
-            guard case .text(let text) = inline else {
-                return nil
+        var text = ""
+        var imagesAndPrecedingEmoji = 0
+        for inline in inlines {
+            switch inline {
+            case .text(let part):
+                text += part.revealForDisplay()
+            case .inlineImage(_, _, .customEmote):
+                guard let preceding = emojiCount(in: text) else { return .mixed }
+                imagesAndPrecedingEmoji += preceding + 1
+                if imagesAndPrecedingEmoji > maximumCount { return .mixed }
+                text = ""
+            default:
+                return .mixed
             }
-            return text.revealForDisplay()
         }
-        guard texts.count == inlines.count else {
-            return .mixed
-        }
-        return classify(text: texts.joined())
+        guard let trailing = emojiCount(in: text) else { return .mixed }
+        return classification(of: imagesAndPrecedingEmoji + trailing)
     }
 
     /// The classification of a text.
     package static func classify(text: String) -> EmojiClassification {
+        emojiCount(in: text).map(classification(of:)) ?? .mixed
+    }
+
+    /// How many emoji the text contains, or nil when it includes something else or exceeds the limit.
+    private static func emojiCount(in text: String) -> Int? {
         var count = 0
         for character in text where !character.isWhitespace {
             guard isEmoji(character) else {
-                return .mixed
+                return nil
             }
             count += 1
             if count > maximumCount {
-                return .mixed
+                return nil
             }
         }
-        return count == 0 ? .mixed : .emojiOnly(count: count)
+        return count
+    }
+
+    /// Empty and over-limit paragraphs use normal typography.
+    private static func classification(of count: Int) -> EmojiClassification {
+        (1...maximumCount).contains(count) ? .emojiOnly(count: count) : .mixed
     }
 
     /// The grapheme clusters of `text` that are emoji, in order, repeats included: what a sent message used, for

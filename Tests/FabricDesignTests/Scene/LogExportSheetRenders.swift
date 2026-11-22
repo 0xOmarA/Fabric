@@ -20,7 +20,7 @@ struct LogExportSheetRenders {
         DrawnTextReader.enable()
         let folder = try DesignRenders.folder(named: "forms")
         let name = "Weekly operations log for the entire support and moderation archive of the example.org workspace.txt"
-        let location = URL(filePath: "/tmp/fabric-gallery").appending(path: name)
+        let location = URL(filePath: "/Users/Shared/fabric-gallery").appending(path: name)
         let samples: [(String, LogExportState, String, Bool)] = [
             ("idle", .idle, "Export Logs", false),
             ("writing", .exporting(location), "Writing the log", false),

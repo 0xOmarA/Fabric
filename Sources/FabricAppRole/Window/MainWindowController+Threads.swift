@@ -157,7 +157,8 @@ extension MainWindowController {
     ) {
         let key = TimelineKey(account: account, room: room, thread: .main)
         let jump = ThreadCardJump(event: event, flash: flash, focusConversation: true)
-        if let session, session.surface.key == account, session.shownRoom == room, timeline.model?.room == room, isSignedIn(account) {
+        if let session, session.surface.key == account, session.shownRoom == room, session.shownThread == .main,
+            timeline.model?.key == key, isSignedIn(account) {
             showMessagesTab()
             parts.recording.record(.navigated(record))
             openThread(root, in: key, jump: jump, navigation: navigation)

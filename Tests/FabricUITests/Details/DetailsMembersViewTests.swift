@@ -249,7 +249,7 @@ struct DetailsMembersViewTests {
         // Act
         _ = Self.shown(view, height: 400)
         let faces = (0...1).map { row in
-            view.table.view(atColumn: 0, row: row, makeIfNecessary: false)?.subviews.compactMap { $0 as? AvatarView }.first?.content
+            view.table.view(atColumn: 0, row: row, makeIfNecessary: false).flatMap(Self.avatar(in:))?.content
         }
         view.show(DetailsMembersContent(addPeople: false, partial: false, groups: []))
         view.table.layoutSubtreeIfNeeded()
@@ -260,6 +260,11 @@ struct DetailsMembersViewTests {
         #expect(faces.first == .photo(photos.image))
         #expect(faces.last == .person("@ivy:example.org"))
         #expect(photos.released.count == 1)
+    }
+
+    /// The first avatar under `view`, at any depth: a member row places it in the shared row's face.
+    static func avatar(in view: NSView) -> AvatarView? {
+        view.subviews.lazy.compactMap { ($0 as? AvatarView) ?? avatar(in: $0) }.first
     }
 
     /// Ending the tab (the sheet closing) releases every photo subscription its rows hold, each once, though the table

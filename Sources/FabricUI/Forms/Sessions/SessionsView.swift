@@ -246,8 +246,12 @@ struct SessionsView: View {
             card(sessions)
             buttons(sessions).padding(.top, PrefsListCard<EmptyView>.addGap)
             if signInCode?.model.offered == true {
-                DeviceSignInCodeAction(open: requestCode).disabled(codeActivity == .authenticating)
-                    .padding(.top, PrefsListCard<EmptyView>.addGap)
+                SettingsActionGroup {
+                    Button(SignInCodeWords.open, action: requestCode).buttonStyle(PrefsButtonStyle()).fixedSize()
+                        .accessibilityLabel(SignInCodeWords.open)
+                }
+                .disabled(codeActivity == .authenticating)
+                .padding(.top, PrefsListCard<EmptyView>.addGap)
             }
         }
     }

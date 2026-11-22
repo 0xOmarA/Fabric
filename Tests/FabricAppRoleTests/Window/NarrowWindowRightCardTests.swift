@@ -26,6 +26,7 @@ struct NarrowWindowRightCardTests {
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let controller = open.window
+        await open.scene.settle { controller.timeline.displayed.contains { $0.id == .item(.event(Self.root)) } }
         let window = try #require(controller.window)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.setContentSize(NSSize(width: 472, height: 480))

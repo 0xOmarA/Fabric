@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricProtocol
 package import FabricE2EE
 package import FabricRuntime
 package import FabricStore
@@ -76,6 +77,14 @@ package final class RoomListModel: Observable {
     package var content: RoomListContent {
         registrar.access(self, keyPath: \.content)
         return storedContent
+    }
+
+    /// Tag choices for the account, even while a space or a filtered list has no matching rooms.
+    package var accountTags: [UserTag] {
+        switch content {
+        case .loaded(let read), .failedKeeping(let read, _): read.output.accountTags
+        case .loading, .failed: []
+        }
     }
 
     /// The account's stream freshness, rendered with the list (STARTUP-06).

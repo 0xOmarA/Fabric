@@ -85,7 +85,7 @@ package final class ReactionsPopoverView: NSView {
     /// Begins with the known headings and adds the loading silhouettes only after the grace period.
     package func beginReading(_ headings: [Row], wait: @escaping @MainActor () async throws -> Void) {
         _ = show(headings)
-        loading = Task { @MainActor [weak self] in
+        loading = ComponentTask.start { [weak self] in
             do {
                 try await wait()
             } catch {

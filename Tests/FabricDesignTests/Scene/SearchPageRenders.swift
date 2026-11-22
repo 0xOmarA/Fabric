@@ -246,7 +246,7 @@ struct SearchPageRenders {
             let committed = page.model.text.text
             try await SearchRenders.type(invalidDate, in: window, scene: scene)
             outputs += try await SearchRenders.render("field-invalid-date", in: scene, into: folder, size: Self.minimum)
-            let toolbar = window.searchField.driver.panel.rowViews.map(\.row)
+            let toolbar = window.searchField.driver.panel.content
             return (outputs, scrolls, pending, afterOlder, empty, opened, committed, toolbar)
         }
 
@@ -256,7 +256,7 @@ struct SearchPageRenders {
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
         #expect(scrolls && pending == "Searching…" && afterOlder == ["River"] && empty)
         #expect(opened == [.with, .mentions] && committed == "pricing")
-        #expect(toolbar == [.query(invalidDate)])
+        #expect(toolbar.rows.isEmpty && toolbar.sections.compactMap(\.notice) == [.unreadableDate("2026-99-99")])
     }
 
     /// Changes the native facet field using the same AppKit delegate route as typing.

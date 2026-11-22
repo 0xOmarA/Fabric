@@ -2,7 +2,7 @@ package import FabricCore
 package import FabricE2EE
 internal import FabricJSON
 internal import FabricNotify
-internal import FabricProtocol
+package import FabricProtocol
 package import FabricStore
 package import FabricSync
 package import Foundation
@@ -44,6 +44,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         let rows: [RoomListRow]
         var dates: [RoomId: DirectMessageDate] = [:]
         var unreadDirect: [RoomListRow] = []
+        let tags = try UserTagReads.tags(in: snapshot)
         switch parameters.filter {
         case .all: rows = try snapshot.query(RoomListPageQuery.all, probe)
         case .unread: rows = try snapshot.query(RoomListPageQuery.unread, probe)
@@ -63,24 +64,19 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case .section(let section): rows = try snapshot.query(KeyedRoomListQuery.section, FabricStore.Parameters(section.rawValue, probe))
         case .space(let space):
             guard case .interned(let nid) = try snapshot.lookup(space) else {
-                return RoomListPage(entries: [], continuation: .end, scope: .space(space, name: nil, topic: nil, sections: SpaceSectionsRead(children: [], subspaces: [])))
+                return RoomListPage(entries: [], continuation: .end, scope: .space(space, name: nil, topic: nil, sections: SpaceSectionsRead(children: [], subspaces: [])), accountTags: tags)
             }
             rows = try snapshot.query(KeyedRoomListQuery.space, FabricStore.Parameters(nid.value, probe))
         }
-        return try read(rows: rows, extra: unreadDirect, dates: dates, parameters: parameters, limit: limit, snapshot: snapshot)
+        return try read(rows: rows, extra: unreadDirect, dates: dates, parameters: parameters, limit: limit, tags: tags, snapshot: snapshot)
     }
 
     /// Reads the summaries and row details for the page in the same snapshot as its dates.
     private func read(
         rows: [RoomListRow], extra: [RoomListRow], dates: [RoomId: DirectMessageDate],
-        parameters: RoomListParameters, limit: PageLimit, snapshot: borrowing ReadTransaction
+        parameters: RoomListParameters, limit: PageLimit, tags: [UserTag], snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> RoomListPage {
         let page = ValuePage(fetched: rows, limit: limit, cursor: \.cursor)
-        let tags: [UserTag] =
-            switch parameters.filter {
-            case .all: try UserTagReads.tags(in: snapshot)
-            case .unread, .people, .section, .space: []
-            }
         var listed = try Self.rows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
         if !extra.isEmpty {
             let known = Set(listed.map(\.room))
@@ -126,7 +122,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
                     personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, face: face, directMessageDate: dates[row.room]))
         }
-        return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
+        return RoomListPage(entries: entries, continuation: page.continuation,
+                            scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot), accountTags: tags)
     }
 
     /// The people a row draws for `face` (C28): a person's conversation its person, whose avatar its row shows; a group
@@ -261,7 +258,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 subspaces: read.subspaces.map { SubspaceSection(space: $0.space, name: $0.name.map { RoomTitle($0, locale: parameters.locale) }, rooms: $0.rooms) },
                 unjoined: read.unjoined)
         }
-        return RoomListOutput(items: items, diff: diff, more: more, scope: scope, sections: sections)
+        return RoomListOutput(items: items, diff: diff, more: more, scope: scope, sections: sections, accountTags: page.accountTags)
     }
 
     /// The item of one entry; a row whose stored name does not decode is left out of this build (it is `corruptRow`
@@ -397,6 +394,8 @@ nonisolated package struct RoomListPage: Sendable {
     package let continuation: PageContinuation<RoomListCursor>
     /// The scope the filter names.
     package let scope: ListScope
+    /// Tags available anywhere in this account, read in the same snapshot as the page.
+    package let accountTags: [UserTag]
 }
 
 /// The scope a page was read in, as read: the whole account or a space with its stored name and topic.
@@ -546,6 +545,8 @@ nonisolated package struct RoomListOutput: Sendable {
     package let scope: ListScopeTitle
     /// A space scope's own children and subspace sections; `.none` elsewhere.
     package let sections: SpaceSections
+    /// Tags available anywhere in this account, from the page’s snapshot.
+    package let accountTags: [UserTag]
 }
 
 /// Whether a paged list (rooms, members) holds every row of its query.
