@@ -61,7 +61,9 @@ extension MainWindowController {
             person: name, server: session.surface.account.userId.server.rawValue, suspend: .absent,
             lock: .absent, devices: nil, problem: nil)
         content.offline = session.health.isOffline
-        let sheet = ServerAdministrationSheet(content: content, parentHeight: holder?.contentLayoutRect.height ?? AppKitFormViewport.defaultParentHeight)
+        let sheet = ServerAdministrationSheet(
+            content: content, parentHeight: holder?.contentLayoutRect.height ?? AppKitFormViewport.defaultParentHeight,
+            parentWidth: holder?.contentLayoutRect.width ?? ServerAdministrationLayout.preferredWidth)
         sheet.onSwitch = { [weak self, weak sheet] action, on in
             guard let self, let sheet else {
                 return
