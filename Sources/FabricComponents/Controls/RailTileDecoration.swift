@@ -282,7 +282,7 @@ extension ActionButtonView {
 
         /// Turns the create glyph for an opened or closed menu, with zero duration for Reduce Motion. A turn that replaces
         /// one still running starts from the angle that one shows at `now` on the media clock.
-        package func turn(menuOpen: Bool, duration: TimeInterval, now: CFTimeInterval = CACurrentMediaTime()) {
+        package func turn(menuOpen: Bool, duration: TimeInterval, now: CFTimeInterval = MediaClock.now()) {
             guard kind == .create else { return }
             let angle: CGFloat = menuOpen ? -.pi / 4 : 0
             let from = displayedAngle(at: now)
