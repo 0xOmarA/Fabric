@@ -17,20 +17,23 @@ listing of the conversation; each later select starts after the previous convers
 
 from __future__ import annotations
 
+import json
 import os
 import statistics
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import first_run_account
 import kit
 import matrix
+import rows_h as h
 import steps
 from kit import Fail, Row, row
 
 # The texts of an encrypted message the device holds no key for (Localization/en.strings, timelineUndecryptable*,
 # timelineAwaitingDecryption).
-ENCRYPTED_TEXTS = ("Unable to decrypt this message", "Waiting for this message", "Sent before you signed in",
+ENCRYPTED_TEXTS = ("Unable to decrypt", "Waiting for this message", "Sent before you signed in",
                    "hasn't received this message's key")
 GAP_BUTTON = "Load missing messages"
 # How long a conversation may take before it counts as slow, and before it counts as empty.
@@ -61,12 +64,13 @@ def main_user(server: kit.Server, manifest: Dict[str, Any]) -> matrix.User:
 
 def sample(manifest: Dict[str, Any]) -> List[Dict[str, Any]]:
     """The conversations the row opens: the 30 newest (as a person starts at the top of the list), the three huge ones,
-    and every tenth older one; `S1_SAMPLE=all` opens all 150."""
+    and every tenth older one; `S1_SAMPLE=all` opens all 150, `S1_SAMPLE=<n>` the first n of the sample."""
     conversations = manifest["conversations"]
     if os.environ.get("S1_SAMPLE") == "all":
         return list(conversations)
     chosen = conversations[:30] + [c for c in conversations[30:] if c["index"] % 10 == 0]
-    return chosen
+    wanted = os.environ.get("S1_SAMPLE", "")
+    return chosen[:int(wanted)] if wanted.isdigit() else chosen
 
 
 def messages_shown(texts: List[str], c: Dict[str, Any]) -> int:
@@ -74,7 +78,7 @@ def messages_shown(texts: List[str], c: Dict[str, Any]) -> int:
     own = f"{first_run_account.PREFIX} {c['index']:03d} #"
     if c["encrypted"]:
         return sum(1 for x in texts if any(e in x for e in ENCRYPTED_TEXTS))
-    return sum(1 for x in texts if x.startswith(own))
+    return sum(1 for x in texts if own in x)
 
 
 class Reading:
@@ -88,6 +92,8 @@ class Reading:
         self.gap_button = False
         self.reselect_after: Optional[float] = None
         self.reads = 0
+        self.way = ""
+        self.seen = ""
 
     def line(self) -> str:
         c = self.c
@@ -100,52 +106,124 @@ class Reading:
             notes.append("load-missing button")
         if self.shown_after is None:
             notes.append("EMPTY" + (f", shown {self.reselect_after:.2f} s after a second select"
-                                    if self.reselect_after is not None else ", a second select did not help"))
+                                    if self.reselect_after is not None else ", a second select did not help")
+                         + f"; the window: {self.seen}")
         elif self.shown_after > SHOWN_BOUND:
             notes.append("SLOW")
         return (f"{c['index']:3d} {kind:9s} {c['messages']:6d} msgs  first rows {when:>8s} ({self.count} rows, "
-                f"{self.reads} reads)  {'; '.join(notes)}")
+                f"{self.reads} reads, by {self.way})  {'; '.join(notes)}")
 
 
-def time_open(t: Row, app: kit.App, c: Dict[str, Any]) -> Reading:
-    """Selects `c` and reads the transcript until its messages show (or `EMPTY_BOUND` passes), then watches them for
-    `STAY_WATCH` seconds."""
+def sidebar_parts(tree: List[Dict[str, Any]]) -> Tuple[str, Optional[str]]:
+    """The scroll area of the conversation list (the one holding the account's cells) and its vertical scroll bar."""
+    cell = next((n for n in tree if n["role"] == "AXCell"
+                 and (n.get("title") or n.get("description") or "").startswith(first_run_account.PREFIX + " ")), None)
+    if cell is None:
+        raise Fail("the conversation list exposes no cell of the account")
+    path = cell["path"]
+    while "/" in path:
+        path = path.rsplit("/", 1)[0]
+        node = next((n for n in tree if n["path"] == path), None)
+        if node and node["role"] == "AXScrollArea":
+            bars = [n for n in tree if n["role"] == "AXScrollBar" and n["path"].rsplit("/", 1)[0] == path]
+            return path, (bars[-1]["path"] if bars else None)
+    raise Fail("the conversation list is not inside a scroll area")
+
+
+def cell_of(app: kit.App, name: str) -> Optional[Dict[str, Any]]:
+    """The conversation list's cell of `name` while the list draws it."""
+    return app.find(role="AXCell", label=name, quick=True)
+
+
+def opener(t: Row, app: kit.App, name: str) -> Tuple[str, Callable[[], None]]:
+    """How to open `name` now, prepared so the act itself is one Accessibility call: its cell in the conversation
+    list when the list draws it (the list gives Accessibility only the cells it draws), else the conversation's
+    suggestion under the toolbar search field, as a person types its name."""
+    if cell_of(app, name):
+        return "list", lambda: app.select(f"role=AXCell;label={name}")
+    rows = h.type_query(t, app, name)
+    row = next((r for r in rows if name in h.labels(r) and not h.labels(r).startswith("Search for")), None)
+    if row is None:
+        raise Fail(f"neither the list nor the search suggestions offer “{name}” ({[h.labels(r) for r in rows]})")
+    if "AXPress" in (row.get("actions") or []):
+        return "suggestion", lambda: app.press(h.named_selector(row))
+    return "suggestion", lambda: app.select(h.named_selector(row))
+
+
+def uptime_ns() -> int:
+    """CLOCK_UPTIME_RAW, the clock the copy stamps its suite report with."""
+    return time.clock_gettime_ns(time.CLOCK_UPTIME_RAW)
+
+
+class Report:
+    """The copy's suite report (`FABRIC_APP_REPORT`): one JSON line per milestone. `rows(room, since)` are the
+    `transcriptRows` lines of `room` stamped at or after `since`: the main transcript's count of message rows crossing
+    zero, as the copy saw it."""
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def lines(self) -> List[Dict[str, Any]]:
+        if not self.path.exists():
+            return []
+        found = []
+        for line in self.path.read_text().splitlines():
+            try:
+                found.append(json.loads(line))
+            except ValueError:
+                continue
+        return found
+
+    def rows(self, room: str, since: int) -> List[Tuple[int, int]]:
+        return [(int(line["uptimeNanoseconds"]), int(line["messages"])) for line in self.lines()
+                if line.get("event") == "transcriptRows" and line.get("room") == room
+                and int(line["uptimeNanoseconds"]) >= since]
+
+
+def time_open(t: Row, app: kit.App, report: Report, c: Dict[str, Any]) -> Reading:
+    """Opens `c` and reads the copy's report until its transcript shows message rows (or `EMPTY_BOUND` passes), then
+    watches `STAY_WATCH` seconds for them to go again. The time is the copy's own, from just before the open to the
+    report's line; one read of the window afterwards checks the header and looks for a load-missing button."""
     reading = Reading(c)
-    name = c["name"]
-    started = time.monotonic()
-    app.select(f"role=AXCell;label={name}")
-    deadline = started + EMPTY_BOUND
+    name, room = c["name"], c["room_id"]
+    reading.way, act = opener(t, app, name)
+    started = uptime_ns()
+    act()
+    deadline = time.monotonic() + EMPTY_BOUND
     while time.monotonic() < deadline:
-        seen = steps.conversation(app)
+        shown = [(stamp, count) for stamp, count in report.rows(room, started) if count > 0]
         reading.reads += 1
-        if seen.is_of(name):
-            count = messages_shown(seen.texts, c)
-            reading.gap_button = reading.gap_button or any(GAP_BUTTON in x for x in seen.texts)
-            if count > 0:
-                reading.shown_after = time.monotonic() - started
-                reading.count = count
-                break
+        if shown:
+            reading.shown_after = (shown[0][0] - started) / 1e9
+            reading.count = shown[0][1]
+            break
         time.sleep(0.05)
     if reading.shown_after is not None:
-        until = time.monotonic() + STAY_WATCH
-        while time.monotonic() < until:
-            seen = steps.conversation(app)
-            reading.gap_button = reading.gap_button or any(GAP_BUTTON in x for x in seen.texts)
-            if seen.is_of(name) and messages_shown(seen.texts, c) == 0:
-                reading.vanished = True
-                break
-            time.sleep(0.2)
-        return reading
-    # Empty: select another conversation and this one again, as the owner did.
-    other = "role=AXCell;label=" + (first_run_account.PREFIX + " room 000" if c["index"] != 0 else "FR room 003")
-    app.select(other)
-    time.sleep(0.5)
-    again = time.monotonic()
-    app.select(f"role=AXCell;label={name}")
-    while time.monotonic() < again + EMPTY_BOUND:
+        time.sleep(STAY_WATCH)
+        lines = report.rows(room, started)
+        first = next(i for i, (_, count) in enumerate(lines) if count > 0)
+        reading.vanished = any(count == 0 for _, count in lines[first + 1:])
         seen = steps.conversation(app)
-        if seen.is_of(name) and messages_shown(seen.texts, c) > 0:
-            reading.reselect_after = time.monotonic() - again
+        reading.gap_button = any(GAP_BUTTON in x for x in seen.texts)
+        if not seen.is_of(name):
+            reading.seen = f"another conversation is open: {seen.describe()}"
+        return reading
+    seen = steps.conversation(app)
+    reading.gap_button = any(GAP_BUTTON in x for x in seen.texts)
+    reading.seen = seen.describe()
+    # Empty: open another conversation and this one again, as the owner did.
+    other = first_run_account.PREFIX + (" room 000" if c["index"] != 0 else " room 003")
+    _, act_other = opener(t, app, other)
+    act_other()
+    time.sleep(0.5)
+    _, act = opener(t, app, name)
+    again = uptime_ns()
+    act()
+    deadline = time.monotonic() + EMPTY_BOUND
+    while time.monotonic() < deadline:
+        shown = [stamp for stamp, count in report.rows(room, again) if count > 0]
+        if shown:
+            reading.reselect_after = (shown[0] - again) / 1e9
             break
         time.sleep(0.1)
     return reading
@@ -155,23 +233,23 @@ def time_open(t: Row, app: kit.App, c: Dict[str, Any]) -> Reading:
 def s1(t: Row) -> None:
     server, manifest = first_run_server(t)
     user = main_user(server, manifest)
-    app = t.launch()
+    report = Report(t.folder / "suite-report.jsonl")
+    app = t.launch(extra_env={"FABRIC_APP_REPORT": str(report.path)})
     steps.sign_in(t, app, server, user)
     signed_in = time.monotonic()
     chosen = sample(manifest)
-    newest = manifest["conversations"][0]["name"]
-    steps.wait_listed(t, app, newest, timeout=120)
-    t.note(f"the list holds the newest conversation {time.monotonic() - signed_in:.1f} s after the first-run pages")
+    t.wait("the conversation list to show the account's conversations", lambda: sidebar_parts(app.tree()), 120)
+    t.note(f"the list shows the account's conversations {time.monotonic() - signed_in:.1f} s after the first-run pages")
     readings: List[Reading] = []
     for c in chosen:
         try:
-            steps.wait_listed(t, app, c["name"], timeout=120)
+            reading = time_open(t, app, report, c)
         except Fail as missing:
-            t.note(f"{c['index']}: not listed: {missing}")
+            t.note(f"{c['index']}: {missing}")
             continue
-        reading = time_open(t, app, c)
         readings.append(reading)
         t.note(reading.line())
+        print(f"    S1 {reading.line()}", flush=True)
     shown = [r.shown_after for r in readings if r.shown_after is not None]
     empty = [r for r in readings if r.shown_after is None]
     vanished = [r for r in readings if r.vanished]
@@ -180,8 +258,8 @@ def s1(t: Row) -> None:
     median = statistics.median(shown) if shown else float("inf")
     t.note(f"{len(readings)} conversations opened from {time.monotonic() - signed_in:.0f} s after sign-in: median "
            f"{median:.2f} s, slowest {max(shown, default=0):.2f} s, over {SHOWN_BOUND:g} s: {len(slow)}, empty after "
-           f"{EMPTY_BOUND:g} s: {len(empty)}, vanished: {len(vanished)}, load-missing buttons: {len(gaps)} (each read of "
-           f"the window through Accessibility takes part of the time measured)")
+           f"{EMPTY_BOUND:g} s: {len(empty)}, vanished: {len(vanished)}, load-missing buttons: {len(gaps)} (times are "
+           f"the copy's own, from the open to its transcript's first message rows)")
     t.check(not empty, f"every conversation showed its messages within {EMPTY_BOUND:g} s of its select "
             f"(empty: {[r.c['index'] for r in empty]})")
     t.check(not vanished, f"no conversation's shown messages vanished (vanished: {[r.c['index'] for r in vanished]})")
