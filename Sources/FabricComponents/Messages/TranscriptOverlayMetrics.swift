@@ -12,6 +12,10 @@ nonisolated package enum TranscriptOverlayMetrics {
     static let unreadPadding: CGFloat = 12
     /// The clearance between the unread label's target and Mark as Read.
     static let unreadActionGap: CGFloat = 4
+    /// Mark as Read's hover face reaches this far past its words on each side (B-105).
+    static let unreadActionFacePadding: CGFloat = 8
+    /// The hover face's inset from the bar's top and bottom edges.
+    static let unreadActionFaceInset: CGFloat = 3
     /// The native label cell's horizontal text inset.
     static let labelInset: CGFloat = 2
     /// The C59 typing dots diameter.
