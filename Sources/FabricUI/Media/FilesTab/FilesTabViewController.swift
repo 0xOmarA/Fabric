@@ -49,6 +49,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private let tasks = ModelTasks()
     /// The shown segment.
     package private(set) var segment = FilesTabSegment.photosAndVideos
+    /// How far the tab is in choosing its first segment before the person picks one (C-404).
+    private var opening = FilesTabOpening.photosAndVideos
     /// The filter of Photos & Videos.
     package private(set) var visualFilter = FilesTabVisualFilter.all
     /// The switch.
@@ -270,6 +272,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         dataSource?.apply(snapshot, animatingDifferences: false)
         countLabel.stringValue = count(content)
         let footer = FilesTabFooter(content: content, backward: model.backward)
+        if openingMoved(after: FilesTabState(content: content, footer: footer, loadingShown: loadingShown)) {
+            return
+        }
         statusLabel.stringValue = footer.text
         olderButton.isHidden = !footer.offersOlder
         showState(FilesTabState(content: content, footer: footer, loadingShown: loadingShown))
@@ -642,7 +647,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                 case (.photosAndVideos, .photos):
                     TextStateView(title: MediaStrings.noPhotos, body: MediaStrings.onlyPhotosBody, appearance: appearance)
                 case (.photosAndVideos, .all):
-                    TextStateView(title: MediaStrings.noPhotos, body: MediaStrings.noPhotosBody, appearance: appearance)
+                    TextStateView(title: MediaStrings.noPhotosOrVideos, body: MediaStrings.noPhotosBody, appearance: appearance)
                 case (.documents, _): TextStateView(title: MediaStrings.noDocuments, body: MediaStrings.noDocumentsBody, appearance: appearance)
                 }
         case .failed:
@@ -702,8 +707,14 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         choose(all[segments.selectedSegment])
     }
 
-    /// Shows `segment` (tests and the switch).
+    /// Shows `segment` (tests and the switch); the person's choice ends the tab's own first choice.
     package func choose(_ segment: FilesTabSegment) {
+        opening = .settled
+        show(segment)
+    }
+
+    /// Shows `segment` in the switch and asks the model for its files.
+    private func show(_ segment: FilesTabSegment) {
         guard segment != self.segment else {
             return
         }
@@ -713,8 +724,34 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         applyFilter()
     }
 
+    /// Until the person picks, an empty Photos & Videos looks at Documents once and opens it when it holds files, so
+    /// the tab never first answers that the room has nothing (C-404). The look is not drawn: the empty Photos & Videos
+    /// state shows only after Documents also turned out empty. True when this redraw is part of that look.
+    private func openingMoved(after state: FilesTabState) -> Bool {
+        switch (opening, state) {
+        case (.photosAndVideos, .empty) where visualFilter == .all:
+            opening = .lookingAtDocuments(after: model.answers)
+            show(.documents)
+            return true
+        case (.lookingAtDocuments(let asked), _) where model.answers == asked:
+            return true
+        case (.lookingAtDocuments, .empty), (.lookingAtDocuments, .failed):
+            opening = .settled
+            show(.photosAndVideos)
+            return true
+        case (.lookingAtDocuments, .waiting), (.lookingAtDocuments, .loading):
+            return true
+        case (.photosAndVideos, .grid), (.photosAndVideos, .failed), (.photosAndVideos, .empty), (.lookingAtDocuments, .grid):
+            opening = .settled
+            return false
+        case (.photosAndVideos, .waiting), (.photosAndVideos, .loading), (.settled, _):
+            return false
+        }
+    }
+
     /// Shows `filter` in Photos & Videos (tests and the menu).
     package func choose(_ filter: FilesTabVisualFilter) {
+        opening = .settled
         visualFilter = filter
         refreshFilterButton()
         applyFilter()
@@ -886,6 +923,16 @@ final class FilesMenuPick: NSObject {
         self.entry = entry
         self.action = action
     }
+}
+
+/// Where the Files tab is in choosing its first segment (C-404).
+enum FilesTabOpening {
+    /// Showing Photos & Videos, its first read not yet ended.
+    case photosAndVideos
+    /// Photos & Videos was empty; Documents is being read, not yet drawn. Answers up to the count are the old segment's.
+    case lookingAtDocuments(after: Int)
+    /// The first segment is chosen, by the tab or the person.
+    case settled
 }
 
 /// The two segments of the Files tab.

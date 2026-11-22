@@ -2330,6 +2330,9 @@
 /* Title of the Files tab's empty Photos & Videos segment. */
 "filesTabNoPhotos" = "No Photos";
 
+/* Title of the Files tab's empty Photos & Videos segment with no filter. */
+"filesTabNoPhotosOrVideos" = "No Photos or Videos";
+
 /* Body of the Files tab's empty Photos & Videos segment. */
 "filesTabNoPhotosBody" = "Photos and videos shared here appear here.";
 

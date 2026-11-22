@@ -2212,6 +2212,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the Files tab's empty Photos & Videos segment.
     case filesTabNoPhotos
 
+    /// Title of the Files tab's empty Photos & Videos segment with no filter.
+    case filesTabNoPhotosOrVideos
+
     /// Body of the Files tab's empty Photos & Videos segment.
     case filesTabNoPhotosBody
 
@@ -9881,6 +9884,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .filesTabNoPhotos:
             return L10nTemplate(segments: [
                 .literal("No Photos"),
+            ])
+        case .filesTabNoPhotosOrVideos:
+            return L10nTemplate(segments: [
+                .literal("No Photos or Videos"),
             ])
         case .filesTabNoPhotosBody:
             return L10nTemplate(segments: [
@@ -23136,6 +23143,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func filesTabNoPhotos(resolver: L10nResolver = .main) -> String {
         resolver.render(.filesTabNoPhotos, arguments: [])
+    }
+
+    /// Title of the Files tab's empty Photos & Videos segment with no filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoPhotosOrVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoPhotosOrVideos, arguments: [])
     }
 
     /// Body of the Files tab's empty Photos & Videos segment.
