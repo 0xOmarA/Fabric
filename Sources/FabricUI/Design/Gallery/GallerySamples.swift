@@ -703,9 +703,11 @@ nonisolated private enum SpecimenFill {
         let contrast = ContrastSetting(appearance)
         let holder = AppKitFormSurface(radius: radius, cornerCurve: .circular) { _ in (nil, nil, nil) }
         // Until a sheet hosts it, the holder reads in the requested appearance, as the specimen it stands for; once hosted,
-        // in the appearance it draws in, so an appearance switch reaches it.
+        // in the appearance it draws in, so an appearance switch reaches it. The superview is read through key-value
+        // coding, a strong reference, because the property itself is `unowned(unsafe)`.
         holder.colours = { [weak holder] native in
-            let shown = unsafe holder?.superview == nil ? appearance : DesignAppearance(native, contrast: contrast)
+            let hosted = holder?.value(forKey: "superview") is NSView
+            let shown = hosted ? DesignAppearance(native, contrast: contrast) : appearance
             return (fills.value(in: shown).color, nil, nil)
         }
         holder.frame.size = CGSize(width: width, height: max(height, label.frame.height))
