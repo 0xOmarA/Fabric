@@ -92,9 +92,12 @@ package struct SecurityInputSheetView: View {
         self.close = close
     }
 
+    /// These two forms can grow while the user changes the method or fixes a validation line.
+    private var needsRefitting: Bool { sheet == .setUpRecovery || sheet == .changeRecoveryKey }
+
     /// The sheet.
     package var body: some View {
-        FormSheet(SecurityInputSheet.title(of: sheet), close: close) {
+        FormSheet(SecurityInputSheet.title(of: sheet), bodyFit: needsRefitting ? .settingsReview : .fitted, close: close) {
             switch sheet {
             case .setUpRecovery, .changeRecoveryKey: recoveryChoice
             case .enterRecovery: recoveryEntry
@@ -175,8 +178,7 @@ package struct SecurityInputSheetView: View {
     private var transfer: some View {
         FormSectionBody(.sheetFields, attachment: AnyView(HostWindowReader(host: host))) {
             LabeledSheetField(SecurityPaneCopy.fileLabel) {
-                Button(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile) { pickFile() }.buttonStyle(PrefsButtonStyle()).fixedSize()
-                    .accessibilityLabel(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile)
+                FormFileChoice(filename: file?.lastPathComponent, prompt: SecurityPaneCopy.chooseFile, style: PrefsButtonStyle()) { pickFile() }
             }
             LabeledSheetField(SecurityCopy.passphraseField, secure: $secret, content: sheet == .exportKeys ? .newPassword : .password)
             if sheet == .exportKeys {

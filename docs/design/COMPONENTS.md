@@ -174,6 +174,8 @@ the native contact actions and the dialog's button role. `FormActivityTable` kee
 heading above its bounded scrolling rows. A reset note spans the columns and each activity is announced as one row.
 `FormActivityViewport` reserves the table's full height while the first page is read, so the attached sheet keeps
 its title, App filter and footer when the rows arrive.
+`FormFileChoice` is a form's file button: it hugs a short name and cuts a long one in the middle inside the body,
+with the full name in its tooltip and for VoiceOver.
 
 `NativeFormControl` mounts a measured AppKit control in SwiftUI, including the profile photo editor and the
 approval sheet's `CachedFormIconImageView`. `SettingsInlineIdentity` keeps the blocked person's picture, name,
