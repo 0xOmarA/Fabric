@@ -16,6 +16,8 @@ import Testing
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 800), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = split
+        // The shell gives the split the window's width at every layout; the 1100 pt rule for the list pane reads it.
+        split.windowWidth = 1440
         split.listItem.viewController.view.addSubview(search)
         split.conversationItem.viewController.view.addSubview(conversation)
         KeyViewLoop.link([conversation, search], replacing: [])
@@ -52,6 +54,7 @@ import Testing
 
         // Act
         window.setContentSize(NSSize(width: 760, height: 480))
+        split.windowWidth = 760
         split.fitPanes(width: 760)
         window.layoutIfNeeded()
         let focused = window.firstResponder as? NSView
@@ -76,6 +79,7 @@ import Testing
 
         // Act
         window.setContentSize(NSSize(width: 760, height: 480))
+        split.windowWidth = 760
         split.fitPanes(width: 760)
         window.layoutIfNeeded()
         let responder = window.firstResponder
