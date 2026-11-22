@@ -50,6 +50,32 @@ struct FormSectionGalleryTests {
         #expect(gapFit == CGSize(width: 0, height: 24))
     }
 
+    /// An omitted group leaves no rule while two visible sections always have one.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
+    func panesSeparateOnlyVisibleSections(appearance: ComponentGalleryAppearance, second: Bool) throws {
+        // Arrange
+        let native = try #require(NSAppearance(named: appearance.appearance))
+        let width: CGFloat = 496
+        let stack = FormSectionStack(ink: .secondary) {
+            Text("Message Search").frame(height: 40)
+            if second { Text("Logs").frame(height: 40) }
+        }
+        let host = NSHostingController(rootView: stack)
+        host.view.appearance = native
+
+        // Act
+        let size = host.sizeThatFits(in: CGSize(width: width, height: 600))
+        let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            FormGalleryBackdrop.show(behind: host.view, appearance: appearance)
+            return host.view
+        })
+        try FrameGalleryPicture.write(picture, named: "settings-section-stack-\(appearance)-\(second)")
+
+        // Assert
+        #expect(size.height == (second ? 129 : 40))
+        #expect(size.width <= width)
+    }
+
     /// A label consumes space only when the row draws it, and help never changes a control's measured height.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func labelAndHelpReserveTheirMeasuredSpace(appearance: ComponentGalleryAppearance) throws {

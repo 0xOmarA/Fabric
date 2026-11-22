@@ -295,7 +295,8 @@ extension MainWindowController {
         let scale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
         return SettingsPreferenceValues(
             textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings,
-            correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, searchEngine: parts.preferences.searchEngine)
+            correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, searchEngine: parts.preferences.searchEngine,
+            animatedImagePreference: parts.preferences.animatedImagePreference)
     }
 
     /// Keeps changes to the app-wide rows. The search engine takes effect at the next launch. Writing only changed
@@ -318,15 +319,28 @@ extension MainWindowController {
             // Every box follows the one choice at once, and the choice keeps itself (`InterfaceParts.formatting`).
             parts.formatting.spelling.choices.correctsAutomatically = next.correctsSpelling
         }
+        if previous.animatedImagePreference != next.animatedImagePreference {
+            parts.preferences.animatedImagePreference = next.animatedImagePreference
+            parts.displayOptions.animatedImagePreference = next.animatedImagePreference
+        }
         if previous.searchEngine != next.searchEngine {
             parts.preferences.searchEngine = next.searchEngine
         }
         if previous.camera != next.camera {
-            parts.preferences.pinnedCamera = next.camera
-            for session in openedSessions() {
-                session.calls.devices.select(Self.cameraChoice(next.camera))
-            }
+            selectCallCamera(Self.cameraChoice(next.camera))
         }
+    }
+
+    /// Keeps the next-call camera in the shared app preference, whether it came from Settings or a call.
+    func selectCallCamera(_ choice: CameraChoice) {
+        parts.preferences.pinnedCamera = switch choice {
+        case .systemDefault: nil
+        case .pinned(let id): id
+        }
+        for session in openedSessions() {
+            session.calls.devices.select(choice)
+        }
+        settingsValuesChanged()
     }
 
     /// The camera choice of a pinned camera's `uniqueID`.
@@ -451,6 +465,7 @@ extension MainWindowController {
                 return
             }
             self.refreshShell()
+            self.refreshAdministrationReachability(for: session)
             // The footer leaves the list's offline to the network path's own line while the path is gone (3.20.2).
             self.windowHealth.refresh()
         }

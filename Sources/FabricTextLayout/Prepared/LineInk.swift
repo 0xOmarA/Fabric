@@ -24,6 +24,8 @@ package enum LineInkRole: String, Sendable {
     case roomMention
     /// Inline code text.
     case inlineCode
+    /// A word the search result matched.
+    case searchMatch
 }
 
 extension PreparedLine {

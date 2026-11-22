@@ -1,6 +1,7 @@
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Foundation

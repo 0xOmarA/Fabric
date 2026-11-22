@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import FabricAPI
 import FabricAppRole
 import FabricCore
@@ -663,6 +664,40 @@ struct SearchPageWindowTests {
         #expect(cleared)
         #expect(displayed == ["River plans"])
         #expect(unchangedQuery == "message")
+    }
+
+    /// Stored results measure their matched words in the special ink and face without restyling the conversation's cache.
+    @Test func aStoredSearchHitShapesItsHighlightSeparatelyFromTheTranscript() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let page = try await Self.usePage(in: open, query: "message")
+        let card = try #require(page.cards.first)
+        let rows = try #require(page.messageRows)
+        let key = rows.timeline(of: card.result.record.room)
+        let item = try #require(page.model.items[card.result.record.event])
+        let width = try LayoutWidth(points: Double(SearchPageCardView.rowTextWidth(card.frame.width)))
+
+        // Act
+        await open.scene.settle { card.row.textView.text != nil }
+        let marked = try #require(card.row.textView.text)
+        let normalRow = try #require(rows.textLayout.textRow(for: item, width: width))
+        _ = rows.textLayout.prepareNow(normalRow, in: key)
+        let normal = try #require(rows.textLayout.preparedText(of: item, in: key, width: width))
+        let match = (marked.attributedString.string as NSString).range(of: "message")
+        try #require(match.location != NSNotFound && match.location < normal.attributedString.length)
+        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+        let firstMatched = NSRange(location: match.location, length: 1)
+        let markedFont = marked.attributedString.fontAttributes(in: firstMatched)[fontKey] as? NSFont
+        let plainFont = normal.attributedString.fontAttributes(in: firstMatched)[fontKey] as? NSFont
+        let semibold = markedFont.map { Typeface.font(weight: .semibold, slant: .upright, size: $0.pointSize) }
+        await open.close()
+
+        // Assert
+        #expect(marked.lines.flatMap(\.inkSegments).contains { $0.role?.rawValue == "searchMatch" })
+        #expect(normal.lines.flatMap(\.inkSegments).allSatisfy { $0.role?.rawValue != "searchMatch" })
+        #expect(markedFont?.pointSize == plainFont?.pointSize)
+        #expect(markedFont?.fontName == semibold.map { CTFontCopyPostScriptName($0) as String })
+        #expect(markedFont?.fontName != plainFont?.fontName)
     }
 
     /// Puts the new page in `open`'s window over the messages its store holds and searches `query` from the field.

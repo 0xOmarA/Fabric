@@ -352,6 +352,11 @@ nonisolated package enum FormsCopy {
         return space.isEmpty ? "Join \(rooms)?" : "Join \(rooms) in \(space)?"
     }
 
+    /// The footer's live count after the person confirms Join All.
+    package static func joiningRooms(remaining: Int) -> String {
+        remaining == 1 ? "Joining 1 more room…" : "Joining \(remaining) more rooms…"
+    }
+
     /// Join All's card while the space's remaining pages load.
     package static func findingEveryRoom(_ space: String) -> String {
         space.isEmpty ? "Finding every room in this space…" : "Finding every room in \(space)…"

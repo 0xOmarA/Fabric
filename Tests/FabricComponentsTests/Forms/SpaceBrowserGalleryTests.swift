@@ -91,13 +91,15 @@ struct SpaceBrowserGalleryTests {
         case finding
         /// Asking for confirmation with more than eight names.
         case asking
+        /// Joining the confirmed rooms in the page's existing footer.
+        case joining
     }
 
     /// Supplies existing AppKit control and label slots to the shipped layouts.
     @MainActor
     private struct Sample {
         /// The illustrated browser document.
-        let page: FlippedFormDocument
+        let page: FlippedFormDocumentView
         /// The disclosure, which the list's hover chooses.
         let group: SpaceGroupDisclosure
         /// The room names when the confirmation is displayed.
@@ -105,7 +107,7 @@ struct SpaceBrowserGalleryTests {
 
         /// Wires the selected layout with fictional titles.
         init(state: State, appearance: NSAppearance) {
-            let page = FlippedFormDocument()
+            let page = FlippedFormDocumentView()
             self.page = page
             page.wantsLayer = true
             appearance.performAsCurrentDrawingAppearance {
@@ -114,7 +116,7 @@ struct SpaceBrowserGalleryTests {
             let title = Self.label("Conversations in Design")
             title.font = .boldSystemFont(ofSize: 18)
             let subtitle = Self.label("Example space on example.org")
-            let heading = FlippedFormDocument()
+            let heading = FlippedFormDocumentView()
             heading.translatesAutoresizingMaskIntoConstraints = false
             let close = Self.button("×")
             SpaceBrowserLayout.installHeader(in: heading, title: title, subtitle: subtitle, close: close, rule: Self.rule())
@@ -134,7 +136,13 @@ struct SpaceBrowserGalleryTests {
             }
             let band = NSView()
             band.translatesAutoresizingMaskIntoConstraints = false
-            let action = Self.button("Join All")
+            let action: NSView
+            if state == .joining {
+                let spinner = ProgressArcView(animates: false) { _ in .controlAccentColor }
+                action = AppKitFormLayout.submissionProgress(indicator: spinner, sentence: Self.label("Joining 2 more rooms…"))
+            } else {
+                action = Self.button("Join All")
+            }
             _ = SpaceBrowserLayout.install(in: page, header: heading, column: column, band: band, rule: Self.rule(), action: action, windowSize: nil)
 
             let card = NSView()
@@ -146,7 +154,7 @@ struct SpaceBrowserGalleryTests {
             card.layer?.cornerRadius = SpaceJoinAllLayout.radius
             let cancel = Self.button("Cancel")
             switch state {
-            case .expanded, .collapsed, .queued:
+            case .expanded, .collapsed, .queued, .joining:
                 names = nil
             case .finding:
                 names = nil

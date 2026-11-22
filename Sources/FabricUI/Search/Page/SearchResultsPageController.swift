@@ -27,6 +27,8 @@ package final class SearchResultsPageController: NSViewController {
     package let model: SearchPageModel
     /// The account's connection notice while this page covers the sidebar.
     private var accountConnection: SearchAccountConnection?
+    /// The account's server, named beside the scope of the older-history action.
+    package var serverName: String?
     /// Shows a chosen message beside the results (S18).
     package var opened: (SearchMessageResult) -> Void = { _ in }
     /// Makes a message the window's conversation (Return, a double click).
@@ -116,6 +118,18 @@ package final class SearchResultsPageController: NSViewController {
     private var unresolvedShown: SearchUnresolvedFilter?
     /// Clear Filters under an empty result, or Try Again under the error.
     package let emptyButton = SearchOutlinedButton()
+    /// The explicit network action for older messages or its retry.
+    let olderButton = SearchOutlinedButton(
+        height: SearchPageControlMetrics.serverActionHeight, radius: SearchPageControlMetrics.serverActionRadius,
+        image: FabricSymbol.image(SymbolUse(.magnifyingglass, SearchPageControlMetrics.serverGlyphSide)))
+    /// Progress or the reason the server search ended without another result.
+    let olderStatus = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard), lines: 2)
+    /// The search indicator shown during the request.
+    let olderSpinner = SearchArcSpinner(side: SearchPageControlMetrics.serverProgressSide)
+    /// The outline warning before the server search's failure text.
+    let olderWarning = DecorativeImageView()
+    /// The server and the unencrypted scope it searches.
+    let olderFootnote = searchLabel(FabricFont.font(.searchFootnote), lines: 2)
     /// The chosen card's event.
     package private(set) var chosen: EventId?
     /// The From or In popover, while open.
@@ -214,6 +228,15 @@ package final class SearchResultsPageController: NSViewController {
         emptyTitle.alignment = .center
         emptyButton.target = self
         emptyButton.action = #selector(emptyButtonPressed(_:))
+        olderButton.target = self
+        olderButton.action = #selector(olderButtonPressed(_:))
+        olderButton.activatesFocusedReturn = true
+        olderStatus.textColor = FabricColor.color(.metaText)
+        olderStatus.alignment = .center
+        olderWarning.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
+        olderWarning.contentTintColor = FabricColor.color(.metaText)
+        olderFootnote.textColor = FabricColor.color(.metaText)
+        olderFootnote.alignment = .center
         emptyGlyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
         emptyGlyph.contentTintColor = FabricColor.color(.metaText)
         candidates.followed = { [weak self] link in self?.followCandidate(link) }
@@ -221,7 +244,7 @@ package final class SearchResultsPageController: NSViewController {
         for view in [
             rankedLine, titleLabel, categoryPicker, divider, clearFilters, sortedBy, sortButton, spinner, countLine,
             olderMentionNote, noteGlyph, noteSpinner, note, correction, correctionAction, emptyTitle, emptyHint, emptyButton,
-            emptyGlyph, candidates,
+            emptyGlyph, candidates, olderButton, olderStatus, olderSpinner, olderWarning, olderFootnote,
         ] as [NSView] {
             document.addSubview(view)
         }
@@ -298,6 +321,7 @@ package final class SearchResultsPageController: NSViewController {
         accountConnection = connection
         guard isViewLoaded else { return }
         refreshNote(state: model.state)
+        refreshOlder(state: model.state)
         view.needsLayout = true
     }
 
@@ -337,6 +361,7 @@ package final class SearchResultsPageController: NSViewController {
         refreshNote(state: state)
         refreshCorrection(state: state)
         refreshList(state: state, kind: kind)
+        refreshOlder(state: state)
         followItems(model.items)
         relayout()
     }
@@ -378,7 +403,7 @@ package final class SearchResultsPageController: NSViewController {
     private func showCategories(_ state: SearchPageState, selected: SearchResultKind) {
         let counts: [SearchResultKind: SearchCount] =
             switch state {
-            case .shown(let shown): shown.counts.merging([shown.request.kind: shown.resultCount]) { known, _ in known }
+            case .shown(let shown): shown.counts.merging([shown.request.kind: shown.resultCount]) { _, current in current }
             case .loading(_, let known): known
             case .idle, .failed: [:]
             }
@@ -533,6 +558,45 @@ package final class SearchResultsPageController: NSViewController {
         correctionAction.setVoiceOverLabel(correctionAction.title)
     }
 
+    /// Presents the same older-history action after the last local result or after the empty message.
+    private func refreshOlder(state: SearchPageState) {
+        let progress = model.server
+        let shown: SearchPageShown? = if case .shown(let shown) = state { shown } else { nil }
+        let applicable = shown?.request.kind == .messages && progress != .notOffered
+        let failed = if case .failed = progress { applicable } else { false }
+        let available = applicable && (progress == .offered || progress == .more)
+        let searching = applicable && progress == .searching
+        let window = FormKit.window(of: olderButton)
+        let focused = window?.firstResponder === olderButton
+        let emptyServerPage = applicable && progress == .finished && shown?.items.contains {
+            if case .message(let result) = $0 { return result.found == .serverOnly }
+            return false
+        } == false
+        olderButton.isHidden = !available && !failed
+        olderButton.isEnabled = accountConnection == nil && (available || failed)
+        if focused, window?.firstResponder === olderButton, olderButton.isHidden || !olderButton.isEnabled {
+            window?.selectNextKeyView(olderButton)
+            if window?.firstResponder === olderButton { window?.makeFirstResponder(document) }
+        }
+        if available || failed {
+            olderButton.imagePosition = failed ? .noImage : .imageLeft
+            olderButton.showTitle(failed ? L10n.searchTryAgain() : L10n.searchOnServer())
+        }
+        olderStatus.isHidden = !searching && !failed && !emptyServerPage
+        olderStatus.stringValue = searching ? L10n.searchSearchingServer() : failed ? L10n.searchServerFailedRow() : L10n.searchNoOlderMessages()
+        olderSpinner.isHidden = !searching
+        olderWarning.isHidden = !failed
+        if available && accountConnection != nil {
+            olderFootnote.stringValue = L10n.searchPageOlderOffline()
+        } else if applicable, let serverName {
+            olderFootnote.stringValue = progress == .unsupported ? L10n.searchServerUnsupported(server: serverName)
+                : L10n.searchServerFootnote(server: serverName)
+        } else {
+            olderFootnote.stringValue = ""
+        }
+        olderFootnote.isHidden = olderFootnote.stringValue.isEmpty
+    }
+
     /// The results of `state`: cards, rows, skeletons, an empty state or the error.
     private func refreshList(state: SearchPageState, kind: SearchResultKind) {
         var items: [SearchResultItem] = []
@@ -559,12 +623,7 @@ package final class SearchResultsPageController: NSViewController {
                 empty = (Self.unresolved(unresolved), "", nil)
                 unresolvedNow = unresolved
             } else if items.isEmpty {
-                let downloading = model.coverage.downloading != nil
-                empty = (
-                    downloading ? L10n.searchPageNothingYet() : L10n.searchPageNothing(),
-                    downloading ? L10n.searchPageNothingYetHint() : L10n.searchPageNothingHint(),
-                    model.text.hasFilters ? L10n.searchPageClearFilters() : nil
-                )
+                empty = emptyResults(kind: kind)
             }
         case .failed(let request):
             stopSkeletonTimer()
@@ -655,6 +714,21 @@ package final class SearchResultsPageController: NSViewController {
         _ = kind
     }
 
+    /// Empty results distinguish gaps in message search from a complete search that found no match.
+    private func emptyResults(kind: SearchResultKind) -> (title: String, hint: String, button: String?) {
+        let coverage = model.coverage
+        let button = model.text.hasFilters ? L10n.searchPageClearFilters() : nil
+        if kind == .messages || kind == .files {
+            if coverage.downloading != nil, model.server == .notOffered {
+                return (L10n.searchPageNothingYet(), L10n.searchPageNothingYetHint(), button)
+            }
+            if coverage.isPartial || model.server != .notOffered {
+                return (L10n.searchPagePartialEmpty(), L10n.searchPagePartialEmptyHint(), button)
+            }
+        }
+        return (L10n.searchPageNothing(), L10n.searchPageNothingHint(), button)
+    }
+
     /// Retain the document only for a changed filter of the same query, category and order.
     private func keepsVisibleResults(during request: SearchPageRequest) -> Bool {
         guard let before = displayedRequest, before.kind == request.kind, before.sort == request.sort,
@@ -710,14 +784,18 @@ package final class SearchResultsPageController: NSViewController {
         }
         let items = model.items
         var byTimeline: [TimelineKey: [TimelineItem]] = [:]
+        var wordsByRow: [TimelineRowID: [String]] = [:]
         for card in cards {
             if let item = items[card.result.record.event] {
                 byTimeline[messageRows.timeline(of: card.result.record.room), default: []].append(item)
+                wordsByRow[item.id] = Self.markedWords(of: card.result)
             }
         }
         let layout = messageRows.textLayout
+        let highlighting: (TimelineItem) -> [String] = { wordsByRow[$0.id] ?? [] }
         let work = byTimeline.map { key, items in
-            (key, layout.unmeasured(items, in: key, width: width), layout.unprepared(items, in: key, width: width))
+            (key, layout.unmeasured(items, in: key, width: width, highlighting: highlighting),
+             layout.unprepared(items, in: key, width: width, highlighting: highlighting))
         }.filter { !$0.1.isEmpty || !$0.2.isEmpty }
         guard !work.isEmpty else {
             return
@@ -746,12 +824,13 @@ package final class SearchResultsPageController: NSViewController {
         }
         let key = messageRows.timeline(of: card.result.record.room)
         let layout = messageRows.textLayout
-        var full = layout.preparedText(of: item, in: key, width: layoutWidth)
-        if full == nil, preparingVisibleText, let row = layout.textRow(for: item, width: layoutWidth) {
+        let words = Self.markedWords(of: card.result)
+        var full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
+        if full == nil, preparingVisibleText, let row = layout.textRow(for: item, width: layoutWidth, highlighting: words) {
             _ = layout.prepareNow(row, in: key)
-            full = layout.preparedText(of: item, in: key, width: layoutWidth)
+            full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
         }
-        guard let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth) else {
+        guard let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) else {
             card.showRow(nil, height: 0, cut: false, marks: [])
             return card.height(forWidth: width)
         }
@@ -766,7 +845,7 @@ package final class SearchResultsPageController: NSViewController {
         let configuration = TimelineRowConfiguration(
             item: item, prepared: shown, textHeight: textHeight, image: messageRows.media.image(for: item.id), context: messageRows.context, handler: handler,
             photos: messageRows.people?.images ?? [:])
-        card.showRow(configuration, height: rowHeight, cut: cut, marks: Self.markedWords(of: card.result))
+        card.showRow(configuration, height: rowHeight, cut: cut, marks: words)
         return card.height(forWidth: width)
     }
 
@@ -1221,6 +1300,12 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
+    /// The only control that asks the server to search older messages for these results.
+    @objc private func olderButtonPressed(_ sender: Any?) {
+        guard accountConnection == nil else { return }
+        model.searchOlderMessages()
+    }
+
     /// A link of the coverage note.
     private func followNote(_ link: String) {
         if link == Self.noteLink(.tryAgain) {
@@ -1290,17 +1375,20 @@ private final class MoreChoice: NSObject {
 package final class SearchPageDocumentView: SearchResultsDocumentView {
     /// The page resolves the focused document's native commands.
     weak var page: SearchResultsPageController? {
-        didSet {
-            command = { [weak page = page] command in
-                guard let page else { return }
-                switch command {
-                case .previous: page.step(-1)
-                case .next: page.step(1)
-                case .commit: page.commitChosen()
-                case .cancel:
-                    if !page.dismissFacetByEscape() { page.escaped() }
-                case .background: page.closePopover()
-                }
+        didSet { bindCommands(to: page) }
+    }
+
+    /// Sends the document's native commands to `page`, held weakly.
+    private func bindCommands(to page: SearchResultsPageController?) {
+        command = { [weak page] command in
+            guard let page else { return }
+            switch command {
+            case .previous: page.step(-1)
+            case .next: page.step(1)
+            case .commit: page.commitChosen()
+            case .cancel:
+                if !page.dismissFacetByEscape() { page.escaped() }
+            case .background: page.closePopover()
             }
         }
     }
@@ -1460,6 +1548,7 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
                 y += size.height
             }
         }
+        y = layoutOlder(page, column: CGRect(x: left, y: y, width: column, height: 0))
         y += 24
         page.followMedia()
         let height = max(y, visibleHeight)
@@ -1467,14 +1556,51 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             setFrameSize(CGSize(width: width, height: height))
         }
     }
+
+    /// Fits server progress, action and footnote below the local results inside their column.
+    private func layoutOlder(_ page: SearchResultsPageController, column: CGRect) -> CGFloat {
+        let metrics = SearchPageControlMetrics.self
+        var y = column.minY
+        if !page.olderStatus.isHidden {
+            y += metrics.emptyActionGap
+            let progress = !page.olderSpinner.isHidden
+            let mark: NSView? = progress ? page.olderSpinner : page.olderWarning.isHidden ? nil : page.olderWarning
+            let side = progress ? metrics.serverProgressSide : SearchPageMetrics.failureMark.side
+            let gap = SearchPageMetrics.failureMark.gap
+            let markWidth = mark == nil ? 0 : side + gap
+            let width = min(page.olderStatus.intrinsicContentSize.width, max(0, column.width - markWidth))
+            let height = max(
+                SearchPageMetrics.metaLine,
+                page.olderStatus.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up))
+            let x = column.midX - (markWidth + width) / 2
+            let rtl = userInterfaceLayoutDirection == .rightToLeft
+            page.olderStatus.frame = CGRect(x: rtl ? x : x + markWidth, y: y, width: width, height: height)
+            mark?.frame = CGRect(x: rtl ? x + width + gap : x, y: y + (height - side) / 2, width: side, height: side)
+            y += height
+        }
+        if !page.olderButton.isHidden {
+            y += metrics.emptyActionGap
+            let size = page.olderButton.intrinsicContentSize
+            let width = page.olderWarning.isHidden ? column.width : min(size.width, column.width)
+            page.olderButton.frame = CGRect(x: column.midX - width / 2, y: y, width: width, height: size.height)
+            y += size.height
+        }
+        if !page.olderFootnote.isHidden {
+            y += metrics.serverFootnoteGap
+            let height = page.olderFootnote.sizeThatFits(CGSize(width: column.width, height: .greatestFiniteMagnitude)).height.rounded(.up)
+            page.olderFootnote.frame = CGRect(x: column.minX, y: y, width: column.width, height: height)
+            y += height + metrics.serverFootnoteGap
+        }
+        return y
+    }
 }
 
 /// C64's static indicator shown beside the progress words.
 package final class SearchArcSpinner: ProgressArcView {
     /// Uses the indicator's measured three-quarter arc without turning it.
-    init() {
+    init(side: CGFloat = SearchPageMetrics.countSpinnerSide) {
         super.init(
-            side: SearchPageMetrics.countSpinnerSide, animates: false,
+            side: side, animates: false,
             arc: .init(stroke: SearchPageMetrics.countSpinnerStroke, fraction: SearchPageMetrics.countSpinnerFraction, inset: SearchPageMetrics.countSpinnerInset)
         ) { appearance in
             FabricColor.resolved(.spinnerArc, in: DesignAppearance(appearance)).color

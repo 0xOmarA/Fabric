@@ -362,6 +362,9 @@ stay in the host. The gallery captures light and dark at 320 × 292 pt.
 `ReferenceSourceStatusView` uses the shared progress line and inline notice for the initial read, a missing event,
 and a read failure with its native Retry. The host retries only the account's local read and keeps the same window.
 
+`AboutIdentityView` fits a 64 pt icon, the name, the version and optional copyright at 284 pt. The host supplies
+the bundle values, font and inks. About uses the fixed native `ReferenceWindow` without a title bar separator.
+
 ## Recovery key card
 
 `RecoveryKeyCardView` displays the already formatted key in first run and Settings. It draws four groups per line
@@ -391,7 +394,10 @@ picture, resolved design roles, the localized item and the available commands. I
 on the same zoom policy, shows a spinner until a preview arrives, and centers the complete failure explanation with
 Retry only when useful. The narrow failure gallery uses a white preview in all four appearance modes. The host binds
 account media, supplies native video playback and connects the commands to the window. Video keeps the preview and
-spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized.
+spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized and stays
+clipped to its track. Opening places an opaque matte under the viewer and reveals the viewer alone, so one picture and
+one header show at every frame. `MediaViewerPlayButton` is the 24 pt Play and Stop circle over an animated picture
+with autoplay off: one native button whose symbol and name change for one run, with denser rest, hover and held fills.
 
 ## Incoming call card
 
@@ -400,6 +406,11 @@ card from §3.25.3. When long identities compete for space, it measures the loca
 shortens the display names before drawing. VoiceOver gets both the full caller name and the called account when it is
 shown. A room without permission to answer gets a single response in the trailing position. The panel enters with a
 12 pt rise and fades out on dismissal. Reduce Motion uses opacity alone.
+
+## Call device menus
+
+`CallMenuStatusRow` supplies legible, noninteractive facts about the microphone and speaker defaults and camera availability.
+The native menu retains its choice actions and puts its top below the painted call stage.
 
 ## Call keypad
 
@@ -516,9 +527,24 @@ carries the inline image and link help while leaving the message text reachable.
 lays out the loading, failed, picture and video states without taking over requests or playback. `MessagePicturePlayButton`
 draws the native play action for a still animation.
 
+## Transcript placement
+
+A message component measures its part at the text column width supplied by the
+transcript. One row measurement supplies the native table's height and the
+geometry for the row's text, decorations, and action targets. Intrinsic-size
+parts such as reactions, sender warnings, and previews take part in the same
+width pass.
+
+The viewport controller places and clips rows and overlays and restores the
+reading anchor after layout. Component updates supply their new measurements.
+The viewport keeps the same visible row and offset while reading, or the live
+end while following. A cold opening can choose the first unread row once unread
+state is known and before the reader scrolls or types. A receipt that moves the
+New line leaves a reader at the live end.
+
 ## How far the kit reaches
 
-On 21 November 2026, at develop `d572ae0143`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
+On 21 November 2026, at develop `671f188567`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
 
 | Family | Catalogued component | Tokens only | By itself | Outside the catalogue |
 | --- | ---: | ---: | ---: | ---: |

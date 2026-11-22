@@ -21,6 +21,11 @@ nonisolated package struct SearchCoverageFacts: Sendable, Hashable {
     /// Everything in scope searched.
     package static let complete = SearchCoverageFacts()
 
+    /// The empty message must acknowledge that part of the requested history was outside the search.
+    package var isPartial: Bool {
+        downloading != nil || waitingForKeys != nil || neverReadable != nil || indexingPercent != nil || !incomplete.isEmpty || server != .notNeeded
+    }
+
     /// Facts of these parts.
     package init(
         downloading: SearchShortHistory? = nil, waitingForKeys: SearchUnreadMessages? = nil, neverReadable: SearchUnreadMessages? = nil,

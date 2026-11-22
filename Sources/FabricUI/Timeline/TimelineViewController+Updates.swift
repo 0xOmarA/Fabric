@@ -490,6 +490,21 @@ extension TimelineViewController {
         scrollView.reflectScrolledClipView(clip)
     }
 
+    /// Scrolls one viewport on a Page key from the composer, preserving the reading position on subsequent updates.
+    package func scrollPage(_ direction: ReadingDirection) -> Bool {
+        guard let model, isViewLoaded, !view.isHiddenOrHasHiddenAncestor else {
+            return false
+        }
+        let viewport = scrollView.contentView.bounds
+        guard viewport.height > 0 else {
+            return false
+        }
+        model.keepOpeningPosition()
+        let offset = direction == .up ? -viewport.height : viewport.height
+        scroll(toY: viewport.minY + offset)
+        return true
+    }
+
     /// Scrolls so `row`'s top meets the viewport's top, as near as the rows allow, and reports the new viewport; false
     /// while the table does not show the row. Later updates keep it where it is, as they keep any reading position.
     package func scrollToTop(of row: TimelineRowID) -> Bool {

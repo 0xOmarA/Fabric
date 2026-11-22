@@ -216,7 +216,7 @@ extension MediaRepository {
                 let plaintext = try await AttachmentReader.plaintext(
                     of: order.media, use: .decodeImage, area: dependencies.temporary, census: dependencies.census)
                 defer { plaintext.close() }
-                result = try await Self.decoded(plaintext, target: order.pixels)
+                result = try await Self.decoded(plaintext, target: order.pixels, gate: gate)
             }
             await decoded.insert(result.reference, cost: result.cost, for: entry)
             return .ready(result.reference)
@@ -249,7 +249,7 @@ extension MediaRepository {
     /// Decodes plaintext; an animation keeps its own copy of bytes that live in a temporary file, which is
     /// deleted when the decode ends.
     @concurrent
-    private static func decoded(_ plaintext: Plaintext, target: TargetPixels) async throws(MediaFailure) -> DecodeResult {
+    private static func decoded(_ plaintext: Plaintext, target: TargetPixels, gate: DecodeGate) async throws(MediaFailure) -> DecodeResult {
         switch try await ImageDecoder.decode(plaintext.imageInput, target: target) {
         case .still(let image):
             return DecodeResult(reference: .still(image), cost: image.cost)
@@ -260,7 +260,7 @@ extension MediaRepository {
                 case .temporary(let file): (try? Data(contentsOf: file.url)).map(ImageInput.data) ?? frames.input
                 }
             let owned = AnimatedFrames(input: input, first: frames.first, frameCount: frames.frameCount, target: frames.target)
-            guard let animation = AnimatedImage.open(owned) else {
+            guard let animation = AnimatedImage.open(owned, gate: gate) else {
                 return DecodeResult(reference: .still(frames.first), cost: frames.first.cost)
             }
             let cost = frames.first.cost.multipliedReportingOverflow(by: AnimatedImage.bufferSize).partialValue

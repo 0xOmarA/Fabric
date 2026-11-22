@@ -98,4 +98,62 @@ struct StatusFooterGalleryTests {
             #expect(current.accessibilityLabel() == current.label.stringValue)
         }
     }
+
+    /// A closed source leaves its full failure and destination in the footer, with a separate remedy when available.
+    @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
+    func forwardFailureKeepsItsReasonDestinationAndActions(_ recoverable: Bool, _ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let reason = recoverable
+            ? "The message wasn't forwarded because the disk is full."
+            : "The message wasn't forwarded because it was removed or can't be read any more."
+        let sentence = "\(reason) The destination was the Waterfront Planning conversation."
+        let font = NSFont.systemFont(ofSize: 12.5)
+        let actionFont = NSFont.boldSystemFont(ofSize: font.pointSize)
+        let width: CGFloat = 220
+        let link = LinkButtonPresentation(font: actionFont, showsUnderlineAtRest: true, role: .status, ink: { .linkColor })
+        let retry = recoverable ? NSButton() : nil
+        if let retry { link.install(on: retry, title: "Try Again") }
+        let close = StatusPlateButton(
+            icon: NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .regular)),
+            hover: { _ in .unemphasizedSelectedContentBackgroundColor }, iconInk: { _ in .secondaryLabelColor })
+        let glyph = try #require(NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil))
+        let footer = StatusLineStackView()
+        var presses: [String] = []
+        let row = StatusLineView(
+            text: sentence, glyph: .symbol(glyph), attributes: [.font: font], font: font, wrapsFullText: true,
+            button: retry, dismissButton: close,
+            look: { _ in StatusLineLook(track: .separatorColor, progress: .labelColor, glyphTint: .secondaryLabelColor, text: .labelColor) },
+            action: { presses.append("retry") }, dismiss: { presses.append("dismiss") })
+
+        // Act
+        footer.installRows([row])
+        let size = CGSize(width: width, height: row.rowHeight(forWidth: width) + 8)
+        let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            footer.wantsLayer = true
+            NSAppearance(named: appearance.appearance)?.performAsCurrentDrawingAppearance {
+                footer.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            }
+            row.setHovered(true)
+            return footer
+        })
+        try FrameGalleryPicture.write(image, named: "health-footer-forward-\(recoverable ? "retry" : "dismiss")-\(appearance)")
+        retry?.performClick(nil)
+        close.performClick(nil)
+
+        // Assert
+        #expect(row.frame.maxY + 8 == size.height && row.bounds.contains(row.label.frame))
+        #expect(row.label.stringValue == sentence && row.accessibilityLabel() == sentence)
+        #expect(row.label.maximumNumberOfLines == 0 && row.label.cell?.truncatesLastVisibleLine == false)
+        #expect(row.label.frame.height > 2 * NSLayoutManager().defaultLineHeight(for: font))
+        #expect(row.showsDismiss && !close.frame.intersects(row.label.frame))
+        #expect(row.bounds.contains(close.frame) && close.frame.size == CGSize(width: 16, height: 16))
+        #expect(row.accessibilityCustomActions()?.map(\.name) == ["Dismiss"])
+        #expect(presses == (recoverable ? ["retry", "dismiss"] : ["dismiss"]))
+        if let retry {
+            #expect(row.bounds.contains(retry.frame) && retry.frame.minY == row.label.frame.maxY + 2)
+            #expect(close.frame.maxX + StatusLineView.dismissGap == retry.frame.minX)
+        } else {
+            #expect(close.frame.maxX == width - 16 && close.frame.minX >= row.label.frame.maxX + StatusLineView.dismissGap)
+        }
+    }
 }

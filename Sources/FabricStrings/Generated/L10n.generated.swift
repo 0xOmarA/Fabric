@@ -75,6 +75,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the summary notification of a room that has several unread messages.
     case roomSummary
 
+    /// Body of a catch-up summary when some of the new messages mentioned the user.
+    case roomSummaryWithMentions
+
+    /// Additional line of a catch-up summary when more messages may be in a gap.
+    case roomSummaryMoreMessages
+
     /// Body of the notification for a request to verify another of the account's own devices.
     case verificationRequestOwnDevice
 
@@ -571,6 +577,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The microphone menu's one entry: calls use the Mac's default microphone.
     case callDefaultMicrophone
 
+    /// The audio output heading in the call's native More menu.
+    case callSpeakerSection
+
+    /// The call's audio output follows the system's current choice.
+    case callDefaultSpeaker
+
+    /// Where the microphone and speaker used by calls can be changed.
+    case callAudioSettings
+
+    /// The saved camera is absent, so System Default is in use for the next call.
+    case callSavedCameraDisconnected
+
+    /// A qualifier for cameras with the same display name.
+    case callNumberedCamera
+
     /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
     case callChooseMicrophone
 
@@ -873,6 +894,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once.
     case mediaTilePlay
+
+    /// VoiceOver action and tooltip for the inline animation control.
+    case mediaTileStopAnimation
 
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
     case mediaTileTryAgain
@@ -1648,6 +1672,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The line under Lock Account.
     case serverAdminLockLine
 
+    /// Progress while the server settles a confirmed suspension change.
+    case serverAdminUpdatingSuspension
+
+    /// Progress while the server settles a confirmed lock change.
+    case serverAdminUpdatingLock
+
     /// The caption over a person's sessions in Server Administration.
     case serverAdminSessions
 
@@ -1665,6 +1695,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The button that closes Server Administration.
     case serverAdminDone
+
+    /// The footer when the selected account is offline.
+    case serverAdminOffline
 
     /// What is said when the server refuses an administration read or change.
     case serverAdminRefused
@@ -2484,6 +2517,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
     case composerForwardNoDestination
+
+    /// Forward retry when the selected conversation is no longer eligible.
+    case forwardDestinationUnavailable
+
+    /// The existing explanation and the confirmed destination of a failed forward in the sidebar.
+    case forwardFailureWithDestination
 
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
@@ -4839,6 +4878,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sentence under the title of an empty results page while older history is still downloading.
     case searchPageNothingYetHint
 
+    /// Title after an incomplete message search returns no results.
+    case searchPagePartialEmpty
+
+    /// Sentence explaining the coverage of an incomplete message search.
+    case searchPagePartialEmptyHint
+
+    /// Why the explicit server search action is unavailable while the account is offline.
+    case searchPageOlderOffline
+
     /// Results page when a person filter names nobody (S7).
     case searchPageNoPerson
 
@@ -5219,6 +5267,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70).
     case designToastJoinRequestWithdrawn
+
+    /// Confirms that the server took a declined invitation, after its room leaves the window (DESIGN.md C70).
+    case designToastInvitationDeclined
 
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
     case designLockedHeadline
@@ -5973,6 +6024,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Settings pane list's row and pane title for the appearance of messages.
     case settingsPaneAppearance
 
+    /// Settings sidebar and title.
+    case settingsPaneAccessibility
+
+    /// Accessibility preferences.
+    case settingsAccessibilityDisplayOptions
+
+    /// Label of the animation choice in Accessibility settings.
+    case settingsAllowAnimatedImages
+
+    /// Animation choice that follows the Mac accessibility setting.
+    case settingsAnimatedImagesFollowSystem
+
+    /// Animation choice that enables automatic playback.
+    case settingsAnimatedImagesOn
+
+    /// Animation choice that keeps images still until played.
+    case settingsAnimatedImagesOff
+
     /// The Settings pane list's row and pane title for messages and media.
     case settingsPaneMessagesAndMedia
 
@@ -6017,6 +6086,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself.
     case settingsDownloadUpTo
+
+    /// Settings › Messages & Media: progress after the user confirms clearing downloaded files.
+    case settingsMediaCacheClearing
 
     /// Settings › Messages & Media: the media cache line while its size is measured.
     case settingsMediaCacheMeasuring
@@ -6810,6 +6882,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(": "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
+        case .roomSummaryWithMentions:
+            return L10nTemplate(segments: [
+                .literal("New messages in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(": "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(", including "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+                .literal(" mentions"),
+            ])
+        case .roomSummaryMoreMessages:
+            return L10nTemplate(segments: [
+                .literal("More messages"),
+            ])
         case .verificationRequestOwnDevice:
             return L10nTemplate(segments: [
                 .literal("Another of your devices wants to verify"),
@@ -7524,6 +7610,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("System default microphone"),
             ])
+        case .callSpeakerSection:
+            return L10nTemplate(segments: [
+                .literal("Speaker"),
+            ])
+        case .callDefaultSpeaker:
+            return L10nTemplate(segments: [
+                .literal("System default speaker"),
+            ])
+        case .callAudioSettings:
+            return L10nTemplate(segments: [
+                .literal("Change audio devices in System Settings → Sound"),
+            ])
+        case .callSavedCameraDisconnected:
+            return L10nTemplate(segments: [
+                .literal("Saved camera is disconnected"),
+            ])
+        case .callNumberedCamera:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(")"),
+            ])
         case .callChooseMicrophone:
             return L10nTemplate(segments: [
                 .literal("Choose Microphone"),
@@ -7941,6 +8050,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaTilePlay:
             return L10nTemplate(segments: [
                 .literal("Play"),
+            ])
+        case .mediaTileStopAnimation:
+            return L10nTemplate(segments: [
+                .literal("Stop Animation"),
             ])
         case .mediaTileTryAgain:
             return L10nTemplate(segments: [
@@ -9005,6 +9118,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("A locked account can't be used until it's unlocked."),
             ])
+        case .serverAdminUpdatingSuspension:
+            return L10nTemplate(segments: [
+                .literal("Updating suspension…"),
+            ])
+        case .serverAdminUpdatingLock:
+            return L10nTemplate(segments: [
+                .literal("Updating lock…"),
+            ])
         case .serverAdminSessions:
             return L10nTemplate(segments: [
                 .literal("Sessions"),
@@ -9031,6 +9152,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .serverAdminDone:
             return L10nTemplate(segments: [
                 .literal("Done"),
+            ])
+        case .serverAdminOffline:
+            return L10nTemplate(segments: [
+                .literal("You’re offline. Reconnect to administer this account."),
             ])
         case .serverAdminRefused:
             return L10nTemplate(segments: [
@@ -10210,6 +10335,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerForwardNoDestination:
             return L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because none of your conversations can take it right now."),
+            ])
+        case .forwardDestinationUnavailable:
+            return L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because the selected conversation can't take it right now."),
+            ])
+        case .forwardFailureWithDestination:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" The destination was "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .composerSendAsText:
             return L10nTemplate(segments: [
@@ -13755,6 +13891,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("More results will appear as older messages finish downloading."),
             ])
+        case .searchPagePartialEmpty:
+            return L10nTemplate(segments: [
+                .literal("No matches in the history searched"),
+            ])
+        case .searchPagePartialEmptyHint:
+            return L10nTemplate(segments: [
+                .literal("Search checked the messages available on this Mac. Some history hasn't been searched."),
+            ])
+        case .searchPageOlderOffline:
+            return L10nTemplate(segments: [
+                .literal("Go online to search older messages on the server."),
+            ])
         case .searchPageNoPerson:
             return L10nTemplate(segments: [
                 .literal("No person named “"),
@@ -14303,6 +14451,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .designToastJoinRequestWithdrawn:
             return L10nTemplate(segments: [
                 .literal("Join request withdrawn"),
+            ])
+        case .designToastInvitationDeclined:
+            return L10nTemplate(segments: [
+                .literal("Invitation declined"),
             ])
         case .designLockedHeadline:
             return L10nTemplate(segments: [
@@ -15426,6 +15578,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Appearance"),
             ])
+        case .settingsPaneAccessibility:
+            return L10nTemplate(segments: [
+                .literal("Accessibility"),
+            ])
+        case .settingsAccessibilityDisplayOptions:
+            return L10nTemplate(segments: [
+                .literal("Other display options"),
+            ])
+        case .settingsAllowAnimatedImages:
+            return L10nTemplate(segments: [
+                .literal("Allow animated images and emoji"),
+            ])
+        case .settingsAnimatedImagesFollowSystem:
+            return L10nTemplate(segments: [
+                .literal("Use System Setting"),
+            ])
+        case .settingsAnimatedImagesOn:
+            return L10nTemplate(segments: [
+                .literal("On"),
+            ])
+        case .settingsAnimatedImagesOff:
+            return L10nTemplate(segments: [
+                .literal("Off"),
+            ])
         case .settingsPaneMessagesAndMedia:
             return L10nTemplate(segments: [
                 .literal("Messages & media"),
@@ -15487,6 +15663,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Up to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" MB"),
+            ])
+        case .settingsMediaCacheClearing:
+            return L10nTemplate(segments: [
+                .literal("Clearing the media cache…"),
             ])
         case .settingsMediaCacheMeasuring:
             return L10nTemplate(segments: [
@@ -16488,6 +16668,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// the same for every count.
     package var pluralForms: L10nPluralForms? {
         switch self {
+        case .roomSummaryWithMentions:
+            L10nPluralForms(
+                selector: .p3,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("New messages in "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(": "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(", including "),
+                        .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+                        .literal(" mention"),
+                    ]))
         case .agentsResultTimes:
             L10nPluralForms(
                 selector: .p1,
@@ -17188,6 +17382,25 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomSummary(room: UserText, count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomSummary, arguments: [.user(room), .integer(count)])
+    }
+
+    /// Body of a catch-up summary when some of the new messages mentioned the user.
+    ///
+    /// - Parameters:
+    ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - mentions: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomSummaryWithMentions(room: UserText, count: Int, mentions: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomSummaryWithMentions, arguments: [.user(room), .integer(count), .integer(mentions)])
+    }
+
+    /// Additional line of a catch-up summary when more messages may be in a gap.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomSummaryMoreMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomSummaryMoreMessages, arguments: [])
     }
 
     /// Body of the notification for a request to verify another of the account's own devices.
@@ -18549,6 +18762,48 @@ package enum L10n {
         resolver.render(.callDefaultMicrophone, arguments: [])
     }
 
+    /// The audio output heading in the call's native More menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callSpeakerSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callSpeakerSection, arguments: [])
+    }
+
+    /// The call's audio output follows the system's current choice.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callDefaultSpeaker(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callDefaultSpeaker, arguments: [])
+    }
+
+    /// Where the microphone and speaker used by calls can be changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callAudioSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callAudioSettings, arguments: [])
+    }
+
+    /// The saved camera is absent, so System Default is in use for the next call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callSavedCameraDisconnected(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callSavedCameraDisconnected, arguments: [])
+    }
+
+    /// A qualifier for cameras with the same display name.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - number: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callNumberedCamera(name: UserText, number: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.callNumberedCamera, arguments: [.user(name), .integer(number)])
+    }
+
     /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
     ///
     /// - Parameters:
@@ -19369,6 +19624,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaTilePlay(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaTilePlay, arguments: [])
+    }
+
+    /// VoiceOver action and tooltip for the inline animation control.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileStopAnimation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileStopAnimation, arguments: [])
     }
 
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
@@ -21455,6 +21718,22 @@ package enum L10n {
         resolver.render(.serverAdminLockLine, arguments: [])
     }
 
+    /// Progress while the server settles a confirmed suspension change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUpdatingSuspension(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUpdatingSuspension, arguments: [])
+    }
+
+    /// Progress while the server settles a confirmed lock change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUpdatingLock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUpdatingLock, arguments: [])
+    }
+
     /// The caption over a person's sessions in Server Administration.
     ///
     /// - Parameters:
@@ -21503,6 +21782,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func serverAdminDone(resolver: L10nResolver = .main) -> String {
         resolver.render(.serverAdminDone, arguments: [])
+    }
+
+    /// The footer when the selected account is offline.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminOffline, arguments: [])
     }
 
     /// What is said when the server refuses an administration read or change.
@@ -23745,6 +24032,24 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerForwardNoDestination(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerForwardNoDestination, arguments: [])
+    }
+
+    /// Forward retry when the selected conversation is no longer eligible.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardDestinationUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardDestinationUnavailable, arguments: [])
+    }
+
+    /// The existing explanation and the confirmed destination of a failed forward in the sidebar.
+    ///
+    /// - Parameters:
+    ///   - reason: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - destination: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardFailureWithDestination(reason: String, destination: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardFailureWithDestination, arguments: [.plain(reason), .plain(destination)])
     }
 
     /// Button that sends an unknown slash command as ordinary text.
@@ -30331,6 +30636,30 @@ package enum L10n {
         resolver.render(.searchPageNothingYetHint, arguments: [])
     }
 
+    /// Title after an incomplete message search returns no results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPagePartialEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPagePartialEmpty, arguments: [])
+    }
+
+    /// Sentence explaining the coverage of an incomplete message search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPagePartialEmptyHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPagePartialEmptyHint, arguments: [])
+    }
+
+    /// Why the explicit server search action is unavailable while the account is offline.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageOlderOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageOlderOffline, arguments: [])
+    }
+
     /// Results page when a person filter names nobody (S7).
     ///
     /// - Parameters:
@@ -31376,6 +31705,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func designToastJoinRequestWithdrawn(resolver: L10nResolver = .main) -> String {
         resolver.render(.designToastJoinRequestWithdrawn, arguments: [])
+    }
+
+    /// Confirms that the server took a declined invitation, after its room leaves the window (DESIGN.md C70).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designToastInvitationDeclined(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designToastInvitationDeclined, arguments: [])
     }
 
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
@@ -33463,6 +33800,54 @@ package enum L10n {
         resolver.render(.settingsPaneAppearance, arguments: [])
     }
 
+    /// Settings sidebar and title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneAccessibility(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneAccessibility, arguments: [])
+    }
+
+    /// Accessibility preferences.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAccessibilityDisplayOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAccessibilityDisplayOptions, arguments: [])
+    }
+
+    /// Label of the animation choice in Accessibility settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAllowAnimatedImages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAllowAnimatedImages, arguments: [])
+    }
+
+    /// Animation choice that follows the Mac accessibility setting.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesFollowSystem(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesFollowSystem, arguments: [])
+    }
+
+    /// Animation choice that enables automatic playback.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesOn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesOn, arguments: [])
+    }
+
+    /// Animation choice that keeps images still until played.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesOff(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesOff, arguments: [])
+    }
+
     /// The Settings pane list's row and pane title for messages and media.
     ///
     /// - Parameters:
@@ -33582,6 +33967,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsDownloadUpTo(megabytes: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsDownloadUpTo, arguments: [.integer(megabytes)])
+    }
+
+    /// Settings › Messages & Media: progress after the user confirms clearing downloaded files.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMediaCacheClearing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMediaCacheClearing, arguments: [])
     }
 
     /// Settings › Messages & Media: the media cache line while its size is measured.

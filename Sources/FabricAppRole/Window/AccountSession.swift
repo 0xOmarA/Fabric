@@ -188,6 +188,10 @@ package final class AccountSession {
     private let invitationBlocks = ObservedValue<[RoomId: InvitationBlockDecision]>([:])
     /// The rooms for which a block confirmation is being prepared or shown.
     private var askingToBlock: Set<RoomId> = []
+    /// The invitation remains identifiable while its bulk decline waits or after a refusal.
+    private let bulkDeclines = ObservedValue<[RoomId: BulkInvitationDecline]>([:])
+    /// Only one confirmed subset uses this account's departure queue at a time.
+    private var bulkDeclineRunning = false
     /// An accepted invitation waiting for the joined room's composer to become visible.
     private var focusAfterAcceptance: RoomId?
     /// Shows Ask Again's request popover under its button: a transient popover, as a directory row's ([C66]); a test
@@ -1198,7 +1202,7 @@ package final class AccountSession {
                         ended()
                         return
                     }
-                    guard self.invitationBlocks.value[room] == nil else {
+                    guard self.invitationBlocks.value[room] == nil, self.bulkDeclines.value[room] != .pending else {
                         ended()
                         return
                     }
@@ -1348,7 +1352,7 @@ package final class AccountSession {
     /// Declines the invite to `room`, followed to the server's answer: one that could not be recorded, or that the server
     /// refused (the server notices room, `server_notices.md`, which keeps the invite), is said through `inform`.
     package func declineInvite(_ room: RoomId, inform: @escaping @MainActor (String) -> Void) {
-        guard !acceptsRunning.contains(room) else {
+        guard !acceptsRunning.contains(room), canDeclineInvitation(in: room) else {
             return
         }
         if let decision = invitationBlocks.value[room] {
@@ -1360,6 +1364,7 @@ package final class AccountSession {
             return
         }
         let actions = actions
+        let declined = services.followDecline(room, self, true)
         standingTasks.spawn {
             let end: DepartureEnd
             do {
@@ -1369,8 +1374,10 @@ package final class AccountSession {
                 inform(RoomAdminCopy.failure(.storage))
                 return
             }
-            if case .refused(let refusal) = end {
-                inform(AppCopy.departureRefused(refusal, of: .decline))
+            switch end {
+            case .left: declined()
+            case .refused(let refusal): inform(AppCopy.departureRefused(refusal, of: .decline))
+            case .stoppedWaiting: break
             }
         }
     }
@@ -1391,7 +1398,7 @@ package final class AccountSession {
     /// Asks by user ID before blocking the sender of the invitation.
     package func blockInviter(of room: RoomId) {
         guard !stopped, !acceptsRunning.contains(room), Self.canBlockInvitation(capabilities.current),
-              invitationBlocks.value[room] == nil, askingToBlock.insert(room).inserted else {
+              invitationBlocks.value[room] == nil, bulkDeclines.value[room] != .pending, askingToBlock.insert(room).inserted else {
             return
         }
         standingTasks.spawn { [weak self] in
@@ -1446,7 +1453,8 @@ package final class AccountSession {
 
     /// Waits for a confirmed block before starting the dependent decline.
     private func runInvitationBlock(_ inviter: UserId, in room: RoomId) {
-        guard !stopped, drawsInWindow, !acceptsRunning.contains(room), Self.canBlockInvitation(capabilities.current) else { return }
+        guard !stopped, drawsInWindow, !acceptsRunning.contains(room), bulkDeclines.value[room] != .pending,
+              Self.canBlockInvitation(capabilities.current) else { return }
         setInvitationBlock(.blocking(inviter), in: room)
         standingTasks.spawn { [weak self] in
             guard let self else { return }
@@ -1485,11 +1493,13 @@ package final class AccountSession {
 
     /// Follows an independent or dependent decline and keeps a failed attempt beside the invitation.
     private func runInvitationDecline(_ inviter: UserId, blocked: Bool, in room: RoomId) {
+        guard bulkDeclines.value[room] != .pending else { return }
         guard !stopped, !acceptsRunning.contains(room), capabilities.current.availability(of: .declineInvite) == .offered else {
             if blocked { showInvitationRefusal(.declineRefused(inviter, blocked: true, .other(.connection(.cancelled))), in: room) }
             return
         }
         let waiting = InvitationBlockDecision.declining(inviter, blocked: blocked)
+        let declined = services.followDecline(room, self, true)
         setInvitationBlock(waiting, in: room)
         standingTasks.spawn { [weak self] in
             guard let self else { return }
@@ -1500,12 +1510,14 @@ package final class AccountSession {
                 }
                 guard !self.stopped, self.invitationBlocks.value[room] == waiting else { return }
                 let result = try await self.actions.decline(room)
-                guard !self.stopped, self.invitationBlocks.value[room] == waiting else { return }
+                guard !self.stopped else { return }
                 switch result {
-                case .left: break // The standing read removes the pending state when the invitation ends.
-                case .refused(let reason): self.showInvitationRefusal(.declineRefused(inviter, blocked: blocked, reason), in: room)
-                case .stoppedWaiting:
+                case .left: declined()
+                case .refused(let reason) where self.invitationBlocks.value[room] == waiting:
+                    self.showInvitationRefusal(.declineRefused(inviter, blocked: blocked, reason), in: room)
+                case .stoppedWaiting where self.invitationBlocks.value[room] == waiting:
                     self.showInvitationRefusal(.declineRefused(inviter, blocked: blocked, .other(.connection(.cancelled))), in: room)
+                case .refused, .stoppedWaiting: break
                 }
             } catch {
                 guard !self.stopped, self.invitationBlocks.value[room] == waiting else { return }
@@ -1536,45 +1548,137 @@ package final class AccountSession {
     /// Decline All Invitations… (hostile-input B17): reads from the store, at the press, every invitation the
     /// Invitations section lists (`ShownInvitations`: never a request to join, a dismissed or a hidden invitation, and
     /// not only the rows the sidebar has loaded), asks first with their count, and only after Decline All declines each,
-    /// one after another through the departure queue, which paces them; nothing is asked or sent for fewer than two, and
-    /// Cancel sends nothing.
+    /// one after another through the departure queue. A changed list or unreadable store is explained at the window
+    /// before there is any question or command.
     package func declineAllInvitations() {
+        guard drawsInWindow, canDeclineBulkInvitations else { return }
         let readers = surface.readers
-        let actions = actions
         let tasks = standingTasks
         let ui = ui
         let pane = services.pane
-        tasks.spawn {
+        tasks.spawn { [weak self] in
             let rooms: [RoomId]
             do {
                 rooms = try await readers.read { snapshot throws(StoreFailure) in try ShownInvitations.rooms(in: snapshot) }.value
             } catch {
                 Log.ui.error("the invitations of Decline All could not be read: \(cases: error)")
+                guard self?.drawsInWindow == true, self?.capabilities.current.availability(of: .declineInvite) == .offered else { return }
+                ui.informRetrying("Fabric couldn’t read your invitations.", on: pane.hostWindow) { [weak self] answer in
+                    guard answer == .tryAgain else { return }
+                    self?.declineAllInvitations()
+                }
                 return
             }
+            guard self?.drawsInWindow == true, self?.capabilities.current.availability(of: .declineInvite) == .offered else { return }
             guard rooms.count > 1 else {
+                ui.inform("Your invitations changed. Fewer than two remain.", on: pane.hostWindow)
                 return
             }
             let question = Confirmation(
                 message: L10n.invitationsDeclineAllQuestion(count: rooms.count), detail: L10n.invitationsDeclineAllDetail(),
                 confirmTitle: L10n.invitationsDeclineAllConfirm(), destructive: true, defaultButton: .cancel)
-            ui.confirm(question, on: pane.hostWindow) { answer in
-                guard case .confirmed = answer else {
-                    return
-                }
-                tasks.spawn {
-                    for room in rooms {
-                        do {
-                            _ = try await actions.decline(room)
-                        } catch {
-                            Log.ui.error("an invite of Decline All could not be declined: \(cases: error)")
-                        }
-                    }
-                }
+            ui.confirm(question, on: pane.hostWindow) { [weak self] answer in
+                guard case .confirmed = answer else { return }
+                self?.performBulkDecline(rooms)
             }
         }
     }
 
+    /// Follows only the invitations that the person confirmed or explicitly chose to retry.
+    private func performBulkDecline(_ rooms: [RoomId]) {
+        guard !rooms.isEmpty, !bulkDeclineRunning, drawsInWindow,
+              capabilities.current.availability(of: .declineInvite) == .offered else { return }
+        let presentedRoom = shownRoom
+        bulkDeclineRunning = true
+        standingTasks.spawn { [weak self] in
+            guard let self else { return }
+            var failed: [(RoomId, DepartureRefusal)] = []
+            for room in rooms {
+                guard !self.stopped, !Task.isCancelled else { break }
+                if let refusal = await self.bulkDecline(room, announce: presentedRoom == room) {
+                    failed.append((room, refusal))
+                }
+            }
+            self.bulkDeclineRunning = false
+            self.showBulkDeclineResult(failed)
+        }
+    }
+
+    /// A stale approval cannot send a leave for a room the account has since joined.
+    private func bulkDecline(_ room: RoomId, announce: Bool) async -> DepartureRefusal? {
+        guard !acceptsRunning.contains(room), invitationBlocks.value[room]?.pending != true,
+              bulkDeclines.value[room] != .refused(.serverNoticeRoom) else { return nil }
+        let own = surface.account.userId
+        let declined = services.followDecline(room, self, announce)
+        let result: DepartureEnd
+        do {
+            let membership = try await surface.readers.read { snapshot throws(StoreFailure) in
+                try RoomFacts(account: own).ownMembership(of: room, in: snapshot)
+            }.value
+            guard case .known(.invited) = membership else {
+                setBulkDecline(nil, in: room)
+                return nil
+            }
+            guard !stopped, !Task.isCancelled, !acceptsRunning.contains(room), invitationBlocks.value[room]?.pending != true,
+                  capabilities.current.availability(of: .declineInvite) == .offered else { return nil }
+            setInvitationBlock(nil, in: room)
+            setBulkDecline(.pending, in: room)
+            result = try await actions.decline(room)
+        } catch {
+            result = .refused(.other(.storage))
+        }
+        guard !stopped, !Task.isCancelled else { return nil }
+        switch result {
+        case .left:
+            setBulkDecline(nil, in: room)
+            declined()
+            return nil
+        case .stoppedWaiting:
+            setBulkDecline(nil, in: room)
+            return nil
+        case .refused(let refusal):
+            setBulkDecline(.refused(refusal), in: room)
+            return refusal
+        }
+    }
+
+    /// Restyles this invitation without reopening the room list or moving its selection.
+    private func setBulkDecline(_ state: BulkInvitationDecline?, in room: RoomId) {
+        guard bulkDeclines.value[room] != state else { return }
+        if state == .pending, drawsInWindow, shownRoom == room {
+            retainListFocusBeforeHiding(services.pane.standingBar)
+        }
+        bulkDeclines.value[room] = state
+        list.showInvitationDecline(state?.rowStatus, in: room)
+    }
+
+    /// The native menu leaves out a decline already pending or known to be unavailable.
+    func canDeclineInvitation(in room: RoomId) -> Bool {
+        switch bulkDeclines.value[room] {
+        case .pending, .refused(.serverNoticeRoom): false
+        case .refused, nil: capabilities.current.availability(of: .declineInvite) == .offered
+        }
+    }
+
+    /// A second bulk action is unavailable while this account is already declining invitations.
+    var canDeclineBulkInvitations: Bool {
+        !bulkDeclineRunning && capabilities.current.availability(of: .declineInvite) == .offered
+    }
+
+    /// Gives one summary and keeps the retry scoped to the failed invitations that can still be declined.
+    private func showBulkDeclineResult(_ failed: [(RoomId, DepartureRefusal)]) {
+        guard !failed.isEmpty, drawsInWindow else { return }
+        let message = failed.count == 1 ? "Fabric couldn’t decline one invitation." : "Fabric couldn’t decline \(failed.count) invitations."
+        let retry = failed.compactMap { room, refusal in refusal == .serverNoticeRoom ? nil : room }
+        guard !retry.isEmpty, capabilities.current.availability(of: .declineInvite) == .offered else {
+            ui.inform(message, on: services.pane.hostWindow)
+            return
+        }
+        ui.informRetrying(message, on: services.pane.hostWindow) { [weak self] answer in
+            guard let self, answer == .tryAgain else { return }
+            self.performBulkDecline(retry.filter { self.bulkDeclines.value[$0] != nil })
+        }
+    }
 
     /// Go to New Room or Join New Room on the replaced `room`: the successor at once when the account is in it;
     /// otherwise, for Join New Room only, joined through the tombstone sender's server first, then shown
@@ -1634,8 +1738,8 @@ package final class AccountSession {
     /// Gives the pane what `model` says now, and again at its next change while it is the shown room's; the pane is the
     /// window's, so a session whose room the pane no longer shows (another room, another account) leaves it alone.
     private func applyStanding(of model: RoomStandingModel) {
-        let (standing, blockDecision) = withObservationTracking {
-            (model.standing, invitationBlocks.value[model.room])
+        let (standing, blockDecision, bulkDecline) = withObservationTracking {
+            (model.standing, invitationBlocks.value[model.room], bulkDeclines.value[model.room])
         } onChange: { [weak self, weak model] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self, weak model] in
@@ -1661,7 +1765,7 @@ package final class AccountSession {
             case (.held(.banned)?, _): resolved = .banned
             case (.knocked?, _): resolved = .requestPending
             case (_, .invitation?): resolved = .invited(.open(nil))
-            case _ where blockDecision != nil: resolved = .invited(.open(nil))
+            case _ where blockDecision != nil || bulkDecline != nil: resolved = .invited(.open(nil))
             default: resolved = standing
             }
         } else {
@@ -1677,7 +1781,13 @@ package final class AccountSession {
             if let blockDecision, invitationBlocks.value[room] == blockDecision {
                 setInvitationBlock(nil, in: room)
             }
-            content = Self.standingContent(resolved, capabilities: capabilities.current)
+            let base = Self.standingContent(resolved, capabilities: capabilities.current)
+            if let bulkDecline, case .invited = resolved, case .bar(let bar) = base {
+                content = .bar(bulkDecline.content(replacing: bar))
+            } else {
+                if let bulkDecline, bulkDeclines.value[room] == bulkDecline { setBulkDecline(nil, in: room) }
+                content = base
+            }
         }
         switch (services.pane.standing, content) {
         case (.composer, .bar):
@@ -1952,6 +2062,8 @@ package struct SessionServices {
     package let rejoinHeldRoom: (RoomId, AccountSession) -> Void
     /// Withdraws the pending request through the sidebar's route.
     package let withdrawRoomRequest: (RoomId, AccountSession) -> Void
+    /// Captures where a decline began. The completion leaves the declined room and can also confirm the result.
+    package let followDecline: @MainActor (RoomId, AccountSession, _ announce: Bool) -> @MainActor () -> Void
     /// Shows the same destination preview as a link from this account.
     package let previewSuccessor: (RoomId, [ServerName], AccountSession) -> Void
     /// The sidebar's confirm-before-removing routes.
@@ -1972,6 +2084,7 @@ package struct SessionServices {
         sidebarDisclosure: ((AccountKey) -> SidebarDisclosureMemory)? = nil,
         rejoinHeldRoom: @escaping (RoomId, AccountSession) -> Void,
         withdrawRoomRequest: @escaping (RoomId, AccountSession) -> Void,
+        followDecline: @escaping @MainActor (RoomId, AccountSession, _ announce: Bool) -> @MainActor () -> Void = { _, _, _ in {} },
         previewSuccessor: @escaping (RoomId, [ServerName], AccountSession) -> Void,
         heldRoomListAction: @escaping (HeldRoomListAction, RoomId, AccountSession) -> Void
     ) {
@@ -2003,6 +2116,7 @@ package struct SessionServices {
         self.attention = attention
         self.rejoinHeldRoom = rejoinHeldRoom
         self.withdrawRoomRequest = withdrawRoomRequest
+        self.followDecline = followDecline
         self.previewSuccessor = previewSuccessor
         self.heldRoomListAction = heldRoomListAction
     }

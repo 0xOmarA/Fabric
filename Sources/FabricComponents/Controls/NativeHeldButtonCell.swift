@@ -1,7 +1,7 @@
 internal import AppKit
 
 /// Reports AppKit tracking before a native button dispatches its action.
-final class NativeHeldButtonCell: NSButtonCell {
+class NativeHeldButtonCell: NSButtonCell {
     /// Receives changes during mouse tracking and cancellation.
     var heldDidChange: ((Bool) -> Void)?
     /// An optional replacement for the existing value's image while held.

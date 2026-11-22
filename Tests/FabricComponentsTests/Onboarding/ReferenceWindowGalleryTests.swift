@@ -5,6 +5,39 @@ import Testing
 /// The source viewer in light and dark at the smaller reference-window measure.
 @MainActor
 struct ReferenceWindowGalleryTests {
+    /// The About identity stays fitted when copyright is absent or needs a further line.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func aboutKeepsTheIconAndEachAvailableLineInsideTheWindow(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let icon = try #require(NSImage(systemSymbolName: "app.fill", accessibilityDescription: nil))
+        let name = "Example Desk"
+        let version = "Version 2.1 (7)"
+        let copyright = "© Example Desk contributors and its independent documentation maintainers"
+        let dark = appearance == .dark || appearance == .increasedDark
+        let nameFont = NSFont.systemFont(ofSize: 13, weight: .bold)
+        let detailFont = NSFont.systemFont(ofSize: 11)
+
+        // Act
+        for (state, rights) in [("version", ""), ("copyright", copyright)] {
+            let identity = AboutIdentityView(
+                icon: icon, name: name, version: version, copyright: rights, nameFont: nameFont, detailFont: detailFont,
+                nameInk: .labelColor, detailInk: .secondaryLabelColor)
+            let size = identity.fittedSize
+            identity.wantsLayer = true
+            identity.layer?.backgroundColor = (dark ? NSColor(white: 0.12, alpha: 1) : .white).cgColor
+            let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in identity })
+            try SetupGalleryPNG.write(bitmap, name: "about-\(state)-\(appearance)")
+            let labels = identity.subviews.compactMap { $0 as? NSTextField }
+            let artwork = try #require(identity.subviews.first as? NSImageView)
+
+            // Assert
+            #expect(size.width == 284 && size.height > 120)
+            #expect(artwork.frame.size == CGSize(width: 64, height: 64))
+            #expect(labels.map(\.stringValue) == ([name, version] + (rights.isEmpty ? [] : [rights])))
+            #expect(labels.allSatisfy { $0.isSelectable && !$0.frame.isEmpty && identity.bounds.contains($0.frame) })
+        }
+    }
+
     /// View Source displays the stored JSON as-is and keeps it selectable.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func sourceKeepsItsOriginalText(_ appearance: ComponentGalleryAppearance) throws {

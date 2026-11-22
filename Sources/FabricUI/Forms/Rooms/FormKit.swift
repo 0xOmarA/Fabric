@@ -141,9 +141,7 @@ package enum FormKit {
 
     /// The window showing `view`, found among the app's windows (a view's own `window` is an unowned reference).
     package static func window(of view: NSView) -> NSWindow? {
-        NSApp?.windows.first { window in
-            window.contentView.map { view.isDescendant(of: $0) } ?? false
-        }
+        AppKitFormWindow.containing(view)
     }
 
     /// A vertical stack of `views`, leading-aligned, `spacing` apart.

@@ -3,7 +3,7 @@ internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
 internal import FabricNotify
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricSync
 package import FabricUI
 internal import os
@@ -32,6 +32,16 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private let session: AccountSession
     /// The same cover that held step one of an accountless sign-in.
     private weak var inline: SignInContainer?
+
+    /// An overview bound to the same account by an offscreen composition, when supplied.
+    private let securityModel: SecurityModel?
+    /// The supplied action model, or the account's usual actions.
+    private let actionModel: SecurityActionModel?
+
+    /// The account's live overview.
+    private var security: SecurityModel { securityModel ?? session.settings.security }
+    /// The account's security action model, shared with Settings in the app.
+    private var actions: SecurityActionModel { actionModel ?? session.settings.securityActions }
 
     /// The account the pages are for.
     package var account: AccountKey {
@@ -66,10 +76,15 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private let tasks = ModelTasks()
 
     /// First run of `session`'s account in `window`.
-    package init(window: MainWindowController, session: AccountSession, inline: SignInContainer? = nil) {
+    package init(
+        window: MainWindowController, session: AccountSession, inline: SignInContainer? = nil,
+        securityModel: SecurityModel? = nil, actionModel: SecurityActionModel? = nil
+    ) {
         self.window = window
         self.session = session
         self.inline = inline
+        self.securityModel = securityModel
+        self.actionModel = actionModel
     }
 
     /// Follows the account's security overview and presents the available pages.
@@ -86,8 +101,6 @@ package final class FirstRunCoordinator: FirstRunHandling {
         guard !ended else {
             return
         }
-        let security = session.settings.security
-        let actions = session.settings.securityActions
         let (content, state, freshness) = withObservationTracking {
             (security.content, actions.state, session.listModel.freshness)
         } onChange: { [weak self] in
@@ -230,7 +243,6 @@ package final class FirstRunCoordinator: FirstRunHandling {
             return
         }
         self.waiting = nil
-        let actions = session.settings.securityActions
         switch (action, result) {
         case (.setUpRecovery, .completed(.recoveryKeyCreated(.some))):
             // The key in words as the encryption card's strip shows it, read once from the finished action.
@@ -268,14 +280,13 @@ package final class FirstRunCoordinator: FirstRunHandling {
     /// Starts `action` and waits for its end.
     private func begin(_ action: SecurityAction) {
         waiting = action
-        session.settings.securityActions.begin(action)
+        actions.begin(action)
     }
 
     // MARK: FirstRunHandling
 
     /// Asks the account's existing overview query to read again.
     package func retrySecurityOverview() {
-        let security = session.settings.security
         securityRetryRead = security.statistics.applications
         security.reread()
     }
@@ -325,7 +336,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
 
     /// The person typed the key's last group and pressed Continue: this Mac forgets the key it kept.
     package func recoveryKeySaved(_ key: String) {
-        switch session.settings.securityActions.state {
+        switch actions.state {
         case .confirming, .running:
             controller?.recoveryKeyConfirmationRefused(SetupCopy.securityActionInProgress)
         case .idle, .finished:

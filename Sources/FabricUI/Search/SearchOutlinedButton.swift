@@ -9,17 +9,21 @@ package final class SearchOutlinedButton: ContentButtonView, PointerHoverable {
     package let pointerHand = PointerHand()
 
     /// Builds the shared secondary action with the search surface visible through its resting face.
-    init() {
+    init(height: CGFloat? = nil, radius: CGFloat? = nil, image: NSImage? = nil) {
         let style = ContentButtonStyle.outlined
         let edge = InsideEdgeLayer()
         super.init(
             .title("", style.font),
-            metrics: .init(height: style.height, radius: style.radius, padding: style.padding, outlineWidth: SearchPageControlMetrics.outline),
+            metrics: .init(height: height ?? style.height, radius: radius ?? style.radius, padding: style.padding, outlineWidth: SearchPageControlMetrics.outline),
             edgeLayer: edge,
             placeEdge: { bounds, metrics, colour in
                 edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
             },
             palette: ContentButtonPalette(Self.palette))
+        if let image {
+            self.image = image
+            imagePosition = .imageLeft
+        }
         pointerHover.install(on: self)
         pointerHand.install(on: self)
     }

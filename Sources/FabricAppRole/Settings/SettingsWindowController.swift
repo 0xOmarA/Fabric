@@ -23,7 +23,7 @@ internal import FabricVoIP
 /// |---|---|
 /// | an account | Account Information, Devices and Server Settings over the account's profile, presence and sessions |
 /// | Notifications | `NotificationSettingsModel` of the window's chosen account, once its facts were read |
-/// | Appearance, Messages & Media, Calls, Advanced | `SettingsLocalModel` over the window's preferences |
+/// | Appearance, Messages & Media, Accessibility, Calls, Advanced | `SettingsLocalModel` over the window's preferences |
 /// | Privacy & Security | `PrivacyPaneModel` of the chosen account with its security models |
 /// | Agents | `AgentsPaneModel` over the agent-access preference |
 /// | Storage | the accounts' space and `StorageSettingsModel` over the damaged `ui.sqlite` files |
@@ -48,15 +48,15 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         columns = SettingsColumnsController(
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
             addAccount: { [weak panes] in panes?.addAccount() })
-        let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
+        let window = SettingsWindow(contentRect: SettingsWindowLayout.initialFrame,
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         let modal = SettingsModalController(columns: columns) { [weak window] in window?.performClose(nil) }
         window.contentViewController = modal
-        Self.configure(window)
+        SettingsWindowLayout.configure(window, autosaveName: "FabricSettingsWindow")
         super.init(window: window)
         modal.didLayout = { [weak window] in
             if let window {
-                Self.hideWindowButtons(of: window)
+                SettingsWindowLayout.hideWindowButtons(of: window)
             }
         }
         followTitle()
@@ -96,38 +96,6 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// Controllers are built in code only.
     package required init?(coder: NSCoder) {
         nil
-    }
-
-    /// 3.24's window: titled, closable, resizable in height only, the full-size content under a transparent titlebar,
-    /// no toolbar, and no window buttons: the content's modal header draws Slack's close × (⌘W and Escape close too),
-    /// 780 by 640 pt, its frame autosaved.
-    static func configure(_ window: NSWindow) {
-        window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.titlebarSeparatorStyle = .none
-        window.toolbar = nil
-        window.isReleasedWhenClosed = false
-        window.collectionBehavior.insert(.fullScreenNone)
-        let width = SettingsColumnMetrics.windowWidth
-        window.contentMinSize = NSSize(width: width, height: SettingsColumnMetrics.minimumHeight)
-        window.contentMaxSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
-        window.setContentSize(NSSize(width: width, height: SettingsColumnMetrics.windowHeight))
-        window.setFrameAutosaveName("FabricSettingsWindow")
-        hideWindowButtons(of: window)
-        window.standardWindowButton(.miniaturizeButton)?.isEnabled = false
-        window.standardWindowButton(.zoomButton)?.isEnabled = false
-    }
-
-    /// Takes the close, minimise and zoom buttons out of the titlebar: the modal header's × stands for them, as in
-    /// Slack's Preferences, and ⌘W and Escape close the window (`SettingsWindow`).
-    static func hideWindowButtons(of window: NSWindow) {
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            if let shown = window.standardWindowButton(button) {
-                shown.isHidden = true
-                shown.removeFromSuperview()
-            }
-        }
     }
 
     /// Keeps the window's title the chosen pane's name, which the Window menu, Mission Control and VoiceOver read; the
@@ -528,6 +496,8 @@ package final class SettingsPanes {
             return SettingsPaneViews.appearance(local, themes: window.themes)
         case .messagesAndMedia:
             return SettingsPaneViews.messagesAndMedia(local, activity: activitySectionChoice(), settings: settings)
+        case .accessibility:
+            return SettingsPaneViews.accessibility(local)
         case .calls:
             return SettingsPaneViews.calls(local)
         case .privacyAndSecurity:
@@ -787,10 +757,13 @@ package final class SettingsPanes {
     /// the question says "from this Mac", and reads the figures again; a cache that could not be cleared is said under
     /// the row with Try Again (fourth audit S-C7).
     func clearMediaCache() {
+        guard local.facts.mediaCache != .clearing else { return }
         window.prompts.confirm(AppCopy.clearMediaCacheQuestion, on: window.settingsWindow()) { [weak self] answer in
-            guard case .confirmed = answer, let self else {
+            guard case .confirmed = answer, let self, local.facts.mediaCache != .clearing else {
                 return
             }
+            _ = mediaReads.begin()
+            local.showMediaCache(.clearing)
             let caches = window.mediaCaches
             tasks.spawn { [weak self] in
                 let cleared = await SettingsMediaCache.clear(await caches())
@@ -1186,13 +1159,17 @@ package final class SettingsPanes {
     }
 
     /// Reads device facts immediately and then measures only the media cache’s use.
-    private func measure(notCleared: Bool = false) {
-        let read = mediaReads.begin()
+    private func measure(notCleared: Bool? = nil) {
         var measuring = local.facts
         readCaptureFacts(into: &measuring)
         measuring.linkPreviews = window.linkPreviewReach()
+        if measuring.mediaCache == .clearing, notCleared == nil {
+            local.show(measuring)
+            return
+        }
+        let read = mediaReads.begin()
         measuring.mediaCache = .measuring
-        measuring.mediaCacheNotCleared = notCleared
+        measuring.mediaCacheNotCleared = notCleared ?? false
         local.show(measuring)
         let mediaCaches = window.mediaCaches
         tasks.spawn { [weak self] in

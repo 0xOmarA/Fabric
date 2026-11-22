@@ -55,7 +55,7 @@ extension MainWindowController {
             switch settings.model.pane {
             case .account(let account, _): return [account]
             case .notifications, .privacyAndSecurity, .agents, .storage: return signedInAccounts.map(\.key)
-            case .appearance, .messagesAndMedia, .calls, .advanced: return []
+            case .appearance, .messagesAndMedia, .accessibility, .calls, .advanced: return []
             }
         }
         return session.map { [$0.surface.key] } ?? []

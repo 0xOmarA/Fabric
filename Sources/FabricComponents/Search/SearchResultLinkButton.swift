@@ -75,7 +75,9 @@ open class SearchResultLinkButton: ActionButtonView {
 
     /// The face's visible word width and reserved disclosure slot.
     override public var intrinsicContentSize: NSSize {
+        /// The visible words' width in the face font.
         let text = faceFont.map { (shownWords as NSString).size(withAttributes: [.font: $0]).width } ?? 0
+        /// The disclosure's gap and width, when it shows.
         let end = showsDisclosure ? metrics.disclosureGap + metrics.disclosureWidth : 0
         return CGSize(width: ceil(text + end), height: metrics.height)
     }
