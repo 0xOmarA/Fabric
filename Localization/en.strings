@@ -5123,6 +5123,29 @@
 /* Link of the coverage note listing every incomplete conversation. */
 "searchPageShowConversations" = "Show Conversations";
 
+/* Section header in the menu Show Conversations opens: conversations whose older messages are still downloading. */
+"searchPageIncompleteDownloadingHeader" = "Still Downloading";
+
+/* Line under that header saying what happens to those conversations. */
+"searchPageIncompleteDownloadingHelp" = "Older messages are searched as they arrive.";
+
+/* Section header in the menu Show Conversations opens: conversations with messages waiting for their keys. */
+"searchPageIncompleteWaitingHeader" = "Can't Be Read Yet";
+
+/* Line under that header saying what the person can do so those messages can be read and searched. */
+"searchPageIncompleteWaitingHelp" = "Verify this Mac or enter your recovery key to read them.";
+
+/* A conversation's limit in that menu: searched back to a date ("12 March 2024"). */
+/* @args date:text */
+"searchPageIncompleteSearchedBack" = "Searched back to %1$@";
+
+/* A conversation's limit in that menu: none of its history is on this Mac yet. */
+"searchPageIncompleteNotDownloaded" = "History not downloaded";
+
+/* A conversation's limit in that menu: messages waiting for their keys ("12 messages"). */
+/* @args messages:text */
+"searchPageIncompleteWaiting" = "%1$@ can't be read yet";
+
 /* Correction line when nothing matched as typed: the corrected words, then the words typed. */
 /* @args corrected:user, typed:user */
 "searchPageShowingInstead" = "Showing results for %1$@ instead of %2$@.";
