@@ -220,7 +220,10 @@ package final class ActivityMentionCard: NSView {
         let textWidth = max(frames.context.maxX - roomStart, 0)
         let width = timestamp.isHidden ? 0 : min(ceil(timestamp.attributedStringValue.size().width) + 4, textWidth)
         let glyph = CGRect(x: frames.context.minX, y: frames.context.midY - glyphWidth / 2, width: glyphWidth, height: glyphWidth)
-        let room = CGRect(x: roomStart, y: frames.context.minY, width: textWidth - width, height: frames.context.height)
+        // The time follows the room name on the line ("Review board · 9:35 PM"); only a long name gives up width to it.
+        let natural = context.stringValue.isEmpty ? 0 : ceil(context.attributedStringValue.size().width) + 4
+        let roomWidth = timestamp.isHidden ? textWidth - width : min(natural, textWidth - width)
+        let room = CGRect(x: roomStart, y: frames.context.minY, width: roomWidth, height: frames.context.height)
         let time = CGRect(x: room.maxX, y: frames.context.minY, width: width, height: frames.context.height)
         if userInterfaceLayoutDirection == .rightToLeft {
             let width = bounds.minX + bounds.maxX
