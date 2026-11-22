@@ -2646,6 +2646,14 @@
     "bypass": "\\benum\\s+MessageBodyInk\\b"
   },
   {
+    "name": "MessageBodyExpandButton",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageBodyExpandButton.swift"
+    ],
+    "call": "\\bMessageBodyExpandButton\\s*\\(",
+    "bypass": "\\bclass\\s+MessageBodyExpandButton\\b"
+  },
+  {
     "name": "MessageMediaTile",
     "owners": [
       "Sources/FabricComponents/Messages/MessageMediaTile.swift"
