@@ -130,6 +130,19 @@ Missing a message is a product failure, not a cosmetic bug.
   request/ready verification), the check is built from vodozemac primitives
   plus spec test vectors and is labelled as a weaker oracle.
 
+- The New line and the unread bar (owner report R10; the lead's decisions
+  2026-11-17 and 2026-11-22): a conversation with unread messages opens at
+  the first of them under the New line, with the bar saying how many are new
+  and since when. While the person may be reading the window (it is key and
+  visible, the session unlocked, no other tab over the transcript), the line
+  and the bar stay where they were, whatever is read meanwhile, their own
+  receipts included, and go together once nothing is counted unread or Mark
+  as Read is pressed. While the window is away they follow what the person
+  has read on any device, at every read of the window, so after reading
+  elsewhere and new messages the line stands over the first of those new
+  messages, never over one already read; the first read once the person is
+  back gives the line they read from, which then stays.
+
 - Signing and secrets: the owner installed Xcode so Fabric can be signed with
   a free Apple Development certificate (Personal Team, issued through Xcode's
   Accounts settings, stored in the login keychain). It is trusted by macOS, so

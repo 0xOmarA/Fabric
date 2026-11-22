@@ -282,9 +282,11 @@ nonisolated package enum ReadMarkerSource: Sendable, Equatable {
     case before(OrderKey)
 }
 
-/// What a conversation's window holds of where its unread messages start (R10): the New line and the bar over the
-/// transcript stay where they were when the conversation was opened, whatever is read meanwhile, until the store counts
-/// nothing unread or Mark as Read is pressed (owner report R10, the lead's decision 2026-11-17).
+/// What a conversation's window holds of where its unread messages start (R10): while the person may be reading the
+/// window, the New line and the bar over the transcript stay where they were when the conversation was opened (or when the
+/// person came back to it), whatever is read meanwhile, until the store counts nothing unread or Mark as Read is pressed
+/// (owner report R10, the lead's decisions 2026-11-17 and 2026-11-22). While the window is away, they follow the store
+/// (`UnreadHoldBox.away()`).
 ///
 /// ```swift
 /// let shown = parameters.unread.start(live: try UnreadStart.first(room: nid, roomId: room, account: me, in: snapshot))
@@ -329,6 +331,11 @@ nonisolated package enum UnreadHold: Sendable, Equatable {
 /// same two reads as before); Mark as Read sets it aside. It also keeps the message a window opened at the read position
 /// landed on, which the window stays at whatever is read or marked read afterwards.
 ///
+/// The hold is for the person reading: while the window is away (not key and visible, the session locked, the transcript
+/// under another tab) every read shows the store's answer and holds that, and so does the first read once the person may
+/// read it again, so what was read on another device meanwhile is never left under the line, even when no read ran while
+/// the store counted nothing unread (the lead's decision 2026-11-22).
+///
 /// ```swift
 /// let held = box.take(live: try UnreadStart.first(room: nid, roomId: room, account: me, in: snapshot), opensAtReadPosition: true)
 /// ```
@@ -339,6 +346,8 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
         var hold = UnreadHold.live
         /// The first unread message the window landed on, once it did.
         var landing: OrderKey?
+        /// Whether the person may be reading the window.
+        var reading = UnreadHoldReading.reading
     }
 
     /// The state, behind a lock: reads run off the main actor.
@@ -351,9 +360,19 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
     /// read position (`opensAtReadPosition`); the first answer is held from now on, until the store counts nothing.
     package func take(live: UnreadStartPosition, opensAtReadPosition: Bool) -> (shown: UnreadStartPosition, landing: OrderKey?) {
         state.withLock { state in
-            let shown = state.hold.start(live: live)
-            if let next = state.hold.next(shown: shown, anythingUnread: live != .nothingUnread) {
-                state.hold = next
+            let shown: UnreadStartPosition
+            switch state.reading {
+            case .reading:
+                shown = state.hold.start(live: live)
+                if let next = state.hold.next(shown: shown, anythingUnread: live != .nothingUnread) {
+                    state.hold = next
+                }
+            case .away, .returned:
+                shown = live
+                state.hold = UnreadHold.live.next(shown: live, anythingUnread: live != .nothingUnread) ?? .live
+                if state.reading == .returned {
+                    state.reading = .reading
+                }
             }
             if opensAtReadPosition, state.landing == nil, case .event(let key, _) = shown {
                 state.landing = key
@@ -368,10 +387,40 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
         state.withLock { $0.hold = .dismissed }
     }
 
+    /// The window is away: from now on each read shows the store's answer, until the person may read it again.
+    package func away() {
+        state.withLock { $0.reading = .away }
+    }
+
+    /// The person may read the window again: the next read shows the store's answer and holds it from then on. Whether
+    /// the window was away since that read, so a read must be asked for now (no later read, one the person's own receipt
+    /// asks for among them, may be the one that moves the line).
+    package func returned() -> Bool {
+        state.withLock { state in
+            switch state.reading {
+            case .reading:
+                return false
+            case .away, .returned:
+                state.reading = .returned
+                return true
+            }
+        }
+    }
+
     /// The same box: the parameters of one window hold one box for life.
     package static func == (lhs: UnreadHoldBox, rhs: UnreadHoldBox) -> Bool {
         lhs === rhs
     }
+}
+
+/// Whether the person may be reading a conversation's window, as its unread hold sees it.
+nonisolated package enum UnreadHoldReading: Sendable, Equatable {
+    /// The person may be reading: the hold keeps the line.
+    case reading
+    /// The window is away: every read shows the store's answer.
+    case away
+    /// The person may read it again: the next read shows the store's answer, then the hold keeps it.
+    case returned
 }
 
 /// The decisions a cold opening makes as its timeline becomes known.
