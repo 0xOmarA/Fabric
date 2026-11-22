@@ -90,6 +90,7 @@ struct InvitationFloodTests {
         transport.answer(.get, Self.ignoreList, status: 200, body: #"{"ignored_users":{}}"#)
         transport.answer(.put, Self.ignoreList, status: 403, body: refusal)
         transport.answer(.post, declinePath, status: retryBlock ? 403 : 200, body: retryBlock ? refusal : "{}")
+        Self.answerInvitationMembership(in: transport, room: room)
         await open.waitUntilOwned()
         await open.openRoom(room)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.block) == true }
@@ -286,6 +287,7 @@ struct InvitationFloodTests {
         let path = { (room: RoomId) in "/_matrix/client/v3/rooms/\(room.rawValue)/leave" }
         for room in rooms + [new] { transport.answer(.post, path(room), status: 200, body: "{}") }
         transport.answer(.post, path(failed), status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No permission"}"#)
+        Self.answerInvitationMembership(in: transport, room: failed)
         open.scene.prompts.holds = true
         await open.waitUntilOwned()
         let previous = try #require(open.rooms.first)
@@ -336,6 +338,12 @@ struct InvitationFloodTests {
         #expect(after == [1, 2, 1, 0])
         #expect(shown == previous && history.current?.room == previous && !history.entries.contains { $0.room == failed })
         #expect(confirmationAfterRetry == "Invitation declined")
+    }
+
+    /// A refusing server still reports the invitation when the membership command verifies its state.
+    private static func answerInvitationMembership(in transport: HeldTransport, room: RoomId) {
+        let path = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.member/\(AppScene.me.rawValue)"
+        transport.answer(.get, path, status: 200, body: #"{"membership":"invite"}"#)
     }
 
     /// Sends a live invitation or departure through the owner instead of taking its store lease from the test.
