@@ -381,10 +381,11 @@ struct SearchPanelWindowTests {
         parts += panel.headerViews.compactMap(\.clearLink) as [NSView]
         let taking = parts.filter { $0.acceptsFirstMouse(for: nil) }.map { String(describing: Swift.type(of: $0)) }
         let hits = panel.rowViews.compactMap { row in row.hitTest(CGPoint(x: row.frame.minX + 40, y: row.frame.minY + 10)) }
+        let rows = panel.rowViews.count
         await open.close()
 
         // Assert
-        #expect(parts.count >= 7)
+        #expect(rows >= 2 && parts.count > rows * 2, "\(rows) rows, \(parts.count) parts: every row, its cross and Clear")
         #expect(taking.isEmpty, "\(taking)")
         #expect(hits.allSatisfy { !$0.acceptsFirstMouse(for: nil) })
     }

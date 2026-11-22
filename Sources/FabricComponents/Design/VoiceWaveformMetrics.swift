@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import Foundation
 
 /// The measures of a voice message's waveform in its transcript card (C-417).
 nonisolated package enum VoiceWaveformMetrics {

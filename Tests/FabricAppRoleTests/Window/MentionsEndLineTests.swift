@@ -30,7 +30,7 @@ struct MentionsEndLineTests {
         await open.scene.settle { server.asked == 1 }
 
         // Act
-        let waiting = (empty: list.showsEmptyState, rows: list.table.numberOfRows, line: list.endCell?.line.stringValue)
+        let waiting = (empty: list.showsEmptyState, rows: list.table.numberOfRows, line: list.endLine)
         server.answer(.stored(OlderMentionsPage(reported: 0, added: 0, next: .end)))
         await open.scene.settle { list.older == .none }
         let ended = (empty: list.showsEmptyState, line: list.endLine)
@@ -38,7 +38,7 @@ struct MentionsEndLineTests {
         await open.close()
 
         // Assert
-        #expect(waiting.empty == false && waiting.rows == 1 && waiting.line == "Loading older mentions…")
+        #expect(waiting.empty == false && waiting.rows == 1 && waiting.line == "Loading older mentions…", "\(waiting)")
         #expect(ended.empty && ended.line == "No older mentions.")
     }
 

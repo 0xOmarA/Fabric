@@ -742,8 +742,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
         rememberedDisclosures[disclosureScope] = collapsedKeys
         disclosureMemory?.save(disclosureScope, collapsedKeys.sorted())
         model?.setUnreadRows(needsUnreadRows)
+        foldingSection = DisplayOptions.reading(.shared).motion == .reduced ? nil : section
         reloadRows()
+        foldingSection = nil
     }
+
+    /// The section a person is folding or unfolding during this update: its rows slide over 250 ms and its caret turns
+    /// over 150 ms (DESIGN §2.10, B-24); nil for every other update and under Reduce Motion, which swap at once.
+    private var foldingSection: SidebarSectionID?
 
     /// Shows the compact placeholder during first sync, as outstanding rows commit into its slots.
     private func updateLoadingRows(_ model: RoomListModel) {
@@ -831,7 +837,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let text = stateText(line, role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, alignment: .center)
         let heading = NSMutableAttributedString(attributedString: text)
         heading.addAttribute(.foregroundColor, value: sidebarPalette.color(.listMeta, in: appearance), range: NSRange(location: 0, length: heading.length))
-        let tone = PaneTone.listPane(in: appearance)
+        let tone = sidebarPalette.paneTone(in: appearance)
         let status = SidebarEmptyFilterView(
             heading: heading, command: command, buttonAppearance: tone.controlAppearance(contrast: appearance), wrapsHeading: filter.tag != nil)
         showEmptyView(status, as: kind)
@@ -978,6 +984,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
     private func reloadRows() {
+        let sectionBefore = selectedSection
+        let selectedWasVisible = selectedRoom.flatMap(row(of:)).map { table.rows(in: table.visibleRect).contains($0) } ?? false
         let next = layoutRows()
         let diff = ListDiffer.diff(from: rows, to: next)
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
@@ -990,15 +998,25 @@ package final class RoomListViewController: NSViewController, FrameClient {
             self.focusedHeader = nil
         }
         restoringSelection = .restoring
-        table.beginUpdates()
-        plan.apply(to: table)
-        table.endUpdates()
+        if foldingSection == nil {
+            table.beginUpdates()
+            plan.apply(to: table)
+            table.endUpdates()
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = MotionToken.standard.seconds
+                table.beginUpdates()
+                plan.apply(to: table, animation: [.slideUp, .effectFade])
+                table.endUpdates()
+            }
+        }
         for index in plan.updates {
             switch (rows[index], table.rowView(atRow: index, makeIfNecessary: false)) {
             case (.room(let item, _), let view as RoomListRowView):
                 configure(view, with: item)
             case (.header(let header), let view as SidebarSectionHeaderView):
-                view.configure(header, listSize: environment.listSize)
+                let turn = header.section == foldingSection ? MotionToken.quick.seconds : 0
+                view.configure(header, listSize: environment.listSize, caretTurn: turn)
             default:
                 break
             }
@@ -1025,10 +1043,26 @@ package final class RoomListViewController: NSViewController, FrameClient {
         if footerHeight > 0, isViewLoaded { frameList() }
         restoringSelection = .idle
         restoreSelection()
+        if selectedWasVisible, let sectionBefore, let selectedSection, selectedSection != sectionBefore {
+            revealSelectedRow(in: selectedSection)
+        }
         showKeyboardFocus()
         rowsMovedUnderThePointer()
         updateMentionsCapsule()
         loadMoreIfNeeded()
+    }
+
+    /// The open conversation's row moved to `section` (starred, moved to Low Priority, tagged): its section's header and
+    /// the row come into view together, so the row the person was looking at stays on screen (B-106). The scroll is
+    /// immediate, which is also what Reduce Motion asks for.
+    private func revealSelectedRow(in section: SidebarSectionID) {
+        guard let selectedRoom, let index = row(of: selectedRoom) else {
+            return
+        }
+        if let header = rows.firstIndex(where: { $0.id == .header(section) }) {
+            table.scrollRowToVisible(header)
+        }
+        table.scrollRowToVisible(index)
     }
 
     /// The row under `point` (window coordinates) for the hover: the row the layout puts there, where a click would land
@@ -1045,8 +1079,21 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .outsideWindow:
             break
         }
-        let index = table.row(at: table.convert(point, from: nil))
-        return rows.indices.contains(index) ? rows[index].id : nil
+        let local = table.convert(point, from: nil)
+        let index = table.row(at: local)
+        guard rows.indices.contains(index), isOnFace(of: index, at: local) else {
+            return nil
+        }
+        return rows[index].id
+    }
+
+    /// Whether `point` (table coordinates) is on the drawn part of row `index`: any point of a room's row, only the
+    /// heading of a section header and not the gap above it (B-110).
+    private func isOnFace(of index: Int, at point: NSPoint) -> Bool {
+        guard case .header(let header) = rows[index] else {
+            return true
+        }
+        return SidebarSectionHeaderView.face(of: table.rect(ofRow: index), first: header.first).contains(point)
     }
 
     /// Shows the hover look on the loaded row the hover is on and on no other, and the pointing hand while one is.
@@ -1216,8 +1263,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
         else {
             return
         }
-        table.scrollRowToVisible(row)
+        let clearance = mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
+        table.scrollToVisible(Self.revealRect(ofRow: table.rect(ofRow: row), clearing: clearance))
         updateMentionsCapsule()
+    }
+
+    /// The rect to scroll into view so the whole row `row` (flipped table coordinates) shows above the floating
+    /// capsule: the row extended down by the capsule's height and its gap to the list's foot, so the jump never lands
+    /// under its own button (B-107).
+    package static func revealRect(ofRow row: NSRect, clearing clearance: CGFloat) -> NSRect {
+        NSRect(x: row.minX, y: row.minY, width: row.width, height: row.height + max(clearance, 0))
     }
 
     /// Selects the selected row, or none.
@@ -1350,13 +1405,24 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard rows.indices.contains(index), case .header(let header) = rows[index] else {
             return
         }
+        if let event = NSApplication.shared.currentEvent, Self.pointerEvents.contains(event.type),
+           !isOnFace(of: index, at: table.convert(event.locationInWindow, from: nil)) {
+            return
+        }
         toggle(header.section)
     }
 
     /// Opens the Filter menu under the Filter button.
     @objc private func showFilterMenu(_ sender: NSButton) {
         let menu = filterMenu()
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.maxY + 4 : -4), in: sender)
+        menu.popUp(positioning: nil, at: Self.filterMenuOrigin(button: sender.bounds, menuWidth: menu.size.width, flipped: sender.isFlipped), in: sender)
+    }
+
+    /// Where the Filter menu opens in its button's coordinates: 4 pt below the button with its trailing edge on the
+    /// button's trailing edge, so it grows into the sidebar and never across the column edge onto the conversation
+    /// (A115).
+    package static func filterMenuOrigin(button: NSRect, menuWidth: CGFloat, flipped: Bool) -> NSPoint {
+        NSPoint(x: button.maxX - menuWidth, y: flipped ? button.maxY + 4 : button.minY - 4)
     }
 
     /// New Message does what ⌘N does. Its name is not the menu's `newMessage(_:)`: with focus in the list this controller

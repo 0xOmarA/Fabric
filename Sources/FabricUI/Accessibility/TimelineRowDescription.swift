@@ -412,6 +412,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case pin
     /// Take the event off the room's pinned messages (Unpin from Conversation, DESIGN.md 3.8.5).
     case unpin
+    /// Mark the conversation unread from this message (Slack's Mark unread): the New line moves above it and the
+    /// conversation counts it and every later message until it is read again; nothing another person sees changes.
+    case markUnreadFromHere
     /// Delete (redact) an own event.
     case delete
     /// Show the event's source.
@@ -518,6 +521,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .openInMaps: L10n.actionOpenInMaps()
         case .endPoll: L10n.actionEndPoll()
         case .pollDetails: L10n.actionPollDetails()
+        case .markUnreadFromHere: L10n.actionMarkUnreadFromHere()
         }
     }
 
@@ -558,6 +562,10 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             guard action != .forward || forwarding != .unreachable else {
                 return false
             }
+            // The conversation's unread state lives in its main timeline: a thread's rows have no such line.
+            guard action != .markUnreadFromHere || thread == .main else {
+                return false
+            }
             let account =
                 switch action.reach {
                 case .account(let taken): capabilities.availability(of: taken, in: room.encryption) != .needsFullAccount
@@ -596,7 +604,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .endPoll: .account(.poll)
         case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway,
             .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
-            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .pollDetails:
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .pollDetails, .markUnreadFromHere:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -624,8 +632,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             // another person's only where the account's power reaches the room's `redact` level (a moderator's removal).
             let deletion: [TimelineRowAction] = [.delete]
             let report: [TimelineRowAction] = message.header.authorship == .own ? [] : [.report]
-            return [.reply, .react] + viewing(message.header) + [.replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource]
-                + report
+            return [.reply, .react] + viewing(message.header) + [.replyInThread] + own + [.markUnreadFromHere, .copy, .copyLink, .forward, pinning(message.header)]
+                + deletion + [.viewSource] + report
         case .media, .location, .poll:
             let header = TimelineRowHeader.header(of: item.content)
             let own = header?.authorship == .own
@@ -643,7 +651,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             // Poll Details while the card shows results: an undisclosed poll keeps its voters until it ends.
             let details: [TimelineRowAction] = if case .poll(let poll) = item.content, poll.tally != nil, poll.showsResults { [.pollDetails] } else { [] }
             let view = header.map(viewing) ?? []
-            return open + [.reply, .react] + view + [.replyInThread, .copyLink] + save + pin + details + end + [.delete] + [.viewSource] + (own ? [] : [.report])
+            return open + [.reply, .react] + view + [.replyInThread, .markUnreadFromHere, .copyLink] + save + pin + details + end + [.delete] + [.viewSource]
+                + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
         case .undecryptable(_, let reason):
@@ -780,7 +789,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
             (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendUnencrypted, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.contactServerSupport, _), (.reviewDevices, _),
             (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.restoreFromRecoveryKey, _), (.importKeys, _), (.setUpRecovery, _), (.verifyThisMac, _),
-            (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _), (.pollDetails, _):
+            (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _), (.pollDetails, _), (.markUnreadFromHere, _):
             true
         case (.endPoll, .notRead): false
         case (.endPoll, .read(let capabilities)): capabilities.redact(.others) == .allowed

@@ -430,6 +430,15 @@ package final class TimelineModel: Observable {
         query.update(query.parameters.dismissing())
     }
 
+    /// Mark Unread from Here was chosen: the New line and the bar take the store's next answer, above the chosen message,
+    /// instead of keeping the line the window held.
+    package func markedUnread() {
+        guard case .main = thread, let box = query.parameters.unread else {
+            return
+        }
+        box.release()
+    }
+
     /// Whether the window holds the timeline's newest rows: the live end of the main timeline, a thread's newest reply.
     package var holdsNewestRows: Bool {
         switch content {
