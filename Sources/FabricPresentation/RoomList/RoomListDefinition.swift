@@ -116,11 +116,16 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     }
                 }
             }
+            var suspended = false
+            if case .summarised(let record) = summary, case .none = record.preview, case .outgoing(let transaction) = record.latest {
+                suspended = try OutgoingParking.waitsForSuspension(transaction, in: row.room, snapshot: snapshot)
+            }
             entries.append(
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
-                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, face: face, directMessageDate: dates[row.room]))
+                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, face: face, directMessageDate: dates[row.room],
+                    outgoingSuspended: suspended))
         }
         return RoomListPage(entries: entries, continuation: page.continuation,
                             scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot), accountTags: tags)
@@ -270,7 +275,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             return RoomListItem(
                 id: row.room, section: row.section, title: title(of: summary.displayName, peer: entry.peerTitle, locale: locale),
                 avatar: summary.avatar.map(RoomAvatar.media) ?? .none,
-                preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter),
+                preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter, suspended: entry.outgoingSuspended),
                 badge: RoomBadge(row.unread),
                 directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
                 access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp,
@@ -324,7 +329,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
 
     /// The second line of a summarised room: who invited the account, for a pending invitation; never the text or
     /// media of a message from a device its owner has not cross-signed; what a latest membership change or call says.
-    private static func preview(of summary: RoomSummaryRecord, latest: LatestMessageSource, inviter: InviterName?) -> RoomPreview {
+    private static func preview(of summary: RoomSummaryRecord, latest: LatestMessageSource, inviter: InviterName?, suspended: Bool = false) -> RoomPreview {
         if let inviter {
             return .invitation(from: inviter)
         }
@@ -344,7 +349,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case (.undecryptable, _): .undecryptable
         case (.redacted, _): .redacted
         case (.media, _): .media
-        case (.none, .outgoing(let transaction)): .outgoing(transaction)
+        case (.none, .outgoing(let transaction)): suspended ? .waitingSuspended(transaction) : .outgoing(transaction)
         case (.none, .event), (.none, .none): .none
         }
     }
@@ -515,6 +520,8 @@ nonisolated package struct RoomListEntry: Sendable {
     package var face: ConversationFace = .room
     /// The timestamp selected by the DMs page query.
     package var directMessageDate: DirectMessageDate? = nil
+    /// Whether the room's own latest message waits only because the account is suspended (C-244).
+    package var outgoingSuspended = false
 }
 
 /// The people a direct conversation's row draws: its one other person, or a group's first other member, with that

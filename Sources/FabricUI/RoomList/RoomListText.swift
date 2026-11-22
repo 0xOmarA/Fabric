@@ -42,6 +42,7 @@ nonisolated package enum RoomListText {
         case .redacted: L10n.timelineRedacted()
         case .media: L10n.roomPreviewAttachment()
         case .outgoing: L10n.timelineSending()
+        case .waitingSuspended: L10n.timelineWaitingSuspended()
         case .invitation(let inviter): InviterText.invitedYou(inviter)
         case .requestSent: L10n.listRowRequestSent()
         case .event(let line): Self.line(line)

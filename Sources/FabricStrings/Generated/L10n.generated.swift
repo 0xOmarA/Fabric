@@ -4506,6 +4506,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of the list's capsule while the unread mentions lie above the visible rows.
     case a11yUnreadMentionsAbove
 
+    /// The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages").
+    case listUnreadMessages
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie below the visible rows.
+    case a11yUnreadMessagesBelow
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows.
+    case a11yUnreadMessagesAbove
+
     /// List status line while Fabric catches up with what happened while it was away.
     case listCatchingUp
 
@@ -4961,6 +4970,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Marker after an edited message on a result card.
     case searchPageEdited
+
+    /// Quiet mark after the last word of a message edited in place, in the conversation and its thread.
+    case timelineEdited
 
     /// Link after the two file cards of a result card when it has more files.
     case searchPageMoreFiles
@@ -13373,6 +13385,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Unread mentions above"),
             ])
+        case .listUnreadMessages:
+            return L10nTemplate(segments: [
+                .literal("Unread messages"),
+            ])
+        case .a11yUnreadMessagesBelow:
+            return L10nTemplate(segments: [
+                .literal("Unread messages below"),
+            ])
+        case .a11yUnreadMessagesAbove:
+            return L10nTemplate(segments: [
+                .literal("Unread messages above"),
+            ])
         case .listCatchingUp:
             return L10nTemplate(segments: [
                 .literal("Updating…"),
@@ -14062,6 +14086,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchPageEdited:
+            return L10nTemplate(segments: [
+                .literal("(edited)"),
+            ])
+        case .timelineEdited:
             return L10nTemplate(segments: [
                 .literal("(edited)"),
             ])
@@ -29704,6 +29732,30 @@ package enum L10n {
         resolver.render(.a11yUnreadMentionsAbove, arguments: [])
     }
 
+    /// The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listUnreadMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listUnreadMessages, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie below the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMessagesBelow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMessagesBelow, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMessagesAbove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMessagesAbove, arguments: [])
+    }
+
     /// List status line while Fabric catches up with what happened while it was away.
     ///
     /// - Parameters:
@@ -30977,6 +31029,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageEdited(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageEdited, arguments: [])
+    }
+
+    /// Quiet mark after the last word of a message edited in place, in the conversation and its thread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEdited(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEdited, arguments: [])
     }
 
     /// Link after the two file cards of a result card when it has more files.

@@ -67,6 +67,13 @@ nonisolated package enum TimelineRowMetrics {
     package static let introHeight: CGFloat = 210
     /// The intro's avatar (Slack's 100 pt).
     package static let introAvatarSide: CGFloat = 100
+    /// An invitation's intro portrait (DESIGN 3.15.2, C39's room intro: 72 pt).
+    package static let invitationAvatarSide = FabricMetric[.introAvatar]
+    /// An invitation's intro: the row's top to the portrait, and the encryption line (or the invited line) to the row's
+    /// bottom (`introInsets`, 20 and 12).
+    package static let invitationInsets = (top: MetricToken.introInsets.numbers[0], bottom: MetricToken.introInsets.numbers[1])
+    /// An invitation's intro: portrait to title 12, title to the invited line 4, that line to the encryption line 6 (C39).
+    package static let invitationGaps = (title: FabricMetric[.space12], body: FabricMetric[.space4], encryption: FabricMetric[.space6])
     /// The intro row's top to its avatar.
     package static let introAvatarTop: CGFloat = 24
     /// A direct conversation intro's avatar to its sentence's 22 pt line (`owner/02`: the sentence's baseline 31 pt under

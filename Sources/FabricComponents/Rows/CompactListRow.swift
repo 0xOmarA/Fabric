@@ -49,7 +49,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         case .poll: (12, 12)
         case .reaction(let scroller): (14, 14 + scroller)
         case .receipt(let scroller): (4, 8 + scroller)
-        case .recipient: (24, 24)
+        case .recipient: (8, 8)
         case .completion: (Self.completionInset, Self.completionInset)
         case .sharedConversation: (DetailsRowMetrics.rowInset, DetailsRowMetrics.rowInset)
         }

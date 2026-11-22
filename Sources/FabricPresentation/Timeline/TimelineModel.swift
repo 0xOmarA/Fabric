@@ -335,6 +335,9 @@ package final class TimelineModel: Observable {
     /// as its placed event will. While a read fails and the last window stays shown, its echoes stay after it, so a
     /// failed message keeps its row and its fixes.
     package var rows: [TimelineItem] {
+        if let start = invitationStart {
+            return start
+        }
         switch content {
         case .loaded(let loaded), .failedKeeping(let loaded, _):
             let output = loaded.output
@@ -359,6 +362,36 @@ package final class TimelineModel: Observable {
         case .loading, .failed:
             return TranscriptRuns.placed(content.items)
         }
+    }
+
+    /// An invitation the account has not answered whose window holds no start of its own: the intro opens it, saying who
+    /// invited the account (DESIGN 3.15.2), with whatever the store holds of the conversation after it and no window
+    /// edge or gap, since nothing older or newer can be read before joining (A80). Nil for every other conversation, and
+    /// once the window reaches the room's real start.
+    private var invitationStart: [TimelineItem]? {
+        guard case .known(let facts)? = intro?.state, facts.invitation != nil else {
+            return nil
+        }
+        let stored: [TimelineItem]
+        let own: OwnSender?
+        switch content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _):
+            stored = loaded.output.items
+            own = loaded.output.own
+        case .loading, .failed:
+            stored = []
+            own = nil
+        }
+        guard !stored.contains(where: { $0.content == .boundary(.roomStart) }) else {
+            return nil
+        }
+        let held = stored.filter { item in
+            switch item.content {
+            case .gap, .boundary, .windowEdge: false
+            default: true
+            }
+        }
+        return TranscriptRuns.placed([TimelineItem(id: .invitationStart, content: .boundary(.roomStart))] + held, own: own)
     }
 
     /// How many messages of the main timeline are unread and since when, as the window last read them (the bar over the

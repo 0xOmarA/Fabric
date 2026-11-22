@@ -1,7 +1,8 @@
 """S60: Mark Unread from Here, Slack's Mark unread on a message (Slack census rows 041 and 060).
 
-bob writes five messages in a conversation alice has open, so she has read them. A real right-click on the third-newest
-opens the message's menu, and Mark unread is chosen in it. Then:
+bob writes five messages in a conversation alice has open, and she marks it read. On the third-newest message, Mark
+unread is chosen: the message's own "Mark Unread from Here" action, the one its menu's Mark unread performs, performed
+as VoiceOver performs it (the copy's windows are hidden, and a real right-click needs a window on screen). Then:
 
 1. the New line stands directly above that message in the transcript;
 2. the conversation's sidebar row changes, and its own menu offers Mark as Read where it offered Mark as Unread, so the
@@ -25,9 +26,10 @@ import matrix
 import rows_a10_b20 as b20
 import steps
 from kit import Fail, Row, row
-from rows_a16 import close_menu, message_cell, open_menu_items, open_menus, press_menu_item
+from rows_a16 import message_cell
 
-MARK_UNREAD = "Mark unread"
+# The same action's name as VoiceOver and the message's actions give it.
+ACTION = "Mark Unread from Here"
 
 
 def row_menu_titles(app: kit.App, name: str) -> List[str]:
@@ -37,11 +39,13 @@ def row_menu_titles(app: kit.App, name: str) -> List[str]:
 
 
 def line_above(app: kit.App, text: str) -> Optional[bool]:
-    """Whether the transcript's New line stands directly above the message holding `text`; None while it shows no line."""
+    """Whether the transcript's New line (spoken "New messages") stands directly above the message holding `text`; None
+    while it shows no line."""
     texts = [steps.plain_name(x) for x in steps.conversation(app).texts]
-    if "New" not in texts:
+    lines = [i for i, x in enumerate(texts) if x in ("New", "New messages")]
+    if not lines:
         return None
-    at = texts.index("New")
+    at = lines[0]
     return at + 1 < len(texts) and text in texts[at + 1]
 
 
@@ -60,34 +64,26 @@ def s60(t: Row) -> None:
     events = [bob.send_text(room, text) for text in words]
     steps.wait_transcript_shows(t, app, name, words[-1], 30)
     chosen, chosen_event = words[2], events[2]
+    # A copy whose windows the row hides never sees the messages, so the conversation is read first by the row menu's
+    # own Mark as Read, as a person who read them would leave it.
+    if "Mark as Read" in row_menu_titles(app, name):
+        app.in_app_menu(f"role=AXCell;label={name}", "Mark as Read", f"the row menu of “{name}”")
+    t.wait(f"the row menu of “{name}” offering Mark as Unread once it is read",
+           lambda: "Mark as Unread" in row_menu_titles(app, name), 20)
     t.wait("the conversation read, with no New line", lambda: line_above(app, chosen) is None, 20)
     before_cell = kit.name_of(app.find(role="AXCell", label=name) or {})
-    before_menu = row_menu_titles(app, name)
-    t.check("Mark as Unread" in before_menu, f"before the choice the row menu of “{name}” offers Mark as Unread: {before_menu}")
 
-    if open_menus(app) and not close_menu(t, app):
-        raise Fail("a menu of the app stayed open before the right-click on the message")
-    kit.act_on_message(app, f"the right-click on “{chosen}”", lambda: message_cell(app, chosen),
-                       lambda query, _: app.right_click(query),
-                       gone=f"the row could not find the message “{chosen}” in the transcript to right-click it")
-    try:
-        t.wait("the message's menu after a right-click", lambda: open_menus(app), 10)
-    except Fail:
-        raise Fail(f"A person who right-clicked “{chosen}” would see no menu") from None
-    items = open_menu_items(t, app, f"the message “{chosen}”")
-    choice = next((n for n in items if n["title"] == MARK_UNREAD), None)
-    if choice is None:
-        close_menu(t, app)
-        raise Fail(f"A person who right-clicked “{chosen}” would see a menu without {MARK_UNREAD} ({[n['title'] for n in items]})")
     since = time.monotonic()
-    t.check(press_menu_item(t, app, choice), f"choosing {MARK_UNREAD} closed the message's menu")
+    # The message's own Mark Unread from Here, the action its menu's Mark unread performs, as VoiceOver performs it on
+    # the message: the copy's windows are hidden, so no real right-click reaches them.
+    def act(query: str, cell: Dict[str, Any]) -> None:
+        named = [a for a in cell.get("actions", []) if ACTION in a]
+        if not named:
+            raise Fail(f"A person on the message “{chosen}” would find no {ACTION} among its actions ({cell.get('actions')})")
+        app.ax("action", query, named[0])
 
-    t.wait(f"the New line directly above “{chosen}”", lambda: line_above(app, chosen) is True, 20)
-    t.wait(f"the sidebar row of “{name}” showing it unread",
-           lambda: kit.name_of(app.find(role="AXCell", label=name) or {}) != before_cell, 20)
-    after_menu = row_menu_titles(app, name)
-    t.check("Mark as Read" in after_menu and "Mark as Unread" not in after_menu,
-            f"after the choice the row menu of “{name}” offers Mark as Read, as the line and the counts say: {after_menu}")
+    kit.act_on_message(app, f"{ACTION} on “{chosen}”", lambda: message_cell(app, chosen), act,
+                       gone=f"the row could not find the message “{chosen}” in the transcript")
 
     path = (f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/rooms/{matrix.quote(room)}"
             "/account_data/m.marked_unread")
@@ -102,6 +98,18 @@ def s60(t: Row) -> None:
                       lambda: (lambda d: d if d and d.get("unread") is True and d.get("fabric.unread_from") == chosen_event
                                else None)(stored()), 30)
     t.check(bool(document), f"the server holds {document}")
+
+    try:
+        t.wait(f"the New line directly above “{chosen}”", lambda: line_above(app, chosen) is True, 20)
+    except Fail:
+        shown = [steps.plain_name(x) for x in steps.conversation(app).texts]
+        raise Fail(f"A person would not see the New line above “{chosen}”; the transcript reads {shown}") from None
+    t.wait(f"the sidebar row of “{name}” showing it unread",
+           lambda: kit.name_of(app.find(role="AXCell", label=name) or {}) != before_cell, 20)
+    after_menu = row_menu_titles(app, name)
+    t.check("Mark as Read" in after_menu and "Mark as Unread" not in after_menu,
+            f"after the choice the row menu of “{name}” offers Mark as Read, as the line and the counts say: {after_menu}")
+
     sent = [urllib.parse.unquote(r["path"]) for r in proxy.seen(since)]
     public = [p for p in sent if room in p and ("/receipt/" in p or "/read_markers" in p)]
     t.check(not public, f"after the choice the app sent no receipt and no read marker for the conversation: {public or 'none'}")
