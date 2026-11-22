@@ -729,7 +729,7 @@ struct RoomFormFlowTests {
         let card = try #require(Self.views(of: AvatarView.self, in: sheet.view).first)
         let appliedBeforeSave = gateway.asked
         let save = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
-        save.performClick(nil)
+        Self.press(save)
         await model.settled()
 
         // Assert
