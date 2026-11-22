@@ -85,7 +85,7 @@ package final class AppKitSettingsNavigationCell: NSView {
     /// The identifying text in account rows.
     private let detail = NSTextField(labelWithString: "")
     /// The symbol's palette is fixed before AppKit applies the table's emphasis.
-    private let glyph = DecorativeImageView(frame: .zero)
+    private let glyph = SettingsNavigationGlyph(frame: .zero)
     /// The command's rounded background.
     private let tile = NSBox()
 
@@ -253,4 +253,10 @@ package final class AppKitSettingsNavigationCell: NSView {
         button?.frame = CGRect(x: textLeading - Self.actionInset, y: top + height + Self.noticeGap,
                                width: buttonSize.width, height: buttonSize.height)
     }
+}
+
+/// The navigation glyph uses the Settings palette on its opaque surface.
+private final class SettingsNavigationGlyph: DecorativeImageView {
+    /// Keeps AppKit from treating the glyph as a material overlay.
+    override var allowsVibrancy: Bool { false }
 }

@@ -334,11 +334,12 @@ struct RoomFormsCompositionTests {
         }
 
         // Act
-        window.pane.standingBar?.cancelRequestButton.performClick(nil)
+        let cancel = try #require(window.pane.standingBar?.cancelRequestButton)
+        try #require(cancel.isEnabled && !cancel.isHidden)
+        cancel.performClick(nil)
         await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
         let stayedWhileWaiting = open.session.shownRoom == pending && window.toasts.showing == nil
         open.scene.transport.answerOnce(.post, path, status: 200, body: "{}")
-        try await open.scene.leave(pending, sender: AppScene.me, reason: nil, over: "knock", in: open.account.key)
         await open.scene.settle {
             open.session.shownRoom == active
                 && window.header.content?.name == "Room 0"

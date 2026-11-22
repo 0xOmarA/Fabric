@@ -31,7 +31,7 @@ struct ConversationSwitchFramesCompositionTests {
     /// The pane as it stands now, from the rows the list draws in its visible part, as the gate's rows read them;
     /// `names` maps an event prefix (`$m0-`) to its conversation's name.
     static func frame(_ open: OpenWindow, names: [String: String]) -> PaneFrame {
-        let header = open.window.header.content?.name ?? ""
+        let header = open.window.header.accessibilityValue() as? String ?? ""
         let table = open.window.timeline.table
         let visible = table.rows(in: table.visibleRect)
         let drawn = open.window.timeline.displayed.enumerated().filter { visible.contains($0.offset) }.map(\.element)

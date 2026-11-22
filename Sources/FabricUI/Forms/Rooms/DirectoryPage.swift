@@ -561,7 +561,7 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// The titles of the row's trailing buttons, leading first (tests and diagnostics).
     package let trailingTitles: [String]
     /// The trailing buttons VoiceOver offers as the row's actions.
-    private let actionButtons: [NSButton]
+    fileprivate let actionButtons: [NSButton]
     /// What the page's hover knows the row by: its room.
     package let hoverElement: RoomRowsHover.Element
     /// The buttons that turn green while the row is hovered or holds keyboard focus.
@@ -1044,8 +1044,19 @@ package enum PageKeyViews {
     /// Links the stops under `root`, replacing `previous`; the stops linked.
     package static func link(_ root: NSView, replacing previous: [NSView]) -> [NSView] {
         let chain = KeyViewLoop.chain(toolbar: [], regions: [], rest: root)
-        KeyViewLoop.link(chain, replacing: previous)
-        return chain.stops
+        let rowActions = Set(chain.stops.compactMap { $0 as? RoomRowView }.flatMap(\.actionButtons))
+        let candidates = Set(chain.stops)
+        let stops = chain.stops.flatMap { stop -> [NSView] in
+            if let row = stop as? RoomRowView {
+                return [row] + row.actionButtons.filter { candidates.contains($0) }
+            }
+            if let button = stop as? NSButton, rowActions.contains(button) {
+                return []
+            }
+            return [stop]
+        }
+        KeyViewLoop.link(KeyViewChain(stops: stops, entries: chain.entries), replacing: previous)
+        return stops
     }
 }
 
