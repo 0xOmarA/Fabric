@@ -27,7 +27,7 @@ struct MentionsEndLineTests {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let server = HeldOlderMentions()
         let (list, host) = Self.host(over: open, asking: server)
-        await open.scene.settle { server.asked == 1 }
+        await open.scene.settle { server.asked == 1 && list.older == .loading }
 
         // Act
         let waiting = (empty: list.showsEmptyState, rows: list.table.numberOfRows, line: list.endCell?.line.stringValue)
@@ -39,7 +39,7 @@ struct MentionsEndLineTests {
         await open.close()
 
         // Assert
-        #expect(waiting.empty == false && waiting.rows == 1 && waiting.line == "Loading older mentions…")
+        #expect(waiting.empty == false && waiting.rows == 1 && waiting.line == "Loading older mentions…", "\(waiting)")
         #expect(ended.empty && ended.line == "No older mentions." && ended.asked == 1)
     }
 
