@@ -605,6 +605,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         didSet { if isSelected != oldValue { restyle() } }
     }
 
+    /// The row draws its own selected plate and colours every part itself, so its parts keep the normal background
+    /// style: with the emphasized style AppKit drew the join-rule glyph white on the light selected plate whenever the
+    /// list had the keyboard, and the lock vanished.
+    package override var interiorBackgroundStyle: NSView.BackgroundStyle {
+        .normal
+    }
+
     /// Redraws selection when the table's emphasis changes.
     package override var isEmphasized: Bool {
         didSet {
@@ -673,7 +680,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         trailingViews = trailing.map { mark in
             let view = DecorativeImageView()
             view.image = FabricSymbol.image(SymbolUse(mark.symbol, FabricMetric.listValue(.listTrailingGlyph, listSize)))
-            view.contentTintColor = sidebarPalette.color(row == .unselected ? mark.role : Self.selectedTextRole(row), in: appearance)
+            view.contentTintColor = sidebarPalette.color(Self.markRole(mark, row: row), in: appearance)
             addSubview(view)
             return view
         }
@@ -704,16 +711,17 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         needsDisplay = true
     }
 
-    /// The count a row shows (C29): its highlight count, otherwise its notification count, always as plain digits, as
-    /// Slack's sidebar badges are (owner-01, owner-02, sidebar/008, 009, 041, 042 never show "@"); a row with alerts
-    /// hidden shows only a highlight count, a held row none.
-    static func countMark(of item: RoomListItem) -> CountMark {
+    /// The count a row shows (C29), always as plain digits, as Slack's sidebar badges are (owner-01, owner-02,
+    /// sidebar/008, 009, 041, 042 never show "@"): its highlight count; a direct conversation's notification count; a
+    /// room's ordinary unread messages show no count, only its unread name, as in Slack's sidebar, where a badge means
+    /// someone is waiting for you (C-420). A row with alerts hidden shows only a highlight count, a held row none.
+    package static func countMark(of item: RoomListItem) -> CountMark {
         guard item.standing == .member else {
             return .none
         }
         switch CountMark(item.badge) {
         case .none: return .none
-        case .count(let count): return item.alerts == .hidden ? .none : .count(count)
+        case .count(let count): return item.alerts == .hidden || item.directness != .direct ? .none : .count(count)
         case .mention(let count): return .count(count)
         }
     }
@@ -740,6 +748,17 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         switch row {
         case .unselected: weight == .unread ? .listTextUnread : .listText
         case .selected, .selectedInactive: selectedTextRole(row)
+        }
+    }
+
+    /// A trailing mark's colour role: its own on an unselected row; on a selected row the selected text's, except a
+    /// failure, which keeps the failure colour the theme gives the selected pill, so it never reads as an ordinary
+    /// badge (C-400).
+    package static func markRole(_ mark: TrailingMark, row: MarkRow) -> ThemeColourRole {
+        switch (mark, row) {
+        case (_, .unselected): mark.role
+        case (.notDelivered, .selected), (.notDelivered, .selectedInactive): .listFailureOnSelected
+        default: selectedTextRole(row)
         }
     }
 
@@ -940,7 +959,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         suffix.sizeToFit()
         time.sizeToFit()
         let font = preview.font ?? FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
-        let lines = PreviewLines.split(previewText, font: font, firstWidth: StandardRowGeometry.previewWidth(rowWidth: bounds.width, trailingInset: trailingInset))
+        let firstWidth = StandardRowGeometry.previewWidth(rowWidth: bounds.width, trailingInset: trailingInset)
+        var lines = PreviewLines.split(previewText, font: font, firstWidth: firstWidth)
         let lineHeight = name.frame.height
         let nameCentre = lines.first.isEmpty ? StandardRowGeometry.avatarTop + side / 2 : StandardRowGeometry.nameCentre
         let nameTop = (nameCentre - lineHeight / 2).rounded()
@@ -949,16 +969,32 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
         let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + SidebarRowMetrics.muteGap
         // The count and the glyphs keep their place, as Slack's; the time keeps its place while the name keeps its whole
-        // text or `standardNameFloor`, and steps aside below that rather than lie over the name.
+        // text or `standardNameFloor`. Below that a room's time steps aside, and a direct message's date moves to the
+        // trailing end of the first preview line, so the name keeps the floor (A14).
         let nameWithTime = timeEnd - time.frame.width - FabricMetric[.space6] - labelX - suffixWidth - muteWidth
         let keepsDate = item?.directMessageDate != nil
-        time.isHidden = time.stringValue.isEmpty || (!keepsDate && nameWithTime < min(name.frame.width, SidebarRowMetrics.standardNameFloor))
-        let timeAboveName = keepsDate && timeEnd - time.frame.width < labelX
-        let dateEnd = timeAboveName ? edge + SidebarRowMetrics.labelPadding : timeEnd
-        let dateWidth = min(time.frame.width, max(dateEnd, 0))
-        let dateY = timeAboveName ? 0 : (nameCentre - time.frame.height / 2).rounded()
+        let squeezesName = nameWithTime < min(name.frame.width, SidebarRowMetrics.standardNameFloor)
+        time.isHidden = time.stringValue.isEmpty || (!keepsDate && squeezesName)
+        let dateOnPreview = keepsDate && !time.isHidden && squeezesName
+        let dateEnd = dateOnPreview ? edge + SidebarRowMetrics.labelPadding : timeEnd
+        let dateWidth = min(time.frame.width, max(dateEnd - labelX, 0))
+        let previewCentre = StandardRowGeometry.previewTop + StandardRowGeometry.previewLineHeight / 2
+        let dateY = ((dateOnPreview ? previewCentre : nameCentre) - time.frame.height / 2).rounded()
         place(time, NSRect(x: dateEnd - dateWidth, y: dateY, width: dateWidth, height: time.frame.height))
-        let nameEnd = time.isHidden || timeAboveName ? timeEnd : time.frame.minX - FabricMetric[.space6]
+        // The first preview line ends before the moved date; the second keeps the whole width. A narrower break that
+        // would need another line than the row was measured for keeps the measured break and ends in an ellipsis.
+        var firstLineEnd = edge + SidebarRowMetrics.labelPadding
+        preview.lineBreakMode = .byClipping
+        if dateOnPreview {
+            firstLineEnd = time.frame.minX - FabricMetric[.space6] + 2 * SidebarRowMetrics.labelPadding
+            let narrowed = PreviewLines.split(previewText, font: font, firstWidth: min(firstWidth, firstLineEnd - labelX - SidebarRowMetrics.labelHorizontalInsets))
+            if (narrowed.second == nil) == (lines.second == nil) {
+                lines = narrowed
+            } else {
+                preview.lineBreakMode = .byTruncatingTail
+            }
+        }
+        let nameEnd = time.isHidden || dateOnPreview ? timeEnd : time.frame.minX - FabricMetric[.space6]
         place(name, NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight))
         let suffixY = name.frame.maxY - suffix.frame.height - SidebarRowMetrics.suffixBaselineAdjustment
         place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: suffixY), size: suffix.frame.size))
@@ -970,7 +1006,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         previewTail.isHidden = lines.second == nil
         let width = max(edge + SidebarRowMetrics.labelPadding - labelX, 0)
         let pitch = StandardRowGeometry.previewLineHeight
-        place(preview, NSRect(x: labelX, y: StandardRowGeometry.previewTop, width: width, height: pitch))
+        place(preview, NSRect(x: labelX, y: StandardRowGeometry.previewTop, width: max(min(width, firstLineEnd - labelX), 0), height: pitch))
         place(previewTail, NSRect(x: labelX, y: StandardRowGeometry.previewTop + pitch, width: width, height: pitch))
     }
 

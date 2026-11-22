@@ -183,15 +183,15 @@ nonisolated package enum TimelineRowMetrics {
     /// Measures the row and its reaction strip at the column width used by the text.
     package static func measure(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
-        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard
+        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard, fold: MessageBodyInk.Fold? = nil
     ) -> TimelineRowMeasurement {
         let reactions = reactionLayout(of: item, textWidth: textWidth)
         let interactions = interactionsHeight(of: item, reactions: reactions)
         let blocks = interactions + failureBlock(of: item, textWidth: textWidth)
         let measured = heightOfRow(
-            of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys,
+            of: item, textHeight: fold.map { Double($0.height) } ?? textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys,
             blocks: blocks, interactions: interactions, scale: scale)
-        return TimelineRowMeasurement(height: measured, textWidth: textWidth, blocksHeight: blocks, reactions: reactions)
+        return TimelineRowMeasurement(height: measured, textWidth: textWidth, blocksHeight: blocks, reactions: reactions, bodyFold: fold)
     }
 
     /// Reports the row height without retaining its placement geometry.
@@ -338,13 +338,16 @@ nonisolated package struct TimelineRowMeasurement: Equatable {
     let blocksHeight: CGFloat
     /// The reaction capsules and labels, ready to place and paint.
     let reactions: ReactionLayout?
+    /// The preview's clip and disclosure reservation, when the body is too tall to show in full.
+    let bodyFold: MessageBodyInk.Fold?
 
     /// Measures a standalone row with no footer by default.
-    package init(height: CGFloat, textWidth: CGFloat, blocksHeight: CGFloat = 0, reactions: ReactionLayout? = nil) {
+    package init(height: CGFloat, textWidth: CGFloat, blocksHeight: CGFloat = 0, reactions: ReactionLayout? = nil, bodyFold: MessageBodyInk.Fold? = nil) {
         self.height = height
         self.textWidth = textWidth
         self.blocksHeight = blocksHeight
         self.reactions = reactions
+        self.bodyFold = bodyFold
     }
 }
 

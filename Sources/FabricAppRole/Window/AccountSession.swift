@@ -279,7 +279,7 @@ package final class AccountSession {
         let filtered = listModel
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale, account: surface.account.userId,
-            avatars: avatars, choose: { filter in filtered.setFilter(filter) })
+            avatars: avatars, clock: services.clock, choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(list: list)
         let receiptSwitches = services.conversations, receiptAccount = surface.key
         actions = RoomActions(
@@ -1364,7 +1364,7 @@ package final class AccountSession {
             return
         }
         let actions = actions
-        let declined = services.followDecline(room, self)
+        let declined = services.followDecline(room, self, true)
         standingTasks.spawn {
             let end: DepartureEnd
             do {
@@ -1499,6 +1499,7 @@ package final class AccountSession {
             return
         }
         let waiting = InvitationBlockDecision.declining(inviter, blocked: blocked)
+        let declined = services.followDecline(room, self, true)
         setInvitationBlock(waiting, in: room)
         standingTasks.spawn { [weak self] in
             guard let self else { return }
@@ -1509,12 +1510,14 @@ package final class AccountSession {
                 }
                 guard !self.stopped, self.invitationBlocks.value[room] == waiting else { return }
                 let result = try await self.actions.decline(room)
-                guard !self.stopped, self.invitationBlocks.value[room] == waiting else { return }
+                guard !self.stopped else { return }
                 switch result {
-                case .left: break // The standing read removes the pending state when the invitation ends.
-                case .refused(let reason): self.showInvitationRefusal(.declineRefused(inviter, blocked: blocked, reason), in: room)
-                case .stoppedWaiting:
+                case .left: declined()
+                case .refused(let reason) where self.invitationBlocks.value[room] == waiting:
+                    self.showInvitationRefusal(.declineRefused(inviter, blocked: blocked, reason), in: room)
+                case .stoppedWaiting where self.invitationBlocks.value[room] == waiting:
                     self.showInvitationRefusal(.declineRefused(inviter, blocked: blocked, .other(.connection(.cancelled))), in: room)
+                case .refused, .stoppedWaiting: break
                 }
             } catch {
                 guard !self.stopped, self.invitationBlocks.value[room] == waiting else { return }
@@ -1585,13 +1588,14 @@ package final class AccountSession {
     private func performBulkDecline(_ rooms: [RoomId]) {
         guard !rooms.isEmpty, !bulkDeclineRunning, drawsInWindow,
               capabilities.current.availability(of: .declineInvite) == .offered else { return }
+        let presentedRoom = shownRoom
         bulkDeclineRunning = true
         standingTasks.spawn { [weak self] in
             guard let self else { return }
             var failed: [(RoomId, DepartureRefusal)] = []
             for room in rooms {
                 guard !self.stopped, !Task.isCancelled else { break }
-                if let refusal = await self.bulkDecline(room) {
+                if let refusal = await self.bulkDecline(room, announce: presentedRoom == room) {
                     failed.append((room, refusal))
                 }
             }
@@ -1601,10 +1605,11 @@ package final class AccountSession {
     }
 
     /// A stale approval cannot send a leave for a room the account has since joined.
-    private func bulkDecline(_ room: RoomId) async -> DepartureRefusal? {
+    private func bulkDecline(_ room: RoomId, announce: Bool) async -> DepartureRefusal? {
         guard !acceptsRunning.contains(room), invitationBlocks.value[room]?.pending != true,
               bulkDeclines.value[room] != .refused(.serverNoticeRoom) else { return nil }
         let own = surface.account.userId
+        let declined = services.followDecline(room, self, announce)
         let result: DepartureEnd
         do {
             let membership = try await surface.readers.read { snapshot throws(StoreFailure) in
@@ -1624,7 +1629,11 @@ package final class AccountSession {
         }
         guard !stopped, !Task.isCancelled else { return nil }
         switch result {
-        case .left, .stoppedWaiting:
+        case .left:
+            setBulkDecline(nil, in: room)
+            declined()
+            return nil
+        case .stoppedWaiting:
             setBulkDecline(nil, in: room)
             return nil
         case .refused(let refusal):
@@ -2053,8 +2062,8 @@ package struct SessionServices {
     package let rejoinHeldRoom: (RoomId, AccountSession) -> Void
     /// Withdraws the pending request through the sidebar's route.
     package let withdrawRoomRequest: (RoomId, AccountSession) -> Void
-    /// Called as a decline starts; the closure it returns runs once the server took it, and leaves the declined room.
-    package let followDecline: @MainActor (RoomId, AccountSession) -> @MainActor () -> Void
+    /// Captures where a decline began. The completion leaves the declined room and can also confirm the result.
+    package let followDecline: @MainActor (RoomId, AccountSession, _ announce: Bool) -> @MainActor () -> Void
     /// Shows the same destination preview as a link from this account.
     package let previewSuccessor: (RoomId, [ServerName], AccountSession) -> Void
     /// The sidebar's confirm-before-removing routes.
@@ -2075,7 +2084,7 @@ package struct SessionServices {
         sidebarDisclosure: ((AccountKey) -> SidebarDisclosureMemory)? = nil,
         rejoinHeldRoom: @escaping (RoomId, AccountSession) -> Void,
         withdrawRoomRequest: @escaping (RoomId, AccountSession) -> Void,
-        followDecline: @escaping @MainActor (RoomId, AccountSession) -> @MainActor () -> Void = { _, _ in {} },
+        followDecline: @escaping @MainActor (RoomId, AccountSession, _ announce: Bool) -> @MainActor () -> Void = { _, _, _ in {} },
         previewSuccessor: @escaping (RoomId, [ServerName], AccountSession) -> Void,
         heldRoomListAction: @escaping (HeldRoomListAction, RoomId, AccountSession) -> Void
     ) {

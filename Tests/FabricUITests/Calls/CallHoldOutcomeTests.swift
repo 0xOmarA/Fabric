@@ -105,7 +105,7 @@ struct CallHoldOutcomeTests {
     @Test func holdThatTheCallNoLongerOffersSaysSo() async throws {
         // Arrange
         let offered = NegotiatedControls(hold: .enabled, camera: .enabled, sharing: .enabled)
-        let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: offered))
+        let facts = CallFacts.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: offered))
         let refused = HoldPress(facts, answer: .unavailable)
         let ended = HoldPress(facts, answer: .failed(.callEnded))
 

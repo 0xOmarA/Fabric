@@ -327,11 +327,20 @@ extension MainWindowController {
             parts.preferences.searchEngine = next.searchEngine
         }
         if previous.camera != next.camera {
-            parts.preferences.pinnedCamera = next.camera
-            for session in openedSessions() {
-                session.calls.devices.select(Self.cameraChoice(next.camera))
-            }
+            selectCallCamera(Self.cameraChoice(next.camera))
         }
+    }
+
+    /// Keeps the next-call camera in the shared app preference, whether it came from Settings or a call.
+    func selectCallCamera(_ choice: CameraChoice) {
+        parts.preferences.pinnedCamera = switch choice {
+        case .systemDefault: nil
+        case .pinned(let id): id
+        }
+        for session in openedSessions() {
+            session.calls.devices.select(choice)
+        }
+        settingsValuesChanged()
     }
 
     /// The camera choice of a pinned camera's `uniqueID`.

@@ -727,8 +727,12 @@ extension MainWindowController {
                 Log.ui.notice("a user link named an account whose store cannot be read")
                 return
             }
-            if self.session !== session, !self.show(session: session) {
-                return
+            if self.session !== session {
+                guard self.show(session: session) else {
+                    return
+                }
+                // The person asked for this profile, not for the account's newest conversation, which would close it.
+                self.supersedePendingNavigation()
             }
             self.parts.recording.record(.navigated(.profile(account, user)))
             if let click {

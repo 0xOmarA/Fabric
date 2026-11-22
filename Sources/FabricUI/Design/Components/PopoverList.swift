@@ -20,8 +20,6 @@ package final class PopoverListController: NSViewController {
     package var dismiss: (() -> Void)?
     /// Hears once that the popover closed, however it closed.
     package var onClose: (() -> Void)?
-    /// The view that takes the keyboard while the list shows, so Escape reaches `cancelOperation(_:)`.
-    package var keyboardTarget: NSView? { presented }
     /// Each line as laid out in the list's scrolling part, top first (tests read them).
     package var lines: [PopoverListLine] { presented?.lines ?? [] }
 
@@ -52,16 +50,38 @@ package final class PopoverListController: NSViewController {
         self.content = content
         self.feedback = feedback.map { AppKitPopoverListView.Feedback(view: $0.view, height: $0.height) }
         guard isViewLoaded else { return }
-        let window = AppKitFormWindow.containing(view)
-        let hadKeyboard = presented.map { window?.firstResponder === $0 } ?? false
+        let hadKeyboard = holdsKeyboard
         releaseAvatars()
         avatarViews.removeAll()
         presented?.removeFromSuperview()
         render(in: view)
         resize?(presentationSize)
-        if hadKeyboard, let presented {
-            window?.makeFirstResponder(presented)
+        if hadKeyboard {
+            takeKeyboard()
         }
+    }
+
+    /// The popover opened: its list takes the keyboard (B-109).
+    override package func viewDidAppear() {
+        super.viewDidAppear()
+        takeKeyboard()
+    }
+
+    /// Makes the popover's window key with the list as its first responder, so Tab, ⇧Tab and the arrows act inside
+    /// Poll Details and Escape closes it. The window under the popover keeps its own first responder, which has the
+    /// keyboard again once the popover closes.
+    package func takeKeyboard() {
+        guard isViewLoaded, let list = presented, let window = FormKit.window(of: view) else { return }
+        if window.canBecomeKey, !window.isKeyWindow {
+            window.makeKey()
+        }
+        window.makeFirstResponder(list)
+    }
+
+    /// Whether the shown list is its window's first responder.
+    private var holdsKeyboard: Bool {
+        guard isViewLoaded, let list = presented, let window = FormKit.window(of: view) else { return false }
+        return window.firstResponder === list
     }
 
     /// Places the current state in the retained popover root.

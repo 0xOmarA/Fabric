@@ -44,6 +44,35 @@ struct SidebarListControllerTests {
         list.rows.compactMap { $0.item?.id }
     }
 
+    /// The empty Direct Messages pane's New Message button takes the pane's own tone: Aqua on the light DMs pane in light
+    /// mode (it took the purple list's Dark Aqua and drew a white title on the light pane), Dark Aqua on the dark one.
+    @Test(arguments: [false, true])
+    func emptyDirectMessagesButtonFollowsThePanesTone(dark: Bool) async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = Self.id("room")
+        try await store.joinAll([ListsRoom(room: room, name: "Room")])
+        let window = RoomListWindow(store: store)
+        window.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let list = window.list
+        list.emptyAccountActions = { [StateAction(title: "New Message") {}] }
+        func state() -> SidebarEmptyFilterView? {
+            list.view.subviews.compactMap { $0 as? SidebarEmptyFilterView }.first
+        }
+        await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
+
+        // Act
+        list.sidebarPalette = .directMessages(contrast: .standard)
+        window.model.setFilter(.people)
+        await window.run { state()?.accessibilityLabel() == "No Direct Messages" }
+        let button = state()?.button
+
+        // Assert
+        #expect(button?.title == "New Message")
+        #expect(button?.appearance?.name == (dark ? .darkAqua : .aqua))
+        window.close()
+    }
+
     @Test func emptyFiltersNameTheirScopeAndExposeOnlyAvailableActions() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -1106,6 +1135,40 @@ struct SidebarListControllerTests {
         #expect(unloaded)
         #expect(firstHeight == 28)
         #expect(grown == 38)
+    }
+
+    /// Starring the open conversation far down the list moves its row into Favourites at the top; the header and the
+    /// selected row come into view together, so the person still sees the room they are in (B-106).
+    @Test func starringTheOpenRoomKeepsItsRowInView() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let rooms = (0..<40).map { Self.id("room\($0)") }
+        try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)") })
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        let chosen = try #require(list.shownRooms.last)
+        list.select(chosen)
+        let before = try checkedRow(try #require(list.row(of: chosen)), of: list.table.numberOfRows, "the chosen room")
+        list.table.scrollRowToVisible(before)
+        window.window.layoutIfNeeded()
+        let visibleBefore = list.table.rows(in: list.table.visibleRect).contains(before)
+
+        // Act
+        try await store.syncRoomAccountData(chosen, type: "m.tag", content: #"{"tags":{"m.favourite":{}}}"#)
+        await window.run { list.rows.first?.id == .header(.favourites) && window.scheduler.state == .paused }
+        window.window.layoutIfNeeded()
+        let visible = list.table.rows(in: list.table.visibleRect)
+        let after = list.row(of: chosen)
+        let header = list.rows.firstIndex { $0.id == .header(.favourites) }
+        let selected = list.table.selectedRow
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(visibleBefore && before > 20)
+        #expect(after.map { visible.contains($0) } == true && selected == after)
+        #expect(header.map { visible.contains($0) } == true)
     }
 
     /// A header that becomes the first when the scope changes takes its new height at once, with no animation, as

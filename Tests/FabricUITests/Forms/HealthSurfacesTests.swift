@@ -147,8 +147,12 @@ struct HealthSurfacesTests {
         _ = try #require(FabricComponents.ComponentGallery.bitmap(size: size, appearance: option) { _ in footer })
         let row = try #require(footer.rows.first)
         let link = try #require(row.button as? ContentLinkButton)
-        let textInk = try #require(Self.ink(in: row.label.attributedStringValue))
-        let linkInk = try #require(Self.ink(in: link.attributedTitle))
+        var inks: (text: NSColor?, link: NSColor?) = (nil, nil)
+        native.performAsCurrentDrawingAppearance {
+            inks = (Self.ink(in: row.label.attributedStringValue), Self.ink(in: link.attributedTitle))
+        }
+        let textInk = try #require(inks.text)
+        let linkInk = try #require(inks.link)
         let glyph = try #require(row.glyph as? NSImageView)
         let glyphInk = try #require(glyph.contentTintColor?.usingColorSpace(.sRGB))
         footer.show([line], palette: .listPane)
@@ -252,6 +256,37 @@ struct HealthSurfacesTests {
         #expect(shown.split.maxY == shown.banner.minY - gutter, "\(shown.split) over \(shown.banner)")
         #expect(withBar.banner.maxY == withBar.bar.minY - gutter, "\(withBar)")
         #expect(after == before)
+    }
+
+    /// Closing the last banner eases it out under the window's foot while the split view grows into its room (B-98):
+    /// halfway through, the split view's foot and the banner have both moved part of the way, the banner keeps its height
+    /// and stays in the field; at the end the banner is gone and the split view has the whole room, as before it showed.
+    @Test func closingTheLastFootBannerMovesTheSplitWithIt() throws {
+        // Arrange
+        let (shell, window) = FieldCoverTests.shell()
+        let before = shell.split.view.frame
+        shell.footBandExitAnimates = true
+        let banner = NSView()
+        shell.footBanner = banner
+        shell.view.layoutSubtreeIfNeeded()
+        let shown = (banner: banner.frame, split: shell.split.view.frame)
+
+        // Act
+        shell.footBanner = nil
+        let start = try #require(shell.footBandExitStart)
+        shell.advanceFootBandExit(at: start + ShellRootController.footBandExitDuration / 2)
+        let halfway = (banner: banner.frame, split: shell.split.view.frame, inField: banner.isDescendant(of: shell.view), reveal: shell.footBandReveal)
+        shell.advanceFootBandExit(at: start + ShellRootController.footBandExitDuration)
+        shell.view.layoutSubtreeIfNeeded()
+        let after = (split: shell.split.view.frame, inField: banner.isDescendant(of: shell.view), running: shell.footBandExitStart != nil)
+        window.close()
+
+        // Assert
+        #expect(halfway.inField && halfway.reveal > 0 && halfway.reveal < 1)
+        #expect(halfway.split.maxY > shown.split.maxY && halfway.split.maxY < before.maxY, "\(halfway.split)")
+        #expect(halfway.banner.minY > shown.banner.minY && halfway.banner.height == shown.banner.height, "\(halfway.banner)")
+        #expect(abs(halfway.banner.minY - halfway.split.maxY - FabricMetric[.cardGutter]) < 0.001, "\(halfway)")
+        #expect(!after.inField && !after.running && after.split == before)
     }
 
     /// The font of `text`'s first character.

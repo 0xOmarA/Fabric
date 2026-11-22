@@ -629,6 +629,9 @@ package final class MainWindowController: NSWindowController {
         pane.reportEvent = { [weak self] event, timeline in
             self?.presentReport(.event(timeline.room, event))
         }
+        pane.markUnreadFrom = { [weak self] event, timeline in
+            self?.markConversationUnread(from: event, timeline)
+        }
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
         }
@@ -789,11 +792,11 @@ package final class MainWindowController: NSWindowController {
             sidebarDisclosure: { [preferences = parts.preferences] in preferences.sidebarDisclosure(for: $0) },
             rejoinHeldRoom: { [weak self] room, session in self?.joinPreviewed(room, via: [], guests: false, in: session) },
             withdrawRoomRequest: { [weak self] room, session in self?.cancelRequest(room, in: session) },
-            followDecline: { [weak self] room, session in
+            followDecline: { [weak self] room, session, announce in
                 let navigation = self?.navigationTicket ?? 0
                 return { [weak self, weak session] in
                     if let self, let session {
-                        self.completeDeparture(from: room, in: session, navigation: navigation, toast: .invitationDeclined)
+                        self.completeDeparture(from: room, in: session, navigation: navigation, toast: announce ? .invitationDeclined : nil)
                     }
                 }
             },
@@ -1327,6 +1330,13 @@ package final class MainWindowController: NSWindowController {
         ticket == navigationTicket
     }
 
+    /// A destination the person chose in another account (a person's profile) supersedes every navigation still
+    /// pending, the first Home visit's newest conversation included, without the search and thread changes a
+    /// navigation to a conversation makes (`startNavigation()`).
+    func supersedePendingNavigation() {
+        navigationTicket += 1
+    }
+
     /// Takes down the question and the notice an older link left, before a newer one is read.
     func dropLinkSheets() {
         linkQuestion?.dismiss()
@@ -1549,8 +1559,9 @@ extension MainWindowController: DestinationNavigating {
     /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list and a view or space chosen
     /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
-    func startNavigation() -> Int {
+    package func startNavigation() -> Int {
         searchGivesWay()
+        searchField.giveWay()
         if threadCard.awaitsRoot {
             closeThread()
         }

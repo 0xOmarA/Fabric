@@ -86,6 +86,7 @@ extension MainWindowController {
     /// Shows the content of `tab`, which the header has just selected. Each tab is its own case, so a tab's content is
     /// connected without touching another's.
     private func showTab(_ tab: HeaderTab) {
+        searchField.giveWay()
         switch tab {
         case .messages:
             pane.showTabContent(nil)

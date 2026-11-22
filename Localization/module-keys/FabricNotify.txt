@@ -19,6 +19,7 @@ inviteBody
 missedVideoCall
 missedVoiceCall
 notificationFromUnverifiedDevice
+notificationGroupSenderAndAccount
 notificationHiddenTitle
 notificationNewActivity
 notificationNewMessage
@@ -36,6 +37,8 @@ quarantinedActivity
 responseNotSent
 responseNotSentGuestsNotAllowed
 roomSummary
+roomSummaryMoreMessages
+roomSummaryWithMentions
 unsupportedCall
 verificationRequestOwnDevice
 verificationRequestOwnDeviceUnsupported

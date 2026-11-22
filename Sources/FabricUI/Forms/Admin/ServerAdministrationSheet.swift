@@ -134,7 +134,7 @@ package final class ServerAdministrationSheet: FormSheetController {
     /// The sheet width chosen by the presenting window.
     private let sheetWidth: CGFloat
     /// Keeps the sessions at the same position when the moderation controls refresh.
-    private let sessions = AppKitFormViewport(spacing: 8)
+    private let sessions = AppKitFormViewport(spacing: AppKitFormLayout.listEntryGap)
     /// The device content already mounted in the viewport.
     private var mountedDevices: [ServerAdministrationDevice] = []
     /// Identifies the newest complete request for this particular sheet.

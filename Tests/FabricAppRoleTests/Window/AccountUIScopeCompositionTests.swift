@@ -148,7 +148,7 @@ struct AccountUIScopeCompositionTests {
         #expect(after.0.isEmpty)
         #expect(after.1 == false)
         #expect(after.2 == 0)
-        #expect(after.3 == [.message])
+        #expect(after.3.isEmpty, "a late act of the departed account now stops at the window before the scope: \(after.3)")
         #expect(Set(after.4) == Set(before.1))
         #expect(after.5 == [open.account.key])
         #expect(after.6 == before.5)

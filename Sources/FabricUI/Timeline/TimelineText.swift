@@ -28,6 +28,17 @@ nonisolated package enum TimelineText {
         SenderText.text(of: label).revealForDisplay()
     }
 
+    /// The account's action before its room-member name is available.
+    static var you: UserText { UserText(L10n.timelineYou()) }
+
+    /// An action starts with its actor even in a continuation row, preserving the body’s rich formatting.
+    static func emote(_ body: RichDocument, sender: UserText) -> RichDocument {
+        guard case .paragraph(let words)? = body.blocks.first else {
+            return RichDocument(blocks: [.paragraph([.text(sender)])] + body.blocks)
+        }
+        return RichDocument(blocks: [.paragraph([.text(sender), .text(" ")] + words)] + body.blocks.dropFirst())
+    }
+
     /// The one-line text of a row that shows no rich document: state changes, media, calls, placeholders, gaps.
     package static func summary(of content: TimelineItemContent, context: TimelineRowContext) -> String {
         switch content {

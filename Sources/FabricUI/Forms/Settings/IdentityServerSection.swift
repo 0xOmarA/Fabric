@@ -360,27 +360,6 @@ struct IdentityServerSheet: View {
     }
 }
 
-/// The sheet Server Settings show: the terms sheet while the identity server's terms are asked (over the Identity
-/// Server sheet when its check asked), else the Identity Server sheet.
-struct IdentityServerSheets: View {
-    /// The form.
-    let model: AccountFormModel
-
-    /// The sheet.
-    var body: some View {
-        if let leave = model.identityServerLeave {
-            IdentityServerLeaveSheet(model: model, state: leave)
-        } else if let terms = model.termsSheet {
-            IdentityTermsSheet(
-                terms: terms, agree: { model.perform(.identityServer(.agreeTerms)) }, decline: { model.perform(.identityServer(.declineTerms)) }
-            )
-            .id(terms)
-        } else {
-            IdentityServerSheet(model: model)
-        }
-    }
-}
-
 /// The question before leaving an identity server that may find the account (3.24.4, [C67], 420 pt): the addresses it
 /// may find the account by, each with a box, checked, that stops it there first; Continue stops the checked ones, then
 /// switches; a stop that fails says so and nothing switches; Cancel changes nothing.

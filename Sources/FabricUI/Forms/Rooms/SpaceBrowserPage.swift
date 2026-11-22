@@ -35,6 +35,8 @@ package final class SpaceBrowserPageController: NSViewController {
     package private(set) var roomRows: [RoomRowView] = []
     /// The stops the page linked last, in a window of its own.
     private var linkedStops: [NSView] = []
+    /// The scrolling documents watched so the key-view loop follows their rows (`PageKeyViews.watchDocuments`).
+    private var documentWatches: [NotificationObservation] = []
     /// Takes a child out of the space (3.16.5): each row's context menu offers Remove from Space while it is set, which
     /// the window does only for people whose power allows `m.space.child` in the space.
     package var remove: ((SpaceChild) -> Void)? {
@@ -70,6 +72,12 @@ package final class SpaceBrowserPageController: NSViewController {
     private let subtitle = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
     /// Join All's question over the page while it is asked or its pages load.
     package private(set) var question: JoinAllQuestionCard?
+    /// The keyboard and accessibility scope while the question covers the page.
+    private var questionFocus: FormQuestionFocus?
+    /// Whether the question holds the keyboard and the page's accessibility.
+    package var questionHoldsFocus: Bool { questionFocus != nil }
+    /// The responder before Join All disabled the page action.
+    private weak var focusBeforeQuestion: NSResponder?
     /// The dimmed page behind the question.
     private var scrim: ModalScrimView?
 
@@ -128,7 +136,13 @@ package final class SpaceBrowserPageController: NSViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         hover.laidOut()
+        if let question, questionFocus == nil {
+            focusQuestion(question)
+        }
         if placement != .page {
+            if documentWatches.isEmpty {
+                documentWatches = PageKeyViews.watchDocuments(in: view) { [weak self] in self?.view.needsLayout = true }
+            }
             linkedStops = PageKeyViews.link(view, replacing: linkedStops)
         }
     }
@@ -275,6 +289,7 @@ package final class SpaceBrowserPageController: NSViewController {
         scrim = nil
         question = nil
         guard let stage else {
+            endQuestionFocus()
             return
         }
         let cover = ModalScrimView()
@@ -285,7 +300,41 @@ package final class SpaceBrowserPageController: NSViewController {
         SpaceJoinAllLayout.present(card: card, on: cover, in: view)
         scrim = cover
         question = card
+        focusQuestion(card)
+    }
+
+    /// Takes the keyboard and exposes only the current question while the scrim is present.
+    private func focusQuestion(_ card: JoinAllQuestionCard) {
+        if questionFocus == nil, let window = FormKit.window(of: view) {
+            questionFocus = FormQuestionFocus(page: view, window: window, previous: focusBeforeQuestion, questionKey: { event in
+                if ShellWindow.isEscape(event) { return .dismiss }
+                return ShellWindow.tabDirection(of: event) == nil ? nil : .advance
+            }) { [weak self] in
+                self?.model.cancelJoinAll()
+            }
+        }
+        guard let questionFocus else { return }
+        questionFocus.present(card, cancel: card.cancelButton, confirm: card.joinButton)
         AccessibilityNotificationIsland.post(.created, for: card)
+    }
+
+    /// Routes Tab (moves between the question's buttons) or Escape (cancels it); false when no question holds focus.
+    @discardableResult
+    package func routeQuestionKey(escape: Bool) -> Bool {
+        questionFocus?.route(escape ? .dismiss : .advance) ?? false
+    }
+
+    /// Restores the page after a question goes away or the user leaves this surface.
+    private func endQuestionFocus() {
+        questionFocus?.end()
+        questionFocus = nil
+        focusBeforeQuestion = nil
+    }
+
+    /// The question must stop capturing keys when the page leaves the window's active content.
+    override package func viewDidDisappear() {
+        super.viewDidDisappear()
+        endQuestionFocus()
     }
 
     /// Load More, centred under the group while the space has further pages (3.16.3).
@@ -337,8 +386,6 @@ package final class SpaceBrowserPageController: NSViewController {
             trailing.append(spinner)
         } else if state.knocked.contains(child.id) || (child.knocked && !joined) {
             caption = FormsCopy.requestSent
-        } else if !joined && state.queued.contains(child.id) {
-            caption = FormsCopy.joinQueued
         } else if !joined {
             switch child.offer(in: model.space) {
             case .join: lit.append(button(FormsCopy.join, for: child, action: #selector(joinPressed(_:))))
@@ -407,6 +454,7 @@ package final class SpaceBrowserPageController: NSViewController {
 
     /// Join All was pressed.
     @objc private func joinAllPressed() {
+        focusBeforeQuestion = FormKit.window(of: view)?.firstResponder
         model.joinAll()
     }
 

@@ -202,6 +202,15 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver.showQuery(text)
     }
 
+    /// Another destination won while the field had the keyboard and its suggestions were open, unsubmitted: the
+    /// keyboard leaves the field, which closes the panel as any focus change does, and the typed text stays (C-366).
+    package func giveWay() {
+        guard focused, let window, isField(window.firstResponder) else {
+            return
+        }
+        window.makeFirstResponder(nil)
+    }
+
     /// Clears the query and closes the panel.
     package func clear() {
         people?.clear()

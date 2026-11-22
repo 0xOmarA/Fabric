@@ -36,6 +36,15 @@ package final class ReactionsListController: NSViewController {
     private let wait: @MainActor () async throws -> Void
     /// The native presenter follows the view's fitted height as the data arrives.
     package var fitPopover: (CGSize) -> Void = { _ in }
+    /// The height the list asks for before its presenter's limit.
+    package var naturalHeight: CGFloat { surface.naturalHeight }
+    /// The shortest list worth showing: the title and two rows.
+    package var minimumHeight: CGFloat { surface.minimumHeight }
+    /// The tallest the presenter has room for (C-415); the people scroll past it.
+    package var heightLimit: CGFloat {
+        get { surface.heightLimit }
+        set { surface.heightLimit = newValue }
+    }
     /// The shared result surface.
     private lazy var surface = ReactionsPopoverView(
         title: L10n.reactionsListTitle(),
@@ -45,10 +54,11 @@ package final class ReactionsListController: NSViewController {
         FabricColor.resolved(SkeletonSurface.card.role, in: DesignAppearance(appearance)).color
     }
 
-    /// A list of `reactions`' people, reading until `show(_:)` gives them.
+    /// A list of `reactions`' people, reading until `show(_:)` gives them. `wait` ends the grace period before the
+    /// loading rows appear, on the host's clock; without one the grace period never ends and only the headers show.
     package init(
         reactions: [ReactionItem], times: TimeFormatter, avatars: (any RoomAvatarImages)? = nil,
-        wait: @escaping @MainActor () async throws -> Void = { try await Task.sleep(for: MotionToken.loadingDelay.duration) }
+        wait: @escaping @MainActor () async throws -> Void = { throw CancellationError() }
     ) {
         self.reactions = reactions
         self.times = times

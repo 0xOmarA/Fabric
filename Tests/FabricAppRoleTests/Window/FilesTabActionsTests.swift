@@ -170,7 +170,14 @@ struct FilesTabActionsTests {
     /// button leaves the grid and the bar hides. → moves the selection to the next tile and the bar with it.
     @Test func keyboardShowsTheSelectedTilesBarAndTabWalksItsButtons() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, extra: (0..<6).map(FilesTabCompositionTests.photo))
+        let png = try Self.png()
+        // The photos' files are served, so Save… is not waiting for an original (C-260) and takes its stop.
+        let open = try await OpenWindow.launch(rooms: 2, extra: (0..<6).map(FilesTabCompositionTests.photo)) { scene, _ in
+            for path in ["/_matrix/client/v1/media/", "/_matrix/media/v3/"] {
+                scene.transport.answer(.get, pathPrefix: path + "download/fabric.test/pic", status: 200, bytes: png)
+                scene.transport.answer(.get, pathPrefix: path + "thumbnail/fabric.test/pic", status: 200, bytes: png)
+            }
+        }
         let tab = try await Self.showFilesTab(in: open, count: 6)
         let window = try #require(open.window.window as? ShellWindow)
         window.keyboardNavigation = { true }

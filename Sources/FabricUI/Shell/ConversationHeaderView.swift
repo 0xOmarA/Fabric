@@ -1123,7 +1123,8 @@ package final class ConversationHeaderView: NSView {
                 ? ConversationHeaderChrome.extraCountWidth(
                     button.attributedTitle, label: tab.label, countFont: FabricFont.font(.headerTabCount),
                     measure: { HeaderTabCell.ink(of: $0).width }) : 0
-            x = button.frame.maxX + Self.tabPitchGap + countRoom
+            // The pin count's reserved room is a measured width: the next tab still starts on a whole point.
+            x = (button.frame.maxX + Self.tabPitchGap + countRoom).rounded(.up)
         }
         underline.isHidden = !underlined
     }

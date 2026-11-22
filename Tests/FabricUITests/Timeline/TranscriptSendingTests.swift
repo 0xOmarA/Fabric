@@ -63,14 +63,17 @@ struct TranscriptSendingTests {
         let fixes = try phases.enumerated().map { index, phase in try #require(SendingFixes(try Self.echoItem("f\(index)", phase: phase), server: "example.org")) }
 
         // Assert
-        #expect(fixes.map(\.inline) == [.tryAgain, .tryAgain, .tryAgain, .tryAgain, .tryAgain, .tryAgain, nil, nil, .tryAgain, .sendAsFile, nil])
+        #expect(fixes.map(\.inline) == [.tryAgain, nil, .tryAgain, .tryAgain, .tryAgain, .tryAgain, nil, nil, .tryAgain, .sendAsFile, nil])
         #expect(
             fixes.map(\.actions) == [
-                [.tryAgain, .deleteUnsent, .copy], [.tryAgain, .deleteUnsent, .copy], [.learnMore, .tryAgain, .deleteUnsent, .copy],
+                [.tryAgain, .deleteUnsent, .copy], [.deleteUnsent, .copy], [.learnMore, .tryAgain, .deleteUnsent, .copy],
                 [.tryAgain, .deleteUnsent, .copy], [.contactAdministrator, .tryAgain, .deleteUnsent, .copy], [.tryAgain, .deleteUnsent, .copy],
                 [.deleteUnsent, .copy], [.deleteUnsent, .copy], [.tryAgain, .deleteUnsent], [.sendAsFile, .deleteUnsent, .copy], [.sendAnyway, .deleteUnsent],
             ])
         #expect(fixes[0].reasons == ["Your server didn't respond, so this message wasn't sent."])
+        #expect(fixes[1].reasons == ["You are not allowed to do that here."])
+        let refused = try Self.echoItem("refused", phase: phases[1])
+        #expect(SendingState(refused) == .failure("Not delivered · You are not allowed to do that here."))
         #expect(fixes[2].reasons.map(Self.withoutIsolates) == ["You've reached a limit on your account at example.org.", "Your server says this limit can be raised."])
         #expect(fixes[5].reasons.map(Self.withoutIsolates) == ["example.org has reached a usage limit.", "Administrator: call Sam"])
         #expect(SendingFixes(try Self.echoItem("sent", phase: .sent(try EventId("$sent"))), server: "example.org") == nil)

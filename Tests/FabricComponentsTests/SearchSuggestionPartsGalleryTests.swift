@@ -28,7 +28,7 @@ struct SearchSuggestionPartsGalleryTests {
         chips.selected = 0
         let heading = SearchSuggestionHeader(title: "Recent searches", actionTitle: "Clear", font: font, palette: palette)
         let notice = SearchSuggestionNotice(
-            title: "Some messages are still being indexed", image: NSImage(systemSymbolName: "exclamationmark.circle", accessibilityDescription: nil),
+            title: "Can't read the date “2026-99-99”", image: NSImage(systemSymbolName: "exclamationmark.circle", accessibilityDescription: nil),
             font: font, palette: palette)
         let recent = SearchSuggestionRow(
             message: false, portrait: NSView(), removeImage: NSImage(systemSymbolName: "xmark", accessibilityDescription: nil),

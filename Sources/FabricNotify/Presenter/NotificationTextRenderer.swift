@@ -16,7 +16,7 @@ internal import FabricVoIP
 ///
 /// | Text | Title | Subtitle | Body |
 /// |------|-------|----------|------|
-/// | message, placeholder | room, or the sender in a two-member room | sender in group rooms | preview, "New message" |
+/// | message, placeholder | room, or the sender in a direct conversation | sender in groups and account when several are signed in | preview, "New message" |
 /// | message from another user's session | as a message | as a message | "Unconfirmed sender, via" the owner's user ID, then the preview on its own line (alone at `senderOnly`) |
 /// | message from an unverified device | as a message | as a message | "Alice sent a message from an unverified device", no preview |
 /// | message in clear in an encrypted room | as a message | as a message | "Not encrypted", then the preview on its own line (alone at `senderOnly`) |
@@ -38,9 +38,14 @@ package struct NotificationTextRenderer: Sendable {
 
     /// The rendered text of a ledger notification.
     package func render(_ text: NotificationText) -> RenderedNotificationText {
+        render(text, accountForSubtitle: nil)
+    }
+
+    /// Renders the text using the account's conversation kind and optional multi-account qualifier. Hidden previews have neither.
+    package func render(_ text: NotificationText, accountForSubtitle account: UserId?, isDirect: Bool = false) -> RenderedNotificationText {
         switch text {
         case .message(let room, let sender, let preview):
-            return conversation(room: room, sender: sender, body: body(of: preview, sender: sender))
+            return conversation(room: room, sender: sender, account: account, isDirect: isDirect, body: body(of: preview, sender: sender))
         case .messageViaOtherUsersDevice(let room, let sender, let owner, let preview):
             let warning = L10n.notificationUnconfirmedSenderVia(owner: UserText(owner.user.rawValue), resolver: resolver)
             let shown: String =
@@ -48,7 +53,7 @@ package struct NotificationTextRenderer: Sendable {
                 case .hidden: warning
                 case .text, .emote, .media, .file, .poll: warning + "\n" + body(of: preview, sender: sender)
                 }
-            return conversation(room: room, sender: sender, body: shown)
+            return conversation(room: room, sender: sender, account: account, isDirect: isDirect, body: shown)
         case .messageNotEncrypted(let room, let sender, let preview):
             let warning = L10n.notificationNotEncrypted(resolver: resolver)
             let shown: String =
@@ -56,11 +61,14 @@ package struct NotificationTextRenderer: Sendable {
                 case .hidden: warning
                 case .text, .emote, .media, .file, .poll: warning + "\n" + body(of: preview, sender: sender)
                 }
-            return conversation(room: room, sender: sender, body: shown)
+            return conversation(room: room, sender: sender, account: account, isDirect: isDirect, body: shown)
         case .messageFromUnverifiedDevice(let room, let sender):
-            return conversation(room: room, sender: sender, body: L10n.notificationFromUnverifiedDevice(sender: sender.userText, resolver: resolver))
+            return conversation(
+                room: room, sender: sender, account: account, isDirect: isDirect,
+                body: L10n.notificationFromUnverifiedDevice(sender: sender.userText, resolver: resolver))
         case .newMessage(let room, let sender):
-            return conversation(room: room, sender: sender, body: L10n.notificationNewMessage(resolver: resolver))
+            return conversation(
+                room: room, sender: sender, account: account, isDirect: isDirect, body: L10n.notificationNewMessage(resolver: resolver))
         case .invite(let room, let inviter):
             return roomTitled(room, body: L10n.inviteBody(inviter: inviter.userText, resolver: resolver))
         case .incomingCall(let room, let caller, .voice):
@@ -76,7 +84,7 @@ package struct NotificationTextRenderer: Sendable {
         case .unsupportedCall(let room, let caller):
             return roomTitled(room, body: L10n.unsupportedCall(caller: caller.userText, resolver: resolver))
         case .summary(let room, let count):
-            return roomTitled(room, body: L10n.roomSummary(room: RoomLabelText.userText(room), count: count.messages, resolver: resolver))
+            return roomTitled(room, body: summary(room, count: count))
         case .activity:
             return fabricTitled(body: L10n.notificationNewActivity(resolver: resolver))
         case .verificationRequest(_, .ownDevice, true):
@@ -109,14 +117,18 @@ package struct NotificationTextRenderer: Sendable {
         }
     }
 
-    /// A message or placeholder: the sender is the title in a two-member room, the subtitle elsewhere.
-    private func conversation(room: RoomLabel, sender: SenderLabel, body: String) -> RenderedNotificationText {
-        switch RoomLabelText.shape(of: room) {
-        case .twoMember:
-            RenderedNotificationText(title: Self.isolated(sender.userText), subtitle: nil, body: body)
-        case .group:
-            RenderedNotificationText(title: RoomLabelText.title(room), subtitle: Self.isolated(sender.userText), body: body)
+    /// A message or placeholder titles a direct conversation with its sender. Groups give the room its own title.
+    private func conversation(room: RoomLabel, sender: SenderLabel, account: UserId?, isDirect: Bool, body: String) -> RenderedNotificationText {
+        if isDirect {
+            let subtitle = account.map { Self.isolated(UserText($0.rawValue)) }
+            return RenderedNotificationText(title: Self.isolated(sender.userText), subtitle: subtitle, body: body)
         }
+        let subtitle = if let account {
+            L10n.notificationGroupSenderAndAccount(sender: sender.userText, account: account.rawValue, resolver: resolver)
+        } else {
+            Self.isolated(sender.userText)
+        }
+        return RenderedNotificationText(title: RoomLabelText.title(room), subtitle: subtitle, body: body)
     }
 
     /// A text titled with its room.
@@ -127,6 +139,15 @@ package struct NotificationTextRenderer: Sendable {
     /// A text titled "Fabric", for texts that name no room.
     private func fabricTitled(body: String) -> RenderedNotificationText {
         RenderedNotificationText(title: L10n.notificationHiddenTitle(resolver: resolver), subtitle: nil, body: body)
+    }
+
+    /// The known message count, the mention subtotal when present, and the separate unfilled-gap notice (PN 1.7.5).
+    private func summary(_ room: RoomLabel, count: SummaryCount) -> String {
+        let title = RoomLabelText.userText(room)
+        let headline = count.mentions > 0
+            ? L10n.roomSummaryWithMentions(room: title, count: count.messages, mentions: count.mentions, resolver: resolver)
+            : L10n.roomSummary(room: title, count: count.messages, resolver: resolver)
+        return count.more == .unfilledGap ? headline + "\n" + L10n.roomSummaryMoreMessages(resolver: resolver) : headline
     }
 
     /// The body of a message preview.
@@ -172,22 +193,6 @@ package struct RenderedNotificationText: Sendable, Equatable {
 package enum RoomLabelText {
     /// A template that is one text argument: the argument isolated, nothing else.
     static let alone = L10nTemplate(segments: [.placeholder(L10nPlaceholder(position: .p1, kind: .text))])
-
-    /// Whether the room reads as a conversation with one other person (heroes of one, nobody else) or a group.
-    enum Shape {
-        /// A two-member room.
-        case twoMember
-        /// Any other room.
-        case group
-    }
-
-    /// The shape of a room by its label.
-    static func shape(of room: RoomLabel) -> Shape {
-        switch room.name {
-        case .heroes(let names, let others) where names.count == 1 && others == 0: .twoMember
-        case .heroes, .named, .alias, .empty, .invitedBy, .roomId: .group
-        }
-    }
 
     /// The title of a room: its name, alias, heroes, former members or inviter, isolated.
     static func title(_ room: RoomLabel) -> String {

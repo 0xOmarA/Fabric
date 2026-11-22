@@ -140,11 +140,12 @@ package final class WindowHealth {
         }
     }
 
-    /// A Mentions card has a different backing surface from the room list.
+    /// The Mentions card and the Direct Messages pane have a neutral backing surface, not the room list's wash: their
+    /// lines take the window's ink, so they stay readable on the light Direct Messages pane.
     private var sidebarPalette: HealthLinePalette {
         guard let window, let session = window.session else { return .listPane }
         if case .restricted(.locked, _) = session.health.restriction { return .listPane }
-        return window.mentionsList == nil ? .listPane : .mentions
+        return window.mentionsList == nil && session.listView.tab != .directMessages ? .listPane : .mentions
     }
 
     /// Updates the footer when the sidebar switches surfaces without changing any health facts.

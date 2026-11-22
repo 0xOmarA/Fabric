@@ -88,10 +88,13 @@ package struct PresenterRequest: Sendable, Equatable {
 
     /// The presenter request of a ledger row's `request`, with the sound and interruption the reconciler decided
     /// (the payload's own, or silent and passive for a stale first present, PN 1.8.3).
-    package init(presenting request: PresentationRequest, sound: NotificationSound, interruption: Interruption, renderer: NotificationTextRenderer) {
+    package init(
+        presenting request: PresentationRequest, sound: NotificationSound, interruption: Interruption, renderer: NotificationTextRenderer,
+        accountForSubtitle: UserId? = nil, isDirect: Bool = false
+    ) {
         self.init(
             identifier: request.identifier, threadIdentifier: request.group.threadIdentifier, category: request.category,
-            content: renderer.render(request.text), sound: sound, interruption: interruption,
+            content: renderer.render(request.text, accountForSubtitle: accountForSubtitle, isDirect: isDirect), sound: sound, interruption: interruption,
             activation: ActivationURL(.notification(request.destination)), relevance: request.relevance, marker: .plain)
     }
 }

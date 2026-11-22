@@ -109,7 +109,7 @@ struct RenderAuditTests {
         // Arrange
         let window = FixtureWindows.make()
         let content = try #require(window.contentView)
-        let fieldState = FieldState(options: .fixed(.standard), keyState: .notKey)
+        let fieldState = FieldState(theme: .aubergine, options: .fixed(.standard), keyState: .notKey)
         let fieldView = FieldView(state: fieldState, frame: content.bounds)
         content.addSubview(fieldView)
         let accessory = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 400, y: 20, width: 600, height: 60))
