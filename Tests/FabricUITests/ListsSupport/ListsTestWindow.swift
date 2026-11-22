@@ -65,7 +65,7 @@ final class TimelineWindow {
     /// `reader` when given and the store's readers otherwise, whose text layout counts its work on `meter`, and whose
     /// timeline counts its tasks in `census`. With `holding: .threadCard` the window's content is a thread card
     /// (`ThreadCardController`, as the main window's right card holds it) whose timeline is built over the same services.
-    /// With `manualMotion`, the timeline also uses `time` for motion delays.
+    /// With `manualMotion`, the timeline uses `time` and its tracked activity for motion delays.
     init(
         store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
         inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout(),
@@ -89,11 +89,12 @@ final class TimelineWindow {
         let announcer = announcer
         let poster = poster
         let scheduler = scheduler
+        let timelineCensus = manualMotion ? ResourceCensus(activity: time.activity) : census
         let environment = { (actions: any TimelineActionHandling, typing: @escaping (NSEvent) -> TypingDisposition) in
             TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
                 actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: typing,
-                census: census, today: today, previews: previews, animationTime: manualMotion ? time.timeSource : nil)
+                census: timelineCensus, today: today, previews: previews, animationTime: manualMotion ? time.timeSource : nil)
         }
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

@@ -628,8 +628,6 @@ package final class RailView: NSView {
     /// The space region under the tabs, holding the space tiles, which scroll under the fixed tabs.
     package let spaceRegion = WindowFieldSurface.RailViewport(
         measure: RailSpaceLayout.measure, frame: CGRect(x: 0, y: 0, width: FabricMetric[.railWidth], height: 600))
-    /// Relays scroll changes from the hosted native clip to the region's fades.
-    private var spaceScrolling: NotificationObservation?
     /// The 24 pt hairline between Mentions and the first space, shown while the account has spaces.
     package let spaceHairline = WindowFieldSurface.RailColumn.rule()
     /// The window's measured rail placements.
@@ -824,15 +822,6 @@ package final class RailView: NSView {
     package func showSpaces(_ region: NSView?) {
         spaceTiles = nil
         spaceRegion.show(region)
-        spaceScrolling = (region as? NSScrollView).map { scroll in
-            let clip = scroll.contentView
-            clip.postsBoundsChangedNotifications = true
-            return NotificationObservation(
-                center: .default, names: [NSView.boundsDidChangeNotification], object: clip, delivery: .duringPost
-            ) { [weak self] in
-                self?.placeFades()
-            }
-        }
         spaceRegionChanged()
     }
 

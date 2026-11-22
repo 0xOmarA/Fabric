@@ -33,13 +33,14 @@ struct MentionsEndLineTests {
         let waiting = (empty: list.showsEmptyState, rows: list.table.numberOfRows, line: list.endCell?.line.stringValue)
         server.answer(.stored(OlderMentionsPage(reported: 0, added: 0, next: .end)))
         await open.scene.settle { list.older == .none }
-        let ended = (empty: list.showsEmptyState, line: list.endLine)
+        let ended = (empty: list.showsEmptyState, line: list.endLine, asked: server.asked)
+        server.finish()
         host.close()
         await open.close()
 
         // Assert
         #expect(waiting.empty == false && waiting.rows == 1 && waiting.line == "Loading older mentions…")
-        #expect(ended.empty && ended.line == "No older mentions.")
+        #expect(ended.empty && ended.line == "No older mentions." && ended.asked == 1)
     }
 
     /// A failed request shows its line and Try Again, and asks nothing more by itself; pressing Try Again asks again.
@@ -59,6 +60,7 @@ struct MentionsEndLineTests {
         let retried = server.asked
         server.answer(.stored(OlderMentionsPage(reported: 0, added: 0, next: .end)))
         await open.scene.settle { list.older == .none }
+        server.finish()
         host.close()
         await open.close()
 
@@ -82,6 +84,7 @@ struct MentionsEndLineTests {
         list.view.layoutSubtreeIfNeeded()
         await open.scene.settle { true }
         let ended = (empty: list.showsEmptyState, rows: list.table.numberOfRows, line: list.endLine, cell: list.endCell, asked: server.asked)
+        server.finish()
         host.close()
         await open.close()
 
@@ -113,6 +116,7 @@ struct MentionsEndLineTests {
         list.view.layoutSubtreeIfNeeded()
         await open.scene.settle { true }
         let ended = (empty: list.showsEmptyState, line: list.endLine, shown: list.endCell?.line.stringValue)
+        server.finish()
         host.close()
         await open.close()
 
@@ -250,8 +254,8 @@ enum TestUndecryptableWrite: StoreStatement {
 
 /// A server whose answers the test gives one at a time: each request waits until `answer(_:)`.
 final class HeldOlderMentions: OlderMentionsRequesting {
-    /// The requests made, and those waiting for an answer.
-    private let state = Mutex<(asked: Int, waiting: [CheckedContinuation<OlderMentionsResult, Never>])>((0, []))
+    /// The requests made, the parked requests, and whether the test finished.
+    private let state = Mutex<(asked: Int, waiting: [TrackedResumer<OlderMentionsResult, Never>], finished: Bool)>((0, [], false))
 
     /// The requests made so far.
     var asked: Int {
@@ -264,13 +268,25 @@ final class HeldOlderMentions: OlderMentionsRequesting {
         waiter?.resume(returning: result)
     }
 
-    /// Waits for the test's answer.
+    /// Ends any unanswered requests before the window closes.
+    func finish() {
+        let waiters = state.withLock { state in
+            state.finished = true
+            defer { state.waiting.removeAll() }
+            return state.waiting
+        }
+        waiters.forEach { _ = $0.resume(returning: .notOwned) }
+    }
+
+    /// Parks the request in the same activity as the window's test clock.
     func olderMentions(from token: String?) async -> OlderMentionsResult {
-        await withCheckedContinuation { continuation in
-            state.withLock { state in
+        await TrackedContinuation.wait { (resumer: TrackedResumer<OlderMentionsResult, Never>) in
+            let finished = state.withLock { state in
                 state.asked += 1
-                state.waiting.append(continuation)
+                if !state.finished { state.waiting.append(resumer) }
+                return state.finished
             }
+            if finished { _ = resumer.resume(returning: .notOwned) }
         }
     }
 }

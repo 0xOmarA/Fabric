@@ -74,7 +74,7 @@ package final class RightCardTransition {
     }
 
     /// Keeps the old conversation visible beside the sliding card even when AppKit has already collapsed its item.
-    private func coverStackedConversation(_ outgoing: NSImageView, in host: NSView, from start: CGRect, rightToLeft: Bool, duration: TimeInterval) {
+    private func coverStackedConversation(_ outgoing: NSView, in host: NSView, from start: CGRect, rightToLeft: Bool, duration: TimeInterval) {
         let clip = RightCardPictureClip(frame: start, flipped: host.isFlipped)
         guard let layer = install(clip, in: host) else { return }
         clip.addSubview(outgoing)
@@ -92,7 +92,7 @@ package final class RightCardTransition {
 
     /// Keeps the old words at their original size and clips them to the divider while the new wrapping comes through.
     private func blendConversation(
-        _ outgoing: NSImageView, in host: NSView, endingAt end: CGRect, from start: CGRect, rightToLeft: Bool, duration: TimeInterval
+        _ outgoing: NSView, in host: NSView, endingAt end: CGRect, from start: CGRect, rightToLeft: Bool, duration: TimeInterval
     ) {
         let clip = RightCardPictureClip(frame: end, flipped: host.isFlipped)
         guard let layer = install(clip, in: host) else { return }
@@ -135,7 +135,7 @@ package final class RightCardTransition {
     }
 
     /// Captures the previous view at its native size and position in the shell.
-    private func snapshot(of view: NSView, in host: NSView) -> NSImageView? {
+    private func snapshot(of view: NSView, in host: NSView) -> NSView? {
         let bounds = view.bounds
         guard !view.isHiddenOrHasHiddenAncestor, bounds.width > 0, bounds.height > 0,
             let rep = view.bitmapImageRepForCachingDisplay(in: bounds)
@@ -143,11 +143,7 @@ package final class RightCardTransition {
         view.cacheDisplay(in: bounds, to: rep)
         let image = NSImage(size: bounds.size)
         image.addRepresentation(rep)
-        let picture = RightCardPicture(frame: view.convert(bounds, to: host))
-        picture.image = image
-        picture.setAccessibilityElement(false)
-        picture.cell?.setAccessibilityElement(false)
-        return picture
+        return RightCardPicture(image: image, frame: view.convert(bounds, to: host))
     }
 
     /// Adds a temporary picture above the mounted split.
@@ -167,7 +163,25 @@ package final class RightCardTransition {
 }
 
 /// An outgoing card image has no controls of its own.
-private final class RightCardPicture: NSImageView {
+private final class RightCardPicture: NSView {
+    /// The outgoing layout at its native size.
+    private let image: NSImage
+
+    /// The picture is decorative while the real card retains its keyboard stops.
+    init(image: NSImage, frame: NSRect) {
+        self.image = image
+        super.init(frame: frame)
+        setAccessibilityElement(false)
+    }
+
+    /// The transition creates its own pictures in code.
+    required init?(coder: NSCoder) { nil }
+
+    /// Draws the old layout at its native size.
+    override func draw(_ dirtyRect: NSRect) {
+        image.draw(in: bounds)
+    }
+
     /// The installed card layout owns the pointer.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

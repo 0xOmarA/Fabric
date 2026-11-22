@@ -173,8 +173,7 @@ package final class PinnedMessageCard: NSView {
     package var placeholder: NSView? {
         didSet {
             oldValue?.removeFromSuperview()
-            /// The replacement is mounted inside the same card.
-            if let placeholder { addSubview(placeholder) }
+            if let replacement = placeholder { addSubview(replacement) }
             needsLayout = true
         }
     }

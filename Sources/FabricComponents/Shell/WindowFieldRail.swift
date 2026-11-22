@@ -78,6 +78,8 @@ extension WindowFieldSurface {
         package var contentHeight: () -> CGFloat? = { nil }
         /// The common pitch and fade geometry.
         private let measure: RailPitch
+        /// Updates the two fades as the live clip moves.
+        private var scrollObservation: (any NSObjectProtocol)?
 
         /// Places one scroll region, retaining both field fades as its host changes.
         package init(measure: RailPitch, frame: CGRect = .zero) {
@@ -93,6 +95,11 @@ extension WindowFieldSurface {
 
         /// The rail supplies its scroll region in code.
         package required init?(coder: NSCoder) { nil }
+
+        /// Removing the region also removes its native scroll observation.
+        isolated deinit {
+            if let scrollObservation { NotificationCenter.default.removeObserver(scrollObservation) }
+        }
 
         /// Coordinates follow the top-down window field.
         override package var isFlipped: Bool { true }
@@ -111,9 +118,21 @@ extension WindowFieldSurface {
 
         /// Keeps the new scroll region below the two field overlays.
         package func show(_ region: NSView?) {
+            if let scrollObservation {
+                NotificationCenter.default.removeObserver(scrollObservation)
+                self.scrollObservation = nil
+            }
             self.region?.removeFromSuperview()
             self.region = region
             if let region { addSubview(region, positioned: .below, relativeTo: topFade) }
+            if let clip = (region as? NSScrollView)?.contentView {
+                clip.postsBoundsChangedNotifications = true
+                scrollObservation = NotificationCenter.default.addObserver(
+                    forName: NSView.boundsDidChangeNotification, object: clip, queue: nil
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.placeFades() }
+                }
+            }
             needsLayout = true
         }
 
