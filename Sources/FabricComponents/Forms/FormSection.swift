@@ -76,6 +76,33 @@ package struct FormSectionBreak: View {
     }
 }
 
+/// A column whose visible sections always have the same measured break between them.
+package struct FormSectionStack<Sections: View>: View {
+    /// The section rule's appearance-aware ink.
+    private let ink: Color
+    /// The visible sections, in reading order.
+    private let sections: Sections
+
+    /// Supplies whole sections. A conditional section can omit itself before the column adds its breaks.
+    package init(ink: Color, @ViewBuilder sections: () -> Sections) {
+        self.ink = ink
+        self.sections = sections()
+    }
+
+    /// Inserts the shared break between sections with no gap at either end.
+    package var body: some View {
+        Group(subviews: sections) { parts in
+            VStack(alignment: .leading, spacing: 0) {
+                let first = parts.first?.id
+                ForEach(parts) { section in
+                    if section.id != first { FormSectionBreak(ink: ink) }
+                    section
+                }
+            }
+        }
+    }
+}
+
 /// The vertical rhythm of a form body's fields, status, or supporting copy.
 nonisolated package enum FormSectionBodyStyle {
     /// Related controls whose own rows already include their insets.
