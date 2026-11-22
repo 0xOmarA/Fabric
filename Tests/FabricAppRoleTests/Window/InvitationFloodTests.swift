@@ -229,6 +229,38 @@ struct InvitationFloodTests {
         #expect(afterConfirm == [1, 1, 1, 0, 0])
     }
 
+    /// A command left in a previously valid menu explains why the smaller current list can no longer use it.
+    @Test func declineAllExplainsWhenTheInvitationListShrinksBeforeThePress() async throws {
+        // Arrange
+        let first = try RoomId("!first-invite:example.org")
+        let second = try RoomId("!second-invite:example.org")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            for room in [first, second] {
+                try await scene.invite(to: room, stripped: Self.stripped(from: "@river:example.org", name: "Garden Club"), in: account.key)
+            }
+        }
+        await open.waitUntilOwned()
+        await open.scene.settle { open.session.list.displayed.filter { $0.section == .invites }.count == 2 }
+        let item = try #require(open.session.list.displayed.first { $0.id == first })
+        let menu = try #require(open.window.sidebarMenu(for: .room(item, in: .invitations)))
+        let bulk = try #require(menu.items.first { $0.title == L10n.invitationsDeclineAll() })
+        let action = try #require(bulk.action)
+
+        // Act
+        try await open.scene.leave(second, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
+        await open.scene.settle { open.session.list.displayed.filter { $0.section == .invites }.count == 1 }
+        NSApp.sendAction(action, to: bulk.target, from: bulk)
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        let messages = open.scene.prompts.informations
+        let confirmations = open.scene.prompts.confirmations
+        let declines = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/\(first.rawValue)/leave")
+        await open.close()
+
+        // Assert
+        #expect(messages == ["Your invitations changed. Fewer than two remain."])
+        #expect(confirmations.isEmpty && declines == 0)
+    }
+
     /// An invitation whose stripped state names no inviter offers nothing to block: its bar has Decline and Accept, and
     /// its row's menu has no Block….
     @Test func anInvitationNamingNoInviterOffersNoBlock() async throws {

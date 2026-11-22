@@ -1536,30 +1536,39 @@ package final class AccountSession {
     /// Decline All Invitations… (hostile-input B17): reads from the store, at the press, every invitation the
     /// Invitations section lists (`ShownInvitations`: never a request to join, a dismissed or a hidden invitation, and
     /// not only the rows the sidebar has loaded), asks first with their count, and only after Decline All declines each,
-    /// one after another through the departure queue, which paces them; nothing is asked or sent for fewer than two, and
-    /// Cancel sends nothing.
+    /// one after another through the departure queue. A changed list or unreadable store is explained at the window
+    /// before there is any question or command.
     package func declineAllInvitations() {
+        guard drawsInWindow, capabilities.current.availability(of: .declineInvite) == .offered else { return }
         let readers = surface.readers
         let actions = actions
         let tasks = standingTasks
         let ui = ui
         let pane = services.pane
-        tasks.spawn {
+        tasks.spawn { [weak self] in
             let rooms: [RoomId]
             do {
                 rooms = try await readers.read { snapshot throws(StoreFailure) in try ShownInvitations.rooms(in: snapshot) }.value
             } catch {
                 Log.ui.error("the invitations of Decline All could not be read: \(cases: error)")
+                guard self?.drawsInWindow == true, self?.capabilities.current.availability(of: .declineInvite) == .offered else { return }
+                ui.informRetrying("Fabric couldn’t read your invitations.", on: pane.hostWindow) { [weak self] answer in
+                    guard answer == .tryAgain else { return }
+                    self?.declineAllInvitations()
+                }
                 return
             }
+            guard self?.drawsInWindow == true, self?.capabilities.current.availability(of: .declineInvite) == .offered else { return }
             guard rooms.count > 1 else {
+                ui.inform("Your invitations changed. Fewer than two remain.", on: pane.hostWindow)
                 return
             }
             let question = Confirmation(
                 message: L10n.invitationsDeclineAllQuestion(count: rooms.count), detail: L10n.invitationsDeclineAllDetail(),
                 confirmTitle: L10n.invitationsDeclineAllConfirm(), destructive: true, defaultButton: .cancel)
-            ui.confirm(question, on: pane.hostWindow) { answer in
-                guard case .confirmed = answer else {
+            ui.confirm(question, on: pane.hostWindow) { [weak self] answer in
+                guard case .confirmed = answer, self?.drawsInWindow == true,
+                      self?.capabilities.current.availability(of: .declineInvite) == .offered else {
                     return
                 }
                 tasks.spawn {
