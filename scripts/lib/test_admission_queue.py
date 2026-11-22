@@ -1018,12 +1018,16 @@ done
                 worker.serve()
 
         self.assertEqual(worker.history["resolved"], dict.fromkeys(heads, "landed"), worker.events.read_text())
-        self.assertEqual(retried, expected_plans)
+        self.assertCountEqual(retried, expected_plans)
         self.assertEqual(selected, [{"unit": {"MathTests": None}}, {"unit": {"MathTests": ["Four.swift"]}}])
         rows = self.shadow_rows()
         self.assertEqual([row["disposition"] for row in rows], ["quiet-retry-green"] * 4)
-        self.assertEqual([row["scope"] for row in rows], ["everything"] * 2 + ["affected"] * 2)
-        self.assertEqual([len(row["misses"]) for row in rows], [0, 0, 1, 1])
+        self.assertEqual({row["branches"][0]: (row["scope"], len(row["misses"])) for row in rows}, {
+            "bare": ("everything", 0),
+            "everything": ("everything", 0),
+            "targets": ("affected", 1),
+            "files": ("affected", 1),
+        })
         for row in rows:
             self.assertEqual(set(row["retry"]), {"scope", "targets", "files"})
 
@@ -1168,6 +1172,78 @@ done
         self.assertEqual({trace["stage"] for trace in traces if trace["origin"] == self.base},
                          {"selected-integration", "selected-unit"})
         self.assertEqual(self.git("rev-parse", "develop"), row["candidate"])
+
+    def test_short_heads_land_before_the_whole_plan_batch(self):
+        self.selector_setup()
+        packaging = self.submit("packaging", "Packaging/Flags.txt", "whole check\n")
+        unmapped = self.submit("unmapped-target", "Sources/Unmapped/Source.swift", "// no consumer\n")
+        math = self.submit("math", "Tests/MathTests/Four.swift", "@Test func four() {} // edited\n")
+        integration = self.submit("integration", "Tests/OtherTests/Other.swift", "@Test func unrelated() {} // edited\n")
+
+        self.queue("--fast-selector")
+
+        rows = self.shadow_rows()
+        self.assertEqual([row["heads"] for row in rows], [[math, integration], [packaging, unmapped]])
+        self.assertEqual([row["scope"] for row in rows], ["affected", "everything"])
+        self.assertTrue(rows[0]["published_before_full_check"])
+
+    def test_owner_heads_get_the_first_batches_to_themselves(self):
+        self.selector_setup()
+        ordinary = self.submit("ordinary", "Sources/Math/Extra.swift", "// ordinary\n")
+        whole = self.submit("owner-whole", "Packaging/Flags.txt", "whole check\n", tag="owner-1121")
+        math = self.submit("owner-math", "Tests/MathTests/Four.swift", "@Test func four() {} // edited\n",
+                           tag="owner-1121")
+        integration = self.submit("owner-integration", "Tests/OtherTests/Other.swift",
+                                  "@Test func unrelated() {} // edited\n", tag="owner-1121")
+
+        self.queue("--fast-selector")
+
+        self.assertEqual([row["heads"] for row in self.shadow_rows()], [[math, integration], [whole], [ordinary]])
+
+    def test_a_missing_batch_manifest_keeps_unclassified_heads_separate(self):
+        self.selector_setup()
+        whole = self.submit("whole", "Packaging/Flags.txt", "whole check\n")
+        short = self.submit("short", "Tests/MathTests/Four.swift", "@Test func four() {} // edited\n")
+        with self.open_worker(fast_selector=True, max_batch=2) as worker:
+            original = worker.proof_manifest
+            packages = iter(({},))
+
+            def manifest(candidate, folder):
+                empty = next(packages, None)
+                return (empty, "temporarily missing") if empty is not None else original(candidate, folder)
+
+            worker.proof_manifest = manifest
+            worker.serve()
+
+        rows = self.shadow_rows()
+        self.assertEqual([row["heads"] for row in rows], [[short], [whole]])
+        self.assertEqual([row["scope"] for row in rows], ["affected", "everything"])
+
+    def test_status_names_why_each_head_waits_outside_a_batch(self):
+        self.selector_setup()
+        whole = self.submit("whole", "Packaging/Flags.txt", "whole check\n")
+        path = "Tests/MathTests/Four.swift"
+        first = self.submit("first", path, "@Test func four() {} // first\n")
+        conflict = self.submit("conflict", path, "@Test func four() {} // competing change\n")
+        second = self.submit("second", "Tests/OtherTests/Other.swift", "@Test func unrelated() {} // edited\n")
+        overflow = self.submit("overflow", "Sources/Math/Extra.swift", "// another short proof\n")
+        snapshots = []
+        with self.open_worker(fast_selector=True, max_batch=2) as worker:
+            original = worker.stage
+
+            def stage(kind, *args, **options):
+                if kind == "preflight":
+                    snapshots.append((self.state / "status.txt").read_text())
+                return original(kind, *args, **options)
+
+            worker.stage = stage
+            worker.serve()
+
+        self.assertEqual(self.shadow_rows()[0]["heads"], [first, second])
+        self.assertIn("Waiting heads: 3", snapshots[0])
+        self.assertIn(f"whole | {whole[:12]} | whole-plan head, short proof first", snapshots[0])
+        self.assertIn(f"conflict | {conflict[:12]} | conflict with the trial merge", snapshots[0])
+        self.assertIn(f"overflow | {overflow[:12]} | batch limit 2", snapshots[0])
 
     def test_fast_rehearsal_prints_changed_test_file_and_never_publishes(self):
         self.selector_setup()

@@ -165,6 +165,9 @@ class Queue:
         self.stages = {}
         self.held = []
         self.waiting = 0
+        self.waiting_requests = {}
+        self.batch_reasons = {}
+        self.batch_manifest = None
         self.current = None
         self.status_message = ""
         self.rendered_status = None
@@ -286,7 +289,12 @@ class Queue:
         stats = (f"landed today: {len(self.daily['landed'])}, refused: {len(self.daily['refused'])}, "
                  f"blocked: {len(self.daily['gate waiting'])}, median minutes from READY to landed: {minutes}")
         waiting = "".join(f"{detail}\n" for detail in dict.fromkeys(self.gate_waiting.values()))
+        outside = "".join(
+            f"  {request.branch} | {head[:12]} | {self.batch_reasons.get(head, 'arrived after batch selection')}\n"
+            for head, request in self.waiting_requests.items() if head not in self.active
+        ) if self.active else ""
         contents = (f"{self.status_message}\nCurrent stage: {stage}\nWaiting heads: {self.waiting}\n"
+                    f"{outside}"
                     f"{stats}\n{waiting}"
                     f"Last landed: {seen.get('landed', '—')}\nLast refused: {seen.get('refused', '—')}\n"
                     f"Last reverted: {seen.get('reverted', '—')}\n"
@@ -380,6 +388,7 @@ class Queue:
             else:
                 waiting.setdefault(request.head, request)
         self.held = list(held.values())
+        self.waiting_requests = waiting
         self.waiting = len(waiting.keys() - self.active)
         self.write_status()
         return list(waiting.values())
@@ -708,33 +717,62 @@ class Queue:
         except FileNotFoundError:
             return ""
 
-    def prepare_selection(self, base, candidate, requests, folder):
+    def changed_paths(self, base, candidate):
         raw = git(self.repo, "diff", "--raw", "-z", "--no-renames", base, candidate, "--", binary=True).stdout
-        changes = selector.changes_from_raw(raw)
-        commits = {"base": base, "candidate": candidate}
-        selector.describe_changes(changes, lambda key, path: git(
-            self.repo, "show", f"{commits[key]}:{path}", binary=True).stdout)
+        return selector.changes_from_raw(raw)
+
+    def test_sources(self, candidate, paths=("Tests",)):
+        if not paths:
+            return {}
         source_result = git(self.repo, "grep", "--null", "--count", "-I", "-E",
-                            "-e", r"@Test([^[:alnum:]_]|$)", candidate, "--", "Tests", check=False, binary=True)
+                            "-e", r"@Test([^[:alnum:]_]|$)", candidate, "--", *paths, check=False, binary=True)
         sources = {}
         if source_result.returncode == 0:
             for name, count in re.findall(rb"([^\0]+)\0(\d+)\n", source_result.stdout):
                 if name.startswith(candidate.encode() + b":") and name.endswith(b".swift"):
                     sources[name[len(candidate) + 1:].decode("utf-8", "surrogateescape")] = int(count)
-        package, script, classes = {}, "", ""
+        return sources
+
+    @staticmethod
+    def path_rules():
         try:
-            path_rules = selector.read_paths()
+            return selector.read_paths()
         except (OSError, ValueError):
-            path_rules = []
-        if changes and all(selector.path_rule(change, path_rules)[0] != "everything" for change in changes):
-            self.event("selecting", f"{candidate[:12]} evaluate the SwiftPM graph")
-            mode = ("--rehearsal",) if self.args.check_only and self.args.fast_selector else ()
-            code, _ = self.stage("manifest", candidate, folder, *mode)
+            return []
+
+    @staticmethod
+    def needs_graph(changes, rules):
+        return bool(changes) and all(selector.path_rule(change, rules)[0] != "everything" for change in changes)
+
+    def proof_manifest(self, candidate, folder):
+        self.event("selecting", f"{candidate[:12]} evaluate the SwiftPM graph")
+        mode = ("--rehearsal",) if self.args.check_only and self.args.fast_selector else ()
+        code, log = self.stage("manifest", candidate, folder, *mode)
+        if code == 0:
             try:
-                if not code:
-                    package = load(folder / "manifest.json", {})
-                    script = (self.scratch / "scripts/test.sh").read_text()
-                    classes = (self.scratch / "scripts/test-classes.txt").read_text()
+                return load(folder / "manifest.json", {}), log
+            except (OSError, ValueError):
+                pass
+        return {}, log
+
+    def prepare_selection(self, base, candidate, requests, folder):
+        changes = self.changed_paths(base, candidate)
+        commits = {"base": base, "candidate": candidate}
+        selector.describe_changes(changes, lambda key, path: git(
+            self.repo, "show", f"{commits[key]}:{path}", binary=True).stdout)
+        sources = self.test_sources(candidate)
+        package, script, classes = {}, "", ""
+        path_rules = self.path_rules()
+        if self.needs_graph(changes, path_rules):
+            if self.batch_manifest and self.batch_manifest[0] == base:
+                _, package, log = self.batch_manifest
+                atomically(folder / "manifest.json", json.dumps(package) + "\n")
+                atomically(folder / "manifest.log", log)
+            else:
+                package, _ = self.proof_manifest(candidate, folder)
+            try:
+                script = (self.scratch / "scripts/test.sh").read_text()
+                classes = (self.scratch / "scripts/test-classes.txt").read_text()
             except (OSError, ValueError):
                 package, script, classes = {}, "", ""
         selection = selector.select(changes, package, script, classes, sources, path_rules)
@@ -1115,8 +1153,11 @@ class Queue:
             self.current = None
         if split:
             middle = len(split) // 2
-            self.attempt(split[:middle])
-            self.attempt(split[middle:])
+            first, second = split[:middle], split[middle:]
+            self.batch_reasons.update((request.head, "waiting for the other half of the split batch")
+                                      for request in second)
+            self.attempt(first)
+            self.attempt(second)
 
     def check_candidate(self, requests):
         if STOP:
@@ -1238,32 +1279,24 @@ class Queue:
         finally:
             quiet_scope.close()
 
-    def group(self, requests):
-        base = self.local()
-        selected, tip = [], base
+    def batch_candidates(self, base, requests):
         for request in requests:
+            if STOP:
+                return
             if (request.head, base) in self.deferred:
+                self.batch_reasons[request.head] = self.gate_waiting.get(request.head, "gate waiting")
                 continue
             if self.ancestor(request.head, base):
                 self.event("already landed", f"{request.branch} {request.head} in {base}",
                            (request.head,), "landed")
                 continue
             if self.includes_hold(base, request.head):
+                self.batch_reasons[request.head] = "includes a held head"
                 continue
             try:
                 self.verify(base, request)
                 tree = self.merge_tree(base, request)
-                if not self.ancestor(request.head, tip):
-                    if tip != base:
-                        try:
-                            tree = self.merge_tree(tip, request)
-                        except Refused:
-                            # This head passed on develop. Reconsider it after the batch.
-                            continue
-                    # Keep both parents for the next three-way merge. Only the
-                    # eventual checked candidate is signed and may be published.
-                    tip = git(self.repo, "commit-tree", "--no-gpg-sign", tree, "-p", tip,
-                              "-p", request.head, "-m", "Trial batch merge").stdout.strip()
+                changes = self.changed_paths(base, tree) if self.args.fast_selector else []
             except Refused as error:
                 self.event("refused", f"{request.branch} {request.head}: {error}",
                            (request.head,), "refused")
@@ -1273,9 +1306,98 @@ class Queue:
             except Exception as error:
                 self.refuse_candidate_fault([request], error)
                 continue
+            yield request, tree, changes
+
+    def batch_scope(self, candidate, changes, rules, package):
+        if not self.needs_graph(changes, rules):
+            return "everything"
+        if not package:
+            return "unavailable"
+        script = git(self.repo, "show", f"{candidate}:scripts/test.sh", check=False).stdout
+        classes = git(self.repo, "show", f"{candidate}:scripts/test-classes.txt", check=False).stdout
+        paths = [change["path"] for change in changes if selector.path_rule(change, rules)[0] == "tests"]
+        sources = self.test_sources(candidate, paths)
+        return selector.select(changes, package, script, classes, sources, rules)["scope"]
+
+    def group(self, requests, capacity=None):
+        self.batch_reasons = {}
+        self.batch_manifest = None
+        if not requests:
+            return []
+        base = self.local()
+        limit = min(capacity, self.args.max_batch) if capacity is not None else self.args.max_batch
+        owners = [request for request in requests if request.tag == "owner-1121"]
+        ordinary = [request for request in requests if request.tag != "owner-1121"]
+        candidates = list(self.batch_candidates(base, owners))
+        if candidates:
+            self.batch_reasons.update((request.head, "owner-1121 priority") for request in ordinary)
+        else:
+            candidates = list(self.batch_candidates(base, ordinary))
+        if not candidates:
+            return []
+
+        rules, package = self.path_rules(), {}
+        if self.args.fast_selector and any(self.needs_graph(changes, rules) for _, _, changes in candidates):
+            self.wait_for_helpers()
+            if STOP:
+                return []
+            self.checkout(base)
+            with tempfile.TemporaryDirectory(prefix="batch-plan-", dir=self.state) as directory:
+                package, log = self.proof_manifest(base, Path(directory))
+            self.verify_scratch(base)
+            # An affected path cannot change Package.swift. Reuse this graph for
+            # the batch and evaluate file ownership and routing on each merged tree.
+            if package:
+                self.batch_manifest = base, package, log
+        scopes = {}
+        for request, tree, changes in candidates:
+            if STOP:
+                return []
+            try:
+                scopes[request.head] = (self.batch_scope(tree, changes, rules, package)
+                                        if self.args.fast_selector else "everything")
+            except Blocked:
+                raise
+            except Exception as error:
+                self.refuse_candidate_fault([request], error)
+        family = next((scope for scope in ("affected", "unavailable") if scope in scopes.values()), "everything")
+        if family == "unavailable":
+            limit = min(limit, 1)
+        selected, tip = [], base
+        for request, tree, _ in candidates:
+            if STOP:
+                return []
+            if request.head not in scopes:
+                continue
+            if scopes[request.head] != family:
+                self.batch_reasons[request.head] = ("whole-plan head, short proof first" if family == "affected"
+                                                   else "whole-plan head, verifying the preceding plan")
+                continue
+            if len(selected) >= limit:
+                self.batch_reasons[request.head] = f"batch limit {limit}"
+                continue
+            try:
+                if not self.ancestor(request.head, tip):
+                    if tip != base:
+                        tree = self.merge_tree(tip, request)
+                        if family == "affected" and self.batch_scope(
+                                tree, self.changed_paths(base, tree), rules, package) != family:
+                            self.batch_reasons[request.head] = "combined plan would require a whole check"
+                            continue
+                    # Preserve both parents for the next three-way merge.
+                    tip = git(self.repo, "commit-tree", "--no-gpg-sign", tree, "-p", tip,
+                              "-p", request.head, "-m", "Trial batch merge").stdout.strip()
+            except Refused:
+                self.batch_reasons[request.head] = "conflict with the trial merge"
+                continue
+            except Blocked:
+                raise
+            except Exception as error:
+                self.refuse_candidate_fault([request], error)
+                continue
             selected.append(request)
-            if len(selected) >= self.args.max_batch:
-                break
+        if not selected:
+            self.current = None
         return selected
 
     def check_scratch_available(self, scratch=None):
@@ -1372,7 +1494,7 @@ class Queue:
         while not STOP:
             capacity = self.audit.tick() if self.audit else self.args.max_batch
             waiting = self.pending()
-            group = self.group(waiting)[:capacity] if capacity else []
+            group = self.group(waiting, capacity) if capacity else []
             if group:
                 self.attempt(group)
                 continue
