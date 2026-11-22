@@ -66,6 +66,11 @@ if verb == 'submit':
         deadline = time.monotonic() + 90
         while (root / 'pause-audit').exists() and time.monotonic() < deadline:
             time.sleep(0.05)
+    if Path(cwd).name == 'audit' and step == 'integration' and '--filter' in call and not (root / 'quiet').exists():
+        (root / 'audit-at-retry').touch()
+        deadline = time.monotonic() + 90
+        while (root / 'pause-retry').exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
     if opts.get('--label', '').endswith(': source'):
         deadline = time.monotonic() + 30
         while (root / 'pause-source').exists() and time.monotonic() < deadline:
@@ -183,7 +188,8 @@ narrow = ': selected-' in label
 focused = label.endswith(': audit-' + suite)
 repeat = label.startswith('admission ') and label.endswith(': ' + suite)
 patterns = [sys.argv[i + 1] for i, word in enumerate(sys.argv[:-1]) if word == '--filter']
-if patterns and not narrow and not focused:
+filtered = narrow or focused or (repeat and bool(patterns))
+if patterns and not filtered:
     for pattern in patterns:
         for name in pattern.split('|'):
             print(f'Suite {name} passed')
@@ -199,9 +205,10 @@ candidate = git('rev-parse', 'HEAD')
 plans = [json.loads(plan.read_text()) for plan in root.glob('.build/admission-*/run-*/selection.json')]
 stage = f'selected-{suite}' if narrow else f'audit-{suite}' if focused else (
     f'retry-report-{suite}' if repeat else reports.name)
+quiet = Path('.tools/testq/state/quiet').exists()
 trace = dict(suite=suite, stage=stage, main=git('rev-parse', 'develop'),
              origin=git('ls-remote', 'origin', 'refs/heads/develop').split()[0], candidate=candidate,
-             checkout=Path.cwd().name,
+             checkout=Path.cwd().name, quiet=quiet, filters=patterns,
              planned=any(plan['candidate'] == candidate for plan in plans))
 with Path('.tools/testq/state/selector-trace').open('a') as trace_file:
     print(json.dumps(trace), file=trace_file)
@@ -219,13 +226,13 @@ if mode == '// dropped retry bundle' and suite == 'integration':
         sys.exit('test.sh: integration: test targets without a bundle in .build/b: OtherTests')
     if not (repeat or focused or narrow):
         products.unlink()
-chosen = not (narrow or focused) or (mode != '// empty filter' and any(re.search(p, full_id) for p in patterns))
+chosen = not filtered or (mode != '// empty filter' and any(re.search(p, full_id) for p in patterns))
 stream = suite + '-fixture'
-quiet = Path('.tools/testq/state/quiet').exists()
 failures = {
     '// permanent failure': suite == 'integration',
     '// first run only': suite == 'integration' and not quiet,
     '// dropped retry bundle': suite == 'integration' and not repeat,
+    '// fails once': suite == 'integration' and not repeat,
     '// outside several': suite in ('integration', 'system') and not repeat,
     '// outside stays red': suite == 'integration',
     '// mixed reach': suite in ('unit', 'integration'),
@@ -605,15 +612,15 @@ done
             time.sleep(0.05)
         self.fail(description)
 
-    def land_while_audit_is_paused(self, a, b, first_ready, exit_code=0):
+    def land_while_audit_is_paused(self, a, b, first_ready, exit_code=0, *, phase="unit"):
         self.ready.write_text(first_ready)
         limiter = self.repo / ".tools/testq/state"
-        pause = limiter / "pause-audit"
+        pause = limiter / ("pause-audit" if phase == "unit" else "pause-retry")
         pause.touch()
         with subprocess.Popen(self.follow_command(), text=True, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT) as process:
             try:
-                self.wait_for_fixture((limiter / "audit-at-unit").exists, "audit never reached its pause")
+                self.wait_for_fixture((limiter / f"audit-at-{phase}").exists, "audit never reached its pause")
                 checked = self.audit_state()["active"]["candidate"]
                 self.assertEqual(self.git("rev-parse", "develop"), checked)
                 self.assertEqual(self.git("merge-base", checked, a), a)
@@ -821,12 +828,41 @@ done
         self.follow()
 
         folder, = self.state.glob("audit-*")
-        retry = (folder / "retry.log").read_text()
+        retry = (folder / "audit-retry.log").read_text()
         self.assertIn("test targets without a bundle", retry)
         self.assertRegex(retry, r"ADMISSION JOB retry-build \S+")
         self.assertEqual(retry.count("ADMISSION JOB integration "), 2)
         self.assertEqual(self.remote_ref("green"), self.remote_ref("develop"))
         self.assertFalse(self.audit_state().get("evidence_hold"))
+
+    def test_following_shared_shard_retries_without_quiet_and_keeps_admitting(self):
+        self.follower_setup()
+        first = self.submit("first", "Sources/Math/Answer.swift", "// fails once\n")
+        first_ready = self.ready.read_text()
+        second = self.submit("second", "Sources/Math/Second.swift", "second\n")
+
+        checked = self.land_while_audit_is_paused(first, second, first_ready, phase="retry")
+
+        self.assertEqual(self.remote_ref("green"), checked)
+        repeats = [row for row in self.selector_trace() if row["stage"] == "retry-report-integration"]
+        self.assertEqual(len(repeats), 1)
+        self.assertFalse(repeats[0]["quiet"])
+        pattern, = repeats[0]["filters"]
+        self.assertRegex("OtherTests.Contract/unrelated()/Other.swift:3:5", pattern)
+        self.assertNotRegex("OtherTests.Contract/another()/Other.swift:3:5", pattern)
+        calls = (self.repo / ".tools/testq/state/quiet-events").read_text().splitlines()
+        self.assertNotIn("on", calls)
+
+    def test_following_only_takes_quiet_after_a_repeated_assertion(self):
+        self.follower_setup()
+        self.submit("first", "Sources/Math/Answer.swift", "// first run only\n")
+
+        self.follow()
+
+        repeats = [row for row in self.selector_trace() if row["stage"] == "retry-report-integration"]
+        self.assertEqual([row["quiet"] for row in repeats], [False, True])
+        self.assertEqual(repeats[0]["filters"], repeats[1]["filters"])
+        self.assertEqual(self.remote_ref("green"), self.remote_ref("develop"))
 
     def test_following_records_a_failure_already_on_green_without_reverting(self):
         # Arrange
