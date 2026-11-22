@@ -19,7 +19,7 @@ package struct ShortcutSettingsView: View {
     /// The search field, reset controls and the matching commands.
     package var body: some View {
         VStack(alignment: .leading, spacing: FormSectionMetrics.breakGap) {
-            PrefsTextField(label: L10n.shortcutsSearch(), placeholder: L10n.shortcutsSearch(), text: $query)
+            PrefsTextInput(L10n.shortcutsSearch(), text: $query)
             Button(L10n.shortcutsRestoreDefaults()) { prompt = .restore(bindings.changedCount) }
                 .buttonStyle(PrefsButtonStyle()).accessibilityLabel(L10n.shortcutsRestoreDefaults())
                 .disabled(bindings.changedCount == 0)
