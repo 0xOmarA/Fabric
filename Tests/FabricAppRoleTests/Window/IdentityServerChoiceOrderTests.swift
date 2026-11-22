@@ -82,6 +82,9 @@ struct IdentityServerChoiceOrderTests {
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: ContactFindMeCompositionTests.chosen)
         await open.waitUntilOwned()
         let transport = open.scene.transport
+        ContactFindMeCompositionTests.answerIdentityServer(on: transport)
+        transport.keepAccountData(.read, pathPrefix: Self.accountData)
+        transport.keepAccountData(.write, pathPrefix: Self.accountData)
         let addresses = "/_matrix/client/v3/account/3pid"
         let address = "noor@example.org"
         transport.answer(.get, addresses, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"Not available"}"#)

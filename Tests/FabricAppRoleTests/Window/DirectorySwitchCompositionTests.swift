@@ -134,7 +134,10 @@ struct DirectorySwitchCompositionTests {
 
         // Act
         box.performClick(nil)
-        await open.scene.settle { !Self.puts(open).isEmpty && Self.box(in: tab)?.isEnabled == false }
+        await open.scene.settle {
+            !Self.puts(open).isEmpty && Self.box(in: tab)?.isEnabled == false
+                && Self.card(L10n.roomAdminDirectoryTitle(), in: tab).map(Self.words)?.contains(pendingText) == true
+        }
         let firstCard = try #require(Self.card(L10n.roomAdminDirectoryTitle(), in: tab))
         let waiting = (open.window.details.directory.confirmed, open.window.details.directory.pending, Self.words(in: firstCard))
         open.window.closeDetails()
