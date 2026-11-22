@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricPresentation
 package import FabricRichText
 internal import FabricCore
+internal import FabricTextLayout
 
 /// The composer's text view (ES 1.8.6): an `NSTextView` whose text storage is the message being written.
 ///
@@ -328,7 +329,9 @@ package final class ComposerTextView: ComposerNativeEditorView {
         return ComposerDocumentDecoration(
             marks: drawnMarks,
             block: (FabricColor.color(.codeBlockFill), FabricColor.color(.codeBlockEdge)),
-            inline: (FabricColor.color(.inlineCodeFill), FabricColor.color(.inlineCodeEdge)),
+            inline: (
+                FabricColor.color(.inlineCodeFill), FabricColor.color(.inlineCodeEdge),
+                CGFloat(InlineCodeLayout.border), CGFloat(InlineCodeLayout.radius)),
             quote: FabricColor.color(.quoteBar), marker: (typography.font(for: .plain, in: nil), FabricColor.color(.composerText)))
     }
 }
