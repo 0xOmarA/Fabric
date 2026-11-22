@@ -400,8 +400,15 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     /// The frames of the chips and the input for `width`, and the height they take.
     private func arrangement(for width: CGFloat) -> (frames: [CGRect], input: CGRect, height: CGFloat) {
         let placement = PeopleTokenLayout.arrange(
-            chipWidths: chips.map { $0.fittingSize.width }, editorTextWidth: input.attributedStringValue.size().width, in: width)
+            chipWidths: chips.map { $0.fittingSize.width }, editorTextWidth: input.attributedStringValue.size().width,
+            editorHeight: editorHeight, in: width)
         return (placement.chips, placement.field, placement.height)
+    }
+
+    /// The input's native single-line height for its font, so typing, the caret and the placeholder share one line.
+    private var editorHeight: CGFloat {
+        let unbounded = CGRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        return ceil(input.cell?.cellSize(forBounds: unbounded).height ?? PeopleTokenLayout.height)
     }
 
     /// The height of the chips' lines at the current width.
@@ -411,7 +418,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
 
     /// Labels align to the first recipient line even when tokens wrap the editor to a later line.
     override package var firstBaselineOffsetFromTop: CGFloat {
-        let frame = PeopleTokenLayout.arrange(chipWidths: [], editorTextWidth: 0, in: bounds.width).field
+        let frame = PeopleTokenLayout.arrange(chipWidths: [], editorTextWidth: 0, editorHeight: editorHeight, in: bounds.width).field
         return input.alignmentRect(forFrame: frame).minY + input.firstBaselineOffsetFromTop
     }
 

@@ -392,14 +392,14 @@ struct ComposerFieldGalleryTests {
         host.passesThrough = { $0.y > 70 }
 
         // Act
-        let fit = PeopleTokenLayout.arrange(chipWidths: [100, 90], editorTextWidth: 10, in: 160)
+        let fit = PeopleTokenLayout.arrange(chipWidths: [100, 90], editorTextWidth: 10, editorHeight: 24, in: 160)
         input.frame = fit.field
         let rendered = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
 
         // Assert
         #expect(rendered.pixelsWide == 320)
         #expect(fit.chips == [CGRect(x: 0, y: 0, width: 100, height: 32), CGRect(x: 0, y: 34, width: 90, height: 32)])
-        #expect(input.frame == CGRect(x: 0, y: 74, width: 160, height: 20))
+        #expect(input.frame == CGRect(x: 0, y: 72, width: 160, height: 24))
         #expect(fit.height == 100 && PeopleTokenLayout.lines(for: fit.height) == 3)
         #expect(host.hitTest(NSPoint(x: 40, y: 80)) == nil)
     }
