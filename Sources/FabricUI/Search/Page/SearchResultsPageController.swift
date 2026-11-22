@@ -710,14 +710,18 @@ package final class SearchResultsPageController: NSViewController {
         }
         let items = model.items
         var byTimeline: [TimelineKey: [TimelineItem]] = [:]
+        var wordsByRow: [TimelineRowID: [String]] = [:]
         for card in cards {
             if let item = items[card.result.record.event] {
                 byTimeline[messageRows.timeline(of: card.result.record.room), default: []].append(item)
+                wordsByRow[item.id] = Self.markedWords(of: card.result)
             }
         }
         let layout = messageRows.textLayout
+        let highlighting: (TimelineItem) -> [String] = { wordsByRow[$0.id] ?? [] }
         let work = byTimeline.map { key, items in
-            (key, layout.unmeasured(items, in: key, width: width), layout.unprepared(items, in: key, width: width))
+            (key, layout.unmeasured(items, in: key, width: width, highlighting: highlighting),
+             layout.unprepared(items, in: key, width: width, highlighting: highlighting))
         }.filter { !$0.1.isEmpty || !$0.2.isEmpty }
         guard !work.isEmpty else {
             return
@@ -746,12 +750,13 @@ package final class SearchResultsPageController: NSViewController {
         }
         let key = messageRows.timeline(of: card.result.record.room)
         let layout = messageRows.textLayout
-        var full = layout.preparedText(of: item, in: key, width: layoutWidth)
-        if full == nil, preparingVisibleText, let row = layout.textRow(for: item, width: layoutWidth) {
+        let words = Self.markedWords(of: card.result)
+        var full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
+        if full == nil, preparingVisibleText, let row = layout.textRow(for: item, width: layoutWidth, highlighting: words) {
             _ = layout.prepareNow(row, in: key)
-            full = layout.preparedText(of: item, in: key, width: layoutWidth)
+            full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
         }
-        guard let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth) else {
+        guard let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) else {
             card.showRow(nil, height: 0, cut: false, marks: [])
             return card.height(forWidth: width)
         }
@@ -766,7 +771,7 @@ package final class SearchResultsPageController: NSViewController {
         let configuration = TimelineRowConfiguration(
             item: item, prepared: shown, textHeight: textHeight, image: messageRows.media.image(for: item.id), context: messageRows.context, handler: handler,
             photos: messageRows.people?.images ?? [:])
-        card.showRow(configuration, height: rowHeight, cut: cut, marks: Self.markedWords(of: card.result))
+        card.showRow(configuration, height: rowHeight, cut: cut, marks: words)
         return card.height(forWidth: width)
     }
 
