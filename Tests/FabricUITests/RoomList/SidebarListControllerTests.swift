@@ -5,6 +5,7 @@ import FabricJSON
 import FabricPresentation
 import FabricProtocol
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -73,6 +74,7 @@ struct SidebarListControllerTests {
         window.close()
     }
 
+    /// A tag filter offers its reset (Rows C-141).
     @Test func emptyFiltersNameTheirScopeAndExposeOnlyAvailableActions() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -97,7 +99,7 @@ struct SidebarListControllerTests {
         #expect(state()?.button == nil)
         list.setFilter(.init(tag: "Work"))
         await window.run { state()?.accessibilityLabel() == "No Conversations Tagged Work" }
-        #expect(state()?.button == nil)
+        #expect(state()?.button?.title == L10n.searchPageClearFilters())
 
         list.setFilter(.init())
         window.model.setFilter(.people)
@@ -1061,6 +1063,7 @@ struct SidebarListControllerTests {
     /// centred 8 pt above the pane's foot or above the footer boundary when it shows (3.4.8, C36); clicking it scrolls
     /// that row into view and the capsule
     /// and its host go.
+    /// With the mention in view the capsule stops offering it: it goes, or offers the unread rooms still below (C-421).
     @Test func mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -1087,12 +1090,14 @@ struct SidebarListControllerTests {
         let aboveFooterY = list.mentionsCapsuleHost.frame.minY
         let aboveFooterList = list.listFrame
         let capsuleFrame = list.mentionsCapsule.frame
+        let hostBounds = list.mentionsCapsuleHost.bounds
+        let mentionCaption = list.mentionsCapsule.shownCaption
 
         // Act
         list.mentionsCapsule.button.performClick(nil)
         window.window.layoutIfNeeded()
         let visible = list.table.rows(in: list.table.visibleRect)
-        let after = (list.mentionsCapsule.isHidden, list.view.subviews.contains { $0 === list.mentionsCapsuleHost })
+        let offersMentionAfter = !list.mentionsCapsule.isHidden && list.mentionsCapsule.shownCaption == mentionCaption
         window.close()
         await store.release()
 
@@ -1100,11 +1105,11 @@ struct SidebarListControllerTests {
         #expect(before.0 == false && before.1 == .below)
         #expect(hosted == (true, true))
         #expect(list.mentionsCapsuleHost.identifier?.rawValue == "fabric.design.list-capsule-host")
-        #expect(capsuleFrame == list.mentionsCapsuleHost.bounds)
+        #expect(capsuleFrame == hostBounds)
         #expect(restingY == 8 && aboveFooterY == 36 + 9 + 8)
         #expect(restingList.minY == 0 && aboveFooterList.minY == 36 + 9 && aboveFooterList.maxY == restingList.maxY)
         #expect(NSLocationInRange(mentionRow, visible))
-        #expect(after == (true, false))
+        #expect(!offersMentionAfter)
     }
 
     /// An unread conversation with no mention below the visible rows gets Slack's "Unread messages" capsule and a rule

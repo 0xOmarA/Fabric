@@ -71,6 +71,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private var emptyState: EmptyListState?
     /// The first-conversation state while the account's Home list has no rows.
     package var emptyAccountView: ListStateView? { emptyView as? ListStateView }
+    /// Try Again under "Conversations couldn't be loaded." while the list's first read failed, nil otherwise.
+    package var readFailureRetry: NSButton? { emptyState == .failed ? (emptyView as? SidebarEmptyFilterView)?.button : nil }
     /// The first-conversation actions that the window can offer.
     package var emptyAccountActions: () -> [StateAction] = { [] }
     /// Keeps the roomless card in step with the account's Home state.
@@ -751,14 +753,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// over 150 ms (DESIGN §2.10, B-24); nil for every other update and under Reduce Motion, which swap at once.
     private var foldingSection: SidebarSectionID?
 
-    /// Shows the compact placeholder during first sync, as outstanding rows commit into its slots.
+    /// Shows the compact placeholder during first sync, as outstanding rows commit into its slots, in every scope; and
+    /// while the account's list is empty but the account is not live yet, since its conversations may still arrive.
     private func updateLoadingRows(_ model: RoomListModel) {
         let loading: Bool = switch model.content {
         case .loading: rows.isEmpty || model.freshness == .neverLoaded
-        case .loaded: model.freshness == .neverLoaded
+        case .loaded(let loaded):
+            model.freshness == .neverLoaded
+                || (rows.isEmpty && model.freshness != .live && loaded.output.more == .complete && scope == .account && !filter.isOn
+                    && model.filter == .all)
         case .failedKeeping, .failed: false
         }
-        guard isViewLoaded, scope == .account, loading else {
+        guard isViewLoaded, loading else {
             stopLoadingRows()
             return
         }
@@ -810,10 +816,25 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case account([String])
         /// An empty scope or filter with its own message and optional action.
         case filtered(ListScopeTitle, line: String, actionTitle: String?)
+        /// The first read of the list failed; Try Again reads it again.
+        case failed
     }
 
-    /// Follows an exhausted read of the actual scope, after table filtering has applied.
+    /// Follows an exhausted read of the actual scope, after table filtering has applied, and a failed first read.
     private func updateEmptyList() {
+        if isViewLoaded, rows.isEmpty, let model, case .failed = model.content {
+            guard emptyState != .failed else { return }
+            let appearance = sidebarPalette.appearance(view.effectiveAppearance)
+            let text = stateText(L10n.roomListReadFailed(), role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, alignment: .center)
+            let heading = NSMutableAttributedString(attributedString: text)
+            heading.addAttribute(.foregroundColor, value: sidebarPalette.color(.listMeta, in: appearance), range: NSRange(location: 0, length: heading.length))
+            let retry = SidebarEmptyFilterView.Command(pushTitle: L10n.designTryAgain()) { [weak self] in self?.model?.refresh() }
+            let tone = sidebarPalette.paneTone(in: appearance)
+            let status = SidebarEmptyFilterView(
+                heading: heading, command: retry, buttonAppearance: tone.controlAppearance(contrast: appearance), wrapsHeading: true)
+            showEmptyView(status, as: .failed)
+            return
+        }
         guard isViewLoaded, rows.isEmpty, let model, case .loaded(let loaded) = model.content, loaded.output.more == .complete else {
             showEmptyView(nil, as: nil)
             return
@@ -1367,13 +1388,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package var draftRooms: Set<RoomId> = [] {
         didSet {
             guard draftRooms != oldValue, isViewLoaded else { return }
-            let changed = draftRooms.symmetricDifference(oldValue)
-            table.enumerateAvailableRowViews { view, index in
-                guard let row = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index], changed.contains(item.id) else {
-                    return
-                }
-                configure(row, with: item)
+            redrawDraftMarks(of: draftRooms.symmetricDifference(oldValue))
+        }
+    }
+    /// Draws the pencil again on the shown rows of `changed`, the rooms whose draft came or went.
+    private func redrawDraftMarks(of changed: Set<RoomId>) {
+        table.enumerateAvailableRowViews { view, index in
+            guard let row = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index], changed.contains(item.id) else {
+                return
             }
+            configure(row, with: item)
         }
     }
 

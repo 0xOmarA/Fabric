@@ -230,8 +230,9 @@ struct SendStatesRenders {
         }
         for lines in run.value.lines {
             let shown = lines.map(Self.withoutIsolates)
-            #expect(shown.contains(L10n.timelineNotDelivered()), "\(shown)")
-            #expect(shown.contains("·"), "\(shown)")
+            // The failure line carries the server's refusal after its separator in one run (C-401).
+            let failure = shown.first { $0.hasPrefix(L10n.timelineNotDelivered()) }
+            #expect(failure?.contains(" · ") == true, "\(shown)")
             #expect(!shown.contains { $0.hasPrefix("Delivered") || $0.hasPrefix("Read ") || $0 == L10n.timelineSending() }, "\(shown)")
         }
         let own = run.value.menus.first?.lastSection ?? []

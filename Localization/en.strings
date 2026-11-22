@@ -1501,11 +1501,45 @@
 /* The Mentions view's header in the list pane (DESIGN.md 3.5.6). */
 "mentionsHeader" = "Mentions";
 
+/* The Unreads view's heading: every conversation's unread messages, in Slack's words. */
+"unreadsHeader" = "All unreads";
+
+/* VoiceOver's name of the Unreads view's list. */
+"unreadsListLabel" = "Unread messages";
+
+/* The Unreads view's empty state: nothing is unread. */
+"unreadsEmptyTitle" = "You're all caught up";
+
+/* The line under the Unreads view's empty state. */
+"unreadsEmptyLine" = "Messages you haven't read show up here, grouped by conversation.";
+
+/* The Unreads view could not read the messages on this Mac. */
+"unreadsLocalReadFailed" = "Couldn't read your unread messages.";
+
+/* How many messages of a conversation are unread, beside its name in the Unreads view. */
+/* @args count:int */
+"unreadsGroupCount" = "%1$d new";
+
+/* The Unreads view's action that marks one conversation read, in Slack's words. */
+"unreadsMarkRead" = "Mark as read";
+
+/* The caret that collapses a conversation's group in the Unreads view. */
+"unreadsCollapse" = "Collapse";
+
+/* The caret that opens a collapsed conversation's group in the Unreads view. */
+"unreadsExpand" = "Expand";
+
+/* View menu item that shows every conversation's unread messages. */
+"menuAllUnreads" = "All Unreads";
+
 /* The Mentions view's empty state title (DESIGN.md 3.5.6). */
 "mentionsEmptyTitle" = "No Mentions";
 
 /* The Mentions view's empty state line (DESIGN.md 3.5.6). */
 "mentionsEmptyLine" = "Messages that mention you appear here.";
+
+/* The Mentions view while its first read of the mentions on this Mac has not answered. */
+"mentionsLoading" = "Loading mentions…";
 
 /* VoiceOver's name for the Mentions view's list. */
 "mentionsListLabel" = "Mentions";
@@ -4640,7 +4674,7 @@
 "reactionPickerFlags" = "Flags";
 
 /* The delete confirmation's title, Slack's words (DESIGN.md C68, `message-actions/036`). */
-"deleteModalTitle" = "Delete message";
+"deleteModalTitle" = "Delete message?";
 
 /* The delete confirmation's sentence, Slack's words (DESIGN.md C68, `message-actions/036`). */
 "deleteModalSentence" = "Are you sure you want to delete this message? This cannot be undone.";
@@ -4765,6 +4799,9 @@
 
 /* Room list line while the account's rooms are first being loaded. */
 "roomListLoading" = "Loading rooms…";
+
+/* The sidebar's conversation list when its first read of the conversations on this Mac failed; Try Again reads it again. */
+"roomListReadFailed" = "Conversations couldn't be loaded.";
 
 /* Room list section of pending invitations and requests to join (DESIGN.md 3.4.3). */
 "listSectionInvitations" = "Invitations";
@@ -6562,6 +6599,10 @@
 "settingsAnimatedImagesOn" = "On";
 /* Animation choice that keeps images still until played. */
 "settingsAnimatedImagesOff" = "Off";
+/* Under the animation choice while it follows the Mac and the Mac plays animated images. */
+"settingsAnimatedImagesSystemPlays" = "Animated images play now: Auto-play animated images is on in System Settings › Accessibility › Display.";
+/* Under the animation choice while it follows the Mac and the Mac keeps animated images still. */
+"settingsAnimatedImagesSystemStill" = "Animated images stay still now: Auto-play animated images is off in System Settings › Accessibility › Display.";
 
 /* The Settings pane list's row and pane title for messages and media. */
 "settingsPaneMessagesAndMedia" = "Messages & media";

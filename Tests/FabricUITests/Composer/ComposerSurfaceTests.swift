@@ -148,7 +148,7 @@ struct SuggestionPlacementTests {
                 }
                 #expect(people?.height == 8 * 32 as CGFloat)
                 #expect(people?.width == min(320, composer.width))
-                #expect(commands?.width == min(380, composer.width))
+                #expect(commands?.width == min(480, composer.width))
             }
         }
     }
@@ -330,6 +330,41 @@ struct ComposerSurfaceTests {
         surface.frame.size.height = surface.accessoryHeight(cardHeight: 700)
         surface.needsLayout = true
         surface.layoutSubtreeIfNeeded()
+    }
+
+    /// B-121, B-112: the gray Send of an empty draft keeps the arrow and its rest face under the pointer; once the draft
+    /// can be sent, Send shows the hand and its green darkens a step on hover and two while pressed.
+    @Test func sendReactsToThePointerOnlyWhenItCanSend() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = Self.surface(fixture)
+        let send = surface.sendButton
+        let frame = send.convert(send.bounds, to: nil)
+        let middle = CGPoint(x: frame.midX, y: frame.midY)
+        send.setHovered(true)
+        let idle = (hand: send.pointerHand.shape(at: middle), face: Self.sendFace(send))
+        send.setHovered(false)
+
+        // Act
+        fixture.controller.textView.insertText("ready", replacementRange: NSRange(location: 0, length: 0))
+        Self.lay(surface)
+        let resting = Self.sendFace(send)
+        send.setHovered(true)
+        let ready = (hand: send.pointerHand.shape(at: middle), face: Self.sendFace(send))
+
+        // Assert
+        #expect(idle.hand == .arrow && idle.face == nil)
+        #expect(send.isTinted && resting == .rest)
+        #expect(ready.hand == .pointingHand && ready.face == .hovered)
+    }
+
+    /// The green state Send draws, or nil while it draws no fill.
+    static func sendFace(_ send: ComposerSendButton) -> ContentButtonState? {
+        let drawn =
+            send.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first { !$0.isHidden && $0.fillColor != nil && !($0 is ComponentInsideEdgeLayer) && !($0 is ComponentFocusHaloLayer) }?.fillColor
+            ?? send.layer?.backgroundColor
+        let appearance = DesignAppearance(send.effectiveAppearance)
+        return ContentButtonState.allCases.first { ContentButtonLook.fill(of: .green, in: $0, appearance: appearance)?.cgColor == drawn }
     }
 
     /// One container, one glass view and no other glass: Send and every part inside are plain, never a glass view or a

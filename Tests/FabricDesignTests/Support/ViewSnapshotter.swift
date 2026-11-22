@@ -342,7 +342,7 @@ private struct TreeWalk {
                 guard !line.text.isEmpty, let resolved = Resolved.record(line.style.color, slot: .fill, in: appearance) else {
                     return nil
                 }
-                let font = line.style.font
+                let font = line.font
                 return SidecarTextRun(
                     text: line.text, font: font.fontName, size: Double(font.pointSize), weight: Self.weight(of: font), ink: .declared(resolved.colour),
                     colourRole: resolved.role, frame: windowRect(of: line.frame, in: row))

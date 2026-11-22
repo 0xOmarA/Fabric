@@ -372,10 +372,19 @@ package final class MainSplitViewController: NSSplitViewController {
             return
         }
         let place = { [self] in
+            // While the card's item opens beside the conversation AppKit lays the shell out for the wider window it
+            // asks for (724 pt in a 472 pt window). The window keeps its frame, so the split returns to its size from
+            // before the exchange and the panes fit that width; fitted to the wider one, the list pane came back and the
+            // card ran past the window's edge.
+            let size = splitView.frame.size
             exchangingRightCard = true
             exchangeRightCard(shown)
             exchangingRightCard = false
-            fitPanes(width: splitView.bounds.width)
+            ShellWindow.holding(splitView)?.keepContentAtFrameSize()
+            if splitView.frame.size != size {
+                splitView.setFrameSize(size)
+            }
+            fitPanes(width: size.width)
             fitRightCardWidth()
             splitView.layoutSubtreeIfNeeded()
             itemsResized()

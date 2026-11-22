@@ -26,6 +26,55 @@ struct MessageBodyInkGalleryTests {
         try MessageGalleryPictures.save(bitmap, as: "message-body-ink-\(appearance)")
     }
 
+    /// C-409: a hidden spoiler's mask is opaque, so no glyph shows through a translucent mid-tone, and it stays darker
+    /// than the white text it hides on a dark card.
+    @Test func aHiddenSpoilerIsAnOpaqueMidToneMask() throws {
+        // Arrange
+        let plate = CGRect(x: 8, y: 8, width: 60, height: 22)
+        let face = SpoilerSample(plate: plate)
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 80, height: 40), appearance: .dark) { _ in face })
+        let inside = (24..<52).flatMap { x in (22..<54).map { y in bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) } }.compactMap { $0 }
+        let brightness = inside.map(\.redComponent)
+
+        // Assert
+        try MessageGalleryPictures.save(bitmap, as: "message-spoiler-mask-dark")
+        #expect(!inside.isEmpty && Set(brightness.map { Int(($0 * 255).rounded()) }).count == 1)
+        #expect(brightness.allSatisfy { $0 > 0.1 && $0 < 0.5 })
+    }
+
+    /// White words on a dark card under the spoiler plate, as a message body draws them.
+    private final class SpoilerSample: NSView {
+        /// Where the mask lies.
+        private let plate: CGRect
+
+        /// A sample whose mask covers `plate`.
+        init(plate: CGRect) {
+            self.plate = plate
+            super.init(frame: .zero)
+        }
+
+        /// Views are assembled in code.
+        required init?(coder: NSCoder) { nil }
+
+        /// The text engine coordinates start top-leading.
+        override var isFlipped: Bool { true }
+
+        /// The card, the words, then the mask over them.
+        override func draw(_ dirtyRect: CGRect) {
+            guard let context = NSGraphicsContext.current?.cgContext else { return }
+            let card = NSColor(srgbRed: 0.1, green: 0.11, blue: 0.13, alpha: 1)
+            card.setFill()
+            bounds.fill()
+            let font = NSFont.systemFont(ofSize: 15, weight: .bold)
+            let colourFromContext = NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String)
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: "secret", attributes: [.font: font, colourFromContext: true]))
+            MessageBodyInk.draw(line, baseline: CGPoint(x: 10, y: 24), segments: [], fallback: NSColor.white.cgColor, bounds: bounds, in: context)
+            MessageBodyInk.Decoration.spoiler(surface: card).draw(in: plate, fill: NSColor(white: 1, alpha: 0.22))
+        }
+    }
+
     /// Painted columns with the high-saturation test ink.
     private static func columns(in bitmap: NSBitmapImageRep, red: Bool) -> [Int] {
         (0..<bitmap.pixelsWide).filter { x in

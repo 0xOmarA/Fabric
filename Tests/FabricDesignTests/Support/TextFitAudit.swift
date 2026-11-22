@@ -224,7 +224,7 @@ enum TextFitAudit {
         }
         if let row = view as? RowTextView {
             return row.shownLines.filter { !$0.text.isEmpty }.map { line in
-                let string = NSAttributedString(string: line.text, attributes: [.font: line.style.font])
+                let string = NSAttributedString(string: line.text, attributes: [.font: line.font])
                 return ShownText(
                     view: row, viewName: name, text: line.text, available: line.frame.size, needed: NSSize(width: string.size().width, height: line.frame.height),
                     ink: ink(of: string, in: line.frame, alignment: .natural, view: row), window: window, room: room, alignment: .natural,

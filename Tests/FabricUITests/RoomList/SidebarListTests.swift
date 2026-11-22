@@ -174,6 +174,7 @@ struct SidebarListTests {
     /// A row with alerts hidden never turns Bold, whatever its counts; an unread row with alerts on does; a held row
     /// never does; the selected row is Regular on the pill even while unread, and shows no count, as Slack's open
     /// conversation.
+    /// A room shows a count pill only for mentions (C-420); a direct message would show its unread count.
     @Test func mutedRowsNeverTurnBold() throws {
         // Arrange
         let cases: [(RoomListItem, Bool, RowNameWeight)] = [
@@ -201,7 +202,7 @@ struct SidebarListTests {
         // Assert
         #expect(weights == cases.map(\.2))
         #expect(fonts[4] == fonts[0] && fonts[5] == fonts[0] && fonts[3] != fonts[0], "\(fonts)")
-        #expect(counts == ["2", nil, nil, "4", nil, nil, nil], "\(counts)")
+        #expect(counts == ["2", nil, nil, nil, nil, nil, nil], "\(counts)")
     }
 
     /// A room the account asked to join (own membership `knock`) sits in Invitations after the invitations, whatever
@@ -292,6 +293,7 @@ struct SidebarListTests {
     /// the row view itself never fades, so the selection pill keeps its colour. A muted mention's "@ 2" pill stays
     /// opaque, and goes while the row is selected, as every selected row's count does; a row with alerts on draws at
     /// full opacity.
+    /// A mention: rooms show no count pill for plain unread messages (C-420).
     @Test func mutedRowsDimEverythingButThePillUnlessSelected() throws {
         // Arrange
         let muted = CGFloat(FabricTheme.current.listMuted.value(in: .light))
@@ -301,7 +303,7 @@ struct SidebarListTests {
             (try Self.item("Muted selected", badge: .highlight(.exact(2)), alerts: .hidden), true, 1, nil),
             (try Self.item("Held", standing: .held(.removed)), false, muted, nil),
             (try Self.item("Held selected", standing: .held(.removed)), true, 1, nil),
-            (try Self.item("Plain", badge: .notify(.exact(3))), false, 1, 1),
+            (try Self.item("Plain", badge: .highlight(.exact(3))), false, 1, 1),
         ]
 
         // Act

@@ -1050,7 +1050,7 @@ nonisolated package enum TimelineRowLines {
         let layout = invitationLayout(intro)
         let face: AvatarContent? = intro.direct ? intro.person.map { .defaultAvatar(userID: $0) } : nil
         drawing.introAvatar = IntroAvatar(
-            content: face ?? .roomMonogram(roomID: intro.room.rawValue, name: title),
+            content: face ?? .roomMonogram(roomID: intro.room.rawValue, name: title), photo: face == nil ? nil : intro.personAvatar,
             frame: NSRect(x: leading, y: TimelineRowMetrics.invitationInsets.top, width: side, height: side), invitation: true)
         let width = TimelineRowMetrics.textLeading - leading + textWidth
         drawing.lines.append(

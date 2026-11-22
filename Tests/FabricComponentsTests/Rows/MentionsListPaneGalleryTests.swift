@@ -213,6 +213,41 @@ struct MentionsListPaneGalleryTests {
         }
     }
 
+    /// A short room name keeps the time beside it, "Reading room · 9:35 PM", never with the separator stranded at the
+    /// card's far edge.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func aShortRoomKeepsItsTimeBesideIt(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 380, height: 120)
+        let dark = appearance == .dark || appearance == .increasedDark
+        let ink: NSColor = dark ? .white : .black
+        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
+        let palette = ActivityCard.Palette(fill: fill, border: .separatorColor, hover: .clear,
+            selection: .systemIndigo.withAlphaComponent(0.22), focus: .systemIndigo, unread: .clear)
+        let style = ActivityMentionCard.Style(
+            contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
+            contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette)
+        let picture = PersonPictureView(size: .avatar(28))
+        let card = ActivityMentionCard(style: style, portrait: picture) { picture.show($0) }
+        let (room, time) = ("Reading room", "· 9:35 PM")
+        let content = ActivityMentionCard.Content(
+            event: try EventId("$short:example.org"), address: nil, context: room + " " + time, sender: "Gull", excerpt: "Can you look at the second draft?",
+            picture: .generated(try UserId("@gull:example.org")), contextParts: .init(room: room, time: time, glyph: nil))
+
+        // Act
+        card.show(content) { true }
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
+        try RowsGalleryArtifact.write(bitmap, named: "mention-short-room", appearance: appearance)
+        let labels = card.subviews.compactMap { $0 as? NSTextField }
+        let name = try #require(labels.first { $0.stringValue == room })
+        let timestamp = try #require(labels.first { $0.stringValue == time })
+
+        // Assert
+        #expect(timestamp.frame.minX == name.frame.maxX)
+        #expect(name.frame.width <= ceil(name.attributedStringValue.size().width) + 4)
+        #expect(timestamp.frame.maxX < card.bounds.maxX - 100)
+    }
+
     /// Supplies the retained activity card to the pane's native table.
     private final class RetainedMentionFixture: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         /// The previously loaded row faces the retry notice.

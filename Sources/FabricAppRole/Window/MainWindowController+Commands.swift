@@ -51,7 +51,7 @@ extension MainWindowController: MenuCommandHandling {
             messageTimeline.model != nil && !messageTimeline.view.isHiddenOrHasHiddenAncestor && lockedSlots.state == .active
         case .newMessage, .newRoom, .createSpace, .joinRoom, .openLink:
             session != nil && lockedSlots.state == .active
-        case .searchAllRooms, .search, .home, .directMessages, .mentions:
+        case .searchAllRooms, .search, .home, .directMessages, .mentions, .allUnreads:
             session != nil && lockedSlots.state == .active
         case .findInConversation:
             session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
@@ -137,6 +137,7 @@ extension MainWindowController: MenuCommandHandling {
             }
         case .directMessages: session?.chooseView(.directMessages)
         case .mentions: showMentionsView()
+        case .allUnreads: toggleUnreadsView()
         case .toggleInspector: toggleDetails()
         case .togglePin: togglePin()
         case .toggleLowPriority: toggleLowPriority()
