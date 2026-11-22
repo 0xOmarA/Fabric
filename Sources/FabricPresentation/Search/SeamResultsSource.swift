@@ -38,6 +38,8 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// The account's message search.
     let search: any AccountMessageSearch
+    /// The account's eligible older-history search, absent when this account cannot use it.
+    let server: ServerSearchSession?
     /// The view's pages of messages, of files and of counts, each with its own sequence, so a page of one kind never
     /// supersedes a page of another.
     let messagePages: any MessageSearchPaging
@@ -67,9 +69,11 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     /// A source over the account's `search`, its directories and its store.
     package init(
         search: any AccountMessageSearch, resolver: DirectoryValueResolver, directory: DirectorySearch, readers: ReaderPool, own: OwnDevice,
-        locale: Locale, title: @escaping @Sendable (RoomTitle) -> String, dates: @escaping @Sendable () -> QueryDateContext
+        locale: Locale, title: @escaping @Sendable (RoomTitle) -> String, dates: @escaping @Sendable () -> QueryDateContext,
+        server: ServerSearchSession? = nil
     ) {
         self.search = search
+        self.server = server
         messagePages = search.pager()
         filePages = search.pager()
         countPages = search.pager()
@@ -181,6 +185,45 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         }
     }
 
+    /// Fetches an explicitly requested page through the existing server search and its indexed islands.
+    package func olderMessages(_ query: SearchQuery, using previous: ServerSearchPager?) async -> SearchOlderPage {
+        guard let server else { return .finished }
+        do {
+            let pager: ServerSearchPager
+            if let previous {
+                let scope = query.scope
+                if case .rooms(let sent) = scope {
+                    let current = try await readers.read { snapshot throws(StoreFailure) in
+                        try ServerSearchRooms.eligible(in: scope, snapshot: snapshot)
+                    }.value
+                    guard Set(current) == sent.rooms else { return .finished }
+                }
+                pager = previous
+                await pager.retry()
+            } else {
+                pager = try await server.pager(for: query)
+            }
+            switch await pager.next() {
+            case .end, .stoppedAfterFailure: return .finished
+            case .failed(let failure): return .failed(failure, retry: pager)
+            case .page(let page, let remainder):
+                let hits = try await server.hits(of: page).map { hit in
+                    let marks: MessageHitMarks = switch hit.emphasis {
+                    case .queryTerms: .queryTerms
+                    case .serverHighlights(let words): .serverHighlights(words)
+                    }
+                    return MessagePageHit(
+                        event: hit.event, room: hit.room, sender: nil, threadRoot: nil, kinds: [], text: hit.text,
+                        key: hit.key, score: nil, marks: marks, standing: .current)
+                }
+                let items = await described(hits, kind: .messages, keepsFiles: false, query: query.text.revealForDisplay(), found: .serverOnly)
+                return .results(items, more: remainder == .morePages ? pager : nil)
+            }
+        } catch {
+            return .failed(.failed(.storageTransient), retry: nil)
+        }
+    }
+
     // MARK: - Messages and files
 
     /// A request ready for the seam, or the page that answers it without an engine.
@@ -286,22 +329,43 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         }
         let described = await described(answer.hits, kind: request.kind, keepsFiles: ready.keepsFiles, query: seam.typed.revealForDisplay())
         let facts = request.cursor == nil ? await facts(of: answer.coverage) : nil
+        let older = request.kind == .messages && request.cursor == nil ? await olderQuery(for: seam) : nil
         let next = answer.next.map { SeamPageCursor.encode($0, for: request) }
-        let older = Set(answer.hits.lazy.filter(\.olderMention).map(\.event))
+        let olderMentions = Set(answer.hits.lazy.filter(\.olderMention).map(\.event))
         let showsOlder = described.contains { item in
             switch item {
-            case .message(let message): older.contains(message.record.event)
-            case .file(let file): older.contains(file.event)
+            case .message(let message): olderMentions.contains(message.record.event)
+            case .file(let file): olderMentions.contains(file.event)
             case .conversation, .person: false
             }
         }
         return SearchResultsPage(
-            items: described, ranked: Self.bound(answer.ranked), next: next, coverage: facts, olderMention: showsOlder)
+            items: described, ranked: Self.bound(answer.ranked), next: next, coverage: facts, olderMention: showsOlder, olderQuery: older)
+    }
+
+    /// The homeserver can take ordinary positive words and a room filter. Other clauses stay local.
+    private func olderQuery(for request: MessagePageRequest) async -> SearchQuery? {
+        guard server != nil else { return nil }
+        var words: [String] = []
+        for requirement in request.query.requirements {
+            if requirement.anyOf.allSatisfy({ condition in
+                if !condition.excluded, case .conversation = condition.test { return true }
+                return false
+            }) { continue }
+            guard requirement.anyOf.count == 1, let condition = requirement.anyOf.first, !condition.excluded,
+                case .term(let word, beginning: false) = condition.test else { return nil }
+            words.append(word)
+        }
+        guard !words.isEmpty else { return nil }
+        let scope = request.scope
+        let rooms = try? await readers.read { snapshot throws(StoreFailure) in try ServerSearchRooms.eligible(in: scope, snapshot: snapshot) }.value
+        guard let rooms, let eligible = try? SearchRooms(Set(rooms)) else { return nil }
+        return SearchQuery(text: UserText(words.joined(separator: " ")), scope: .rooms(eligible), sequence: request.sequence)
     }
 
     /// The items of `hits` as `kind` lists them, read in one snapshot; an unreadable store lists the hits by their
     /// records alone.
-    func described(_ hits: [MessagePageHit], kind: SearchResultKind, keepsFiles: Bool, query: String) async -> [SearchResultItem] {
+    func described(_ hits: [MessagePageHit], kind: SearchResultKind, keepsFiles: Bool, query: String, found: SearchFoundWhere = .thisMac) async -> [SearchResultItem] {
         let reader = RoomReader(account: own, locale: locale, title: title)
         let device = device
         let classifier = EventClassifier(
@@ -350,10 +414,10 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                         let bodyStyle: MessageStyle = classifier.showsNotice(event) ? .notice : .text
                         items.append(Self.item(
                             of: hit, kind: kind, query: query, sender: event.sender, name: name, room: room, threadRoot: root, authenticity: event.authenticity,
-                            bodyStyle: bodyStyle))
+                            bodyStyle: bodyStyle, found: found))
                     } else if !keepsFiles, let sender = hit.sender {
                         let name = try Self.name(of: sender, in: hit.room, snapshot: snapshot)
-                        items.append(Self.item(of: hit, kind: kind, query: query, sender: sender, name: name, room: room, threadRoot: hit.threadRoot))
+                        items.append(Self.item(of: hit, kind: kind, query: query, sender: sender, name: name, room: room, threadRoot: hit.threadRoot, found: found))
                     }
                 }
                 return items
@@ -364,7 +428,8 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             }
             return kept.compactMap { hit in
                 hit.sender.map { sender in
-                    Self.item(of: hit, kind: kind, query: query, sender: sender, name: sender.rawValue, room: Self.unknownRoom(hit.room), threadRoot: hit.threadRoot)
+                    Self.item(of: hit, kind: kind, query: query, sender: sender, name: sender.rawValue, room: Self.unknownRoom(hit.room), threadRoot: hit.threadRoot,
+                              found: found)
                 }
             }
         }
@@ -373,7 +438,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     /// One hit of `sender`, named `name` in its conversation and in the thread of `threadRoot`, as `kind` lists it.
     static func item(
         of hit: MessagePageHit, kind: SearchResultKind, query: String, sender user: UserId, name: String, room: SearchConversation, threadRoot: EventId?,
-        authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text
+        authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text, found: SearchFoundWhere = .thisMac
     ) -> SearchResultItem {
         let sender = SearchSender(user: user, name: name)
         let record = SearchPageRecord(
@@ -391,7 +456,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             return .message(
                 SearchMessageResult(
                     record: record, score: hit.score ?? 0, matches: matches, senderName: sender.name, context: context,
-                    found: .thisMac, standing: standing, authenticity: authenticity, bodyStyle: bodyStyle))
+                    found: found, standing: standing, authenticity: authenticity, bodyStyle: bodyStyle))
         }
     }
 
@@ -444,8 +509,8 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     /// The coverage note's facts of an answer's coverage, the incomplete conversations named from the store.
     func facts(of report: SearchCoverageReport) async -> SearchCoverageFacts {
         var facts = SearchCoverageFacts()
-        if let preparing = report.preparing, preparing.total > 0 {
-            facts.indexingPercent = min(99, preparing.searchable * 100 / preparing.total)
+        if let preparing = report.preparing, preparing.total > 0, preparing.searchable < preparing.total {
+            facts.indexingPercent = preparing.searchable * 100 / preparing.total
         }
         let waiting = report.incomplete.filter { $0.waitingForKeys + $0.queued > 0 }
         if !waiting.isEmpty {
@@ -481,6 +546,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         case .all?, nil: break
         }
         let waiting = conversation.waitingForKeys + conversation.queued
+        if conversation.history == .gapsRemain { return .notDownloaded }
         return waiting > 0 ? .waitingForKeys(messages: waiting) : nil
     }
 

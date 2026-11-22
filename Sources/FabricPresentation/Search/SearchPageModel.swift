@@ -42,6 +42,14 @@ package final class SearchPageModel: Observable {
     private var storedState = SearchPageState.idle
     /// What was searched.
     private var storedCoverage = SearchCoverageFacts.complete
+    /// Whether this account's homeserver has already answered that it does not search.
+    private let serverSupport: ServerSearchSupport
+    /// The older search offered by the first message page.
+    private var olderQuery: SearchQuery?
+    /// The next server page or a failed page that can be retried.
+    private var olderPager: ServerSearchPager?
+    /// Where the explicit older-message request stands.
+    private var storedServer = ServerSearchProgress.notOffered
     /// The names of filter values, read once from the popovers' values.
     private var storedNames: [String: String] = [:]
     /// Whether the names were asked for.
@@ -65,12 +73,14 @@ package final class SearchPageModel: Observable {
 
     /// A page reading `source`, its "Last 7 Days" counted from `today` in `calendar`, its tasks counted in `census`.
     package init(
-        source: any SearchResultsSource, today: @escaping () -> Date, calendar: Calendar = .autoupdatingCurrent, census: ResourceCensus = .standalone()
+        source: any SearchResultsSource, today: @escaping () -> Date, calendar: Calendar = .autoupdatingCurrent, census: ResourceCensus = .standalone(),
+        serverSupport: ServerSearchSupport = ServerSearchSupport()
     ) {
         self.source = source
         self.today = today
         self.calendar = calendar
         tasks = ModelTasks(census: census)
+        self.serverSupport = serverSupport
     }
 
     /// The query as the field holds it.
@@ -95,6 +105,12 @@ package final class SearchPageModel: Observable {
     package var state: SearchPageState {
         registrar.access(self, keyPath: \.state)
         return storedState
+    }
+
+    /// The action or status for a search of older messages on the server.
+    package var server: ServerSearchProgress {
+        registrar.access(self, keyPath: \.server)
+        return storedServer
     }
 
     /// What was and was not searched, from the coverage part (C4 to C10).
@@ -309,6 +325,27 @@ package final class SearchPageModel: Observable {
         run()
     }
 
+    /// Requests a single older page, or retries that page, only after using its button.
+    package func searchOlderMessages() {
+        guard let query = olderQuery else { return }
+        switch storedServer {
+        case .offered, .more, .failed: break
+        case .notOffered, .searching, .finished, .unsupported: return
+        }
+        if serverSupport.unsupported {
+            showServer(.unsupported)
+            return
+        }
+        let pager = olderPager
+        let sequence = newest
+        let source = source
+        showServer(.searching)
+        tasks.spawn { [weak self] in
+            let answer = await source.olderMessages(query, using: pager)
+            await self?.finishedOlder(answer, sequence: sequence)
+        }
+    }
+
     /// Asks for the next page of the shown results.
     package func loadMore() {
         guard case .shown(let shown) = storedState, let cursor = shown.page.next, !shown.loadingMore else {
@@ -413,6 +450,9 @@ package final class SearchPageModel: Observable {
         readSorts()
         readFilters()
         newest &+= 1
+        olderQuery = nil
+        olderPager = nil
+        showServer(.notOffered)
         let sequence = newest
         let text = storedText
         guard !text.text.trimmingCharacters(in: .whitespaces).isEmpty else {
@@ -502,6 +542,12 @@ package final class SearchPageModel: Observable {
         _ request: SearchPageRequest, _ answer: Result<SearchPageShown, SearchPageFailure>, sequence: UInt64, turnedToPeople turned: Bool = false
     ) async {
         guard sequence == newest else { return }
+        if turned {
+            switch storedServer {
+            case .searching, .more, .finished, .failed: return
+            case .offered, .notOffered, .unsupported: break
+            }
+        }
         if case .success(let shown) = answer {
             await readItems(of: shown.items, sequence: sequence)
             guard sequence == newest else { return }
@@ -512,6 +558,9 @@ package final class SearchPageModel: Observable {
         }
         switch answer {
         case .success(let shown):
+            olderQuery = shown.page.olderQuery
+            let progress: ServerSearchProgress = if olderQuery == nil { .notOffered } else if serverSupport.unsupported { .unsupported } else { .offered }
+            showServer(progress)
             if let facts = shown.page.coverage {
                 // The engine that answered says what it searched, so the note is true for that engine.
                 coverage = facts
@@ -520,6 +569,38 @@ package final class SearchPageModel: Observable {
             readNames(for: request)
         case .failure: mutate(\.state) { storedState = .failed(request) }
         }
+    }
+
+    /// Applies the server page only while its local query is still the active search.
+    private func finishedOlder(_ answer: SearchOlderPage, sequence: UInt64) async {
+        if case .failed(.unrecognized, _) = answer {
+            serverSupport.markUnsupported()
+            if sequence != newest, storedServer == .offered || storedServer == .more { showServer(.unsupported) }
+        }
+        guard sequence == newest else { return }
+        switch answer {
+        case .results(let items, let more):
+            await readItems(of: items, sequence: sequence)
+            guard sequence == newest, case .shown(let shown) = storedState else { return }
+            olderPager = more
+            mutate(\.state) { storedState = .shown(shown.addingOlder(items)) }
+            showServer(more == nil ? .finished : .more)
+        case .finished:
+            olderPager = nil
+            showServer(.finished)
+        case .failed(.unrecognized, _):
+            olderPager = nil
+            showServer(.unsupported)
+        case .failed(let failure, let pager):
+            olderPager = pager
+            showServer(.failed(failure))
+        }
+    }
+
+    /// Updates the status without replacing the local results or selection.
+    private func showServer(_ progress: ServerSearchProgress) {
+        guard storedServer != progress else { return }
+        mutate(\.server) { storedServer = progress }
     }
 
     /// Reads each locally available message before its result can show. Remote-only hits still use their excerpts.
@@ -564,8 +645,8 @@ package final class SearchPageModel: Observable {
         switch result {
         case .success(let page):
             await readItems(of: page.items, sequence: sequence)
-            guard sequence == newest else { return }
-            mutate(\.state) { storedState = .shown(shown.appending(page)) }
+            guard sequence == newest, case .shown(let current) = storedState else { return }
+            mutate(\.state) { storedState = .shown(current.appending(page)) }
         case .failure(.cursorExpired): run()
         case .failure: mutate(\.state) { storedState = .shown(shown.loading(more: false)) }
         }
@@ -637,6 +718,14 @@ package struct SearchPageShown {
 
     /// The source's count when available. Loaded results are only a lower bound while more pages may exist.
     package var resultCount: SearchCount {
+        if request.kind == .messages, items.contains(where: Self.isServerOnly) {
+            if page.next == nil && page.ranked == .everyMatch { return .exact(items.count) }
+            let localCount: Int = switch counts[.messages] {
+            case .exact(let count)?, .atLeast(let count)?: count
+            case nil: 0
+            }
+            return .atLeast(max(items.count, localCount))
+        }
         if let count = counts[request.kind] {
             return count
         }
@@ -653,8 +742,40 @@ package struct SearchPageShown {
     /// The same results with `next` appended.
     func appending(_ next: SearchResultsPage) -> SearchPageShown {
         SearchPageShown(
-            request: request, searched: searched, page: next, items: items + next.items, counts: counts, correction: correction,
+            request: request, searched: searched, page: next, items: merging(next.items), counts: counts, correction: correction,
             loadingMore: false, olderMention: olderMention || next.olderMention)
+    }
+
+    /// Adds the server's newest page without changing the local cursor or selected order.
+    func addingOlder(_ older: [SearchResultItem]) -> SearchPageShown {
+        SearchPageShown(
+            request: request, searched: searched, page: page, items: merging(older), counts: counts, correction: correction,
+            loadingMore: loadingMore, olderMention: olderMention)
+    }
+
+    /// Keeps locally found matches where both sources return them, and preserves their order under Most Relevant.
+    private func merging(_ added: [SearchResultItem]) -> [SearchResultItem] {
+        let all = items + added
+        guard request.kind == .messages, all.contains(where: Self.isServerOnly) else { return all }
+        let local = all.filter { !Self.isServerOnly($0) }
+        let server = all.filter(Self.isServerOnly)
+        var seen = Set<EventId>()
+        let unique = (local + server).compactMap { item -> SearchMessageResult? in
+            guard case .message(let hit) = item, seen.insert(hit.record.event).inserted else { return nil }
+            return hit
+        }
+        let sorted: [SearchMessageResult] = switch request.sort {
+        case .relevance: unique
+        case .newest: unique.sorted { $0.record.sent > $1.record.sent }
+        case .oldest: unique.sorted { $0.record.sent < $1.record.sent }
+        }
+        return sorted.map(SearchResultItem.message)
+    }
+
+    /// Whether the message was found only on the server.
+    private static func isServerOnly(_ item: SearchResultItem) -> Bool {
+        guard case .message(let hit) = item else { return false }
+        return hit.found == .serverOnly
     }
 
     /// The same results offering `correction`.

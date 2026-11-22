@@ -3,10 +3,35 @@ import FabricPresentation
 import FabricUI
 import Testing
 
-/// Calls and Messages & media render independent facts after a media cache completion.
+/// Settings renders each capture permission and its destination independently of cache state.
 @MainActor
 @Suite(.serialized)
 struct SettingsDeviceFactsGalleryTests {
+    /// The warning leads to the Permissions group, which has one labelled control for each denied permission.
+    @Test func deniedCapturePermissionsOpenTheirOwnDestinations() {
+        // Arrange
+        DrawnTextReader.enable()
+        var opened: [CapturePrivacyPane] = []
+        let model = SettingsLocalModel(
+            values: .standard,
+            actions: SettingsLocalActions(write: { _, _ in }, clearMediaCache: {}, openPrivacySettings: { opened.append($0) }))
+        model.show(SettingsMachineFacts(cameras: [], camera: .notAllowed, microphone: .notAllowed, mediaCache: .measuring))
+        let calls = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .calls) { _ in SettingsPaneViews.calls(model) }
+        defer { calls.close() }
+
+        // Act
+        let showsWarning = calls.shows(LocalPaneCopy.microphoneBanner)
+        let showsOldAction = calls.shows("Open Privacy Settings…")
+        let cameraOpened = calls.press("Camera Privacy…")
+        let microphoneOpened = calls.press("Microphone Privacy…")
+
+        // Assert
+        #expect(showsWarning)
+        #expect(!showsOldAction)
+        #expect(cameraOpened && microphoneOpened)
+        #expect(opened == [.camera, .microphone])
+    }
+
     /// A completed cache read leaves the settled capture permission rows and privacy button alone.
     @Test(arguments: DesignAppearance.allCases)
     func cacheCompletionPreservesTheCurrentCameraAndMicrophoneRows(appearance: DesignAppearance) {

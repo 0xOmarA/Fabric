@@ -897,7 +897,7 @@ package struct EncryptionCard: View {
                 PrefsText(PrivacyCopy.messageKeys, role: .prefsLabel, colour: .fixed(.bodyText))
             } content: {
                 HStack(spacing: PrefsButtonRow.spacing) {
-                    ForEach(EncryptionRows.messageKeys, id: \.title) { EncryptionGroupButton(control: $0, availability: availability, run: run) }
+                    ForEach(EncryptionRows.messageKeys, id: \.title) { EncryptionGroupRow.button($0, availability: availability, run: run) }
                 }
                 .padding(.top, PrefsStatusLine.buttonGap - LabeledFormGroupMetrics.titleGap)
             }
@@ -986,7 +986,7 @@ package struct EncryptionGroupRow: View {
                         PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                     }
                     if let button = content.button {
-                        EncryptionGroupButton(control: button, availability: availability, run: run)
+                        Self.button(button, availability: availability, run: run)
                     }
                 }
             }
@@ -997,20 +997,13 @@ package struct EncryptionGroupRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
-}
 
-/// A security action button, disabled with the account's reason when its action is unavailable.
-private struct EncryptionGroupButton: View {
-    /// The offered action or sheet.
-    let control: EncryptionControl
-    /// The current account gate.
-    let availability: (AccountAction) -> ActionAvailability
-    /// Carries out the action or opens the sheet.
-    let run: (EncryptionControl) -> Void
-
-    /// The existing button and first-click treatment.
-    var body: some View {
-        Button(control.title) { run(control) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(control.title)
+    /// One security action as the shared inline button row, disabled with the account's reason or left out when the
+    /// account cannot take it.
+    static func button(
+        _ control: EncryptionControl, availability: (AccountAction) -> ActionAvailability, run: @escaping (EncryptionControl) -> Void
+    ) -> some View {
+        PrefsButtonRow([PrefsButton(control.title, reach: .others) { run(control) }], standalone: false)
             .gated(availability(control.accountAction), control.accountAction)
     }
 }

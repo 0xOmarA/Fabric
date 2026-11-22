@@ -123,7 +123,10 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         VStack(alignment: .leading, spacing: 0) {
             header
             if export {
-                content.frame(width: size.width).frame(minHeight: SheetShellMetrics.exportBodyHeight)
+                content.frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, SheetShellMetrics.exportRowInset)
+                    .frame(width: size.width)
+                    .frame(minHeight: SheetShellMetrics.exportBodyHeight)
             } else {
                 fittedBody(spacing: SheetShellMetrics.dialogSpacing)
                     .padding(.top, size == .verification ? SheetShellMetrics.verificationSubjectGap : SheetShellMetrics.dialogBodyGap)
