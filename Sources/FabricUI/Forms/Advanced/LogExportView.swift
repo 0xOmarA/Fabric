@@ -1,3 +1,4 @@
+internal import FabricComponents
 internal import FabricPlatform
 internal import FabricPresentation
 internal import FabricStrings
@@ -74,20 +75,25 @@ struct LogExportRows: View {
         return purpose == .report ? disclosure + " " + LogExportCopy.reportContinuation : disclosure
     }
 
-    /// The rows.
+    /// Fits the same disclosure under the current action or its result.
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        FormExplainedControl(placement: placement) {
             switch model.state {
             case .idle:
                 PrefsButtonRow([PrefsButton(LogExportCopy.button) { model.begin(chooser: chooser, on: host.window) }])
             case .exporting:
-                PrefsStatusLine(LogExportCopy.exporting).padding(.bottom, 10)
+                PrefsStatusLine(LogExportCopy.exporting)
             case .finished(let url, let result):
                 PrefsStatusLine(LogExportCopy.result(result, file: url.lastPathComponent), button: PrefsButton(LogExportCopy.done) { model.dismiss() })
-                    .padding(.bottom, 10)
             }
+        } explanation: {
             PrefsText(explanation, role: .prefsHelp, colour: .fixed(.metaText))
         }
-        .background(HostWindowReader(host: host))
+        .readFormWindow(host)
+    }
+
+    /// The initial action includes its own lower inset.
+    private var placement: FormExplainedControlPlacement {
+        model.state == .idle ? .action : .status
     }
 }

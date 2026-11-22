@@ -230,6 +230,9 @@ package final class ThreadCardController: NSViewController {
         composer.host = relay
         composer.prompts = composerPrompts
         composer.window = hostWindow
+        composer.textView.scrollTranscriptPage = { [weak timeline] direction in
+            timeline?.scrollPage(direction) ?? false
+        }
         composerSurface.bind(composer)
         composerSurface.show(subject: content.composerSubject)
         uploads.follow(model)
@@ -518,7 +521,7 @@ package final class ThreadCardController: NSViewController {
                 return
             }
             editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
-        case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator,
+        case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport,
             .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,
             .viewReactions, .pollDetails:

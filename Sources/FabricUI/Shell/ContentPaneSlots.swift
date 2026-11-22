@@ -75,46 +75,19 @@ package final class LockedAccountSlots {
 
     /// Hides both bodies and puts the stand-ins, once registered, over their hosts.
     private func install() {
-        cover(sidebar, with: views?.sidebar)
-        cover(pane, with: views?.pane)
+        sidebar.show(views?.sidebar)
+        pane.show(views?.pane)
     }
 
     /// Takes the stand-ins out and shows both bodies again.
     private func remove() {
-        views?.sidebar.removeFromSuperview()
-        views?.pane.removeFromSuperview()
-        sidebar.body.isHidden = false
-        pane.body.isHidden = false
-    }
-
-    /// Hides `host`'s body and puts `view` over the host's whole bounds.
-    private func cover(_ host: LockedAccountHost, with view: NSView?) {
-        host.body.isHidden = true
-        guard let view else {
-            return
-        }
-        view.frame = host.view.bounds
-        view.autoresizingMask = [.width, .height]
-        view.isHidden = false
-        host.view.addSubview(view)
+        sidebar.dismiss(views?.sidebar)
+        pane.dismiss(views?.pane)
     }
 }
 
-/// One side the lock covers: the view a stand-in goes in, and the subview of it that holds everything the side's owner
-/// draws, which the owner never hides itself.
-@MainActor
-package struct LockedAccountHost {
-    /// Where the stand-in goes.
-    package let view: NSView
-    /// What the lock hides whole.
-    package let body: NSView
-
-    /// The side `view` whose drawing is all inside `body`.
-    package init(view: NSView, body: NSView) {
-        self.view = view
-        self.body = body
-    }
-}
+/// The shared blocking slot used by each side of the locked account.
+package typealias LockedAccountHost = ContentStateView.BlockingSlot
 
 /// The two stand-in views of a locked account.
 @MainActor

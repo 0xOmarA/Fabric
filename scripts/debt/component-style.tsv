@@ -1,4 +1,4 @@
-# Visual literals present at 784aff5f82 before the component migration.
+# Visual literals present at fa684ca272 before the component migration.
 # Source path, maximum count, matched expression. Remove entries as a family adopts tokens.
 Sources/FabricAppRole/Settings/ProfileSettings.swift	1	letpreviewSide=1_024
 Sources/FabricAppRole/Settings/SettingsAgentActivity.swift	1	letpageSize=50
@@ -14,8 +14,6 @@ Sources/FabricAppRole/Window/MainWindowController+Shell.swift	1	letside:CGFloat=
 Sources/FabricAppRole/Window/MainWindowController.swift	2	height:600
 Sources/FabricAppRole/Window/MainWindowController.swift	2	width:280
 Sources/FabricAppRole/Window/RoomPaneController.swift	1	letcomposerHeight:CGFloat=44
-Sources/FabricAppRole/Window/RoomStandingBar.swift	1	size:13
-Sources/FabricAppRole/Window/RoomStandingBar.swift	1	size:14
 Sources/FabricAppRole/Window/SourceWindow.swift	2	height:480
 Sources/FabricAppRole/Window/SourceWindow.swift	2	width:560
 Sources/FabricTextLayout/Engine/InlineCodeLayout.swift	1	letbottomPadding=1.0
@@ -36,8 +34,6 @@ Sources/FabricTextLayout/Style/StyleSheet.swift	1	hex:0x1264A3
 Sources/FabricTextLayout/Style/StyleSheet.swift	1	hex:0x2BA5CE
 Sources/FabricTextLayout/Style/StyleSheet.swift	1	hex:0x39AACA
 Sources/FabricTextLayout/Style/Typeface.swift	1	letbaseSize:CGFloat=13
-Sources/FabricUI/Calls/CallKeypad.swift	1	letkeySide:CGFloat=52
-Sources/FabricUI/Calls/CallKeypad.swift	1	letspacing:CGFloat=10
 Sources/FabricUI/Details/DetailsMembersView.swift	1	letpagingMargin=20
 Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	2	size:12.5
 Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	1	size:13
@@ -67,9 +63,7 @@ Sources/FabricUI/Forms/Rooms/CreateRoomSheet.swift	1	spacing:6
 Sources/FabricUI/Forms/Rooms/CreateRoomSheet.swift	1	spacing:8
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	2	height:28
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	radius:10
-Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	2	radius:4
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	3	radius:6
-Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	radius:8
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	size:13
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	size:14
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	size:9
@@ -294,23 +288,8 @@ Sources/FabricUI/Timeline/Interactions/MessageMenu.swift	1	size:13
 Sources/FabricUI/Timeline/Interactions/MessageMenu.swift	1	size:13.5
 Sources/FabricUI/Timeline/Interactions/MessageMenuReceipts.swift	1	letside:CGFloat=20
 Sources/FabricUI/Timeline/Interactions/RowInteractionsLayout.swift	1	letquoteHeight:CGFloat=18
-Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	letlistHeight:CGFloat=360
 Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	letpageSize=200
-Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	letrowHeight:CGFloat=40
-Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	letwidth:CGFloat=440
-Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	1	size:15
-Sources/FabricUI/Timeline/Interactions/SeenBySheet.swift	2	spacing:12
 Sources/FabricUI/Timeline/Interactions/TimelineViewController+InlineEdit.swift	1	letinlineEditBottom:CGFloat=8
-Sources/FabricUI/Timeline/IntroProfileButtonView.swift	1	letcornerRadius:CGFloat=8
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	lethideSide:CGFloat=20
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	letimageGap:CGFloat=8
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	letinset:CGFloat=10
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	letlineGap:CGFloat=2
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	letthumbnailSide:CGFloat=80
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	letwideImageWidth=400
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCard.swift	1	y:4
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCardView.swift	1	borderWidth=1
-Sources/FabricUI/Timeline/LinkPreviews/LinkPreviewCardView.swift	1	cornerRadius=6
 Sources/FabricUI/Timeline/MessageTextView.swift	1	alpha:1
 Sources/FabricUI/Timeline/PollCard.swift	1	height:16
 Sources/FabricUI/Timeline/PollCard.swift	1	letfaceGap:CGFloat=4
@@ -331,7 +310,7 @@ Sources/FabricUI/Timeline/RowTextView.swift	1	y:-1
 Sources/FabricUI/Timeline/TimelineRowLines.swift	2	height:1
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	height:14
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	height:17
-Sources/FabricUI/Timeline/TimelineRowLines.swift	6	height:18
+Sources/FabricUI/Timeline/TimelineRowLines.swift	5	height:18
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	height:19
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	height:24
 Sources/FabricUI/Timeline/TimelineRowLines.swift	2	height:3
@@ -355,7 +334,6 @@ Sources/FabricUI/Timeline/TimelineRowLines.swift	7	radius:8
 Sources/FabricUI/Timeline/TimelineRowLines.swift	2	size:11
 Sources/FabricUI/Timeline/TimelineRowLines.swift	1	size:13
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	size:15
-Sources/FabricUI/Timeline/TimelineRowLines.swift	1	size:16
 Sources/FabricUI/Timeline/TimelineRowLines.swift	3	size:17
 Sources/FabricUI/Timeline/TimelineRowLines.swift	1	size:7
 Sources/FabricUI/Timeline/TimelineRowLines.swift	1	size:9
@@ -373,7 +351,6 @@ Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letcompactHeight:CGFloat=36
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letcontinuationTop:CGFloat=4
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letdayRuleTop:CGFloat=20
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letdirectIntroBottom:CGFloat=40
-Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letfailureHeight:CGFloat=16
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letfileCardHeight:CGFloat=60
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letfileCardWidth:CGFloat=360
 Sources/FabricUI/Timeline/TimelineRowMetrics.swift	1	letfileNameHeight:CGFloat=18

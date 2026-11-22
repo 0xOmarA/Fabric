@@ -571,6 +571,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The microphone menu's one entry: calls use the Mac's default microphone.
     case callDefaultMicrophone
 
+    /// The audio output heading in the call's native More menu.
+    case callSpeakerSection
+
+    /// The call's audio output follows the system's current choice.
+    case callDefaultSpeaker
+
+    /// Where the microphone and speaker used by calls can be changed.
+    case callAudioSettings
+
+    /// The saved camera is absent, so System Default is in use for the next call.
+    case callSavedCameraDisconnected
+
+    /// A qualifier for cameras with the same display name.
+    case callNumberedCamera
+
     /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
     case callChooseMicrophone
 
@@ -742,6 +757,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
 
+    /// A late call result kept for the conversation that already has a call.
+    case callExistingInConversation
+
     /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
     case callInviteUnreadable
 
@@ -765,6 +783,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
     case callShareFailed
+
+    /// Start a screen-sharing call: the system picker could not open.
+    case callScreenPickerUnavailable
 
     /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
     case callCameraFailed
@@ -867,6 +888,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once.
     case mediaTilePlay
+
+    /// VoiceOver action and tooltip for the inline animation control.
+    case mediaTileStopAnimation
 
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
     case mediaTileTryAgain
@@ -1395,6 +1419,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6).
     case mentionsOlderNone
+
+    /// Inline notice when the Mentions list cannot read older or current mentions stored on this Mac.
+    case mentionsLocalReadFailed
 
     /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
     case mentionsOlderEncryptedUnread
@@ -3175,6 +3202,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Date divider label for the day before the current day (DESIGN C45).
     case timelineYesterday
 
+    /// D51 date divider menu. Jump back one week.
+    case timelineDateLastWeek
+
+    /// D51 date divider menu. Jump back one month.
+    case timelineDateLastMonth
+
+    /// D51 date divider menu. Jump to the start of the conversation.
+    case timelineDateBeginning
+
+    /// D51 date divider menu. Choose the date with the calendar.
+    case timelineDateSpecificDay
+
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
     case timelineNotDelivered
 
@@ -3414,6 +3453,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2).
     case timelineReasonIdentityChangedUnknown
+
+    /// Review Devices after the selected message's holders changed.
+    case timelineReviewDevicesChanged
 
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
     case timelineSendAnywayVerifiedOne
@@ -4253,6 +4295,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The More actions menu's last row while it reads who has seen the message, before the count is known (owner 2026-11-08).
     case actionsMenuSeenByReading
+
+    /// The same disabled Seen by row after reading the message's receipts fails (DESIGN 3.10, C-114).
+    case actionsMenuSeenByUnavailable
 
     /// The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08).
     case actionsMenuNotSeenYet
@@ -5202,6 +5247,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70).
     case designToastJoinRequestWithdrawn
 
+    /// Confirms that the server took a declined invitation, after its room leaves the window (DESIGN.md C70).
+    case designToastInvitationDeclined
+
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
     case designLockedHeadline
 
@@ -5877,13 +5925,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The reason a person included in their request to join.
     case detailsMemberRequestReason
 
+    /// The Members action while its invitation revocation awaits the server.
+    case detailsRevokingInvitation
+
     /// Members tab: the button that revokes a pending invitation by email.
     case detailsRevokeInvite
 
     /// Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email.
     case detailsRevokeInviteOf
 
-    /// The alert when a pending invitation by email could not be revoked.
+    /// The refusal to revoke a pending invitation shown by its display name.
     case detailsRevokeInviteFailed
 
     /// New Room: why the room was not created when its email invitees could not be looked up or invited.
@@ -5951,6 +6002,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The Settings pane list's row and pane title for the appearance of messages.
     case settingsPaneAppearance
+
+    /// Settings sidebar and title.
+    case settingsPaneAccessibility
+
+    /// Accessibility preferences.
+    case settingsAccessibilityDisplayOptions
+
+    /// Label of the animation choice in Accessibility settings.
+    case settingsAllowAnimatedImages
+
+    /// Animation choice that follows the Mac accessibility setting.
+    case settingsAnimatedImagesFollowSystem
+
+    /// Animation choice that enables automatic playback.
+    case settingsAnimatedImagesOn
+
+    /// Animation choice that keeps images still until played.
+    case settingsAnimatedImagesOff
 
     /// The Settings pane list's row and pane title for messages and media.
     case settingsPaneMessagesAndMedia
@@ -6374,6 +6443,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The title of the popover listing a poll's voters.
     case pollDetailsTitle
+
+    /// The Poll Details popover's progress after the loading grace.
+    case pollDetailsLoading
+
+    /// The result when the store currently has no tally for the selected message.
+    case pollDetailsEmpty
+
+    /// A local read failed while opening the Poll Details popover.
+    case pollDetailsFailed
 
     /// The last group of a poll's Poll Details: the conversation's members who have not voted.
     case pollDetailsNoVotes
@@ -7494,6 +7572,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("System default microphone"),
             ])
+        case .callSpeakerSection:
+            return L10nTemplate(segments: [
+                .literal("Speaker"),
+            ])
+        case .callDefaultSpeaker:
+            return L10nTemplate(segments: [
+                .literal("System default speaker"),
+            ])
+        case .callAudioSettings:
+            return L10nTemplate(segments: [
+                .literal("Change audio devices in System Settings → Sound"),
+            ])
+        case .callSavedCameraDisconnected:
+            return L10nTemplate(segments: [
+                .literal("Saved camera is disconnected"),
+            ])
+        case .callNumberedCamera:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(")"),
+            ])
         case .callChooseMicrophone:
             return L10nTemplate(segments: [
                 .literal("Choose Microphone"),
@@ -7731,6 +7832,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("You're in another call"),
             ])
+        case .callExistingInConversation:
+            return L10nTemplate(segments: [
+                .literal("A call is already in progress in this conversation"),
+            ])
         case .callInviteUnreadable:
             return L10nTemplate(segments: [
                 .literal("Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices"),
@@ -7762,6 +7867,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callShareFailed:
             return L10nTemplate(segments: [
                 .literal("Couldn't share your screen"),
+            ])
+        case .callScreenPickerUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Couldn't open the screen picker"),
             ])
         case .callCameraFailed:
             return L10nTemplate(segments: [
@@ -7903,6 +8012,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaTilePlay:
             return L10nTemplate(segments: [
                 .literal("Play"),
+            ])
+        case .mediaTileStopAnimation:
+            return L10nTemplate(segments: [
+                .literal("Stop Animation"),
             ])
         case .mediaTileTryAgain:
             return L10nTemplate(segments: [
@@ -8619,6 +8732,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsOlderNone:
             return L10nTemplate(segments: [
                 .literal("No older mentions."),
+            ])
+        case .mentionsLocalReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Mentions couldn't be read on this Mac."),
             ])
         case .mentionsOlderEncryptedUnread:
             return L10nTemplate(segments: [
@@ -11173,6 +11290,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Yesterday"),
             ])
+        case .timelineDateLastWeek:
+            return L10nTemplate(segments: [
+                .literal("Last Week"),
+            ])
+        case .timelineDateLastMonth:
+            return L10nTemplate(segments: [
+                .literal("Last Month"),
+            ])
+        case .timelineDateBeginning:
+            return L10nTemplate(segments: [
+                .literal("The Very Beginning"),
+            ])
+        case .timelineDateSpecificDay:
+            return L10nTemplate(segments: [
+                .literal("Jump to a Specific Date…"),
+            ])
         case .timelineNotDelivered:
             return L10nTemplate(segments: [
                 .literal("Not delivered"),
@@ -11522,6 +11655,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineReasonIdentityChangedUnknown:
             return L10nTemplate(segments: [
                 .literal("Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
+            ])
+        case .timelineReviewDevicesChanged:
+            return L10nTemplate(segments: [
+                .literal("The people this message is waiting for have changed. Check its current status before reviewing devices."),
             ])
         case .timelineSendAnywayVerifiedOne:
             return L10nTemplate(segments: [
@@ -12852,6 +12989,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsMenuSeenByReading:
             return L10nTemplate(segments: [
                 .literal("Seen by"),
+            ])
+        case .actionsMenuSeenByUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Read receipts unavailable"),
             ])
         case .actionsMenuNotSeenYet:
             return L10nTemplate(segments: [
@@ -14250,6 +14391,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Join request withdrawn"),
             ])
+        case .designToastInvitationDeclined:
+            return L10nTemplate(segments: [
+                .literal("Invitation declined"),
+            ])
         case .designLockedHeadline:
             return L10nTemplate(segments: [
                 .literal("Your Account Is Locked"),
@@ -15258,6 +15403,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Reason: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .detailsRevokingInvitation:
+            return L10nTemplate(segments: [
+                .literal("Revoking…"),
+            ])
         case .detailsRevokeInvite:
             return L10nTemplate(segments: [
                 .literal("Revoke"),
@@ -15269,7 +15418,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsRevokeInviteFailed:
             return L10nTemplate(segments: [
-                .literal("Fabric couldn't revoke this invitation."),
+                .literal("Fabric couldn't revoke the invitation for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
             ])
         case .newRoomEmailInviteesUnavailable:
             return L10nTemplate(segments: [
@@ -15365,6 +15516,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .settingsPaneAppearance:
             return L10nTemplate(segments: [
                 .literal("Appearance"),
+            ])
+        case .settingsPaneAccessibility:
+            return L10nTemplate(segments: [
+                .literal("Accessibility"),
+            ])
+        case .settingsAccessibilityDisplayOptions:
+            return L10nTemplate(segments: [
+                .literal("Other display options"),
+            ])
+        case .settingsAllowAnimatedImages:
+            return L10nTemplate(segments: [
+                .literal("Allow animated images and emoji"),
+            ])
+        case .settingsAnimatedImagesFollowSystem:
+            return L10nTemplate(segments: [
+                .literal("Use System Setting"),
+            ])
+        case .settingsAnimatedImagesOn:
+            return L10nTemplate(segments: [
+                .literal("On"),
+            ])
+        case .settingsAnimatedImagesOff:
+            return L10nTemplate(segments: [
+                .literal("Off"),
             ])
         case .settingsPaneMessagesAndMedia:
             return L10nTemplate(segments: [
@@ -15991,6 +16166,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .pollDetailsTitle:
             return L10nTemplate(segments: [
                 .literal("Poll Details"),
+            ])
+        case .pollDetailsLoading:
+            return L10nTemplate(segments: [
+                .literal("Loading votes…"),
+            ])
+        case .pollDetailsEmpty:
+            return L10nTemplate(segments: [
+                .literal("Vote details aren't available yet."),
+            ])
+        case .pollDetailsFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn't load vote details."),
             ])
         case .pollDetailsNoVotes:
             return L10nTemplate(segments: [
@@ -18477,6 +18664,48 @@ package enum L10n {
         resolver.render(.callDefaultMicrophone, arguments: [])
     }
 
+    /// The audio output heading in the call's native More menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callSpeakerSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callSpeakerSection, arguments: [])
+    }
+
+    /// The call's audio output follows the system's current choice.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callDefaultSpeaker(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callDefaultSpeaker, arguments: [])
+    }
+
+    /// Where the microphone and speaker used by calls can be changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callAudioSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callAudioSettings, arguments: [])
+    }
+
+    /// The saved camera is absent, so System Default is in use for the next call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callSavedCameraDisconnected(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callSavedCameraDisconnected, arguments: [])
+    }
+
+    /// A qualifier for cameras with the same display name.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - number: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callNumberedCamera(name: UserText, number: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.callNumberedCamera, arguments: [.user(name), .integer(number)])
+    }
+
     /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
     ///
     /// - Parameters:
@@ -18942,6 +19171,14 @@ package enum L10n {
         resolver.render(.callAnotherCallReason, arguments: [])
     }
 
+    /// A late call result kept for the conversation that already has a call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callExistingInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callExistingInConversation, arguments: [])
+    }
+
     /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
     ///
     /// - Parameters:
@@ -19004,6 +19241,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callShareFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.callShareFailed, arguments: [])
+    }
+
+    /// Start a screen-sharing call: the system picker could not open.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callScreenPickerUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callScreenPickerUnavailable, arguments: [])
     }
 
     /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
@@ -19281,6 +19526,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaTilePlay(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaTilePlay, arguments: [])
+    }
+
+    /// VoiceOver action and tooltip for the inline animation control.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileStopAnimation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileStopAnimation, arguments: [])
     }
 
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
@@ -20698,6 +20951,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsOlderNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsOlderNone, arguments: [])
+    }
+
+    /// Inline notice when the Mentions list cannot read older or current mentions stored on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsLocalReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsLocalReadFailed, arguments: [])
     }
 
     /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
@@ -25565,6 +25826,38 @@ package enum L10n {
         resolver.render(.timelineYesterday, arguments: [])
     }
 
+    /// D51 date divider menu. Jump back one week.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateLastWeek(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateLastWeek, arguments: [])
+    }
+
+    /// D51 date divider menu. Jump back one month.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateLastMonth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateLastMonth, arguments: [])
+    }
+
+    /// D51 date divider menu. Jump to the start of the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateBeginning(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateBeginning, arguments: [])
+    }
+
+    /// D51 date divider menu. Choose the date with the calendar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateSpecificDay(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateSpecificDay, arguments: [])
+    }
+
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
     ///
     /// - Parameters:
@@ -26222,6 +26515,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineReasonIdentityChangedUnknown(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineReasonIdentityChangedUnknown, arguments: [])
+    }
+
+    /// Review Devices after the selected message's holders changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReviewDevicesChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReviewDevicesChanged, arguments: [])
     }
 
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
@@ -28630,6 +28931,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsMenuSeenByReading(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsMenuSeenByReading, arguments: [])
+    }
+
+    /// The same disabled Seen by row after reading the message's receipts fails (DESIGN 3.10, C-114).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuSeenByUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuSeenByUnavailable, arguments: [])
     }
 
     /// The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08).
@@ -31258,6 +31567,14 @@ package enum L10n {
         resolver.render(.designToastJoinRequestWithdrawn, arguments: [])
     }
 
+    /// Confirms that the server took a declined invitation, after its room leaves the window (DESIGN.md C70).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designToastInvitationDeclined(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designToastInvitationDeclined, arguments: [])
+    }
+
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
     ///
     /// - Parameters:
@@ -33128,6 +33445,14 @@ package enum L10n {
         resolver.render(.detailsMemberRequestReason, arguments: [.user(reason)])
     }
 
+    /// The Members action while its invitation revocation awaits the server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRevokingInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokingInvitation, arguments: [])
+    }
+
     /// Members tab: the button that revokes a pending invitation by email.
     ///
     /// - Parameters:
@@ -33145,12 +33470,13 @@ package enum L10n {
         resolver.render(.detailsRevokeInviteOf, arguments: [.plain(name)])
     }
 
-    /// The alert when a pending invitation by email could not be revoked.
+    /// The refusal to revoke a pending invitation shown by its display name.
     ///
     /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func detailsRevokeInviteFailed(resolver: L10nResolver = .main) -> String {
-        resolver.render(.detailsRevokeInviteFailed, arguments: [])
+    package static func detailsRevokeInviteFailed(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokeInviteFailed, arguments: [.user(name)])
     }
 
     /// New Room: why the room was not created when its email invitees could not be looked up or invited.
@@ -33332,6 +33658,54 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsPaneAppearance(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsPaneAppearance, arguments: [])
+    }
+
+    /// Settings sidebar and title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneAccessibility(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneAccessibility, arguments: [])
+    }
+
+    /// Accessibility preferences.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAccessibilityDisplayOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAccessibilityDisplayOptions, arguments: [])
+    }
+
+    /// Label of the animation choice in Accessibility settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAllowAnimatedImages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAllowAnimatedImages, arguments: [])
+    }
+
+    /// Animation choice that follows the Mac accessibility setting.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesFollowSystem(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesFollowSystem, arguments: [])
+    }
+
+    /// Animation choice that enables automatic playback.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesOn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesOn, arguments: [])
+    }
+
+    /// Animation choice that keeps images still until played.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesOff(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesOff, arguments: [])
     }
 
     /// The Settings pane list's row and pane title for messages and media.
@@ -34500,6 +34874,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func pollDetailsTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.pollDetailsTitle, arguments: [])
+    }
+
+    /// The Poll Details popover's progress after the loading grace.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsLoading, arguments: [])
+    }
+
+    /// The result when the store currently has no tally for the selected message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsEmpty, arguments: [])
+    }
+
+    /// A local read failed while opening the Poll Details popover.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsFailed, arguments: [])
     }
 
     /// The last group of a poll's Poll Details: the conversation's members who have not voted.

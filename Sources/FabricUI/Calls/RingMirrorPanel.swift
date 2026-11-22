@@ -40,6 +40,10 @@ package final class RingMirrorPanel {
     package let panel: NSPanel
     /// The display the run asks windows to open on (`WindowScreenPlacement`), whose corner `.screen` takes.
     private let runScreen: WindowScreenPlacement
+    /// The first placement animates. Later placements only move the existing card.
+    private var hasPresented = false
+    /// The display setting governing the movement of a new invitation.
+    private var reducesMotion: Bool { DisplayOptions.reading(.shared).motion == .reduced }
 
     /// A panel for the ring `content` naming `name` with `face`, at `.screen` in the corner of the display `runScreen`
     /// asks for; presses go to `onPress`.
@@ -59,6 +63,7 @@ package final class RingMirrorPanel {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
+        panel.alphaValue = 0
         panel.isReleasedWhenClosed = false
         panel.title = row.text
         panel.contentView = row
@@ -115,13 +120,47 @@ package final class RingMirrorPanel {
     /// Shows the panel in front: of every application in the shipping app, of the app's own windows in a test copy
     /// (`SurfaceDisplay.order(_:)`); a panel that is only built (`SurfaceDisplay.held`) stays off screen.
     package func present(_ display: SurfaceDisplay) {
+        guard display.isOnScreen else {
+            panel.alphaValue = 1
+            return
+        }
+        guard !hasPresented else {
+            display.order(panel)
+            return
+        }
+        hasPresented = true
+        let reduced = reducesMotion
+        let offset = RingInvitationMetrics.entryOffset(reducingMotion: reduced)
+        let anchor = panel.frame
+        panel.setFrameOrigin(CGPoint(x: anchor.minX, y: anchor.minY + offset))
         display.order(panel)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = reduced ? MotionToken.quick.seconds : MotionToken.standard.seconds
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            let animation = panel.animator()
+            if offset != 0 {
+                animation.setFrame(anchor, display: true)
+            }
+            animation.alphaValue = 1
+        }
     }
 
-    /// Closes the panel.
+    /// Takes the invitation's buttons out of service immediately and fades the visible panel away.
     package func dismiss() {
         panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
+        guard panel.isVisible else {
+            return
+        }
+        panel.ignoresMouseEvents = true
+        row.button(for: .answer)?.isEnabled = false
+        row.button(for: .decline)?.isEnabled = false
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = MotionToken.quick.seconds
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = 0
+        } completionHandler: { [panel] in
+            MainActor.assumeIsolated { panel.orderOut(nil) }
+        }
     }
 }
 

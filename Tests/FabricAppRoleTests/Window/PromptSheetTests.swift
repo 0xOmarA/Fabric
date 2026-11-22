@@ -96,6 +96,8 @@ struct PromptSheetTests {
         let afterInvalid = (held: sheets.sheets.count, error: sheet.errorLabel?.isHidden == false ? sheet.errorLabel?.stringValue : nil, links: links)
         words.field.stringValue = "notes"
         address.field.stringValue = "https://example.org/notes"
+        address.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: address.field))
+        let afterCorrection = (hidden: sheet.errorLabel?.isHidden, held: sheets.sheets.count, focus: sheet.window.initialFirstResponder)
         sheet.confirmButton?.performClick(nil)
 
         // Assert
@@ -107,6 +109,8 @@ struct PromptSheetTests {
         #expect(afterInvalid.held == 1)
         #expect(afterInvalid.error == L10n.composerLinkInvalid())
         #expect(afterInvalid.links.isEmpty)
+        #expect(afterCorrection.hidden == true && afterCorrection.held == 1)
+        #expect(afterCorrection.focus === address.field)
         #expect(links == [.link(try LinkURL("https://example.org/notes"), text: "notes")])
         #expect(sheets.sheets.isEmpty)
     }

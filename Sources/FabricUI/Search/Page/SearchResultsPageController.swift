@@ -103,7 +103,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The rows of the other kinds.
     private(set) var rows: [NSView] = []
     /// The skeleton cards while loading.
-    package private(set) var skeletons: [SearchPageSkeletonCard] = []
+    package private(set) var skeletons: [SkeletonPlaceholderRow] = []
     /// The quiet line after the last result when only the newest matches were ranked.
     package let rankedLine = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard), lines: 2)
     /// The empty state's title and sentence, the error's sentence.
@@ -634,7 +634,11 @@ package final class SearchResultsPageController: NSViewController {
         let showSkeletons = loading && (skeletonsDue || clock == nil)
         if showSkeletons != !skeletons.isEmpty {
             skeletons.forEach { $0.removeFromSuperview() }
-            skeletons = showSkeletons ? (0..<3).map { _ in SearchPageSkeletonCard() } : []
+            skeletons = showSkeletons ? (0..<3).map { _ in
+                SkeletonPlaceholderRow(.searchResult, plate: searchResultPlate()) { appearance in
+                    FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
+                }
+            } : []
             skeletons.forEach(document.addSubview)
         }
         emptyTitle.isHidden = empty == nil
@@ -1371,17 +1375,20 @@ private final class MoreChoice: NSObject {
 package final class SearchPageDocumentView: SearchResultsDocumentView {
     /// The page resolves the focused document's native commands.
     weak var page: SearchResultsPageController? {
-        didSet {
-            command = { [weak page = page] command in
-                guard let page else { return }
-                switch command {
-                case .previous: page.step(-1)
-                case .next: page.step(1)
-                case .commit: page.commitChosen()
-                case .cancel:
-                    if !page.dismissFacetByEscape() { page.escaped() }
-                case .background: page.closePopover()
-                }
+        didSet { bindCommands(to: page) }
+    }
+
+    /// Sends the document's native commands to `page`, held weakly.
+    private func bindCommands(to page: SearchResultsPageController?) {
+        command = { [weak page] command in
+            guard let page else { return }
+            switch command {
+            case .previous: page.step(-1)
+            case .next: page.step(1)
+            case .commit: page.commitChosen()
+            case .cancel:
+                if !page.dismissFacetByEscape() { page.escaped() }
+            case .background: page.closePopover()
             }
         }
     }
@@ -1483,9 +1490,10 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         y += SearchPageMetrics.firstResultTop
         let cardX = left
         let cardWidth = column
+        let loadingHeight = SkeletonPlaceholderRow.Placement.searchResult.height
         for skeleton in page.skeletons {
-            skeleton.frame = CGRect(x: cardX, y: y, width: cardWidth, height: SearchPageSkeletonCard.height)
-            y += SearchPageSkeletonCard.height + SearchPageMetrics.cardGap
+            skeleton.frame = CGRect(x: cardX, y: y, width: cardWidth, height: loadingHeight)
+            y += loadingHeight + SearchPageMetrics.cardGap
         }
         let visibleEnd = page.scrollOffset.y + visibleHeight
         for card in page.cards {
@@ -1601,49 +1609,6 @@ package final class SearchArcSpinner: ProgressArcView {
 
     /// The page creates its decorative indicator.
     package required init?(coder: NSCoder) { nil }
-}
-
-/// C38's search placeholder composed from the result plate and the shared static skeleton.
-package final class SearchPageSkeletonCard: NSView {
-    /// Its height.
-    static let height = SearchPageMetrics.loadingCardHeight
-
-    /// The same plate as the loaded result.
-    private let plate = searchResultPlate()
-    /// The same placeholder layers as the other loading lists.
-    private let skeleton = SkeletonPlaceholderView(shapes: [], fade: .none, label: "", frame: .zero) { appearance in
-        FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
-    }
-
-    /// Builds the passive result placeholder.
-    init() {
-        super.init(frame: .zero)
-        addSubview(plate)
-        addSubview(skeleton)
-        skeleton.setAccessibilityElement(false)
-    }
-
-    /// Loading cards are installed by the page.
-    required init?(coder: NSCoder) { nil }
-
-    /// Narrows the lines with their plate while retaining their original maximum measure.
-    override package func layout() {
-        super.layout()
-        plate.frame = bounds
-        skeleton.frame = bounds
-        let avatar = SearchPageMetrics.loadingAvatar
-        let lines = SearchPageMetrics.loadingLines
-        let available = max(0, bounds.width - lines.x - lines.trailing)
-        let bars = zip(lines.ys, lines.widths).map { y, width in
-            SkeletonPlaceholderShape(frame: CGRect(x: lines.x, y: y, width: min(width, available), height: lines.height), radius: lines.radius)
-        }
-        skeleton.show([SkeletonPlaceholderShape(frame: avatar.frame, radius: avatar.radius)] + bars, fade: .none, cornerCurve: .circular)
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
 }
 
 /// The rows of the Files, Conversations and People kinds: the next piece of the page draws them as 3.6.3 says.

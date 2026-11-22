@@ -48,6 +48,10 @@ package final class DetailsMembersView: DetailsMembersSurface {
     package private(set) var rows: [DetailsMemberListRow] = []
     /// The row whose hover is shown, if any.
     package private(set) var hoveredRow: Int?
+    /// Invitation actions awaiting the server in this Members view.
+    private var revokingInvitations: Set<String> = []
+    /// The row with an active pointer press.
+    private var pressedRow: Int?
     /// Asks for the next page of members.
     package var onNearEnd: (@MainActor () -> Void)?
     /// Where members' photos come from; none draws monograms only.
@@ -89,7 +93,7 @@ package final class DetailsMembersView: DetailsMembersSurface {
     /// An empty Members tab whose rows send `command`.
     package init(command: @escaping @MainActor (DetailsCommand) -> Void) {
         self.command = command
-        let table = NSTableView()
+        let table = MemberPressTable()
         self.table = table
         scrollView = DetailsScrollView(rows: table)
         super.init(inset: DetailsMetrics.sideInset)
@@ -107,6 +111,16 @@ package final class DetailsMembersView: DetailsMembersSurface {
         table.delegate = self
         table.target = self
         table.action = #selector(rowClicked(_:))
+        table.memberAt = { [weak self] index in
+            guard let self, self.rows.indices.contains(index), case .member(let member) = self.rows[index] else { return nil }
+            return AnyHashable(member.id)
+        }
+        table.heldRowChanged = { [weak self] in self?.showPress(atRow: $0) }
+        table.pointerDragged = { [weak self] point in
+            guard let self else { return }
+            self.hover(at: self.convert(point, from: nil))
+        }
+        table.openMember = { [weak self] in self?.activate(row: $0) }
         table.setAccessibilityLabel(L10n.memberListLabel())
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.contentInsets = NSEdgeInsets(top: MemberLookupFieldMetrics.gap, left: 0, bottom: DetailsMetrics.bodyFoot, right: 0)
@@ -142,6 +156,7 @@ package final class DetailsMembersView: DetailsMembersSurface {
         }
         let old = rows
         rows = next
+        (table as? MemberPressTable)?.checkHeldMember()
         if Self.sameSlots(old, next) {
             if moreChanged {
                 askedForMore = false
@@ -174,6 +189,35 @@ package final class DetailsMembersView: DetailsMembersSurface {
         if let pointer {
             hover(at: pointer)
         }
+    }
+
+    /// Holds the named invitation's action until its state write resolves or the invitation disappears.
+    package func beginRevokingInvitation(_ token: String) -> String? {
+        guard let (row, invite) = invitationRow(token), invite.revocable, revokingInvitations.insert(token).inserted else {
+            return nil
+        }
+        updateRevokingInvitation(atRow: row, pending: true)
+        return invite.name
+    }
+
+    /// Restores Revoke after the server refuses the write.
+    package func endRevokingInvitation(_ token: String) {
+        guard revokingInvitations.remove(token) != nil, let (row, _) = invitationRow(token) else { return }
+        updateRevokingInvitation(atRow: row, pending: false)
+    }
+
+    /// Finds the invitation this sheet actually shows, independently of the table's reuse.
+    private func invitationRow(_ token: String) -> (Int, DetailsPendingInvite)? {
+        for (row, item) in rows.enumerated() {
+            if case .pendingInvite(let invite) = item, invite.id == token { return (row, invite) }
+        }
+        return nil
+    }
+
+    /// Updates the native control in place. Rows created on scroll know the same state.
+    private func updateRevokingInvitation(atRow row: Int, pending: Bool) {
+        let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? DetailsPendingInviteCell
+        cell?.showRevoking(pending)
     }
 
     /// Applies list feedback independently of row identity and scrolling.
@@ -345,6 +389,17 @@ package final class DetailsMembersView: DetailsMembersSurface {
         }
     }
 
+    /// Gives the held face to the active member while leaving the hover target in place.
+    private func showPress(atRow row: Int?) {
+        let previous = pressedRow
+        guard row != previous else { return }
+        pressedRow = row
+        for index in [previous, row].compactMap({ $0 }) where rows.indices.contains(index) {
+            let view = table.rowView(atRow: index, makeIfNecessary: false) as? MemberRowView
+            view?.isPressed = index == row
+        }
+    }
+
     /// The find field at the top, as Slack's: 17 pt under the tabs' edge, 36 pt tall, 28 pt from either side; the table
     /// fills the rest from 8 pt under it.
     override package func layout() {
@@ -497,6 +552,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let view = MemberRowView(.details)
         view.isHovered = row == hoveredRow
+        view.isPressed = row == pressedRow
         return view
     }
 
@@ -526,9 +582,11 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
         case .header(let kind, let count):
             return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, placement: .heading)
         case .pendingInvite(let invite):
-            return DetailsPendingInviteCell(invite: invite) { [weak self] in
+            let cell = DetailsPendingInviteCell(invite: invite) { [weak self] in
                 self?.command(.revokeInvite(invite.id))
             }
+            cell.showRevoking(revokingInvitations.contains(invite.id))
+            return cell
         case .member(let member):
             let cell = DetailsMemberCell(member: member) { [weak self] in
                 self?.command(.member(member.id))

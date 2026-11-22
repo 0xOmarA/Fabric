@@ -69,6 +69,7 @@ struct ProfilePaneHeadingGalleryTests {
         #expect(!glyph.isHidden && glyph.image != nil)
         #expect(glyph.frame == CGRect(x: 16, y: 55, width: 12, height: 12))
         #expect(name.frame.minX == 34 && name.frame.maxX <= 304)
+        #expect((name as? NSControl)?.lineBreakMode == .byTruncatingTail)
         #expect(name.frame.midY == 61)
         #expect(!header.contextRule.isHidden)
         #expect(header.contextRule.frame == CGRect(x: 0, y: 77, width: 320, height: 1))

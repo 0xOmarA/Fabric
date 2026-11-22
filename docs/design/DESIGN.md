@@ -915,7 +915,7 @@ Structural changes from revision 2, each with the decision that now holds it:
 - Calls: the toolbar's Call item becomes the DM header's split button and the
   in-call toolbar item [D26].
 - Settings becomes Slack's Preferences layout in a macOS 27 Settings window: a
-  sidebar list of account rows, Add Account… and eight panes, each pane
+  sidebar list of account rows, Add Account… and nine panes, each pane
   stacked sections. The toolbar-pane window and Messages' classic form retire
   with owner decision 4 [D13].
 - Components: revision 2's C1 to C27 are not reused. Part 1 of 2.11 holds the shell as C28 to C39, from C28 Avatar and monogram to C39 Details sheet and room intro (marks, field and cards, rail tiles, list header, section
@@ -952,7 +952,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D10 | Reply ⌘R adds "Replying to Ava Chen ×" as a fill row inside the composer and sends an `m.in_reply_to` reply. Reply in Thread ⇧⌘R opens the thread card [C54 Thread card]: an opaque card (400 pt by default, at least 320 pt, resizable while the conversation keeps 400 pt) on 8 pt of field beside the conversation, with its own 78 pt header, the root, an "N replies" divider, the replies and its own composer. Nothing dims; Escape closes it. The root shows the replies bar and is tinted blue while its thread is open. | Matrix has two reply kinds. Slack's thread is its own content beside the channel, not an overlay. | Revised 2026-10-28 (was: both open the reply overlay). |
 | D11 | Receipts never show under a message: where your message stands and who has seen a message are the last section of its More actions menu [C48 Delivery and Seen by]. | SMAP §2.10; the product owner, 2026-11-08. | Revised 2026-11-08: the status line under your newest message is gone, as Slack shows none. [CP2] |
 | D12 | Failed sends: red only for definitive failure; "Not delivered · <reason>" in red with Try Again and a ⋯ menu whose first item explains the reason, and a red `exclamationmark.circle.fill` in the avatar gutter. | Fabric's rule; Slack's failed-message idiom. | Stands; look revised. [CP2] |
-| D13 | Settings is a macOS 27 Settings window in Slack's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, eight panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
+| D13 | Settings is a macOS 27 Settings window in Slack's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, nine panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
 | D14 | The generic noun is "conversation". "Room" stays in Public Rooms, room addresses, Room Settings and the list's Rooms section. Fabric never says Channel for a Matrix room, Workspace for an account, Starred, Huddle or Slackbot ("Find a Channel" names a bridged network's channel, [S16]). | Fabric's vocabulary; Slack's nouns name Slack's concepts. | Stands, amended 2026-10-28 (the Rooms section and the Slack nouns Fabric never uses). |
 | D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-11-19 (the suggestions panel is 3.6.8.2's: quick filters, recent searches, filters, people and message previews, 3.6.2; was: recent conversations and photos). Revised 2026-10-28 (was: the sidebar field). |
 | D16 | ⌘E is Conversation > Edit Last Message, which starts edit in place. Use Selection for Find keeps its menu item without a key. | A messaging app's meaning wins (MAP Q4). | Stands. |
@@ -2538,7 +2538,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Message menu | `pencil` (Edit Message), `link` (Copy Link), `square.and.arrow.up` (Share), `pin` and `pin.slash` (Pin, Unpin), `person.2` (Reactions), `chart.bar.xaxis` (Poll Details, End Poll…), `chevron.left.forwardslash.chevron.right` (View Source), `exclamationmark.bubble` (Report…), `trash` (Undo Send…, Remove…) | the message menu, with the rows above for reactions, replies, forward and copy | 13.5 regular; destructive items take `systemRed` from the menu | [C65]; [Dir 10] |
 | Header ⋯ menu | `info.circle` (Conversation Details…), `star` and `star.slash` (Add to or Remove from Favourites), `message.badge` and `message` (Mark as Unread, Mark as Read), `arrow.down.to.line` (Move to Low Priority), `tag` (Tags), `link` (Copy Link to Conversation), `magnifyingglass` (Search in Conversation), `calendar` (Jump to Date…), `rectangle.portrait.and.arrow.right` (Leave Conversation…), `trash` (Forget Conversation…, Remove from List…) | the header's ⋯ menu | 13.5 regular | [C35], [C65] |
 | Pinned row | `pin.fill` | the "Pinned by …" line | 11 regular, `pinnedGlyph` | [C40] |
-| Media | `play.fill` (video and animated images, white on `mediaDim`), `square.and.arrow.down` (save an audio file, Save to File…) | media and file cards; security sheets | as the component sizes them | [C42]; 3.14 |
+| Media | `play.fill` (video and animated images), `stop.fill` (stop inline animation), `square.and.arrow.down` (save an audio file, Save to File…) | media and file cards; security sheets | Play and Stop are white on `mediaDim`, sized by their components | [C42]; 3.14 |
 | Media viewer | `square.and.arrow.down` (Save…), `doc.on.doc` (Copy), `square.and.arrow.up` (Share), `ellipsis` (More), `xmark` (Close), `chevron.left` and `chevron.right` (previous, next), `minus.magnifyingglass` and `plus.magnifyingglass` (Zoom Out, Zoom In), `arrow.up.left.and.arrow.down.right` and `arrow.down.right.and.arrow.up.left` (Actual Size, Zoom to Fit), `exclamationmark.triangle` (failed) | the media viewer's glass controls (15 regular in the 28 pt shapes, 17 semibold in the 36 pt arrows) and its failure state (28 regular, `viewerSecondaryText`) | template, label roles on glass | [C71] |
 | File types | `doc.fill`, `doc.text.fill`, `photo.fill`, `film.fill`, `music.note`, `doc.zipper` | a file card's type icon until its Quick Look thumbnail arrives | 15, white on the tile | [C42] |
 | Location | `location.fill` | the location card's 40 pt tile | 17 regular | [C42] |
@@ -2568,7 +2568,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Picker categories | `clock`, `fabric.face.smiling`, `leaf`, `fork.knife`, `sportscourt`, `car`, `lightbulb`, `heart`, `flag`; each image pack shows its own image | the reaction picker's category strip | 15 regular, template | [C50] |
 | Opens the server's website | `arrow.up.forward.app`, trailing on the button | Settings buttons that open the account page [S24] | system button image | revision 2 [R] |
 | Contact addresses | `envelope`, `phone`, hierarchical | Settings > Accounts email and phone list | | revision 2 [R] |
-| Settings panes | `gearshape`, `at`, `bell.badge`, `lock`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle`, `point.3.connected.trianglepath.dotted`, `paintbrush`, `plus.circle` | the Settings toolbar (General, Accounts, Notifications, Privacy & Security, Media, Calls, Storage, Advanced, Agents) | system toolbar | revision 2 style; Privacy & Security takes Slack's own Privacy glyph, the outline `lock` (`preferences/057`) |
+| Settings panes | `gearshape`, `at`, `bell.badge`, `lock`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle`, `point.3.connected.trianglepath.dotted`, `paintbrush`, `plus.circle`, `accessibility` | the Settings toolbar (General, Accounts, Notifications, Privacy & Security, Media, Calls, Storage, Advanced, Agents); `accessibility` is the Accessibility sidebar pane glyph | system toolbar; the Accessibility glyph uses the sidebar's 13 pt size | revision 2 style; Privacy & Security takes Slack's own Privacy glyph, the outline `lock` (`preferences/057`); 3.24 for the sidebar |
 | Call controls | `mic.fill`, `mic.slash.fill`, `video.fill`, `video.slash.fill`, `display`, `chevron.up`, `rectangle.on.rectangle`, `ellipsis`, `xmark`, `phone.down.fill` | the call window's controls (Slack's huddle toolbar: `display` for the screen share, `chevron.up` on the camera's split segment, `ellipsis` turned upright for more) | template, `callControlOnGlyph` on an on control, white otherwise | revision 3 (Slack huddle) |
 | Call window and docked call bar | `headphones`, `paperplane`, `arrow.down.right.and.arrow.up.left.rectangle`, `arrow.up.left.and.arrow.down.right.rectangle`, `arrow.up.forward.square`, `square` | the title's, the docked bar's and the header's in-call headphones, the invited badge on the peer's tile, the size button (to the small window, to the large window), the docked bar's Show Call Window (Slack's pop-out: `arrow.up.forward.square` in front of `square`) | template white | revision 3 (Slack huddle) |
 
@@ -4805,59 +4805,35 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   stands alone outside any photo group [C43]. The VoiceOver label reads the
   kind, then the caption. Received content: never gated.
 - Animated images (MEDIA-11, ES 40-edge-and-surface 1780 to 1785): an image
-  or sticker whose decoded source has more than one frame animates inside
-  its reserved box, each frame shown for its own delay (`TileAnimationPlayer`,
-  timed on the window's clock, so nothing runs per display refresh) only
-  while `AnimationPolicy` allows: autoplay on, Reduce Motion off, the cell
-  visible, the window key and the app active.
-  - When the window stops being key, the app goes inactive or the cell
-    scrolls out of view, the image stops on the frame it was showing and
-    shows nothing over it; it goes on from that frame when the condition
-    ends.
-  - When the user's settings stop playback (Auto-play animated images off,
-    or Reduce Motion on), the cell shows the first frame and, 6 pt inside its
-    bottom trailing corner, a 24 pt circle of `mediaDim` with `play.fill` in
-    white. Clicking the circle plays the animation once; so does Return while the transcript
-    has keyboard focus and that image or sticker is the selected message
-    (Space opens the viewer [C71] for images). While the circle shows, the message
-    has a "Play" VoiceOver custom action that does the same. The circle is
-    not a separate VoiceOver stop.
-  Autoplay has no app setting: `AutoplaySetting` is System Settings >
-  Accessibility > Display > Auto-play animated images
-  (`AccessibilitySettings.animatedImagesEnabled`, observed through its change
-  notification); Reduce Motion stops playback on its own as well (CR-W14-26,
-  ES 1.5.4). The circle, the key and the action play once under either
-  setting, since the user asked.
-- Where the animated frames come from (the image always shows; only its
-  motion depends on the server's advertised version):
-  - Unencrypted media on a server that advertises v1.11 or later: the media
-    interest (`RepositoryMediaInterest`) asks for the server thumbnail with
-    `.animatedIfAvailable`, which sends `animated=true` (authenticated
-    `GET /media/thumbnail`, or the legacy endpoint where the server lacks
-    authenticated media; `authed-content-repo.yaml`, `content-repo.yaml`,
-    both v1.11). A server that cannot animate returns a still thumbnail, and
-    the decoded frame count decides.
-  - Unencrypted media on a server below v1.11: a thumbnail is always still,
-    so for an image whose `info.mimetype` is `image/gif`, `image/webp`,
-    `image/apng` or `image/png` the interest asks for the original instead
-    when its `info.size` is within the automatic-download limit (5 MB by default,
-    MEDIA-05, ES 1.5.6); otherwise, or without `info.size`, the still
-    thumbnail with no play circle. The viewer [C71] opens the original, which
-    animates there; a sticker never opens the viewer, so a large sticker
-    below v1.11 stays still.
-  - Encrypted media (the server never thumbnails it): the sender's
-    `thumbnail_file` when the message has one, which animates only if the
-    sender made it so; without one, the original under the same limit,
-    decrypted as ES 1.5.6 says.
-  The interest hands the cell the animated image, not its first frame.
+  or sticker with several decoded frames loops inside its reserved box.
+  The clock wakes for the next frame's delay only. Scrolling out of view or
+  hiding, minimising or fully covering the window holds autoplay on the
+  current frame. A visible background window keeps playing. An open media
+  viewer also holds the timeline's frames.
+  - Settings › Accessibility › Allow animated images and emoji defaults to
+    Use System Setting, which follows the Mac's Auto-play animated images
+    preference live. On and Off override it. Reduce Motion still controls
+    interface transitions.
+  - Off shows the first frame and the 24 pt `mediaDim` Play control 6 pt
+    inside the picture's bottom trailing corner. Clicking Play starts a
+    loop. Clicking Stop or leaving view returns to the first frame. Return
+    and the VoiceOver Play or Stop Animation action do the same. Clicking
+    the picture outside the control, or Space on its row, opens the
+    viewer [C71] for images.
+- Source order for animated images. The authenticated media endpoint asks
+  for `animated=true` for a picture that may move. For a GIF, APNG or a
+  message that explicitly declares animation, a still thumbnail can show
+  while the original is fetched within the usual automatic limit. This
+  also applies to a sender's encrypted thumbnail, with ordinary hash
+  validation and decryption for both files. A legacy server can supply
+  the original first under the same limit. Play is available once a
+  source supplies multiple frames.
 - Stickers (`m.sticker`): up to 160 pt on the long side, no edge, no frame,
   no file name line. Hovering shows its `body` as a tooltip after the
   standard delay (`stickers.md` 11 to 13); the VoiceOver label is "Sticker:
   <body>". A sticker never opens the viewer [C71] or Quick Look: a click
   selects the row.
-  Animated stickers follow the animated-image rule; its play circle opens
-  nothing and plays the sticker once in place, so it is not one of the
-  controls `stickers.md` rules out.
+  Animated stickers use the same inline playback control.
 - Files: a card 360 pt wide at most and 60 pt tall, radius 8, a 1 pt
   `hairline` edge on `cardBackground`: a 40 pt Quick Look thumbnail
   (`QLThumbnailGenerator`; the file type's icon from `NSWorkspace` until it
@@ -8023,7 +7999,8 @@ The results page is composed with the card host in 3.6.8.3. The original table m
   ("Link copied"), a code block's copy button ("Copied") and Forward… to
   another conversation ("Forwarded to design-review", the destination's
   name). Withdrawing a join request returns to the previous conversation and shows
-  “Join request withdrawn”. Copy (⌘C) of text shows nothing, as on the rest of macOS.
+  “Join request withdrawn”; a declined invitation the server took does the same and shows
+  “Invitation declined”. Copy (⌘C) of text shows nothing, as on the rest of macOS.
 - Never for an error (3.0: errors show where they happen, in the row, field
   or card), never for a state that has its own place (sending, uploads,
   health, joining), never with a button (none of these actions has an undo),
@@ -8136,9 +8113,9 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   action that hands a file to the system hands the marked copy of 3.26.3; showing the picture hands nothing.
 - Picture: centred in the area below the header and above the zoom capsule's band (60 pt), with 72 pt at each side
   for the arrows. Fitted: the picture at its actual size (one image pixel per point, as Slack and the browser show it)
-  or smaller to fit the area, never enlarged past its actual size. Not rounded and no edge. Animated images play
-  whatever the autoplay setting, since the user opened them (3.26.2); with Reduce Motion they show their first frame with the 24 pt play circle of [C42] 6 pt inside the picture's
-  bottom trailing corner (VoiceOver: "Play"), and the circle plays the picture once.
+  or smaller to fit the area, never enlarged past its actual size. Not rounded and no edge. Animated images follow the live
+  autoplay setting. Off shows the first frame and the 24 pt Play circle of [C42] in the picture's bottom trailing corner.
+  The viewer's Play button plays the original once.
 - Zoom (images only): pinch; ⌘+ and ⌘− step through 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600 and 800
   percent of actual size, taking the next step past the current scale; ⌘0 Actual Size; ⌘9 Zoom to Fit; a double
   click switches between fitted and actual size about the clicked point, and where those are the same (a picture
@@ -11785,7 +11762,7 @@ Selection and keyboard:
   2026-11-13). With the transcript focused, Up and Down select and move the selection between messages ([C40]'s
   selection: `rowHover` and the 2 pt `accent` bar; 3.0) and the hover bar shows on the
   selected row. Full Keyboard Access focus draws [C40]'s focus ring. Return on a selected thread root opens its thread
-  card, on a paused animated image or sticker plays it once [C42], on an image or a video opens the media viewer [C71]
+  card, on a manually controlled animated image or sticker toggles playback [C42], on an image or a video opens the media viewer [C71]
   and on a file opens Quick Look; Space opens selected media the same way [S26]; the Menu key and ⇧F10 open the message menu; the Delete key on a selected own
   message is Undo Send…, under its gate; Escape clears the selection.
 - Keys: ⌘R Reply, ⇧⌘R Reply in Thread, ⌘T Add Reaction…, ⌘E Edit Last Message (D16), Up in an empty composer edits too
@@ -12007,7 +11984,7 @@ shows, whatever the server, the room or the account's power, and only the action
 | Maths (`data-mx-maths`) | [C41] | typeset after W12.6, the sender's HTML before; the LaTeX source on hover and in VoiceOver, the fallback in VoiceOver where it is drawn |
 | Spoilers (`data-mx-spoiler`) | [C41] | hidden until clicked; revealed for as long as the conversation stays open. A click on a covered spoiler reveals it and opens nothing, even over a link inside it; only a click on the revealed link opens it. While covered, a link inside has no underline, no Open Link in the message's menu and no VoiceOver element; VoiceOver hears "spoiler, hidden", never the words, and the message offers Reveal Spoiler, as Space does on the message the arrows chose; once every spoiler of the message is revealed its words are read |
 | Images and video (`m.image`, `m.video`) | [C42] | a click or Space opens the media viewer at it, paging through the conversation's pictures [C71]; the caption (`filename` differing from `body`) is the row's body, above the file name |
-| Animated images and stickers | [C42] | `AnimationPolicy`: plays only while visible, key and active, autoplay on and Reduce Motion off; the play circle, Return and Play once otherwise |
+| Animated images and stickers | [C42] | `AnimationPolicy` advances visible tiles with autoplay on. With autoplay off, the play circle, Return and the row action toggle manual playback. |
 | Several photos from one sender | [C43] | grouped within `TranscriptRules.photoStackWindow` (60 s); a rich reply or a captioned item stands alone; the photo grid replaces the list until Back |
 | Audio (`m.audio`) | [C42] | plays inline; Fabric does not record |
 | Files (`m.file`) | [C42] | Quick Look after the download (ES 1.5.6) |
@@ -18075,8 +18052,7 @@ Where revision 2's rows went:
 | Advanced › Export Logs…, View Source | Advanced (3.24.12) |
 
 Panes Slack has that Fabric does not draw: Navigation, Home, Language & region (Fabric follows the Mac's language and
-region), Accessibility (Fabric follows System Settings › Accessibility: Reduce Motion, Reduce Transparency, Increase
-Contrast, Differentiate Without Color and the system's Auto-play animated images, 3.0 and C42), Mark as read, Audio &
+region), Mark as read, Audio &
 video beyond Fabric's camera choice, Connected accounts, Salesforce, Slack AI and VIPs. There is no Keyboard pane:
 Fabric's key equivalents are its menu items (3.29), which macOS lets people change in System Settings › Keyboard ›
 Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return key (3.24.12). Check: `FeatureAudit`
@@ -18197,6 +18173,7 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   | Agents | `point.3.connected.trianglepath.dotted` (an outline, as every other pane's glyph) | `.agents(request:)` | 3.24.13 |
   | Storage | `internaldrive` | `.storage` | 3.24.11 |
   | Advanced | `gearshape` | `.advanced` | 3.24.12 |
+  | Accessibility | `accessibility` | `.accessibility` | Animated image autoplay [C42] |
 
   The account rows are `SettingsPane.account(AccountKey, tab:)` (was `.accounts`). Privacy & Security uses
   `lock`, the glyph of Slack's own Privacy pane (`preferences/057`); in the pane list it names the pane, never a room,
@@ -19683,7 +19660,7 @@ structure and against this section for everything else:
 | Item | Question |
 |------|----------|
 | 3.24.a | Is the window two columns on one opaque surface, the pane list (221 pt) beside the content column with no sidebar material, glow, border or divider between them, with no toolbar, the pane's name as a 22 pt bold title at the top of the column and a hairline under it? |
-| 3.24.b | Are account rows first (20 pt avatar, name and user ID on one 32 pt row), then Add Account… with Slack's + tile, a hairline and the eight panes in 3.24's order, each with its symbol; is the selected row Slack's rounded blue fill with white text, never plum, and the hovered row Slack's grey? |
+| 3.24.b | Are account rows first (20 pt avatar, name and user ID on one 32 pt row), then Add Account… with Slack's + tile, a hairline and the nine panes in 3.24's order, each with its symbol; is the selected row Slack's rounded blue fill with white text, never plum, and the hovered row Slack's grey? |
 | 3.24.c | In dark, is the window neutral graphite with no plum or pink anywhere outside the Appearance examples? |
 | 3.24.d | Is every section a bold title over left-aligned controls, with no right-aligned label column and no label ending in a colon, separated by full-measure hairlines? |
 | 3.24.e | Are lists bordered cards with a remove button on each row and one add button under the card, and empty lists one centred line in the card? |
@@ -22095,7 +22072,7 @@ alert opened from the [C60] bar's Forget Conversation… (W14.4 renders the aler
   window raises no alert and no sheet, and its result is drawn in the same frame as the local echo).
 - Toasts [C70] confirm only actions whose result has no place on screen: Copy Link and Copy Link to Conversation ("Link
   copied"), a code block's copy button ("Copied"), Forward… ("Forwarded to design-review"), and successful withdrawal
-  of a join request ("Join request withdrawn"). ⌘C on text shows
+  of a join request ("Join request withdrawn") or of an invitation ("Invitation declined"). ⌘C on text shows
   nothing, as everywhere on macOS. A toast never carries an error or a button. Check: [C70]'s
   `toastsOnlyForTheListedActions` and `toastNeverCarriesAButton`.
 - Fabric offers no Undo for sent actions: each is already on the server, and the opposite action (Remove from
@@ -22750,7 +22727,7 @@ Settings tab's content (3.18 inside [D7]). W14.8's Files tab and W14.5's media o
 | W14.6 | Message actions, reactions and threads: the hover bar [C51] with the menu's gated actions, the message menu in Slack's order [C65's half], reaction pills and the reaction picker with Frequently Used and pack tabs [C49], [C50], reply context and quotes [C52], the replies bar [C53], the thread card in the right card slot and the header's Threads list [C54], edit in place and edit history [C61], polls [C44], photo groups [C43], popovers [C66]; the gating of every action carried from revision 2 (CR-W14-20) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7; W12.4 (done); the audit items its run node lists (4.4) | opus | Revision 3: the checks of C43, C44, C49 to C54, C61, C65 (the message menu) and C66; 5.8's checks for [S8.4], [S8.5] and [S9] (`messageMenuOrderAndSymbols`, `hoverBarOffersExactlyTheMenusAllowedActions`, `hoverBarMatchesTheMenu`, `keyboardSelectionShowsTheHoverBar`, `failedRowHasNoHoverBarAndOffersItsFixes`, `reactionControlsFollowTheMenusGates`, `unsentRowDisablesItsEventIdItems`, `permalinkToThreadReplyOpensTheThreadCard`, `richReplyEndsReplyModeAndThreadReplyKeepsTheCard`, `threadFallbackReplyDrawsNoContext`); ES-B20 as the thread card's work count. Carried: every other check of its revision 2 row (4.3's carried checks), `threadViewComposerSendsIntoTheThread` and `replyInThreadNeverRootsARelatedEvent` (A91, CR-W14-44: the overlay's composer belongs to its thread, and Reply in Thread follows `ThreadReplyRule`), the whole gating group from `replyAndEditAbsentBelowTheSendLevel` to `pollVotingFollowsMembershipAndTheResponseLevel` included, read for the hover bar, the menu and the picker where revision 2 says palette rows (C49's notes), with swipe replies taken out of their lists. Renamed: `threadNotificationOpensTheOverlay` to `threadNotificationOpensTheThreadCard`, `threadReplyKeepsTheOverlayOpen` to `threadReplyKeepsTheCardOpen`, `paletteWithoutRecentsHoldsAddEmojiAlone` to `pickerWithoutRecentsHasNoFrequentlyUsed`, `editFieldReplacesTheBubbleInPlace` to `editFieldReplacesTheBodyInPlace`, `undisclosedPollHidesVotersUntilEnded` to `undisclosedPollShowsNoCountsUntilEnded`. Retired, each replaced by its component's checks: `messageMenuFollowsMessagesOrder`, `paletteRowsHoldClassicsThenRecents`, `tapbackClusterPlacementAndOrder`, `tapbackPickerKeysOneToSix`, `pickerDimsAndShowsAttribution`, `richReplyOpensOverlayAndClosesAfterSend`, `overlayUsesTheFullTranscriptWidth`, `connectorAndQuoteFollowAdjacency`, `editHistoryExpandsInline`, `pollWidthsFollowVoteShare`, `photoGridOpensAndReturns`, `reduceTransparencyMakesOverlaysOpaque`. Renders: sets A, B, C, D, E, R and V of [S8.4], [S8.5] and [S9]: the hover bar on each row kind, the picker with and without recents and with a key left out under its caption, polls (one where voting is denied), photo groups, editing, quotes in each state, the thread card and the Threads list, a pending unsend and the Remove alert |
 | W14.7 | Composer and join bar: the composer as one glass shape at the foot of each card [C55] with its one-row and two-row layouts, the Return hint and Send; its fill rows and chips [C56] (reply row, notices, uploads, formatting row); the Add menu, sticker picker, packs and location [C57]; the autocomplete panel [C58]; placeholders with "(not encrypted)" (owner decision 24); the composer strip that W14.5's typing line uses; the join bar [C60] with every replacement row; the surfaces carried from its revision 2 row (CR-W14-22, -19, -30) | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3; W12.11; W12.4 (done); the audit items its run node lists (4.4) | opus | Revision 3: 3.11.14's checks and critic items S11-1 to S11-12; the checks of C55, C56, C57, C58 and C60, among them `composerIsOneGlassShape`, `composerGeometryMatchesSpec`, `composerGrowsThenScrollsAtItsCap`, `composerSwitchesToTwoRowsWhenNeeded`, `composerLayoutDoesNotOscillate`, `narrowCardComposerAlwaysTwoRows`, `placeholderGlyphMatchesTheRoomRow`, `unencryptedSuffixNeverTruncates`, `sendTintFollowsSendability`, `returnHintMatchesKeyHandling`, `replyRowCarriesTheRelation`, `replyRowReplacesTheReplyOverlay`, `attachmentChipsWrapThenScroll`, `packFootersUseTheShieldNotThePadlock`, `autocompletePanelNeverCoversComposer`, `joinBarFollowsTheMembershipOrder`, `heldBarsKeepTheirLineAndListSlot` and `goToNewRoomGateIsTheSameEverywhere`; `mainWindowGlassInventory` over the composer and the bars; ES-B5 and ES-B6 as work counts. Carried: every other check of its revision 2 row (4.3's carried checks); `mentionCompletionInAPartialRoomLoadsAllMembers` (A96, CR-W6-19) is carried unchanged; `addMenuHasExactlyFabricItems` and `placeholderFollowsRoomEncryption` keep their names with 3.11's items and words. Retired: `composerIsOneGlassGroupOfThree` (`composerIsOneGlassShape`), `composerGeometryMatchesReference` (`composerGeometryMatchesSpec`), `composerGrowsToEightLinesThenScrolls` (`composerGrowsThenScrollsAtItsCap`), `draftPreviewsGrowTheFieldTo300` (`attachmentChipsWrapThenScroll`), `stickerPickerHasOneTabPerPack` (C57's picker checks), `composerHasNoRecordButton` (`FeatureAudit`). Renders: sets A, C, D, E, J, R and V of every state of 3.11.10 and every row of C60; from the design corpus (5.2) the renders owed to the rows that draw them (CR-W14-63 (15)): row 16's paused bar (the trust-policy pause row) and row 17's upload pill [C56] reading the paced upload's 40 percent (`RowPart.uploadProgressDrawn`, with W14.5), each in light and dark reading its picture |
 | W14.8 | Details: the details sheet [C39] with About, Members and Settings tabs for rooms, groups and spaces (the Settings tab's content is W14.10's), the profile panel in the right card slot and the profile card popover [D7], the person page, the header's Pins and Files tab contents (Pins drawn with W14.5's row renderer, Files opening W14.12's Quick Look), the notification level menu, the Encryption page, Server Administration, Shared Conversations and the report sheets; the surfaces carried from its revision 2 row (CR-W14-21) | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3, W14.5; W12.4 (done); the audit items its run node lists (4.4) | opus | Revision 3: every check named in 3.13.1 to 3.13.17 and 3.13.20 and C39's sheet checks, among them `detailsOpenInTheirFormPerKind`, `detailsGeometryMatchesSpec`, `detailsSheetIsWindowModalAndFiveHundredEightyWide`, `detailsHeaderStaysWhileTheBodyScrolls`, `detailsCardRowFormsFollowTheGeometry`, `membersTabIsSecondAndCountsEveryone`, `filesTabShowsPhotosAndVideosThenDocuments`, `groupsShowNoCallButton`, `profilePanelTakesTheThreadSlot` and `fiveThousandMembersScrollLaysOutOnlyVisibleRows`; `pinsTabCountsOnlyDisplayablePins` with W14.3's tab; the key-view loop and accessibility audit of the sheet, the panel and the card; `alertButtonsFollowTheHIGOrder` for its alerts. Carried: every other check of its revision 2 row (4.3's carried checks); `openingAPartialMemberListLoadsAllMembers` (A96, CR-W6-19) is carried unchanged; `hideAlertsMapsToPushRules` and `notifyForEveryMessageAppearsOnlyInMentionsOnlyRooms` assert through the notification level menu (3.13.4), and the pinned list's checks run in the Pins tab (3.13.7). Renamed: `personPageMessageCircleOpensTheOneToOne` to `personPageMessageButtonOpensTheOneToOne`, `notificationSwitchesAbsentForGuests` to `notificationLevelAndReceiptsAbsentForGuests`, `roomSettingsRowMarksRecommendedUpgrade` to `roomSettingsTabMarksRecommendedUpgrade`, `groupedBoxRowFormsFollowTheGeometry` to `detailsCardRowFormsFollowTheGeometry`. Retired, each replaced above: `detailsContentPerKind`, `detailsGeometryMatchesReference`, `memberGridComesBeforeTheSwitches`, `memberGridShowsEightThenShowAll`, `detailsTabsAreInfoPhotosDocuments`, `photosTabIsThreeColumnsWithBottomBar`, `groupsShowNoCallCircles`, `fiveThousandMembersScrollWithinFrameBudget`. Renders: sets A, C, H and R of 3.13.20's list |
-| W14.9 | Settings: the Settings window in Slack's Preferences layout ([D13], 3.24): the sidebar pane list with account rows, Add Account… and eight panes (Notifications, Appearance, Messages & Media, Calls, Privacy & Security, Agents, Storage, Advanced), each account's three tabs, the preferences rows' content [C69], the conversation exceptions list, one guest rule for every pane, the slots W14.11, W14.12 and W14.13 fill; the surfaces carried from its revision 2 row (CR-W14-23, -27, -28) | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` (except the room link's intent), `Sources/FabricAppRole/AgentAccess/`, the agent-access cases of `Sources/FabricAppRole/Activation/ActivationQueue.swift`, `Tests/Platform/AgentAccess/Notices/` | W14.3; W12.7d, W12.7e (CR-W12-105); W12.4 (done); the audit items its run node lists (4.4) | opus | Revision 3: 3.24's window checks (`settingsWindowUsesTheSidebarList`, `everyPaneUsesThePreferencesLayout`, `settingsRowsFitTheMeasure`, `agentsPaneUsesThePreferencesLayout`, `noThemeChoiceExists`, `conversationExceptionsListRoomRules`, `keywordTokensWriteContentRules` and the others 3.24 names); C69's checks (`emptySectionsLeaveNoHeadingOrHairline`, `settingsWritesApplyAtOnce`, `failedSettingsWriteRestoresTheRowAndSaysWhy`, `textSizeExampleFollowsTheSlider`); rubric 3.24.a to 3.24.h. Carried: every other check of its revision 2 row (4.3's carried checks), reading "General" as "Messages & Media", "+ and −" as the add button and each row's remove button, and the 600 pt window as the 780 pt one; `settingsPopUpsNeverTruncate` with 3.24's widths (each closed title within its fitting width, at least 240 pt and at most the 496 pt measure); `settingsPanesHostTheSecuritySlots` with the encryption card's titles (3.24.6). Renamed: `settingsWindowUsesToolbarPanes` to `settingsWindowUsesTheSidebarList`, `everyPaneUsesTheClassicFormStyle` to `everyPaneUsesThePreferencesLayout`, `accountsTabLabelsFitTheirColumn` to `settingsRowsFitTheMeasure`, `agentsPaneUsesTheClassicFormAndTheAccountsLayout` to `agentsPaneUsesThePreferencesLayout`. Retired: the D13 style renders of revision 2. Renders: sets A, C, D, G, I, J and R of 3.24.14's list |
+| W14.9 | Settings: the Settings window in Slack's Preferences layout ([D13], 3.24): the sidebar pane list with account rows, Add Account… and nine panes (Notifications, Appearance, Messages & Media, Calls, Privacy & Security, Agents, Storage, Advanced, Accessibility), each account's three tabs, the preferences rows' content [C69], the conversation exceptions list, one guest rule for every pane, the slots W14.11, W14.12 and W14.13 fill; the surfaces carried from its revision 2 row (CR-W14-23, -27, -28) | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` (except the room link's intent), `Sources/FabricAppRole/AgentAccess/`, the agent-access cases of `Sources/FabricAppRole/Activation/ActivationQueue.swift`, `Tests/Platform/AgentAccess/Notices/` | W14.3; W12.7d, W12.7e (CR-W12-105); W12.4 (done); the audit items its run node lists (4.4) | opus | Revision 3: 3.24's window checks (`settingsWindowUsesTheSidebarList`, `everyPaneUsesThePreferencesLayout`, `settingsRowsFitTheMeasure`, `agentsPaneUsesThePreferencesLayout`, `noThemeChoiceExists`, `conversationExceptionsListRoomRules`, `keywordTokensWriteContentRules` and the others 3.24 names); C69's checks (`emptySectionsLeaveNoHeadingOrHairline`, `settingsWritesApplyAtOnce`, `failedSettingsWriteRestoresTheRowAndSaysWhy`, `textSizeExampleFollowsTheSlider`); rubric 3.24.a to 3.24.h. Carried: every other check of its revision 2 row (4.3's carried checks), reading "General" as "Messages & Media", "+ and −" as the add button and each row's remove button, and the 600 pt window as the 780 pt one; `settingsPopUpsNeverTruncate` with 3.24's widths (each closed title within its fitting width, at least 240 pt and at most the 496 pt measure); `settingsPanesHostTheSecuritySlots` with the encryption card's titles (3.24.6). Renamed: `settingsWindowUsesToolbarPanes` to `settingsWindowUsesTheSidebarList`, `everyPaneUsesTheClassicFormStyle` to `everyPaneUsesThePreferencesLayout`, `accountsTabLabelsFitTheirColumn` to `settingsRowsFitTheMeasure`, `agentsPaneUsesTheClassicFormAndTheAccountsLayout` to `agentsPaneUsesThePreferencesLayout`. Retired: the D13 style renders of revision 2. Renders: sets A, C, D, G, I, J and R of 3.24.14's list |
 | W14.10 | Forms, directory and room settings: New Message in the conversation card with the To row in its header, New Group or Room as a stepped sheet, Add People, room settings inside W14.8's Settings tab (3.18), Change Name and Photo, Browse Public Rooms and the space browser, the room preview pane in the conversation card with its dimmed peek and W14.7's join bar, report, leave and encryption alerts; the surfaces carried from its revision 2 row (CR-W14-19; owner decision 16, answer 2) | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` (except the facts W14.3 reads) | W14.3, W14.5, W14.7, W14.8, W14.9; W12.4 (done); the audit items its run node lists (4.4) | opus | Revision 3: every check of 3.15.12, 3.16.7, 3.17.7 and 3.18.12, and `alertButtonsFollowTheHIGOrder` for its alerts. Carried: every other check of its revision 2 row (4.3's carried checks); `roomSettingsSectionsAndReadOnlyRows` keeps its name over the eight groups of the Settings tab. Renamed: `newMessageReplacesToolbarItemsWithToField` to `newMessageShowsTheToRowInTheCardHeader`, `toFieldGeometryMatchesReference` to `newMessagePaneGeometryMatchesSpec`, `newGroupSheetFieldsAndFooters` to `newGroupSheetStepsFieldsAndFooters`, `joinRulePopUpOffersOnlyTheRoomVersionsRules` to `joinRuleChoicesOfferOnlyTheRoomVersionsRules`, `findAChannelUsesProtocolFields` to `findARoomOnThisNetworkUsesProtocolFields`. Renders: sets A, C, D and R of [S15] to [S18] and of [S21]'s directory states |
 | W14.11a | Sign-in, first run and the security sheets, part a of W14.11 (the owner's split of 2026-11-04, CR-W14-65): the setup window (3.22, 3.23) with every sign-in, registration and first-run state, re-authentication, the verification sheets, Verify This Mac, the recovery key and own-device sheets, and the surfaces carried from its revision 2 row (CR-W14-23, -30) that are not Settings rows or health lines; the sheets Settings opens and the own-device request model (`OwnVerificationRequestPrompt`) as documented package API for part b | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/` (the sheets), `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3; W12.11; W12.4 and W12.5 (done); the audit items its run node lists (4.4) | opus | Revision 3: every check of 3.22.14 and 3.23 (`everySignInStateRenders`, `setupWindowGeometry`, `userLimitAtSignInOffersLearnMore`, `inputErrorsOnlyForWhatWasTyped` and the checks named in 3.22.5 to 3.22.12); 3.14.16's sheet checks; rubric 3.22.a to 3.22.c. Carried: every check of its revision 2 row (4.3's carried checks) whose surface is part a's. Renders: sets A, C and G of [S22], [S23] and [S14]'s sheets |
 | W14.11b | Security in Settings and the own-device line, part b of W14.11 (CR-W14-65): the Settings security rows in W14.9's slots (3.14.12 to 3.14.14, 3.24.6) opening part a's sheets, and the own-device request line among W14.13's health lines (3.14.8) from part a's `OwnVerificationRequestPrompt` | `Sources/FabricUI/Forms/Security/` (the Settings rows), `Sources/FabricPresentation/Security/` (what the rows read) | W14.11a, W14.9, W14.13; the audit items its run node lists (4.4) | opus | Revision 3: 3.14.12's, 3.14.13's and 3.14.14's checks, `ownDeviceRequestLineShowsInTheFooterUntilTheRequestEnds`, `ownDeviceRequestLineKeepsItsVerb`, `settingsPanesHostTheSecuritySlots`' security half. Carried: every check of the revision 2 row whose surface is part b's. Renders: sets A and C of 3.14.12 to 3.14.14 and the own-device line |

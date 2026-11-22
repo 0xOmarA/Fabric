@@ -116,7 +116,7 @@ struct ReactionHoverCardTests {
         #expect(HoverCard.shared.content.map(Self.withoutIsolates).map { if case .reaction(let emoji, _, _, _) = $0 { emoji } else { "" } } == "🔥")
     }
 
-    /// A new reaction arriving while the card shows rebuilds the pills: the card of the pill taken out goes.
+    /// A changed count withdraws the old hover card while the native pill keeps its identity.
     @Test func rebuiltPillsTakeTheCardAway() throws {
         // Arrange
         var reactions = try Self.reactions()
@@ -132,6 +132,32 @@ struct ReactionHoverCardTests {
         // Assert
         #expect(!HoverCard.shared.isShown)
         #expect(HoverCard.shared.owner == nil)
+    }
+
+    /// A local selection keeps the same native control and follows the injected motion setting after placement.
+    @Test func aNewLocalReactionPreservesBothCapsuleIdentities() throws {
+        // Arrange
+        let reactions = try Self.reactions()
+        let scene = try Scene(reactions)
+        defer { scene.close() }
+        let first = try #require(scene.pills.first)
+        let last = try #require(scene.pills.last)
+        let initialKeys = first.animationKeys
+        let updated = ReactionItem(
+            key: first.reaction.key, count: first.reaction.count + 1, own: .reacted(try EventId("$reaction:example.org")),
+            reactors: first.reaction.reactors)
+        let changed = [updated] + reactions.dropFirst()
+
+        // Act
+        scene.show(changed, motion: .reduced)
+
+        // Assert
+        #expect(initialKeys.isEmpty)
+        #expect(scene.pills.first === first)
+        #expect(scene.pills.last === last)
+        #expect(first.frame.height == 24)
+        #expect(first.animationKeys == ["opacity"])
+        #expect(last.animationKeys.isEmpty)
     }
 
     /// The pill's hover look: others' pill gains Slack's grey edge, drawn where the pill had none.
@@ -270,8 +296,10 @@ struct ReactionHoverCardTests {
         }
 
         /// Shows Alice's message with `reactions` in the same row.
-        func show(_ reactions: [ReactionItem]) {
-            row.configure(TimelineRowConfiguration(item: WhoReactedTests.item(reactions), prepared: nil, textHeight: 0, image: nil, context: context, handler: handler))
+        func show(_ reactions: [ReactionItem], motion: MotionSetting = .standard) {
+            row.configure(TimelineRowConfiguration(
+                item: WhoReactedTests.item(reactions), prepared: nil, textHeight: 0, image: nil, context: context, handler: handler,
+                motion: motion))
             row.layoutSubtreeIfNeeded()
         }
 

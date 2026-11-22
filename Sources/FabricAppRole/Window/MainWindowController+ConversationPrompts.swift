@@ -60,6 +60,18 @@ extension MainWindowController {
         keep(room, of: account, details: withDetails, isShown: { [weak shown] in shown?.isShown == true }, close: { [weak shown] in shown?.dismiss() })
     }
 
+    /// Shows a call notice only in its initiating conversation and dismisses it when the user leaves.
+    func informCallResult(_ message: String, about room: RoomId, in session: AccountSession) {
+        guard session.ui.isLive else { return }
+        let account = session.surface.key
+        guard shows(room, of: account), shownFacts?.room == room, lockedSlots.state == .active else {
+            session.pendingCallMessages[room] = message
+            return
+        }
+        guard let shown = session.ui.inform(message, on: window), shown.isShown else { return }
+        keep(room, of: account, details: false, isShown: { [weak shown] in shown?.isShown == true }, close: { [weak shown] in shown?.dismiss() })
+    }
+
     /// Keeps the form shown now as one about `room` of `account` (or, with `details`, its details too): it closes when
     /// the window stops showing them, as a question does.
     func keepForm(about room: RoomId, of account: AccountKey, details withDetails: Bool) {

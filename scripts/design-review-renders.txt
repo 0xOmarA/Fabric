@@ -33,6 +33,7 @@ suite CallWindowRenders
 suite CallCorpusRenders
 suite CallReplicaRenders
 suite FormsRenders
+suite LogExportSheetRenders
 suite FormsReplicaRenders
 suite HealthRenders
 suite AuthenticationDialogRenders
@@ -63,6 +64,7 @@ screen s25/ended.*,s25/ended-call-back.* The call window ended
 screen s25/row23-alice-call.*,replica/replica-mini-window.* The docked call bar in the main window
 screen s15/*,s17/*,s17-replica/*,s18/*,s24-sheets/*,s22-dialogs/*,s8/delete-modal.* Each sheet
 screen s30/*,s24-failures/*,s20/* Each alert and notice
+screen c-export-logs/* Export Logs through its disclosure, progress and outcomes
 screen s8/hover-bar.*,s8/reactions-and-replies.* The hover bar on a message
 screen s8/menu-own.*,s8/menu-others.* A message's menu
 screen s11/emoji-picker*,s8/emoji-picker.* The emoji picker
@@ -77,3 +79,11 @@ screen-light signin-replica/* Sign-in and first run beside Slack (light only, as
 screen s22/* Standalone sign-in, registration and password reset
 screen s23/* First run and recovery setup
 screen s26/document-ready.*,s26/document-loading.*,s26/document-unavailable.*,s26/document-retried.* Quick Look follows the selected document through loading, failure and retry (3.26.2)
+
+screen s8/link-preview-partial.* A message keeps its loaded preview during another link read
+screen s8/link-preview-thumbnail.* An eighty point link thumbnail below its visible Hide Preview control
+screen s8/link-preview-wide-crop.* The same column with a wide link preview crop
+screen s8/link-preview-retry-held.* The resolved preview remains visible while a second fetch is held
+screen s8/link-preview-retry-ready.* The ready preview pair with the reader's anchor visible
+screen s8/link-preview-edited-away.* An edit removes the last link and its card from the transcript
+screen s8/link-preview-policy-denied.* The conversation denies previews while the reader's anchor remains visible

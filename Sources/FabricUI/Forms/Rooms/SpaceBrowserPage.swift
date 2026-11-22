@@ -54,6 +54,10 @@ package final class SpaceBrowserPageController: NSViewController {
     private let band = FormSurfaceView(fill: .cardBackground, edge: nil, radius: SpaceBrowserLayout.flatRadius)
     /// Join All.
     private let joinAll = FormKit.dialogButton(FormsCopy.joinAll, style: .green)
+    /// The count of rooms still being joined from the confirmed list.
+    private let joiningCaption = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
+    /// The footer's progress state, seated in the action's existing slot.
+    private lazy var joiningProgress = AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: joiningCaption)
     /// Whether the group is collapsed.
     private var collapsed = false
     /// Follows the model.
@@ -90,8 +94,10 @@ package final class SpaceBrowserPageController: NSViewController {
         joinAll.target = self
         joinAll.action = #selector(joinAllPressed)
         let size: CGSize? = if case .window(let size) = placement { size } else { nil }
+        joiningProgress.isHidden = true
+        let footer = FormKit.row([joinAll, joiningProgress], spacing: 0)
         let scroll = SpaceBrowserLayout.install(
-            in: root, header: makeHeader(), column: column, band: band, rule: HairlineView(), action: joinAll, windowSize: size)
+            in: root, header: makeHeader(), column: column, band: band, rule: HairlineView(), action: footer, windowSize: size)
         hover.follow(scroll)
         view = root
     }
@@ -180,7 +186,7 @@ package final class SpaceBrowserPageController: NSViewController {
         roomRows = []
         let joinable = model.joinable
         if state.activity == .loading && state.children.isEmpty {
-            views.append(DirectoryPageController.container(rows: (0..<6).map { _ in SkeletonRowView() }))
+            views.append(DirectoryPageController.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
         } else if state.children.isEmpty, state.notice == nil {
             let empty = SpaceBrowserLayout.empty([
                 FormKit.label(FormsCopy.noConversations, font: FabricFont.font(.emptyTitle), ink: .bodyText),
@@ -214,7 +220,7 @@ package final class SpaceBrowserPageController: NSViewController {
                 }
                 var rows: [NSView] = roomRows
                 if state.activity == .loading {
-                    rows += (0..<3).map { _ in SkeletonRowView() }
+                    rows += (0..<3).map { _ in makeDirectoryLoadingRow() }
                 }
                 views.append(DirectoryPageController.container(rows: rows))
                 if state.hasMore, state.activity == .idle {
@@ -231,9 +237,27 @@ package final class SpaceBrowserPageController: NSViewController {
                 item.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             }
         }
-        band.isHidden = joinable.isEmpty
-        joinAll.isEnabled = !joinable.isEmpty && state.activity == .idle
+        showFooter(for: state.activity, hasJoinableRooms: !joinable.isEmpty)
         showQuestion(state.activity)
+    }
+
+    /// Replaces the footer action with the count while the confirmed list is being joined.
+    private func showFooter(for activity: SpaceExplorerActivity, hasJoinableRooms: Bool) {
+        if case .joiningAll(let remaining) = activity {
+            joiningCaption.stringValue = FormsCopy.joiningRooms(remaining: remaining)
+            joiningProgress.isHidden = false
+            let window = FormKit.window(of: view)
+            let focused = window?.firstResponder === joinAll
+            joinAll.isEnabled = false
+            if focused { window?.selectKeyView(following: joinAll) }
+            joinAll.isHidden = true
+            band.isHidden = false
+        } else {
+            joiningProgress.isHidden = true
+            joinAll.isHidden = false
+            joinAll.isEnabled = hasJoinableRooms && activity == .idle
+            band.isHidden = !hasJoinableRooms
+        }
     }
 
     /// Shows Join All's card over the page while its pages load or it asks, and takes it down otherwise.
@@ -313,6 +337,8 @@ package final class SpaceBrowserPageController: NSViewController {
             trailing.append(spinner)
         } else if state.knocked.contains(child.id) || (child.knocked && !joined) {
             caption = FormsCopy.requestSent
+        } else if !joined && state.queued.contains(child.id) {
+            caption = FormsCopy.joinQueued
         } else if !joined {
             switch child.offer(in: model.space) {
             case .join: lit.append(button(FormsCopy.join, for: child, action: #selector(joinPressed(_:))))
@@ -320,6 +346,9 @@ package final class SpaceBrowserPageController: NSViewController {
             case .needsInvitation: caption = FormsCopy.needsInvitation
             case .membersOnly(let name): caption = FormsCopy.membersOnly(name?.revealForDisplay())
             }
+        }
+        if case .joiningAll = state.activity {
+            lit.forEach { $0.isEnabled = false }
         }
         let name = child.name?.revealForDisplay() ?? child.id.rawValue
         let row = RoomRowView(
@@ -408,7 +437,8 @@ final class GroupHeaderView: SpaceGroupDisclosure, RoomRowsHoverable {
         hoverElement = .group(title)
         super.init(
             title: title, row: row, collapsed: collapsed, focusRing: KeyFocusRingView(radius: SpaceBrowserLayout.groupRadius),
-            hoverInk: { FabricColor.resolved(.rowHover, in: DesignAppearance($0)).color })
+            hoverInk: { FabricColor.resolved(.rowHover, in: DesignAppearance($0)).color },
+            pressedInk: { ContentButtonLook.fill(of: .plain, in: .pressed, appearance: DesignAppearance($0)) })
         pointerHand.install(on: self) { [weak self] in self?.onClick != nil }
     }
 

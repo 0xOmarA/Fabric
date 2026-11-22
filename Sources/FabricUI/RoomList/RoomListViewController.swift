@@ -4,6 +4,7 @@ package import FabricCore
 internal import FabricPlatform
 package import FabricPresentation
 package import FabricRuntime
+internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 internal import SwiftUI
@@ -52,10 +53,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The scroll view.
     private let scrollView = ListScrollView()
     /// The boundary just above the health footer.
-    private lazy var footerEdge = SidebarFooterEdge { [weak self] native in
-        let palette = self?.sidebarPalette ?? .workspace
-        return palette.color(.listRule, in: palette.appearance(native))
-    }
+    private lazy var footerEdge = makeFooterEdge()
     /// First-sync decoration fills the space after the last committed native row.
     private var loadingRows: SidebarLoadingRows?
     /// Keeps short loads from showing placeholders at all.
@@ -121,8 +119,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The section header that holds the keyboard cursor (C33: a header takes focus from Up and Down), if one does;
     /// the selected row keeps its selection meanwhile.
     package private(set) var focusedHeader: SidebarSectionID?
-    /// The collapsed sections.
-    package private(set) var collapsed: Set<SidebarSectionID> = [.lowPriority]
+    /// Local scope choices also work in a standalone sidebar without a window preferences store.
+    private var rememberedDisclosures: [String: Set<String>] = [:]
+    /// The account's relaunch storage supplied by the window.
+    private var disclosureMemory: SidebarDisclosureMemory?
+    /// The stable identities currently collapsed in the shown scope.
+    private var collapsedKeys: Set<String> = [SidebarSectionID.lowPriority.disclosureKey]
+    /// The current layout's resolved collapsed sections, with fresh subspace titles and positions.
+    package var collapsed: Set<SidebarSectionID> {
+        let known = SidebarSectionID.baseDisclosures + space.disclosureSections
+        let tags = collapsedKeys.compactMap(SidebarSectionID.disclosureTag(for:))
+        return Set(known.filter { collapsedKeys.contains($0.disclosureKey) } + tags)
+    }
     /// The filter on top of the scope.
     package private(set) var filter = SidebarFilter()
     /// The scope the model's page was read in.
@@ -219,6 +227,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Gives back the observation on the account window's display settings.
     isolated deinit {
         mentionsDisplay?.cancel()
+    }
+
+    /// The footer boundary, drawn in the sidebar's palette, or the workspace one once the list is gone.
+    private func makeFooterEdge() -> SidebarFooterEdge {
+        SidebarFooterEdge { [weak self] native in
+            let palette = self?.sidebarPalette ?? .workspace
+            return palette.color(.listRule, in: palette.appearance(native))
+        }
     }
 
     /// Controllers are built in code only.
@@ -496,6 +512,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Presents the title and row configuration for the scope that delivered this page.
     private func takeScope(_ scope: ListScopeTitle, of model: RoomListModel) {
         self.scope = scope
+        restoreDisclosure()
         model.setUnreadRows(needsUnreadRows)
         header.show(headerContent)
         view.needsLayout = true
@@ -689,13 +706,40 @@ package final class RoomListViewController: NSViewController, FrameClient {
         table.keyboardFocus == .focused && focusedHeader == nil && index == table.selectedRow
     }
 
+    /// Restores and retains disclosure choices for the account owned by this sidebar.
+    package func rememberDisclosure(_ memory: SidebarDisclosureMemory) {
+        disclosureMemory = memory
+        rememberedDisclosures = [:]
+        restoreDisclosure()
+        model?.setUnreadRows(needsUnreadRows)
+        if isViewLoaded { reloadRows() }
+    }
+
+    /// A scope key separate from the display name and from any user tag.
+    private var disclosureScope: String {
+        switch scope {
+        case .account: "home"
+        case .directMessages: "direct"
+        case .space(let room, _, _): room.rawValue
+        }
+    }
+
+    /// Loads a scope's choices without disturbing which rows are selected and unread.
+    private func restoreDisclosure() {
+        let key = disclosureScope
+        if let stored = disclosureMemory?.load(key) {
+            collapsedKeys = Set(stored)
+        } else {
+            collapsedKeys = rememberedDisclosures[key] ?? [SidebarSectionID.lowPriority.disclosureKey]
+        }
+    }
+
     /// Collapses or expands `section`.
     package func toggle(_ section: SidebarSectionID) {
-        if collapsed.contains(section) {
-            collapsed.remove(section)
-        } else {
-            collapsed.insert(section)
-        }
+        let key = section.disclosureKey
+        if !collapsedKeys.insert(key).inserted { collapsedKeys.remove(key) }
+        rememberedDisclosures[disclosureScope] = collapsedKeys
+        disclosureMemory?.save(disclosureScope, collapsedKeys.sorted())
         model?.setUnreadRows(needsUnreadRows)
         reloadRows()
     }
@@ -842,8 +886,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private var needsUnreadRows: Bool {
         switch scope {
         case .directMessages: filter.unread
-        case .account: filter.unread || collapsed.contains { $0 != .lowPriority }
-        case .space: filter.unread || !collapsed.isEmpty
+        case .account: filter.unread || collapsedKeys.contains { $0 != SidebarSectionID.lowPriority.disclosureKey }
+        case .space: filter.unread || !collapsedKeys.isEmpty
         }
     }
 
@@ -1020,11 +1064,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The rows for the current rooms, filter and selection. The selected room's row is the copy in
     /// `selectedSection`; when that copy is gone (or was never placed), the room's first row becomes the selection.
     private func layoutRows() -> [SidebarRow] {
+        let collapsed = collapsed
         let layout = { (section: SidebarSectionID?) -> [SidebarRow] in
             self.scope == .directMessages
                 ? SidebarLayout.directMessageRows(of: self.displayed, selected: self.selectedRoom, filter: self.filter)
                 : SidebarLayout.rows(
-                    of: self.displayed, collapsed: self.collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
+                    of: self.displayed, collapsed: collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
                     locale: self.environment.locale)
         }
         var next = layout(selectedSection)
@@ -1181,6 +1226,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
         restoringSelection = .idle
     }
 
+    /// An invitation's pending or refused decline follows its room when the table reuses a row.
+    private var invitationDeclines: [RoomId: InvitationDeclineStatus] = [:]
+
+    /// Updates only the affected invitation's status in the sidebar.
+    package func showInvitationDecline(_ status: InvitationDeclineStatus?, in room: RoomId) {
+        guard invitationDeclines[room] != status else { return }
+        invitationDeclines[room] = status
+        table.enumerateAvailableRowViews { view, _ in
+            guard let row = view as? RoomListRowView, row.item?.id == room else { return }
+            row.showInvitationDecline(status)
+        }
+    }
+
     /// Configures a room row view.
     private func configure(_ view: RoomListRowView, with item: RoomListItem) {
         let density = rowDensity
@@ -1193,7 +1251,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         view.sidebarPalette = sidebarPalette
         view.configure(
             item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars,
-            presence: item.directPeer.flatMap(presence))
+            presence: item.directPeer.flatMap(presence),
+            invitationDecline: item.section == .invites && item.standing != .knocked ? invitationDeclines[item.id] : nil)
     }
 
     /// The presence the account holds for a person, which one-to-one direct conversation rows show on their avatar
@@ -1569,6 +1628,21 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         let origin: OpenOrigin = table.isMovingKeyboardCursor ? .selection : .pointer
         environment.open(item.id, origin)
         reloadRows()
+    }
+}
+
+/// Reads and saves the account's stable disclosure keys, by sidebar scope.
+@MainActor
+package struct SidebarDisclosureMemory {
+    /// The stored keys, nil when the user has no choice for the scope yet.
+    let load: (String) -> [String]?
+    /// The complete replacement keys for one scope, including an explicitly expanded scope.
+    let save: (String, [String]) -> Void
+
+    /// Binds the sidebar to the window's own persistence.
+    package init(load: @escaping (String) -> [String]?, save: @escaping (String, [String]) -> Void) {
+        self.load = load
+        self.save = save
     }
 }
 
