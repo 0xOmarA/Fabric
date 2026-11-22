@@ -64,13 +64,14 @@ extension TimelineViewController {
     package func pointerMoved(in row: TimelineRowView, to point: CGPoint) {
         let report = PointerReport(point: point, crossing: nil)
         pointerReport = report
-        let place = pointerPlace(at: point, crossing: nil)
+        let reach = clickReach(at: point)
+        let place = pointerPlace(at: point, crossing: nil, reach: reach)
         guard place != pointerOver else {
             return
         }
         pointerOver = place
         if menuItem == nil {
-            applyPointer(place)
+            applyPointer(place, lingers: reach != .elsewhere)
         }
     }
 
@@ -80,10 +81,11 @@ extension TimelineViewController {
     /// do, `message-actions/015`).
     private func pointerCrossed(_ crossing: PointerCrossing, at point: CGPoint) {
         pointerReport = PointerReport(point: point, crossing: crossing)
-        let place = pointerPlace(at: point, crossing: crossing)
+        let reach = clickReach(at: point)
+        let place = pointerPlace(at: point, crossing: crossing, reach: reach)
         pointerOver = place
         if menuItem == nil {
-            applyPointer(place)
+            applyPointer(place, lingers: reach != .elsewhere)
         }
     }
 
@@ -157,7 +159,11 @@ extension TimelineViewController {
     /// the point, which settles a point on the edge of what it crossed: entering the bar or a row puts the pointer in
     /// it, leaving one puts it out of it.
     func pointerPlace(at point: CGPoint, crossing: PointerCrossing?) -> PointerPlace {
-        let reach = clickReach(at: point)
+        pointerPlace(at: point, crossing: crossing, reach: clickReach(at: point))
+    }
+
+    /// `pointerPlace(at:crossing:)` for a point whose click reach is already known.
+    private func pointerPlace(at point: CGPoint, crossing: PointerCrossing?, reach: ClickReach) -> PointerPlace {
         guard reach != .elsewhere else {
             return .nothing
         }
@@ -207,9 +213,11 @@ extension TimelineViewController {
 
     /// Gives the hover to what the pointer is over: the bar's row or the row under it takes the hover look and the bar,
     /// and every other row loses its hover look; over nothing, every row loses it, and the bar goes with its row's. A
-    /// keyboard-selected row's bar, which no pointer hover gave, stays.
-    private func applyPointer(_ place: PointerPlace, afterLinger: Bool = false) {
-        if place == .nothing, !afterLinger, let id = hoveredItem, hoveredRow?.hovering == true, !hoverBar.isHidden {
+    /// keyboard-selected row's bar, which no pointer hover gave, stays. The bar lingers (`hoverBarLinger`) only while
+    /// the pointer is still over the list on its way to the bar; under a scrim, a pill or outside the list it goes at once
+    /// (`lingers` false), since nothing there is hovered.
+    private func applyPointer(_ place: PointerPlace, afterLinger: Bool = false, lingers: Bool = true) {
+        if place == .nothing, lingers, !afterLinger, let id = hoveredItem, hoveredRow?.hovering == true, !hoverBar.isHidden {
             guard hoverExit == nil else { return }
             let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
             hoverExit = tasks.spawnCancellable { [weak self] in
