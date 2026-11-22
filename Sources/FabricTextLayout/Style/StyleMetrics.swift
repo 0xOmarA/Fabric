@@ -73,14 +73,15 @@ struct StyleMetrics {
     /// block's paragraph takes as its own height, so the box never reaches into the text around it.
     var codePadding: Double { (base * 8 / 15).rounded() }
 
-    /// The indent each quote level adds.
-    var quoteStep: Double { base * 1.2 }
+    /// The indent each quote level adds: the bar and a 10 pt gap at the standard 15 pt size (DESIGN C41, C-411).
+    var quoteStep: Double { quoteBarWidth + (base * 10 / 15).rounded() }
 
-    /// The width of a quote bar.
-    var quoteBarWidth: Double { max(2, base / 5) }
+    /// The width of a quote bar: 4 pt at the standard size.
+    var quoteBarWidth: Double { max(2, (base * 4 / 15).rounded()) }
 
-    /// The indent each list level adds; the marker sits in it and the item's text starts after it.
-    var listStep: Double { base * 2 }
+    /// The indent each list level adds, a 22 pt hang at the standard size; the marker sits in it and the item's text
+    /// starts after it (DESIGN C41, C-411).
+    var listStep: Double { (base * 22 / 15).rounded() }
 
     /// The space before a paragraph that starts a new block.
     var blockSpacing: Double { base * 0.5 }
