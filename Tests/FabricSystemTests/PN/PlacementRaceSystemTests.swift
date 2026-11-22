@@ -14,7 +14,11 @@ import Testing
 /// R1-B14) on the in-process `HostRig`: an event placed by back-pagination after an eviction is never a candidate.
 @Suite(.scratchDirectory)
 struct PlacementRaceSystemTests {
-    /// PN-S47. The user paginates an old room's history back (150 messages sent before the user joined, behind the gap
+    /// The old room's history: longer than the join batch and one open timeline's page (`PageSize.visible`, 200), so the
+    /// pages leave a page boundary inside it, the point at which eviction cuts (DC 16).
+    static let history = 300
+
+    /// PN-S47. The user paginates an old room's history back (300 messages sent before the user joined, behind the gap
     /// of the join's limited batch; the host's `paginate` line), and DC evicts a range of it (the host's `evict` line: a
     /// 1-byte budget, the newest 20 events kept, every room evictable, DC 16), while a notification gap fill pending in
     /// another room (30 messages while the app's `/sync`s were held, a mention among the twenty behind the reconnecting
@@ -28,7 +32,7 @@ struct PlacementRaceSystemTests {
             let catchUp = try await CatchUpRig.make(in: rig, role: .app)
             let key = catchUp.account.key
             let store = catchUp.store
-            let old = try await catchUp.historyRoom(messages: 150, prefix: "old-s47")
+            let old = try await catchUp.historyRoom(messages: Self.history, prefix: "old-s47")
             try await catchUp.owner.command("paginate", ["account": .string(key.rawValue), "room": .string(old.room.rawValue), "pages": 10])
             try await catchUp.settlePresented()
             let historyPlacedBefore = try store.placedCount(of: old.events)
@@ -60,11 +64,11 @@ struct PlacementRaceSystemTests {
             let mention = try catchUp.eventAdds(byText: [mentionText])[mentionText] ?? []
 
             // Assert
-            #expect(historyPlacedBefore == 150)
+            #expect(historyPlacedBefore == Self.history)
             #expect(heldRoom == other.rawValue)
             #expect(fillPendingBefore)
             #expect(try eviction.decode(Int64.self, at: "chunks") > 0)
-            #expect(historyPlacedAfterEviction < 150)
+            #expect(historyPlacedAfterEviction < Self.history)
             #expect(otherPlacedAfterEviction == otherPlacedBefore)
             #expect(fillPendingAfterEviction)
             #expect(PlacementRaceRooms.anyDemandPlaced(pages))

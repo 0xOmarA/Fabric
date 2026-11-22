@@ -12,8 +12,8 @@ import Testing
 /// authors); `PaginationContractTests` checks what they depend on in tuwunel's answers.
 @Suite(.serialized, .scratchDirectory)
 struct PaginationControllerTests {
-    /// A visible gap is paged backward until enough rows were added: one page of 250 satisfies a target of 30,
-    /// places events 141 to 390 right before the batch, and leaves the gap older than them with the page's `end`.
+    /// A visible gap is paged backward until enough rows were added: one page of 200 satisfies a target of 30,
+    /// places events 191 to 390 right before the batch, and leaves the gap older than them with the page's `end`.
     @Test func visibleGapPagesUntilEnoughRowsThenStops() async throws {
         // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "vg", head: 401))
@@ -31,10 +31,10 @@ struct PaginationControllerTests {
             return
         }
         #expect(report.requests == 1)
-        #expect(report.placed == 250)
-        #expect(report.visible == 250)
+        #expect(report.placed == 200)
+        #expect(report.visible == 200)
         #expect(report.stop == .targetReached)
-        #expect(after.shape.main == [.gap(ShapeGap(backward: 141, forward: nil, cause: .limitedSync))] + (141...400).map(ShapeItem.event))
+        #expect(after.shape.main == [.gap(ShapeGap(backward: 191, forward: nil, cause: .limitedSync))] + (191...400).map(ShapeItem.event))
         #expect(await fixture.server.requests(.messages).map(\.target).first?.contains("to=") == false)
     }
 
@@ -143,7 +143,7 @@ struct PaginationControllerTests {
         #expect(results[0] == results[1])
         #expect(requests == 1)
         #expect(waitingAfter == 0)
-        #expect(shape.shape.main == [.gap(ShapeGap(backward: 41, forward: nil, cause: .limitedSync))] + (41...300).map(ShapeItem.event))
+        #expect(shape.shape.main == [.gap(ShapeGap(backward: 91, forward: nil, cause: .limitedSync))] + (91...300).map(ShapeItem.event))
     }
 
     /// A reader's demand for one gap of a room never takes the answer of a request for another gap of it (the owner's
