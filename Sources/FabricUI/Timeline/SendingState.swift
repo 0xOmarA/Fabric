@@ -96,7 +96,9 @@ nonisolated package enum SendingState: Equatable {
         case .failed(.identityUnconfirmed): self = .failure(L10n.timelineNotSentIdentity())
         case .failed(.keptUnencrypted): self = .failure(L10n.timelineNotSentKeptUnencrypted())
         case .failed(.couldNotEncrypt): self = .failure(L10n.timelineNotSentCouldNotEncrypt())
-        case .failed(.rejected), .failed(.resourceLimited), .failed(.noAnswer), .failed(.attachmentUnreadable), .failed(.localFault):
+        case .failed(.rejected(let code)):
+            self = .failure("\(L10n.timelineNotDelivered()) · \(SendingFixes.refusalReason(code))")
+        case .failed(.resourceLimited), .failed(.noAnswer), .failed(.attachmentUnreadable), .failed(.localFault):
             self = .failure(L10n.timelineNotDelivered())
         case .withdrawn(let left):
             self = Self.notice(left, name: "")
