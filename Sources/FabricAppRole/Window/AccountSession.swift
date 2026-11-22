@@ -1035,8 +1035,10 @@ package final class AccountSession {
             }
             return
         }
+        // An invitation shows its bar in the composer's place, so nothing there takes the keyboard (A74).
+        let invitation = if case .invitation? = list.displayed.first(where: { $0.id == room })?.preview { true } else { false }
         show(room, anchor: openingAnchor(for: room), thread: .main)
-        services.focus.roomOpened(room, keepingListFocus: origin == .selection)
+        services.focus.roomOpened(room, keepingListFocus: origin == .selection || invitation)
         services.recording.record(.navigated(.room(surface.key, room)))
     }
 
