@@ -1304,7 +1304,8 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `setupTitle` (sign-in, first run) | 48 black, two lines, line height 52 | no | `bodyText` | revision 2 [S22]; Slack's sign-in headline (`states/002`: 35 pt capitals) |
 | `setupBody` | 18 regular, line height 26, centred | no | `signInSecondaryText` | revision 2 [S22]; Slack's sign-in lead (`states/002`: #454245) |
 | `sasEmoji` | 40 regular | no | | [Dir 11.4] |
-| `sasEmojiName` | 11 regular, one line | no | `metaText` | revision 2 |
+| `verificationInstruction` (the verification sheet's instruction under its title) | 14 regular, line height 20 | no | `metaText` | 3.14.9 |
+| `sasEmojiName` | 12 regular, two lines | no | `metaText` | revision 2; 3.14.9 |
 | `sasNumber` | 28 semibold, rounded | no | `bodyText` | [Dir 11.4] |
 | `recoveryKey` | 15 regular monospaced | no | `bodyText` | revision 2 |
 | `viewSource` | 12 regular monospaced | no | `bodyText` | [Dir 7] |
@@ -1994,6 +1995,7 @@ exemption for code.
 | `suggestionFill` | #F8F8F8 | #222529 | #F8F8F8 | #222529 | the window | decorative; Slack's autocomplete list (`message-actions/060`, `composer/005` #F8F7F7) | C58 list |
 | `suggestionSelection` | #1264A3 | #1164A3 | #0B4F84 | #0B4F84 | `suggestionFill` | white text 6.2 m; Slack's full-bleed keyboard row (`message-actions/060`, `composer/005`; dark `message-actions/026`) | C58 chosen row |
 | `suggestionPressed` | black 10% | white 10% | black 16% | white 16% | `suggestionFill` or `suggestionSelection` | translucent press cue preserves the keyboard choice | C58 held row |
+| `rowPressed` | black 10% | white 10% | black 16% | white 16% | `rowHover` rows of the card | translucent press cue on a shared row | B-83 held member row |
 | `suggestionMatch` | #F4E5BA | #F2C744 25% | #F0D98F | #F2C744 35% | `suggestionFill` | decorative; Slack's pale yellow behind the typed part of a name (`message-actions/060` sampled #F4E5BA) | C58 match |
 | `suggestionMatchSelected` | #ECC75D | #ECC75D | #ECC75D | #ECC75D | `suggestionSelection` | decorative; Slack's deeper yellow behind the typed part on the chosen row (`message-actions/060` sampled #ECC75D) | C58 chosen match |
 | `suggestionMatchSelectedText` | #1E4D87 | #1E4D87 | #0B3A70 | #0B3A70 | `suggestionMatchSelected` | 5.3 m; Slack's dark blue for the typed part on the chosen row (`message-actions/060` sampled #1E4D87) | C58 chosen match text |

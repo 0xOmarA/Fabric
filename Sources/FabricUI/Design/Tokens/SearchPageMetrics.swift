@@ -53,7 +53,7 @@ nonisolated package enum SearchPageMetrics {
     /// The secondary account or room address in suggestions and facet choices.
     static let identityFont: CGFloat = 12
     /// Horizontal space between a choice name and its secondary address.
-    static let identityGap: CGFloat = 6
+    static let facetAddressGap: CGFloat = 6
     /// The inset after the choice name or its address.
     static let facetTrailingInset: CGFloat = 12
     /// Clear Filters sits on the chip's optical centre line.

@@ -391,7 +391,7 @@ package final class SearchFacetRow: NSView {
         checkbox.frame = CGRect(x: layout.checkbox - 2, y: (bounds.height - 18) / 2, width: 18, height: 18)
         picture.frame = CGRect(x: layout.picture, y: (bounds.height - layout.pictureSide) / 2, width: layout.pictureSide, height: layout.pictureSide)
         let textWidth = max(bounds.width - layout.name - SearchPageMetrics.facetTrailingInset, 0)
-        let gap = address.isHidden ? 0 : SearchPageMetrics.identityGap
+        let gap = address.isHidden ? 0 : SearchPageMetrics.facetAddressGap
         let reserved = address.isHidden ? 0 : min(ceil(address.intrinsicContentSize.width), textWidth * 2 / 3)
         let nameWidth = address.isHidden ? textWidth : min(ceil(name.intrinsicContentSize.width), max(textWidth - gap - reserved, 0))
         name.frame = CGRect(x: layout.name, y: (bounds.height - 18) / 2, width: nameWidth, height: 18)

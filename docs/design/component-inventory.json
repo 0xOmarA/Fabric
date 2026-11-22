@@ -1420,7 +1420,7 @@
     "owners": [
       "Sources/FabricComponents/Composer/ComposerDocumentMark.swift"
     ],
-    "call": "\\bComposerDocumentMark\\.(?:codeBlock|inlineCode|quote|marker)\\s*\\(",
+    "call": "\\bComposerDocument(?:Mark\\.(?:codeBlock|inlineCode|quote|marker)|Decoration)\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerDocumentMark\\b"
   },
   {
@@ -1864,8 +1864,7 @@
   {
     "name": "SidebarFrameClip",
     "owners": [
-      "Sources/FabricComponents/Shell/SidebarFrameClip.swift",
-      "Sources/FabricUI/Shell/ShellRootController.swift"
+      "Sources/FabricComponents/Shell/SidebarFrameClip.swift"
     ],
     "call": "\\b(?:SidebarFrameClip|ListPaneController)\\s*\\(",
     "bypass": "\\bclass\\s+(?:SidebarFrameClip|PaneClipView)\\s*[:{]"
@@ -2696,11 +2695,10 @@
   {
     "name": "MessageAccessibilityCell",
     "owners": [
-      "Sources/FabricComponents/Messages/MessageAccessibilityCell.swift",
-      "Sources/FabricUI/Timeline/TimelineRowCell.swift"
+      "Sources/FabricComponents/Messages/MessageAccessibilityCell.swift"
     ],
-    "call": "\\b(?:MessageAccessibilityCell|TimelineMessageElement)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:MessageAccessibilityCell|TimelineMessageElement)\\s*[:{]"
+    "call": "\\b(?:MessageAccessibilityCell|TimelineMessageElement)\\s*\\(|:\\s*MessageAccessibilityCell\\b",
+    "bypass": "\\b(?:class|struct)\\s+MessageAccessibilityCell\\s*[:{]"
   },
   {
     "name": "MessageCell",
