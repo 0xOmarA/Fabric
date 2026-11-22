@@ -801,8 +801,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if !ComposerInlineCode.ranges(in: text, paragraph: NSRange(location: 0, length: text.length)).isEmpty {
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
             let minimum = ComposerLayout.lineHeight
-            let available = max(cardHeight * ComposerLayout.capShare - fixed, minimum)
-            let textHeight = min(max(view.laidOutHeight(width: textWidth).rounded(.up), minimum), available)
+            let laidOut = max(view.laidOutHeight(width: textWidth).rounded(.up), minimum)
+            let floor = min(laidOut, CGFloat(ComposerLayout.minimumVisibleLines) * ComposerLayout.lineHeight)
+            let available = max(cardHeight * ComposerLayout.capShare - fixed, floor)
+            let textHeight = min(laidOut, available)
             return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, chipRows: chipRows)
         }
         let lines = Self.lines(of: text, width: textWidth)

@@ -25,6 +25,7 @@ struct AccountSessionCensusTests {
     /// header and menus, its people's trust watch, which reads whom the account verified for the header's seal and the
     /// details (3.14.5), and the shown room's pinned list, whose live query gives the header's Pins tab its count
     /// (3.7.3, 3.13.7). A session whose root counted elsewhere would add only the models' tasks.
+    /// The window opened the newest conversation at launch (A61), so the account's Forward… reach already exists.
     @Test func showingARoomCountsTheSessionsOwnTasksInTheSystemCensus() async throws {
         // Arrange
         let clock = ManualTimeSource()
@@ -62,7 +63,6 @@ struct AccountSessionCensusTests {
 
         // Assert
         #expect(models > 0)
-        // The window opened the newest conversation at launch (A61), so the account's Forward… reach already exists.
         #expect(forwardingTasks > 0)
         #expect(shown == models - forwardingTasks + 5)
         withExtendedLifetime(timeline) {}

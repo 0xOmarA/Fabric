@@ -124,6 +124,7 @@ struct RowPointerTests {
     /// window: at each place only the row under the pointer is lit, the continuation shows its gutter time only while
     /// hovered, nothing is lit after the pointer left, no row was laid out, and each crossing between rows redraws two
     /// looks (the row left and the row entered) while a move inside a row redraws none.
+    /// Out of the window the hover bar lingers (`hoverBarLinger`) before the row lets its look go.
     @Test(arguments: PointerPath.Order.allCases)
     func onlyTheRowUnderThePointerIsLitAndAMoveLaysNothingOut(order: PointerPath.Order) async throws {
         // Arrange
@@ -146,7 +147,6 @@ struct RowPointerTests {
             HoverWork.reset()
             pointer.move(to: point)
             if name == "outside" {
-                // Out of the window the hover bar lingers (`hoverBarLinger`) before the row lets its look go.
                 await window.wait { Self.lit(in: window).isEmpty }
             }
             looks.append(HoverWork.lookChanges)

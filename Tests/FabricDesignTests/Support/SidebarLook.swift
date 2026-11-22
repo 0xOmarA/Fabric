@@ -211,8 +211,8 @@ enum SidebarLook {
     /// Row 17's transport failure at the pane's foot (3.20.2, C36, MAP §21; F18 of the W14.15 review): with the network
     /// path up it is `server` out of reach, one footer line, the outline `exclamationmark.triangle` with "Can't reach
     /// <server> · Fabric will keep trying" whole, never the no-path line "Offline · Fabric will reconnect", with no
-    /// status line of the pane's own beside it and no list text under it, and the conversation card beside it draws its
-    /// no-selection state.
+    /// status line of the pane's own beside it and no list text under it. The card beside it is not checked: the first
+    /// Home visit opens the newest conversation (Frame A61), so it holds that conversation, not a no-selection state.
     static func unreachableProblems(in sidecar: RenderSidecar, server: String) -> [String] {
         var problems: [String] = []
         let lines = footerLines(in: sidecar)
@@ -232,18 +232,16 @@ enum SidebarLook {
             problems.append("the list pane draws \(stray) outside its rows and footer lines")
         }
         problems += listTextUnderFooter(in: sidecar)
-        if RenderedText.frames(of: "No Conversation Selected", in: sidecar).isEmpty {
-            problems.append("the card draws no empty state: \(RenderedText.texts(in: sidecar))")
-        }
         return problems
     }
 
     /// Row 19's catch-up at the pane's foot (3.20.2, C36; F19 of the W14.15 review): one waiting line with the spinner
     /// (the catch-up's progress, the one line that says the list is catching up), its sentence whole on as many lines
-    /// as it needs, with no status line of the pane's own under it and no list text under it.
+    /// as it needs, with no status line of the pane's own under it and no list text under it. The account's recovery
+    /// reminder line may stand beside it, as A62 keeps optional reminders in the sidebar.
     static func catchUpProblems(in sidecar: RenderSidecar) -> [String] {
         var problems: [String] = []
-        let lines = footerLines(in: sidecar)
+        let lines = footerLines(in: sidecar).filter { $0.text != BannerCopy.recoverySidebar }
         if lines.count != 1 || lines.first?.spinner != true {
             problems.append("the footer draws \(lines), not one waiting line")
         }

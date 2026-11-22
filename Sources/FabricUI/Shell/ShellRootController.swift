@@ -72,16 +72,20 @@ package final class ShellRootController: NSViewController {
             guard footBanner !== oldValue else {
                 return
             }
-            endFootBandExit()
-            if footBanner == nil, let oldValue, animatesFootBandExit {
-                beginFootBandExit(of: oldValue, at: CACurrentMediaTime())
-            } else {
-                oldValue?.removeFromSuperview()
-            }
-            footBanner.map(field.addSubview)
-            field.needsLayout = true
-            viewIfLoaded?.needsLayout = true
+            replaceFootBanner(oldValue)
         }
+    }
+    /// Takes `previous` away, easing it out when it was the last banner, and mounts the current one.
+    private func replaceFootBanner(_ previous: NSView?) {
+        endFootBandExit()
+        if footBanner == nil, let previous, animatesFootBandExit {
+            beginFootBandExit(of: previous, at: MediaClock.now())
+        } else {
+            previous?.removeFromSuperview()
+        }
+        footBanner.map(field.addSubview)
+        field.needsLayout = true
+        viewIfLoaded?.needsLayout = true
     }
     /// Whether a closing banner eases out: nil follows the window (on screen and not Reduce Motion); tests set it.
     package var footBandExitAnimates: Bool?
@@ -121,7 +125,7 @@ package final class ShellRootController: NSViewController {
 
     /// One display frame of a closing banner's exit.
     @objc private func footBandFrame(_ link: CADisplayLink) {
-        advanceFootBandExit(at: CACurrentMediaTime())
+        advanceFootBandExit(at: MediaClock.now())
     }
 
     /// Lays the shell out for the closing banner's exit at `now` on the media clock: the shelf eases out, and the exit

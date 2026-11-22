@@ -24,6 +24,8 @@ struct KeyViewLoopCompositionTests {
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
         let controller = open.window
         let window = try #require(controller.window)
+        // The card's slide keeps pictures of the old layout up until Core Animation ends it; the loop is read at rest.
+        controller.shell.cancelRightCardTransition()
 
         // Act
         window.layoutIfNeeded()

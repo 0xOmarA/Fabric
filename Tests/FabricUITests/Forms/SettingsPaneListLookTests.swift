@@ -138,8 +138,10 @@ struct SettingsPaneListLookTests {
         defer { hosted.window.close() }
         let list = hosted.columns.list
         let top = hosted.top(of: try hosted.row(.pane(.privacyAndSecurity)))
-        let activeInk = FabricColor.resolved(.prefsNavSelectedText, in: appearance)
-        let inactiveInk = FabricColor.resolved(.nameText, in: appearance)
+        // Offscreen no window reports Increase Contrast, so the rail resolves its inks in the appearance the window has.
+        let shown = DesignAppearance(hosted.window.effectiveAppearance)
+        let activeInk = FabricColor.resolved(.prefsNavSelectedText, in: shown)
+        let inactiveInk = FabricColor.resolved(.nameText, in: shown)
 
         // Act
         let samples = try [WindowKeyState.key, .notKey, .key].map { state in

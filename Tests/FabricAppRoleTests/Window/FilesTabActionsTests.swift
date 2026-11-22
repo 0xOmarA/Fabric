@@ -173,10 +173,11 @@ struct FilesTabActionsTests {
     /// With Keyboard Navigation on, the grid holding the focus shows the bar on its selected tile only; Tab walks the
     /// bar's buttons (Save…, Forward…, Show in Conversation, ⋯) with the bar staying shown, and the Tab after its last
     /// button leaves the grid and the bar hides. → moves the selection to the next tile and the bar with it.
+    /// The photos' files are served, so Save… is not waiting for an original (C-260) and takes its stop.
+    /// Each small photo's tile downloads the file itself, and Save… waits for it (C-260).
     @Test func keyboardShowsTheSelectedTilesBarAndTabWalksItsButtons() async throws {
         // Arrange
         let png = try Self.png()
-        // The photos' files are served, so Save… is not waiting for an original (C-260) and takes its stop.
         let open = try await OpenWindow.launch(rooms: 2, extra: (0..<6).map(FilesTabCompositionTests.photo)) { scene, _ in
             for path in ["/_matrix/client/v1/media/", "/_matrix/media/v3/"] {
                 scene.transport.answer(.get, pathPrefix: path + "download/fabric.test/pic", status: 200, bytes: png)
@@ -199,7 +200,6 @@ struct FilesTabActionsTests {
         window.sendEvent(right)
         await open.scene.settle { tab.litItems == [ids[1]] }
         let afterArrow = (tab.grid.selectionIndexPaths.first?.item, tab.litItems)
-        // Each small photo's tile downloads the file itself, and Save… waits for it (C-260).
         await open.scene.settle { Self.barButtons(in: tab.view).filter { $0.barAction == .save }.allSatisfy(\.isEnabled) }
         let barStates = Self.barButtons(in: tab.view).map { "\(String(describing: $0.barAction)) \($0.isEnabled) \($0.isHidden) \($0.toolTip ?? "")" }
         var walked: [FilesItemAction?] = []

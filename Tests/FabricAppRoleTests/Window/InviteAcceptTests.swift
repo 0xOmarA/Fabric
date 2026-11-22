@@ -180,6 +180,8 @@ struct InviteAcceptTests {
     }
 
     /// Selecting an invitation keeps Search closed; accepting puts the keyboard in the joined conversation.
+    /// The join arrives as the server reports it: the app owns the store now, so the scene cannot write it directly.
+    /// A click on the invitation's row gives the list the keyboard before the row opens, as the table takes a click.
     @Test func selectingAndAcceptingAnInvitationKeepsFocusInTheConversation() async throws {
         // Arrange
         let invited = try RoomId("!sidebar-invite:example.org")
@@ -191,13 +193,13 @@ struct InviteAcceptTests {
         joins.forEach { transport.hold(.post, $0) }
         await open.waitUntilOwned()
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        await open.scene.settle { !open.window.paneCurtainShows }
         let window = try #require(open.window.window as? ShellWindow)
         window.keyboardNavigation = { true }
         let oldComposer = try #require(open.window.pane.composer?.textView)
         try #require(window.makeFirstResponder(oldComposer))
 
         // Act
-        // A click on the invitation's row gives the list the keyboard before the row opens, as the table takes a click.
         window.makeFirstResponder(open.session.list.table)
         open.session.open(invited, origin: .pointer)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
@@ -211,7 +213,6 @@ struct InviteAcceptTests {
         await open.scene.settle { joins.contains { transport.count(.post, $0) == 1 } }
         let join = joins.first { transport.count(.post, $0) == 1 } ?? joins[0]
         transport.answerOnce(.post, join, status: 200, body: #"{"room_id":"!sidebar-invite:example.org"}"#)
-        // The join arrives as the server reports it: the app owns the store now, so the scene cannot write it directly.
         let member = #"{"type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","content":{"membership":"join"},"event_id":"$joined-me:example.org","origin_server_ts":1700000300000}"#
         transport.answerOnce(
             .get, "/_matrix/client/v3/sync", status: 200,

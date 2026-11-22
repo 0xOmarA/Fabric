@@ -97,6 +97,8 @@ enum TextColor: Hashable {
     case inlineCode(InkColour)
     /// A `data-mx-color` the sender declared.
     case declared(RGBColor)
+    /// The quiet ink of a mark after the last word (`TrailingTextMark`), resolved by the drawer.
+    case meta
 }
 
 /// Whether a run is underlined.

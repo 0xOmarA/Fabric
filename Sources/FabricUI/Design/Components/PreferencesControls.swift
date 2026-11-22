@@ -232,6 +232,26 @@ package struct PrefsFillableInput: View {
     }
 }
 
+/// The wrapping Settings field: like a text view, the keyboard comes back to where its caret was rather than selecting
+/// the whole draft (B-95). A click still places the caret where it lands.
+final class PrefsAreaField: AccessibleTextField {
+    /// The caret kept while the field does not have the keyboard.
+    private var caret = FormCaretMemory()
+
+    /// Takes the keyboard and puts the kept caret back in place of AppKit's select-all.
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        caret.restore(in: self)
+        return true
+    }
+
+    /// Keeps the caret as the field gives the keyboard away.
+    override func textDidEndEditing(_ notification: Notification) {
+        caret.remember(from: self)
+        super.textDidEndEditing(notification)
+    }
+}
+
 /// Slack's text area (C69, `preferences/003`'s keyword area, the report's reason): a plain Lato text that grows from
 /// `lines` lines to `maxLines`, 12 pt in at the sides and 13 pt at the top and bottom, inside a 1 pt `controlEdge` on
 /// `cardBackground` at radius 8 (44 pt tall for one line, as Slack's keyword area measures); focused, Slack's focus look
@@ -434,7 +454,7 @@ package struct PrefsTextField: NSViewRepresentable {
     /// The field: a one-line field draws its resting text on the field editor's line (`SetupTextInput`), so a click
     /// moves neither the text nor the placeholder (the centring of 3.22.2); a wrapping one is a plain field.
     package func makeNSView(context: Context) -> AccessibleTextField {
-        let field = takesFocus || lines == nil ? SetupTextInput() : AccessibleTextField()
+        let field = takesFocus || lines == nil ? SetupTextInput() : PrefsAreaField()
         field.requestsInitialEditorFocus = takesFocus
         field.isEditable = true
         field.isSelectable = true

@@ -33,11 +33,11 @@ struct AppKitChoiceRowsGalleryTests {
     }
 
     /// A switch keeps its trailing position and only the symbol variant reserves leading space.
+    /// A form column pins its rows' width; the switch's text now fills the row up to the switch.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func switchStaysTrailingWithOrWithoutASymbol(appearance: ComponentGalleryAppearance, hasSymbol: Bool) throws {
         // Arrange
         let row = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 34))
-        // A form column pins its rows' width; the switch's text now fills the row up to the switch.
         row.widthAnchor.constraint(equalToConstant: 300).isActive = true
         let native = try #require(NSAppearance(named: appearance.appearance))
         row.appearance = native

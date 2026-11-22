@@ -26,6 +26,8 @@ package enum LineInkRole: String, Sendable {
     case inlineCode
     /// A word the search result matched.
     case searchMatch
+    /// A quiet mark after the last word, such as "(edited)".
+    case meta
 }
 
 extension PreparedLine {

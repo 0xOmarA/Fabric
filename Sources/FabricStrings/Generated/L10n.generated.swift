@@ -4974,6 +4974,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Marker after an edited message on a result card.
     case searchPageEdited
 
+    /// Quiet mark after the last word of a message edited in place, in the conversation and its thread.
+    case timelineEdited
+
     /// Link after the two file cards of a result card when it has more files.
     case searchPageMoreFiles
 
@@ -14090,6 +14093,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchPageEdited:
+            return L10nTemplate(segments: [
+                .literal("(edited)"),
+            ])
+        case .timelineEdited:
             return L10nTemplate(segments: [
                 .literal("(edited)"),
             ])
@@ -31037,6 +31044,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageEdited(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageEdited, arguments: [])
+    }
+
+    /// Quiet mark after the last word of a message edited in place, in the conversation and its thread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEdited(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEdited, arguments: [])
     }
 
     /// Link after the two file cards of a result card when it has more files.

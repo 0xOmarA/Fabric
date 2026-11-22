@@ -369,9 +369,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// so a transcript with nothing to bring does not say it is loading.
     package var expectsArrivals = true {
         didSet {
-            if expectsArrivals != oldValue, let model {
-                updateLoadState(of: model)
+            if expectsArrivals != oldValue {
+                updateLoadStateForArrivals()
             }
+        }
+    }
+    /// Says again what the transcript is waiting for, once whether messages may still arrive has changed.
+    private func updateLoadStateForArrivals() {
+        if let model {
+            updateLoadState(of: model)
         }
     }
     /// The custom rotors, retained for the table.
@@ -1595,6 +1601,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
         unreadInkCover.frame = UnreadBannerClearance.coverFrame(in: viewport, height: height, flipped: view.isFlipped)
         unreadInkCover.isHidden = unreadInkCover.frame.isEmpty
+        // The New line's label overhangs its row upwards into the covered band: the cover leaves it unpainted.
+        if let marker = index(of: .readMarker) {
+            let row = table.rect(ofRow: marker)
+            let label = TimelineRowLines.newLineLabelFrame(width: row.width).offsetBy(dx: row.minX, dy: row.minY).insetBy(dx: -1, dy: -1)
+            unreadInkCover.notch = unreadInkCover.convert(view.convert(label, from: table), from: view)
+        } else {
+            unreadInkCover.notch = .null
+        }
     }
 
     /// Whether `row` lies behind the resting banner and is absent from the visible ink.

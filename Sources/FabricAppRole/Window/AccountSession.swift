@@ -1273,7 +1273,7 @@ package final class AccountSession {
                     self?.goToSuccessor(of: room, mayJoin: true, inform: inform)
                 },
                 cancelRequest: { [weak self] in
-                    guard let self, self.drawsInWindow, self.shownRoom == room, case .requestPending = self.standing?.standing,
+                    guard let self, self.drawsInWindow, self.shownRoom == room, self.showsPendingRequest(in: room),
                           self.capabilities.current.availability(of: .leave) == .offered else {
                         return
                     }
@@ -1748,6 +1748,20 @@ package final class AccountSession {
             scheduler: services.scheduler)
         standing = model
         applyStanding(of: model)
+    }
+
+    /// Whether the bar shows `room`'s request as pending: its read standing says so, or, before the standing is read, the
+    /// list row's knock does (the bar's Cancel Request is offered from that row at once).
+    private func showsPendingRequest(in room: RoomId) -> Bool {
+        switch standing?.standing {
+        case .requestPending?:
+            return true
+        case .notRead?, nil:
+            if case .knocked? = list.displayed.first(where: { $0.id == room })?.standing { return true }
+            return false
+        default:
+            return false
+        }
     }
 
     /// Gives the pane what `model` says now, and again at its next change while it is the shown room's; the pane is the
