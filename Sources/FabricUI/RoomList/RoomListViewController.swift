@@ -2,6 +2,7 @@ package import AppKit
 package import FabricComponents
 package import FabricCore
 internal import FabricPlatform
+internal import FabricProtocol
 package import FabricPresentation
 package import FabricRuntime
 internal import FabricStrings
@@ -826,7 +827,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         heading.addAttribute(.foregroundColor, value: sidebarPalette.color(.listMeta, in: appearance), range: NSRange(location: 0, length: heading.length))
         let tone = PaneTone.listPane(in: appearance)
         let status = SidebarEmptyFilterView(
-            heading: heading, command: command, buttonAppearance: tone.controlAppearance(contrast: appearance))
+            heading: heading, command: command, buttonAppearance: tone.controlAppearance(contrast: appearance), wrapsHeading: filter.tag != nil)
         showEmptyView(status, as: kind)
     }
 
@@ -846,6 +847,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// The action available below the short message, if one applies to the scope.
     private func emptyFilterCommand(unjoined: Int, appearance: DesignAppearance) -> SidebarEmptyFilterView.Command? {
+        if scope != .directMessages, filter.tag != nil {
+            return .init(pushTitle: L10n.searchPageClearFilters()) { [weak self] in self?.setFilter(SidebarFilter()) }
+        }
         if case .space(let space, _, _) = scope, unjoined > 0, let explore = exploreUnjoined(space) {
             let count = unjoined.formatted(.number.locale(environment.locale))
             let words = unjoined == 1 ? "+ \(count) more conversation to join" : "+ \(count) more conversations to join"
@@ -910,6 +914,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// The Filter menu over `tags`, the account's user tags by display name.
     package func filterMenu(tags: [String]) -> NSMenu {
+        var choices = Set(tags)
+        if let selectedTag = filter.tag { choices.insert(selectedTag) }
+        let tags = choices.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let menu = NSMenu()
         let unread = NSMenuItem(title: L10n.menuUnreadFilter(), action: #selector(toggleUnreadFilter(_:)), keyEquivalent: "")
         unread.target = self
@@ -1390,10 +1397,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
-    /// The user tags the Filter menu lists, by display name: the listed rows' (in the whole account the model loads
-    /// the first rooms of every tag, so every tag is among them).
+    /// The user tags of the whole account, independent of whether the current space matches them.
     private var filterTags: [String] {
-        Set(displayed.flatMap { $0.userTags.map(\.displayName) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        model?.accountTags.map(\.displayName) ?? displayed.flatMap { $0.userTags.map(\.displayName) }
     }
 
     /// Records accessibility focus on a row.

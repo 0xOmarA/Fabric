@@ -38,11 +38,16 @@ package final class SidebarEmptyFilterView: ContentStateView {
     private let target: Target?
 
     /// Shows a short message and, when available, a way to act on it.
-    package init(heading: NSAttributedString, command: Command?, buttonAppearance: NSAppearance?) {
-        let label = NSTextField(labelWithString: heading.string)
-        label.attributedStringValue = heading
-        label.maximumNumberOfLines = 1
-        label.lineBreakMode = .byTruncatingTail
+    package init(heading: NSAttributedString, command: Command?, buttonAppearance: NSAppearance?, wrapsHeading: Bool = false) {
+        let label: NSTextField
+        if wrapsHeading {
+            label = ContentStateView.makeLabel(heading, lines: 0)
+        } else {
+            label = NSTextField(labelWithString: heading.string)
+            label.attributedStringValue = heading
+            label.maximumNumberOfLines = 1
+            label.lineBreakMode = .byTruncatingTail
+        }
         label.toolTip = heading.string
         if let command {
             let target = Target(command.perform)

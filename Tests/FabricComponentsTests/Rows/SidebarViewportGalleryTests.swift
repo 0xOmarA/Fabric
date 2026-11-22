@@ -138,4 +138,39 @@ struct SidebarViewportGalleryTests {
             return label
         }
     }
+
+    /// The no-match state shows the current filter's explanation and a working clear control at either sidebar width.
+    @Test(arguments: [200.0, 288.0], ComponentGalleryAppearance.allCases)
+    func aCheckedFilterRemainsClearableFromItsEmptyScope(width points: Double, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: CGFloat(points), height: 240)
+        let dark = appearance == .dark || appearance == .increasedDark
+        let ink: NSColor = dark ? .white : .black
+        let fill = dark ? NSColor(white: 0.14, alpha: 1) : NSColor(white: 0.95, alpha: 1)
+        let pane = ActivityCardField(fill: fill)
+        let title = NSTextField(labelWithString: "Reading circle")
+        title.font = .systemFont(ofSize: 18, weight: .black)
+        title.textColor = ink
+        title.frame = CGRect(x: 18, y: 205, width: size.width - 36, height: 22)
+        pane.addSubview(title)
+        let sentence = "No conversations in this space are tagged Research."
+        let heading = ContentStateView.styledText(sentence, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: ink], alignment: .center)
+        var cleared = false
+        let empty = SidebarEmptyFilterView(
+            heading: heading, command: .init(pushTitle: "Clear filters") { cleared = true },
+            buttonAppearance: NSAppearance(named: appearance.appearance), wrapsHeading: true)
+
+        // Act
+        empty.frame = CGRect(x: 0, y: 0, width: size.width, height: 190)
+        pane.addSubview(empty)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
+        try RowsGalleryArtifact.write(bitmap, named: "sidebar-scoped-filter-empty-\(Int(points))", appearance: appearance)
+        let button = try #require(empty.button)
+        button.performClick(nil)
+
+        // Assert
+        #expect(empty.accessibilityLabel() == sentence)
+        #expect(empty.bounds.contains(button.frame))
+        #expect(!button.isHidden && cleared)
+    }
 }
