@@ -297,12 +297,14 @@ extension TimelineViewController {
 
     /// Runs `change` as one anchored update of the shown model's rows. The live edge, reading anchor and focus stay
     /// with the same transcript. `held` takes precedence as the anchor when its row is visible.
-    package func keepingReadingPlace(of model: TimelineModel?, holding held: TimelineRowID? = nil, _ change: () -> Void) {
+    package func keepingReadingPlace(
+        of model: TimelineModel?, holding held: TimelineRowID? = nil, followingHeldEnd: Bool = true, _ change: () -> Void
+    ) {
         guard let model else {
             change()
             return
         }
-        let before = captureAnchor(model: model, holding: held)
+        let before = captureAnchor(model: model, holding: held, followingHeldEnd: followingHeldEnd)
         change()
         if self.model === model { restore(before) }
     }
@@ -451,9 +453,7 @@ extension TimelineViewController {
                 continue
             }
             let text = environment.textLayout.prepareNow(row, in: model.key)
-            rowMeasurements[item.id] = TimelineRowMetrics.measure(
-                of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale,
-                previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), scale: previewScale)
+            rowMeasurements[item.id] = measure(of: item, width: width, key: model.key, preparedHeight: text)
             changed.insert(index)
         }
         return changed
@@ -549,7 +549,9 @@ extension TimelineViewController {
 
     /// Records what the user reads before an update: the live-edge pin, the visible rows with their offsets from the
     /// viewport's top (fully visible ones first), and the focused row's view.
-    private func captureAnchor(model: TimelineModel, holding held: TimelineRowID? = nil, landingAtUnread: Bool = false) -> AnchorCapture {
+    private func captureAnchor(
+        model: TimelineModel, holding held: TimelineRowID? = nil, landingAtUnread: Bool = false, followingHeldEnd: Bool = true
+    ) -> AnchorCapture {
         if !landingAtUnread, displayed.isEmpty, let kept = keptReading, kept.model == ObjectIdentifier(model) {
             // The same timeline shown again after a restyle, or a place Back returns to, opens where the user was reading,
             // not at its anchor again. The place is kept until an update shows rows: a frame before the store answered
@@ -595,7 +597,7 @@ extension TimelineViewController {
         if let index = held.flatMap(index(of:)), let anchor = anchors.first(where: { $0.row == displayed[index].id }) {
             // If messages follow the thread's root, they can grow below it as the pane narrows. Holding the bottom
             // would then move the root or scroll it out of view. A root at the end can still follow the bottom.
-            let heldEdge: LiveEdgePin = anchor.row == displayed.last?.id || model.movedToLatestForSend ? edge : .unpinned
+            let heldEdge: LiveEdgePin = followingHeldEnd && (anchor.row == displayed.last?.id || model.movedToLatestForSend) ? edge : .unpinned
             return AnchorCapture(edge: heldEdge, anchors: [anchor] + anchors.filter { $0.row != anchor.row }, focusedView: focusedView)
         }
         return AnchorCapture(edge: edge, anchors: anchors, focusedView: focusedView)

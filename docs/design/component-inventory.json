@@ -2984,5 +2984,13 @@
     ],
     "call": "\\bTranscriptLoadStateView\\s*\\(",
     "bypass": "\\bclass\\s+TranscriptLoadStateView\\s*:"
+  },
+  {
+    "name": "MessageBodyExpandButton",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageBodyExpandButton.swift"
+    ],
+    "call": "\\bMessageBodyExpandButton\\s*\\(",
+    "bypass": "\\bclass\\s+MessageBodyExpandButton\\b"
   }
 ]

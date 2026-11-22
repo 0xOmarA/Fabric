@@ -26,6 +26,29 @@ struct MessageBodyTypographyGalleryTests {
         #expect(emote.text(in: emote.fullRange).hasPrefix("Tern "))
     }
 
+    /// The same text and painter show the preview's fade and native link, then every line once opened.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func aLongBodyShowsACompactPreviewAndThenAllItsLines(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let note = (1...16).map { "Field notes, line \($0)" }.joined(separator: "\n")
+        let body = try Self.prepare(note)
+        let fold = try #require(MessageBodyInk.Fold(fullHeight: body.size.height, lineHeight: 22))
+        let compact = Sample(rows: [body], fold: fold)
+        let full = Sample(rows: [body])
+
+        // Act
+        let preview = try #require(ComponentGallery.bitmap(size: CGSize(width: 320, height: fold.height + 20), appearance: appearance) { _ in compact })
+        let expanded = try #require(ComponentGallery.bitmap(size: CGSize(width: 320, height: body.size.height + 20), appearance: appearance) { _ in full })
+
+        // Assert
+        try MessageGalleryPictures.save(preview, as: "long-message-folded-\(appearance)")
+        try MessageGalleryPictures.save(expanded, as: "long-message-expanded-\(appearance)")
+        #expect(fold.height == 242 && body.lines.count == 16)
+        #expect(compact.disclosure?.accessibilityLabel() == "Show More" && compact.disclosure?.accessibilityRole() == .link)
+        #expect(Double(expanded.pixelsHigh - preview.pixelsHigh) == (body.size.height - fold.height) * 2)
+        #expect(MessageBodyInk.Fold(fullHeight: 242, lineHeight: 22) == nil)
+    }
+
     /// Headings and jumbo emoji take their C41 sizes in the lines the component paints.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func formattedMessagesUseTheAuthoredHeadingAndEmojiSizes(appearance: ComponentGalleryAppearance) throws {
@@ -82,11 +105,21 @@ struct MessageBodyTypographyGalleryTests {
     private final class Sample: NSView {
         /// Rows arrive with their own native baseline offsets and measured heights.
         let rows: [PreparedText]
+        /// The body reservation shared with the compact form's link.
+        let fold: MessageBodyInk.Fold?
+        /// The actual link component displays the gallery's compact state.
+        let disclosure: MessageBodyExpandButton?
 
         /// Keeps the sample's prepared rows as supplied.
-        init(rows: [PreparedText]) {
+        init(rows: [PreparedText], fold: MessageBodyInk.Fold? = nil) {
             self.rows = rows
+            self.fold = fold
+            disclosure = fold.map { _ in MessageBodyExpandButton() }
             super.init(frame: .zero)
+            if let disclosure {
+                disclosure.show("Show More", font: .systemFont(ofSize: 15)) { .linkColor }
+                addSubview(disclosure)
+            }
         }
 
         /// The gallery builds the sample in code.
@@ -95,12 +128,32 @@ struct MessageBodyTypographyGalleryTests {
         /// Prepared text starts at the top of the column.
         override var isFlipped: Bool { true }
 
+        /// The preview's native action sits under the clipped text.
+        override func layout() {
+            super.layout()
+            if let fold, let disclosure {
+                disclosure.frame = CGRect(x: 12, y: 10 + fold.textHeight, width: disclosure.intrinsicContentSize.width, height: fold.linkHeight)
+            }
+        }
+
         /// The production component paints each prepared line at its own baseline.
         override func draw(_ dirtyRect: CGRect) {
             guard let context = NSGraphicsContext.current?.cgContext else { return }
             NSColor.textBackgroundColor.setFill()
             bounds.fill()
-            var top: CGFloat = 10
+            context.saveGState()
+            context.translateBy(x: 0, y: 10)
+            if let fold {
+                MessageBodyInk.drawFolded(in: bounds, layout: fold, context: context) { paint(in: context) }
+            } else {
+                paint(in: context)
+            }
+            context.restoreGState()
+        }
+
+        /// Each line retains the shaped baseline installed by the engine.
+        private func paint(in context: CGContext) {
+            var top: CGFloat = 0
             for row in rows {
                 for line in row.lines {
                     MessageBodyInk.draw(
