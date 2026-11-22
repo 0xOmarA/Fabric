@@ -2218,6 +2218,14 @@
     "bypass": "\\bstruct\\s+\\w*FormActivityViewport\\b"
   },
   {
+    "name": "FormFileChoice",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormFileChoice.swift"
+    ],
+    "call": "\\bFormFileChoice\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormFileChoice\\b"
+  },
+  {
     "name": "FormActionMenu",
     "owners": [
       "Sources/FabricComponents/Forms/FormActionMenu.swift"

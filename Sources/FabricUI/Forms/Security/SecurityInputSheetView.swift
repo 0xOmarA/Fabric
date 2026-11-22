@@ -175,8 +175,7 @@ package struct SecurityInputSheetView: View {
     private var transfer: some View {
         FormSectionBody(.sheetFields, attachment: AnyView(HostWindowReader(host: host))) {
             LabeledSheetField(SecurityPaneCopy.fileLabel) {
-                Button(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile) { pickFile() }.buttonStyle(PrefsButtonStyle()).fixedSize()
-                    .accessibilityLabel(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile)
+                FormFileChoice(filename: file?.lastPathComponent, prompt: SecurityPaneCopy.chooseFile, style: PrefsButtonStyle()) { pickFile() }
             }
             LabeledSheetField(SecurityCopy.passphraseField, secure: $secret, content: sheet == .exportKeys ? .newPassword : .password)
             if sheet == .exportKeys {
