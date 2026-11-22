@@ -68,7 +68,7 @@ package struct FormSheet<Content: View, Footer: View>: View {
         .sheetEdge(colour(.cardRim), width: scheme == .dark ? 1 : 0.5)
         .interactiveDismissDisabled(!allowsClose)
         .background {
-            if !shortcuts.isEmpty { FormSheetShortcutHost(actions: shortcuts).frame(width: 0, height: 0) }
+            if !shortcuts.isEmpty { FormSheetKeyView.control(actions: shortcuts).frame(width: 0, height: 0) }
         }
     }
 

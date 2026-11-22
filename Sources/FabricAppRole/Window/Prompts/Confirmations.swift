@@ -300,6 +300,16 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     nonisolated package enum ShortcutContext: Sendable, Equatable {
         /// Removing a damaged local file in Settings.
         case damagedFileRemoval
+        /// Signing out a device from the open account's Devices pane.
+        case deviceSignOut
+
+        /// The configurable commands of the native answer buttons.
+        var commands: (cancel: ShortcutCommand, confirm: ShortcutCommand) {
+            switch self {
+            case .damagedFileRemoval: (SearchCallFileShortcuts.cancelDamagedRemoval, SearchCallFileShortcuts.confirmDamagedRemoval)
+            case .deviceSignOut: (SearchCallFileShortcuts.cancelDeviceSignOut, SearchCallFileShortcuts.confirmDeviceSignOut)
+            }
+        }
     }
 
     /// The scoped commands of this question, when it has them.
@@ -447,10 +457,8 @@ package final class SheetPrompts: WindowPrompting {
     package static func sheet(asking question: Confirmation) -> PromptSheet {
         let sheet = PromptSheet(question: words(of: question))
         _ = sheet.view
-        if question.shortcuts == .damagedFileRemoval {
-            sheet.registerAnswerShortcuts(
-                cancel: SearchCallFileShortcuts.cancelDamagedRemoval,
-                confirm: SearchCallFileShortcuts.confirmDamagedRemoval)
+        if let commands = question.shortcuts?.commands {
+            sheet.registerAnswerShortcuts(cancel: commands.cancel, confirm: commands.confirm)
         }
         return sheet
     }

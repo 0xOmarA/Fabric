@@ -190,9 +190,15 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("settings.devices.skipOld", title: .shortcutSkipOldSession, keys: [], scope: .settings, menu: .view), .skipOld),
         (ShortcutCommand("settings.devices.retry", title: .shortcutRetrySessions, keys: [], scope: .settings, menu: .view), .retry),
         (ShortcutCommand("settings.devices.stopSignOut", title: .shortcutStopSessionSignOut, keys: [], scope: .settings, menu: .view), .stopSignOut),
-        (ShortcutCommand("settings.devices.cancelSignOut", title: .shortcutCancelSessionSignOut, keys: [], scope: .settings, menu: .view), .cancelSignOut),
-        (ShortcutCommand("settings.devices.confirmSignOut", title: .shortcutConfirmSessionSignOut, keys: [], scope: .settings, menu: .view), .confirmSignOut),
     ]
+
+    /// Cancels the open device sign-out question.
+    package static let cancelDeviceSignOut = ShortcutCommand(
+        "settings.devices.cancelSignOut", title: .shortcutCancelSessionSignOut, keys: [], scope: .sheet, menu: .view)
+
+    /// Confirms the open device sign-out question.
+    package static let confirmDeviceSignOut = ShortcutCommand(
+        "settings.devices.confirmSignOut", title: .shortcutConfirmSessionSignOut, keys: [], scope: .sheet, menu: .view)
 
     /// Controls offered by the current Account Information form.
     package static let accountSettingsActions: [(ShortcutCommand, AccountSettingsShortcut)] = [
@@ -727,7 +733,7 @@ nonisolated package enum SearchCallFileShortcuts {
 
     /// The commands offered inside nested Settings dialogs.
     private static let settingsSheetCommands = [
-        submitPassword, cancelPassword, finishPassword, signOutOtherDevices, saveDeviceName, cancelDeviceRename,
+        submitPassword, cancelPassword, finishPassword, signOutOtherDevices, saveDeviceName, cancelDeviceRename, cancelDeviceSignOut, confirmDeviceSignOut,
         closeThemeReview, addReviewedTheme, confirmBlock, cancelBlock, continueRecoveryRepair,
         cancelRecoveryRepair, resetBackupWithKey, resetBackupWithoutKey, cancelBackupReset,
         saveProfilePhoto, cancelProfilePhoto, submitContactAddress, submitContactCode, finishContact, resendContactCode, cancelAddContact,
@@ -776,10 +782,6 @@ nonisolated package enum SessionSettingsShortcut: Sendable {
     case retry
     /// Stops an ongoing sign-out that the pane says is still waiting.
     case stopSignOut
-    /// Cancels the sign-out confirmation.
-    case cancelSignOut
-    /// Accepts the sign-out confirmation.
-    case confirmSignOut
 }
 
 /// Utilities offered by the visible Settings pane.

@@ -408,8 +408,6 @@ extension SessionsModel {
     ) -> (() -> Void)? {
         switch (shortcut, state.activity, state.listing) {
         case (.retry, _, .failed): return { [weak self] in self?.load() }
-        case (.confirmSignOut, .confirmingSignOut, .listed): return { [weak self] in self?.confirmSignOut() }
-        case (.cancelSignOut, .confirmingSignOut, .listed): return { [weak self] in self?.cancelSignOut() }
         case (.stopSignOut, .signingOut, .listed) where state.notice == .signOutStillWaiting:
             return { [weak self] in self?.stopSignOut() }
         case (_, .idle, .listed(let sessions)):

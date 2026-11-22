@@ -539,7 +539,7 @@ package final class SettingsPanes {
                             answer(false)
                             return
                         }
-                        ui.confirm(Self.settingsConfirmation(question), on: parts.settingsWindow()) { answer($0 == .confirmed) }
+                        ui.confirm(Self.settingsConfirmation(question, shortcuts: .deviceSignOut), on: parts.settingsWindow()) { answer($0 == .confirmed) }
                     }, signInCode: code, open: parts.openURL)
             case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
             }
@@ -638,7 +638,7 @@ package final class SettingsPanes {
                 answer(false)
                 return
             }
-            ui.confirm(Self.settingsConfirmation(question), on: host) { answer($0 == .confirmed) }
+            ui.confirm(Self.settingsConfirmation(question, shortcuts: .deviceSignOut), on: host) { answer($0 == .confirmed) }
         }
     }
 

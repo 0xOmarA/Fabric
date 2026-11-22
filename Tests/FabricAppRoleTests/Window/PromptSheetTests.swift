@@ -52,17 +52,21 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty)
     }
 
-    /// Storage's shortcut answers control the sheet and end it with the same response as its Cancel and Remove buttons.
-    @Test(arguments: [false, true])
-    func damagedFileRemovalShortcutsAnswerTheShownQuestion(confirm: Bool) throws {
+    /// The Settings commands answer the native Storage and Devices questions through their visible buttons.
+    @Test(arguments: [Confirmation.ShortcutContext.damagedFileRemoval, .deviceSignOut], [false, true])
+    func settingsShortcutsAnswerTheShownQuestion(context: Confirmation.ShortcutContext, confirm: Bool) throws {
         // Arrange
         let parent = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
-        let command = confirm ? SearchCallFileShortcuts.confirmDamagedRemoval : SearchCallFileShortcuts.cancelDamagedRemoval
+        let commands: (cancel: ShortcutCommand, confirm: ShortcutCommand) = switch context {
+        case .damagedFileRemoval: (SearchCallFileShortcuts.cancelDamagedRemoval, SearchCallFileShortcuts.confirmDamagedRemoval)
+        case .deviceSignOut: (SearchCallFileShortcuts.cancelDeviceSignOut, SearchCallFileShortcuts.confirmDeviceSignOut)
+        }
+        let command = confirm ? commands.confirm : commands.cancel
         let question = Confirmation(
-            message: "Remove damaged file?", detail: "Removes the file from this Mac.", confirmTitle: "Remove",
-            destructive: true, defaultButton: .cancel, shortcuts: .damagedFileRemoval)
+            message: "Continue?", detail: "Changes this Mac.", confirmTitle: "Continue",
+            destructive: true, defaultButton: .cancel, shortcuts: context)
         var answers: [PromptAnswer] = []
         let shown = prompts.confirm(question, on: parent) { answers.append($0) }
         let window = try #require(sheets.attachedSheet as? SheetWindow)

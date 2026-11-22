@@ -524,8 +524,8 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 | `settings.copyThemeSchema` | settings | Unassigned |
 | `settings.createAccount` | settings | Unassigned |
 | `settings.deactivate` | settings | Unassigned |
-| `settings.devices.cancelSignOut` | settings | Unassigned |
-| `settings.devices.confirmSignOut` | settings | Unassigned |
+| `settings.devices.cancelSignOut` | sheet | Unassigned |
+| `settings.devices.confirmSignOut` | sheet | Unassigned |
 | `settings.devices.next` | settings | Unassigned |
 | `settings.devices.previous` | settings | Unassigned |
 | `settings.devices.rename` | settings | Unassigned |
