@@ -147,13 +147,11 @@ final class TimelineWindow {
         layout()
     }
 
-    /// Waits on the real clock until `done` holds, at most 10 s, then lays the window out: for work that runs on the system
-    /// clock and asks for no frame, such as the hover bar's linger (`hoverBarLinger`), which `run(until:)` never wakes for.
-    func wait(until done: () -> Bool) async {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while !done(), ContinuousClock.now < deadline, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+    /// Moves the window's manual clock past the hover bar's linger (`hoverBarLinger`) and runs frames until `done` holds,
+    /// then lays the window out: for a window made with `manualMotion`, whose linger runs on that clock.
+    func endLinger(until done: () -> Bool) async {
+        await time.advance(by: MotionToken.hoverBarLinger.duration)
+        await frames.run(until: done)
         layout()
     }
 

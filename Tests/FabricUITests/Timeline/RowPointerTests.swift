@@ -148,7 +148,7 @@ struct RowPointerTests {
             HoverWork.reset()
             pointer.move(to: point)
             if name == "outside" {
-                await window.wait { Self.lit(in: window).isEmpty }
+                await window.endLinger { Self.lit(in: window).isEmpty }
             }
             looks.append(HoverWork.lookChanges)
             seen.append("\(name): \(Self.lit(in: window)), gutter \(gutter())")
