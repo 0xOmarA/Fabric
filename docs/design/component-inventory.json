@@ -1867,6 +1867,14 @@
     "bypass": "\\b(?:struct|enum)\\s+\\w*ReactionPickerPlacement\\b"
   },
   {
+    "name": "ReactionsPopoverPlacement",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionsPopoverPlacement.swift"
+    ],
+    "call": "\\bReactionsPopoverPlacement\\s*\\.(?:fit|edge)\\s*\\(",
+    "bypass": "\\b(?:struct|enum)\\s+\\w*ReactionsPopoverPlacement\\b"
+  },
+  {
     "name": "ListWidthTransition",
     "owners": [
       "Sources/FabricComponents/Shell/ListWidthTransition.swift"

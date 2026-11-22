@@ -51,6 +51,16 @@ package final class ReactionsPopoverView: NSView {
     private var loading: Task<Void, Never>?
     /// Reports the group's fitted popover size to the native presenter.
     package var sizeChanged: (CGSize) -> Void = { _ in }
+    /// The height the title and rows ask for, up to `maximumHeight`, before the presenter's limit.
+    package private(set) var naturalHeight: CGFloat
+    /// The tallest the presenter has room for where the popover shows (C-415); the people scroll past it.
+    package var heightLimit: CGFloat = .greatestFiniteMagnitude {
+        didSet {
+            if heightLimit != oldValue { fit() }
+        }
+    }
+    /// The shortest list worth showing: the title and two rows.
+    package var minimumHeight: CGFloat { Self.titleHeight + 2 * variant.height }
 
 
     /// Makes a native list at the reaction popover's compact width.
@@ -62,6 +72,7 @@ package final class ReactionsPopoverView: NSView {
         self.loadingLabel = loadingLabel
         self.placeholderInk = placeholderInk
         title = NSTextField(labelWithString: words)
+        naturalHeight = Self.titleHeight + variant.height
         super.init(frame: CGRect(x: 0, y: 0, width: Self.width, height: Self.titleHeight + variant.height))
         title.font = font
         title.textColor = ink
@@ -120,7 +131,14 @@ package final class ReactionsPopoverView: NSView {
             }
         }
         document.setFrameSize(CGSize(width: Self.width, height: y + Self.groupGap))
-        let fitted = CGSize(width: Self.width, height: min(Self.titleHeight + document.frame.height, Self.maximumHeight))
+        naturalHeight = min(Self.titleHeight + document.frame.height, Self.maximumHeight)
+        return fit()
+    }
+
+    /// Takes the natural height within the presenter's limit and tells the presenter.
+    @discardableResult
+    private func fit() -> CGSize {
+        let fitted = CGSize(width: Self.width, height: min(naturalHeight, heightLimit))
         setFrameSize(fitted)
         place()
         sizeChanged(fitted)
