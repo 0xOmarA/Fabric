@@ -101,6 +101,7 @@ struct CompactListRowGalleryTests {
     }
 
     /// A compact recipient shows the complete name and disambiguating address when both fit.
+    /// A46: the row's 8 pt padding, the 20 pt picture and the 8 pt gap put the name 36 pt into the row.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func shortRecipientNamesAndAddressesKeepTheirFullDrawableWidth(appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -124,7 +125,6 @@ struct CompactListRowGalleryTests {
 
         // Assert
         #expect(bitmap.pixelsWide >= 496)
-        // A46: the row's 8 pt padding, the 20 pt picture and the 8 pt gap put the name 36 pt into the row.
         #expect(rows.allSatisfy { $0.subviews.first?.frame.minX == 8 && $0.title.frame.minX == 36 })
         for row in rows {
             #expect(row.title.font?.pointSize == 14 && row.detail.font?.pointSize == 13)

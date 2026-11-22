@@ -796,9 +796,10 @@ package final class PeopleTokenInput: AccessibleTextField {
 /// Draws the resting text, and the placeholder while the field or its field editor holds nothing, with the text
 /// system's line layout (`SetupEditorLine`), the layout the field editor types on.
 final class PeopleTokenInputCell: AccessibleTextFieldCell {
-    /// The field's prompt for assistive clients that reach the cell.
+    /// The field's prompt for assistive clients that reach the cell. The control is read through key-value coding, a
+    /// strong reference, because the property itself is `unowned(unsafe)`.
     override func accessibilityPlaceholderValue() -> String? {
-        (unsafe controlView as? PeopleTokenInput)?.accessibilityPlaceholderValue()
+        (value(forKey: "controlView") as? PeopleTokenInput)?.accessibilityPlaceholderValue()
     }
 
     /// The field editor draws typed text while the field is edited; the placeholder is drawn here in every state.

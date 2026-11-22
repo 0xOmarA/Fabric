@@ -14,7 +14,7 @@ struct PopoverListKeyboardTests {
         let list = AppKitPopoverListView(title: "Poll Details", groups: [], look: look)
         let owner = CancelCounter(frame: list.frame)
         owner.addSubview(list)
-        let window = NSWindow(contentRect: list.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: list.frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = owner
         defer { window.close() }

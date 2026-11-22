@@ -181,6 +181,7 @@ struct InviteAcceptTests {
 
     /// Selecting an invitation keeps Search closed; accepting puts the keyboard in the joined conversation.
     /// The join arrives as the server reports it: the app owns the store now, so the scene cannot write it directly.
+    /// A click on the invitation's row gives the list the keyboard before the row opens, as the table takes a click.
     @Test func selectingAndAcceptingAnInvitationKeepsFocusInTheConversation() async throws {
         // Arrange
         let invited = try RoomId("!sidebar-invite:example.org")
@@ -199,7 +200,6 @@ struct InviteAcceptTests {
         try #require(window.makeFirstResponder(oldComposer))
 
         // Act
-        // A click on the invitation's row gives the list the keyboard before the row opens, as the table takes a click.
         window.makeFirstResponder(open.session.list.table)
         open.session.open(invited, origin: .pointer)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
