@@ -26,7 +26,7 @@ struct SettingsRowTextRenders {
             defer { calls.close() }
             let callPicture = try render(calls.window, state: "permission-actions", appearance: appearance, into: folder)
             for permission in [CapturePrivacyPane.camera, .microphone] {
-                samples.append((callPicture, LocalPaneCopy.permission(permission, .notAllowed), LocalPaneCopy.openPrivacySettings))
+                samples.append((callPicture, LocalPaneCopy.permission(permission, .notAllowed), LocalPaneCopy.privacyAction(permission)))
             }
             let messages = SettingsPressWindow(account: account, pane: .messagesAndMedia) {
                 SettingsPaneViews.messagesAndMedia(model, activity: .notOffered, settings: $0)
