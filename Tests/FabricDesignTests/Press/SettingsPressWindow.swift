@@ -42,7 +42,8 @@ final class SettingsPressWindow {
         AgentsPanePressTests.element(labelled: label, in: window)
     }
 
-    /// The labels and values of every element VoiceOver reaches in the window, in tree order (a failure's evidence).
+    /// The labels and values of every element VoiceOver reaches in the window, in tree order, then the texts its SwiftUI
+    /// content draws (a failure's evidence).
     func labels() -> [String] {
         guard let root = window.contentView else {
             return []
@@ -61,7 +62,9 @@ final class SettingsPressWindow {
             }
             pending.insert(contentsOf: ((node.accessibilityChildren?() ?? nil) ?? []).map { $0 as AnyObject }, at: 0)
         }
-        return found
+        // Plain SwiftUI text reaches the element walk only while an assistive client is running; the drawn-text reader
+        // reads it in every process.
+        return found + DrawnTextReader.strings(of: window).filter { !found.contains($0) }
     }
 
     /// Whether an element of the window is labelled `text` or holds it as its value.
