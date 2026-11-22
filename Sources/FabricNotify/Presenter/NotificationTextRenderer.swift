@@ -76,7 +76,7 @@ package struct NotificationTextRenderer: Sendable {
         case .unsupportedCall(let room, let caller):
             return roomTitled(room, body: L10n.unsupportedCall(caller: caller.userText, resolver: resolver))
         case .summary(let room, let count):
-            return roomTitled(room, body: L10n.roomSummary(room: RoomLabelText.userText(room), count: count.messages, resolver: resolver))
+            return roomTitled(room, body: summary(room, count: count))
         case .activity:
             return fabricTitled(body: L10n.notificationNewActivity(resolver: resolver))
         case .verificationRequest(_, .ownDevice, true):
@@ -127,6 +127,15 @@ package struct NotificationTextRenderer: Sendable {
     /// A text titled "Fabric", for texts that name no room.
     private func fabricTitled(body: String) -> RenderedNotificationText {
         RenderedNotificationText(title: L10n.notificationHiddenTitle(resolver: resolver), subtitle: nil, body: body)
+    }
+
+    /// The known message count, the mention subtotal when present, and the separate unfilled-gap notice (PN 1.7.5).
+    private func summary(_ room: RoomLabel, count: SummaryCount) -> String {
+        let title = RoomLabelText.userText(room)
+        let headline = count.mentions > 0
+            ? L10n.roomSummaryWithMentions(room: title, count: count.messages, mentions: count.mentions, resolver: resolver)
+            : L10n.roomSummary(room: title, count: count.messages, resolver: resolver)
+        return count.more == .unfilledGap ? headline + "\n" + L10n.roomSummaryMoreMessages(resolver: resolver) : headline
     }
 
     /// The body of a message preview.

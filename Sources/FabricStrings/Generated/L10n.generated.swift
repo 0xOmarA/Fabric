@@ -75,6 +75,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the summary notification of a room that has several unread messages.
     case roomSummary
 
+    /// Body of a catch-up summary when some of the new messages mentioned the user.
+    case roomSummaryWithMentions
+
+    /// Additional line of a catch-up summary when more messages may be in a gap.
+    case roomSummaryMoreMessages
+
     /// Body of the notification for a request to verify another of the account's own devices.
     case verificationRequestOwnDevice
 
@@ -6875,6 +6881,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(": "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+            ])
+        case .roomSummaryWithMentions:
+            return L10nTemplate(segments: [
+                .literal("New messages in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(": "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(", including "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+                .literal(" mentions"),
+            ])
+        case .roomSummaryMoreMessages:
+            return L10nTemplate(segments: [
+                .literal("More messages"),
             ])
         case .verificationRequestOwnDevice:
             return L10nTemplate(segments: [
@@ -16648,6 +16668,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// the same for every count.
     package var pluralForms: L10nPluralForms? {
         switch self {
+        case .roomSummaryWithMentions:
+            L10nPluralForms(
+                selector: .p3,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("New messages in "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(": "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(", including "),
+                        .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+                        .literal(" mention"),
+                    ]))
         case .agentsResultTimes:
             L10nPluralForms(
                 selector: .p1,
@@ -17348,6 +17382,25 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomSummary(room: UserText, count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomSummary, arguments: [.user(room), .integer(count)])
+    }
+
+    /// Body of a catch-up summary when some of the new messages mentioned the user.
+    ///
+    /// - Parameters:
+    ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - mentions: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomSummaryWithMentions(room: UserText, count: Int, mentions: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomSummaryWithMentions, arguments: [.user(room), .integer(count), .integer(mentions)])
+    }
+
+    /// Additional line of a catch-up summary when more messages may be in a gap.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomSummaryMoreMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomSummaryMoreMessages, arguments: [])
     }
 
     /// Body of the notification for a request to verify another of the account's own devices.

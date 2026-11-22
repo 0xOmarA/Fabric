@@ -36,6 +36,8 @@ quarantinedActivity
 responseNotSent
 responseNotSentGuestsNotAllowed
 roomSummary
+roomSummaryMoreMessages
+roomSummaryWithMentions
 unsupportedCall
 verificationRequestOwnDevice
 verificationRequestOwnDeviceUnsupported
