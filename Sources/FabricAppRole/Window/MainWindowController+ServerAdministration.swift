@@ -57,11 +57,11 @@ extension MainWindowController {
             return
         }
         let holder = Self.topmostSheet(of: details.sheetWindow ?? window)
-        let sheet = ServerAdministrationSheet(
-            content: ServerAdministrationContent(
-                person: name, server: session.surface.account.userId.server.rawValue, suspend: .absent,
-                lock: .absent, devices: nil, problem: nil),
-            parentHeight: holder?.contentLayoutRect.height ?? AppKitFormViewport.defaultParentHeight)
+        var content = ServerAdministrationContent(
+            person: name, server: session.surface.account.userId.server.rawValue, suspend: .absent,
+            lock: .absent, devices: nil, problem: nil)
+        content.offline = session.health.isOffline
+        let sheet = ServerAdministrationSheet(content: content, parentHeight: holder?.contentLayoutRect.height ?? AppKitFormViewport.defaultParentHeight)
         sheet.onSwitch = { [weak self, weak sheet] action, on in
             guard let self, let sheet else {
                 return
@@ -94,9 +94,20 @@ extension MainWindowController {
         refreshAdministration(of: user, into: sheet, session: session)
     }
 
+    /// Updates the active account's sheet when its existing network path changes.
+    func refreshAdministrationReachability(for session: AccountSession) {
+        guard let sheet = details.administration, hasAdministration(sheet, in: session),
+              sheet.content.offline != session.health.isOffline else { return }
+        sheet.content.offline = session.health.isOffline
+        let content = sheet.content
+        if !content.offline, !content.checkingAccess, content.problem == nil, content.devices == nil, content.lock == .absent, content.suspend == .absent {
+            sheet.onRetry?()
+        }
+    }
+
     /// Check the live grant before making any administrator reads for the active sheet.
     private func refreshAdministration(of user: UserId, into sheet: ServerAdministrationSheet, session: AccountSession) {
-        guard hasAdministration(sheet, in: session), !sheet.content.checkingAccess, sheet.content.pendingActions.isEmpty else { return }
+        guard hasAdministration(sheet, in: session), !session.health.isOffline, !sheet.content.checkingAccess, sheet.content.pendingActions.isEmpty else { return }
         var content = sheet.content
         content.problem = nil
         content.retryRead = false
@@ -201,7 +212,7 @@ extension MainWindowController {
     /// nothing, as lifting a ban or a block does not (DESIGN 3.13.16: turning a switch off sends at once). Cancelled, the
     /// switch goes back; otherwise the change runs (`administer`).
     private func askToAdminister(_ action: ServerAdministrationAction, on: Bool, user: UserId, name: String, sheet: ServerAdministrationSheet) {
-        guard let session, hasAdministration(sheet, in: session), !sheet.content.checkingAccess, !sheet.content.retryRead,
+        guard let session, hasAdministration(sheet, in: session), !session.health.isOffline, !sheet.content.checkingAccess, !sheet.content.retryRead,
               !sheet.content.pendingActions.contains(action), case .shown(let current) = sheet.content.state(for: action), current != on else {
             return
         }
@@ -229,7 +240,7 @@ extension MainWindowController {
 
     /// Runs one confirmed change while the affected control retains its last server value.
     private func administer(_ action: ServerAdministrationAction, on: Bool, user: UserId, sheet: ServerAdministrationSheet, session: AccountSession) {
-        guard hasAdministration(sheet, in: session), !sheet.content.checkingAccess, !sheet.content.retryRead,
+        guard hasAdministration(sheet, in: session), !session.health.isOffline, !sheet.content.checkingAccess, !sheet.content.retryRead,
               !sheet.content.pendingActions.contains(action), case .shown(let current) = sheet.content.state(for: action), current != on else { return }
         var content = sheet.content
         content.problem = nil

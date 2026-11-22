@@ -33,8 +33,13 @@ struct ServerAdministrationCompositionTests {
 
     /// A window over a room where the account is an admin, its server advertising v1.18 with `capabilities`, Alice's
     /// state and sessions answered.
-    static func launch(capabilities: String = granting, prepare: @escaping (AppScene) -> Void = { _ in }) async throws -> OpenWindow {
-        try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [MemberMenuCompositionTests.levels(#"{"@me:fabric.test":100}"#)]]) { scene, account in
+    static func launch(
+        capabilities: String = granting, events: ScriptedSystemEvents = ScriptedSystemEvents(),
+        prepare: @escaping (AppScene) -> Void = { _ in }
+    ) async throws -> OpenWindow {
+        try await OpenWindow.launch(
+            rooms: 1, messages: 1, state: [0: [MemberMenuCompositionTests.levels(#"{"@me:fabric.test":100}"#)]], systemEvents: events
+        ) { scene, account in
             try await scene.recordFacts(versions: ["v1.18"], capabilities: capabilities, of: account.key)
             scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: capabilities)
             scene.transport.answer(.get, Self.suspendPath, status: 200, body: #"{"suspended":false}"#)
@@ -182,6 +187,34 @@ struct ServerAdministrationCompositionTests {
         #expect(puts == 0)
         #expect(shown == false)
         #expect(sheet.content.lock == .shown(isOn: false))
+    }
+
+    /// Losing the path disables both switches in place and restores the current values when it returns.
+    @Test func anOpenAdministrationSheetKeepsItsValuesWhileOffline() async throws {
+        // Arrange
+        let events = ScriptedSystemEvents()
+        let open = try await Self.launch(events: events) { scene in
+            scene.transport.answer(.get, Self.lockPath, status: 200, body: #"{"locked":true}"#)
+        }
+        let sheet = try await Self.openAdministration(of: open)
+
+        // Act
+        events.goOffline()
+        await open.scene.settle { sheet.content.offline }
+        let off = Self.box(L10n.serverAdminLock(), in: sheet)
+        let offline = (on: off?.isOn, enabled: off?.isEnabled, value: sheet.content.lock)
+        let notices = MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { ($0 as? NSTextField)?.stringValue }
+        sheet.onSwitch?(.lock, false)
+        events.goOnline()
+        await open.scene.settle { !sheet.content.offline }
+        let online = Self.box(L10n.serverAdminLock(), in: sheet)?.isEnabled
+        let writes = open.scene.transport.requests(.put, Self.lockPath)
+        await open.close()
+
+        // Assert
+        #expect(offline.on == true && offline.enabled == false && offline.value == .shown(isOn: true))
+        #expect(notices.filter { $0 == L10n.serverAdminOffline() }.count == 1)
+        #expect(online == true && writes.isEmpty)
     }
 
     /// The server refuses the lock (403 `M_FORBIDDEN`): the sheet says so and the switch stays off, as the server says.

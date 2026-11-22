@@ -62,6 +62,8 @@ nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
     package var checkingAccess = false
     /// The current problem came from a read that can be repeated.
     package var retryRead = false
+    /// The active account has no network path.
+    package var offline = false
     /// Confirmed writes still waiting for the server, one per offered action.
     package var pendingActions: Set<ServerAdministrationAction> = []
 
@@ -171,7 +173,7 @@ package final class ServerAdministrationSheet: FormSheetController {
             case .shown(let on): isOn = on
             }
             let pending = content.pendingActions.contains(action)
-            let unavailable = content.checkingAccess || content.retryRead || pending
+            let unavailable = content.checkingAccess || content.retryRead || pending || content.offline
             switch action {
             case .suspend:
                 rows.append(
@@ -192,16 +194,19 @@ package final class ServerAdministrationSheet: FormSheetController {
             card.setAccessibilityLabel(L10n.serverAdminTitle())
             body.append(card)
         }
-        if content.checkingAccess {
+        if content.checkingAccess, !content.offline {
             body.append(FormKit.label(FormsCopy.adminReading(L10n.serverAdminTitle()), font: FormKit.metaFont, ink: .metaText))
         }
-        if let problem = content.problem {
+        if let problem = content.problem, !content.offline {
             body.append(FormWeatherLine(problem, buttonTitle: content.retryRead ? FormsCopy.tryAgain : nil, target: self, action: #selector(retryPressed)))
         }
         let devices = content.devices ?? []
         if !devices.isEmpty {
             body.append(FormKit.label(L10n.serverAdminSessions(), font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .metaText))
             body.append(sessions)
+        }
+        if content.offline {
+            body.append(FormKit.label(L10n.serverAdminOffline(), font: FormKit.metaFont, ink: .metaText, lines: 2))
         }
         body.append(FormKit.label(L10n.serverAdminFooter(server: content.server), font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2))
         let done = FormKit.dialogButton(L10n.serverAdminDone(), style: .green)
