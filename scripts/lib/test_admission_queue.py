@@ -381,13 +381,14 @@ done
                                 "--once", *options, check=check)
 
     @contextmanager
-    def open_worker(self, *, fast_selector=False, max_batch=1):
+    def open_worker(self, *, fast_selector=False, max_batch=1, follow_develop=False):
         self.state.mkdir()
         module = runpy.run_path(str(QUEUE))
         args = argparse.Namespace(repo=self.repo, scratch=self.scratch, state=self.state, ready=self.ready,
                                   allowed_signers=self.signers, from_now=False, hold_tag=[], requeue_refused=[],
                                   quiet_seconds=0, helper_break_seconds=0.05, poll=0.05,
-                                  check_only=None, once=True, max_batch=max_batch, fast_selector=fast_selector)
+                                  check_only=None, once=True, max_batch=max_batch, fast_selector=fast_selector,
+                                  follow_develop=follow_develop, audit_scratch=getattr(self, "audit_scratch", None))
         with (self.state / "fixture.lock").open("w") as lock:
             yield module["Queue"](args, lock.fileno())
 
@@ -463,7 +464,7 @@ done
         return [json.loads(line) for line in trace.read_text().splitlines()]
 
 
-    def follower_setup(self, *, baseline_fault=False):
+    def follower_setup(self, *, baseline_fault=False, seed_green=True):
         self.selector_setup()
         if baseline_fault:
             self.write("Sources/Math/Answer.swift", "// also fails on green\n")
@@ -472,10 +473,11 @@ done
         self.audit_scratch = self.repo.parent / "audit"
         self.git("worktree", "add", "-q", "--detach", self.audit_scratch, "develop")
         (self.audit_scratch / ".tools").symlink_to(self.repo / ".tools", target_is_directory=True)
-        self.git("branch", "green", self.base)
-        self.git("push", "-q", "origin", "green")
         self.audit_journal = self.state / "develop-audit.json"
-        self.follow()
+        if seed_green:
+            self.git("branch", "green", self.base)
+            self.git("push", "-q", "origin", "green")
+            self.follow()
 
     def follow_command(self):
         return (PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch, "--once",
@@ -484,6 +486,70 @@ done
 
     def follow(self, *, check=True):
         return self.run_checked(*self.follow_command(), check=check)
+
+    def test_follower_bootstraps_from_a_passed_audit_of_the_tip(self):
+        self.follower_setup(seed_green=False)
+        self.write(".build/admission-queue-stopped-yesterday/audit-baseline/check.log",
+                   f"VERDICT: {self.base[:10]} passed 19:24:59\n")
+
+        result = self.follow()
+
+        self.assertEqual(self.remote_ref("green"), self.base)
+        self.assertEqual(self.git("rev-parse", "green"), self.base)
+        self.assertEqual(self.audit_state()["landings"], [])
+        self.assertIn(f"certified: green {self.base}", result.stdout)
+        self.assertNotIn("whole check:", result.stdout)
+
+    def test_follower_bootstraps_from_the_newest_first_parent_evidence(self):
+        self.follower_setup(seed_green=False)
+        first = self.submit("first", "Sources/Math/First.swift", "first\n")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge first (First landing)", first)
+        checked = self.git("rev-parse", "develop")
+        second = self.submit("second", "Sources/Math/Second.swift", "second\n")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge second (Second landing)", second)
+        tip = self.git("rev-parse", "develop")
+        self.git("push", "-q", "origin", "develop")
+        self.write(".build/admission-queue-stopped-yesterday/run-passed/check.log",
+                   f"VERDICT: {checked[:10]} passed 19:24:59\n")
+        self.write(".build/admission-queue-stopped-yesterday/run-side/check.log",
+                   f"VERDICT: {second[:10]} passed 19:25:00\n")
+        self.write(".build/admission-queue-stopped-yesterday/run-red/check.log",
+                   f"VERDICT: {tip[:10]} passed 19:25:00\nVERDICT: {tip[:10]} FAILED 19:26:00\n")
+
+        with self.open_worker(follow_develop=True) as worker:
+            worker.audit.open()
+            self.assertEqual(worker.audit.limit(), 7)
+
+        self.assertEqual(self.remote_ref("green"), checked)
+        self.assertEqual(self.git("rev-parse", "green"), checked)
+        self.assertEqual(self.audit_state()["landings"][0]["commit"], tip)
+        self.assertEqual(self.audit_state()["landings"][0]["head"], second)
+
+    def test_follower_bootstraps_from_the_manual_whole_check_certificate(self):
+        self.follower_setup(seed_green=False)
+        report = self.repo / ".build/whole-check.txt"
+        report.write_text("Passed whole check\n")
+        self.run_checked(PYTHON, SCRIPTS / "preview/certificate.py", "--repo", self.repo,
+                         "certify", "--commit", self.base, "--passed-whole-check", report)
+
+        result = self.follow()
+
+        self.assertIn(f"certified: green {self.base}", result.stdout)
+        self.assertNotIn("whole check:", result.stdout)
+
+    def test_follower_ignores_a_manual_certificate_for_the_wrong_tree(self):
+        self.follower_setup(seed_green=False)
+        self.write(".build/preview-whole-check.json", json.dumps({
+            "version": 1, "whole_check": "passed", "commit": self.base,
+            "tree": "0" * 40, "report_sha256": "f" * 64,
+        }))
+
+        with self.open_worker(follow_develop=True) as worker:
+            worker.audit.open()
+            self.assertEqual(worker.audit.limit(), 0)
+
+        self.assertIsNone(self.audit_state()["checkpoint"])
+        self.assertFalse(self.git("ls-remote", "origin", "refs/heads/green"))
 
     def audit_state(self):
         return json.loads(self.audit_journal.read_text())

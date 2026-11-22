@@ -28,7 +28,9 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
+sys.path.insert(0, str(HERE))
 import shadow_selector as selector
+from preview.certificate import certificate_path, is_whole_check
 
 PYTHON = "/usr/bin/python3"
 DEVELOP = "refs/heads/develop"
@@ -41,6 +43,7 @@ STEPS = (*SUITES, "lint", "build", "lint-graphs")
 JOB_ID = r"\d{4}-\d{6}-[0-9a-f]{4}"
 STEP = re.compile(fr"^([\w-]+): ({JOB_ID}) done exit=(\d+) took=\d+s", re.MULTILINE)
 HEAD = re.compile(r"[0-9a-f]{7,64}", re.ASCII)
+PASSED_WHOLE_CHECK = re.compile(r"VERDICT: ([0-9a-f]{7,64}) passed(?: \d{2}:\d{2}:\d{2})?")
 FORBIDDEN = re.compile(r"co-authored-by|claude|anthropic|codex|openai|chatgpt", re.IGNORECASE)
 STOP = False
 
@@ -1416,8 +1419,11 @@ class DevelopAudit:
             green, origin_green = self.pairs(GREEN)
             self.data = {}
             self.save(tip=tip, checkpoint=green, landings=[], last_start=0, scratch=str(self.scratch))
-            if tip != remote or green != origin_green or green not in (None, tip):
+            if (not tip or tip != remote or green != origin_green
+                    or (green and green != tip and green not in self.first_parents(tip))):
                 self.halt("foreign tip at audit activation; origin and local refs need a lead review")
+            if green and green != tip:
+                self.save(landings=self.prior_landings(green, tip))
         if self.data["scratch"] != str(self.scratch):
             raise Blocked("use the audit checkout recorded in the journal")
         if self.data.get("hold"):
@@ -1426,6 +1432,84 @@ class DevelopAudit:
             self.halt(f"missing verdict for interrupted whole check {self.data['active']['candidate']}")
         if self.data.get("advance"):
             self.advance_green()
+        elif not self.data["checkpoint"] and not self.data.get("red"):
+            self.bootstrap(self.data["tip"])
+
+    def first_parents(self, tip):
+        return git(self.q.repo, "rev-list", "--first-parent", tip).stdout.split()
+
+    def prior_landings(self, checkpoint, tip):
+        if checkpoint == tip:
+            return []
+        repo = self.q.repo
+        commits = git(repo, "log", "--first-parent", "--reverse", "--format=%H%x09%P%x09%ct%x09%s",
+                      f"{checkpoint}..{tip}").stdout.splitlines()
+        reflog = git(repo, "reflog", "show", "--date=unix", "--format=%gD%x09%H", DEVELOP).stdout.splitlines()
+        published = {}
+        for line in reversed(reflog):
+            match = re.search(r"@\{(\d+)\}\t([0-9a-f]+)$", line)
+            if match:
+                published[match[2]] = int(match[1])
+        rows, waiting = [], []
+        for line in commits:
+            commit, parents, at, subject = line.split("\t", 3)
+            parents = parents.split()
+            merge = re.match(r"Merge (\S+)(?: \(|$)", subject)
+            head, branch = (parents[1], merge[1]) if len(parents) == 2 and merge else (commit, commit[:12])
+            row = dict(commit=commit, parent=parents[0], head=head, branch=branch, at=int(at))
+            rows.append(row)
+            waiting.append(row)
+            # A batch advances develop only at its last merge. Its earlier
+            # merges share that timestamp, rather than their preflight dates.
+            if commit in published:
+                for row in waiting:
+                    row["at"] = published[commit]
+                waiting.clear()
+        return rows
+
+    def bootstrap(self, tip):
+        repo = self.q.repo
+        manual = certificate_path(repo)
+        try:
+            attestation = load(manual)
+        except (OSError, ValueError):
+            attestation = None
+        checks = {}
+        folders = {*((repo / ".build").glob("admission-queue*")), self.q.state}
+        for folder in sorted(folders):
+            for log in (*folder.glob("run-*/check.log"), *folder.glob("audit-*/check.log")):
+                try:
+                    lines = log.read_text(errors="replace").splitlines()
+                except OSError:
+                    continue
+                verdict = next((line for line in reversed(lines) if line.startswith("VERDICT:")), "")
+                match = PASSED_WHOLE_CHECK.fullmatch(verdict)
+                if match:
+                    checks[match[1]] = log
+        lengths = sorted({len(head) for head in checks}, reverse=True)
+        for commit in self.first_parents(tip):
+            if isinstance(attestation, dict) and attestation.get("commit") == commit:
+                tree = git(repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
+                if is_whole_check(attestation, commit, tree):
+                    self.import_certificate(commit, tip, manual)
+                    return
+            for length in lengths:
+                head = commit[:length]
+                if head not in checks:
+                    continue
+                resolved = git(repo, "rev-parse", "--verify", "--end-of-options", f"{head}^{{commit}}", check=False)
+                if resolved.returncode == 0 and resolved.stdout.strip() == commit:
+                    self.import_certificate(commit, tip, checks[head])
+                    return
+
+    def import_certificate(self, commit, tip, source):
+        folder = Path(tempfile.mkdtemp(prefix="audit-", dir=self.q.state))
+        receipt = {"candidate": commit, "source": str(source),
+                   "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
+        atomically(folder / "certificate.json", json.dumps(receipt, sort_keys=True) + "\n")
+        self.save(active={"candidate": commit, "folder": folder.name},
+                  landings=self.prior_landings(commit, tip), advance={"before": None, "after": commit})
+        self.advance_green()
 
     def require_refs(self, name, *allowed):
         refs = self.pairs(name)
