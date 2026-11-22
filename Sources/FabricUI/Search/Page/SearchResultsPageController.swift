@@ -718,6 +718,13 @@ package final class SearchResultsPageController: NSViewController {
             return card.height(forWidth: width)
         }
         let shown = card.whole ? full : full?.limited(toLines: SearchPageMetrics.bodyLines)
+        let marks = Self.markedWords(of: card.result)
+        if let full, let shown, Self.firstMarkFolded(in: full, shown: shown, marks: marks) {
+            // The match lies past the lines a folded card shows: the card's own excerpt shows the lines around it, as
+            // Slack's result does, until Show More opens the whole message (the owner's report 10 of 2026-11-22).
+            card.showRow(nil, height: 0, cut: false, marks: [])
+            return card.height(forWidth: width)
+        }
         let textHeight = shown?.size.height ?? measured
         let cut = (full?.size.height ?? 0) > textHeight + 0.5
         let handler = rowHandlers[event] ?? SearchPageRowHandler(
@@ -728,8 +735,21 @@ package final class SearchResultsPageController: NSViewController {
         let configuration = TimelineRowConfiguration(
             item: item, prepared: shown, textHeight: textHeight, image: messageRows.media.image(for: item.id), context: messageRows.context, handler: handler,
             photos: messageRows.people?.images ?? [:])
-        card.showRow(configuration, height: rowHeight, cut: cut, marks: Self.markedWords(of: card.result))
+        card.showRow(configuration, height: rowHeight, cut: cut, marks: marks)
         return card.height(forWidth: width)
+    }
+
+    /// Whether the first of `marks` in `full` starts past the lines `shown` keeps: a folded card would show none of them.
+    static func firstMarkFolded(in full: PreparedText, shown: PreparedText, marks: [String]) -> Bool {
+        let string = full.attributedString.string
+        guard shown.lines.count < full.lines.count, let shownEnd = shown.lines.last?.range.upperBound.utf16Offset else {
+            return false
+        }
+        let starts = SearchSuggestionRules.matchedRanges(in: string, query: marks.joined(separator: " ")).map { NSRange($0, in: string).location }
+        guard let first = starts.min() else {
+            return false
+        }
+        return first >= shownEnd
     }
 
     /// The words a result's row marks: its matched spans as the message has them.
