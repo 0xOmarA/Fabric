@@ -19170,7 +19170,7 @@ media pane (`preferences/040`, `preferences/045`).
   Downloaded media uses 1.2 GB on this Mac.                               [ Clear Media Cache… ]
   ─────────────────────────────────────────────────────────────────────────────────
   Typing
-  [✓] Correct spelling automatically
+  [ ] Correct spelling automatically
       When this is off, Fabric never replaces a word you typed, and your text replacements from System
       Settings › Keyboard aren't applied either. Misspelt words are still underlined.
   ─────────────────────────────────────────────────────────────────────────────────
@@ -19214,7 +19214,8 @@ media pane (`preferences/040`, `preferences/045`).
   the `DestructiveConsent` the deletion takes (ES 1.5.3, backbone 5.4). Checks: `automaticDownloadLimitAppliesToNewRows`,
   `clearMediaCacheAsksFirst`.
 - Typing (the owner's report of 2026-11-18: no way to turn autocorrect off). "Correct spelling automatically", a
-  checkbox, on by default as the system's own text fields start, with the help text above. It is one choice for every
+  checkbox, off by default (the owner's report 8 of 2026-11-22: a message box never changes a word unasked until the
+  person turns this on; a choice an existing person stored, on or off, is kept), with the help text above. It is one choice for every
   message box of the app (the conversation's, the thread's, an edit in place's), applied at once and kept across
   launches beside the text size. Off, the text system's automatic correction and its text replacement are both off,
   since each changes what was typed without being asked. The red underline and the grammar marks change nothing and
