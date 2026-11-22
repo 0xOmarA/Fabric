@@ -1779,8 +1779,21 @@
 /* The footer when the selected account is offline. */
 "serverAdminOffline" = "You’re offline. Reconnect to administer this account.";
 
-/* What is said when the server refuses an administration read or change. */
-"serverAdminRefused" = "Your server refused this. Only its administrators can do it, and not to another administrator.";
+/* The target of the refused request is another administrator. */
+/* @args name:user, server:text */
+"serverAdminOtherAdministrator" = "You can’t suspend or lock %1$@’s account. Administrators of %2$@ can’t act on each other’s accounts.";
+
+/* An administration permission check confirmed that the active account lost its grant. */
+/* @args server:text */
+"serverAdminLostAccess" = "You’re no longer an administrator of %1$@.";
+
+/* The administration endpoint could not find an active target account. */
+/* @args name:user, server:text */
+"serverAdminInactiveSubject" = "%1$@ doesn’t have an active account on %2$@.";
+
+/* A failed read that may be tried again in Server Administration. */
+/* @args name:user */
+"serverAdminReadFailed" = "Couldn’t load %1$@’s account.";
 
 /* What is said when the server does not offer an administration action. */
 "serverAdminNotOffered" = "Your server doesn't offer this.";
