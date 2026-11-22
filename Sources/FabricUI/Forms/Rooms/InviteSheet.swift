@@ -54,8 +54,6 @@ package final class InviteSheetController: FormSheetController {
     private var follower: FormFollower?
     /// The state last drawn.
     private var drawn: InviteState?
-    /// The scrolling editing field, suggestions and guest hints.
-    private var editingViewport: AppKitFormViewport?
     /// Keeps the result viewport and its current scroll position while answers arrive.
     private var resultViewport: AppKitFormViewport?
     /// The displayed rows, reusing the people whose current state did not change.
@@ -160,13 +158,9 @@ package final class InviteSheetController: FormSheetController {
         add.keyEquivalent = "\r"
         addButton = add
         let notice = problem.map { FormWeatherLine(RoomCopy.problem($0)) }
-        let viewport = AppKitFormViewport(spacing: AppKitFormLayout.fieldBodyGap, contents: .fields)
         let sheet = FormSheetView(
             width: SheetShellSize.standard.width, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, titleParts: titleParts(),
-            body: [viewport], buttons: [add], notice: notice, titleGap: FormKit.addPeopleTitleGap)
-        viewport.sheetChromeHeight = sheet.fittingSize.height
-        viewport.show([box, picker.panel, hints], parentHeight: availableParentHeight)
-        editingViewport = viewport
+            body: [box, picker.panel, hints], spacing: AppKitFormLayout.fieldBodyGap, buttons: [add], notice: notice, titleGap: FormKit.addPeopleTitleGap)
         show(sheet, firstResponder: box.tokens.input)
         chosenChanged(chosen)
     }
@@ -175,7 +169,6 @@ package final class InviteSheetController: FormSheetController {
     private func showResults(_ results: [InviteResult], remaining: Int) {
         picker = nil
         box = nil
-        editingViewport = nil
         let byInvitee = Dictionary(uniqueKeysWithValues: results.map { ($0.invitee, $0) })
         let rows = model.invitees.map { invitee in
             let state = byInvitee[invitee].map(DisplayedRow.State.result) ?? .pending(active: model.activeInvitee == invitee)
@@ -236,9 +229,8 @@ package final class InviteSheetController: FormSheetController {
         let view: InviteResultRow
     }
 
-    /// Refits the editing or result body as its content or parent changes height.
+    /// Refits the result body when the attached sheet's parent changes height.
     override package func viewDidLayout() {
-        editingViewport?.fit(inParent: availableParentHeight)
         resultViewport?.fit(inParent: availableParentHeight)
         super.viewDidLayout()
     }
