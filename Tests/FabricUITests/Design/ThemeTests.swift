@@ -213,7 +213,7 @@ struct ThemeTests {
         // Act
         let running = RunningTheme()
         let pane = ThemeSettingsModel(actions: .inert)
-        let entries = MainMenuTests.items(of: menu.menu).map(\.title)
+        let entries = MainMenuTests.items(of: menu.menu).filter { !$0.isHidden }.map(\.title)
         let choosing = entries.filter { title in ["Theme", "Aubergine"].contains { title.localizedCaseInsensitiveContains($0) } }
 
         // Assert
