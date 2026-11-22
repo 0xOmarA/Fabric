@@ -638,27 +638,23 @@ struct WindowHeaderTests {
         #expect(prepared == 1)
     }
 
-    /// A key whose item is hidden beeps or explains (3.29.5): ⌥⌘M for a guest with a conversation shown explains that
-    /// guest accounts can't change alerts and sends nothing; ⌥⌘M with none shown beeps, as ⇧⌘T does over a held
-    /// conversation, where Jump to Date… is hidden.
+    /// A custom key for a hidden command beeps or explains. The Alerts key explains the guest limit in a
+    /// conversation and beeps with none shown. Jump to Date also beeps over a held conversation.
     @Test func keyOfAHiddenItemBeepsOrExplains() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, access: .guest) { scene, account in
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
         try await open.show(open.rooms[0])
-        let window = try #require(open.window.window)
-        let alerts = try #require(ConversationMenuTests.key("m", [.command, .option], in: window))
-        let jump = try #require(ConversationMenuTests.key("t", [.command, .shift], in: window))
 
         // Act
-        let explained = open.window.answerHiddenKey(alerts)
+        let explained = try MenuRulesCompositionTests.answerHiddenCommand(WindowShortcuts.hideAlerts, key: "ꜽ", in: open.window)
         let explanations = open.window.statistics.fullAccountExplanations
         let beepsAfterExplaining = open.scene.sounds.played
         try await open.show(open.rooms[1], expecting: .held)
-        let held = open.window.answerHiddenKey(jump)
+        let held = try MenuRulesCompositionTests.answerHiddenCommand(WindowShortcuts.jumpToDate, key: "ꜹ", in: open.window)
         open.session.showNoRoom()
-        let silent = open.window.answerHiddenKey(alerts)
+        let silent = try MenuRulesCompositionTests.answerHiddenCommand(WindowShortcuts.hideAlerts, key: "ꜽ", in: open.window)
         let informed = open.scene.prompts.informations
         let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()

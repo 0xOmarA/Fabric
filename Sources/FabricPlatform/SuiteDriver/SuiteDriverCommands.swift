@@ -18,7 +18,7 @@ internal import Foundation
 /// | `press-pick <pid> <query> <item>[/<item>...]` | in-app only: for a control that builds its menu when pressed (`MenuBuiltAtPress`): waits for the menu the press builds, then presses the element after the answer; the app's pop-up call hands that menu over before it shows, and the item, found by its titles in the menu as the app validated it, is performed as a person's pick is; the menu never shows |
 /// | `pressed-menu <pid>` | in-app only: what the last `press-pick` led to: one JSON line (control, item, the menu's titles) once the item was performed; status 3 while no menu came yet; 4 when the item was missing or disabled, no menu came within 5 s, or a menu began tracking past the catch |
 /// | `watch-menu <pid> <item> <control>` | in-app only: prepares the same menu capture before a real click on a view without an accessibility press, such as a drawn link. Read the result with `pressed-menu`. |
-/// | `keys <pid> <query> <key>...` | in-app only: the element's view (the text view it is, the control whose cell it is) takes its window's keyboard, then each key is pressed in order, handed to that window in process (`SuiteKeys`), never posted to the session: `text:<characters>` types each character; `[shift+][cmd+][opt+][ctrl+]<key>` presses one key (return, tab, backspace, escape, space, left, right, up, down, or one character), a key with Command as a key equivalent (the window's views, then the copy's own menu bar item, no menu shown); one line per key with what took it, then the first responder; 4 at the first key equivalent nothing takes, 64 on a key it cannot read |
+/// | `keys <pid> <query> <key>...` | in-app only: the element's view (the text view it is, the control whose cell it is) takes its window's keyboard, then each key is pressed in order, handed to that window in process (`SuiteKeys`), never posted to the session: `text:<characters>` types each character; `[shift+][cmd+][opt+][ctrl+]<key>` presses one key (return, tab, backspace, escape, space, left, right, up, down, home, end, pageup, pagedown, or one character), a key with Command as a key equivalent (the window's views, then the copy's own menu bar item, no menu shown); one line per key with what took it, then the first responder; 4 at the first key equivalent nothing takes, 64 on a key it cannot read |
 /// | `row-input <pid> <query> <inspect\|swipe\|click> [distance or title]` | in-app only: a conversation row’s window-local title and action frames, or the wheel phases or native button release that change them. No input is posted and the window stays in the background. |
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
 /// | `marks <pid> <query>` | in-app only: the text of every text field among the element's view and its descendants, one JSON line each with its runs drawn with a background colour (a search result's marks): start, length and text (`SuiteDrawnState.marks`) |
@@ -128,14 +128,13 @@ package enum SuiteDriverCommands {
                 return Outcome(answer: noMatch(rest[0], application), then: nil)
             }
             let object = node.element.object
-            let view = application.windows.lazy.compactMap { $0.contentView.flatMap { editable(object, in: $0) } }.first
-                ?? (object as? NSView) ?? SuiteDrawnState.control(holding: object, in: application.windows)
-            guard let view else {
+            if let window = object as? NSWindow, let view = window.firstResponder as? NSView {
+                return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: view, in: window), then: nil)
+            }
+            guard let target = keyboardTarget(node.element.object, in: application.windows) else {
                 return Outcome(answer: .failed(3, "the element \(rest[0]) matches is drawn by no view"), then: nil)
             }
-            /// The window holding the view (read from the windows down, never through the view's unowned `window`).
-            let window = application.windows.first { candidate in candidate.contentView.map { view.isDescendant(of: $0) } ?? false }
-            return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: view, in: window), then: nil)
+            return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: target.view, in: target.window), then: nil)
         case "row-input":
             return rowInput(rest, application: application)
         case "first-click":
@@ -359,6 +358,9 @@ package enum SuiteDriverCommands {
         entry["identifier"] = element.identifier
         entry["enabled"] = element.enabled
         entry["focused"] = element.focused
+        if element.role == "AXCell", element.selected {
+            entry["selected"] = true
+        }
         entry["actions"] = element.actions
         entry["valueSettable"] = element.valueSettable
         entry["children"] = element.children.count
@@ -530,7 +532,7 @@ package enum SuiteDriverCommands {
             return true
         }
         for window in application.windows {
-            guard let content = window.contentView, let control = editable(element.object, in: content) else {
+            guard let control = inputRoots(of: window).lazy.compactMap({ editable(element.object, in: $0) }).first else {
                 continue
             }
             guard window.makeFirstResponder(control) else {
@@ -545,6 +547,26 @@ package enum SuiteDriverCommands {
             return true
         }
         return false
+    }
+
+    /// The content and attached toolbar that receive input in one window.
+    private static func inputRoots(of window: NSWindow) -> [NSView] {
+        [window.contentView].compactMap { $0 } + (window.toolbar?.items.compactMap(\.view) ?? [])
+    }
+
+    /// Finds the view and its owning window without sending an event outside the suite process.
+    private static func keyboardTarget(_ object: NSObject, in windows: [NSWindow]) -> (view: NSView, window: NSWindow)? {
+        for window in windows {
+            let roots = inputRoots(of: window)
+            if let view = roots.lazy.compactMap({ editable(object, in: $0) }).first {
+                return (view, window)
+            }
+            let view = (object as? NSView) ?? SuiteDrawnState.control(holding: object, in: [window])
+            if let view, roots.contains(where: { view.isDescendant(of: $0) }) {
+                return (view, window)
+            }
+        }
+        return nil
     }
 
     /// The roles whose value is text a person types.

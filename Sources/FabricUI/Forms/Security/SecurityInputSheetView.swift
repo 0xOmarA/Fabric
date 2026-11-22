@@ -93,7 +93,7 @@ package struct SecurityInputSheetView: View {
 
     /// The sheet.
     package var body: some View {
-        FormSheet(SecurityInputSheet.title(of: sheet), close: close) {
+        FormSheet(SecurityInputSheet.title(of: sheet), close: close, shortcuts: shortcutActions) {
             switch sheet {
             case .setUpRecovery, .changeRecoveryKey: recoveryChoice
             case .enterRecovery: recoveryEntry
@@ -110,6 +110,41 @@ package struct SecurityInputSheetView: View {
             }
             Button(SecurityCopy.confirm) { start() }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(SecurityCopy.confirm).disabled(!canStart)
+        }
+    }
+
+    /// Commands matching the controls this page offers.
+    private var shortcutActions: [SheetShortcutAction] {
+        let confirmation: ShortcutCommand
+        switch sheet {
+        case .setUpRecovery: confirmation = SearchCallFileShortcuts.setUpRecoveryKey
+        case .changeRecoveryKey: confirmation = SearchCallFileShortcuts.changeRecoveryKey
+        case .enterRecovery: confirmation = SearchCallFileShortcuts.submitRecoveryKey
+        case .repair: confirmation = SearchCallFileShortcuts.continueRecoveryRepair
+        case .resetBackup: confirmation = SearchCallFileShortcuts.resetBackupWithKey
+        case .exportKeys: confirmation = SearchCallFileShortcuts.exportMessageKeys
+        case .importKeys: confirmation = SearchCallFileShortcuts.importMessageKeys
+        }
+        let common = [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelSecurityInput, perform: close),
+            SheetShortcutAction(confirmation, enabled: canStart) { start() },
+        ]
+        switch sheet {
+        case .setUpRecovery, .changeRecoveryKey:
+            return common + [
+                SheetShortcutAction(SearchCallFileShortcuts.chooseRandomRecovery) { randomKey = true },
+                SheetShortcutAction(SearchCallFileShortcuts.chooseRecoveryPassphrase) { randomKey = false },
+            ]
+        case .exportKeys:
+            return common + [SheetShortcutAction(SearchCallFileShortcuts.chooseKeyExportFile, perform: pickFile)]
+        case .importKeys:
+            return common + [SheetShortcutAction(SearchCallFileShortcuts.chooseKeyImportFile, perform: pickFile)]
+        case .resetBackup:
+            return common + [SheetShortcutAction(SearchCallFileShortcuts.resetBackupWithoutKey, enabled: !actions.isBusy) {
+                start(withoutKey: true)
+            }]
+        case .enterRecovery, .repair:
+            return common
         }
     }
 

@@ -48,7 +48,20 @@ struct MenuSweep {
     /// Every item of the bar, depth first, separators and the system's Services submenu left out; a submenu's holder
     /// is listed before its items.
     func entries(from responder: NSResponder?) -> [Entry] {
-        window.menuBar.menu.items.flatMap { top in
+        let composer = responder as? ComposerTextView
+        let readPasteboard = composer?.pasteboardForReading
+        let pasteboard = composer.map { _ in
+            let board = NSPasteboard(name: NSPasteboard.Name("fabric.test.menu.\(UUID().uuidString)"))
+            board.clearContents()
+            board.setString("Text for the menu validation fixture", forType: .string)
+            return board
+        }
+        if let pasteboard { composer?.pasteboardForReading = { pasteboard } }
+        defer {
+            if let readPasteboard { composer?.pasteboardForReading = readPasteboard }
+            pasteboard?.releaseGlobally()
+        }
+        return window.menuBar.menu.items.flatMap { top in
             top.submenu.map { entries(of: $0, path: [$0.title], under: false, from: responder) } ?? []
         }
     }

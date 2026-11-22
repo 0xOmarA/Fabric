@@ -846,5 +846,21 @@
 			<string>%1$d images</string>
 		</dict>
 	</dict>
+	<key>shortcutsRestoreMessage</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d customized command will return to its default.</string>
+			<key>other</key>
+			<string>%1$d customized commands will return to their defaults.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

@@ -288,6 +288,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The event Show Original asked this timeline to bring into view while its rows did not hold it yet; each update
     /// looks for it again and asks for older rows until it shows or none are left.
     package private(set) var pendingOriginal: EventId?
+
+    /// An unread jump whose opening window has yet to show its target message.
+    var pendingUnreadKeyboardFocus: EventId?
     /// Called when Show Original's event cannot be brought into view, and why: the timeline reached the oldest row it
     /// can show without it, or the older rows could not be loaded (DESIGN 3.8.6 keeps the two apart).
     package var onOriginalUnreachable: (EventId, OriginalUnreachable) -> Void = { _, _ in }
@@ -380,6 +383,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         table.onSelectionKey = { [weak self] key in
             self?.selectionKey(key) ?? false
+        }
+        table.onInitialMessageKey = { [weak self, weak table = table] event in
+            guard let table, ShellWindow.holding(table) != nil else { return false }
+            return self?.enterByNavigationKey(event) ?? false
         }
         environment.media?.onTile = { [weak self] row, tile in
             self?.tileArrived(tile, for: row)
@@ -525,6 +532,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             visibility.reset()
             focus = .none
             pendingOriginal = nil
+            pendingUnreadKeyboardFocus = nil
             originalShown = nil
             olderAsked = .never
             newerAsked = .never
@@ -587,6 +595,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         visibility.reset()
         focus = .none
         pendingOriginal = nil
+        pendingUnreadKeyboardFocus = nil
         originalShown = nil
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
