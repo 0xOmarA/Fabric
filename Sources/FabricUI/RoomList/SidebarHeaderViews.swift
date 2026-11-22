@@ -125,12 +125,17 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         label.textColor
     }
 
-    /// Shows `header`.
-    package func configure(_ header: SidebarHeader, listSize: ListSize = .medium) {
+    /// Shows `header`; a person's fold of the same section turns its caret over `caretTurn` seconds (B-24), every other
+    /// change at once.
+    package func configure(_ header: SidebarHeader, listSize: ListSize = .medium, caretTurn: TimeInterval = 0) {
+        let turns = caretTurn > 0 && self.header?.section == header.section && self.header?.collapsed != header.collapsed
         self.header = header
         self.listSize = listSize
         label.stringValue = header.section.title
         restyle()
+        if turns {
+            chevron.point(ahead: header.collapsed, turningFor: caretTurn)
+        }
     }
 
     /// Applies the symbols, font and colours.
