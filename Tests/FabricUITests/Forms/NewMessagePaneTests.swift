@@ -28,7 +28,8 @@ struct NewMessagePaneTests {
         // Arrange
         let scene = try await Self.typed("")
         let field = scene.pane.field
-        let header = try #require(field.superview)
+        let fieldParent = unsafe field.superview
+        let header = try #require(fieldParent)
         let label = try #require(header.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == L10n.newMessageTo() })
 
         // Act
