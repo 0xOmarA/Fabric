@@ -150,6 +150,7 @@ struct InviteAcceptTests {
     }
 
     /// Selecting an invitation keeps Search closed; accepting puts the keyboard in the joined conversation.
+    /// The join arrives as the server reports it: the app owns the store now, so the scene cannot write it directly.
     @Test func selectingAndAcceptingAnInvitationKeepsFocusInTheConversation() async throws {
         // Arrange
         let invited = try RoomId("!sidebar-invite:example.org")
@@ -178,7 +179,6 @@ struct InviteAcceptTests {
         await open.scene.settle { joins.contains { transport.count(.post, $0) == 1 } }
         let join = joins.first { transport.count(.post, $0) == 1 } ?? joins[0]
         transport.answerOnce(.post, join, status: 200, body: #"{"room_id":"!sidebar-invite:example.org"}"#)
-        // The join arrives as the server reports it: the app owns the store now, so the scene cannot write it directly.
         let member = #"{"type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","content":{"membership":"join"},"event_id":"$joined-me:example.org","origin_server_ts":1700000300000}"#
         transport.answerOnce(
             .get, "/_matrix/client/v3/sync", status: 200,

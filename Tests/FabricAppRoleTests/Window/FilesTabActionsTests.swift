@@ -168,10 +168,10 @@ struct FilesTabActionsTests {
     /// With Keyboard Navigation on, the grid holding the focus shows the bar on its selected tile only; Tab walks the
     /// bar's buttons (Save…, Forward…, Show in Conversation, ⋯) with the bar staying shown, and the Tab after its last
     /// button leaves the grid and the bar hides. → moves the selection to the next tile and the bar with it.
+    /// The photos' files are served, so Save… is not waiting for an original (C-260) and takes its stop.
     @Test func keyboardShowsTheSelectedTilesBarAndTabWalksItsButtons() async throws {
         // Arrange
         let png = try Self.png()
-        // The photos' files are served, so Save… is not waiting for an original (C-260) and takes its stop.
         let open = try await OpenWindow.launch(rooms: 2, extra: (0..<6).map(FilesTabCompositionTests.photo)) { scene, _ in
             for path in ["/_matrix/client/v1/media/", "/_matrix/media/v3/"] {
                 scene.transport.answer(.get, pathPrefix: path + "download/fabric.test/pic", status: 200, bytes: png)

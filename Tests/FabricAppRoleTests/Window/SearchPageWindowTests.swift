@@ -231,6 +231,8 @@ struct SearchPageWindowTests {
     }
 
     /// A stored result appears fully measured, with one spoken name, date and encryption state.
+    /// Choosing a card shows its conversation beside the page, which then stands narrower than over the sidebar
+    /// (C-388): each card keeps its place in the list and its height, its row already laid out at the first frame.
     @Test(arguments: [false, true])
     func theFirstVisibleResultAlreadyHasItsTranscriptLayout(late: Bool) async throws {
         // Arrange
@@ -295,8 +297,6 @@ struct SearchPageWindowTests {
         // Assert
         #expect(waiting)
         #expect(prepared && firstFrames.allSatisfy { !$0.isEmpty })
-        // Choosing a card shows its conversation beside the page, which then stands narrower than over the sidebar
-        // (C-388): each card keeps its place in the list and its height, its row already laid out at the first frame.
         #expect(firstFrames.map { [$0.minY, $0.height] } == lastFrames.map { [$0.minY, $0.height] }, "\(firstFrames) \(lastFrames)")
         #expect(label == "Room 0, Alice Liddell, \(date), \(first.result.record.text), not encrypted")
         #expect(spoken == [label].compactMap { $0 })
@@ -388,6 +388,10 @@ struct SearchPageWindowTests {
         return item
     }
 
+    /// The content of a PDF file message whose body is only its file name, which counts as no caption.
+    static let captionlessFileContent =
+        #"{"msgtype":"m.file","body":"spacing-notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":120}}"#
+
     /// A file without a caption is drawn by the conversation's row, its file tile, like every other stored result.
     /// Mistake: the card's own drawing of the file's name (another card layout in the same list), because the row had
     /// no text to measure.
@@ -396,7 +400,7 @@ struct SearchPageWindowTests {
         let room = try RoomId("!room1:fabric.test")
         let event = try EventId("$notes:fabric.test")
         let body = "spacing-notes.pdf"
-        let content = #"{"msgtype":"m.file","body":"spacing-notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":120}}"#
+        let content = Self.captionlessFileContent
         let message = SceneMessage(room: room, id: event.rawValue, type: "m.room.message", content: content, timestamp: 1_700_000_200_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 0, extra: [message], state: Self.privateRooms, time: ManualTimeSource())
         let window = try #require(open.window.window)
