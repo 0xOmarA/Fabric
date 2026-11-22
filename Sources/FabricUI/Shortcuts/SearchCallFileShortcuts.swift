@@ -194,11 +194,11 @@ nonisolated package enum SearchCallFileShortcuts {
 
     /// Cancels the open device sign-out question.
     package static let cancelDeviceSignOut = ShortcutCommand(
-        "settings.devices.cancelSignOut", title: .shortcutCancelSessionSignOut, keys: [], scope: .sheet, menu: .view)
+        "settings.devices.cancelSignOut", title: .shortcutCancelSessionSignOut, keys: [], scope: .settings, menu: .view)
 
     /// Confirms the open device sign-out question.
     package static let confirmDeviceSignOut = ShortcutCommand(
-        "settings.devices.confirmSignOut", title: .shortcutConfirmSessionSignOut, keys: [], scope: .sheet, menu: .view)
+        "settings.devices.confirmSignOut", title: .shortcutConfirmSessionSignOut, keys: [], scope: .settings, menu: .view)
 
     /// Controls offered by the current Account Information form.
     package static let accountSettingsActions: [(ShortcutCommand, AccountSettingsShortcut)] = [
@@ -280,11 +280,11 @@ nonisolated package enum SearchCallFileShortcuts {
 
     /// Cancels the open damaged-file removal question.
     package static let cancelDamagedRemoval = ShortcutCommand(
-        "settings.storage.cancelRemoval", title: .shortcutCancelDamagedRemoval, keys: [], scope: .sheet, menu: .view)
+        "settings.storage.cancelRemoval", title: .shortcutCancelDamagedRemoval, keys: [], scope: .settings, menu: .view)
 
     /// Confirms the open damaged-file removal question.
     package static let confirmDamagedRemoval = ShortcutCommand(
-        "settings.storage.confirmRemoval", title: .shortcutConfirmDamagedRemoval, keys: [], scope: .sheet, menu: .view)
+        "settings.storage.confirmRemoval", title: .shortcutConfirmDamagedRemoval, keys: [], scope: .settings, menu: .view)
 
     /// Commands offered by the account setup or authentication page's current controls.
     static let setupCommands: [ShortcutCommand] = [
