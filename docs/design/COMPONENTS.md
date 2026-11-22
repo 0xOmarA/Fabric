@@ -519,6 +519,21 @@ carries the inline image and link help while leaving the message text reachable.
 lays out the loading, failed, picture and video states without taking over requests or playback. `MessagePicturePlayButton`
 draws the native play action for a still animation.
 
+## Transcript placement
+
+A message component measures its part at the text column width supplied by the
+transcript. One row measurement supplies the native table's height and the
+geometry for the row's text, decorations, and action targets. Intrinsic-size
+parts such as reactions, sender warnings, and previews take part in the same
+width pass.
+
+The viewport controller places and clips rows and overlays and restores the
+reading anchor after layout. Component updates supply their new measurements.
+The viewport keeps the same visible row and offset while reading, or the live
+end while following. A cold opening can choose the first unread row once unread
+state is known and before the reader scrolls or types. A receipt that moves the
+New line leaves a reader at the live end.
+
 ## How far the kit reaches
 
 On 21 November 2026, at develop `671f188567`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
