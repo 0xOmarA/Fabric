@@ -15,7 +15,7 @@ import Testing
 /// user of the account's server offers "Server Administration" (never the user's own row, and nothing where the server
 /// grants nothing); it opens a sheet whose switches show the server's answers once read and the person's sessions; each
 /// change asks first, saying what the person will meet; confirmed, it sends the change and the switch moves on the
-/// server's answer read again; cancelled, nothing is sent; a refusal is said in the sheet.
+/// server's acknowledgment; cancelled, nothing is sent; a refusal is said in the sheet.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ServerAdministrationCompositionTests {
@@ -138,7 +138,7 @@ struct ServerAdministrationCompositionTests {
     }
 
     /// Turning Suspend Account on asks "Suspend Alice's account?" with what she will meet; confirmed, it sends
-    /// `PUT …/suspend/@alice` `{"suspended":true}` and the switch shows the server's answer read again (on).
+    /// `PUT …/suspend/@alice` `{"suspended":true}` and the switch changes on the server's acknowledgment.
     @Test func suspendingAsksFirstThenFollowsTheServersAnswer() async throws {
         // Arrange
         let open = try await Self.launch { scene in
@@ -208,22 +208,31 @@ struct ServerAdministrationCompositionTests {
         // Arrange
         let open = try await Self.launch { scene in
             scene.transport.answer(.get, Self.suspendPath, status: 200, body: #"{"suspended":true}"#)
-            scene.transport.answer(.put, Self.suspendPath, status: 200, body: #"{"suspended":false}"#)
-            scene.transport.answer(.get, Self.suspendPath, status: 200, body: #"{"suspended":false}"#, onceStarted: .put, Self.suspendPath)
+            scene.transport.answer(.get, Self.lockPath, status: 200, body: #"{"locked":true}"#)
+            scene.transport.hold(.put, Self.suspendPath)
         }
         let sheet = try await Self.openAdministration(of: open)
-        let before = sheet.content.suspend
 
         // Act
         Self.box(L10n.serverAdminSuspend(), in: sheet)?.performClick(nil)
+        await open.scene.settle { !open.scene.transport.requests(.put, Self.suspendPath).isEmpty }
+        let pending = Self.box(L10n.serverAdminSuspend(), in: sheet)
+        let waiting = (on: pending?.isOn, enabled: pending?.isEnabled, value: sheet.content.suspend,
+                       otherEnabled: Self.box(L10n.serverAdminLock(), in: sheet)?.isEnabled)
+        sheet.onSwitch?(.suspend, false)
+        sheet.onSwitch?(.suspend, true)
+        open.scene.transport.answerOnce(.put, Self.suspendPath, status: 200, body: #"{"suspended":false}"#)
         await open.scene.settle { sheet.content.suspend == .shown(isOn: false) }
         let puts = open.scene.transport.requests(.put, Self.suspendPath).map(\.json)
+        let settled = (suspension: sheet.content.suspend, lock: sheet.content.lock, pending: sheet.content.pendingActions)
         await open.close()
 
         // Assert
-        #expect(before == .shown(isOn: true))
+        #expect(waiting.on == true && waiting.enabled == false && waiting.value == .shown(isOn: true))
+        #expect(waiting.otherEnabled == true)
         #expect(open.scene.prompts.confirmations.isEmpty, "lifting the suspension asked a question")
         #expect(puts == [["suspended": false]])
+        #expect(settled.suspension == .shown(isOn: false) && settled.lock == .shown(isOn: true) && settled.pending.isEmpty)
     }
 
     /// The server refuses an unlock (403 `M_FORBIDDEN`): asked nothing, the sheet says so and the switch stays on, as the

@@ -1750,6 +1750,12 @@
 /* The line under Lock Account. */
 "serverAdminLockLine" = "A locked account can't be used until it's unlocked.";
 
+/* Progress while the server settles a confirmed suspension change. */
+"serverAdminUpdatingSuspension" = "Updating suspension…";
+
+/* Progress while the server settles a confirmed lock change. */
+"serverAdminUpdatingLock" = "Updating lock…";
+
 /* The caption over a person's sessions in Server Administration. */
 "serverAdminSessions" = "Sessions";
 
