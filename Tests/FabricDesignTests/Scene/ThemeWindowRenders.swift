@@ -37,6 +37,8 @@ struct ThemeWindowRenders {
         // Arrange
         let folder = try DesignRenders.folder(named: "themes-whole")
         let files = [("harbour", try Self.example("harbour")), ("meadow", try Self.example("meadow"))]
+        // The scene chooses its themes on the process's running theme; every later render of the process reads Aubergine.
+        defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
 
         // Act
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, runningTheme: .shared) { scene, corpus in
@@ -106,6 +108,8 @@ struct ThemeWindowRenders {
         // Arrange
         let folder = try DesignRenders.folder(named: "themes")
         let file = try Self.harbour
+        // A failure before the scene chooses Aubergine again must not leave Harbour to the process's later renders.
+        defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
 
         // Act
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, runningTheme: .shared) { scene, corpus in
