@@ -83,6 +83,8 @@ package final class TimelineRowView: TranscriptRowChrome {
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
     private let introAvatar = AvatarView(side: TimelineRowMetrics.introAvatarSide, surface: .card)
+    /// An invitation's 72 pt intro portrait (DESIGN 3.15.2).
+    private let invitationAvatar = AvatarView(side: TimelineRowMetrics.invitationAvatarSide, surface: .card)
     /// The direct conversation intro's View Profile button over the outline and title the row draws: it draws Slack's
     /// hover, pressed and focus states itself (`IntroProfileButtonView`).
     private let profileButton = IntroProfileButtonView()
@@ -164,7 +166,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         lines.clipsToBounds = false
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
-            lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
+            lines, avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
             replyQuote, pills, repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
         ] as [NSView] {
             addSubview(view)
@@ -295,7 +297,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
     private var parts: [NSView] {
         [
-            avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
+            avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
         ] + previewCards + pollButtons + pollFaceViews + pollFaceTargets
     }
@@ -559,7 +561,7 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// What the conversation intro's avatar shows (tests read it).
     package var introAvatarContent: AvatarContent? {
-        introAvatar.isHidden ? nil : introAvatar.content
+        introAvatar.isHidden ? (invitationAvatar.isHidden ? nil : invitationAvatar.content) : introAvatar.content
     }
 
     /// The direct intro's View Profile button, while it shows (tests hover and press it).
@@ -820,12 +822,15 @@ package final class TimelineRowView: TranscriptRowChrome {
         placeSenderTargets(over: drawing)
         placeNotEncryptedTip(over: drawing)
         if let shown = drawing.introAvatar {
-            introAvatar.isHidden = false
+            let view = shown.invitation ? invitationAvatar : introAvatar
+            (shown.invitation ? introAvatar : invitationAvatar).isHidden = true
+            view.isHidden = false
             let photo = shown.photo.flatMap { configuration.photos[PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.introPixels)] }
-            introAvatar.show(photo.map(AvatarContent.photo) ?? shown.content)
-            introAvatar.frame = shown.frame
+            view.show(photo.map(AvatarContent.photo) ?? shown.content)
+            view.frame = shown.frame
         } else {
             introAvatar.isHidden = true
+            invitationAvatar.isHidden = true
         }
         if let shown = drawing.profileButton {
             profileButton.isHidden = false
@@ -1053,6 +1058,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
+        invitationAvatar.isHidden = true
         senderPictureTarget.isHidden = true
         senderNameTarget.isHidden = true
         notEncryptedTip.isHidden = true

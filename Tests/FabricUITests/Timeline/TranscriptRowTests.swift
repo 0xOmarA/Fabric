@@ -476,6 +476,32 @@ struct TranscriptRowTests {
         #expect(encrypted.introAvatar != nil)
     }
 
+    /// An invitation's intro (DESIGN 3.15.2, A80) says who invited the account where a joined room's says where it
+    /// begins: the 72 pt portrait, the title under it, "Sam Taylor (@sam:example.org) invited you", the encryption line,
+    /// and a row height that holds all of it.
+    @Test func invitationIntroSaysWhoInvitedTheAccount() throws {
+        // Arrange
+        let room = try RoomId("!invited:fabric.test")
+        let sam = try UserId("@sam:example.org")
+        let row = TimelineItem(id: .invitationStart, content: .boundary(.roomStart))
+        var shown = TranscriptIntro(room: room, title: .plain(UserText("Paper exchange")), direct: false, encryption: .encrypted)
+        shown.invitation = InviterName(user: sam, name: UserText("Sam Taylor"))
+        let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Self.locale, intro: .known(shown))
+        let height = TimelineRowLines.introHeight(of: .known(shown), textWidth: 800, locale: Self.locale)
+
+        // Act
+        let drawing = TimelineRowLines.drawing(for: row, width: 900, height: height, context: context, reveal: .resting)
+        let lowest = (drawing.lines.map(\.frame.maxY) + drawing.marks.map(\.frame.maxY)).max() ?? 0
+
+        // Assert
+        #expect(drawing.lines.contains { $0.text == InviterText.invitedYou(InviterName(user: sam, name: UserText("Sam Taylor"))) })
+        #expect(!drawing.lines.contains { $0.text == L10n.timelineIntroRoom(room: UserText("Paper exchange")) })
+        #expect(drawing.lines.contains { $0.text == L10n.timelineIntroEncrypted() })
+        #expect(drawing.introAvatar?.frame.width == TimelineRowMetrics.invitationAvatarSide && drawing.introAvatar?.invitation == true)
+        #expect(TimelineRowMetrics.invitationAvatarSide == 72)
+        #expect(height == lowest + TimelineRowMetrics.invitationInsets.bottom)
+    }
+
     /// Reaction pills that do not fit one line wrap onto the next, as Slack wraps them: in a narrow column twelve
     /// reactions take more than one line, every pill stays inside the column, and the row's height grows by the extra
     /// lines the pills take.
