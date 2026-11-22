@@ -47,6 +47,8 @@ package import AppKit
     @objc optional func showPeople(_ sender: Any?)
     /// View › Mentions ⌃⌘9.
     @objc optional func showMentions(_ sender: Any?)
+    /// View › All Unreads: every conversation's unread messages in the Home list's place.
+    @objc optional func showAllUnreads(_ sender: Any?)
     /// View › Threads: the shown conversation's Threads tab (DESIGN.md 3.7.3).
     @objc optional func showThreads(_ sender: Any?)
     /// View › Show Times.
@@ -193,6 +195,8 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     case showPeople
     /// `showMentions(_:)`.
     case showMentions
+    /// `showAllUnreads(_:)`.
+    case showAllUnreads
     /// `showThreads(_:)`.
     case showThreads
     /// `toggleShowTimes(_:)`.

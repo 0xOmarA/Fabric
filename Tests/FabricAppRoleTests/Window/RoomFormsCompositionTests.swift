@@ -312,6 +312,8 @@ struct RoomFormsCompositionTests {
     }
 
     /// Cancel Request removes the pending visit after success and returns with a short confirmation.
+    /// The withdrawal arrives as the server reports it in a sync: the app owns the store then, so the scene cannot
+    /// write it directly.
     @Test func withdrawingARequestReturnsToThePreviousConversation() async throws {
         // Arrange
         let pending = try RoomId("!requested:example.org")
@@ -338,7 +340,6 @@ struct RoomFormsCompositionTests {
         await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
         let stayedWhileWaiting = open.session.shownRoom == pending && window.toasts.showing == nil
         open.scene.transport.answerOnce(.post, path, status: 200, body: "{}")
-        // The withdrawal arrives as the server reports it: the app owns the store now, so the scene cannot write it directly.
         let left = #"{"type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","content":{"membership":"leave"},"event_id":"$withdrawn:fabric.test","origin_server_ts":1700000400000,"unsigned":{"prev_content":{"membership":"knock"}}}"#
         open.scene.transport.answerOnce(
             .get, "/_matrix/client/v3/sync", status: 200,

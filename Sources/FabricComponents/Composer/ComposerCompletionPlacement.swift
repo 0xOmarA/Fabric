@@ -2,8 +2,9 @@ package import AppKit
 
 /// Where the autocomplete panel sits (DESIGN.md 3.11.9): its bottom edge 6 pt above the composer's glass, so it never
 /// covers the composer; its leading edge 12 pt before the caret, kept inside the composer's width; 320 pt wide, or
-/// 380 pt for commands, never wider than the composer; up to eight of Slack's 32 pt rows before it scrolls, edge to edge
-/// with no padding, so the chosen row's bar is full-bleed. Without the composer's frame it hangs below the caret's line.
+/// 480 pt for commands, room for each command's usage and description (C-424), never wider than the composer; up to
+/// eight of Slack's 32 pt rows before it scrolls, edge to edge with no padding, so the chosen row's bar is full-bleed.
+/// Without the composer's frame it hangs below the caret's line.
 nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
     /// The panel's initial height before results are available.
     package static let initialHeight: CGFloat = 200
@@ -19,7 +20,7 @@ nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
     /// The panel's width for people, conversations and emoji.
     package static let width: CGFloat = 320
     /// The panel's width for commands.
-    package static let commandWidth: CGFloat = 380
+    package static let commandWidth: CGFloat = 480
     /// A row's height, Slack's: `composer/030` (2x) measures 64 px a row, and `message-actions/060` 57.6 px at the 1.76x
     /// its 15 pt `:large_blue_circle:` (204 px) gives.
     package static let rowHeight = CompactListRowVariant.completion.height

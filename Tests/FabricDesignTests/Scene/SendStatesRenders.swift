@@ -46,6 +46,7 @@ struct SendStatesRenders {
     /// the app's prompts do), the account's stored recent emoji then Slack's defaults, and starts with the bar's three
     /// emoji; the modal's Cancel and Delete are Lato Bold 15 and no run of the modal is in another face;
     /// GlassAudit reports nothing of the hover bar's glass under either menu.
+    /// The failure line carries the server's refusal after its separator in one run (C-401).
     @Test func sendStatesRenderTheConversationTheThreadAndTheMenus() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "send-states")
@@ -230,7 +231,6 @@ struct SendStatesRenders {
         }
         for lines in run.value.lines {
             let shown = lines.map(Self.withoutIsolates)
-            // The failure line carries the server's refusal after its separator in one run (C-401).
             let failure = shown.first { $0.hasPrefix(L10n.timelineNotDelivered()) }
             #expect(failure?.contains(" · ") == true, "\(shown)")
             #expect(!shown.contains { $0.hasPrefix("Delivered") || $0.hasPrefix("Read ") || $0 == L10n.timelineSending() }, "\(shown)")

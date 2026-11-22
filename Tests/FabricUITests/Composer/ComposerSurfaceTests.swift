@@ -88,8 +88,9 @@ struct ComposerLayoutTests {
         #expect(short == ComposerHeight(glass: 118 + 22, visibleLines: 2))
     }
 
-    /// A118: fourteen lines laid out at the editor's 20.5 pt pitch show as many whole lines as the cap allows, and the
-    /// text area ends at the last shown line's bottom, never inside the next line; at the minimum window three show.
+    /// A118: fourteen lines laid out at the editor's 20.5 pt pitch show as many whole lines as the cap allows (seven in
+    /// the 144 pt a 600 pt card leaves beside the bar), and the text area ends at the last shown line's bottom, never
+    /// inside the next line; at the minimum window three show.
     @Test func longDraftShowsWholeLinesOnly() {
         // Arrange
         let bottoms = (1...14).map { CGFloat($0) * 20.5 }
@@ -101,7 +102,7 @@ struct ComposerLayoutTests {
         let one = ComposerLayout.glassHeight(lineBottoms: [20.5], fillRows: [.formatting], chipRows: 0, cardHeight: 600)
 
         // Assert
-        #expect(tall.visibleLines == 6 && tall.glass - fixed == 6 * 20.5)
+        #expect(tall.visibleLines == 7 && tall.glass - fixed == 7 * 20.5)
         #expect(minimum.visibleLines == 3 && minimum.glass - fixed == 3 * 20.5)
         #expect(one == ComposerHeight(glass: 118, visibleLines: 1))
     }
@@ -148,7 +149,7 @@ struct SuggestionPlacementTests {
                 }
                 #expect(people?.height == 8 * 32 as CGFloat)
                 #expect(people?.width == min(320, composer.width))
-                #expect(commands?.width == min(380, composer.width))
+                #expect(commands?.width == min(480, composer.width))
             }
         }
     }
@@ -401,7 +402,7 @@ struct ComposerSurfaceTests {
     /// bottom, 118 pt with the formatting bar; the bar's band on top with Bold 8 pt in; the text 13 pt in under the bar
     /// (the placeholder's label frame 2 pt wider each side, as a label insets its text); the tool row along the bottom
     /// with + 9 pt in, the rule before Commands and Send 32 x 28 pt 6 pt from the trailing edge; the strip 4 pt under the
-    /// box. A second line adds 22 pt; hiding the bar takes the box to 80 pt.
+    /// box. A second line adds its laid-out height (A118); hiding the bar takes a one-line box to 80 pt.
     @Test func composerGeometryMatchesSpec() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -435,7 +436,7 @@ struct ComposerSurfaceTests {
         #expect((40...44).contains(secondLineBottom))
         #expect(twoLines.glass.height == 118 - 22 + secondLineBottom)
         #expect(twoLines.send.minY == 84 - 22 + secondLineBottom)
-        #expect(surface.glassContainer.frame.height == 80 + 22 as CGFloat)
+        #expect(surface.glassContainer.frame.height == 80 - 22 + secondLineBottom)
         #expect(surface.formattingRow.isHidden)
     }
 

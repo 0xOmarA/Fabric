@@ -78,8 +78,20 @@ package final class UnreadSinceBar: NSGlassEffectView {
 /// The bar's Mark as Read: a borderless button in the glass label colour, which refuses the click that only brings an
 /// inactive window forward, since the receipt it sends reaches other people (`FirstClick.swift`).
 package final class UnreadBarMarkReadButton: NSButton {
+    /// The label's own ink, which tints the hover and held faces.
+    private let ink: NSColor
+    /// The tracking area that hears the pointer enter and leave.
+    private var tracking: NSTrackingArea?
+    /// Whether the pointer is over the button (B-105: a visible hover face, with the label where it rests).
+    package var hovered = false {
+        didSet {
+            if hovered != oldValue { needsDisplay = true }
+        }
+    }
+
     /// A button titled `title`.
-    init(title: String, font: NSFont, ink: NSColor) {
+    package init(title: String, font: NSFont, ink: NSColor) {
+        self.ink = ink
         super.init(frame: .zero)
         self.title = title
         isBordered = false
@@ -98,6 +110,47 @@ package final class UnreadBarMarkReadButton: NSButton {
     /// The first click on an inactive window only brings it forward: Mark as Read sends a receipt.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         false
+    }
+
+    /// The face reaches past the words by its padding on each side; the words keep their place.
+    override package var fittingSize: NSSize {
+        let words = super.fittingSize
+        return NSSize(width: words.width + 2 * TranscriptOverlayMetrics.unreadActionFacePadding, height: words.height)
+    }
+
+    /// Hears the pointer over the whole face while the window is key.
+    override package func updateTrackingAreas() {
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+        super.updateTrackingAreas()
+    }
+
+    /// The pointer came over the button.
+    override package func mouseEntered(with event: NSEvent) {
+        hovered = true
+    }
+
+    /// The pointer left the button.
+    override package func mouseExited(with event: NSEvent) {
+        hovered = false
+    }
+
+    /// A button taken out of the window forgets the pointer.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        hovered = false
+    }
+
+    /// The capsule face under the words: the label's ink at 12% under the pointer, 20% while held.
+    override package func draw(_ dirtyRect: NSRect) {
+        let held = cell?.isHighlighted == true
+        if hovered || held {
+            ink.withAlphaComponent(held ? 0.2 : 0.12).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+        }
+        super.draw(dirtyRect)
     }
 }
 
@@ -133,10 +186,13 @@ private final class UnreadSinceBarContent: NSView {
         let padding = UnreadSinceBar.padding
         let button = markRead.fittingSize
         let buttonWidth = button.width.rounded(.up)
+        // The face's padding reaches past the trailing padding's words, so the words stay where they rest.
+        let face = TranscriptOverlayMetrics.unreadActionFacePadding
+        let inset = TranscriptOverlayMetrics.unreadActionFaceInset
         markRead.frame = NSRect(
-            x: bounds.maxX - padding - buttonWidth, y: ((bounds.height - button.height) / 2).rounded(), width: buttonWidth, height: button.height.rounded(.up))
+            x: bounds.maxX - padding + face - buttonWidth, y: inset, width: buttonWidth, height: max(bounds.height - 2 * inset, button.height.rounded(.up)))
         let text = words.fittingSize
-        let available = max(markRead.frame.minX - padding - padding, 0)
+        let available = max(markRead.frame.minX + face - padding - padding, 0)
         let width = min(text.width.rounded(.up), available)
         words.frame = NSRect(x: padding - TranscriptOverlayMetrics.labelInset, y: ((bounds.height - text.height) / 2).rounded(), width: width, height: text.height.rounded(.up))
         jump.frame = NSRect(x: 0, y: 0, width: max(markRead.frame.minX - TranscriptOverlayMetrics.unreadActionGap, 0), height: bounds.height)

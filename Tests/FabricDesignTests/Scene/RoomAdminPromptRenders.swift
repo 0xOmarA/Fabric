@@ -12,6 +12,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct RoomAdminPromptRenders {
     /// Return refuses invalid values and the same field accepts the correction.
+    /// The field's frame keeps room for its focus halo; the drawn box is its alignment rectangle.
     @Test(arguments: [false, true]) func invalidRoomAdminInputStaysInItsPrompt(person: Bool) throws {
         // Arrange
         let question = PromptQuestion(
@@ -54,7 +55,6 @@ struct RoomAdminPromptRenders {
         // Assert
         #expect(!before && !invalidEnabled && afterReturn.isEmpty)
         #expect(textBeforeCorrection == invalid && field.text == valid)
-        // The field's frame keeps room for its focus halo; the drawn box is its alignment rectangle.
         let box = field.alignmentRect(forFrame: NSRect(origin: .zero, size: field.fittingSize))
         #expect(order.last === error && box.height == 45.5, "\(box)")
         #expect(error.isHidden && confirm.isEnabled && responses == [.alertFirstButtonReturn])

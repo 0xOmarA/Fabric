@@ -1,10 +1,10 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricPresentation
 import FabricRuntime
-import FabricStrings
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -140,7 +140,7 @@ struct SidebarRenders {
                     }
                 ),
             ]
-            var capsule: [String: Bool] = [:]
+            var capsule: [String: String] = [:]
             var headers: [String] = []
             var ringed: [String: Bool] = [:]
             var listed: [String: [[SidebarSectionID]]] = [:]
@@ -153,8 +153,7 @@ struct SidebarRenders {
                     listed[state, default: []].append(list.rows.compactMap { row in if case .header(let header) = row { header.section } else { nil } })
                 }
                 sections.append(list.rows.compactMap { row in if case .header(let header) = row { header.section } else { nil } })
-                // The capsule also offers unread conversations without a mention (C-421); this records the mentions one.
-                capsule[state] = !list.mentionsCapsule.isHidden && list.mentionsCapsule.shownCaption != L10n.listUnreadMessages()
+                capsule[state] = list.mentionsCapsule.isHidden ? nil : list.mentionsCapsule.shownCaption
                 headers.append(list.header.content.title)
                 ringed[state] = session.rail.tiles.contains { $0.plateBounds != nil && Self.visible($0, in: session.rail) }
             }
@@ -172,8 +171,10 @@ struct SidebarRenders {
         #expect(run.value.headers.first == "example.org")
         #expect(run.value.ringed["space"] == true && run.value.ringed["home"] == false)
         #expect(run.value.sections.last == [])
-        #expect(run.value.capsule["home-small"] == true)
-        #expect(run.value.capsule["home"] == false)
+        // Trail Planning's mention is below the small window's rows; at the standard size it is in view, and only
+        // unread conversations without a mention may lie below, which the capsule names as such (C-421).
+        #expect(run.value.capsule["home-small"] == "Unread mentions")
+        #expect(run.value.capsule["home"] == nil || run.value.capsule["home"] == "Unread messages")
         for output in run.value.outputs {
             #expect(GlassAudit.findings(in: output.sidecar).isEmpty, "\(output.sidecar.render): \(GlassAudit.findings(in: output.sidecar))")
         }
@@ -319,6 +320,86 @@ struct SidebarRenders {
         }
     }
 
+    /// The sidebar's filters and scopes side by side, in light and dark, at the default and the narrowest list width
+    /// (C-149, DESIGN.md 3.5.7): Home with no filter; the user tag Projects chosen, its two rooms only; the same tag
+    /// chosen inside Fabric Design, which holds neither, so the list explains the empty result and offers Clear filters;
+    /// the DMs view with Unread off and on. The native Filter menu cannot be drawn, so its model is read instead: the
+    /// account's tags listed and the chosen one checked, in Home and in the space.
+    @Test func filtersAndScopesRenderSideBySide() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "sidebar")
+
+        // Act
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
+            let session = corpus.session
+            let window = try #require(scene.composition.window)
+            await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: session)
+            let list = session.list
+            let space = try #require(corpus.manifest.rooms[.fabricDesign])
+            let rail = window.shell.rail
+            let projects = SidebarFilter(tag: "Projects")
+            let states: [(String, @MainActor () -> Void)] = [
+                ("filter-off", { list.setFilter(SidebarFilter()) }),
+                ("tag-projects", { rail.choose(.home); rail.onTab(.home); list.setFilter(projects) }),
+                ("space-tag-empty", { session.chooseFilter(.space(space)); list.setFilter(projects) }),
+                ("dms-unread-off", { list.setFilter(SidebarFilter()); rail.choose(.directMessages); rail.onTab(.directMessages) }),
+                ("dms-unread-on", { list.setFilter(SidebarFilter(unread: true)) }),
+            ]
+            var outputs: [RenderOutput] = []
+            var shown: [String: [RoomId]] = [:]
+            var menus: [String: [String]] = [:]
+            var emptyStates: [String: Bool] = [:]
+            var normal: CGFloat = 0
+            for narrowest in [false, true] {
+                if narrowest {
+                    normal = window.split.listItem.viewController.view.frame.width
+                    await scene.operate("scene.narrowestList") {
+                        window.split.splitView.setPosition(MainSplitViewController.listMinimum, ofDividerAt: 0)
+                        window.split.splitView.layoutSubtreeIfNeeded()
+                    }
+                }
+                for (state, change) in states where !narrowest || state != "filter-off" {
+                    await scene.operate("scene.\(state)", change)
+                    let name = narrowest ? "narrowest-\(state)" : state
+                    for appearance in RenderSet.a.appearances {
+                        try await ShellRenders.appear(appearance, in: scene)
+                        let key = try RenderKey(surface: "s4", state: name, appearance: appearance, size: .standard)
+                        outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    }
+                    shown[name] = list.shownRooms
+                    emptyStates[name] = list.view.subviews.contains { $0 is SidebarEmptyFilterView }
+                    if state.hasPrefix("tag") || state.hasPrefix("space") {
+                        let tags = list.filterMenu().items.compactMap(\.submenu).first
+                        menus[name] = tags?.items.map { "\($0.title)\($0.state == .on ? " (checked)" : "")" } ?? []
+                    }
+                }
+            }
+            _ = try DesignAudits.write(outputs, surface: "s4-filters", context: .other, into: folder)
+            return (outputs, shown, menus, emptyStates, normal)
+        }
+
+        // Assert
+        let (outputs, shown, menus, emptyStates, normal) = run.value
+        #expect(outputs.count == 18)
+        for output in outputs {
+            #expect(FileManager.default.fileExists(atPath: output.png.path))
+            #expect(GlassAudit.findings(in: output.sidecar).isEmpty, "\(output.sidecar.render): \(GlassAudit.findings(in: output.sidecar))")
+        }
+        #expect(normal > MainSplitViewController.listMinimum)
+        for state in ["tag-projects", "narrowest-tag-projects"] {
+            let rows = outputs.filter { $0.sidecar.render.state == state }.map { RenderedTranscript.listRows(in: $0.sidecar) }
+            #expect(rows.allSatisfy { listed in DesignCorpus.projectNames.allSatisfy { name in listed.contains { $0.hasPrefix(name) } } }, "\(state): \(rows)")
+            #expect((shown[state]?.count ?? 0) <= DesignCorpus.projectNames.count + 1, "\(state): \(String(describing: shown[state]))")
+        }
+        for state in ["space-tag-empty", "narrowest-space-tag-empty"] {
+            #expect(emptyStates[state] == true, "\(state): \(String(describing: shown[state]))")
+            #expect(menus[state]?.contains("Projects (checked)") == true, "\(state): \(String(describing: menus[state]))")
+        }
+        #expect(menus["tag-projects"]?.contains("Projects (checked)") == true)
+        #expect((shown["dms-unread-on"]?.count ?? 0) < (shown["dms-unread-off"]?.count ?? 0))
+        #expect((shown["filter-off"]?.count ?? 0) > (shown["tag-projects"]?.count ?? 0))
+    }
+
     /// Whether `tile` lies whole inside the rail's space region as scrolled.
     static func visible(_ tile: NSView, in rail: SpacesRailViewController) -> Bool {
         let region = rail.scrollingView
@@ -358,8 +439,8 @@ struct SidebarRun {
     let listed: [String: [[SidebarSectionID]]]
     /// The list header's name after each state.
     let headers: [String]
-    /// Whether the "Unread mentions" capsule showed after each state's renders.
-    let capsule: [String: Bool]
+    /// The capsule's caption after each state's renders, nil while it was hidden.
+    let capsule: [String: String]
     /// Whether a ringed space tile showed whole in the rail after each state's renders.
     let ringed: [String: Bool]
 }
