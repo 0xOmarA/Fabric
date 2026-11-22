@@ -2526,6 +2526,14 @@
     "bypass": "\\bclass\\s+(?:ToolbarBand|ToolbarBandView)\\s*[:{]"
   },
   {
+    "name": "AboutIdentityView",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReferenceWindowContent.swift"
+    ],
+    "call": "\\bAboutIdentityView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+AboutIdentityView\\s*[:{]"
+  },
+  {
     "name": "ReferenceTextView",
     "owners": [
       "Sources/FabricComponents/Forms/ReferenceWindowContent.swift"

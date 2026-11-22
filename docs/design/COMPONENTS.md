@@ -362,6 +362,9 @@ stay in the host. The gallery captures light and dark at 320 × 292 pt.
 `ReferenceSourceStatusView` uses the shared progress line and inline notice for the initial read, a missing event,
 and a read failure with its native Retry. The host retries only the account's local read and keeps the same window.
 
+`AboutIdentityView` fits a 64 pt icon, the name, the version and optional copyright at 284 pt. The host supplies
+the bundle values, font and inks. About uses the fixed native `ReferenceWindow` without a title bar separator.
+
 ## Recovery key card
 
 `RecoveryKeyCardView` displays the already formatted key in first run and Settings. It draws four groups per line
