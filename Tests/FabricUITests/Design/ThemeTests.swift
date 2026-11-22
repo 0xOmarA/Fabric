@@ -203,19 +203,18 @@ struct ThemeTests {
     }
 
     /// Aubergine is the default and the only built-in theme; another theme is only one the person brought in, chosen in
-    /// Settings › Appearance (D41, principle 18, 2.7.6): a running theme starts at Aubergine, Appearance's pop-up starts
-    /// on "Aubergine (default)" with nothing brought in, and no string of the string table, where the menus' titles
-    /// live, names or chooses a theme, so no menu or command chooses one.
+    /// Settings › Appearance (D41, principle 18, 2.7.6). A new Appearance pane starts on "Aubergine (default)" and
+    /// the app menu bar has no theme chooser. Keyboard Shortcuts can name the controls in Settings.
     @MainActor
-    @Test func builtInThemeIsTheDefault() throws {
+    @Test func builtInThemeIsTheDefault() {
         // Arrange
-        let table = try String(contentsOf: SpecTables.repositoryRoot.appending(path: "Localization/en.strings"), encoding: .utf8)
+        let menu = MainMenuBuilder.build(bindings: ShortcutBindings())
 
         // Act
         let running = RunningTheme()
         let pane = ThemeSettingsModel(actions: .inert)
-        let entries = table.components(separatedBy: "\n").filter { $0.hasPrefix("\"") }
-        let choosing = entries.filter { line in ["Theme", "Themes", "Sidebar Theme", "Aubergine"].contains { line.localizedCaseInsensitiveContains($0) } }
+        let entries = MainMenuTests.items(of: menu.menu).map(\.title)
+        let choosing = entries.filter { title in ["Theme", "Aubergine"].contains { title.localizedCaseInsensitiveContains($0) } }
 
         // Assert
         #expect(running.theme == .aubergine && running.changes == 0)
