@@ -131,7 +131,7 @@ struct MainMenuTests {
 
         // Assert
         #expect(favourites.count == PinnedShortcut.allCases.count)
-        #expect(assigned == .available && favourites.first.map { MenuKeyEquivalent(of: $0) } == custom)
+        #expect(assigned == .available && favourites.first.flatMap { MenuKeyEquivalent(of: $0) } == custom)
         #expect(favourites.dropFirst().allSatisfy { MenuKeyEquivalent(of: $0) == nil })
         #expect(after.flatMap { MenuKeyEquivalent(of: $0) } == nil)
         #expect(!conversation.items.contains { $0.action == FabricMenuAction.goToPinned.selector })

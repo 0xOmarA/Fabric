@@ -26,7 +26,7 @@ nonisolated package enum NavigationShortcuts {
 
     /// Opens Home with only unread conversations.
     package static let allUnreads = ShortcutCommand(
-        "navigation.allUnreads", title: .shortcutAllUnreads, keys: [MenuKeyEquivalent("a", [.command, .shift])],
+        "navigation.allUnreads", title: .key(.shortcutAllUnreads), keys: [MenuKeyEquivalent("a", [.command, .shift])],
         scope: .window, slackRows: [42], action: .fabric(.showAllUnreads, tag: 0))
 
     /// Moves focus to the next section.
