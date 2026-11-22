@@ -90,6 +90,7 @@ class Reading:
         self.seen = ""
         self.intervals: List[str] = []
         self.navigated_after: Optional[float] = None
+        self.while_empty = ""
 
     def line(self) -> str:
         c = self.c
@@ -106,6 +107,10 @@ class Reading:
             notes.append("EMPTY" + (f", shown {self.reselect_after:.2f} s after a second select"
                                     if self.reselect_after is not None else ", a second select did not help")
                          + f"; the window: {self.seen}")
+        if self.while_empty:
+            notes.append(f"while empty the transcript read {self.while_empty}")
+        if self.shown_after is None:
+            pass
         elif self.shown_after > SHOWN_BOUND:
             notes.append("SLOW" + (f"; longest intervals inside: {self.intervals}" if self.intervals else ""))
         return (f"{c['index']:3d} {kind:9s} {c['messages']:6d} msgs  first rows {when:>8s} ({self.count} rows, "
@@ -341,6 +346,12 @@ def time_open(t: Row, app: kit.App, report: Report, c: Dict[str, Any], watch: An
     while time.monotonic() < deadline:
         shown = [(stamp, count) for stamp, count in report.rows(room, started) if count > 0]
         reading.reads += 1
+        navigated = report.navigated(room, started)
+        if not shown and not reading.while_empty and navigated is not None and uptime_ns() - navigated > 400_000_000:
+            # What the person sees while the conversation shows no message yet (0.4 s after it opened).
+            seen = steps.conversation(app)
+            reading.while_empty = (f"{seen.texts[-4:]}" if seen.is_of(name) else f"not open yet: {seen.describe()}")[:300]
+            continue
         if shown:
             reading.shown_after = (shown[0][0] - started) / 1e9
             reading.count = shown[0][1]
