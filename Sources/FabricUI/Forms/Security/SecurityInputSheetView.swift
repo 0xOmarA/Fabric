@@ -259,13 +259,19 @@ package struct SecurityInputSheetView: View {
     /// clears the file.
     private func pickFile() {
         let take: @MainActor (URL?) -> Void = { chosen in
-            file = chosen
+            file = Self.file(after: chosen, keeping: file)
         }
         switch sheet {
         case .exportKeys: chooser.chooseExportDestination(suggestedName: SecurityPaneCopy.exportFileName, on: host.window, chosen: take)
         case .importKeys: chooser.chooseImportSource(on: host.window, chosen: take)
         case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .repair, .resetBackup: return
         }
+    }
+
+    /// The file after the chooser answered `chosen`: a new choice replaces `current`, and a cancelled chooser keeps it
+    /// (C-237, DESIGN §3.30.4).
+    static func file(after chosen: URL?, keeping current: URL?) -> URL? {
+        chosen ?? current
     }
 
     /// Starts the sheet's action and closes the sheet; `withoutKey` resets the backup without the recovery key.
