@@ -132,7 +132,7 @@ package final class ServerAdministrationSheet: FormSheetController {
     /// The parent's content height measured before the sheet attaches.
     private let initialParentHeight: CGFloat
     /// Keeps the sessions at the same position when the moderation controls refresh.
-    private let sessions = AppKitFormViewport(spacing: 8)
+    private let sessions = AppKitFormViewport(spacing: AppKitFormLayout.listEntryGap)
     /// The device content already mounted in the viewport.
     private var mountedDevices: [ServerAdministrationDevice] = []
     /// Identifies the newest complete request for this particular sheet.

@@ -24,6 +24,8 @@ package enum AppKitFormLayout {
     package static let roomNameHelpPitch: CGFloat = 18.5
     /// The distance among the recipient field, its suggestions and hints.
     package static let fieldBodyGap: CGFloat = 8
+    /// The space between consecutive entries of a form's scrolling list.
+    package static let listEntryGap: CGFloat = 8
 
     /// Keeps the room creation hint on its measured line pitch.
     package static func applyRoomNameHelpPitch(to label: NSTextField) {

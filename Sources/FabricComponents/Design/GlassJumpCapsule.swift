@@ -121,7 +121,7 @@ open class GlassJumpCapsule: NSGlassEffectView {
         guard !isHidden, let presentationHost, isDescendant(of: presentationHost), retirement == nil else { return }
         button.isEnabled = false
         animateOpacity(to: 0, from: nil, seconds: fade)
-        retirement = Task { @MainActor [weak self] in
+        retirement = ComponentTask.start { [weak self] in
             do {
                 try await wait()
             } catch {
