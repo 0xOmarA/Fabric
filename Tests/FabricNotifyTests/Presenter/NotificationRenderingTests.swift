@@ -174,15 +174,14 @@ struct NotificationRenderingTests {
         #expect(rendered["translated"]?[12].body != baseline[12].body)
     }
 
-    /// The privacy table's titles: a group room titles with the room and subtitles with the sender, a two-member
-    /// room titles with the sender, texts naming no room title "Fabric", and user text arrives isolated and intact.
-    @Test func titlesFollowTheRoomShapeAndUserTextIsAnArgument() {
+    /// The privacy table's titles follow the account's conversation kind and isolate every supplied name.
+    @Test func titlesFollowTheConversationKindAndUserTextIsAnArgument() {
         // Arrange
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
 
         // Act
         let group = renderer.render(Self.texts[0])
-        let direct = renderer.render(Self.texts[1])
+        let direct = renderer.render(Self.texts[1], accountForSubtitle: nil, isDirect: true)
         let activity = renderer.render(.activity(Self.me))
         let health = renderer.render(.accountPaused(Self.me))
 
@@ -248,7 +247,7 @@ struct NotificationRenderingTests {
         let directText = direct.shown(at: privacy, account: Self.me)
         let first = renderer.render(groupText, accountForSubtitle: Self.me.user)
         let second = renderer.render(groupText, accountForSubtitle: other)
-        let directNotice = renderer.render(directText, accountForSubtitle: Self.me.user)
+        let directNotice = renderer.render(directText, accountForSubtitle: Self.me.user, isDirect: true)
         let single = renderer.render(groupText)
 
         // Assert
@@ -261,7 +260,7 @@ struct NotificationRenderingTests {
             #expect(first.subtitle == "\u{2068}Bob\u{2069} · \u{2068}@me:example.org\u{2069}")
             #expect(second.subtitle == "\u{2068}Bob\u{2069} · \u{2068}@other:example.org\u{2069}")
             #expect(directNotice.title == "\u{2068}Bob\u{2069}" && directNotice.subtitle == "\u{2068}@me:example.org\u{2069}")
-            #expect(single.subtitle == "\u{2068}Bob\u{2069}" && renderer.render(directText).subtitle == nil)
+            #expect(single.subtitle == "\u{2068}Bob\u{2069}" && renderer.render(directText, accountForSubtitle: nil, isDirect: true).subtitle == nil)
             #expect(first.body == (privacy == .full ? "\u{2068}A note\u{2069}" : "New message"))
         }
     }
