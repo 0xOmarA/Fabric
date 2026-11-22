@@ -45,5 +45,7 @@ struct AppKitFormControlsGalleryTests {
         #expect(button.alignmentRectInsets.top == (enabled ? 5 : 0))
         #expect(feedback.arrangedSubviews == [mark, words, button])
         #expect(feedback.customSpacing(after: words) == 8)
+        let face = button.convert(button.faceBounds, to: column).insetBy(dx: 8, dy: 4)
+        #expect(GalleryInk.contrastingPixels(in: bitmap, rect: face, of: column) > 40)
     }
 }
