@@ -201,7 +201,8 @@ struct SidebarListTests {
         // Assert
         #expect(weights == cases.map(\.2))
         #expect(fonts[4] == fonts[0] && fonts[5] == fonts[0] && fonts[3] != fonts[0], "\(fonts)")
-        #expect(counts == ["2", nil, nil, "4", nil, nil, nil], "\(counts)")
+        // A room shows a count pill only for mentions (C-420); a direct message would show its unread count.
+        #expect(counts == ["2", nil, nil, nil, nil, nil, nil], "\(counts)")
     }
 
     /// A room the account asked to join (own membership `knock`) sits in Invitations after the invitations, whatever
@@ -301,7 +302,8 @@ struct SidebarListTests {
             (try Self.item("Muted selected", badge: .highlight(.exact(2)), alerts: .hidden), true, 1, nil),
             (try Self.item("Held", standing: .held(.removed)), false, muted, nil),
             (try Self.item("Held selected", standing: .held(.removed)), true, 1, nil),
-            (try Self.item("Plain", badge: .notify(.exact(3))), false, 1, 1),
+            // A mention: rooms show no count pill for plain unread messages (C-420).
+            (try Self.item("Plain", badge: .highlight(.exact(3))), false, 1, 1),
         ]
 
         // Act
