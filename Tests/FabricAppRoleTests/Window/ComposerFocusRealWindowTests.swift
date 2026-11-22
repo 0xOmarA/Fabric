@@ -183,7 +183,7 @@ struct ComposerFocusRealWindowTests {
         // Arrange
         let open = try await Self.launch()
         await open.scene.settled { open.session.open(open.rooms[1], origin: .pointer) }
-        await open.scene.settle { open.controller.pane.composer?.model.room == open.rooms[1] }
+        await open.scene.settle { open.controller.pane.composer?.model.room == open.rooms[1] && !open.controller.paneCurtainShows }
         open.window.layoutIfNeeded()
         let composer = try #require(open.controller.pane.composer)
 
