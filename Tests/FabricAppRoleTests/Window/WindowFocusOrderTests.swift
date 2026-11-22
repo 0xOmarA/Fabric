@@ -546,13 +546,18 @@ struct WindowFocusOrderTests {
         return section
     }
 
-    /// The enabled buttons the window draws under `root`.
+    /// The enabled buttons the window draws under `root`, outside any control that is one stop of the loop.
     static func buttons(under root: NSView) -> [NSButton] {
         root.subviews.flatMap { view -> [NSButton] in
             guard !view.isHidden else {
                 return []
             }
             let own: [NSButton] = (view as? NSButton).map { $0.isEnabled && $0.frame.width > 0 && $0.frame.height > 0 ? [$0] : [] } ?? []
+            // A control other than a button (the transcript's table) is one stop with everything in it, as the loop
+            // takes it (`KeyViewLeaf`, 3.32.5): what it holds is reached by its own keys, not by Tab.
+            guard view is NSButton || !(view is NSControl) else {
+                return own
+            }
             return own + buttons(under: view)
         }
     }
