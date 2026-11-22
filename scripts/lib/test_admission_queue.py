@@ -213,12 +213,19 @@ target, test, location = {
 identity = f'{target}.Contract/{test}()'
 full_id = f'{identity}/{location}:3:5'
 mode = Path('Sources/Math/Answer.swift').read_text().strip()
+if mode == '// dropped retry bundle' and suite == 'integration':
+    products = Path('.build/toy-test-products')
+    if repeat and not products.exists():
+        sys.exit('test.sh: integration: test targets without a bundle in .build/b: OtherTests')
+    if not (repeat or focused or narrow):
+        products.unlink()
 chosen = not (narrow or focused) or (mode != '// empty filter' and any(re.search(p, full_id) for p in patterns))
 stream = suite + '-fixture'
 quiet = Path('.tools/testq/state/quiet').exists()
 failures = {
     '// permanent failure': suite == 'integration',
     '// first run only': suite == 'integration' and not quiet,
+    '// dropped retry bundle': suite == 'integration' and not repeat,
     '// outside several': suite in ('integration', 'system') and not repeat,
     '// outside stays red': suite == 'integration',
     '// mixed reach': suite in ('unit', 'integration'),
@@ -313,7 +320,7 @@ class AdmissionQueueTests(unittest.TestCase):
                    "import unittest\nclass Smoke(unittest.TestCase):\n def test_acceptance(self): self.assertEqual(2+2,4)\n")
         self.write("scripts/gen-strings.rb", "#!/usr/bin/ruby\nexit(0)\n", executable=True)
         self.write("scripts/lint.sh", "#!/bin/sh\nexit 0\n", executable=True)
-        self.write("scripts/prebuild.sh", "#!/bin/sh\nexit 0\n", executable=True)
+        self.write("scripts/prebuild.sh", "#!/bin/sh\nmkdir -p .build && touch .build/toy-test-products\n", executable=True)
         self.write("scripts/test-target.sh", """#!/bin/sh
 while [ "$#" -gt 0 ]; do
     if [ "$1" = --filter ]; then shift; echo "Suite $1 passed"; fi
@@ -773,23 +780,53 @@ done
         self.assertEqual(self.audit_state()["landings"], rows)
         self.assertIn("Publication frozen", (self.state / "status.txt").read_text())
 
-    def test_following_holds_on_a_missing_report_across_restart(self):
+    def test_following_keeps_admitting_while_a_report_is_missing_and_recovers(self):
         # Arrange
         self.follower_setup()
         self.submit("first", "Sources/Math/Answer.swift", "// missing audit report\n")
 
         # Act
-        failed = self.follow(check=False)
+        self.follow()
+        first_tip = self.remote_ref("develop")
+        second = self.submit("second", "Sources/Math/Answer.swift", "// four\n")
+        self.follow()
         tip = self.remote_ref("develop")
-        self.submit("second", "Sources/Math/Second.swift", "second\n")
-        restarted = self.follow(check=False)
 
         # Assert
-        self.assertEqual(failed.returncode, 1, failed.stdout)
-        self.assertEqual(restarted.returncode, 1, restarted.stdout)
-        self.assertIn("missing full-check evidence", self.audit_state()["hold"])
-        self.assertEqual(self.remote_ref("develop"), tip)
+        self.assertIn("missing full-check evidence", self.audit_state()["evidence_hold"]["reason"])
+        self.assertEqual(self.audit_state()["evidence_hold"]["candidate"], first_tip)
+        self.assertEqual(self.git("merge-base", tip, second), second)
         self.assertEqual(self.remote_ref("green"), self.base)
+        self.advance_fixture_clock()
+        self.follow()
+        self.assertIsNone(self.audit_state()["evidence_hold"])
+        self.assertEqual(self.remote_ref("green"), tip)
+
+    def test_following_recovers_an_old_missing_retry_report_on_the_same_tip(self):
+        self.follower_setup()
+        self.change_audit_state(hold="missing quiet retry report for integration 1122-202030-cf00",
+                                active={"candidate": self.base, "folder": "audit-old"}, last_start=0)
+
+        output = self.follow().stdout
+
+        self.assertIn("audit resumed:", output)
+        self.assertIsNone(self.audit_state()["evidence_hold"])
+        self.assertIsNone(self.audit_state()["hold"])
+        self.assertEqual(self.remote_ref("green"), self.base)
+
+    def test_following_rebuilds_missing_retry_bundles_before_running(self):
+        self.follower_setup()
+        self.submit("first", "Sources/Math/Answer.swift", "// dropped retry bundle\n")
+
+        self.follow()
+
+        folder, = self.state.glob("audit-*")
+        retry = (folder / "retry.log").read_text()
+        self.assertIn("test targets without a bundle", retry)
+        self.assertRegex(retry, r"ADMISSION JOB retry-build \S+")
+        self.assertEqual(retry.count("ADMISSION JOB integration "), 2)
+        self.assertEqual(self.remote_ref("green"), self.remote_ref("develop"))
+        self.assertFalse(self.audit_state().get("evidence_hold"))
 
     def test_following_records_a_failure_already_on_green_without_reverting(self):
         # Arrange

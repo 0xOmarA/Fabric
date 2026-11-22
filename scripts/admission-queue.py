@@ -760,7 +760,8 @@ class Queue:
             transcripts[job] = excerpt
         if retry.exists():
             log = retry.read_text()
-            for name, job in re.findall(rf"^ADMISSION JOB (\w+) ({JOB_ID})$", log, re.MULTILINE):
+            jobs = dict(re.findall(rf"^ADMISSION JOB (\w+) ({JOB_ID})$", log, re.MULTILINE))
+            for name, job in jobs.items():
                 metadata = self.job_metadata(job)
                 seconds = metadata["ended"] - metadata["started"] if metadata and (
                     metadata.get("ended") and metadata.get("started")) else None
@@ -1410,6 +1411,12 @@ class DevelopAudit:
         self.q.event("audit hold", reason)
         raise Blocked(reason)
 
+    def defer_check(self, reason):
+        active = self.data.get("active")
+        candidate = active["candidate"] if active else self.data["tip"]
+        self.save(hold=None, active=None, evidence_hold={"candidate": candidate, "reason": reason})
+        self.q.event("audit hold", reason)
+
     def open(self):
         self.q.check_scratch_available(self.scratch)
         if self.data is None:
@@ -1426,10 +1433,14 @@ class DevelopAudit:
                 self.save(landings=self.prior_landings(green, tip))
         if self.data["scratch"] != str(self.scratch):
             raise Blocked("use the audit checkout recorded in the journal")
-        if self.data.get("hold"):
-            raise Blocked(self.data["hold"])
+        if reason := self.data.get("hold"):
+            if not reason.startswith(("missing full-check evidence", "missing or incomplete full-check evidence",
+                                      "missing quiet retry evidence", "missing quiet retry report",
+                                      "missing verdict for interrupted whole check")):
+                raise Blocked(reason)
+            self.defer_check(reason)
         if self.data.get("active") and not self.data.get("advance"):
-            self.halt(f"missing verdict for interrupted whole check {self.data['active']['candidate']}")
+            self.defer_check(f"missing verdict for interrupted whole check {self.data['active']['candidate']}")
         if self.data.get("advance"):
             self.advance_green()
         elif not self.data["checkpoint"] and not self.data.get("red"):
@@ -1536,6 +1547,8 @@ class DevelopAudit:
         notes = []
         if red:
             notes.append("develop is red: " + ", ".join(test for tests in red["tests"].values() for test in tests))
+        if evidence := self.data.get("evidence_hold"):
+            notes.append("Audit evidence pending: " + evidence["reason"])
         if self.data.get("hold"):
             notes.append("Publication frozen: " + self.data["hold"])
         elif self.data.get("advance"):
@@ -1562,7 +1575,8 @@ class DevelopAudit:
             if actual != expected:
                 self.halt(f"foreign tip for local {ref}: {actual}; journal expects {expected}")
         now = time.time()
-        if not self.running and self.data["checkpoint"] != tip and now - self.data["last_start"] >= AUDIT_INTERVAL:
+        needs_check = self.data["checkpoint"] != tip or self.data.get("evidence_hold")
+        if not self.running and needs_check and now - self.data["last_start"] >= AUDIT_INTERVAL:
             self.require_refs(DEVELOP, tip)
             self.require_refs(GREEN, self.data["checkpoint"])
             self.q.checkout(tip, self.scratch)
@@ -1585,31 +1599,35 @@ class DevelopAudit:
         self.running = None
         self.q.verify_scratch(tip, self.scratch)
         self.require_refs(DEVELOP, self.data["tip"])
-        log = (folder / "check.log").read_text(errors="replace")
+        try:
+            log = (folder / "check.log").read_text(errors="replace")
+        except OSError:
+            return self.defer_check(f"missing whole-check log for {tip} ({folder})")
         if code == 0:
             if not self.q.full_check_proven(log, self.scratch):
-                self.halt(f"missing full-check evidence for {tip} ({folder})")
+                return self.defer_check(f"missing full-check evidence for {tip} ({folder})")
             self.certify(tip, log)
             return
         try:
             failures = self.q.failed_suites(log, self.scratch)
         except GateWaiting as error:
-            self.halt(f"missing or incomplete full-check evidence for {tip}: {error} ({folder})")
+            return self.defer_check(f"missing or incomplete full-check evidence for {tip}: {error} ({folder})")
         if not failures:
-            self.halt(f"whole check has no attributable assertions for {tip} ({folder})")
+            return self.defer_check(f"whole check has no attributable assertions for {tip} ({folder})")
         tests = {suite: sorted({test["id"] for test in group}) for suite, (_, _, group) in failures.items()}
         # Record the first failure before the retry, even if that retry is green.
         self.q.event("whole check retry", f"{tip} {tests} ({folder})")
         with self.q.quiet(self.q.args.quiet_seconds or 3600) as quiet:
             if not quiet or STOP:
-                self.halt(f"whole-check quiet retry interrupted for {tip} ({folder})")
+                return self.defer_check(f"whole-check quiet retry interrupted for {tip} ({folder})")
             rc, retry_log = self.q.stage("retry", tip, folder, "--quiet-held", *tests, scratch=self.scratch)
             self.q.verify_scratch(tip, self.scratch)
             if self.q.quiet_command("show") != quiet:
-                self.halt(f"whole-check quiet retry lost quiet for {tip} ({folder})")
+                return self.defer_check(f"whole-check quiet retry lost quiet for {tip} ({folder})")
         repeats = self.jobs(retry_log)
+        repeats.pop("retry-build", None)
         if rc not in (0, 1) or repeats.keys() != tests.keys():
-            self.halt(f"missing quiet retry evidence for {tip} ({folder})")
+            return self.defer_check(f"missing quiet retry evidence for {tip} ({folder})")
         found = {}
         for suite, job in repeats.items():
             report = self.q.job_report(job, self.scratch)
@@ -1618,7 +1636,7 @@ class DevelopAudit:
             executed = self.executed(report)
             failed = {test["id"] for test in self.q.assertion_failures(report)}
             if not expected <= executed or not report or (not report.get("passed") and not failed):
-                self.halt(f"missing quiet retry report for {suite} {job} ({folder})")
+                return self.defer_check(f"missing quiet retry report for {suite} {job} ({folder})")
             if failed:
                 found[suite] = sorted(failed)
             self.finding(tip, suite, tests[suite], first_job=first_job, retry_job=job, repeated=bool(failed))
@@ -1626,7 +1644,7 @@ class DevelopAudit:
             self.certify(tip, log, retries=repeats)
             return
         if not found:
-            self.halt(f"quiet retry verdict disagrees with reports for {tip} ({folder})")
+            return self.defer_check(f"quiet retry verdict disagrees with reports for {tip} ({folder})")
         combined = {suite: sorted(set(tests[suite]) | set(found.get(suite, ()))) for suite in tests}
         self.save(active=None, red={"candidate": tip, "folder": folder.name, "tests": combined})
         self.q.event("develop is red", f"{tip} {combined} ({folder})")
@@ -1676,9 +1694,15 @@ class DevelopAudit:
         rows = [row for row in self.data["landings"] if not self.q.ancestor(row["commit"], after)]
         repair = self.data.get("repair")
         fixed = repair and repair.get("published") and self.q.ancestor(repair["commit"], after)
+        evidence = self.data.get("evidence_hold")
+        recovered = evidence and "source" not in result and self.q.ancestor(evidence["candidate"], after)
         self.save(checkpoint=after, landings=rows, advance=None, active=None,
+                  evidence_hold=None if recovered else evidence,
                   red=None if fixed else self.data.get("red"), repair=None if fixed else repair)
         self.q.event("certified", f"green {after}; {len(rows)} later heads still uncertified")
+
+        if recovered:
+            self.q.event("audit resumed", f"{after} supplied the missing evidence")
 
     def publish(self, record):
         base, candidate = record["base"], record["candidate"]
