@@ -437,7 +437,9 @@ extension MainWindowController {
                     return true
                 }
                 return Array(eligible.prefix(RoomRoleMemberPicker.resultLimit).map { person in
-                    let name: UserText? = if case .named(let name) = person.label { name } else { nil }
+                    // The picker shows each person's user ID under their name, so a name the room disambiguates with
+                    // that ID ("Sam (@sam:example.org)") is shown without it.
+                    let name: UserText? = if case .named(let name) = person.label { Self.withoutOwnID(name, of: person.id) } else { nil }
                     let photo: MxcUri? = if case .media(let photo) = person.avatar { photo } else { nil }
                     return PersonSuggestion(user: person.id, displayName: name, showsUserID: true, photo: photo)
                 })
@@ -848,6 +850,14 @@ extension MainWindowController {
     /// Every button under `view`, depth first in subview order: the order of the card's rows.
     private static func buttons(in view: NSView) -> [NSButton] {
         view.subviews.flatMap { child in [child as? NSButton].compactMap(\.self) + buttons(in: child) }
+    }
+
+    /// `name` without the " (user ID)" the room's disambiguation appends for `user`.
+    nonisolated private static func withoutOwnID(_ name: UserText, of user: UserId) -> UserText {
+        let shown = name.revealForDisplay()
+        let suffix = " (\(user.rawValue))"
+        guard shown.hasSuffix(suffix), shown.count > suffix.count else { return name }
+        return UserText(String(shown.dropLast(suffix.count)))
     }
 
     /// The name the open details give `user`, else the ID.
