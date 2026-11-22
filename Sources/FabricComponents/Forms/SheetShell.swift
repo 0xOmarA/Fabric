@@ -50,6 +50,8 @@ nonisolated package enum SheetBodyFit: Equatable, Sendable {
 nonisolated package enum SheetShellMetrics {
     /// The content inset at each edge.
     package static let padding: CGFloat = 24
+    /// The corner radius macOS gives an attached sheet's window, measured from its drawn corner (C-430).
+    package static let windowRadius: CGFloat = 16
     /// The dialog's close hit target.
     package static var closeTarget: CGFloat { FormTitleBarStyle.closeTarget }
     /// The dialog's close target inset from the outside edge.
@@ -286,4 +288,18 @@ extension EnvironmentValues {
     /// True inside a sheet's body, whose own gaps (between rows and above the footer) replace the gap a Settings row
     /// leaves under itself in a pane.
     @Entry package var isInSheetBody = false
+}
+
+/// A sheet's edge.
+extension View {
+    /// A ring just inside the sheet window's rounded edge, so the sheet reads as raised over its dimmed parent window in
+    /// dark, where the two surfaces are a few levels apart (C-430).
+    package func sheetEdge(_ colour: Color, width: CGFloat) -> some View {
+        overlay {
+            RoundedRectangle(cornerRadius: SheetShellMetrics.windowRadius, style: .continuous)
+                .strokeBorder(colour, lineWidth: width)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
 }
