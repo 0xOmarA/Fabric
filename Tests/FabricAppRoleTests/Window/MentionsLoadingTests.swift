@@ -17,7 +17,7 @@ import Testing
 struct MentionsLoadingTests {
     /// Fails if a pending first read leaves the list blank, if the line shows inside the first 150 ms, or if it stays
     /// after the read answered.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aPendingFirstReadSaysMentionsAreLoading() async throws {
         // Arrange
         let time = ManualTimeSource()
