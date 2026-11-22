@@ -687,10 +687,11 @@ extension TimelineViewController {
     /// A frame in between showed the thread's message missing with the rows under it (row B45, 2026-11-22).
     private func prepareVisibleRows() {
         let visible = scrollView.contentView.documentVisibleRect
-        guard !visible.isEmpty, !table.preparedContentRect.contains(visible) else {
+        guard !visible.isEmpty else {
             return
         }
         table.prepareContent(in: visible)
+        table.layoutSubtreeIfNeeded()
     }
 
     /// The position of the folded line that `anchor`, a folded line the update renamed, became: a folded line is named by
