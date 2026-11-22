@@ -29,7 +29,6 @@ struct VerificationStepsAccessibilityTests {
     /// step is built for the client, reads at least one text, and has no control that reads as nothing.
     @Test func everyStepReadsItsWordsAndControls() async throws {
         // Arrange
-        let application = try #require(AccessibilityElement(NSApplication.shared))
         let point = try Curve25519PublicKey(validating: [9] + Array(repeating: 0, count: 31))
         let agreement = SasAgreement(side: .accepter, keyAgreement: .curve25519HkdfSha256, mac: .v2, shortCodes: [.emoji, .decimal], canonicalStart: [])
         let codes = SasCodes(emoji: SasEmojiCode(bytes: [0, 1, 2, 3, 4, 5]), decimals: SasDecimalCode(bytes: [1, 2, 3, 4, 5]))
@@ -48,8 +47,8 @@ struct VerificationStepsAccessibilityTests {
         var silent: [String] = []
 
         // Act
-        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
-        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
         for (name, phase) in phases {
             let model = VerificationSheetModel(
                 flow: VerificationFlowSnapshot(id: Self.flowID, phase: phase), gateway: ScriptedVerificationGateway { .accepted }, languages: ["en"],

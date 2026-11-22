@@ -245,11 +245,11 @@ package enum SuiteDriverCommands {
     /// only the first request for the tree sends it (`prepare`), never the listener on its own. The windows' content is
     /// laid out again so the tree is built as soon as SwiftUI can.
     package static func announceClient(to application: NSApplication) {
-        guard !announced, let app = AccessibilityElement(application) else {
+        guard !announced else {
             return
         }
         announced = true
-        _ = app.set("AXEnhancedUserInterface", to: NSNumber(value: true))
+        AssistiveClient.announce()
         for window in application.windows {
             window.contentView?.layoutSubtreeIfNeeded()
         }

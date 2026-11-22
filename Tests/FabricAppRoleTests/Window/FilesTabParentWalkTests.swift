@@ -15,9 +15,8 @@ struct FilesTabParentWalkTests {
     @Test func everyFileNamesTheGroupThatListsIt() async throws {
         // Arrange
         let (open, tab) = try await FilesTabPointerTests.filesTab()
-        let application = try #require(AccessibilityElement(NSApplication.shared))
-        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
-        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
         _ = await open.scene.rest()
         let grid = try #require(AccessibilityElement(tab.gridArea))
 
