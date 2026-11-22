@@ -97,6 +97,8 @@ package final class RoomPaneController: NSViewController {
     package var showSource: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Report… on a row: the window's report form for the event.
     package var reportEvent: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Mark Unread from Here on a message of the conversation's timeline.
+    package var markUnreadFrom: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Asks for consent before sending a message that was held and then kept unencrypted.
@@ -562,7 +564,8 @@ extension RoomPaneController: TimelineActionHandling {
         case .viewReactions:
             // The timeline shows the list itself (`TimelineViewController.showReactions`); nothing reaches the app.
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails,
+            .markUnreadFromHere:
             break
         }
         guard let event = item.shownEvent else {
@@ -613,6 +616,12 @@ extension RoomPaneController: TimelineActionHandling {
             showSource(event, timeline)
         case .report:
             reportEvent(event, timeline)
+        case .markUnreadFromHere:
+            // The conversation's own line: a thread's rows never offer it (`TimelineRowAction.available`).
+            guard timeline.thread == .main else {
+                return
+            }
+            markUnreadFrom(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
             .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions, .pollDetails:
@@ -728,7 +737,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
             .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll,
-            .viewReactions, .pollDetails:
+            .viewReactions, .pollDetails, .markUnreadFromHere:
             break
         }
     }

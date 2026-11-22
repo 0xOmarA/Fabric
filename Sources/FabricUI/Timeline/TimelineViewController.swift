@@ -1355,6 +1355,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.actions.markRead(model.key)
     }
 
+    /// The conversation of this timeline was marked unread from one of its messages: the New line and the bar move to it
+    /// with the store's next answer.
+    package func conversationMarkedUnread() {
+        model?.markedUnread()
+    }
+
     /// Escape in the transcript with no message chosen marks the conversation read while it has unread messages (Slack's
     /// Escape, the lead's decision for R10); false when there is nothing to mark, so the key goes on.
     func escapeMarksRead() -> Bool {

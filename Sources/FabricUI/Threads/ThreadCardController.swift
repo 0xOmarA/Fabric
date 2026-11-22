@@ -524,7 +524,7 @@ package final class ThreadCardController: NSViewController {
         case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport,
             .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,
-            .viewReactions, .pollDetails:
+            .viewReactions, .pollDetails, .markUnreadFromHere:
             fallback?.perform(action, on: item, in: key)
         }
     }

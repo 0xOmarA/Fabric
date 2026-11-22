@@ -20,11 +20,16 @@ struct ScopeWalk: Sendable {
     let receipts: [OwnReceiptKeyRow]
     /// The own join transition term.
     let join: JoinTerm
+    /// The main timeline's position when the room is marked unread from a message (Mark Unread from Here): just before
+    /// that message, below the receipts. Only counts and the New line read it (`MarkedUnreadReading.honoured`); PN's
+    /// ledger never does, so marking a room unread never notifies again what was read.
+    var marked: EffectiveReadPosition? = nil
 
-    /// Reads the terms known before walking: the main sequence, the own receipts and the own join term.
-    static func prepare<Store: UnreadReading & ~Copyable>(room: RoomNid, account: UserId, in store: borrowing Store)
-        throws(StoreFailure) -> ScopeWalk
-    {
+    /// Reads the terms known before walking: the main sequence, the own receipts and the own join term, and the boundary
+    /// of a room marked unread from a message when `markedUnread` is `.honoured`.
+    static func prepare<Store: UnreadReading & ~Copyable>(
+        room: RoomNid, account: UserId, markedUnread: MarkedUnreadReading = .ignored, in store: borrowing Store
+    ) throws(StoreFailure) -> ScopeWalk {
         let main = try store.query(MainSequenceQuery.ofRoom, room).first?.sequence
         let own: UserNid? =
             switch try store.lookup(account) {
@@ -35,7 +40,25 @@ struct ScopeWalk: Sendable {
         let join = try main.map { sequence throws(StoreFailure) in
             try JoinTerm.resolve(room: room, account: account, main: sequence, in: store)
         } ?? .absent
-        return ScopeWalk(room: room, main: main, own: own, receipts: receipts, join: join)
+        var walk = ScopeWalk(room: room, main: main, own: own, receipts: receipts, join: join)
+        if case .honoured = markedUnread, let main {
+            walk.marked = try markedPosition(room: room, main: main, in: store)
+        }
+        return walk
+    }
+
+    /// The position just before the message the room is marked unread from: the key of the item before it in main, or
+    /// the start of the sequence when it is the oldest stored; nil without a boundary placed in main.
+    private static func markedPosition<Store: UnreadReading & ~Copyable>(room: RoomNid, main: SequenceID, in store: borrowing Store)
+        throws(StoreFailure) -> EffectiveReadPosition?
+    {
+        guard let boundary = try MarkedUnreadFlag.boundary(room: room, in: store), case .interned(let reference) = try store.lookup(boundary),
+            let slot = try store.query(UnreadEventSlotQuery.ofEvent, reference.nid).first, slot.sequence == main
+        else {
+            return nil
+        }
+        let before = try store.query(MainItemsBeforeQuery.page, Parameters(main, slot.key)).first?.key
+        return EffectiveReadPosition(key: before ?? OrderKey(major: .min), term: .markedUnread(reference.nid))
     }
 
     /// Whether the user has any own read receipt row for `scope`, resolved or not (the `ownReceiptUnknown`
@@ -44,8 +67,15 @@ struct ScopeWalk: Sendable {
         receipts.contains { $0.thread.covers(scope) }
     }
 
-    /// The greatest of the receipt and join terms of `scope`.
+    /// The greatest of the receipt and join terms of `scope`; for main in a room marked unread from a message, the
+    /// greater of that boundary and the join term instead, so the receipts above it count as unread again.
     func bound(for scope: TimelineScope) -> EffectiveReadPosition? {
+        if case .main = scope, let marked {
+            guard case .at(let key, let event) = join, key > marked.key else {
+                return marked
+            }
+            return EffectiveReadPosition(key: key, term: .ownJoin(event))
+        }
         let receipt = receipts.filter { $0.thread.covers(scope) }.compactMap(\.resolved).max()
             .map { EffectiveReadPosition(key: $0, term: .receipt) }
         let joined: EffectiveReadPosition? =
@@ -66,6 +96,8 @@ struct ScopeWalk: Sendable {
     ) throws(StoreFailure) -> WalkEnd {
         let bound = bound(for: scope)
         let fallback: ReadPositionResult = bound.map(ReadPositionResult.at) ?? .beforeEverything
+        // A room marked unread from a message stays so above the person's own messages: the mark is their explicit word.
+        let ownStops = !(scope == .main && marked != nil)
         guard let main else {
             return .positioned(fallback)
         }
@@ -77,7 +109,7 @@ struct ScopeWalk: Sendable {
                     guard case .event(let event) = item.content, event.thread == .main else {
                         continue
                     }
-                    if let outcome = try step(event, bound: bound, fallback: fallback, visit: visit) {
+                    if let outcome = try step(event, bound: bound, ownStops: ownStops, fallback: fallback, visit: visit) {
                         return outcome
                     }
                 }
@@ -91,7 +123,7 @@ struct ScopeWalk: Sendable {
                 guard case .event(let event) = item.content else {
                     continue
                 }
-                if let outcome = try step(event, bound: bound, fallback: fallback, visit: visit) {
+                if let outcome = try step(event, bound: bound, ownStops: ownStops, fallback: fallback, visit: visit) {
                     return outcome
                 }
             }
@@ -99,16 +131,16 @@ struct ScopeWalk: Sendable {
         }
     }
 
-    /// One event of the walk: the position when the event is at or below the bound or is an own message,
-    /// otherwise the visitor's decision.
+    /// One event of the walk: the position when the event is at or below the bound or is an own message (unless
+    /// `ownStops` is false), otherwise the visitor's decision.
     private func step(
-        _ event: ScopeEvent, bound: EffectiveReadPosition?, fallback: ReadPositionResult,
+        _ event: ScopeEvent, bound: EffectiveReadPosition?, ownStops: Bool, fallback: ReadPositionResult,
         visit: (ScopeEvent) throws(StoreFailure) -> WalkStep
     ) throws(StoreFailure) -> WalkEnd? {
         if let bound, event.key <= bound.key {
             return .positioned(.at(bound))
         }
-        if event.sender == own, event.category == .message {
+        if ownStops, event.sender == own, event.category == .message {
             return .positioned(.at(EffectiveReadPosition(key: event.key, term: .ownEvent(event.nid))))
         }
         switch try visit(event) {
