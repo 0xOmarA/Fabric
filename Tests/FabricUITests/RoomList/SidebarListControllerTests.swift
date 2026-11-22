@@ -74,6 +74,7 @@ struct SidebarListControllerTests {
         window.close()
     }
 
+    /// A tag filter offers its reset (Rows C-141).
     @Test func emptyFiltersNameTheirScopeAndExposeOnlyAvailableActions() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -98,7 +99,6 @@ struct SidebarListControllerTests {
         #expect(state()?.button == nil)
         list.setFilter(.init(tag: "Work"))
         await window.run { state()?.accessibilityLabel() == "No Conversations Tagged Work" }
-        // A tag filter offers its reset (Rows C-141).
         #expect(state()?.button?.title == L10n.searchPageClearFilters())
 
         list.setFilter(.init())
@@ -1063,6 +1063,7 @@ struct SidebarListControllerTests {
     /// centred 8 pt above the pane's foot or above the footer boundary when it shows (3.4.8, C36); clicking it scrolls
     /// that row into view and the capsule
     /// and its host go.
+    /// With the mention in view the capsule stops offering it: it goes, or offers the unread rooms still below (C-421).
     @Test func mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -1096,7 +1097,6 @@ struct SidebarListControllerTests {
         list.mentionsCapsule.button.performClick(nil)
         window.window.layoutIfNeeded()
         let visible = list.table.rows(in: list.table.visibleRect)
-        // With the mention in view the capsule stops offering it: it goes, or offers the unread rooms still below (C-421).
         let offersMentionAfter = !list.mentionsCapsule.isHidden && list.mentionsCapsule.shownCaption == mentionCaption
         window.close()
         await store.release()
