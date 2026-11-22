@@ -273,6 +273,8 @@ package final class InviteSheetController: FormSheetController {
         if !reaching.isEmpty {
             hints.addArrangedSubview(FormKit.label(FormsCopy.guestInviteHint, font: FormKit.helpFont, ink: .metaText, lines: 2))
         }
+        // The hints sit inside the scrolling body, whose change of height never reaches the sheet's layout by itself.
+        editingViewport?.fit(inParent: availableParentHeight)
     }
 
     /// Adds the chosen people. What is still typed in the field becomes chips first, so no one typed is dropped, and a

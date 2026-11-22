@@ -185,11 +185,15 @@ enum SetupNoticeRow {
     @MainActor
     private static func glyphLineRow(_ text: String, colour: ColourRole, links: [SetupLink], host: SetupPageView) -> SetupRow {
         let font = SetupText.fieldLineFont
-        let line = SetupTextMetrics.captionLineHeight
-        let label = SetupLabel(SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: line))
-        return SetupNoticeLayout.warning(
-            label, ink: FabricColor.color(colour), lineHeight: line, font: font, width: host.rowWidth,
-            actions: buttons(links, font: font, host: host))
+        let label = SetupLabel(
+            SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: InlineNoticeView.fieldLineHeight))
+        let notice = InlineNoticeView(
+            sentence: label, tint: FabricColor.color(colour),
+            placement: .field(textInset: label.inkInset, fontDescender: font.descender), actions: buttons(links, font: font, host: host))
+        return SetupRow(kind: .fieldLine, height: notice.height(forWidth: host.rowWidth), views: [notice]) { frame in
+            notice.frame = frame
+            notice.layoutSubtreeIfNeeded()
+        }
     }
 
     /// The links and their existing native actions.
