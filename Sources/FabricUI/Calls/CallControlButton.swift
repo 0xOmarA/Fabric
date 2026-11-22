@@ -66,17 +66,13 @@ package class CallPressableButton: ActionButtonView {
     package let pointerHand = PointerHand()
     /// Hears each change of the pressed state.
     var onPressedChange: () -> Void = {}
-    /// The last drawn state, coalescing reports from the cell's two highlight paths.
-    private var drawnPressed = false
 
     /// A button with the hand installed.
     override package init(frame: NSRect) {
         super.init(frame: frame)
         pointerHand.install(on: self)
-        (cell as? SetupPointerButtonCell)?.highlightChanged = { [weak self] pressed in
-            guard let self, pressed != self.drawnPressed else { return }
-            self.drawnPressed = pressed
-            self.onPressedChange()
+        (cell as? CallPressableCell)?.changed = { [weak self] in
+            self?.onPressedChange()
         }
     }
 
@@ -87,12 +83,27 @@ package class CallPressableButton: ActionButtonView {
 
     /// The cell that reports the highlight.
     override package class var cellClass: AnyClass? {
-        get { SetupPointerButtonCell.self }
+        get { CallPressableCell.self }
         set {}
     }
 
     /// Whether AppKit holds the button pressed now.
     package var isPressed: Bool {
-        drawnPressed
+        cell?.isHighlighted == true
+    }
+}
+
+/// The cell of a `CallPressableButton`: tells the button when its highlight changes.
+final class CallPressableCell: NSButtonCell {
+    /// Hears each change of the highlight.
+    var changed: (() -> Void)?
+
+    /// The highlight AppKit sets while it tracks a click.
+    override var isHighlighted: Bool {
+        didSet {
+            if isHighlighted != oldValue {
+                changed?()
+            }
+        }
     }
 }

@@ -43,6 +43,8 @@ suite HealthRenders
 suite AuthenticationDialogRenders
 suite ActionsRenders
 suite SendStatesRenders
+suite DockMenuRenders
+suite AccessibilityRenders
 suite ThreadImageFitRenders
 suite SmallestTileRenders
 suite ComposerRenders
@@ -94,3 +96,7 @@ screen s8/link-preview-retry-held.* The resolved preview remains visible while a
 screen s8/link-preview-retry-ready.* The ready preview pair with the reader's anchor visible
 screen s8/link-preview-edited-away.* An edit removes the last link and its card from the transcript
 screen s8/link-preview-policy-denied.* The conversation denies previews while the reader's anchor remains visible
+screen dock-menu/dock-menu.* The Dock menu: Not Delivered and Mentions at their cap of five, Show All Mentions, New Message
+screen dock-menu/dock-menu-accounts.* The Dock menu's account submenu, an unreadable account dimmed with its reason
+screen s32/design-review.* Design Review with its message box at the smallest (11 pt) and the largest (30 pt) text step
+screen s32/design-review-thread.* Its thread in the right card at the smallest and the largest text step

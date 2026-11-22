@@ -96,9 +96,9 @@ package import AppKit
     @objc optional func nextUnreadConversation(_ sender: Any?)
     /// Conversation › Previous Unread ⌥⇧↑.
     @objc optional func previousUnreadConversation(_ sender: Any?)
-    /// Conversation › Go to Pinned 1 to 9 ⌘1 to ⌘9, the item's tag naming the pin's place.
+    /// Conversation › Go to Favourite › Favourite 1 to 9 ⌘1 to ⌘9, the item's tag naming the pin's place.
     @objc optional func goToPinned(_ sender: Any?)
-    /// Conversation › First Unpinned ⌥⌘1.
+    /// Conversation › Go to Favourite › First Conversation After Favourites ⌥⌘1.
     @objc optional func goToFirstUnpinned(_ sender: Any?)
     /// Conversation › Jump to Latest ⌘↓.
     @objc optional func jumpToLatest(_ sender: Any?)

@@ -1411,6 +1411,9 @@
 /* Help menu item that opens Fabric's help. */
 "menuFabricHelp" = "Fabric Help";
 
+/* The Conversation submenu that holds the favourite conversations and the first one after them. */
+"menuGoToFavourite" = "Go to Favourite";
+
 /* View menu submenu that switches between signed-in accounts. */
 "menuAccount" = "Account";
 
@@ -1599,7 +1602,7 @@
 "menuPreviousConversation" = "Previous Conversation";
 
 /* Conversation menu item that opens the first conversation after the pinned ones. */
-"menuFirstUnpinned" = "First Unpinned";
+"menuFirstUnpinned" = "First Conversation After Favourites";
 
 /* Conversation menu item that asks for a date and shows the conversation there. */
 "menuJumpToDate" = "Jump to Date…";
@@ -2603,7 +2606,7 @@
 
 /* Conversation menu item that opens one of the first nine pinned conversations; the argument is its place. */
 /* @args number:int */
-"menuGoToPinned" = "Go to Pinned %1$d";
+"menuGoToPinned" = "Favourite %1$d";
 
 /* Conversation menu item that verifies the person of the conversation; the argument is their name. */
 /* @args name:user */
@@ -5724,6 +5727,12 @@
 
 /* Dock menu item that opens the Mentions view; with several accounts it is a submenu of the accounts (DESIGN.md 3.28.2). */
 "dockShowAllMentions" = "Show All Mentions";
+
+/* The second line of a locked account in the Dock's Show All Mentions submenu, under its user ID (DESIGN.md 3.28.2). */
+"dockAccountLocked" = "Locked";
+
+/* The second line of an account whose store can't be read now, in the Dock's Show All Mentions submenu (DESIGN.md 3.28.2). */
+"dockAccountUnreadable" = "Can't be read right now";
 
 /* What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3). */
 "dockSubmenuAnnouncement" = "menu";

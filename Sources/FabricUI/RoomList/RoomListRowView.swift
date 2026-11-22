@@ -940,7 +940,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         suffix.sizeToFit()
         time.sizeToFit()
         let font = preview.font ?? FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
-        let lines = PreviewLines.split(previewText, font: font, firstWidth: StandardRowGeometry.previewWidth(rowWidth: bounds.width, trailingInset: trailingInset))
+        let firstWidth = StandardRowGeometry.previewWidth(rowWidth: bounds.width, trailingInset: trailingInset)
+        var lines = PreviewLines.split(previewText, font: font, firstWidth: firstWidth)
         let lineHeight = name.frame.height
         let nameCentre = lines.first.isEmpty ? StandardRowGeometry.avatarTop + side / 2 : StandardRowGeometry.nameCentre
         let nameTop = (nameCentre - lineHeight / 2).rounded()
@@ -949,16 +950,32 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
         let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + SidebarRowMetrics.muteGap
         // The count and the glyphs keep their place, as Slack's; the time keeps its place while the name keeps its whole
-        // text or `standardNameFloor`, and steps aside below that rather than lie over the name.
+        // text or `standardNameFloor`. Below that a room's time steps aside, and a direct message's date moves to the
+        // trailing end of the first preview line, so the name keeps the floor (A14).
         let nameWithTime = timeEnd - time.frame.width - FabricMetric[.space6] - labelX - suffixWidth - muteWidth
         let keepsDate = item?.directMessageDate != nil
-        time.isHidden = time.stringValue.isEmpty || (!keepsDate && nameWithTime < min(name.frame.width, SidebarRowMetrics.standardNameFloor))
-        let timeAboveName = keepsDate && timeEnd - time.frame.width < labelX
-        let dateEnd = timeAboveName ? edge + SidebarRowMetrics.labelPadding : timeEnd
-        let dateWidth = min(time.frame.width, max(dateEnd, 0))
-        let dateY = timeAboveName ? 0 : (nameCentre - time.frame.height / 2).rounded()
+        let squeezesName = nameWithTime < min(name.frame.width, SidebarRowMetrics.standardNameFloor)
+        time.isHidden = time.stringValue.isEmpty || (!keepsDate && squeezesName)
+        let dateOnPreview = keepsDate && !time.isHidden && squeezesName
+        let dateEnd = dateOnPreview ? edge + SidebarRowMetrics.labelPadding : timeEnd
+        let dateWidth = min(time.frame.width, max(dateEnd - labelX, 0))
+        let previewCentre = StandardRowGeometry.previewTop + StandardRowGeometry.previewLineHeight / 2
+        let dateY = ((dateOnPreview ? previewCentre : nameCentre) - time.frame.height / 2).rounded()
         place(time, NSRect(x: dateEnd - dateWidth, y: dateY, width: dateWidth, height: time.frame.height))
-        let nameEnd = time.isHidden || timeAboveName ? timeEnd : time.frame.minX - FabricMetric[.space6]
+        // The first preview line ends before the moved date; the second keeps the whole width. A narrower break that
+        // would need another line than the row was measured for keeps the measured break and ends in an ellipsis.
+        var firstLineEnd = edge + SidebarRowMetrics.labelPadding
+        preview.lineBreakMode = .byClipping
+        if dateOnPreview {
+            firstLineEnd = time.frame.minX - FabricMetric[.space6] + 2 * SidebarRowMetrics.labelPadding
+            let narrowed = PreviewLines.split(previewText, font: font, firstWidth: min(firstWidth, firstLineEnd - labelX - SidebarRowMetrics.labelHorizontalInsets))
+            if (narrowed.second == nil) == (lines.second == nil) {
+                lines = narrowed
+            } else {
+                preview.lineBreakMode = .byTruncatingTail
+            }
+        }
+        let nameEnd = time.isHidden || dateOnPreview ? timeEnd : time.frame.minX - FabricMetric[.space6]
         place(name, NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight))
         let suffixY = name.frame.maxY - suffix.frame.height - SidebarRowMetrics.suffixBaselineAdjustment
         place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: suffixY), size: suffix.frame.size))
@@ -970,7 +987,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         previewTail.isHidden = lines.second == nil
         let width = max(edge + SidebarRowMetrics.labelPadding - labelX, 0)
         let pitch = StandardRowGeometry.previewLineHeight
-        place(preview, NSRect(x: labelX, y: StandardRowGeometry.previewTop, width: width, height: pitch))
+        place(preview, NSRect(x: labelX, y: StandardRowGeometry.previewTop, width: max(min(width, firstLineEnd - labelX), 0), height: pitch))
         place(previewTail, NSRect(x: labelX, y: StandardRowGeometry.previewTop + pitch, width: width, height: pitch))
     }
 

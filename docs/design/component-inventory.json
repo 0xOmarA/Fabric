@@ -2943,5 +2943,22 @@
     ],
     "call": "\\bAboutIdentityView\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+AboutIdentityView\\s*[:{]"
+  },
+  {
+    "name": "VoiceWaveformLayout",
+    "owners": [
+      "Sources/FabricComponents/Messages/VoiceWaveformLayout.swift",
+      "Sources/FabricComponents/Design/VoiceWaveformMetrics.swift"
+    ],
+    "call": "\\bVoiceWaveformLayout\\.",
+    "bypass": "\\benum\\s+VoiceWaveformLayout\\b"
+  },
+  {
+    "name": "FormActivityViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormActivityTable.swift"
+    ],
+    "call": "\\bFormActivityViewport\\s*\\{",
+    "bypass": "\\bstruct\\s+\\w*FormActivityViewport\\b"
   }
 ]

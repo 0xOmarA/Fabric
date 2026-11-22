@@ -39,9 +39,9 @@ struct NewAccountSidebarCompositionTests {
 
         home.buttons.first?.performClick(nil)
         #expect(window.newMessage != nil)
-        #expect(window.pane.tabContent?.view as? TextStateView == nil)
+        #expect(window.pane.view.isHidden && window.pane.tabContent?.view === card)
         window.closeNewMessage(restoring: true)
-        await scene.settle { window.pane.tabContent?.view is TextStateView }
+        await scene.settle { !window.pane.view.isHidden && window.pane.tabContent?.view is TextStateView }
         let restored = try #require(window.pane.tabContent?.view as? TextStateView)
         restored.buttons.last?.performClick(nil)
         if case .directory? = window.form?.kind {} else {

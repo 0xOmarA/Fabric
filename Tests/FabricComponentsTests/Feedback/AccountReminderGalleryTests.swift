@@ -119,6 +119,61 @@ struct AccountReminderGalleryTests {
         #expect(banner.accessibilityLabel() == reminder.sentence)
     }
 
+    /// Native cell tracking draws a held face on the permission band's Close control before it dismisses anything.
+    /// Each stage captures the band's actual pixels from an area beside the Close glyph.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func closeShowsTheNativeHeldFaceBeforeRelease(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let style = Self.look(appearance)
+        let width: CGFloat = 620
+        let font = NSFont.systemFont(ofSize: 15, weight: .bold)
+        let mark = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+        let alpha: CGFloat = appearance.increasedContrast ? 0.06 : style.underlineLink ? 0.035 : 0.03
+        let close = ContentButtonView(
+            .icon(mark, "Close"), metrics: ContentButtonMetrics(height: 28, radius: 6, padding: 0, outlineWidth: 0, fixedWidth: 28),
+            colours: { _, state, _ in
+                let plate = state == .rest ? nil : style.ink.withAlphaComponent(state == .pressed ? 2 * alpha : alpha)
+                return ContentButtonColours(fill: plate, ink: style.ink)
+            })
+        let action = NSButton()
+        let link = LinkButtonPresentation(font: font, showsUnderlineAtRest: style.underlineLink, ink: { style.underlineLink ? .white : .linkColor })
+        link.install(on: action, title: "Turn on notifications")
+        var dismissals = 0
+        let banner = AccountReminderView(
+            sentence: "This Mac needs your permission to show notifications.", glyph: "🔔", font: font, glyphFont: .systemFont(ofSize: 14),
+            actionButton: action, dismissButton: close, look: { _ in style }, link: {}, close: { dismissals += 1 })
+        let cell = try #require(close.cell)
+
+        func capture(_ stage: String) throws -> (red: Int, frame: CGRect, face: ButtonFaceState) {
+            let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: 48), appearance: appearance) { _ in banner })
+            try FrameGalleryPicture.write(bitmap, named: "account-reminder-close-\(stage)-\(appearance)")
+            let frame = close.frame
+            let image = try #require(bitmap.cgImage)
+            let bytes = try #require(image.dataProvider?.data as Data?)
+            try #require(image.bitsPerPixel == 32 && image.alphaInfo == .premultipliedLast)
+            let x = Int(2 * (frame.minX + 5))
+            let pixel = image.bytesPerRow * (image.height / 2) + 4 * x
+            try #require(pixel < bytes.count)
+            return (Int(bytes[pixel]), frame, close.faceState)
+        }
+
+        // Act
+        close.setHovered(true)
+        let hovered = try capture("hovered")
+        cell.isHighlighted = true
+        let held = try capture("held")
+        let whileHeld = dismissals
+        cell.isHighlighted = false
+        let released = try capture("released")
+        close.performClick(nil)
+
+        // Assert
+        #expect(hovered.face == .hovered && held.face == .pressed && released.face == .hovered)
+        #expect(hovered.frame == held.frame && held.frame == released.frame && held.frame.size == CGSize(width: 28, height: 28))
+        #expect(abs(held.red - hovered.red) >= 4 && abs(released.red - hovered.red) <= 1)
+        #expect(whileHeld == 0 && dismissals == 1)
+    }
+
     /// The palette of the reference foot band, in the gallery's four appearances.
     private static func rgb(_ appearance: ComponentGalleryAppearance) -> (red: Int, green: Int, blue: Int) {
         switch appearance {

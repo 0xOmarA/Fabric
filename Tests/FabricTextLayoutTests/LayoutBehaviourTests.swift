@@ -166,7 +166,8 @@ struct LayoutBehaviourTests {
         let font = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: 0, in: largeText))
         let emoji = LayoutResources.font(for: FontKey(family: .emoji, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).largeEmojiSize))
         #expect(CFEqual(font as AnyObject, emoji))
-        #expect((largeText.lines.first?.metrics.height ?? 0) > 2 * (inlineText.lines.first?.metrics.height ?? .infinity))
+        #expect(largeText.size.height == 34)
+        #expect(inlineText.size.height < largeText.size.height)
         #expect(largeText.lines.count == 1)
     }
 

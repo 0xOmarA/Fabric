@@ -56,6 +56,31 @@ struct WindowFocusOrderTests {
         #expect(withoutRightCard == [.rail, .list, .conversation, .composer])
     }
 
+    /// With Mentions in the list pane's place, F6 from the rail lands on the Mentions list's own target, never on the
+    /// Home list it replaced, and the window's region targets name that same view (C-229).
+    @Test func f6LandsOnTheMentionsListWhenItReplacedHome() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.perform(.mentions)
+        await open.scene.settle { open.window.mentionsList != nil }
+        let window = try #require(open.window.window)
+        let mentions = try #require(open.window.mentionsList)
+        window.makeFirstResponder(open.window.shell.rail.accountTile)
+
+        // Act
+        let regions = try Self.press(.forward, times: 1, in: window, reading: open.window)
+        let responder = window.firstResponder
+        let target = open.window.regionTargets()[.list]
+        await open.close()
+
+        // Assert
+        #expect(regions == [.list])
+        #expect(responder === mentions.keyboardTarget)
+        #expect(target === mentions.keyboardTarget)
+        #expect(responder !== open.session.list.table)
+    }
+
     /// With no conversation shown, F6 from the list passes over the conversation card and the composer, which draw no
     /// transcript or field, and comes back to the list through the rail.
     @Test func f6PassesOverRegionsThatAreNotDrawn() async throws {

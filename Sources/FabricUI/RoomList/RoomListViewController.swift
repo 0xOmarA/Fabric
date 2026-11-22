@@ -1597,18 +1597,29 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// Section headers are never selected: a click collapses them, and Up and Down put the keyboard cursor on them
     /// without selecting them (`step(_:)`); any other selecting key moves past them.
     package func tableView(_ tableView: NSTableView, selectionIndexesForProposedSelection proposed: IndexSet) -> IndexSet {
+        Self.selection(proposing: proposed, rows: rows, selected: tableView.selectedRowIndexes, during: NSApplication.shared.currentEvent?.type)
+    }
+
+    /// Every event of a pointer press, its press, drag and release: the table's click tracking proposes a header on any
+    /// of them, and none may move the selection off the open conversation (B-111).
+    private static let pointerEvents: Set<NSEvent.EventType> = [
+        .leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown, .rightMouseDragged, .rightMouseUp,
+        .otherMouseDown, .otherMouseDragged, .otherMouseUp,
+    ]
+
+    /// The selection the table takes for `proposed` during an `event` of that type: a room's row as proposed; for a
+    /// header, the current `selected` rows when a pointer press proposed it (the press only folds the section), else the
+    /// nearest room past the header in the key's direction.
+    package static func selection(proposing proposed: IndexSet, rows: [SidebarRow], selected: IndexSet, during event: NSEvent.EventType?) -> IndexSet {
         guard let index = proposed.first, rows.indices.contains(index), rows[index].item == nil else {
             return proposed
         }
-        switch NSApplication.shared.currentEvent?.type {
-        case .leftMouseDown?, .rightMouseDown?, .otherMouseDown?:
-            return tableView.selectedRowIndexes
-        default:
-            break
+        if let event, pointerEvents.contains(event) {
+            return selected
         }
-        let forward = index > tableView.selectedRow
+        let forward = index > (selected.first ?? -1)
         let candidates = forward ? Array(rows.indices.suffix(from: index + 1)) : Array(rows.indices.prefix(index).reversed())
-        return candidates.first { rows[$0].item != nil }.map { IndexSet(integer: $0) } ?? tableView.selectedRowIndexes
+        return candidates.first { rows[$0].item != nil }.map { IndexSet(integer: $0) } ?? selected
     }
 
     /// The type-select string of a row: its title; headers take none.
