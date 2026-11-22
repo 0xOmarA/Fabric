@@ -1690,6 +1690,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button that closes Server Administration.
     case serverAdminDone
 
+    /// The footer when the selected account is offline.
+    case serverAdminOffline
+
     /// What is said when the server refuses an administration read or change.
     case serverAdminRefused
 
@@ -9129,6 +9132,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .serverAdminDone:
             return L10nTemplate(segments: [
                 .literal("Done"),
+            ])
+        case .serverAdminOffline:
+            return L10nTemplate(segments: [
+                .literal("You’re offline. Reconnect to administer this account."),
             ])
         case .serverAdminRefused:
             return L10nTemplate(segments: [
@@ -21722,6 +21729,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func serverAdminDone(resolver: L10nResolver = .main) -> String {
         resolver.render(.serverAdminDone, arguments: [])
+    }
+
+    /// The footer when the selected account is offline.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminOffline, arguments: [])
     }
 
     /// What is said when the server refuses an administration read or change.
