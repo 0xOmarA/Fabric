@@ -5,6 +5,7 @@ import FabricJSON
 import FabricPresentation
 import FabricProtocol
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -97,7 +98,8 @@ struct SidebarListControllerTests {
         #expect(state()?.button == nil)
         list.setFilter(.init(tag: "Work"))
         await window.run { state()?.accessibilityLabel() == "No Conversations Tagged Work" }
-        #expect(state()?.button == nil)
+        // A tag filter offers its reset (Rows C-141).
+        #expect(state()?.button?.title == L10n.searchPageClearFilters())
 
         list.setFilter(.init())
         window.model.setFilter(.people)
