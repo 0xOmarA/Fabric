@@ -10,8 +10,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HealthSidebarPaletteTests {
-    /// Switching the rail repaints the same recovery fact and restores the list ink on DMs and Home.
-    @Test func recoveryChangesInkOnMentionsAndRestoresItOnTheRoomList() async throws {
+    /// Switching the rail repaints the same recovery fact: the window's ink on the neutral Mentions card and Direct
+    /// Messages pane (the purple list's light ink was unreadable on the light DMs pane), the list ink back on Home.
+    @Test func recoveryChangesInkOnMentionsAndDirectMessagesAndRestoresItOnHome() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let window = open.window
@@ -38,6 +39,6 @@ struct HealthSidebarPaletteTests {
         #expect(dm && home && selectedDMs == .directMessages && selectedHome == .home)
         #expect(first == .listPane)
         #expect(mentions == .mentions)
-        #expect(directMessages == first && restored == first)
+        #expect(directMessages == .mentions && restored == first)
     }
 }

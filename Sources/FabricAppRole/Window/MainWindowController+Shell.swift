@@ -1055,6 +1055,7 @@ extension MainWindowController: MenuBarFacts {
             ? .directMessages(contrast: shell.options.options.contrast) : .workspace
         shell.listPane.wash.sidebarPalette = palette
         session?.list.sidebarPalette = palette
+        windowHealth.refreshSidebarPalette()
     }
 
     /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions
