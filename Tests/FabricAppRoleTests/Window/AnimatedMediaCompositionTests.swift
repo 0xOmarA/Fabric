@@ -18,7 +18,7 @@ import UniformTypeIdentifiers
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AnimatedMediaCompositionTests {
-    /// A thumbnail that the server flattened must not be the last source of a GIF the client can download.
+    /// The GIF's player replaces a server thumbnail flattened to the colour of the first frame.
     @Test func receivedGIFLoadsAndMovesWithoutOpening() async throws {
         // Arrange
         let gif = try Self.picture(animated: true)
@@ -38,7 +38,6 @@ struct AnimatedMediaCompositionTests {
             time: open.scene.time.timeSource, options: .fixed(.standard), surroundings: .fixed(window: .visible))
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let row = try #require(Self.mediaRow(in: open))
-        // The flattened thumbnail has the same pixels as the animation's first frame.
         await open.scene.settle { row.mediaBox.player != nil }
         await open.scene.time.settle()
         let initial = row.mediaBox.drawnImage
