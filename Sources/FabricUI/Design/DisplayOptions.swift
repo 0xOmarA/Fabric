@@ -44,13 +44,34 @@ nonisolated package struct DisplayOptions: Sendable, Hashable {
 
     /// The settings `workspace` reports now.
     @MainActor
-    package static func reading(_ workspace: NSWorkspace) -> DisplayOptions {
+    package static func reading(
+        _ workspace: NSWorkspace, animatedImages: Bool? = nil
+    ) -> DisplayOptions {
         DisplayOptions(
             transparency: workspace.accessibilityDisplayShouldReduceTransparency ? .reduced : .standard,
             contrast: workspace.accessibilityDisplayShouldIncreaseContrast ? .increased : .standard,
             motion: workspace.accessibilityDisplayShouldReduceMotion ? .reduced : .standard,
             differentiation: workspace.accessibilityDisplayShouldDifferentiateWithoutColor ? .withoutColour : .colour,
-            autoplay: AccessibilityNotificationIsland.animatedImagesEnabled ? .on : .off)
+            autoplay: (animatedImages ?? AccessibilityNotificationIsland.animatedImagesEnabled) ? .on : .off)
+    }
+}
+
+/// The local choice for animation. The default continues to follow the Mac's setting.
+nonisolated package enum AnimatedImagePreference: String, Sendable, CaseIterable {
+    /// Follow macOS as its setting changes.
+    case system
+    /// Allow automatic playback in Fabric.
+    case on
+    /// Keep animated images still until played.
+    case off
+
+    /// The setting Fabric uses for this choice.
+    func resolve(_ system: AutoplaySetting) -> AutoplaySetting {
+        switch self {
+        case .system: system
+        case .on: .on
+        case .off: .off
+        }
     }
 }
 
@@ -113,8 +134,14 @@ package final class DisplayOptionsSource {
     private var lastHandler: UInt64 = 0
     /// What the source reads from, and whether it follows changes.
     private let origin: DisplayOptionsOrigin
-    /// The current options.
+    /// The current system or injected options, before the local autoplay preference.
     private var stored: DisplayOptions
+    /// The local autoplay preference. System updates continue to be read while it is overridden.
+    package var animatedImagePreference = AnimatedImagePreference.system {
+        didSet {
+            notify(from: applying(oldValue))
+        }
+    }
     /// The observations of the workspace's notification and of the autoplay setting's, kept while the source lives.
     private var observations: [NotificationObservation] = []
 
@@ -127,7 +154,13 @@ package final class DisplayOptionsSource {
     /// The source the app composes: `NSWorkspace.shared`'s settings, re-read whenever the workspace posts
     /// `accessibilityDisplayOptionsDidChangeNotification` or the autoplay setting posts its change.
     package static func system(workspace: NSWorkspace = .shared) -> DisplayOptionsSource {
-        let source = DisplayOptionsSource(origin: .workspace(workspace), options: .reading(workspace))
+        system(workspace: workspace, center: .default, animatedImages: { AccessibilityNotificationIsland.animatedImagesEnabled })
+    }
+
+    /// A system source with an injectable reader and notification center for the autoplay setting.
+    static func system(workspace: NSWorkspace, center: NotificationCenter, animatedImages: @escaping () -> Bool) -> DisplayOptionsSource {
+        let read = { DisplayOptions.reading(workspace, animatedImages: animatedImages()) }
+        let source = DisplayOptionsSource(origin: .workspace(read), options: read())
         source.observations = [
             NotificationObservation(
                 center: workspace.notificationCenter, names: [NSWorkspace.accessibilityDisplayOptionsDidChangeNotification], object: workspace,
@@ -136,7 +169,7 @@ package final class DisplayOptionsSource {
                 source?.refresh()
             },
             NotificationObservation(
-                center: .default, names: [AccessibilityNotificationIsland.animatedImagesEnabledDidChangeNotification], object: nil, delivery: .mainQueue
+                center: center, names: [AccessibilityNotificationIsland.animatedImagesEnabledDidChangeNotification], object: nil, delivery: .mainQueue
             ) { [weak source] in
                 source?.refresh()
             },
@@ -154,7 +187,14 @@ package final class DisplayOptionsSource {
 
     /// The options Fabric's drawing uses now.
     package var options: DisplayOptions {
-        stored
+        applying(animatedImagePreference)
+    }
+
+    /// The drawing options with the local autoplay preference applied.
+    private func applying(_ preference: AnimatedImagePreference) -> DisplayOptions {
+        var effective = stored
+        effective.autoplay = preference.resolve(stored.autoplay)
+        return effective
     }
 
     /// Calls `handler` with the new options at every change until the returned registration is cancelled.
@@ -178,20 +218,27 @@ package final class DisplayOptionsSource {
 
     /// Re-reads the workspace's settings; a fixed source keeps its options.
     package func refresh() {
-        guard case .workspace(let workspace) = origin else {
+        guard case .workspace(let read) = origin else {
             return
         }
-        update(.reading(workspace))
+        update(read())
     }
 
     /// Stores `options` and tells observers when they differ from the current ones.
     private func update(_ options: DisplayOptions) {
-        guard options != stored else {
+        let previous = self.options
+        stored = options
+        notify(from: previous)
+    }
+
+    /// Tells observers when the drawing options changed.
+    private func notify(from previous: DisplayOptions) {
+        let current = options
+        guard current != previous else {
             return
         }
-        stored = options
         for handler in handlers.values {
-            handler(options)
+            handler(current)
         }
     }
 }
@@ -200,7 +247,7 @@ package final class DisplayOptionsSource {
 @MainActor
 private enum DisplayOptionsOrigin {
     /// The settings of a workspace, followed live.
-    case workspace(NSWorkspace)
+    case workspace(() -> DisplayOptions)
     /// Values injected by the render harness or a test.
     case fixed
 }
