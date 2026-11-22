@@ -35,7 +35,9 @@ struct DepartedAccountStateCompositionTests {
         await open.scene.settle(untilAsync: {
             let accounts = try? await process.drafts.accountsWithDrafts()
             let selected = try? await selection.selection()
-            return accounts == [open.account.key] && selected == StoredSelection.none
+            // The live account's first Home visit may select its newest conversation (A61); the departed one's is gone.
+            let forgotten = if case .room(let account, _)? = selected { account != departed } else { selected != nil }
+            return accounts == [open.account.key] && forgotten
         })
         let accounts = try await process.drafts.accountsWithDrafts()
         await open.close()
