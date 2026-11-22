@@ -46,6 +46,7 @@ struct NarrowWindowRightCardTests {
         await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }
         window.layoutIfNeeded()
         let during = window.frame
+        let contentDuring = window.contentView?.frame.width ?? 0
         let parts = (
             card: controller.split.rightCardStacked, conversation: controller.split.conversationItem.isCollapsed,
             list: controller.split.listItem.isCollapsed)
@@ -63,6 +64,7 @@ struct NarrowWindowRightCardTests {
         // Assert
         #expect(before.size == CGSize(width: 472, height: 480))
         #expect(during == before && after == before)
+        #expect(contentDuring == before.width, "content view \(contentDuring) pt wide in a \(before.width) pt window")
         #expect(reported.allSatisfy { $0 == before }, "resize notifications: \(reported)")
         #expect(stacked && abs(cardWidth - 400) < 1 && home, "stacked card, conversation and list collapsed: \(parts), card width \(cardWidth)")
     }
