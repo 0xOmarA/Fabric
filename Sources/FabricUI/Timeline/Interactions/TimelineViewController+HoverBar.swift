@@ -164,7 +164,7 @@ extension TimelineViewController {
 
     /// `pointerPlace(at:crossing:)` for a point whose click reach is already known.
     private func pointerPlace(at point: CGPoint, crossing: PointerCrossing?, reach: ClickReach) -> PointerPlace {
-        guard reach != .elsewhere else {
+        guard reach != .elsewhere, reach != .outside else {
             return .nothing
         }
         if crossing == .enteredBar || (crossing != .leftBar && reach == .bar) {
@@ -189,7 +189,7 @@ extension TimelineViewController {
         let hit: NSView
         switch view.windowHit(at: point) {
         case .outsideWindow: return .list
-        case .nothing: return .elsewhere
+        case .nothing: return .outside
         case .view(let found): hit = found
         }
         if !hoverBar.isHidden, hit.isDescendant(of: hoverBar) {
@@ -213,9 +213,9 @@ extension TimelineViewController {
 
     /// Gives the hover to what the pointer is over: the bar's row or the row under it takes the hover look and the bar,
     /// and every other row loses its hover look; over nothing, every row loses it, and the bar goes with its row's. A
-    /// keyboard-selected row's bar, which no pointer hover gave, stays. The bar lingers (`hoverBarLinger`) only while
-    /// the pointer is still over the list on its way to the bar; under a scrim, a pill or outside the list it goes at once
-    /// (`lingers` false), since nothing there is hovered.
+    /// keyboard-selected row's bar, which no pointer hover gave, stays. The bar lingers (`hoverBarLinger`) after the
+    /// pointer leaves the row and the bar, but not when something that takes the click lies under the pointer (a scrim,
+    /// a pill: `lingers` false), since nothing under it is hovered.
     private func applyPointer(_ place: PointerPlace, afterLinger: Bool = false, lingers: Bool = true) {
         if place == .nothing, lingers, !afterLinger, let id = hoveredItem, hoveredRow?.hovering == true, !hoverBar.isHidden {
             guard hoverExit == nil else { return }
@@ -692,8 +692,10 @@ enum ClickReach {
     case bar
     /// The list: a row or anything inside the scroll view.
     case list
-    /// Something else: an overlay, a pill, nothing of the timeline.
+    /// Something else that takes the click: an overlay, a pill, another part of the window.
     case elsewhere
+    /// Nothing of the window: the pointer left it, so nothing covers the list and the bar may linger.
+    case outside
 }
 
 /// What the pointer is over, for the hover.
