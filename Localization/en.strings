@@ -4808,6 +4808,9 @@
 /* VoiceOver label of the list's capsule while the unread mentions lie above the visible rows. */
 "a11yUnreadMentionsAbove" = "Unread mentions above";
 
+/* Part of a conversation row's VoiceOver label while it holds an unsent draft (C-241). */
+"a11yRoomDraft" = "draft";
+
 /* The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages"). */
 "listUnreadMessages" = "Unread messages";
 

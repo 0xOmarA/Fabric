@@ -21,4 +21,6 @@ nonisolated enum SidebarRowMetrics {
     static let labelHorizontalInsets = 2 * labelPadding
     /// Space for about six letters and an ellipsis beside the date at ordinary widths.
     static let standardNameFloor: CGFloat = 64
+    /// The name width the draft pencil never takes: below it the pencil goes before any other mark (C-241).
+    static let draftNameFloor: CGFloat = 80
 }

@@ -373,6 +373,7 @@ package final class AccountSession {
             self?.migrationChanged(progress)
         }
         followServerFacts()
+        refreshDraftMarks()
         ownWindows()
     }
 
@@ -519,6 +520,19 @@ package final class AccountSession {
             return false
         }
         return versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion)
+    }
+
+    /// Reads which of the account's rooms hold an unsent draft and gives them to the sidebar's rows, after a draft was
+    /// kept for the conversation the person left and when the session starts (C-241).
+    package func refreshDraftMarks() {
+        let drafts = services.drafts
+        let account = surface.key
+        tasks.spawn { [weak self] in
+            guard let rooms = try? await drafts.roomsWithDrafts(of: account) else {
+                return
+            }
+            self?.list.draftRooms = rooms
+        }
     }
 
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
@@ -1073,6 +1087,7 @@ package final class AccountSession {
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
             leaving.keepDraftNow()
+            refreshDraftMarks()
             composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
