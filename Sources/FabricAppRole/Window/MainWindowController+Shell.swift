@@ -60,7 +60,7 @@ extension MainWindowController: MenuBarFacts {
     package var menuFacts: WindowMenuFacts {
         let router = router
         return WindowMenuFacts(
-            capabilities: session?.capabilities.current ?? .member, conversation: conversation, calls: callActivity,
+            capabilities: session?.capabilities.current ?? .member, conversation: roomBrowser == nil ? conversation : .none, calls: callActivity,
             connection: session?.health.isOffline == true ? .offline : .online,
             registered: { action in router.isRegistered(action) },
             callHasVideo: session.flatMap { session in session.shownRoom.flatMap { session.calls.coordinator.hasVideo(in: $0) } } ?? false,
@@ -666,6 +666,9 @@ extension MainWindowController: MenuBarFacts {
             let item = NSMenuItem(title: source.title, action: action.selector, keyEquivalent: source.keyEquivalent)
             item.keyEquivalentModifierMask = source.keyEquivalentModifierMask
             item.isHidden = source.isHidden
+            if action == .browsePublicRooms && roomBrowser?.fromDirectory == true {
+                item.state = .on
+            }
             item.image = symbols[action].map { FabricSymbol.image(SymbolUse($0, 13.5)) } ?? nil
             menu.addItem(item)
         }
@@ -1061,6 +1064,7 @@ extension MainWindowController: MenuBarFacts {
         // No view and no space is chosen while the lock hides the list (3.20.6); the list's view and its space come back
         // with it.
         if isLocked {
+            closeRoomBrowser()
             shell.rail.choose(nil)
             session?.rail.mark(nil)
         } else {

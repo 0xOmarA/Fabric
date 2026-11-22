@@ -543,7 +543,7 @@ struct WindowCommandsTests {
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
         open.window.perform(.joinRoom)
-        guard case .directory(let model) = open.window.form?.kind else {
+        guard let model = open.window.directoryPage?.model else {
             Issue.record("the directory is not shown")
             return
         }
@@ -556,7 +556,7 @@ struct WindowCommandsTests {
         await open.close()
 
         // Assert
-        #expect(open.window.statistics.formsPresented == 1)
+        #expect(open.window.statistics.formsPresented == 0)
         #expect(kinds.contains("sync.membership"))
     }
 

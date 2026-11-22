@@ -1,0 +1,220 @@
+import AppKit
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricTestScratchTesting
+import FabricUI
+import Testing
+
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct RoomBrowserCompositionTests {
+    /// The public room and its lookup and membership endpoints.
+    private static let id = "!directory:fabric.test"
+    /// The default directory endpoint.
+    private static let listingPath = "/_matrix/client/v3/publicRooms"
+    /// The stable summary endpoint.
+    private static let summaryPath = "/_matrix/client/v1/room_summary/" + id
+    /// The unstable summary endpoint allowed by the test server.
+    private static let unstablePath = "/_matrix/client/unstable/im.nheko.summary/summary/" + id
+    /// The join request counted by the tests.
+    private static let joinPath = "/_matrix/client/v3/join/" + id
+    /// The knock request counted by the tests.
+    private static let knockPath = "/_matrix/client/v3/knock/" + id
+
+    /// The rail and File commands share a pane that leaves the account’s search intact.
+    @Test func browseAndPickLeaveTheSidebarUsableAndKeepTheSearchEditor() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let originalRoom = open.rooms[0]
+        let window = try #require(open.window.window)
+        let browse = try #require(open.window.createMenu().items.first { $0.title.contains("Browse Public Rooms") })
+        #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
+        let directory = try #require(open.window.directoryPage)
+        let search = try #require(directory.searchBox)
+
+        // Act
+        let row = try await Self.firstResult(in: directory, open: open)
+        if let editor = search.field.currentEditor() {
+            editor.string = "partly typed search"
+        } else {
+            search.text = "partly typed search"
+        }
+        #expect(row.accessibilityPerformPress())
+        let preview = try #require(open.window.roomPreviewPage)
+        await Self.waitForOffer(in: preview, open: open)
+        let overConversation = preview.view.isDescendant(of: open.window.conversationCard.view)
+        let noSheet = open.window.form == nil && window.attachedSheet == nil
+        let browseSelected = open.window.createMenu().items.first { $0.title.contains("Browse Public Rooms") }?.state
+        let sidebar = open.session.list.table
+        let sidebarUsable = window.contentView.map { sidebar.isDescendant(of: $0) } == true && !sidebar.isHiddenOrHasHiddenAncestor
+        Self.pressEscape(in: window)
+        let afterEscape = open.window.directoryPage
+        Self.pressEscape(in: window)
+        let roomAfterEscape = open.session.shownRoom
+        let closedByEscape = open.window.directoryPage == nil
+        open.window.perform(.joinRoom)
+        let reopenedRow = try await Self.firstResult(in: directory, open: open)
+        #expect(reopenedRow.accessibilityPerformPress())
+        open.session.open(open.rooms[1], origin: .selection)
+        let roomAfterSelection = open.session.shownRoom
+        let closedBySelection = open.window.directoryPage == nil && open.window.roomPreviewPage == nil
+        open.window.perform(.joinRoom)
+        let reopened = open.window.directoryPage
+        let draft = reopened?.searchBox?.text
+        let joins = open.scene.transport.count(.post, Self.joinPath)
+        let knocks = open.scene.transport.count(.post, Self.knockPath)
+        await open.close()
+
+        // Assert
+        #expect(overConversation)
+        #expect(noSheet)
+        #expect(browseSelected == .on)
+        #expect(sidebarUsable)
+        #expect(afterEscape === directory)
+        #expect(closedByEscape && roomAfterEscape == originalRoom)
+        #expect(closedBySelection && roomAfterSelection == open.rooms[1])
+        #expect(reopened === directory && draft == "partly typed search")
+        #expect(joins == 0 && knocks == 0)
+    }
+
+    /// Only a recorded join replaces the preview and moves the keyboard.
+    @Test func joinStaysInThePreviewUntilMembershipAndThenFocusesTheComposer() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let room = try RoomId(Self.id)
+        let window = try #require(open.window.window)
+        open.window.perform(.joinRoom)
+        let directory = try #require(open.window.directoryPage)
+        let row = try await Self.firstResult(in: directory, open: open)
+        #expect(row.accessibilityPerformPress())
+        let preview = try #require(open.window.roomPreviewPage)
+        await Self.waitForOffer(in: preview, open: open)
+        open.scene.transport.hold(.post, Self.joinPath)
+
+        // Act
+        preview.actionButton.performClick(nil)
+        await open.scene.settle { open.scene.transport.count(.post, Self.joinPath) == 1 }
+        let wasWaitingInPlace = open.window.roomPreviewPage === preview && !preview.actionButton.isEnabled
+        open.scene.transport.answerOnce(.post, Self.joinPath, status: 200, body: #"{"room_id":"!directory:fabric.test"}"#)
+        try await open.scene.join([SceneRoom(room: room, name: "Directory Room")], in: open.account.key)
+        await open.scene.settle {
+            open.session.shownRoom == room && open.window.roomPreviewPage == nil && open.window.pane.composer != nil && !open.window.paneCurtainShows
+        }
+        let focused = window.firstResponder === open.window.pane.composer?.textView
+        let selected = open.session.list.selectedRoom
+        let stillInCard = window.contentView.map { open.window.conversationCard.view.isDescendant(of: $0) } == true
+        let joins = open.scene.transport.count(.post, Self.joinPath)
+        await open.close()
+
+        // Assert
+        #expect(wasWaitingInPlace)
+        #expect(focused)
+        #expect(selected == room)
+        #expect(stillInCard)
+        #expect(joins == 1)
+    }
+
+    /// Retry preserves the room introduction obtained from the public listing.
+    @Test func aFailedSummaryKeepsTheListedRoomAndRetryUsesTheSamePreview() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let failure = #"{"errcode":"M_UNKNOWN","error":"temporarily unavailable"}"#
+        open.scene.transport.answerOnce(.get, Self.summaryPath, status: 503, body: failure)
+        open.scene.transport.answerOnce(.get, Self.unstablePath, status: 503, body: failure)
+        open.window.perform(.joinRoom)
+        let directory = try #require(open.window.directoryPage)
+        let row = try await Self.firstResult(in: directory, open: open)
+
+        // Act
+        #expect(row.accessibilityPerformPress())
+        let page = try #require(open.window.roomPreviewPage)
+        await open.scene.settle {
+            if case .showing(let preview) = page.model.state { return preview.summaryFailure != nil }
+            return false
+        }
+        open.window.window?.layoutIfNeeded()
+        let fallback = page.shownLines.contains("Directory Room")
+        let retry = try #require(FirstClickTests.views(of: FormButton.self, in: page.view).first { $0.title == FormsCopy.tryAgain })
+        retry.performClick(nil)
+        await Self.waitForOffer(in: page, open: open)
+        await open.scene.settle {
+            if case .showing(let preview) = page.model.state { return preview.summaryFailure == nil }
+            return false
+        }
+        let same = open.window.roomPreviewPage === page && page.shownLines.contains("Directory Room")
+        await open.close()
+
+        // Assert
+        #expect(fallback)
+        #expect(same)
+    }
+
+    /// Invite-only and knock rooms each offer only the server’s available path.
+    @Test(arguments: ["invite", "knock"])
+    func previewsHonorTheRoomsJoinRule(_ rule: String) async throws {
+        // Arrange
+        let open = try await Self.launch(rule: rule)
+        open.window.perform(.joinRoom)
+        let directory = try #require(open.window.directoryPage)
+        let row = try await Self.firstResult(in: directory, open: open)
+
+        // Act
+        #expect(row.accessibilityPerformPress())
+        let preview = try #require(open.window.roomPreviewPage)
+        await open.scene.settle {
+            open.window.window?.layoutIfNeeded()
+            return rule == "invite" ? !preview.caption.isHidden : !preview.actionButton.isHidden
+        }
+        let buttonTitle = preview.actionButton.isHidden ? nil : preview.actionButton.title
+        let caption = preview.caption.isHidden ? nil : preview.caption.stringValue
+        let joins = open.scene.transport.count(.post, Self.joinPath)
+        let knocks = open.scene.transport.count(.post, Self.knockPath)
+        await open.close()
+
+        // Assert
+        #expect(buttonTitle == (rule == "knock" ? FormsCopy.askToJoin : nil))
+        #expect(caption == (rule == "invite" ? FormsCopy.needsInvitation : nil))
+        #expect(joins == 0 && knocks == 0)
+    }
+
+    /// Sends Escape through the shell’s ordinary event handler.
+    private static func pressEscape(in window: NSWindow) {
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)
+        if let event { window.sendEvent(event) }
+    }
+
+    /// An open account with two joined rooms and one public result.
+    private static func launch(rule: String = "public") async throws -> OpenWindow {
+        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
+            try await scene.recordFacts(versions: ["v1.15"], of: account.key)
+            scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.15"]}"#)
+        }
+        await open.waitUntilOwned()
+        await open.openRoom(open.rooms[0])
+        let transport = open.scene.transport
+        let summary = #"{"room_id":"!directory:fabric.test","name":"Directory Room","num_joined_members":3,"world_readable":false,"guest_can_join":false,"join_rule":"\#(rule)","room_version":"10"}"#
+        transport.answer(.get, listingPath, status: 200, body: #"{"chunk":[\#(summary)]}"#)
+        transport.answer(.get, summaryPath, status: 200, body: summary)
+        transport.answer(.get, unstablePath, status: 200, body: summary)
+        return open
+    }
+
+    /// Waits for the list model and row layout.
+    private static func firstResult(in directory: DirectoryPageController, open: OpenWindow) async throws -> RoomRowView {
+        await open.scene.settle { directory.model.state.rooms.count == 1 && directory.model.isSettled }
+        open.window.window?.layoutIfNeeded()
+        return try #require(directory.roomRows.first)
+    }
+
+    /// Waits for the room facts and the corresponding action.
+    private static func waitForOffer(in preview: RoomPreviewPageController, open: OpenWindow) async {
+        await open.scene.settle {
+            open.window.window?.layoutIfNeeded()
+            return !preview.actionButton.isHidden && preview.actionButton.title == FormsCopy.join
+        }
+    }
+}

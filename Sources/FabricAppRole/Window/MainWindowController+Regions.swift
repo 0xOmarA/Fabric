@@ -137,7 +137,9 @@ extension MainWindowController {
         } else if let session, let rows = drawn(session.list.table) {
             targets[.list] = stops ? drawn(session.list.header.filter).flatMap(Self.takingFocus) ?? rows : rows
         }
-        if timeline.model != nil, let transcript = drawn(timeline.table) {
+        if let browserTarget = directoryPage?.keyboardTarget ?? roomPreviewPage?.keyboardTarget {
+            targets[.conversation] = drawn(browserTarget)
+        } else if timeline.model != nil, let transcript = drawn(timeline.table) {
             targets[.conversation] = stops ? Self.firstStop(in: header).flatMap(drawn) ?? transcript : transcript
         }
         if split.isRightCardShown {

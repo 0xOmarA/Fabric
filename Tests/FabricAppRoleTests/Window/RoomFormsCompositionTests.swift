@@ -246,8 +246,8 @@ struct RoomFormsCompositionTests {
         await open.waitUntilOwned()
         await open.openRoom(open.rooms[1])
         open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
-        _ = await Self.form(in: open, pressing: { $0.perform(.joinRoom) })
-        let page = try #require(open.window.form?.window.contentViewController as? DirectoryPageController)
+        await open.scene.settled { open.window.perform(.joinRoom) }
+        let page = try #require(open.window.directoryPage)
         let link = RoomLink(room: .room(open.rooms[0]), event: nil, via: [], intent: .open)
 
         // Act
@@ -264,10 +264,10 @@ struct RoomFormsCompositionTests {
 
     /// A request to join that someone refused shows in File › Join Room's directory from the account's store (DESIGN.md
     /// 3.16.2, [C60]): a room whose stored state holds the account's knock and then Alice's leave over it (its
-    /// `unsigned.prev_content` a `knock`) reads "Your request to join wasn't accepted" with Ask Again, while a room whose
-    /// knock the account withdrew itself offers Ask to Join as before. The store, the account's directory backend and the
+    /// `unsigned.prev_content` a `knock`) reads "Your request to join wasn't accepted", while a room whose
+    /// knock the account withdrew itself reads as available to ask again. Both open the preview. The store, the account's directory backend and the
     /// page's rows are the production ones; only the server's list is scripted.
-    @Test func directoryRowOfARefusedRequestOffersAskAgain() async throws {
+    @Test func directoryRowOfARefusedRequestShowsItsStanding() async throws {
         // Arrange
         let refused = try RoomId("!refused:fabric.test")
         let withdrawn = try RoomId("!withdrawn:fabric.test")
@@ -288,13 +288,13 @@ struct RoomFormsCompositionTests {
 
         // Act
         await open.scene.settled { open.window.perform(.joinRoom) }
-        guard case .directory(let model) = open.window.form?.kind else {
+        guard let model = open.window.directoryPage?.model else {
             Issue.record("the directory is not shown")
             await open.close()
             return
         }
         await open.scene.settle { model.state.rooms.count == 2 && model.state.activity == .idle && model.isSettled }
-        let page = try #require(open.window.form?.window.contentViewController as? DirectoryPageController)
+        let page = try #require(open.window.directoryPage)
         let rooms = model.state.rooms.sorted { $0.id.rawValue < $1.id.rawValue }
         let offers = rooms.map(model.offer(for:))
         let captions = offers.map(DirectoryRowsText.caption)
@@ -308,7 +308,7 @@ struct RoomFormsCompositionTests {
         #expect(standing[withdrawn] == nil)
         #expect(offers == [.requestNotAccepted, .askToJoin])
         #expect(captions == ["Your request to join wasn't accepted", nil])
-        #expect(buttons == [[FormsCopy.askAgain], [FormsCopy.askToJoin]])
+        #expect(buttons == [[FormsCopy.view], [FormsCopy.view]])
     }
 
     /// Cancel Request removes the pending visit after success and returns with a short confirmation.

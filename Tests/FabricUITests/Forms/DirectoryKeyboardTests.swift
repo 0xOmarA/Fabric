@@ -37,8 +37,9 @@ struct DirectoryKeyboardTests {
         let model = DirectoryModel(directory: gateway, time: ManualTimeSource().timeSource)
         var previews: [RoomId] = []
         var opened: [RoomLink] = []
-        let controller = FormHosting.directory(model, server: "example.org", open: { opened.append($0) }, preview: { previews.append($0.id) }, close: {})
-        let page = try #require(controller as? DirectoryPageController)
+        let page = DirectoryPageController(model: model, server: "example.org", placement: .window(CGSize(width: 820, height: 640)))
+        page.openRoom = { opened.append($0) }
+        page.openPreview = { previews.append($0.id) }
         let window = DirectoryPointerTests.window(for: page)
         await model.settled()
         DirectoryPointerTests.apply(page, in: window)

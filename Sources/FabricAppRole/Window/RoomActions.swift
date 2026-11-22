@@ -189,9 +189,11 @@ nonisolated package struct RoomActions: Sendable {
     /// The standing bar's Ask Again: asks to join the room again after a refused request (`POST /knock/{roomIdOrAlias}`
     /// through `via`, with the typed message as `reason`), queued on the room's lane; the bar shows the request once a
     /// sync carries the knock.
-    package func knock(_ room: RoomId, via: [ServerName], reason: StatedReason) async throws(CommandSubmitFailure) {
-        _ = try await commands.submit(
+    @discardableResult
+    package func knock(_ room: RoomId, via: [ServerName], reason: StatedReason) async throws(CommandSubmitFailure) -> IntentID {
+        let receipt = try await commands.submit(
             try RoomCommands.command(MembershipCommand(room: room, action: .knock(via: via), reason: reason), lane: .serial(.room(room))))
+        return IntentID(receipt.id)
     }
 
     /// Room › Leave: leaves the room, and returns once the server answered (or the calling task is cancelled).

@@ -36,13 +36,16 @@ package enum SuccessorGate {
             guard case .read(let summary) = facts.summary else {
                 return .join(successor)
             }
-            return byJoinConditions(successor, summary: summary, facts: facts)
+            switch joinConditions(summary, facts: facts) {
+            case .join: return .join(successor)
+            case .askToJoin: return .askToJoin(successor)
+            case .caption(let caption): return .caption(caption)
+            }
         }
     }
 
-    /// The [C60] rows after the ban (the user is not banned from a room it never joined): the room version, then the
-    /// join rule.
-    private static func byJoinConditions(_ successor: SuccessorLink, summary: RoomPreviewSummary, facts: SuccessorFacts) -> SuccessorOffer {
+    /// Checks the room’s version and then its join rule, shared by previews and room upgrades.
+    package static func joinConditions(_ summary: RoomPreviewSummary, facts: SuccessorFacts) -> RoomJoinConditions {
         let version = summary.roomVersion.flatMap { try? RoomVersionId($0) }.map(RoomVersion.init)
         if let version, case .known(let offered) = facts.roomVersions, !offered.lists(version) {
             return .caption(.versionUnsupported(facts.server))
@@ -50,23 +53,23 @@ package enum SuccessorGate {
         let advertised = facts.versions
         switch summary.joinRule {
         case nil, .public?:
-            return .join(successor)
+            return .join
         case .restricted?:
             guard advertised.advertisesOrUnknown(atLeast: MatrixVersion(major: 1, minor: 2)), supports(.restrictedJoinRule, in: summary.roomVersion) else {
                 return .caption(.needsInvitation)
             }
-            return restricted(successor, allowed: summary.allowedRooms, facts: facts)
+            return restricted(allowed: summary.allowedRooms, facts: facts)
         case .knock?:
             guard advertised.advertisesOrUnknown(atLeast: MatrixVersion(major: 1, minor: 1)), supports(.knocking, in: summary.roomVersion) else {
                 return .caption(.needsInvitation)
             }
-            return .askToJoin(successor)
+            return .askToJoin
         case .knockRestricted?:
             guard advertised.advertisesOrUnknown(atLeast: MatrixVersion(major: 1, minor: 3)), supports(.knockRestrictedJoinRule, in: summary.roomVersion)
             else {
                 return .caption(.needsInvitation)
             }
-            return summary.allowedRooms.contains(where: facts.joinedRooms.contains) ? .join(successor) : .askToJoin(successor)
+            return summary.allowedRooms.contains(where: facts.joinedRooms.contains) ? .join : .askToJoin
         case .invite?, .private?, .unknown?:
             return .caption(.needsInvitation)
         }
@@ -76,9 +79,9 @@ package enum SuccessorGate {
     /// summary's `allowed_room_ids` is optional and `RoomPreviewSummary` keeps no omitted list apart from an empty one,
     /// so an empty list is read as not known and the server decides); otherwise the first allowed room the store knows,
     /// or the needs-an-invitation caption when it knows none.
-    private static func restricted(_ successor: SuccessorLink, allowed: [RoomId], facts: SuccessorFacts) -> SuccessorOffer {
+    private static func restricted(allowed: [RoomId], facts: SuccessorFacts) -> RoomJoinConditions {
         guard !allowed.isEmpty, !allowed.contains(where: facts.joinedRooms.contains) else {
-            return .join(successor)
+            return .join
         }
         guard let named = allowed.first(where: facts.namedRooms.contains) else {
             return .caption(.needsInvitation)
@@ -98,6 +101,16 @@ package enum SuccessorGate {
         }
         return known.rules.features.contains(feature)
     }
+}
+
+/// The action a room's version and join rule allow.
+package enum RoomJoinConditions: Sendable, Equatable {
+    /// The room offers direct entry.
+    case join
+    /// The room allows a request to join.
+    case askToJoin
+    /// The account cannot currently enter and should see the reason.
+    case caption(SuccessorCaption)
 }
 
 /// What Go to New Room's gate reads besides the tombstone.

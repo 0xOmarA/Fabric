@@ -28,6 +28,8 @@ package final class ShellWindow: NSWindow {
     /// nothing at all): the shown conversation's composer takes the keyboard and the character, as in Slack, so no letter
     /// picks a conversation by name or is lost. `.handled` when the composer took it.
     package var typing: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
+    /// Dismisses a transient conversation pane when Escape has no text composition to cancel.
+    package var paneEscape: () -> Bool = { false }
     /// Moves focus to the next or previous region (F6, ⇧F6).
     package var regionKeys: (FocusDirection) -> KeyEquivalentAnswer = { _ in .notHandled }
     /// The regions of the key-view loop after the toolbar, in 3.32.5's order, each as its parts (`KeyViewLoop.stops`).
@@ -211,6 +213,9 @@ package final class ShellWindow: NSWindow {
     /// Hands F6 and ⇧F6 to `regionKeys` unless an input method is composing; every other event goes on as AppKit sends
     /// it.
     override package func sendEvent(_ event: NSEvent) {
+        if Self.isEscape(event), !isComposing, !isUnderSheet, paneEscape() {
+            return
+        }
         if let direction = Self.regionDirection(of: event), !isComposing, regionKeys(direction) == .handled {
             return
         }

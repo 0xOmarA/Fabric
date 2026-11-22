@@ -197,12 +197,14 @@ package final class MainWindowController: NSWindowController {
             }
         }
     }
-    /// The form sheet shown (New Room, Join Room), if any.
+    /// The form sheet shown, if any.
     package internal(set) var form: PresentedForm?
     /// An operation's password sheet waiting for the form shown, which holds what the person typed, to close (S-B1).
     package internal(set) var heldStage: HeldStage?
     /// The New Message pane over the conversation card, while it shows (3.17.1).
     package internal(set) var newMessage: NewMessagePresence?
+    /// The room directory or preview mounted in the conversation card.
+    var roomBrowser: RoomBrowserPresence?
     /// The Help window, once opened.
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
@@ -504,6 +506,7 @@ package final class MainWindowController: NSWindowController {
         router.register(responder, for: MenuCommandResponder.answered)
         window.delegate = router
         router.closing = { [weak self] in
+            self?.closeRoomBrowser()
             self?.releaseTyping()
             // The ring mirrors leave the closing window for the screen's corner (3.25.3).
             self?.placeRingMirrors(at: .screen)
@@ -540,8 +543,9 @@ package final class MainWindowController: NSWindowController {
             self?.search?.presenter.followLayout()
         }
         let typingFocus = focus
-        window.typing = { event in
-            typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
+        window.typing = { [weak self] event in
+            guard self?.roomBrowser == nil else { return .notHandled }
+            return typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         window.keyEquivalents = { [weak self] event in
             guard let self else {
@@ -549,6 +553,7 @@ package final class MainWindowController: NSWindowController {
             }
             return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
         }
+        window.paneEscape = { [weak self] in self?.leaveRoomBrowserPage() ?? false }
         window.regionKeys = { [weak self] direction in
             self?.cycleRegions(direction) ?? .notHandled
         }
@@ -875,7 +880,7 @@ package final class MainWindowController: NSWindowController {
             guard let self, let session, self.session === session else {
                 return false
             }
-            return self.publisher.showsSearchPreview
+            return self.publisher.showsSearchPreview || self.roomBrowser != nil
         }
         session.calls.changed = { [weak self] in
             self?.refreshShell()
@@ -973,7 +978,7 @@ package final class MainWindowController: NSWindowController {
     private func canChooseFirstHome(in session: AccountSession, at ticket: Int) -> Bool {
         session.drawsInWindow && isCurrentNavigation(ticket) && session.shownRoom == nil && session.keptSelection == nil
             && session.listView.tab == .home && session.listModel.filter == .all && lockedSlots.state == .active
-            && search?.isOpen != true && !searchField.focused && newMessage == nil && form == nil
+            && search?.isOpen != true && !searchField.focused && newMessage == nil && roomBrowser == nil && form == nil
     }
 
     /// The window is about to show `next` (another account, or none) in place of the account it shows: the composers of
@@ -986,6 +991,7 @@ package final class MainWindowController: NSWindowController {
         if case .addAccount? = form?.kind {
             closeForm(presentingHeld: false)
         }
+        closeRoomBrowser()
         leaving.composing.releaseAll()
         shownFacts = nil
         headerImages.clear()
@@ -1512,7 +1518,8 @@ extension MainWindowController: DestinationNavigating {
     /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list and a view or space chosen
     /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
-    func startNavigation() -> Int {
+    func startNavigation(keepingRoomBrowser: Bool = false) -> Int {
+        if !keepingRoomBrowser { closeRoomBrowser() }
         searchGivesWay()
         if threadCard.awaitsRoot {
             closeThread()
@@ -1542,6 +1549,7 @@ extension MainWindowController: DestinationNavigating {
         navigation: Int? = nil, then: @escaping (AccountSession) -> Void = { _ in }
     ) {
         let ticket = navigation ?? startNavigation()
+        closeRoomBrowser()
         if let session, session.surface.key == account {
             guard isSignedIn(account) else {
                 refuseSignedOut(account)

@@ -51,16 +51,15 @@ def under(app: App, parent: Dict[str, Any], role: str, exact: str) -> Optional[D
     return None
 
 
-def preview_sheet(app: App, name: str) -> Optional[Dict[str, Any]]:
-    """The room preview in front: the sheet VoiceOver announces as “Conversation Preview”, showing the room's name."""
+def preview_pane(app: App, name: str) -> Optional[Dict[str, Any]]:
+    """The named conversation preview group in the main window, showing the room's name."""
     tree = app.tree()
-    sheet = next((n for n in tree if n["role"] == "AXSheet"
-                  and "Conversation Preview" in (plain(n.get("title")), plain(n.get("description")))), None)
-    if sheet is None:
+    pane = next((n for n in tree if n["role"] == "AXGroup"
+                 and "Conversation Preview" in (plain(n.get("title")), plain(n.get("description")))), None)
+    if pane is None:
         return None
-    inside = [n for n in tree if n["path"].startswith(sheet["path"] + "/")]
-    named = any(name in plain(n.get(key)) for n in inside for key in ("title", "description", "value"))
-    return sheet if named else None
+    inside = [n for n in tree if n["path"].startswith(pane["path"] + "/")]
+    return pane if any(name in plain(n.get(key)) for n in inside for key in ("title", "description", "value")) else None
 
 
 def row_named(app: App, name: str) -> Optional[Dict[str, Any]]:
@@ -163,7 +162,7 @@ def open_directory(t: Row, app: App) -> None:
     by the button's action, which the in-app step may not reach. A failure names both."""
     app.menu("File/Browse Public Rooms…")
     try:
-        app.wait_for("the directory sheet after File › Browse Public Rooms…", 20, label="Browse Public Rooms")
+        app.wait_for("the directory pane after File › Browse Public Rooms…", 20, label="Browse Public Rooms")
         return
     except Fail:
         t.note("File › Browse Public Rooms… opened nothing (a menu bar command with no fixed target, which a test "
@@ -173,7 +172,7 @@ def open_directory(t: Row, app: App) -> None:
     except Fail as failure:
         raise Fail(f"blocked: no way to open the directory reaches it: File › Browse Public Rooms… is dropped in a test "
                    f"copy, and the rail's Create menu answered: {failure}") from None
-    app.wait_for("the directory sheet", 60, label="Browse Public Rooms")
+    app.wait_for("the directory pane", 60, label="Browse Public Rooms")
 
 
 @row("B15", "Public room directory and a preview before joining", unlocked=True)
@@ -185,29 +184,28 @@ def b15(t: Row) -> None:
     alpha = public_room(bob, alpha_name, "a room anyone may read", world_readable=True)
     beta = public_room(bob, beta_name, "a room only members read")
     said = f"history before joining {secrets.token_hex(3)}"
-    bob.send_text(alpha, said)
+    for line in range(1, 5):
+        bob.send_text(alpha, f"{said} {line}")
     listed = {r["room_id"]: r for r in directory(alice)}
     t.check(alpha in listed and beta in listed and listed[alpha].get("world_readable") is True,
             f"the server's directory lists both of bob's rooms, “{alpha_name}” as world-readable")
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
 
-    def preview(join: Dict[str, Any]) -> None:
-        """The preview sheet in front: bob's message shows while alice is not in the room; Join joins her."""
-        t.wait(f"the preview of “{alpha_name}” (the sheet named “Conversation Preview”, showing the room's name)",
-               lambda: preview_sheet(app, alpha_name), 60)
-        message = t.wait(f"bob's message “{said}” in the preview", lambda: find_label(app, said), 60)
-        t.check(bob.membership(alpha, alice.user_id) is None,
-                f"the preview of “{alpha_name}” shows bob's message ({message['role']} “{label_of(message)}”) while "
-                f"the server shows no membership of alice in the room")
-        sheet = app.find(role="AXSheet")
-        button = t.wait("the preview's Join", lambda: sheet and under(app, sheet, "AXButton", "Join"), 30)
+    def join_preview(name: str, room: str) -> None:
+        pane = t.wait(f"the main-pane preview of “{name}”", lambda: preview_pane(app, name), 60)
+        t.check(app.find(role="AXSheet") is None, "the preview occupies the conversation card")
+        t.check(app.find(role="AXButton", exact="Create") is not None, "the sidebar's Create menu remains available")
+        button = t.wait("the preview's Join", lambda: under(app, pane, "AXButton", "Join"), 30)
+        t.check(bob.membership(room, alice.user_id) is None, "opening the preview has made no membership change")
         app.press(f"path={button['path']}")
-        t.wait(f"the server to show alice joined to “{alpha_name}”",
-               lambda: bob.membership(alpha, alice.user_id) == "join", 60)
-        t.note(f"Join in the preview: the server shows alice's membership in “{alpha_name}” as join")
+        t.wait(f"the server to show alice joined to “{name}”",
+               lambda: bob.membership(room, alice.user_id) == "join", 60)
+        app.wait_for("the joined conversation's Messages table", 60, role="AXTable", exact="Messages")
+        t.check(preview_pane(app, name) is None, "the joined conversation replaces the preview in place")
 
     def by_link() -> None:
+        t.note(app.resize(1080, 720))
         # The preview before joining, from a link to the room that bob posts in a room alice is in.
         steps.open_room(t, app, alice, bob, f"Links {tag}")
         link = f"https://matrix.to/#/{alpha}?via=localhost"
@@ -256,33 +254,51 @@ def b15(t: Row) -> None:
                 return False
             return True
         t.wait(f"a press on the link to “{alpha_name}” ({alpha})", press_link, 60)
-        preview({})
-        sheet = app.find(role="AXSheet")
-        close = sheet and under(app, sheet, "AXButton", "Close")
-        if close:
-            app.press(f"path={close['path']}")
-            t.wait("the preview to close", lambda: app.find(role="AXSheet") is None, 30)
+        t.wait(f"bob's message “{said}” in the preview", lambda: find_label(app, said), 60)
+        t.check(bob.membership(alpha, alice.user_id) is None, "the history is visible before Alice joins")
+        app.in_app_picture("room-preview-history", "the read-only room preview")
+        join_preview(alpha_name, alpha)
 
     def by_directory() -> None:
-        # The directory: its listing, and joining from a row.
-        open_directory(t, app)
+        # Resize while browsing, then preview a room whose history is private.
+        app.in_app_menu("role=AXButton;exact=Create", "Browse Public Rooms…", "the rail's Create menu")
+        pane = app.wait_for("the directory in the conversation card", 60, role="AXGroup", exact="Browse Public Rooms")
+        t.check(app.find(role="AXSheet") is None, "the directory leaves the main window available")
+        t.note(app.resize(760, 480))
         for name in (alpha_name, beta_name):
-            found = t.wait(f"the directory's row of “{name}”", lambda: row_named(app, name), 60)
-            t.note(f"the directory lists “{label_of(found)}”")
-        t.check(button_in_row(app, beta_name, "View") is None,
-                f"the row of “{beta_name}”, which is not world-readable, offers no View")
-        press_in_row(t, app, beta_name, "Join")
-        t.wait(f"the server to show alice joined to “{beta_name}”",
-               lambda: bob.membership(beta, alice.user_id) == "join", 60)
-        t.note(f"Join in the directory's row of “{beta_name}”: the server shows alice's membership as join")
-        t.wait(f"the row of “{beta_name}” to drop its Join button",
-               lambda: row_named(app, beta_name) and not button_in_row(app, beta_name, "Join"), 60)
-        label = label_of(row_named(app, beta_name) or {})
-        t.note(f"the row of “{beta_name}” no longer offers Join; it reads “{label}”"
-               + ("" if "joined" in label.lower() else " (its accessibility label does not say Joined)"))
+            t.wait(f"the directory's row of “{name}”", lambda: row_named(app, name), 60)
+        t.wait("the directory's persistent address band", lambda: under(app, pane, "AXButton", "Open"), 30)
+        search = app.wait_for("the directory’s search field", 30, role="AXTextField", label="Search rooms on")
+        draft = f"unsubmitted {tag}"
+        app.set(f"path={search['path']}", draft)
+        app.in_app_picture("room-directory-short", "the directory in a short window")
+
+        press_in_row(t, app, alpha_name, "View")
+        readable = t.wait(f"the preview of “{alpha_name}”", lambda: preview_pane(app, alpha_name), 60)
+        t.wait("the fourth readable history line", lambda: find_label(app, f"{said} 4"), 60)
+        join = t.wait("the short preview's Join", lambda: under(app, readable, "AXButton", "Join"), 30)
+        x, y, width, height = (join.get("frame") or [0, 0, 0, 0])
+        card_x, card_y, card_width, card_height = (readable.get("frame") or [0, 0, 0, 0])
+        t.check(width > 0 and height > 0 and card_x <= x and card_y <= y
+                and x + width <= card_x + card_width and y + height <= card_y + card_height,
+                "the full Join button fits inside the conversation preview")
+        app.in_app_picture("room-preview-short-history", "the short preview with four readable history lines")
+        close = t.wait("the readable preview's Close", lambda: under(app, readable, "AXButton", "Close"), 30)
+        app.press(f"path={close['path']}")
+        app.wait_for("the directory with its unsubmitted search", 30, role="AXTextField", label=draft)
+
+        press_in_row(t, app, beta_name, "View")
+        preview = t.wait(f"the preview of “{beta_name}”", lambda: preview_pane(app, beta_name), 60)
+        close = t.wait("the preview's Close", lambda: under(app, preview, "AXButton", "Close"), 30)
+        t.check(bob.membership(beta, alice.user_id) is None, "selecting a result does not join")
+        app.in_app_picture("room-preview-short", "the preview in a short window")
+        app.press(f"path={close['path']}")
+        app.wait_for("the directory again after Close", 60, role="AXGroup", exact="Browse Public Rooms")
+        press_in_row(t, app, beta_name, "View")
+        join_preview(beta_name, beta)
 
     blocked = []
-    for part in (by_link, by_directory):
+    for part in (by_directory, by_link):
         try:
             explained(app, part)
         except Fail as failure:

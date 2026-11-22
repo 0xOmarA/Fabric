@@ -237,7 +237,7 @@ struct GuestWindowCompositionTests {
             .get, "/_matrix/client/v3/publicRooms", status: 401, body: #"{"errcode":"M_MISSING_TOKEN","error":"Missing access token"}"#)
         await open.waitUntilOwned()
         await open.scene.settled { open.window.perform(.joinRoom) }
-        guard case .directory(let model) = open.window.form?.kind else {
+        guard let model = open.window.directoryPage?.model else {
             Issue.record("the directory is not shown")
             return
         }

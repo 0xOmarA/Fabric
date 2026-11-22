@@ -117,7 +117,8 @@ struct FormHostingTests {
         let invite = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
         let settings = RoomSettingsModel(
             room: Self.room, settings: RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed), editor: gateways, time: ManualTimeSource().timeSource)
-        let directory = DirectoryModel(directory: gateways, time: ManualTimeSource().timeSource)
+        let directory = DirectoryPageController(
+            model: DirectoryModel(directory: gateways, time: ManualTimeSource().timeSource), server: "", placement: .window(CGSize(width: 820, height: 640)))
         let space = SpaceExplorerModel(space: Self.room, browser: gateways, time: ManualTimeSource().timeSource)
         let report = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
         let subject = ReportSubject(target: report.target, server: try ServerName("example.org"), name: "Plans")
@@ -125,7 +126,7 @@ struct FormHostingTests {
         // Act
         let sizes = [
             Self.fittingSize(FormHosting.createRoom(create)), Self.fittingSize(FormHosting.invite(invite, close: {})),
-            Self.fittingSize(FormHosting.roomSettings(settings, chooser: FixedFileChooser(destination: nil, source: nil))), Self.fittingSize(FormHosting.directory(directory) {}),
+            Self.fittingSize(FormHosting.roomSettings(settings, chooser: FixedFileChooser(destination: nil, source: nil))), Self.fittingSize(directory),
             Self.fittingSize(FormHosting.spaceExplorer(space) {}), Self.fittingSize(FormHosting.report(report, subject: subject, close: {})),
         ]
 

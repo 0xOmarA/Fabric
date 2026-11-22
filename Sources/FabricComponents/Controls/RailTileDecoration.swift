@@ -201,7 +201,7 @@ extension ActionButtonView {
                 face.backgroundColor = state.photo ? nil : colours.account.cgColor
                 initials.textColor = colours.initials
             case .create:
-                layer?.backgroundColor = colours.create.cgColor
+                layer?.backgroundColor = (state.selected ? colours.selected : colours.create).cgColor
                 plus.contents = Self.tinted(image, colours.glyph)
                 plus.contentsScale = layer?.contentsScale ?? 2
             case .profile:
@@ -313,7 +313,7 @@ extension ActionButtonView {
 
         /// Reports the current selected plate from its actual painted colour.
         package func drawsChosen(_ colour: CGColor) -> Bool {
-            if kind == .tab { return button.layer?.backgroundColor == colour }
+            if kind == .tab || kind == .create { return button.layer?.backgroundColor == colour }
             return kind == .space && ring.fillColor == colour
         }
 

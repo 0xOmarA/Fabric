@@ -44,7 +44,7 @@ struct NewAccountSidebarCompositionTests {
         await scene.settle { window.pane.tabContent?.view is TextStateView }
         let restored = try #require(window.pane.tabContent?.view as? TextStateView)
         restored.buttons.last?.performClick(nil)
-        if case .directory? = window.form?.kind {} else {
+        if window.directoryPage == nil {
             Issue.record("The empty card did not open the room directory.")
         }
         _ = await scene.quit(composition, run: run)

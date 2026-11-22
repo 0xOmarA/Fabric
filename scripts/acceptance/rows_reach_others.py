@@ -659,13 +659,11 @@ def k12(t: Row) -> None:
 
     def ask_to_join() -> None:
         app.menu("File/Browse Public Rooms…")
-        app.wait_for("the directory sheet", 30, label="Browse Public Rooms")
-        row_node = t.wait(f"the directory's row of “{knock_name}”", lambda: next(
-            (n for n in app.tree() if n["role"] in ("AXRow", "AXCell", "AXGroup")
-             and (n.get("description") or n.get("title") or "").startswith(knock_name)), None), 30)
-        ask = t.wait("its Ask to Join", lambda: next(
-            (n for n in app.tree() if n["path"].startswith(row_node["path"] + "/") and n["role"] == "AXButton"
-             and "Ask to Join" in (n.get("title"), n.get("description"))), None), 15)
+        app.wait_for("the directory pane", 30, role="AXGroup", exact="Browse Public Rooms")
+        from rows_b14_b15_c4 import press_in_row, preview_pane, under
+        press_in_row(t, app, knock_name, "View")
+        preview = t.wait(f"the preview of “{knock_name}”", lambda: preview_pane(app, knock_name), 30)
+        ask = t.wait("its Ask to Join", lambda: under(app, preview, "AXButton", "Ask to Join"), 15)
         app.press(f"path={ask['path']}")
         box = t.wait("the Ask to Join message field", lambda: next(
             (n for n in app.tree() if n["role"] in ("AXTextArea", "AXTextField")

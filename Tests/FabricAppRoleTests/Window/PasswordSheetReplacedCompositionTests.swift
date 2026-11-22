@@ -14,7 +14,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PasswordSheetReplacedCompositionTests {
-    /// Change Password asks for the password; File › Join Room opens the directory on the window meanwhile. The change
+    /// Change Password asks for the password; File › New Group or Room opens its form on the window meanwhile. The change
     /// ends cancelled with nothing sent but its first request; a second change shows the password sheet again.
     @Test func aReplacedPasswordSheetCancelsItsOperationAndTheNextPromptShows() async throws {
         // Arrange
@@ -32,7 +32,7 @@ struct PasswordSheetReplacedCompositionTests {
         await open.scene.settle { SettingsCompositionTests.showsStageSheet(open.window.form, of: stages) }
 
         // Act
-        open.window.perform(.joinRoom)
+        open.window.perform(.newRoom)
         await open.scene.settle { firstEnd.outcome != nil }
         let ended = firstEnd.outcome
         first.cancel()

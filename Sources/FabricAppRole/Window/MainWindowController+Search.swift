@@ -385,6 +385,7 @@ extension MainWindowController {
 
     /// Opens the results page for `text`, using the conversation and other filters written into the query.
     func openSearch(_ text: String, showing kind: SearchResultKind? = nil) {
+        closeRoomBrowser()
         guard let session, let search else {
             return
         }

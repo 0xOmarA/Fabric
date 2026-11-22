@@ -281,8 +281,8 @@ extension MainWindowController {
     ///   opens as its preview (3.15.4), whose Join joins it through the link's `via`, and an alias the server does not
     ///   know is said so.
     /// One link at a time: a newer link takes the older one's question down, and the older one's reading lands nowhere.
-    func openLink(_ link: RoomLink, of shownAccount: AccountKey, origin: LinkOrigin = .window) {
-        let ticket = startNavigation()
+    func openLink(_ link: RoomLink, of shownAccount: AccountKey, origin: LinkOrigin = .window, keepingRoomBrowser: Bool = false) {
+        let ticket = startNavigation(keepingRoomBrowser: keepingRoomBrowser)
         dropLinkSheets()
         tasks.spawn { [weak self] in
             guard let self, let shown = await self.session(of: shownAccount) else {

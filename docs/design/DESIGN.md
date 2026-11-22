@@ -15239,10 +15239,11 @@ server advertises for that rule, and the account's access. The intro is [C39 Det
 not repeat [C60] or [C39 Details sheet and room intro], so the pane, the directory rows, the space browser rows [S16] and a
 link's join sheet (3.15.5) cannot drift from them.
 
-- It opens from Browse Public Rooms' View [S16], from a matrix.to or `matrix:` room link and an alias link
+- It opens from an unjoined result in Browse Public Rooms [S16], from a matrix.to or `matrix:` room link and an alias link
   (`RoomLinks`), and from the directory's "Have an address?" field. A room the account has joined opens as the
   conversation instead. While the preview shows, no sidebar row is selected and the channel header names the room
-  (3.15.3); Escape, Back or choosing a conversation closes it.
+  (3.15.3). Escape, Back or Close returns to the directory when a result opened the preview, or to the previous
+  conversation otherwise. Choosing a conversation in the sidebar opens it directly.
 - The intro is [C39 Details sheet and room intro]'s preview: the summary when the summary gate allows it (the server advertises
   v1.15 or lists `im.nheko.summary`; the unstable path is `GetRoomSummaryUnstable`, CR-W14-35), otherwise the
   directory row that opened the pane or the peek's `initialSync` state. A guest reads the summary too, under the same
@@ -15380,10 +15381,9 @@ channel" button on the page, templates, the "Not a member" typeahead and archive
 
 Where it opens. A page in the conversation card, the way search results are a page (3.6). Entry points: File > Browse
 Public Rooms… ⌘J, the rail's + menu (3.3.4) and the empty account's Browse Public Rooms button (3.4.9). While the page
-shows, no list row is selected and the right card (a thread or a profile) closes. The close button, Escape with the
-search field empty, or Back (⌘[) returns to what the card showed before. Opening a room from the page (View, a joined
-row, the address band) is a navigation step: Back returns to the page with its server, network, search text and scroll
-position kept. Below 980 pt the page fills the card as every page does (3.3).
+shows, no conversation row is selected, Browse is marked in the rail’s + menu, and the right card closes. Close,
+Escape or Back (⌘[) returns to what the card showed before. The directory keeps its server, search text and scroll
+position when it is reopened during the same account session. Below 980 pt the page fills the card as every page does (3.3).
 
 Layout, measured in a 1440 × 900 window whose conversation card is 1092 pt wide:
 
@@ -15423,16 +15423,8 @@ Layout, measured in a 1440 × 900 window whose conversation card is 1092 pt wide
     server chip names it (federation, 3.21).
   - Line 3, 12.5 pt `metaText`, only when the row's outcome has a caption ("Request sent", "Your request to join
     wasn't accepted", the guest and needs-an-invitation captions below) or a failure line.
-  - Trailing, centred vertically, 8 pt apart: View for a world-readable room, then the row's outcome button. Both are
-    28 pt outlined buttons in [C67]'s secondary style (1 pt `controlEdge`, 6 pt radius, 13 pt Semibold label, 12 pt
-    side padding). The outcome button that joins or asks (Join, Ask to Join, Ask Again) fills with `primaryGreen` and
-    takes `onPrimary` text while its row is hovered or holds keyboard focus, as Slack's Join does
-    (`channel-management/045`); at rest it is outlined. View, Cancel Request and Create Account… stay outlined. Every
-    button is drawn at rest, hovered or not: the outcome differs row by row, so it can't hide behind hover
-    (`AccessibilityAudit`: no hover-only action).
-  - Hover fills the row with `rowHover`. A click on a world-readable row outside its buttons does what View does. A
-    click on a joined row opens the conversation. On other rows a click only moves keyboard focus to the row.
-  - A joined row has no button.
+  - An unjoined row offers View, a 28 pt outlined button in [C67]'s secondary style. Clicking the row does the same
+    as View. The preview offers the room’s available entry action. A joined row opens the conversation directly.
 - Load More: a 28 pt outlined button centred 12 pt under the container while the server returns a `next_batch`.
   Pressing it pages with `since`; three skeleton rows end the container while the page loads.
 - Address band: fixed along the card's bottom edge, 56 pt, `cardBackground` with a 1 pt `hairline` on top; its
@@ -15619,9 +15611,9 @@ directory page.
 
 #### 3.16.6 Gates, keyboard and VoiceOver
 
-Gates (owner decision 15): each row's button or caption is [C60]'s, which reads the join rule, the advertised version
-that added it, the room version against `m.room_versions`, the allowed rooms and the account's access (for a guest,
-the guest access the chunk or summary gives). View appears only for a world-readable room. Join All joins only rows
+Gates (owner decision 15): the directory offers View for unjoined results. The preview’s action is [C60]'s, which
+reads the join rule, the advertised version that added it, the room version against `m.room_versions`, the allowed
+rooms and the account's access. The room’s history visibility decides whether its preview includes messages. Join All joins only rows
 that offer Join and is absent when none does. The row's summary read happens only under the page's summary gate, a
 guest's without its token and only for `knock`, `knock_restricted` and world-readable `restricted` rows. For a guest
 the search field is absent (search terms need a full account, ES 1.4.7), the list is read without the token and its
@@ -15632,9 +15624,9 @@ Network… appears only while a protocol instance is chosen; with Matrix or All 
 absent. Add Conversations… and Remove from Space appear only where `RoomCapabilities` allows `m.space.child` in the
 space.
 
-Keyboard: ⌘J opens the directory with the search field focused (a guest: the first row). ↓ in the search field moves to
-the first row; ↑ and ↓ move between rows; Tab moves through a row's buttons; Return on a row opens a joined room or does
-View on a world-readable one; Space presses the focused button. Escape clears the search field, then closes the page.
+Keyboard: ⌘J opens the directory with the search field focused when it is available. ↓ in the field moves to the first
+row; ↑ and ↓ move between rows; Tab moves through a row's buttons. Return opens a joined room or previews an unjoined
+room. Space presses the focused button. Escape closes the directory with the search field’s text kept for this session.
 The chips' menus and the network items are keyboard menus. In Find a Room on This Network… the fields are in the
 key-view loop and Return finds. A row that holds keyboard focus shows the 2 pt `focusRing` inset 2 pt with a 6 pt
 radius.

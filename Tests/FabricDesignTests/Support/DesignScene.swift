@@ -434,7 +434,7 @@ final class DesignScene {
                accounts: \(accounts)
                shown list: \(list)
                sign-in surfaces: \(windowSignIn + added)
-               form: \(SceneReport.form(composition.window?.form?.kind))
+               form: \(SceneReport.form(composition.window?.form?.kind, directory: composition.window?.directoryPage?.model))
             """
     }
 
@@ -771,10 +771,10 @@ final class DesignScene {
             throw DesignSceneFailure.noWindow
         }
         await operate("scene.joinRoom") { controller.perform(.joinRoom) }
-        guard let form = controller.form, case .directory(let model) = form.kind else {
+        guard let model = controller.directoryPage?.model, let window = controller.window else {
             throw DesignSceneFailure.noWindow
         }
-        return PresentedDirectory(window: form.window, model: model, offer: nil)
+        return PresentedDirectory(window: window, model: model, offer: nil)
     }
 
     /// Opens File › Join Room through the window's command, searches the directory form for `term` and settles until
@@ -924,16 +924,12 @@ enum SceneReport {
     }
 
     /// The presented form: a directory's activity, notice, results and running tasks; any other form's kind.
-    static func form(_ kind: PresentedFormKind?) -> String {
-        switch kind {
-        case .none:
-            "none"
-        case .directory(let model):
-            "directory \(model.state.activity), notice \(String(describing: model.state.notice)), \(model.state.rooms.count) rooms, "
-                + "\(model.runningTasks) tasks running"
-        case .some(let other):
-            "\(other)"
+    static func form(_ kind: PresentedFormKind?, directory: DirectoryModel?) -> String {
+        if let directory {
+            return "directory \(directory.state.activity), notice \(String(describing: directory.state.notice)), \(directory.state.rooms.count) rooms, "
+                + "\(directory.runningTasks) tasks running"
         }
+        return kind.map { "\($0)" } ?? "none"
     }
 }
 

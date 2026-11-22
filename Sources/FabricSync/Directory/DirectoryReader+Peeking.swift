@@ -52,17 +52,23 @@ extension DirectoryReader {
 /// for a guest, and a server may refuse it (`M_MISSING_TOKEN`, 401); the preview then builds the summary from the
 /// room's state, which `guest_access.md` lists and a world-readable room answers.
 extension DirectoryReader {
-    /// What `target` looks like to someone who has not joined it: the server's summary, or, when the server refused to
-    /// read it without a token, the summary the room's state gives (a room ID only; an alias has no state to read).
+    /// What `target` looks like to someone who has not joined it. Preview failures are not cached so Try Again reads
+    /// from the server again. Room IDs can use the room’s readable state when the summary route is unavailable.
     package func previewSummary(of target: RoomOrAlias, via: [ServerName], trace: TraceID = .random()) async throws(NetworkFailure)
         -> RoomPreviewSummary
     {
         do {
-            return try await summary(of: target, via: via, trace: trace)
+            return try await summary(of: target, via: via, trace: trace, cacheFailures: false)
         } catch {
-            guard case .room(let room) = target, Self.refusesTokenlessRead(error) else {
-                throw error
+            let summaryFailure = error
+            guard case .room(let room) = target else { throw summaryFailure }
+            let canReadState: Bool
+            if case .rejected(.unrecognized, _) = summaryFailure {
+                canReadState = true
+            } else {
+                canReadState = Self.refusesTokenlessRead(summaryFailure)
             }
+            guard canReadState else { throw summaryFailure }
             let options = Self.options(trace: trace, remote: nil, caching: .off)
             let state = try await sender.read(GetRoomState(roomId: room), scope: device.scope, options: options).value
             return RoomPreviewSummary(room: room, state: state)

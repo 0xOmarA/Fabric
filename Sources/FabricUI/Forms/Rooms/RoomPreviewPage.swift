@@ -23,9 +23,7 @@ package final class RoomPreviewPageController: NSViewController {
     /// Where the room's picture comes from; nil draws its monogram only.
     private weak var photos: (any RoomAvatarImages)?
     /// What the account may do, as the window's gates read it.
-    private let offers: RoomPreviewOffers
-    /// How the page sits.
-    package let placement: DirectoryPlacement
+    package let offers: RoomPreviewOffers
     /// Joins the previewed room.
     package var join: ((UnjoinedRoomPreview) -> Void)?
     /// Asks to join the previewed room with the typed message.
@@ -34,10 +32,51 @@ package final class RoomPreviewPageController: NSViewController {
     package var close: (() -> Void)?
     /// Shows Ask to Join's popover under the footer's button; tests replace it to hold the popover instead.
     package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
+    /// Whether an explicit membership action is awaiting its answer.
+    package var actionInProgress = false {
+        didSet { actionButton.isEnabled = !actionInProgress }
+    }
+    /// The action's answer, shown beneath the room without replacing it.
+    package var actionNotice: String? {
+        didSet { if isViewLoaded { draw(model.state) } }
+    }
+    /// A recorded knock takes the place of the action button.
+    package var requestSent = false {
+        didSet { if isViewLoaded { draw(model.state) } }
+    }
+    /// With the server and local membership facts, the page offers the available action.
+    package var resolveOffer: ((UnjoinedRoomPreview) -> RoomPreviewOffer)? {
+        didSet { if isViewLoaded { draw(model.state) } }
+    }
+
+    /// The entry action currently available to the account.
+    package func offer(for preview: UnjoinedRoomPreview) -> RoomPreviewOffer {
+        resolveOffer?(preview) ?? offers.offer(for: preview.action)
+    }
+
+    /// Keeps the preview’s keyboard usable while its entry action waits for an answer.
+    package func beginMembershipAction() {
+        if FormKit.window(of: view)?.firstResponder === actionButton { focus() }
+        actionInProgress = true
+        actionNotice = nil
+    }
+
     /// The footer's button: Join or Ask to Join, hidden when neither is offered.
     package let actionButton = FormKit.dialogButton(FormsCopy.join, style: .green)
     /// The footer's caption, when the preview offers no button.
     package let caption = FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 2)
+    /// Closes the preview or returns to the directory.
+    private let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
+
+    /// The first keyboard stop in the preview.
+    package var keyboardTarget: NSView { closeButton }
+
+    /// Moves keyboard focus to the preview.
+    package func focus() {
+        _ = view
+        FormKit.window(of: view)?.makeFirstResponder(keyboardTarget)
+    }
+
     /// The header's title.
     private let titleLabel = FormKit.label("", font: FabricFont.font(.headerTitle), ink: .nameText)
     /// The header's second row: the topic.
@@ -56,11 +95,10 @@ package final class RoomPreviewPageController: NSViewController {
     package private(set) var shownLines: [String] = []
 
     /// A page over `model`, drawing the room's picture from `photos`, offering what `offers` allows.
-    package init(model: RoomPreviewModel, photos: (any RoomAvatarImages)?, offers: RoomPreviewOffers, placement: DirectoryPlacement = .page) {
+    package init(model: RoomPreviewModel, photos: (any RoomAvatarImages)?, offers: RoomPreviewOffers) {
         self.model = model
         self.photos = photos
         self.offers = offers
-        self.placement = placement
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -79,41 +117,19 @@ package final class RoomPreviewPageController: NSViewController {
     /// The header, the scrolling body and the footer band.
     override package func loadView() {
         let root = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
-        root.translatesAutoresizingMaskIntoConstraints = placement == .page
-        let header = makeHeader()
-        let scroll = NSScrollView()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        let document = FlippedFormDocumentView()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        scroll.documentView = document
-        document.addSubview(column)
-        column.alignment = .leading
+        root.setAccessibilityElement(true)
+        root.setAccessibilityRole(.group)
+        root.setAccessibilityLabel(L10n.roomPreviewTitle())
+        _ = SpaceBrowserLayout.install(in: root, header: makeHeader(), column: column, band: band)
         let rule = HairlineView()
         actionButton.target = self
         actionButton.action = #selector(actionPressed)
+        actionButton.refusesFirstClick = true
         caption.translatesAutoresizingMaskIntoConstraints = false
         for view in [rule, actionButton, caption] as [NSView] {
             band.addSubview(view)
         }
-        for view in [header, scroll, band] as [NSView] {
-            root.addSubview(view)
-        }
-        let clip = scroll.contentView
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: root.topAnchor),
-            header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
-            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: band.topAnchor),
-            band.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            band.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            band.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            band.heightAnchor.constraint(equalToConstant: 56),
             rule.topAnchor.constraint(equalTo: band.topAnchor),
             rule.leadingAnchor.constraint(equalTo: band.leadingAnchor),
             rule.trailingAnchor.constraint(equalTo: band.trailingAnchor),
@@ -122,22 +138,7 @@ package final class RoomPreviewPageController: NSViewController {
             caption.centerYAnchor.constraint(equalTo: band.centerYAnchor),
             caption.leadingAnchor.constraint(equalTo: column.leadingAnchor),
             caption.trailingAnchor.constraint(lessThanOrEqualTo: column.trailingAnchor),
-            document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
-            document.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
-            document.topAnchor.constraint(equalTo: clip.topAnchor),
-            column.topAnchor.constraint(equalTo: document.topAnchor, constant: 16),
-            column.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -16),
-            column.centerXAnchor.constraint(equalTo: document.centerXAnchor),
-            column.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
-            column.leadingAnchor.constraint(greaterThanOrEqualTo: document.leadingAnchor, constant: 20),
         ])
-        let wide = column.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -40)
-        wide.priority = .defaultHigh
-        wide.isActive = true
-        if case .window(let size) = placement {
-            root.widthAnchor.constraint(equalToConstant: size.width).isActive = true
-            root.heightAnchor.constraint(equalToConstant: size.height).isActive = true
-        }
         view = root
     }
 
@@ -169,30 +170,10 @@ package final class RoomPreviewPageController: NSViewController {
     /// The 78 pt header: the room's name and the close button, then its topic.
     private func makeHeader() -> NSView {
         let header = FormSurfaceView(fill: nil, edge: nil, radius: 0)
-        let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         closeButton.target = self
         closeButton.action = #selector(closePressed)
-        let rule = HairlineView()
-        for view in [titleLabel, closeButton, subtitle, rule] as [NSView] {
-            header.addSubview(view)
-        }
-        NSLayoutConstraint.activate([
-            header.heightAnchor.constraint(equalToConstant: 78),
-            titleLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 20),
-            titleLabel.centerYAnchor.constraint(equalTo: header.topAnchor, constant: 22),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -12),
-            closeButton.widthAnchor.constraint(equalToConstant: 28),
-            closeButton.heightAnchor.constraint(equalToConstant: 28),
-            closeButton.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12),
-            closeButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-            subtitle.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            subtitle.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -20),
-            subtitle.centerYAnchor.constraint(equalTo: header.topAnchor, constant: 61),
-            rule.leadingAnchor.constraint(equalTo: header.leadingAnchor),
-            rule.trailingAnchor.constraint(equalTo: header.trailingAnchor),
-            rule.bottomAnchor.constraint(equalTo: header.bottomAnchor),
-        ])
+        SpaceBrowserLayout.installHeader(in: header, title: titleLabel, subtitle: subtitle, close: closeButton, rule: HairlineView())
         return header
     }
 
@@ -211,7 +192,7 @@ package final class RoomPreviewPageController: NSViewController {
             titleLabel.stringValue = L10n.roomPreviewTitle()
             subtitle.stringValue = ""
             let line = Self.words(failure)
-            views.append(FormWeatherLine(line))
+            views.append(retryLine(line))
             lines.append(line)
             showFooter(nil)
         case .showing(let preview):
@@ -228,7 +209,7 @@ package final class RoomPreviewPageController: NSViewController {
             if let detail {
                 lines.append(detail)
             }
-            let offer = offers.offer(for: preview.action)
+            let offer = offer(for: preview)
             switch preview.content {
             case .peeking:
                 views.append(Self.spinner())
@@ -243,15 +224,25 @@ package final class RoomPreviewPageController: NSViewController {
                 }
             case .peekFailed:
                 let line = L10n.roomPreviewMessagesUnavailable()
-                views.append(FormWeatherLine(line))
+                if preview.summaryFailure == nil { views.append(retryLine(line)) }
+                lines.append(line)
+            }
+            if let failure = preview.summaryFailure {
+                let line = Self.words(failure)
+                views.append(retryLine(line))
+                lines.append(line)
+            } else if preview.followFailed {
+                let line = L10n.roomPreviewMessagesUnavailable()
+                views.append(retryLine(line))
                 lines.append(line)
             }
             showPhoto(of: summary, name: name)
             showFooter(offer)
         }
+        if let actionNotice { views.append(FormWeatherLine(actionNotice)) }
         for item in views {
             column.addArrangedSubview(item)
-            if !(item is FormWeatherLine) && !(item is NSProgressIndicator) {
+            if !(item is FormWeatherLine) && !(item is SlackSpinnerView) {
                 item.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             }
         }
@@ -263,6 +254,11 @@ package final class RoomPreviewPageController: NSViewController {
     private func showFooter(_ offer: RoomPreviewOffer?) {
         actionButton.isHidden = true
         caption.isHidden = true
+        if requestSent {
+            caption.stringValue = FormsCopy.requestSent
+            caption.isHidden = false
+            return
+        }
         switch offer {
         case .join?:
             actionButton.title = FormsCopy.join
@@ -333,9 +329,7 @@ package final class RoomPreviewPageController: NSViewController {
 
     /// Shows the room's picture once it arrives, its monogram until then and when it has none.
     private func showPhoto(of summary: RoomPreviewSummary, name: String) {
-        guard photo?.uri != summary.avatar else {
-            return
-        }
+        if let uri = summary.avatar, photo?.uri == uri { return }
         if let photo {
             photos?.release(photo.token)
             self.photo = nil
@@ -366,12 +360,22 @@ package final class RoomPreviewPageController: NSViewController {
         }
     }
 
+    /// A retry for the failed read below content already available.
+    private func retryLine(_ text: String) -> FormWeatherLine {
+        FormWeatherLine(text, buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(retryPressed))
+    }
+
+    /// Repeats the failed read.
+    @objc private func retryPressed() {
+        model.retry()
+    }
+
     /// Join or Ask to Join was pressed.
     @objc private func actionPressed() {
-        guard case .showing(let preview) = model.state else {
+        guard !actionInProgress, !requestSent, case .showing(let preview) = model.state else {
             return
         }
-        switch offers.offer(for: preview.action) {
+        switch offer(for: preview) {
         case .join: join?(preview)
         case .askToJoin:
             showAsk(AskToJoinPopoverController { [weak self] message in self?.askToJoin?(preview, message) }, actionButton)

@@ -438,6 +438,8 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// Called on ↓ (a page's search field moves keyboard focus to its first row, DESIGN.md 3.16.6); answers whether it
     /// did something, otherwise the field moves its insertion point as usual.
     package var onDown: (() -> Bool)?
+    /// Handles Escape while the native field editor is active.
+    package var onEscape: (() -> Bool)?
     /// Whether the field is being edited (draws the focus look).
     package private(set) var isEditing = false {
         didSet {
@@ -512,6 +514,9 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
 
     /// Return presses the form's default action.
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector == #selector(NSResponder.cancelOperation(_:)), let onEscape {
+            return onEscape()
+        }
         if selector == #selector(NSResponder.moveDown(_:)), let onDown {
             return onDown()
         }

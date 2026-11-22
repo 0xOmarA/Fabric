@@ -2,18 +2,17 @@
 
 AppKit gives an attached sheet no accessibility name: a reader from outside (VoiceOver, this runner) sees an `AXSheet`
 with an empty title and description, whatever the sheet's title. The app names each sheet by its title (SheetWindow,
-and `sheetName` for SwiftUI sheets). This row opens five sheets built five different ways and reads each one's role and
+and `sheetName` for SwiftUI sheets). This row opens four sheets and a main-pane preview and reads each one's role and
 name from outside, by process id, as VoiceOver does:
 
 - the first-run page right after signing in (the first-run sheet, titled by its page);
 - the room's Details, from the header's title (the details sheet, titled by the room);
-- a room's preview, from a link to it in a message (a form sheet, titled "Conversation Preview");
+- a room's preview, from a link to it in a message (a group, titled "Conversation Preview");
 - Room Settings' Edit on the Topic row, over the Details sheet of a room alice made (a form sheet presented by a view
   controller, in the window AppKit builds for it, titled "Edit topic");
 - Settings > Privacy & Security > Set Up Recovery… (a SwiftUI sheet in the Settings window, titled "Set up recovery").
 
-Each part checks the sheet's role is AXSheet and its name (title or description) is the title it shows, and fails on
-an unnamed sheet; the parts run on, so one failure does not hide the others.
+Each part checks the native role and the name (title or description), and fails on an unnamed surface; the parts run on, so one failure does not hide the others.
 """
 
 from __future__ import annotations
@@ -136,15 +135,15 @@ def k6n(t: Row) -> None:
                 return False
             return True
         t.wait(f"a press on the link to “{alpha_name}” ({alpha})", press_link, 60)
-        t.wait(f"the preview of “{alpha_name}”", lambda: b15.preview_sheet(app, alpha_name), 60)
+        pane = t.wait(f"the preview of “{alpha_name}”", lambda: b15.preview_pane(app, alpha_name), 60)
         try:
-            return read_sheet(t, app, "room preview", "Conversation Preview")
+            t.check(sheet_node(app) is None, "the conversation preview is in the main window")
+            return f"room preview: role {pane['role']}, name “{name_of(pane)}”"
         finally:
-            sheet = sheet_node(app)
-            close = sheet and b15.under(app, sheet, "AXButton", "Close")
+            close = b15.under(app, pane, "AXButton", "Close")
             if close:
                 app.press(f"path={close['path']}")
-                t.wait("the preview to close", lambda: sheet_node(app) is None, 30)
+                t.wait("the preview to close", lambda: b15.preview_pane(app, alpha_name) is None, 30)
 
     part("room preview", preview)
 
@@ -160,4 +159,4 @@ def k6n(t: Row) -> None:
 
     part("Set Up Recovery", recovery)
     if failures:
-        raise Fail(f"{len(failures)} of 5 sheets: " + " | ".join(failures))
+        raise Fail(f"{len(failures)} of 5 surfaces: " + " | ".join(failures))

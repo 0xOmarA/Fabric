@@ -52,7 +52,7 @@ struct JoinLinkCompositionTests {
             if open.window.statistics.joinLinkSheets > sheetsBefore {
                 return true
             }
-            guard case .roomPreview(let model)? = open.window.form?.kind else {
+            guard let model = open.window.roomPreviewPage?.model else {
                 return false
             }
             if case .showing = model.state {
@@ -85,7 +85,7 @@ struct JoinLinkCompositionTests {
         let asked = open.scene.prompts.confirmations.dropFirst()
         let lookUp = open.scene.prompts.confirmations.first?.message
         let joins = open.scene.transport.count(.post, Self.joinPath)
-        let stillPreviewing = open.window.form.map { if case .roomPreview = $0.kind { true } else { false } } ?? false
+        let stillPreviewing = open.window.roomPreviewPage != nil
         await open.close()
 
         // Assert
