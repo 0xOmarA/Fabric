@@ -306,6 +306,30 @@ package final class MainSplitViewController: NSSplitViewController {
         }
     }
 
+    /// Focus in the conversation card as it is about to hide goes to the card taking its place: its first view that
+    /// takes keyboard focus, or the window itself when it has none. AppKit would otherwise hand it to the next key view
+    /// of the loop, the toolbar's search field, whose focus opens its suggestions over the card (A84, DESIGN.md 3.32.5).
+    private func keepFocusOutOfConversation() {
+        guard let window = FormKit.window(of: view), let focused = window.firstResponder as? NSView,
+              focused.isDescendant(of: conversationItem.viewController.view) else {
+            return
+        }
+        window.makeFirstResponder(Self.firstFocusable(in: rightCardItem.viewController.view))
+    }
+
+    /// The first view under `root`, depth first, that is shown and takes keyboard focus.
+    static func firstFocusable(in root: NSView) -> NSView? {
+        if !root.isHiddenOrHasHiddenAncestor, root.acceptsFirstResponder, root.canBecomeKeyView {
+            return root
+        }
+        for subview in root.subviews {
+            if let found = firstFocusable(in: subview) {
+                return found
+            }
+        }
+        return nil
+    }
+
     /// Puts the right card in the conversation card's place, filling it, or back beside the conversation card.
     private func stackRightCard(_ stacked: Bool) {
         guard stacked != rightCardStacked else {
@@ -313,6 +337,7 @@ package final class MainSplitViewController: NSSplitViewController {
         }
         rightCardStacked = stacked
         if stacked {
+            keepFocusOutOfConversation()
             // In the conversation card's place the card is held as the conversation card is: at least 400 pt, and the
             // pane that takes the window's extra width rather than the list pane.
             conversationItem.canCollapse = true
