@@ -3049,5 +3049,13 @@
     ],
     "call": "\\b(?:ControlClickReach|RailTabReach)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*ControlClickReach\\w*\\s*[:{]"
+  },
+  {
+    "name": "FormRowPlaceholder",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormRowPlaceholder.swift"
+    ],
+    "call": "\\bFormRowPlaceholder\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormRowPlaceholder\\b"
   }
 ]

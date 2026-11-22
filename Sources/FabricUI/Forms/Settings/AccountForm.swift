@@ -897,6 +897,11 @@ struct AccountInformationTab: View {
     let model: AccountFormModel
     /// The window's navigation, whose focus request the Status field takes.
     let settings: SettingsModel?
+    /// The display options' contrast, for the placeholder rows.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// The rows standing in for addresses while the list is read (C-282).
+    static let placeholderRows = ["placeholder-1", "placeholder-2"]
 
     /// The tab.
     var body: some View {
@@ -940,6 +945,15 @@ struct AccountInformationTab: View {
             if let contacts = facts.contacts {
                 PrefsSectionDivider()
                 PrefsSection(AccountFormCopy.emailAndPhone) {
+                    if contacts == .loading {
+                        // Two address-shaped rows in the card's outline while the list is read, then the words, so a
+                        // load never looks like an empty list (C-282).
+                        PrefsListCard(rows: Self.placeholderRows, empty: "") { _ in
+                            FormRowPlaceholder(ink: Color(nsColor: FabricColor.color(.fixed(.skeleton), contrast: contrast)))
+                        }
+                        .accessibilityHidden(true)
+                        PrefsStatusLine(AccountFormCopy.contactsLoading).padding(.bottom, 10)
+                    } else {
                     PrefsListCard(
                         rows: contacts.addresses, empty: contacts.line,
                         removal: facts.removesContacts
@@ -950,6 +964,7 @@ struct AccountInformationTab: View {
                     .padding(.bottom, contacts == .failed ? 8 : 10)
                     if contacts == .failed {
                         PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }]).padding(.bottom, 10)
+                    }
                     }
                     failureLine(facts, .contacts)
                     switch facts.contactChanges {
