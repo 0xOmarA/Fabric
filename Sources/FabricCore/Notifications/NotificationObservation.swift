@@ -11,7 +11,7 @@ nonisolated package enum NotificationDelivery: Sendable, Equatable {
     case mainQueue
 }
 
-/// The one place FabricPresentation and FabricUI register with a `NotificationCenter` (backbone 3.7, lint L23,
+/// A shared registration with a `NotificationCenter` for views and presentation models (backbone 3.7, lint L23,
 /// CR-W13-41): every observer is a synchronous handler on the main actor that applies a change of the system's state
 /// to a model or a view. No task waits on a notification, so a manual clock has nothing to account for; the
 /// registrations stay in this file, which the L23 allowlist names, instead of spreading raw callbacks.
@@ -24,6 +24,7 @@ nonisolated package enum NotificationDelivery: Sendable, Equatable {
 ///     center: .default, names: [NSView.boundsDidChangeNotification], object: clip, delivery: .duringPost
 /// ) { [weak self] in self?.scrolled() }
 /// ```
+@MainActor
 package final class NotificationObservation {
     /// The center observed.
     private let center: NotificationCenter
@@ -91,6 +92,7 @@ private enum Registration {
 }
 
 /// The target of a selector observer: calls the handler inside the post, with the post's object.
+@MainActor
 private final class NotificationTrampoline: NSObject {
     /// What a post runs.
     private let handler: @MainActor (AnyObject?) -> Void

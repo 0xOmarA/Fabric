@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import FabricComponents
 internal import FabricPresentation
 
@@ -255,40 +256,8 @@ nonisolated package struct MenuCardRow: Sendable, Equatable {
 /// The geometry of Slack's menu card (`message-actions/015`, measured at its 2x scale).
 @MainActor
 package enum MenuCardLayout {
-    /// Slack's shadow under its menu card and emoji picker: black at 18 percent, 12 pt blur, 4 pt down.
-    @MainActor
-    package static func shadow() -> NSShadow {
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
-        shadow.shadowOffset = NSSize(width: 0, height: -4)
-        shadow.shadowBlurRadius = 12
-        return shadow
-    }
-
-    /// The card's width, and the least a submenu's takes.
-    package static let width: CGFloat = 300
-    /// The least width of a submenu's card (the Seen by list).
-    package static let submenuWidth: CGFloat = 220
-    /// A row's height.
-    package static let rowHeight: CGFloat = 28
-    /// A row's height with a subtitle under its title.
-    package static let subtitledRowHeight: CGFloat = 46
-    /// The space above the first row and below the last.
-    package static let padding: CGFloat = 12
-    /// A separator's height: 8 pt, the 1 pt line, 8 pt.
-    package static let separatorHeight: CGFloat = 17
-    /// The symbol's leading inset and side.
-    package static let symbolInset: CGFloat = 24
-    /// The symbol's side.
-    package static let symbolSide: CGFloat = 20
-    /// Where a title starts when the menu has symbols.
-    package static let titleInset: CGFloat = 52
-    /// Where a title starts when the menu has none.
-    package static let plainTitleInset: CGFloat = 24
-    /// The key hint's trailing inset.
-    package static let trailingInset: CGFloat = 24
-    /// The card's corner radius.
-    package static let cornerRadius: CGFloat = 6
+    /// The shared card shadow used by the menu and the emoji picker.
+    package static func shadow() -> NSShadow { AppKitMenuCardSurface.shadow() }
 
     /// The title font: Lato 15.
     package static var font: NSFont {
@@ -304,7 +273,7 @@ package enum MenuCardLayout {
     /// another.
     package static func rows(of menu: NSMenu) -> [MenuCardRow] {
         var rows: [MenuCardRow] = []
-        var y = padding
+        var y = AppKitMenuCardSurface.padding
         var pendingSeparator = false
         for (index, item) in menu.items.enumerated() where !item.isHidden {
             if item.isSeparatorItem {
@@ -312,11 +281,11 @@ package enum MenuCardLayout {
                 continue
             }
             if pendingSeparator {
-                rows.append(MenuCardRow(kind: .separator, frame: CGRect(x: 0, y: y, width: 0, height: separatorHeight)))
-                y += separatorHeight
+                rows.append(MenuCardRow(kind: .separator, frame: CGRect(x: 0, y: y, width: 0, height: AppKitMenuCardSurface.separatorHeight)))
+                y += AppKitMenuCardSurface.separatorHeight
                 pendingSeparator = false
             }
-            let height = item.subtitle?.isEmpty == false ? subtitledRowHeight : rowHeight
+            let height = item.subtitle?.isEmpty == false ? AppKitMenuCardSurface.subtitledRowHeight : AppKitMenuCardSurface.rowHeight
             rows.append(MenuCardRow(kind: .item(index), frame: CGRect(x: 0, y: y, width: 0, height: height)))
             y += height
         }
@@ -325,7 +294,7 @@ package enum MenuCardLayout {
 
     /// The card's height for `rows`.
     package static func height(of rows: [MenuCardRow]) -> CGFloat {
-        (rows.last?.frame.maxY ?? 0) + padding
+        (rows.last?.frame.maxY ?? 0) + AppKitMenuCardSurface.padding
     }
 
     /// The title an item shows and the trailing words after a tab in its attributed title (a Seen by person's time).
@@ -358,11 +327,11 @@ package enum MenuCardLayout {
     /// The card's width for `menu`: Slack's 300 pt (a submenu's least 220), wider only for a title that would not fit.
     package static func width(of menu: NSMenu, least: CGFloat) -> CGFloat {
         let symbols = menu.items.contains { $0.image != nil }
-        let leading = symbols ? titleInset : plainTitleInset
+        let leading = symbols ? AppKitMenuCardSurface.titleInset : AppKitMenuCardSurface.plainTitleInset
         let widest = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden }.map { item -> CGFloat in
             let words = words(of: item)
             let trailing = [words.trailing, hint(of: item), item.submenu == nil ? nil : "›"].compactMap { $0 }.map { measure($0, font: hintFont) + 16 }.max() ?? 0
-            return leading + measure(words.title, font: font) + trailing + trailingInset
+            return leading + measure(words.title, font: font) + trailing + AppKitMenuCardSurface.trailingInset
         }.max() ?? 0
         return max(least, ceil(widest))
     }
@@ -413,15 +382,12 @@ package final class MenuCardView: NSView {
     }
 
     /// A card of `menu`.
-    package init(menu: NSMenu, least: CGFloat = MenuCardLayout.width) {
+    package init(menu: NSMenu, least: CGFloat = AppKitMenuCardSurface.width) {
         cardMenu = menu
         self.least = least
         super.init(frame: .zero)
         identifier = NSUserInterfaceItemIdentifier("fabric.menu-card")
-        wantsLayer = true
-        layer?.cornerRadius = MenuCardLayout.cornerRadius
-        layer?.masksToBounds = false
-        shadow = MenuCardLayout.shadow()
+        AppKitMenuCardSurface.install(on: self)
         setAccessibilityElement(true)
         setAccessibilityRole(.menu)
         reload()
@@ -478,105 +444,25 @@ package final class MenuCardView: NSView {
         needsDisplay = true
     }
 
-    /// Draws the card, its rows, the highlight and the separators.
+    /// Passes native menu entries and the current viewport to the kit's C65 surface.
     package override func draw(_ dirtyRect: NSRect) {
-        let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: MenuCardLayout.cornerRadius, yRadius: MenuCardLayout.cornerRadius)
-        FabricColor.color(.menuCardFill).setFill()
-        card.fill()
-        NSGraphicsContext.saveGraphicsState()
-        card.addClip()
-        let symbols = cardMenu.items.contains { $0.image != nil }
-        let viewport = viewport
-        NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(rect: viewport.listClip).addClip()
-        for row in rows where !viewport.isPinned(row.frame) {
-            draw(row, in: viewport, symbols: symbols)
+        let look = AppKitMenuCardSurface.Look(
+            font: MenuCardLayout.font, hintFont: MenuCardLayout.hintFont,
+            chevronFont: FabricFont.font(size: 17, weight: .regular, design: .standard),
+            fill: FabricColor.color(.menuCardFill), edge: FabricColor.color(.hairline), highlight: FabricColor.color(.menuCardHighlight),
+            selected: FabricColor.color(.onPrimary), body: FabricColor.color(.bodyText), subtle: FabricColor.color(.metaText),
+            destructive: FabricColor.color(.destructive))
+        let items = cardMenu.items
+        AppKitMenuCardSurface.draw(frames: rows.map(\.frame), in: viewport, offset: scrollOffset,
+                                   symbols: items.contains { $0.image != nil }, look: look) { row in
+            guard case .item(let index) = rows[row].kind else { return nil }
+            let item = items[index]
+            let words = MenuCardLayout.words(of: item)
+            return AppKitMenuCardSurface.Item(
+                title: words.title, subtitle: item.subtitle, trailing: words.trailing ?? MenuCardLayout.hint(of: item), image: item.image,
+                isEnabled: item.isEnabled, isHighlighted: highlighted == index, isDestructive: item.identifier == MenuCard.destructive,
+                hasSubmenu: item.submenu != nil)
         }
-        NSGraphicsContext.restoreGraphicsState()
-        for row in rows where viewport.isPinned(row.frame) {
-            draw(row, in: viewport, symbols: symbols)
-        }
-        NSGraphicsContext.restoreGraphicsState()
-        FabricColor.color(.hairline).setStroke()
-        card.lineWidth = 1
-        card.stroke()
-    }
-
-    /// Draws a visible row without changing its text alignment when the viewport clips it.
-    private func draw(_ row: MenuCardRow, in viewport: MenuCardViewport, symbols: Bool) {
-        guard !viewport.visible(row.frame, offset: scrollOffset).isEmpty else { return }
-        let rect = viewport.drawn(row.frame, offset: scrollOffset)
-        switch row.kind {
-        case .separator:
-            FabricColor.color(.hairline).setFill()
-            NSRect(x: rect.minX, y: rect.midY - 0.5, width: rect.width, height: 1).fill()
-        case .item(let index):
-            draw(cardMenu.items[index], index: index, in: rect, symbols: symbols)
-        }
-    }
-
-    /// Draws one item's row.
-    private func draw(_ item: NSMenuItem, index: Int, in rect: NSRect, symbols: Bool) {
-        let lit = highlighted == index && item.isEnabled
-        if lit {
-            FabricColor.color(.menuCardHighlight).setFill()
-            rect.fill()
-        }
-        let destructive = item.identifier == MenuCard.destructive
-        let ink: NSColor =
-            if lit { FabricColor.color(.onPrimary) } else if !item.isEnabled { FabricColor.color(.metaText) } else if destructive {
-                FabricColor.color(.destructive)
-            } else { FabricColor.color(.bodyText) }
-        let quiet = lit ? FabricColor.color(.onPrimary) : FabricColor.color(.metaText)
-        let lineTop = rect.minY + (MenuCardLayout.rowHeight - ceil(MenuCardLayout.font.ascender - MenuCardLayout.font.descender)) / 2
-        if let image = item.image {
-            let side = MenuCardLayout.symbolSide
-            let slot = NSRect(x: MenuCardLayout.symbolInset, y: rect.minY + (MenuCardLayout.rowHeight - side) / 2, width: side, height: side)
-            Self.draw(image, in: slot, tint: image.isTemplate ? ink : nil)
-        }
-        let leading = symbols ? MenuCardLayout.titleInset : MenuCardLayout.plainTitleInset
-        let words = MenuCardLayout.words(of: item)
-        let trailing = [words.trailing, MenuCardLayout.hint(of: item)].compactMap { $0 }.first
-        var titleRight = rect.maxX - MenuCardLayout.trailingInset
-        if item.submenu != nil {
-            let chevron = NSAttributedString(string: "›", attributes: [.font: FabricFont.font(size: 17, weight: .regular, design: .standard), .foregroundColor: quiet])
-            let size = chevron.size()
-            chevron.draw(at: NSPoint(x: titleRight - size.width, y: rect.minY + (MenuCardLayout.rowHeight - size.height) / 2 - 1))
-            titleRight -= size.width + 12
-        }
-        if let trailing {
-            let hint = NSAttributedString(string: trailing, attributes: [.font: MenuCardLayout.hintFont, .foregroundColor: quiet])
-            let size = hint.size()
-            hint.draw(at: NSPoint(x: titleRight - size.width, y: rect.minY + (MenuCardLayout.rowHeight - size.height) / 2))
-            titleRight -= size.width + 12
-        }
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
-        let title = NSAttributedString(string: words.title, attributes: [.font: MenuCardLayout.font, .foregroundColor: ink, .paragraphStyle: paragraph])
-        title.draw(with: NSRect(x: leading, y: lineTop, width: max(titleRight - leading, 0), height: ceil(MenuCardLayout.font.ascender - MenuCardLayout.font.descender) + 1), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-        if let subtitle = item.subtitle, !subtitle.isEmpty {
-            let under = NSAttributedString(string: subtitle, attributes: [.font: MenuCardLayout.hintFont, .foregroundColor: quiet, .paragraphStyle: paragraph])
-            under.draw(with: NSRect(x: leading, y: rect.minY + 24, width: max(rect.maxX - MenuCardLayout.trailingInset - leading, 0), height: 18), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-        }
-    }
-
-    /// Draws `image` in `slot`, a template image in `tint`.
-    private static func draw(_ image: NSImage, in slot: NSRect, tint: NSColor?) {
-        let fit = min(slot.width / max(image.size.width, 1), slot.height / max(image.size.height, 1))
-        let scale = image.isTemplate ? min(fit, max(slot.width, slot.height) / max(image.size.width, image.size.height, 1)) : fit
-        let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
-        let frame = NSRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2, width: size.width, height: size.height)
-        guard let tint else {
-            image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-            return
-        }
-        let tinted = NSImage(size: size, flipped: false) { rect in
-            image.draw(in: rect)
-            tint.set()
-            rect.fill(using: .sourceAtop)
-            return true
-        }
-        tinted.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 
     // MARK: Pointer
@@ -679,7 +565,7 @@ package final class MenuCardView: NSView {
             return
         }
         closeSubmenu()
-        let card = MenuCardView(menu: submenu, least: MenuCardLayout.submenuWidth)
+        let card = MenuCardView(menu: submenu, least: AppKitMenuCardSurface.submenuWidth)
         card.parentCard = self
         card.parentIndex = index
         card.host = content
@@ -700,7 +586,7 @@ package final class MenuCardView: NSView {
         if x + size.width > bounds.maxX - MenuCardViewport.margin {
             x = frame.minX - size.width + 2
         }
-        let top = content.isFlipped ? rowInContent.minY - MenuCardLayout.padding : rowInContent.maxY + MenuCardLayout.padding - size.height
+        let top = content.isFlipped ? rowInContent.minY - AppKitMenuCardSurface.padding : rowInContent.maxY + AppKitMenuCardSurface.padding - size.height
         let preferred = NSPoint(x: x, y: top)
         card.frame = NSRect(origin: MenuCardViewport.origin(preferred, size: size, in: bounds), size: size)
         card.repositionSubmenu()

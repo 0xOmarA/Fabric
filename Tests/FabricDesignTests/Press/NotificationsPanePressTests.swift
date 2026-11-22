@@ -60,7 +60,7 @@ struct NotificationsPanePressTests {
     @Test func pendingWriteKeepsTheSystemActionReachable() async throws {
         // Arrange
         DrawnTextReader.enable()
-        let release = Gate()
+        let release = ClockFreeLatch()
         let controller = DelayedNotificationController(release: release)
         let actions = RecordedNotificationActions()
         let model = NotificationSettingsModel(snapshot: Self.snapshot, controller: controller, time: ManualTimeSource().timeSource)
@@ -88,7 +88,9 @@ struct NotificationsPanePressTests {
         // Assert
         #expect(lines.count == 1)
         let top = try #require(lines.first?.frame.y)
-        #expect(top > (try #require(direct)) && top < (try #require(calls)))
+        let directTop = try #require(direct)
+        let callsTop = try #require(calls)
+        #expect(top > directTop && top < callsTop)
         #expect(previous == .on)
         #expect(opened && actions.presses == [.openNotificationPermissionSettings])
     }
@@ -147,11 +149,11 @@ struct NotificationsPanePressTests {
 /// A preference write held while the gallery visits other controls.
 private struct DelayedNotificationController: NotificationSettingsControlling {
     /// Completes the write when opened.
-    let release: Gate
+    let release: ClockFreeLatch
 
     /// Keeps the old value visible until the fixture opens the gate.
     func apply(_ change: NotificationSettingsChange) async -> NotificationSettingsOutcome {
-        await release.wait()
+        await release.pass()
         return .applied
     }
 }

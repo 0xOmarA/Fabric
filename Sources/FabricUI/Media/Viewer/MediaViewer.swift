@@ -31,7 +31,11 @@ package protocol MediaViewerSource: AnyObject {
     /// Whether this process may play through the Mac's speakers at all: only the shipping app (`SystemDeviceGate`); a test
     /// process or a suite bundle never does, so its videos stay paused.
     var speakersAllowed: Bool { get }
-    /// Whether Reduce Motion is on, so an animated picture shows its first frame with Play (C71, as C42 inline).
+    /// The live autoplay choice and clock shared with the viewer's window.
+    var animationOptions: DisplayOptionsSource { get }
+    /// Measures a manual animation run.
+    var animationTime: TimeSource { get }
+    /// Whether Reduce Motion is on for the viewer's fades and zoom.
     var reducesMotion: Bool { get }
     /// Whether Reduce Transparency is on, so the glass controls take their opaque form (C71, DESIGN.md 2.9.9).
     var reducesTransparency: Bool { get }
@@ -61,6 +65,12 @@ extension MediaViewerSource {
     package var speakersAllowed: Bool {
         SystemDeviceGate.standing(of: .main) == .allowed
     }
+
+    /// Uses the system's autoplay default where the caller has no local setting.
+    package var animationOptions: DisplayOptionsSource { .shared }
+
+    /// Uses the system clock where the caller has no injected one.
+    package var animationTime: TimeSource { .system }
 
     /// The system's Reduce Motion setting now.
     package var reducesMotion: Bool {
@@ -124,6 +134,14 @@ package final class MediaViewer {
     private weak var source: (any MediaViewerSource)?
     /// The window.
     private weak var window: NSWindow?
+    /// The viewer follows the account window's effective autoplay setting.
+    private var animationRegistration: DisplayOptionsRegistration?
+    /// A manual animation ends after one decoded cycle on this clock.
+    private let animationClock: OpenedClock
+    /// The duration of the original's animation, when AppKit can display it.
+    private var animationDuration: Duration?
+    /// The pending completion of a manual run.
+    private var manualPlayback: ModelTask?
     /// The responder that had the keyboard before, given back on close.
     private weak var previousResponder: NSResponder?
     /// The keyboard monitor.
@@ -177,6 +195,11 @@ package final class MediaViewer {
         self.avatars = avatars
         self.room = room
         self.onClose = onClose
+        animationClock = .continuous(of: source.animationTime)
+        animationRegistration = source.animationOptions.observe { [weak self] options in
+            self?.animationOptionsChanged(autoplay: options.autoplay == .on)
+        }
+        view.onAnimationToggle = { [weak self] in self?.toggleManualAnimation() }
     }
 
     /// The key of the viewer's fades on a layer.
@@ -210,7 +233,7 @@ package final class MediaViewer {
         guard let content = window.contentView else {
             return nil
         }
-        showing(in: window)?.close()
+        showing(in: window)?.close(fades: false)
         let viewer = MediaViewer(sequence: sequence, window: window, source: source, avatars: avatars, room: room, onClose: onClose)
         viewer.previousResponder = Self.owner(of: window.firstResponder)
         viewer.fader = fader
@@ -219,7 +242,6 @@ package final class MediaViewer {
             guard screenReader.state == .running else { return }
             poster.announce(text, priority: .medium, from: anchor)
         }
-        viewer.fade(content, unless: source.reducesMotion)
         viewer.view.install(in: content)
         viewer.isShown = true
         shown[ObjectIdentifier(window)] = viewer
@@ -233,6 +255,9 @@ package final class MediaViewer {
         content.layoutSubtreeIfNeeded()
         viewer.retitleClose()
         viewer.showCurrent()
+        if !source.reducesMotion {
+            fader.reveal(viewer.view)
+        }
         window.makeFirstResponder(viewer.view)
         window.recalculateKeyViewLoop()
         AccessibilityNotificationIsland.post(.created, for: viewer.view)
@@ -400,6 +425,8 @@ package final class MediaViewer {
 
     /// Shows the current picture: its preview at once, then its original.
     private func showCurrent() {
+        finishManualAnimation()
+        animationDuration = nil
         releasePlayer()
         let item = sequence.current
         lateView?.cancel()
@@ -489,11 +516,10 @@ package final class MediaViewer {
                 let input = file.plaintext.imageInput
                 loading = tasks.spawnCancellable { [weak self] in
                     let decoded = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeOriginal(input) }
-                    // A picture of several frames that decoded within the bounds is shown from its own bytes, so it
-                    // moves (C71: an animated picture plays, or under Reduce Motion shows its first frame and Play).
-                    let moving = (try? decoded.get()) != nil ? Self.animatedOriginal(input) : nil
+                    let duration = if case .success = decoded { await AnimatedImage.cycleDuration(of: input) } else { nil as Duration? }
+                    let moving = duration == nil ? nil : Self.animatedOriginal(input)
                     file.close()
-                    self?.decodedOriginal(decoded, animated: moving, generation: load)
+                    self?.decodedOriginal(decoded, animated: moving, duration: duration, generation: load)
                 }
                 preparingOriginal = true
             case .video:
@@ -527,19 +553,52 @@ package final class MediaViewer {
     }
 
     /// The original of load `generation` was decoded, or refused: shown, or said, while that load is the shown picture's.
-    private func decodedOriginal(_ result: Result<CGImage, MediaFailure>, animated: NSImage?, generation load: Int) {
+    private func decodedOriginal(_ result: Result<CGImage, MediaFailure>, animated: NSImage?, duration: Duration?, generation load: Int) {
         defer { onArrival() }
         guard generation == load, isShown else {
             return
         }
         switch result {
         case .success(let picture):
-            view.showDecodedOriginal(animated ?? NSImage(cgImage: picture, size: .zero), reducesMotion: source?.reducesMotion ?? false)
+            animationDuration = animated == nil ? nil : duration
+            view.showDecodedOriginal(
+                animated ?? NSImage(cgImage: picture, size: .zero), reducesMotion: source?.reducesMotion ?? false,
+                autoplay: source?.animationOptions.options.autoplay == .on)
         case .failure(.tooManyPixels):
             view.update(.failed(reason: MediaStrings.viewerTooLarge, canRetry: false), saveWithoutPreview: true)
         case .failure:
             view.update(.failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
         }
+    }
+
+    /// Runs one cycle or stops it using the same native picture button.
+    private func toggleManualAnimation() {
+        if manualPlayback != nil {
+            finishManualAnimation()
+            return
+        }
+        guard let duration = animationDuration, view.beginManualAnimation() else { return }
+        let clock = animationClock
+        let deadline = clock.now.advanced(by: duration)
+        manualPlayback = tasks.spawnCancellable { [weak self] in
+            do { try await clock.sleep(until: deadline) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.finishManualAnimation()
+        }
+    }
+
+    /// Returns the button to Play and drops the old completion, including when leaving the picture.
+    private func finishManualAnimation() {
+        guard let playback = manualPlayback else { return }
+        manualPlayback = nil
+        playback.cancel()
+        view.finishManualAnimation()
+    }
+
+    /// Only an autoplay change interrupts an active manual run.
+    private func animationOptionsChanged(autoplay: Bool) {
+        if autoplay { finishManualAnimation() }
+        view.applyAnimationAutoplay(autoplay)
     }
 
     /// Keeps the preview and loading indicator until the player can open the original.
@@ -741,6 +800,9 @@ package final class MediaViewer {
             return
         }
         isShown = false
+        animationRegistration?.cancel()
+        animationRegistration = nil
+        finishManualAnimation()
         dismissTrackedMenu()
         lateView?.cancel()
         lateView = nil
@@ -750,10 +812,10 @@ package final class MediaViewer {
         loading = nil
         tasks.cancelAll()
         releasePlayer()
-        if fades, let content = window?.contentView {
-            fade(content, unless: source?.reducesMotion ?? false)
+        view.uninstall()
+        if fades, source?.reducesMotion != true, let content = window?.contentView {
+            fader.reveal(content)
         }
-        view.removeFromSuperview()
         if let monitor {
             NSEvent.removeMonitor(monitor)
         }

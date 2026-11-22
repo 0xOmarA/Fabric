@@ -86,7 +86,7 @@ extension MainWindowController {
             var first: [NSMenuItem] = []
             let tags = account.availability(of: .tagRoom) == .offered
             if tags {
-                let favourite = section == .favourites
+                let favourite = item.favourite
                 first.append(
                     DetailsMenuItem(title: favourite ? L10n.headerRemoveFromFavourites() : L10n.headerAddToFavourites()) { [weak self] in
                         self?.setFavourite(room, to: !favourite, in: session)
@@ -98,7 +98,7 @@ extension MainWindowController {
             }
             groups.append(first)
             if tags {
-                let low = section == .lowPriority
+                let low = item.lowPriority
                 let lowItem = DetailsMenuItem(title: low ? L10n.menuRemoveFromLowPriority() : L10n.menuMoveToLowPriority()) { [weak self] in
                     self?.setLowPriority(room, to: !low, in: session)
                 }

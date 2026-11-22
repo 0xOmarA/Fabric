@@ -8,6 +8,14 @@ internal import FabricComponents
 /// both modes: the pill's own colour under the selected text's colour, a notch cut into the avatar as Slack's chip is on
 /// a light surface (shell/020: the surface's near-white under dark digits) and on a dark one (sidebar/036).
 package final class GroupGlyphView: NSView {
+    /// The count tile and its avatar use the same pane palette.
+    package var sidebarPalette = SidebarPalette.workspace {
+        didSet {
+            guard sidebarPalette != oldValue else { return }
+            avatar.sidebarPalette = sidebarPalette
+            applyColours()
+        }
+    }
     /// The first other member's avatar.
     package let avatar: AvatarView
     /// The kit renders the count above the face.
@@ -106,9 +114,9 @@ package final class GroupGlyphView: NSView {
 
     /// Paints the chip and the digits in the appearance's roles.
     private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
         let roles = Self.roles(in: appearance, on: row)
-        glyph.setPalette(chip: FabricColor.resolved(roles.chip, in: appearance).color,
-                         digits: FabricColor.resolved(roles.digits, in: appearance).color)
+        glyph.setPalette(chip: sidebarPalette.color(roles.chip, in: appearance),
+                         digits: sidebarPalette.color(roles.digits, in: appearance))
     }
 }

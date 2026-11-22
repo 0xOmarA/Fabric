@@ -141,7 +141,7 @@ extension TimelineRowAction {
     /// Anyway, and any act added later, such as a held message's Send Now) sends something, and refuses it.
     package var takesFirstClick: Bool {
         switch self {
-        case .learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys,
+        case .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys,
             .setUpRecovery, .verifyThisMac:
             true
         default: false

@@ -1,22 +1,5 @@
 [
   {
-    "name": "DeliveryFeedbackLayout",
-    "owners": [
-      "Sources/FabricComponents/Feedback/DeliveryFeedbackLayout.swift"
-    ],
-    "call": "\\bDeliveryFeedbackLayout\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*DeliveryFeedbackLayout\\s*[:{]"
-  },
-  {
-    "name": "TimelineViewport",
-    "owners": [
-      "Sources/FabricComponents/Messages/TimelineViewport.swift",
-      "Sources/FabricUI/Timeline/TimelineTableView.swift"
-    ],
-    "call": "\\b(?:TimelineTableSurface|TimelineTableView|TimelineResizeHost)\\s*\\(",
-    "bypass": "\\bclass\\s+(?:TimelineTableSurface|TimelineTableView|TimelineResizeHost|TimelineContainerView)\\s*[:{]"
-  },
-  {
     "name": "AccountReminder",
     "owners": [
       "Sources/FabricComponents/Feedback/AccountReminderView.swift",
@@ -68,7 +51,7 @@
       "Sources/FabricUI/Forms/Banners/HealthLinesView.swift"
     ],
     "call": "\\b(?:StatusLineView|StatusLineStackView|StatusLineAccessoryController|HealthLineRowView|HealthLinesView)\\s*\\(",
-    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|\\w*StatusLineView|WaitingSpinner)\\s*[:{]"
+    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|(?!TypingStatusLineView\\b)\\w*StatusLineView|WaitingSpinner)\\s*[:{]"
   },
   {
     "name": "NoticeCard",
@@ -170,14 +153,6 @@
       "Sources/FabricUI/Media/FilesTab/FilesTabViewController.swift": 1,
       "Sources/FabricUI/Timeline/PinsTab/PinsTabViewController.swift": 2
     }
-  },
-  {
-    "name": "SkeletonPlaceholderRow",
-    "owners": [
-      "Sources/FabricComponents/Feedback/SkeletonPlaceholderRow.swift"
-    ],
-    "call": "\\b(?:SkeletonPlaceholderRow|makeDirectoryLoadingRow)\\s*\\(",
-    "bypass": "\\bclass\\s+(?:SkeletonRowView|SearchPageSkeletonCard)\\s*[:{]"
   },
   {
     "name": "ContentState",
@@ -766,7 +741,8 @@
       "Sources/FabricComponents/Media/MediaViewerPane.swift",
       "Sources/FabricComponents/Media/MediaViewerContent.swift",
       "Sources/FabricComponents/Media/MediaViewerPictureView.swift",
-      "Sources/FabricComponents/Media/MediaViewerZoom.swift"
+      "Sources/FabricComponents/Media/MediaViewerZoom.swift",
+      "Sources/FabricComponents/Media/MediaViewerPlayButton.swift"
     ],
     "call": "\\b(?:class\\s+MediaViewerView:\\s*MediaViewerPane|MediaViewerView\\s*\\()",
     "bypass": "\\bclass\\s+\\w*MediaViewer(?:ImageView|PictureView|ProgressBar|Pane)\\s*:"
@@ -1578,14 +1554,6 @@
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerPickerPopover\\b"
   },
   {
-    "name": "ComposerTopDownView",
-    "owners": [
-      "Sources/FabricComponents/Composer/ComposerTopDownView.swift"
-    ],
-    "call": "\\b(?:ComposerTopDownView|ComposerFlippedView)\\s*\\(",
-    "bypass": "\\b(?:class|struct|enum)\\s+ComposerTopDownView\\b"
-  },
-  {
     "name": "ComposerCompletionPlacement",
     "owners": [
       "Sources/FabricComponents/Composer/ComposerCompletionPlacement.swift"
@@ -1850,7 +1818,7 @@
       "Sources/FabricComponents/Forms/SpaceBrowserLayout.swift"
     ],
     "call": "\\bSpaceBrowserLayout\\.(?:install|installHeader)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:FlippedListView|SpaceDocumentView|FlippedFormDocument)\\s*[:{]"
+    "bypass": "\\b(?:class|struct)\\s+(?:FlippedListView|SpaceDocumentView)\\s*[:{]"
   },
   {
     "name": "SpaceJoinAllLayout",
@@ -1909,7 +1877,7 @@
       "Sources/FabricComponents/Shell/FlippedContainerView.swift",
       "Sources/FabricUI/Shell/ShellRootController.swift"
     ],
-    "call": "\\b(?:FlippedContainerView|FlippedClearView)\\s*\\(",
+    "call": "\\b(?:FlippedContainerView|FlippedClearView|ComposerFlippedView)\\s*\\(",
     "bypass": "\\bclass\\s+(?:FlippedContainerView|FlippedClearView|CoverHolder)\\s*[:{]"
   },
   {
@@ -2743,5 +2711,127 @@
     ],
     "call": "\\b(?:MessageCellView|TimelineRowCell)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:MessageCellView|TimelineRowCell)\\s*[:{]"
+  },
+  {
+    "name": "ReferenceSourceStatus",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReferenceSourceStatusView.swift"
+    ],
+    "call": "\\bReferenceSourceStatusView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+ReferenceSourceStatusView\\s*[:{]"
+  },
+  {
+    "name": "DirectMessagesPalette",
+    "owners": [
+      "Sources/FabricComponents/Design/DirectMessagesPalette.swift"
+    ],
+    "call": "\\bDirectMessagesPalette\\s*\\.\\s*(?:color|drawSurface)\\s*\\(",
+    "bypass": "(?:class|enum|struct)\\s*\\w*DirectMessagesPalette\\w*\\s*[:{]"
+  },
+  {
+    "name": "CallKeypad",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallKeypadView.swift"
+    ],
+    "call": "\\bCallKeypadView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*KeypadView\\s*:"
+  },
+  {
+    "name": "MessageLinkPreview",
+    "owners": [
+      "Sources/FabricComponents/Messages/LinkPreviewLayout.swift",
+      "Sources/FabricComponents/Messages/MessageLinkPreview.swift"
+    ],
+    "call": "\\b(?:LinkPreviewLayout\\s*\\(|MessageLinkPreview\\s*\\()",
+    "bypass": "\\b(?:class|struct)\\s+(?:LinkPreviewLayout|MessageLinkPreview)\\s*[:{]"
+  },
+  {
+    "name": "MessageProfileAction",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageProfileAction.swift"
+    ],
+    "call": "\\b(?:MessageProfileAction|IntroProfileButtonView)\\s*\\(",
+    "bypass": "\\bclass\\s+MessageProfileAction\\b"
+  },
+  {
+    "name": "RowAccessibilityTarget",
+    "owners": [
+      "Sources/FabricComponents/Accessibility/RowAccessibilityTarget.swift"
+    ],
+    "call": "\\b(?:RowAccessibilityTarget|RowPressTarget)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:PressableView|RowPressTarget)\\s*:\\s*NSView\\b"
+  },
+  {
+    "name": "ReceiptReaderList",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReceiptReaderList.swift"
+    ],
+    "call": "\\b(?:ReceiptReaderList\\.(?:table|viewport|Cell))\\s*\\(",
+    "bypass": "\\bclass\\s+(?:SeenByTableView|SeenByRowView)\\b"
+  },
+  {
+    "name": "DeliveryFeedbackLayout",
+    "owners": [
+      "Sources/FabricComponents/Feedback/DeliveryFeedbackLayout.swift"
+    ],
+    "call": "\\bDeliveryFeedbackLayout\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*DeliveryFeedbackLayout\\s*[:{]"
+  },
+  {
+    "name": "TimelineViewport",
+    "owners": [
+      "Sources/FabricComponents/Messages/TimelineViewport.swift",
+      "Sources/FabricUI/Timeline/TimelineTableView.swift"
+    ],
+    "call": "\\b(?:TimelineTableSurface|TimelineTableView|TimelineResizeHost)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:TimelineTableSurface|TimelineTableView|TimelineResizeHost|TimelineContainerView)\\s*[:{]"
+  },
+  {
+    "name": "SkeletonPlaceholderRow",
+    "owners": [
+      "Sources/FabricComponents/Feedback/SkeletonPlaceholderRow.swift"
+    ],
+    "call": "\\b(?:SkeletonPlaceholderRow|makeDirectoryLoadingRow)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:SkeletonRowView|SearchPageSkeletonCard)\\s*[:{]"
+  },
+  {
+    "name": "MemberPressTable",
+    "owners": [
+      "Sources/FabricComponents/Details/MemberPressTable.swift"
+    ],
+    "call": "\\bMemberPressTable\\s*\\(",
+    "bypass": "\\bclass\\s+MemberPressTable\\s*:"
+  },
+  {
+    "name": "DatePill",
+    "owners": [
+      "Sources/FabricComponents/Messages/DatePill.swift"
+    ],
+    "call": "\\b(?:DatePillView\\s*\\(|TimelineDatePill\\s*\\.\\s*makeView\\s*\\()",
+    "bypass": "\\b(?:struct|class)\\s+\\w*DatePill\\w*\\s*[:<{]"
+  },
+  {
+    "name": "CardPopoverFrame",
+    "owners": [
+      "Sources/FabricComponents/Forms/CardPopoverFrame.swift"
+    ],
+    "call": "\\bCardPopoverFrame\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*CardPopoverFrame\\s*[:{]"
+  },
+  {
+    "name": "AppKitPopoverListView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitPopoverListView.swift"
+    ],
+    "call": "\\bAppKitPopoverListView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitPopoverListView\\s*[:{]"
+  },
+  {
+    "name": "AppKitMenuCardSurface",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitMenuCardSurface.swift"
+    ],
+    "call": "\\bAppKitMenuCardSurface\\.(?:install|draw)\\s*\\(",
+    "bypass": "\\b(?:enum|struct|class)\\s+\\w*AppKitMenuCardSurface\\s*[:{]"
   }
 ]

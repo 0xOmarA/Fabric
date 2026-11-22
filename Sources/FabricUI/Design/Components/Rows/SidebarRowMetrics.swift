@@ -17,6 +17,8 @@ nonisolated enum SidebarRowMetrics {
     static let muteGap: CGFloat = 10
     /// Padding on either side of the cell's text.
     static let labelPadding = FabricMetric[.space2]
+    /// The leading and trailing padding in a label's measured width.
+    static let labelHorizontalInsets = 2 * labelPadding
     /// Space for about six letters and an ellipsis beside the date at ordinary widths.
     static let standardNameFloor: CGFloat = 64
 }

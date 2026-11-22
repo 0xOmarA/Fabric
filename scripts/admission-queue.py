@@ -760,7 +760,8 @@ class Queue:
             return None
         tests = [test for _, _, group in failures.values() for test in group]
         # A file filter alone cannot rule out sibling tests in the same target.
-        reached = set(selection["targets"]) | selection["files"].keys()
+        # A plan that says only "everything" names no targets and no files (the selector returns it bare).
+        reached = set(selection.get("targets", ())) | set(selection.get("files", {}))
         outside = False
         if selection["scope"] == "affected":
             manifest = load(folder / "manifest.json", {})

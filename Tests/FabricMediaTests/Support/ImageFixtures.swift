@@ -70,6 +70,13 @@ enum ImageFixtures {
         return encode(images, type: "com.compuserve.gif", properties: frameProperties)
     }
 
+    /// A two-frame APNG, encoded by ImageIO with a 120 ms delay.
+    static func apng() -> Data {
+        let images = (0..<2).compactMap { image(width: 64, height: 48, shade: $0) }
+        let properties: [CFString: Any] = [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGDelayTime: 0.12]]
+        return encode(images, type: "public.png", properties: properties)
+    }
+
     /// The pixel size an ImageIO source reports for `data`, orientation not applied.
     static func pixelSize(of data: Data) -> FixtureSize? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),

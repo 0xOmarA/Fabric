@@ -1429,7 +1429,7 @@ enum PrivacyBadgeStyle {
     static func make() -> HeaderPrivacyBadge {
         HeaderPrivacyBadge(
             title: L10n.headerNotEncrypted(), hint: L10n.headerNotEncryptedTooltip(),
-            font: FabricFont.font(size: 11.5, weight: .semibold, design: .standard),
+            font: FabricFont.headerPrivacyBadge,
             image: FabricSymbol.image(SymbolUse(.shieldSlash, 10.5)), material: palette(contrast: .standard))
     }
 
@@ -1616,6 +1616,7 @@ final class HeaderTabCell: NSButtonCell {
 
     /// The symbol's ink, the gap and the label's ink, and the taller of the symbol and the label.
     override var cellSize: NSSize {
+        /// The symbol alone, or the symbol, the gap and the label.
         let width = symbolOnly ? ConversationHeaderChrome.compactTabSide : ink.width + Self.gap + labelInk.width
         return NSSize(width: width, height: max(image?.size.height ?? 0, attributedTitle.size().height).rounded(.up))
     }

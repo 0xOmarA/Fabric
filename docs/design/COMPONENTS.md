@@ -263,6 +263,8 @@ clear action and is also the layout for C69's weather line.
 `DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
 `DetailsMembersSurface` keeps Find members and its inline state above the table on one clear field.
 `DetailsMemberActionRow` aligns the invitation tile with the member portraits.
+`MemberPressTable` holds the Members row and its More slot until release. The shared row plate
+shows its pressed fill while held. Moving the pointer out cancels the press.
 `DetailsMemberRowFace` fits the same portrait, name, secondary text and optional role for
 members, join requests and pending invitations. Its 26 pt More slot stays in layout at rest.
 `MemberRequestActions` keeps the available decisions 8 pt apart and passes their native actions
@@ -357,6 +359,9 @@ The primary retains its fill and renders a progress arc during its own request. 
 uses `ReferenceWindow` for its 560 × 480 pt initial measure and resizable native chrome. The event and its account
 stay in the host. The gallery captures light and dark at 320 × 292 pt.
 
+`ReferenceSourceStatusView` uses the shared progress line and inline notice for the initial read, a missing event,
+and a read failure with its native Retry. The host retries only the account's local read and keeps the same window.
+
 ## Recovery key card
 
 `RecoveryKeyCardView` displays the already formatted key in first run and Settings. It draws four groups per line
@@ -386,14 +391,23 @@ picture, resolved design roles, the localized item and the available commands. I
 on the same zoom policy, shows a spinner until a preview arrives, and centers the complete failure explanation with
 Retry only when useful. The narrow failure gallery uses a white preview in all four appearance modes. The host binds
 account media, supplies native video playback and connects the commands to the window. Video keeps the preview and
-spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized.
+spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized and stays
+clipped to its track. Opening places an opaque matte under the viewer and reveals the viewer alone, so one picture and
+one header show at every frame. `MediaViewerPlayButton` is the 24 pt Play and Stop circle over an animated picture
+with autoplay off: one native button whose symbol and name change for one run, with denser rest, hover and held fills.
 
 ## Incoming call card
 
 `RingInvitationCard` arranges the caller picture, two-line invitation and authorized response buttons in the 244 × 124 pt
 card from §3.25.3. When long identities compete for space, it measures the localized sentence at its actual width and
-shortens the display names before drawing. The card keeps the full caller name for VoiceOver. A room without permission
-to answer gets a single response in the trailing position.
+shortens the display names before drawing. VoiceOver gets both the full caller name and the called account when it is
+shown. A room without permission to answer gets a single response in the trailing position. The panel enters with a
+12 pt rise and fades out on dismissal. Reduce Motion uses opacity alone.
+
+## Call keypad
+
+`CallKeypadView` places the twelve native telephone keys on an opaque popover field. Each key keeps its 52 pt hit area
+and the same resting appearance. The call supplies the available tone actions and the spoken labels for the two symbols.
 
 ## File cards
 
@@ -433,6 +447,8 @@ read. The opener owns temporary plaintext, selection checks and retry eligibilit
 - Run the matching suite under the limiter through `scripts/test-target.sh FabricComponentsTests --scratch-path .build/b`. Before submitting a migration, run the affected callers, gallery, and lint. The admission queue runs the full UI and design composition suites on the merged tree. Keep first-click, generated-picture and render-matrix checks current.
 
 ## Composer field and context
+
+`FlippedContainerView` gives the composer, its native pickers and the shell the same top-down coordinate system.
 
 `ComposerFieldChrome` wraps the native editor and its accessory views in one Liquid Glass container. The 8 pt plate
 takes a 1 pt inside outline. Pointer editing changes the outline role. Keyboard focus also draws a 4 pt outside halo.
@@ -505,7 +521,7 @@ draws the native play action for a still animation.
 
 ## How far the kit reaches
 
-On 21 November 2026, at develop `d572ae0143`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
+On 21 November 2026, at develop `671f188567`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
 
 | Family | Catalogued component | Tokens only | By itself | Outside the catalogue |
 | --- | ---: | ---: | ---: | ---: |
@@ -533,13 +549,13 @@ The full output gives the qualified name, family, category, matched evidence and
 
 The design gallery seats its captions and samples with `GallerySheetLayoutView`. Cell backdrops, colour swatches and type specimens use `AppKitFormSurface` with circular corners, and the text size gallery displays the same example as Settings.
 
+`RowAccessibilityTarget` exposes the current row's role, name, value and actions. Its host owns input and passes the row's accessibility focus and disclosure state to the target.
+
 ### Views with no family assignment
 
 - `FabricAppRole.HelpWindowController` · by itself · `Sources/FabricAppRole/Window/HelpWindow.swift:12`
 - `FabricAppRole.SourceWindowController` · tokens only · `Sources/FabricAppRole/Window/SourceWindow.swift:15`
 - `FabricAppRole.StatusLineController` · by itself · `Sources/FabricAppRole/Window/MainWindowController+Commands.swift:890`
-- `FabricUI.PressableView` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:13`
-- `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
 
 ## Detached and docked calls
 

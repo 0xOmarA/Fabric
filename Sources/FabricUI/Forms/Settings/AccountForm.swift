@@ -1238,6 +1238,7 @@ private func profilePhoto(model: AccountFormModel, facts: AccountFormFacts, pict
     }
 }
 
+/// The account form's photo look, made from the form's facts.
 extension ProfilePhotoLook {
     /// The look of an account form's photo: the picture when it is the facts' photo's, the menu where the server lets
     /// the photo be changed, Remove Photo while there is one, and the upload's state.
@@ -1322,6 +1323,11 @@ package enum SettingsPaneViews {
     /// are signed in. The account stays selectable while its settings open or if the Mac cannot open them.
     package static func messagesAndMedia(_ local: SettingsLocalModel, activity: ActivityLinesSectionChoice, settings: SettingsModel) -> AnyView {
         AnyView(MessagesAndMediaPane(model: local, activity: activity, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil))
+    }
+
+    /// Accessibility.
+    package static func accessibility(_ local: SettingsLocalModel) -> AnyView {
+        AnyView(AccessibilityPane(model: local))
     }
 
     /// Calls.

@@ -419,9 +419,9 @@ extension MainWindowController {
                     return true
                 }
                 return Array(eligible.prefix(RoomRoleMemberPicker.resultLimit).map { person in
-                    let name: String? = if case .named(let name) = person.label { name.revealForDisplay() } else { nil }
+                    let name: UserText? = if case .named(let name) = person.label { name } else { nil }
                     let photo: MxcUri? = if case .media(let photo) = person.avatar { photo } else { nil }
-                    return PersonSuggestion(user: person.id, name: name, showsUserID: true, photo: photo)
+                    return PersonSuggestion(user: person.id, displayName: name, showsUserID: true, photo: photo)
                 })
             }.value
         } catch {

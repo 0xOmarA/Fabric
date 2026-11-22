@@ -188,7 +188,7 @@ enum SetupNoticeRow {
         let line = SetupTextMetrics.captionLineHeight
         let label = SetupLabel(SetupText.plain(text, font: font, colour: colour, alignment: .left, lineHeight: line))
         return SetupNoticeLayout.warning(
-            label, image: RefusalTriangle.image(), ink: FabricColor.color(colour), lineHeight: line, font: font, width: host.rowWidth,
+            label, ink: FabricColor.color(colour), lineHeight: line, font: font, width: host.rowWidth,
             actions: buttons(links, font: font, host: host))
     }
 

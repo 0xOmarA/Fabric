@@ -154,6 +154,18 @@ nonisolated package enum TimelineImageSources {
         return requests
     }
 
+    /// Whether a still thumbnail should be upgraded to the original. PNG and WebP commonly carry stills;
+    /// an explicit animation hint also covers those formats without doubling ordinary still-image downloads.
+    static func expectsAnimation(_ info: MediaInfo?) -> Bool {
+        if let isAnimated = info?.isAnimated {
+            return isAnimated
+        }
+        guard case .hint(let type)? = info?.mimeType else {
+            return false
+        }
+        return type.type == "image" && (type.subtype == "gif" || type.subtype == "apng")
+    }
+
     /// The kinds of picture that may move: their server thumbnail is asked with `animated=true` (DESIGN C42; a server that
     /// cannot animate it answers a still thumbnail, and the decoded frame count decides).
     static let animatable: Set<String> = ["image/gif", "image/webp", "image/apng", "image/png"]

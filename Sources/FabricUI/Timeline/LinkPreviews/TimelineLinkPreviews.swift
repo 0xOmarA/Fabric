@@ -38,6 +38,10 @@ package final class TimelineLinkPreviews {
     private var rows: [TimelineRowID: RowPreviews] = [:]
     /// Distinguishes edited or reopened rows from earlier reads for the same URLs.
     private var generation: UInt64 = 0
+    /// The scope in which the current rows were last admitted.
+    private var permission: Permission?
+    /// In-flight fetch or retry for each still-admitted row.
+    private var work: [TimelineRowID: ModelTask] = [:]
     /// The tasks fetching previews.
     private let tasks: ModelTasks
     /// The rows' retries waiting out their backoff, apart from the fetches so `untilSettled` never waits for one.
@@ -92,34 +96,89 @@ package final class TimelineLinkPreviews {
         _ = await retries.untilRunning(atMost: count)
     }
 
-    /// Asks for the previews of the message rows within one screen of `viewport` in a room of `room` encryption, for an
-    /// account whose token has `access`. A row asks again when its links changed (an edit), never for links it asked
-    /// for already.
+    /// The room and account policy that can admit a preview.
+    nonisolated package struct Scope: Equatable {
+        /// The authoritative room encryption state.
+        package let room: PreviewRoomEncryption
+        /// A room-level override.
+        package let roomSetting: RoomPreviewSetting
+        /// Whether the account's token permits previews.
+        package let access: TokenAccess
+
+        /// All policy facts for the current timeline.
+        package init(room: PreviewRoomEncryption, roomSetting: RoomPreviewSetting, access: TokenAccess) {
+            self.room = room
+            self.roomSetting = roomSetting
+            self.access = access
+        }
+    }
+
+    /// Withdraws obsolete cards before the host measures its replacement rows. It does not request work for offscreen rows.
+    package func reconcile(_ items: [TimelineItem], scope: Scope) -> Set<TimelineRowID> {
+        var changed = adopt(scope)
+        guard !rows.isEmpty else { return changed }
+        var missing = Set(rows.keys)
+        for item in items where missing.remove(item.id) != nil {
+            if reconcile(item) {
+                changed.insert(item.id)
+            }
+        }
+        for row in missing {
+            if remove(row) { changed.insert(row) }
+        }
+        return changed
+    }
+
+    /// Asks for permitted links within one screen and revalidates cached requests when the room policy changes.
     package func viewportChanged(
         frames: [RowFrame], viewport: NSRect, room: PreviewRoomEncryption, roomSetting: RoomPreviewSetting = .allowed, access: TokenAccess
     ) {
+        var changed = adopt(Scope(room: room, roomSetting: roomSetting, access: access))
         let near = viewport.insetBy(dx: 0, dy: -viewport.height * Self.nearScreens)
-        let current = settings.settings
-        self.near = Set(frames.filter { $0.rect.intersects(near) }.map(\.item.id))
-        for frame in frames where frame.rect.intersects(near) {
-            guard case .message(let message) = frame.item.content else {
-                continue
+        let visible = frames.filter { $0.rect.intersects(near) }
+        self.near = Set(visible.map(\.item.id))
+        for frame in visible {
+            if reconcile(frame.item) {
+                changed.insert(frame.item.id)
             }
-            let decision = PreviewPolicy.decide(
-                room: room, settings: current, roomSetting: roomSetting, access: access, links: MessageLinks.links(in: message.document))
-            guard case .request(let permits) = decision else {
-                if let previous = rows.removeValue(forKey: frame.item.id), !previous.cards.isEmpty {
-                    onCards(frame.item.id)
-                }
-                continue
-            }
-            let urls = permits.all.map(\.url)
-            if let asked = rows[frame.item.id], asked.urls == urls, asked.event == message.header.event {
-                startDueRetry(for: frame.item.id)
-            } else {
-                replace(permits, urls: urls, for: frame.item.id, event: message.header.event)
-            }
+            startIfReady(for: frame.item.id)
         }
+        changed.forEach(onCards)
+    }
+
+    /// Adopts a new policy before considering a cached card or starting a request.
+    private func adopt(_ scope: Scope) -> Set<TimelineRowID> {
+        let current = Permission(scope: scope, settings: settings.settings)
+        guard current != permission else { return [] }
+        permission = current
+        let shown = Set(rows.compactMap { row, previews in previews.cards.isEmpty ? nil : row })
+        releaseAll()
+        return shown
+    }
+
+    /// Keeps only cards corresponding to the current body and the current permission.
+    private func reconcile(_ item: TimelineItem) -> Bool {
+        let row = item.id
+        guard let permission, case .message(let message) = item.content, case .request(let permits) = permission.decision(for: message) else {
+            return remove(row)
+        }
+        let urls = permits.all.map(\.url)
+        guard rows[row]?.urls != urls || rows[row]?.event != message.header.event else { return false }
+        let previous = rows[row]
+        work.removeValue(forKey: row)?.cancel()
+        let surviving = previous?.event == message.header.event ? previous?.cards ?? [] : []
+        let held = urls.compactMap { url in surviving.first { $0.url == url } }
+        let known = Set(held.map(\.url))
+        let remaining = permits.all.filter { !known.contains($0.url) }
+        generation &+= 1
+        rows[row] = RowPreviews(event: message.header.event, urls: urls, generation: generation, cards: held, state: .unasked(remaining))
+        return (previous?.cards.map(\.url) ?? []) != held.map(\.url)
+    }
+
+    /// Drops a denied row's cards and cancels its fetch or retry.
+    private func remove(_ row: TimelineRowID) -> Bool {
+        work.removeValue(forKey: row)?.cancel()
+        return rows.removeValue(forKey: row).map { !$0.cards.isEmpty } ?? false
     }
 
     /// Hides the preview of `url` under `row`'s message for good.
@@ -132,56 +191,41 @@ package final class TimelineLinkPreviews {
         onCards(row)
     }
 
-    /// Settings changes clear current cards and the next viewport change asks under the new settings.
-    package func settingsChanged() {
-        let shown = rows.compactMap { row, previews in previews.cards.isEmpty ? nil : row }
-        rows.removeAll()
-        tasks.cancelAll()
-        retries.cancelAll()
-        shown.forEach(onCards)
-    }
-
     /// Forgets every row (the timeline was hidden or shows another room).
     package func releaseAll() {
         rows.removeAll()
         near.removeAll()
+        work.removeAll()
         tasks.cancelAll()
         retries.cancelAll()
     }
 
-    /// A changed message keeps any visible cards whose links it still contains.
-    private func replace(_ permits: PreviewPermits, urls: [PreviewURL], for row: TimelineRowID, event: EventId) {
-        let previous = rows[row]
-        let surviving = previous?.event == event ? previous?.cards ?? [] : []
-        let held = urls.compactMap { url in surviving.first { $0.url == url } }
-        let known = Set(held.map(\.url))
-        generation &+= 1
-        rows[row] = RowPreviews(event: event, urls: urls, generation: generation, cards: held, state: .settled)
-        ask(permits.all.filter { !known.contains($0.url) }, for: row, failures: 0)
-        if (previous?.cards.map(\.url) ?? []) != held.map(\.url) {
-            onCards(row)
-        }
-    }
-
     /// Starts one batch without replacing any of the row's current cards.
     private func ask(_ permits: [PreviewPermit], for row: TimelineRowID, failures: Int) {
-        guard !permits.isEmpty, let current = rows[row] else { return }
+        guard let current = rows[row] else { return }
+        guard !permits.isEmpty else {
+            rows[row]?.state = .settled
+            return
+        }
         let event = current.event
         let generation = current.generation
         rows[row]?.state = .loading
         statistics.asks += 1
         let source = source
         let hidden = hidden
-        tasks.spawn { [weak self] in
+        work[row] = tasks.spawnCancellable { [weak self] in
             var cards: [LinkPreviewCard] = []
             var retry: [PreviewPermit] = []
             for permit in permits where !hidden.isHidden(permit.url, of: event) {
+                guard !Task.isCancelled else { return }
                 let outcome = await source.preview(permit)
+                guard !Task.isCancelled else { return }
                 guard case .preview(let preview) = outcome else {
                     if outcome.mayPass { retry.append(permit) }
                     continue
                 }
                 let image = await preview.image.asyncMap { await source.image(of: $0) } ?? nil
+                guard !Task.isCancelled else { return }
                 cards.append(LinkPreviewCard(preview, image: image))
             }
             self?.arrived(cards, retry: retry, for: row, generation: generation, failures: failures)
@@ -193,6 +237,7 @@ package final class TimelineLinkPreviews {
         _ cards: [LinkPreviewCard], retry: [PreviewPermit], for row: TimelineRowID, generation: UInt64, failures: Int
     ) {
         guard let current = rows[row], current.generation == generation, case .loading = current.state else { return }
+        work.removeValue(forKey: row)
         let fresh = cards.filter { !hidden.isHidden($0.url, of: current.event) }
         let merged = current.cards + fresh
         let ordered = current.urls.compactMap { url in merged.first { $0.url == url } }
@@ -212,23 +257,44 @@ package final class TimelineLinkPreviews {
         rows[row]?.state = .waiting
         let delay = RetryPolicy.backoff(profile: .bestEffort, attempt: (try? RetryAttempt(failures)) ?? .first, jitter: .none)
         let clock = clock
-        retries.spawn { [weak self] in
+        work[row] = retries.spawnCancellable { [weak self] in
             do {
                 try await clock.sleep(for: delay)
             } catch {
                 return
             }
             guard let self, let current = self.rows[row], current.generation == generation, case .waiting = current.state else { return }
+            self.work.removeValue(forKey: row)
             self.rows[row]?.state = .due(failures, permits)
-            self.startDueRetry(for: row)
+            self.startIfReady(for: row)
         }
     }
 
-    /// An offscreen row waits until it approaches the viewport again.
-    private func startDueRetry(for row: TimelineRowID) {
-        guard near.contains(row), case .due(let failures, let permits)? = rows[row]?.state else { return }
-        statistics.retries += 1
-        ask(permits, for: row, failures: failures)
+    /// The viewport starts eligible initial reads and retries that already reached their deadline.
+    private func startIfReady(for row: TimelineRowID) {
+        guard near.contains(row), let state = rows[row]?.state else { return }
+        switch state {
+        case .unasked(let permits): ask(permits, for: row, failures: 0)
+        case .due(let failures, let permits):
+            statistics.retries += 1
+            ask(permits, for: row, failures: failures)
+        case .loading, .settled, .waiting:
+            break
+        }
+    }
+
+    /// The same policy decides which rows may keep their cards and which requests may start.
+    private struct Permission: Equatable {
+        /// The current room and account facts.
+        let scope: Scope
+        /// The person's current preview setting.
+        let settings: LinkPreviewSettings
+
+        /// The decision for the current body, including edits that leave no permitted links.
+        func decision(for message: MessageItem) -> PreviewDecision {
+            PreviewPolicy.decide(
+                room: scope.room, settings: settings, roomSetting: scope.roomSetting, access: scope.access, links: MessageLinks.links(in: message.document))
+        }
     }
 }
 
@@ -247,6 +313,8 @@ private struct RowPreviews {
 
     /// The pending read only concerns unresolved links.
     enum ReadState {
+        /// These new permits can be read when the row comes within range.
+        case unasked([PreviewPermit])
         /// The initial or retry batch is in flight.
         case loading
         /// Every link that could settle has done so.

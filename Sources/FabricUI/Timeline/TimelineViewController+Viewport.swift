@@ -37,15 +37,27 @@ extension TimelineViewController {
         }
         let viewport = scrollView.contentView.documentVisibleRect
         let near = viewport.insetBy(dx: 0, dy: -viewport.height * TimelineLinkPreviews.nearScreens)
-        let access: TokenAccess = rowContext.capabilities.availability(of: .linkPreviews) == .offered ? .member : .guest
-        previews.viewportChanged(
-            frames: rowFrames(in: near), viewport: viewport, room: PreviewRoomEncryption(rowContext.room.encryption),
-            roomSetting: rowContext.room.previewSetting, access: access)
+        let scope = previewScope(in: rowContext)
+        previews.viewportChanged(frames: rowFrames(in: near), viewport: viewport, room: scope.room, roomSetting: scope.roomSetting, access: scope.access)
     }
 
-    /// The person changed the link preview settings: every card goes or comes under the new settings.
+    /// The same scoped decision governs reads, existing cards and later replies.
+    private func previewScope(in context: TimelineRowContext) -> TimelineLinkPreviews.Scope {
+        let access: TokenAccess = context.capabilities.availability(of: .linkPreviews) == .offered ? .member : .guest
+        return .init(room: PreviewRoomEncryption(context.room.encryption), roomSetting: context.room.previewSetting, access: access)
+    }
+
+    /// Reconciles the full table before height measurement. The viewport alone decides which retained permits to read.
+    func reconcilePreviews(in items: [TimelineItem], context: TimelineRowContext) -> IndexSet {
+        guard let previews = environment.previews else { return [] }
+        let changed = previews.reconcile(items, scope: previewScope(in: context))
+        guard !changed.isEmpty else { return [] }
+        return IndexSet(items.indices.filter { changed.contains(items[$0].id) })
+    }
+
+    /// The person changed link preview settings. Current rows lose revoked cards together at the same scroll anchor.
     package func linkPreviewSettingsChanged() {
-        environment.previews?.settingsChanged()
+        previewsChanged(in: reconcilePreviews(in: displayed, context: rowContext))
         followPreviews()
     }
 
@@ -307,7 +319,7 @@ extension TimelineViewController: TimelineRowHandling {
             }
             model.showFromUnverifiedDevice(event)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
+            .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

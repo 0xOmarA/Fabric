@@ -7,7 +7,7 @@ import Testing
 struct SetupTypeGalleryTests {
     /// The title keeps the full size in a wide sheet and steps down, without losing any text, in a narrow one.
     @Test(arguments: ComponentGalleryAppearance.allCases)
-    func titleStepsDownOnlyWhereItNeedsTo(_ appearance: ComponentGalleryAppearance) {
+    func titleStepsDownOnlyWhereItNeedsTo(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let words = "Sign in to example.org"
         let normal: CGFloat = 48
@@ -16,8 +16,8 @@ struct SetupTypeGalleryTests {
         // Act
         let wide = SetupTextLayout.fittedTitle(words, attributes: attrs, width: 600)
         let narrow = SetupTextLayout.fittedTitle(words, attributes: attrs, width: 180)
-        let wideFont = lastAttribute(.font, in: wide) as? NSFont
-        let narrowFont = lastAttribute(.font, in: narrow) as? NSFont
+        let wideFont = try lastRun(in: wide)?.font
+        let narrowFont = try lastRun(in: narrow)?.font
         let label = SetupFormLabel(text: narrow, lines: 2)
         let bitmap = ComponentGallery.bitmap(
             size: CGSize(width: 180, height: label.height(forColumnWidth: 180)), appearance: appearance) { _ in label }
@@ -39,7 +39,8 @@ struct SetupTypeGalleryTests {
 
         // Act
         let line = SetupTextLayout.inlineGlyph(image, ink: .secondaryLabelColor, font: font)
-        let attachment = try #require(lastAttribute(.attachment, in: line) as? NSTextAttachment)
+        let run = try lastRun(in: line)
+        let attachment = try #require(run?.attachment)
         let view = SetupFormLabel(text: line)
         let bitmap = ComponentGallery.bitmap(size: CGSize(width: 24, height: 24), appearance: appearance) { _ in view }
 
@@ -47,15 +48,11 @@ struct SetupTypeGalleryTests {
         #expect(bitmap != nil)
         #expect(attachment.bounds == CGRect(x: 0, y: expectedBaselineOffset, width: 12, height: 10))
         #expect(attachment.image?.isTemplate == true)
-        #expect(lastAttribute(.foregroundColor, in: line) as? NSColor == .secondaryLabelColor)
+        #expect(run?.foregroundColor == .secondaryLabelColor)
     }
 
-    /// Reads the final character's attribute without asking for the effective range.
-    private func lastAttribute(_ key: NSAttributedString.Key, in text: NSAttributedString) -> Any? {
-        guard text.length > 0 else {
-            return nil
-        }
-        // The offset is in bounds and the optional output pointer is nil.
-        return unsafe text.attribute(key, at: text.length - 1, effectiveRange: nil)
+    /// Reads the last run through Foundation's typed AppKit attributes.
+    private func lastRun(in text: NSAttributedString) throws -> AttributedString.Runs.Run? {
+        try AttributedString(text, including: \.appKit).runs.last
     }
 }

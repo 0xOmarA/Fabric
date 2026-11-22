@@ -209,6 +209,7 @@ open class ContentButtonView: ActionButtonView {
 
     /// Exterior focus preserves the button's fitted placement.
     override public var alignmentRectInsets: NSEdgeInsets {
+        /// The focus outset on every side, or none without exterior focus.
         let inset = showsExteriorFocus ? Self.focusOutset : 0
         return NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
     }

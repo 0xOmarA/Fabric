@@ -36,6 +36,12 @@ nonisolated package enum SearchPageMetrics {
     static let filterDividerStroke: CGFloat = 1
     /// The rounded facet panel backing.
     static let facetRadius: CGFloat = 8
+    /// The separation between the picker and its opening chip.
+    static let facetAnchorGap: CGFloat = 4
+    /// Clear space after the fixed picker field and at the bottom of its rows.
+    static let facetRowsTop: CGFloat = 6
+    /// Padding below the last choice.
+    static let facetBottom: CGFloat = 8
     /// The held row rounds its corners inside the facet panel.
     static let facetHeldRadius: CGFloat = 4
     /// The facet's regular entry and semibold section labels.
@@ -44,6 +50,14 @@ nonisolated package enum SearchPageMetrics {
     static let facetSectionFont: CGFloat = 12
     /// The regular text naming a choice in the facet list.
     static let facetNameFont: CGFloat = 13.5
+    /// The secondary account or room address in suggestions and facet choices.
+    static let identityFont: CGFloat = 12
+    /// Horizontal space between a choice name and its secondary address.
+    static let choiceAddressGap: CGFloat = 6
+    /// The line height of a choice's secondary address.
+    static let choiceAddressHeight: CGFloat = 16
+    /// The inset after the choice name or its address.
+    static let facetTrailingInset: CGFloat = 12
     /// Clear Filters sits on the chip's optical centre line.
     package static let clearHeight: CGFloat = 18
     /// The gap before the word or phrase describing the current sort.
@@ -70,6 +84,14 @@ nonisolated package enum SearchPageMetrics {
     static let coverageFont: CGFloat = 12.5
     /// The space above the first result.
     package static let firstResultTop: CGFloat = 8
+    /// The warning's outline, gap to its sentence, and offset from the first line.
+    static let failureMark = (side: CGFloat(14), gap: CGFloat(5), top: CGFloat(4))
+    /// The width of the centred empty or unavailable message column.
+    static let stateColumn: CGFloat = 460
+    /// A one-line state takes this height; a wrapping failure can take more.
+    static let stateLine: CGFloat = 24
+    /// The space below the state heading.
+    static let stateGap: CGFloat = 6
     /// The widest the page's column is: Slack's 1,310 at 0.9 (`search/022` and `search/023`, measured 2026-11-16, both
     /// windows about 1,700 wide: cards from x 297 to 1,607 in a pane from 196 to 1,708). The title, the row, the lines
     /// and the cards share the column's edges, as Slack's do.
@@ -112,4 +134,6 @@ nonisolated package enum SearchPageMetrics {
     package static let attachmentTop: CGFloat = 8
     /// A file card's height.
     package static let fileCard: CGFloat = 52
+    /// A file preview can grow to this width on either a one- or two-column row.
+    static let fileCardMaxWidth: CGFloat = 360
 }

@@ -35,9 +35,14 @@ def verification_surface(tree):
 # Mac's Skip for Now; Done on the last page). Each page has its own: every page also carries a Back that is disabled,
 # so a skip looked up from a shared list could find that one when the page's own was not drawn yet, and a press on a
 # disabled button changes nothing.
-FIRST_RUN_TITLES = ("Verify this Mac", "Enter your recovery key", "Keep your messages safe", "Get notified", "You're signed in")
-FIRST_RUN_SKIP = {"Verify this Mac": "Skip for Now", "Enter your recovery key": "Back", "Keep your messages safe": "Later",
-                  "Get notified": "Not Now", "You're signed in": "Done"}
+FIRST_RUN_SKIP = {
+    "Verify this Mac": "Skip for Now",
+    "Enter your recovery key": "Back",
+    "Keep your messages safe": "Later",
+    "Get notified": "Not Now",
+    "Run in the background": "Not Now",
+    "You're signed in": "Done",
+}
 # How long a first-run page may take, from the moment its title can be read, to offer its skip enabled.
 FIRST_RUN_PAGE_BOUND = 20
 # How many reads in a row, a quarter of a second apart, must find the window with no sheet before the first-run pages
@@ -50,7 +55,7 @@ FIRST_RUN_CLOSED_READS = 4
 def first_run_page(app: kit.App) -> Optional[str]:
     """The title of the first-run page the window shows, or None while it shows none."""
     shown = set(app.texts())
-    return next((title for title in FIRST_RUN_TITLES if title in shown), None)
+    return next((title for title in FIRST_RUN_SKIP if title in shown), None)
 
 
 def window_shows_a_sheet(app: kit.App) -> Optional[bool]:
@@ -117,8 +122,8 @@ def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool
         except kit.Fail:
             raise kit.Fail(f"the first-run page “{page}” did not offer {skip}, enabled, within {FIRST_RUN_PAGE_BOUND} s "
                            f"of its title; its buttons: {buttons(app)}") from None
-        # Get Notified's two halves share their title and their skip, so a page counts as left once the window's words
-        # change; they are read after the skip is offered, so the page's own drawing does not count as leaving it.
+        # Two pages can have the same skip button. Read the words after it becomes available so the page's
+        # own drawing does not count as leaving it.
         before = app.texts()
         t.note(f"the first-run page “{page}” offers {skip}; pressed")
         app.press(f"role=AXButton;exact={skip}")

@@ -52,6 +52,7 @@ nonisolated enum InvitationBlockDecision: Equatable {
     }
 }
 
+/// Which invitation a block decision belongs to.
 extension InviteStanding {
     /// Refuses to show an old decision under a newer invitation from a different person.
     nonisolated func belongsTo(_ user: UserId) -> Bool {

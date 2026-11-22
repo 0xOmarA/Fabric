@@ -22,6 +22,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MemberMenuCompositionTests {
+    /// The server state for a named invitation awaiting a recipient.
+    private static let pendingInvitation = #"{"display_name":"Mara Avery","key_validity_url":"https://id.example.org/valid","public_key":"c3RhbmQ"}"#
+
     /// The power levels whose `users` are `users` (JSON object text).
     static func levels(_ users: String) -> SceneState {
         SceneState(type: "m.room.power_levels", content: #"{"users":\#(users)}"#)
@@ -48,6 +51,59 @@ struct MemberMenuCompositionTests {
     /// The row of `user` in the Members tab.
     static func row(of user: UserId, in sheet: DetailsSheetController) throws -> Int {
         try #require(sheet.members.rows.firstIndex { if case .member(let member) = $0 { member.id == user } else { false } })
+    }
+
+    /// A refused revocation restores the existing button and speaks the invitation's name on the Members sheet.
+    @Test func refusedInvitationRevocationRestoresTheRowAndUsesItsSheet() async throws {
+        // Arrange
+        let token = "pending-invitation"
+        let invite = SceneState(
+            type: "m.room.third_party_invite",
+            content: Self.pendingInvitation,
+            sender: AppScene.me, stateKey: token)
+        let admin = Self.levels(#"{"@me:fabric.test":100}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: [0], state: [0: [admin, invite]])
+        await open.waitUntilOwned()
+        let room = try #require(open.rooms.first)
+        let path = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.third_party_invite/\(token)"
+        open.scene.transport.hold(.put, path)
+        let sheet = try await Self.openMembers(of: open, waitingFor: Self.carol)
+        let members = sheet.members
+        await open.scene.settle { members.rows.contains {
+            if case .pendingInvite(let item) = $0 { return item.id == token }
+            return false
+        } }
+        let row = try #require(members.rows.firstIndex {
+            if case .pendingInvite(let item) = $0 { return item.id == token }
+            return false
+        })
+        members.table.scrollRowToVisible(row)
+        members.table.layoutSubtreeIfNeeded()
+        let cell = try #require(members.table.view(atColumn: 0, row: row, makeIfNecessary: true))
+        let button = try #require(Self.descendants(of: cell).compactMap { $0 as? DetailsPillButton }.first)
+        let host = try #require(open.window.details.sheetWindow)
+
+        let startedFocused = host.makeFirstResponder(button) && host.firstResponder === button
+
+        // Act
+        button.performClick(nil)
+        await open.scene.settle { open.scene.transport.count(.put, path) == 1 }
+        let held = !button.isEnabled && button.label == L10n.detailsRevokingInvitation()
+        let movedFocus = host.firstResponder !== button
+        button.performClick(nil)
+        open.scene.transport.answerOnce(.put, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"refused"}"#)
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let restored = button.isEnabled && button.label == L10n.detailsRevokeInvite()
+        let requests = open.scene.transport.count(.put, path)
+        let information = open.scene.prompts.informations.last
+        let informedOn = open.scene.prompts.informedWindows.compactMap { $0 }.last
+        await open.close()
+
+        // Assert
+        #expect(held && restored && requests == 1)
+        #expect(startedFocused && movedFocus)
+        #expect(information == L10n.detailsRevokeInviteFailed(name: UserText("Mara Avery")))
+        #expect(informedOn == ObjectIdentifier(host))
     }
 
     /// The menu a right-click on `user`'s row opens: the sheet window's hit test at the row's middle, then the first view
