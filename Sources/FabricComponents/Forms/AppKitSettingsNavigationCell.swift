@@ -158,12 +158,6 @@ package final class AppKitSettingsNavigationCell: NSView {
         title.cell?.usesSingleLineMode = false
     }
 
-    /// The appearance the row's inks resolve in: the window's. AppKit may give a selected row's cells an appearance of their
-    /// own as the row loses emphasis, which drops Increase Contrast; the rail draws flat and opaque in the window's.
-    private var inkAppearance: NSAppearance {
-        window?.effectiveAppearance ?? effectiveAppearance
-    }
-
     /// The labels start inside the leading edge of the row plate.
     private var textLeading: CGFloat { SettingsRowPlate.Variant.navigationInset + Self.textInset }
 
@@ -204,13 +198,13 @@ package final class AppKitSettingsNavigationCell: NSView {
                 place(title, text, role: .account, from: textLeading, to: textTrailing)
                 return
             }
-            let width = NSAttributedString(string: detailText, attributes: attributes(.detail, selection, inkAppearance)).size().width
+            let width = NSAttributedString(string: detailText, attributes: attributes(.detail, selection, effectiveAppearance)).size().width
             let titleLimit = textTrailing - Self.detailGap - min(width, Self.detailMinimum)
             let titleEnd = place(title, text, role: .account, from: textLeading, to: titleLimit)
             place(detail, detailText, role: .detail, from: titleEnd + Self.detailGap, to: textTrailing)
         case .command(let text, let symbol):
             tile.frame = leadingFrame(side: Self.pictureSide)
-            tile.fillColor = tileColour(inkAppearance)
+            tile.fillColor = tileColour(effectiveAppearance)
             show(symbol, in: tile.frame, selection: .none)
             place(title, text, role: .title, from: textLeading, to: textTrailing)
         case .note(let text):
@@ -222,7 +216,7 @@ package final class AppKitSettingsNavigationCell: NSView {
 
     /// Configures a non-template symbol so AppKit's table emphasis cannot override the supplied selection ink.
     private func show(_ symbol: NSImage?, in frame: CGRect, selection: Selection) {
-        let ink = attributes(.symbol, selection, inkAppearance)[.foregroundColor] as? NSColor ?? .labelColor
+        let ink = attributes(.symbol, selection, effectiveAppearance)[.foregroundColor] as? NSColor ?? .labelColor
         let tint = NSImage.SymbolConfiguration(paletteColors: [ink])
         let configuration = symbol?.symbolConfiguration.applying(tint) ?? tint
         let coloured = symbol?.withSymbolConfiguration(configuration)
@@ -234,7 +228,7 @@ package final class AppKitSettingsNavigationCell: NSView {
     /// Places a single line at the row's baseline and returns its far edge.
     @discardableResult
     private func place(_ field: NSTextField, _ text: String, role: Role, from x: CGFloat, to trailing: CGFloat) -> CGFloat {
-        var style = attributes(role, selection, inkAppearance)
+        var style = attributes(role, selection, effectiveAppearance)
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = field.lineBreakMode
         style[.paragraphStyle] = paragraph
@@ -249,7 +243,7 @@ package final class AppKitSettingsNavigationCell: NSView {
 
     /// A note is centered vertically. A notice fits its native action beneath the words.
     private func layoutWrapping(_ text: String, button: NSButton?) {
-        title.attributedStringValue = NSAttributedString(string: text, attributes: attributes(.detail, selection, inkAppearance))
+        title.attributedStringValue = NSAttributedString(string: text, attributes: attributes(.detail, selection, effectiveAppearance))
         let width = textTrailing - textLeading
         let buttonSize = button?.fittingSize ?? .zero
         let measured = title.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height
