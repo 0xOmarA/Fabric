@@ -124,8 +124,9 @@ package final class ShellWindow: NSWindow {
     /// A refused frame still left AppKit's current-size constraints at the size it asked for, and they hold the content
     /// view at that size (B-63: the title bar laid out 724 pt wide in a 472 pt window, Help outside it). They return to
     /// the window's own size, and the window's views are laid out for it at once, so the shell fits its panes to it.
+    /// The frame view is read through key-value coding, a strong reference, because `superview` is `unowned(unsafe)`.
     func keepContentAtFrameSize() {
-        guard let content = contentView, let frameView = unsafe content.superview else { return }
+        guard let content = contentView, let frameView = content.value(forKey: "superview") as? NSView else { return }
         for constraint in frameView.constraints {
             switch constraint.identifier {
             case "NSWindow-current-width" where constraint.constant != frame.width: constraint.constant = frame.width
