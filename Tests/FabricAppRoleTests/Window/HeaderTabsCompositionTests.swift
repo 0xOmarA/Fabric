@@ -86,6 +86,8 @@ struct HeaderTabsCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
+        await open.commandsSettled()
+        open.session.showNoRoom()
         _ = await open.scene.rest()
         let window = open.window
         let shell = try #require(window.window)

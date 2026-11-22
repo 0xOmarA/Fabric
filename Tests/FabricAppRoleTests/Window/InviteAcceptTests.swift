@@ -204,7 +204,8 @@ struct InviteAcceptTests {
         open.session.open(invited, origin: .pointer)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
         let pendingFocus = window.firstResponder === open.session.list.table
-        let pendingResponder = window.firstResponder.map { "\(type(of: $0))" } ?? "nil"
+        let pendingResponder = (window.firstResponder.map { "\(type(of: $0))" } ?? "nil")
+            + " old composer \(window.firstResponder === oldComposer), pane composer \(window.firstResponder === open.window.pane.composer?.textView)"
         let pendingSearch = open.window.searchField.focused || !open.window.searchField.driver.panel.isHidden
         let bar = try #require(open.window.pane.standingBar)
         try #require(window.makeFirstResponder(bar.acceptButton))

@@ -194,9 +194,10 @@ struct FilesTabActionsTests {
 
         // Act
         let beforeFocus = tab.litItems
-        window.makeFirstResponder(tab.grid)
+        let tookFocus = window.makeFirstResponder(tab.grid)
         await open.scene.settle { tab.litItems == [ids[0]] }
         let onFocus = tab.litItems
+        let focusedOn = "\(tookFocus) \(window.firstResponder.map { "\(type(of: $0))" } ?? "nil") \(open.window.paneCurtainShows)"
         window.sendEvent(right)
         await open.scene.settle { tab.litItems == [ids[1]] }
         let afterArrow = (tab.grid.selectionIndexPaths.first?.item, tab.litItems)
@@ -223,7 +224,7 @@ struct FilesTabActionsTests {
 
         // Assert
         #expect(beforeFocus.isEmpty)
-        #expect(onFocus == [ids[0]])
+        #expect(onFocus == [ids[0]], "\(focusedOn)")
         #expect(afterArrow.0 == 1 && afterArrow.1 == [ids[1]])
         #expect(walked == [.save, .forward, .showInConversation, .more], "\(responders) \(barStates)")
         #expect(shownWhileWalking == Array(repeating: [ids[1]], count: 4))
