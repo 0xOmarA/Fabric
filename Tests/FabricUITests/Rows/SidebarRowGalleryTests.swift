@@ -149,7 +149,7 @@ struct SidebarRowGalleryTests {
     @Test(arguments: DesignAppearance.allCases)
     func focusedSelectionKeepsTheJoinRuleGlyphInk(_ appearance: DesignAppearance) throws {
         // Arrange
-        let item = try SidebarSample.item("Design review", access: .closed)
+        let item = try SidebarSamples.item("Design review", access: .closed)
         let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: Variant.homeMedium.height))
         let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
         port.appearance = NSAppearance(named: appearance.name)
