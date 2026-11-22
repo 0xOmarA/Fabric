@@ -30,9 +30,21 @@ package struct SearchPageRows {
         self.locale = locale
     }
 
-    /// The timeline a result of `room` is laid out in: its conversation's main timeline.
+    /// The timeline a result of `room` belongs to: its conversation's main timeline, where its links and pills open.
     package func timeline(of room: RoomId) -> TimelineKey {
         TimelineKey(account: account, room: room, thread: .main)
+    }
+
+    /// The room of the one bucket of the window's text caches that every result's text is kept in: a name no server
+    /// gives (`.invalid` is reserved), so no conversation shares it.
+    private static let bucketRoom = try? RoomId("!search-results:fabric.invalid")
+
+    /// Where a result of `room` is kept in the window's text caches: one bucket for every result. The caches keep the
+    /// lines of five conversations and the heights of ten, so the results of more conversations, kept per
+    /// conversation, pushed each other out, and the page typeset them again and redrew itself without end (the owner's
+    /// report of 2026-11-22). A result's layout key names its event, so one bucket keeps them apart.
+    package func layoutTimeline(of room: RoomId) -> TimelineKey {
+        Self.bucketRoom.map { TimelineKey(account: account, room: $0, thread: .main) } ?? timeline(of: room)
     }
 
     /// The context the rows are drawn in: no history request, the transcript's names and locale.

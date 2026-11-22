@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -54,13 +55,12 @@ struct RowPointerTests {
         ]
     }
 
-    /// A window over the room in `direction`, its timeline in the main window's flipped field, every row laid out;
-    /// `lingersOnTheWindowClock` as the window has it.
-    static func scene(direction: LayoutDirection = .leftToRight, lingersOnTheWindowClock: Bool = false) async throws -> (store: ListsStore, window: TimelineWindow) {
+    /// A window over the room in `direction`, its timeline in the main window's flipped field, every row laid out.
+    static func scene(direction: LayoutDirection = .leftToRight) async throws -> (store: ListsStore, window: TimelineWindow) {
         let store = try await ListsStore.make()
         try await store.join(room, name: "Pointer", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(events())
-        let window = TimelineWindow(store: store, lingersOnTheWindowClock: lingersOnTheWindowClock)
+        let window = TimelineWindow(store: store, manualMotion: true)
         window.timeline.view.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         let model = await window.show(room)
         await window.run { model.backward == .idle && window.scheduler.state == .paused && HoverBarCells.sendPermission(window.timeline.rowContext) == .allowed }
@@ -123,13 +123,13 @@ struct RowPointerTests {
 
     /// The pointer walks from Alice's first message onto its continuation, along the continuation, then out of the
     /// window: at each place only the row under the pointer is lit, the continuation shows its gutter time only while
-    /// hovered, nothing is lit after the pointer left, no row was laid out, and each crossing between rows redraws two
+    /// hovered, nothing is lit after the hover bar's linger ends, no row was laid out, and each crossing between rows redraws two
     /// looks (the row left and the row entered) while a move inside a row redraws none.
     /// Out of the window the hover bar lingers (`hoverBarLinger`) before the row lets its look go.
     @Test(arguments: PointerPath.Order.allCases)
     func onlyTheRowUnderThePointerIsLitAndAMoveLaysNothingOut(order: PointerPath.Order) async throws {
         // Arrange
-        let scene = try await Self.scene(lingersOnTheWindowClock: true)
+        let scene = try await Self.scene()
         let window = scene.window
         let first = try Self.rowView("$first", in: window)
         let more = try Self.rowView("$more", in: window)

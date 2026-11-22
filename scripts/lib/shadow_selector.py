@@ -92,9 +92,13 @@ def describe_changes(changes, read_blob):
     return changes
 
 
+def reach_plan(scope, targets=(), files=None):
+    return {"scope": scope, "targets": list(targets), "files": {} if files is None else files}
+
+
 def broad(changes, reason):
-    return {"scope": "everything", "targets": [], "files": {}, "suites": list(TEST_SUITES),
-            "changes": changes, "rules": [reason]}
+    return {**reach_plan("everything"), "file_roots": {}, "suites": list(TEST_SUITES), "filters": {},
+            "changes": changes, "rules": [reason], "retry": reach_plan("everything")}
 
 
 def runner_edges(script):
@@ -216,12 +220,12 @@ def retry_reach(changes, records, edges, tests):
     # The full check has historically used transitive reach to decide which
     # failures may be retried together. A smaller proof does not change that rule.
     if any(legacy_full_check_input(change) for change in changes):
-        return {"scope": "everything"}
+        return reach_plan("everything")
     owners = {owning_target(records, change["path"]) for change in changes}
     if None in owners or any(records[name]["type"] == "test" and name not in tests for name in owners):
-        return {"scope": "everything"}
+        return reach_plan("everything")
     reached = {test for test in tests if any(reaches(edges, test, name) for name in owners)}
-    return {"scope": "affected", "targets": sorted(reached), "files": {}}
+    return reach_plan("affected", sorted(reached))
 
 
 def select(changes, package, script, classifications, test_sources, path_rules=None):
@@ -299,8 +303,8 @@ def select(changes, package, script, classifications, test_sources, path_rules=N
                    for name in sorted(selected) if suite in routing[name]}
         if filters:
             runs[suite] = filters
-    return {"scope": "affected", "targets": sorted(whole),
-            "files": {name: sorted(paths) for name, paths in files.items() if name not in whole},
+    file_filters = {name: sorted(paths) for name, paths in files.items() if name not in whole}
+    return {**reach_plan("affected", sorted(whole), file_filters),
             "file_roots": {name: str(target_root(name, records[name])) for name in files if name not in whole},
             "suites": list(runs), "filters": runs, "changes": changes, "rules": reasons,
             "retry": retry_reach(changes, records, edges, tests)}

@@ -80,8 +80,8 @@ nonisolated package struct AppSystem: Sendable {
     package var attendanceSession = AttendanceSession.followed
     /// The message search engines selected by the launch options.
     package var search = MessageSearchEngines(choice: .shipped)
-    /// Whether the history fetch for search runs: off unless a test copy's launch turned it on (`HistoryFetchChoice`).
-    package var historyFetch = HistoryFetchChoice.shipped
+    /// Whether the history sync runs: the launch options' choice (on in production); off in a system a test builds.
+    package var historyFetch = HistoryFetchChoice.suiteDefault
 
     /// Parts from their values with a census of their own over `time`'s activity; a process without a location source
     /// of its own has location unavailable.

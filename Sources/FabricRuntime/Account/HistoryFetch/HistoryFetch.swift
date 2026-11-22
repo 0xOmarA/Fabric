@@ -4,20 +4,22 @@ package import FabricSync
 internal import os
 internal import Synchronization
 
-/// The history fetch for search (`docs/research/search-coverage.md` 2.2): pages every joined conversation's main
-/// timeline back to its start, or to the oldest message the person may read, one page of 250 events at a time, so search
-/// covers the whole history this Mac may read. Each page is placed as a scroll's page is (DC 7.4: decrypted and indexed
-/// in the transaction that stores it), through the lease's own `PaginationController`, so the fetch and the window never
-/// ask for the same room at once.
+/// The history sync (owner 2026-11-22; `docs/research/search-coverage.md` 2.2): pages every joined conversation's main
+/// timeline back to its start, or to the oldest message the person may read, one page of 250 events at a time, so the
+/// window, search and the agent read the whole history this Mac may read from the store. Each page is placed as a
+/// scroll's page is (DC 7.4: decrypted and indexed in the transaction that stores it), through the lease's own
+/// `PaginationController`, so the sync and the window never ask for the same room at once.
 ///
 /// | Rule | How |
 /// |------|-----|
-/// | The server comes first | One request at a time; the coordinator holds a page for the server's whole `retry_after` after a 429 (`RateLimitGate`); before each page the fetch waits until none of the app's own requests is waiting or on the wire (`RequestCoordinator.untilForegroundQuiet`); at most four page starts a second, two on battery. |
-/// | Order | `HistoryFetchOrder`: asked-for rooms, then age bands by use, then the least covered; a page at a time, re-planned after each. |
+/// | Several at once, the window first | Up to `inFlightLimit` (3) pages in flight, each of another conversation, at request priority `maintenance`. The pagination class has 4 slots per account, priority-ordered, so one is always free and what the person is looking at (a scroll, an open conversation's page, at `visible`) never waits for a slot behind the sync; the sync does not wait for the app's other requests (pictures, profiles, sends), which use other classes. At most ten page starts a second, five on battery. |
+/// | The server's limits | A 429 holds that operation for the server's whole `retry_after` (`RateLimitGate`) and fails the page, which backs that conversation off. |
+/// | Order | `HistoryFetchOrder`: asked-for rooms, then the recent messages of every conversation, then older pages newest first across conversations; re-planned after each page. |
 /// | Resumes | It keeps nothing of its own on disk: where each room stands is its stored gaps, and a page commits whole with its gap's tokens (DC 7.4), so after a quit or a crash the next page is the one after the last committed. |
 /// | Ends | A room with no gap left is complete (`SearchedHistory.all`) and never planned again; a gap the controller made `unavailable` is never asked again. |
-/// | Fails at a bounded pace | A room whose page fails waits 30 s, doubling to an hour; after six failures in a row it waits for the next launch. |
-/// | Power | Low Power Mode or a low battery pause it; on battery it runs at half pace (`HistoryFetchPace`). |
+/// | Fails at a bounded pace | A room whose page fails waits 30 s, doubling to an hour; after six failures in a row it waits for the next launch or a Retry. |
+/// | Power and disk | Low Power Mode or a low battery pause it; on battery it runs at half pace (`HistoryFetchPace`); below `diskFloor` of free space on the account's volume it pauses. |
+/// | Progress | Its live state is on the `HistorySyncBoard`, which the Settings page reads. |
 ///
 /// `drain()` pages until nothing can be paged now and says why; `HistoryFetchLoop` calls it on every commit and recovery.
 ///
@@ -32,13 +34,16 @@ package final class HistoryFetch: Sendable {
     package static let firstRetry = Duration.seconds(30)
     /// The longest wait after a failed page.
     package static let longestRetry = Duration.seconds(3_600)
+    /// The most pages in flight at once: one fewer than the pagination class's 4 slots, so the window never waits for a
+    /// slot behind the sync.
+    package static let inFlightLimit = 3
+    /// The free space on the account's volume below which the sync pauses: 5 GB (`docs/research/search-coverage.md` 2.5).
+    package static let diskFloor: Int64 = 5_000_000_000
 
     /// What the fetch works with.
     private let parts: HistoryFetchParts
     /// The awake clock of its pace and retries.
     private let clock: OpenedClock
-    /// What it remembers in this process.
-    private let memory = Mutex(HistoryFetchMemory())
 
     /// A fetch over `parts`.
     package init(parts: HistoryFetchParts) {
@@ -46,59 +51,119 @@ package final class HistoryFetch: Sendable {
         clock = OpenedClock.continuous(of: parts.time)
     }
 
-    /// Moves `room` to the front of the fetch until it is complete ("Download Older Messages", a search's scope). It never
-    /// adds a request: the fetch still sends one page at a time.
+    /// Moves `room` to the front of the fetch until it is complete (a gap on screen, a search's scope). It never adds a
+    /// request beyond the fetch's own.
     package func ask(_ room: RoomId) {
-        memory.withLock { memory in
-            if !memory.asked.contains(room) {
-                memory.asked.append(room)
-            }
-        }
+        parts.board.ask(room)
+    }
+
+    /// Wakes from the board: a Retry or an ask.
+    package func wakeups() -> TrackedStream<Void> {
+        parts.board.wakeups()
     }
 
     /// Pages until no room can be paged now; returns why it stopped.
     package func drain() async -> HistoryFetchStop {
-        while true {
-            if Task.isCancelled {
-                return .cancelled
+        let stop = await withTrackedTaskGroup(in: parts.time.activity, of: HistoryPageOutcome.self) { group -> HistoryFetchStop in
+            var running = 0
+            var leaseEnded = false
+            while true {
+                if Task.isCancelled {
+                    group.cancelAll()
+                    return .cancelled
+                }
+                if running < Self.inFlightLimit, !leaseEnded {
+                    switch await nextStart() {
+                    case .start(let room, let interval):
+                        guard await waitForTurn(interval: interval) else {
+                            group.cancelAll()
+                            return .cancelled
+                        }
+                        let paging = parts.paging
+                        group.addTask("historyFetch.page") { HistoryPageOutcome(room: room, result: await paging(.historyFetch(room))) }
+                        running += 1
+                        continue
+                    case .stop(let stop) where running == 0:
+                        return stop
+                    case .stop:
+                        break
+                    }
+                }
+                if leaseEnded, running == 0 {
+                    return .cancelled
+                }
+                guard let outcome = await group.next() else {
+                    return .cancelled
+                }
+                running -= 1
+                let now = clock.elapsed()
+                // The lease ended (the page answered nil): start nothing more, and let the pages already on the wire
+                // finish, so none is asked twice.
+                leaseEnded =
+                    parts.board.update { memory -> Bool in
+                        memory.inFlight.remove(outcome.room)
+                        guard let result = outcome.result else {
+                            return true
+                        }
+                        memory.record(result, of: outcome.room, at: now)
+                        return false
+                    } || leaseEnded
             }
-            let interval: Duration
-            switch HistoryFetchPace.of(parts.power.reading()) {
-            case .paused(let reason):
-                return .paused(reason)
-            case .every(let pause):
-                interval = pause
-            }
-            let candidates: [HistoryFetchCandidate]
-            do {
-                candidates = try await parts.readers.read { snapshot throws(StoreFailure) in try HistoryFetchCandidates.read(in: snapshot) }.value
-            } catch {
-                Log.search.error("history fetch could not read its plan: \(cases: error)")
-                return .finished
-            }
-            let now = clock.elapsed()
-            let next = memory.withLock { memory -> RoomId? in
-                memory.asked.removeAll { asked in !candidates.contains { $0.room == asked } }
-                return HistoryFetchOrder.next(candidates, now: parts.serverNow(), asked: memory.asked) { memory.eligible($0, at: now) }
-            }
-            guard let room = next else {
-                let due = memory.withLock { $0.nextRetry(among: candidates.map(\.room), after: now) }
-                return due.map { .retry(after: $0 - now) } ?? .finished
-            }
-            guard await waitForTurn(interval: interval) else {
-                return .cancelled
-            }
-            guard let result = await parts.paging(.historyFetch(room)) else {
-                return .cancelled
-            }
-            let after = clock.elapsed()
-            memory.withLock { $0.record(result, of: room, at: after) }
         }
+        parts.board.update { memory in
+            memory.inFlight = []
+            switch stop {
+            case .finished: memory.state = .complete
+            case .retry(let after): memory.state = .retrying(after: after)
+            case .paused(.lowPowerMode): memory.state = .paused(.lowPowerMode)
+            case .paused(.lowBattery): memory.state = .paused(.lowBattery)
+            case .paused(.diskAlmostFull): memory.state = .paused(.diskAlmostFull)
+            case .cancelled: break
+            }
+        }
+        return stop
     }
 
-    /// Waits out the pace since the last page start, then until the app's own requests are done; records the start.
+    /// The next page to start, or why none can start now.
+    private func nextStart() async -> HistoryFetchStart {
+        let interval: Duration
+        switch HistoryFetchPace.of(parts.power.reading()) {
+        case .paused(let reason):
+            return .stop(.paused(reason))
+        case .every(let pause):
+            interval = pause
+        }
+        if let free = parts.disk.freeBytes(), free < Self.diskFloor {
+            return .stop(.paused(.diskAlmostFull))
+        }
+        let candidates: [HistoryFetchCandidate]
+        do {
+            candidates = try await parts.readers.read { snapshot throws(StoreFailure) in try HistoryFetchCandidates.read(in: snapshot) }.value
+        } catch {
+            Log.search.error("history fetch could not read its plan: \(cases: error)")
+            return .stop(.finished)
+        }
+        let now = clock.elapsed()
+        let next = parts.board.read { memory -> RoomId? in
+            HistoryFetchOrder.next(candidates, asked: memory.asked.filter { asked in candidates.contains { $0.room == asked } }) {
+                memory.eligible($0, at: now)
+            }
+        }
+        guard let room = next else {
+            let due = parts.board.read { $0.nextRetry(among: candidates.map(\.room), after: now) }
+            return .stop(due.map { .retry(after: $0 - now) } ?? .finished)
+        }
+        parts.board.update { memory in
+            memory.asked.removeAll { asked in !candidates.contains { $0.room == asked } }
+            memory.inFlight.insert(room)
+            memory.state = .running
+        }
+        return .start(room, interval: interval)
+    }
+
+    /// Waits out the pace since the last page start; records the start.
     private func waitForTurn(interval: Duration) async -> Bool {
-        let last = memory.withLock { $0.lastStart }
+        let last = parts.board.read { $0.lastStart }
         if let last {
             let due = last + interval
             let now = clock.elapsed()
@@ -110,42 +175,58 @@ package final class HistoryFetch: Sendable {
                 }
             }
         }
-        guard await parts.quiet() else {
+        if Task.isCancelled {
             return false
         }
         let start = clock.elapsed()
-        memory.withLock { $0.lastStart = start }
+        parts.board.update { $0.lastStart = start }
         return true
     }
 }
 
-/// What the fetch works with: the lease's readers and pagination, the coordinator's quiet signal, the power source, the
-/// clocks.
+/// What the plan says next.
+private enum HistoryFetchStart {
+    /// Start a page of this room after the pace's interval.
+    case start(RoomId, interval: Duration)
+    /// No page can start now.
+    case stop(HistoryFetchStop)
+}
+
+/// One page's end: its room and what the controller answered (nil once the lease ended).
+struct HistoryPageOutcome: Sendable {
+    /// The room.
+    let room: RoomId
+    /// The answer.
+    let result: PaginationResult?
+}
+
+/// What the fetch works with: the lease's readers and pagination, the power source, the free disk, the clocks and the
+/// progress board.
 package struct HistoryFetchParts: Sendable {
     /// Snapshots for the plan.
     let readers: ReaderPool
     /// The lease's pagination controller's `paginate`; nil once the lease ended.
     let paging: @Sendable (PaginationDemand) async -> PaginationResult?
-    /// Returns once none of the app's own requests is waiting or on the wire; `false` when cancelled.
-    let quiet: @Sendable () async -> Bool
     /// Battery and Low Power Mode.
     let power: any HistoryFetchPower
+    /// Free space on the account's volume.
+    let disk: any HistoryFetchDisk
     /// The clocks.
     let time: TimeSource
-    /// The homeserver's time now, for the age bands.
-    let serverNow: @Sendable () -> ServerInstant
+    /// The live state the progress page reads.
+    let board: HistorySyncBoard
 
-    /// Parts from their pieces.
+    /// Parts from their pieces; `board` defaults to a new one over `readers`.
     package init(
-        readers: ReaderPool, paging: @escaping @Sendable (PaginationDemand) async -> PaginationResult?, quiet: @escaping @Sendable () async -> Bool,
-        power: any HistoryFetchPower, time: TimeSource, serverNow: @escaping @Sendable () -> ServerInstant
+        readers: ReaderPool, paging: @escaping @Sendable (PaginationDemand) async -> PaginationResult?, power: any HistoryFetchPower,
+        disk: any HistoryFetchDisk, time: TimeSource, board: HistorySyncBoard? = nil
     ) {
         self.readers = readers
         self.paging = paging
-        self.quiet = quiet
         self.power = power
+        self.disk = disk
         self.time = time
-        self.serverNow = serverNow
+        self.board = board ?? HistorySyncBoard(readers: readers, running: true)
     }
 }
 
@@ -160,44 +241,4 @@ package enum HistoryFetchStop: Sendable, Equatable {
     case retry(after: Duration)
     /// The task was cancelled.
     case cancelled
-}
-
-/// What the fetch remembers in this process: rooms asked for, failures, the last page start.
-struct HistoryFetchMemory {
-    /// Rooms asked for, in the order asked.
-    var asked: [RoomId] = []
-    /// Consecutive failures and when the room may be asked again.
-    var failures: [RoomId: (count: Int, due: Duration)] = [:]
-    /// When the last page started (awake time).
-    var lastStart: Duration?
-
-    /// Whether `room` may be paged at `now`.
-    func eligible(_ room: RoomId, at now: Duration) -> Bool {
-        guard let failure = failures[room] else {
-            return true
-        }
-        return failure.count < HistoryFetch.failureLimit && failure.due <= now
-    }
-
-    /// The earliest due retry among `rooms` after `now`, if any room still may be retried in this process.
-    func nextRetry(among rooms: [RoomId], after now: Duration) -> Duration? {
-        rooms.compactMap { room -> Duration? in
-            guard let failure = failures[room], failure.count < HistoryFetch.failureLimit, failure.due > now else {
-                return nil
-            }
-            return failure.due
-        }.min()
-    }
-
-    /// Records what a page of `room` did.
-    mutating func record(_ result: PaginationResult, of room: RoomId, at now: Duration) {
-        switch result {
-        case .paged, .nothingToFill, .unavailable:
-            failures[room] = nil
-        case .failing, .storeFailed, .focused, .focusedDate, .threadFailing, .threadNotStarted:
-            let count = (failures[room]?.count ?? 0) + 1
-            let wait = min(HistoryFetch.firstRetry * Int(1 << min(count - 1, 10)), HistoryFetch.longestRetry)
-            failures[room] = (count, now + wait)
-        }
-    }
 }

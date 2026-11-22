@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -124,7 +125,7 @@ struct HoverBarReachTests {
     @Test(arguments: PointerPath.Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
     func leavingTheBarSidewaysFollowsWhatIsUnderThePointer(order: PointerPath.Order, direction: LayoutDirection) async throws {
         // Arrange
-        let scene = try await HoverScene.make(direction: direction, lingersOnTheWindowClock: true)
+        let scene = try await HoverScene.make(direction: direction)
         let pointer = PointerPath(window: scene.window.window, order: order)
         pointer.move(to: scene.inLowerRowAwayFromBar)
         let bar = scene.barFrame()
@@ -235,11 +236,8 @@ struct HoverScene {
 
     /// The scene in `direction` with `messages` messages, the account's `ownReaction` on the first when given, a thread
     /// reply to message `threadOn` when given (so it draws its replies bar), the messages of `contents` with that event
-    /// content in place of their plain text, and the rows laid out at `width`; `lingersOnTheWindowClock` as the window has it.
-    static func make(
-        direction: LayoutDirection, messages: Int = 2, ownReaction: String? = nil, threadOn: Int? = nil, contents: [Int: String] = [:],
-        width: CGFloat = TimelineWindow.size.width, lingersOnTheWindowClock: Bool = false
-    ) async throws -> HoverScene {
+    /// content in place of their plain text, and the rows laid out at `width`.
+    static func make(direction: LayoutDirection, messages: Int = 2, ownReaction: String? = nil, threadOn: Int? = nil, contents: [Int: String] = [:], width: CGFloat = TimelineWindow.size.width) async throws -> HoverScene {
         let store = try await ListsStore.make()
         let room = try RoomId("!reach:example.org")
         try await store.join(room, name: "Reach", members: [ListsStore.alice, ListsStore.bob])
@@ -267,7 +265,7 @@ struct HoverScene {
                             at: 1_699_950_000_000 + Int64(messages) * 400_000 + 1000)
                     ]
                 } ?? []))
-        let window = TimelineWindow(store: store, lingersOnTheWindowClock: lingersOnTheWindowClock)
+        let window = TimelineWindow(store: store, manualMotion: true)
         if width != TimelineWindow.size.width {
             window.window.setContentSize(NSSize(width: width, height: TimelineWindow.size.height))
         }

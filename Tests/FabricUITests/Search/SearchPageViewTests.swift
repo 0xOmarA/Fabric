@@ -229,6 +229,51 @@ struct SearchPageViewTests {
         #expect(online.last?.spinner == true)
     }
 
+    /// Mistake: Show Conversations doing nothing (the owner's report 12 of 2026-11-22), a list without the reason or
+    /// what the person can do, a conversation left out, or a chosen conversation not opened.
+    @Test func showConversationsListsEveryIncompleteConversationAndOpensTheChosenOne() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+        let march = try #require(Self.calendar.date(from: DateComponents(year: 2024, month: 3, day: 12)))
+        let short = try RoomId("!short:example.org")
+        let fresh = try RoomId("!fresh:example.org")
+        let locked = try RoomId("!locked:example.org")
+        page.model.coverage = SearchCoverageFacts(
+            downloading: SearchShortHistory(oldest: march, conversations: 2), waitingForKeys: SearchUnreadMessages(messages: 12, conversations: 1),
+            incomplete: [
+                SearchIncompleteConversation(room: locked, name: "launch-plans", limit: .waitingForKeys(messages: 12)),
+                SearchIncompleteConversation(room: short, name: "design-review", limit: .searchedBack(to: march)),
+                SearchIncompleteConversation(room: fresh, name: "Ava Chen", limit: .notDownloaded),
+            ])
+        page.refresh()
+        var popped: [NSMenu] = []
+        page.popsMenu = { menu, _ in popped.append(menu) }
+        var opened: [RoomId] = []
+        page.openedConversation = { opened.append($0) }
+        let link = try #require(page.note.links.first { $0.link.hasSuffix("show-conversations") })
+
+        // Act
+        page.note.follow(link.link)
+        let menu = try #require(popped.first)
+        let chosen = try #require(menu.items.first { $0.title == "launch-plans" })
+        page.incompleteChosen(chosen)
+
+        // Assert
+        #expect(popped.count == 1)
+        #expect(
+            menu.items.map { $0.isSeparatorItem ? "—" : Self.plain($0.title) } == [
+                "Still Downloading", "Older messages are searched as they arrive.", "design-review", "Ava Chen", "—",
+                "Can't Be Read Yet", "Verify this Mac or enter your recovery key to read them.", "launch-plans",
+            ])
+        #expect(
+            menu.items.compactMap { $0.subtitle.map(Self.plain) } == [
+                "Searched back to March 2024", "History not downloaded", "12 messages can't be read yet",
+            ])
+        #expect(menu.items.filter(\.isEnabled).compactMap { $0.representedObject as? RoomId } == [short, fresh, locked])
+        #expect(opened == [locked])
+    }
+
     /// Mistake: the ranking bound left unsaid, said in the coverage note, or in other words (O9; the lead's decision of
     /// 2026-11-17: one quiet line at the end of the list).
     @Test func theRankingBoundIsOneQuietLineAfterTheResults() {

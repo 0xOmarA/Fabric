@@ -12,7 +12,7 @@ C10: numbered and bulleted lists drawn and continued by the new-line key (Shift-
 item; a quote and a code block left by keyboard (the new-line key on an empty quote line, Return on an empty code
 line, Down at the end of a block); a box emptied by Select All and Backspace is one plain line again.
 C11: Slack's format keys (⌘B, ⌘I, ⌘U, ⇧⌘X, ⇧⌘C) format what is typed after them and turn off again.
-C12: Settings › Messages & media › Typing › Correct spelling automatically turns off, and stays off after a relaunch.
+C12: Settings › Messages & media › Typing › Correct spelling automatically starts off, turns on, and stays on after a relaunch.
 
 What they cannot see: the marks' pixels (the box's own tests read those, ComposerDrawnAsSentTests); whether the text
 system would correct a word, which needs the person's spell checker and a key window.
@@ -232,7 +232,7 @@ def c11(t: Row) -> None:
         raise Fail(" | ".join(problems))
 
 
-@row("C12", "Settings' Correct spelling automatically turns off and stays off after a relaunch", unlocked=True)
+@row("C12", "Settings' Correct spelling automatically starts off, turns on and stays on after a relaunch", unlocked=True)
 def c12(t: Row) -> None:
     server = t.server()
     alice = server.register("alice")
@@ -249,16 +249,16 @@ def c12(t: Row) -> None:
 
     box = open_typing(app)
     t.note(f"“{label}” reads {box.get('value')} at first")
-    if str(box.get("value")) != "1":
-        raise Fail(f"“{label}” is not on at first (it reads {box.get('value')}); DESIGN.md 3.24.7 starts it on")
+    if str(box.get("value")) != "0":
+        raise Fail(f"“{label}” is not off at first (it reads {box.get('value')}); DESIGN.md 3.24.7 starts it off")
     app.press(f"path={box['path']}")
-    t.wait(f"“{label}” off", lambda: (lambda b: b if b and str(b.get("value")) == "0" else None)(
+    t.wait(f"“{label}” on", lambda: (lambda b: b if b and str(b.get("value")) == "1" else None)(
         app.find(role="AXCheckBox", label=label)), 10)
     took = app.quit()
-    t.note(f"turned off and the app quit in {took:.1f} s")
+    t.note(f"turned on and the app quit in {took:.1f} s")
     again = t.launch(agent=False)
     again.wait_for("the main window after the relaunch", 60, role="AXRadioButton", label="Home")
     box = open_typing(again)
     t.note(f"after the relaunch “{label}” reads {box.get('value')}")
-    if str(box.get("value")) != "0":
-        raise Fail(f"“{label}” was turned off and reads {box.get('value')} after a relaunch: the choice was not kept")
+    if str(box.get("value")) != "1":
+        raise Fail(f"“{label}” was turned on and reads {box.get('value')} after a relaunch: the choice was not kept")

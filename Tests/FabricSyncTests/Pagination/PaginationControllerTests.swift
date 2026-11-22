@@ -146,6 +146,47 @@ struct PaginationControllerTests {
         #expect(shape.shape.main == [.gap(ShapeGap(backward: 1, forward: nil, cause: .limitedSync))] + (1...60).map(ShapeItem.event))
     }
 
+    /// A reader's demand for one gap of a room never takes the answer of a request for another gap of it (the owner's
+    /// report of 2026-11-22: "Load missing messages" spun and loaded nothing until the third press). The background
+    /// history fetch pages the room's newest gap (71 back to 61) while the reader asks for the older gap at the top
+    /// (51 back): the reader's demand waits for the room's request in flight, then sends its own, and its gap is filled.
+    @Test func aDemandForAnotherGapWaitsThenFillsItsOwn() async throws {
+        // Arrange
+        var room = try ServerRoom(tag: "og", head: 61)
+        let fixture = try await PaginationFixture.make(room)
+        try await fixture.createRoom()
+        try await fixture.applySync(try room.sync(since: nil, limit: 10, epoch: 1))
+        room.head = 81
+        await fixture.server.setHead(81)
+        try await fixture.applySync(try room.sync(since: 61, limit: 10, epoch: 1))
+        let gaps = try await fixture.shape().gaps.map(\.id)
+        let older = try #require(gaps.first)
+        await fixture.server.hold(.messages)
+        let controller = fixture.controller
+        let background = Task { await controller.paginate(.historyFetch(room.room)) }
+        await fixture.server.awaitHeld(.messages, count: 1)
+        let target = try VisibleItemTarget(10)
+        let reader = Task { await controller.paginate(.visibleGap(older, targetVisibleItems: target)) }
+        await controller.awaitWaitingDemands(of: room.room, .backward, count: 1)
+
+        // Act
+        await fixture.server.release(.messages)
+        _ = await background.value
+        let result = await reader.value
+        let shape = try await fixture.shape()
+
+        // Assert
+        #expect(gaps.count == 2)
+        guard case .paged(let report) = result else {
+            Issue.record("the reader's demand ended \(result)")
+            return
+        }
+        #expect(report.placed > 0)
+        #expect(shape.shape.main.contains(.event(50)))
+        #expect(shape.shape.main.contains(.event(41)))
+        #expect(await fixture.server.requests(.messages).count == 2)
+    }
+
 }
 
 /// A gap fill row built from its values, for comparisons.
