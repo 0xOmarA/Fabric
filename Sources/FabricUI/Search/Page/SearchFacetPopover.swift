@@ -311,6 +311,7 @@ package final class SearchFacetRow: NSView {
         metrics: .init(height: SearchFacetPopover.rowHeight, radius: SearchPageMetrics.facetHeldRadius, padding: 0, outlineWidth: 0),
         reach: .shared
     ) { appearance, state, _ in
+        /// The pressed row's fill; none at rest.
         let fill = state == .pressed ? FabricColor.resolved(.rowHover, in: DesignAppearance(appearance)).color : nil
         return .init(fill: fill, ink: .clear)
     }
@@ -391,12 +392,13 @@ package final class SearchFacetRow: NSView {
         checkbox.frame = CGRect(x: layout.checkbox - 2, y: (bounds.height - 18) / 2, width: 18, height: 18)
         picture.frame = CGRect(x: layout.picture, y: (bounds.height - layout.pictureSide) / 2, width: layout.pictureSide, height: layout.pictureSide)
         let textWidth = max(bounds.width - layout.name - SearchPageMetrics.facetTrailingInset, 0)
-        let gap = address.isHidden ? 0 : SearchPageMetrics.identityGap
+        let gap = address.isHidden ? 0 : SearchPageMetrics.choiceAddressGap
         let reserved = address.isHidden ? 0 : min(ceil(address.intrinsicContentSize.width), textWidth * 2 / 3)
         let nameWidth = address.isHidden ? textWidth : min(ceil(name.intrinsicContentSize.width), max(textWidth - gap - reserved, 0))
         name.frame = CGRect(x: layout.name, y: (bounds.height - 18) / 2, width: nameWidth, height: 18)
-        address.frame = CGRect(x: name.frame.maxX + gap, y: (bounds.height - 16) / 2,
-                               width: max(textWidth - nameWidth - gap, 0), height: 16)
+        let addressHeight = SearchPageMetrics.choiceAddressHeight
+        address.frame = CGRect(x: name.frame.maxX + gap, y: (bounds.height - addressHeight) / 2,
+                               width: max(textWidth - nameWidth - gap, 0), height: addressHeight)
         press.frame = bounds
     }
 
