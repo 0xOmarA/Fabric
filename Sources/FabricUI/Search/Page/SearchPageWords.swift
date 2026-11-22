@@ -114,6 +114,16 @@ nonisolated package enum SearchPageWords {
         return sentences
     }
 
+    /// An incomplete conversation's limit in the menu Show Conversations opens (C4): "Searched back to 12 March 2024",
+    /// "History not downloaded", "12 messages can't be read yet".
+    package static func limit(_ limit: SearchCoverageLimit, now: Date, calendar: Calendar, locale: Locale) -> String {
+        switch limit {
+        case .searchedBack(let date): L10n.searchPageIncompleteSearchedBack(date: coverageDate(date, now: now, calendar: calendar, locale: locale))
+        case .notDownloaded: L10n.searchPageIncompleteNotDownloaded()
+        case .waitingForKeys(let count): L10n.searchPageIncompleteWaiting(messages: messages(count))
+        }
+    }
+
     /// The quiet line at the end of the list when only the newest matches were ranked (O9; the lead's decision of
     /// 2026-11-17: above 200,000 matches): what is shown, and how to narrow it. Nil when every match was ranked.
     package static func rankedLine(_ ranked: SearchRankingBound, locale: Locale) -> String? {

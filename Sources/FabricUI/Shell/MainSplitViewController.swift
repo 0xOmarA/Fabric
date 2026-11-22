@@ -199,23 +199,28 @@ package final class MainSplitViewController: NSSplitViewController {
     /// The cards follow every layout pass; the list pane's item clips to its bounds.
     override package func viewDidLayout() {
         super.viewDidLayout()
-        clipListPane()
+        configureListPane()
         layoutChanged()
     }
 
-    /// The list pane's item clips to its bounds, so nothing a row draws (the selected pill's fill) reaches past the
-    /// pane into the gutter.
-    private func clipListPane() {
+    /// The list pane's item clips drawing to its bounds and groups the list and its footer in accessibility order.
+    /// As the footer gains or loses lines, the entire list pane still takes one place in the split view's tree.
+    private func configureListPane() {
         guard let index = splitViewItems.firstIndex(where: { $0 === listItem }), splitView.arrangedSubviews.indices.contains(index) else {
             return
         }
-        splitView.arrangedSubviews[index].clipsToBounds = true
+        let pane = splitView.arrangedSubviews[index]
+        pane.clipsToBounds = true
+        if !pane.isAccessibilityElement() {
+            pane.setAccessibilityRole(.group)
+            pane.setAccessibilityElement(true)
+        }
     }
 
     /// The split view resized its items.
     private func itemsResized() {
         guard !exchangingRightCard else { return }
-        clipListPane()
+        configureListPane()
         layoutChanged()
     }
 

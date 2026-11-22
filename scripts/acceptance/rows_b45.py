@@ -64,12 +64,13 @@ CLOSE = "Close Thread"
 
 
 def card_close(app: kit.App) -> Optional[Dict[str, Any]]:
-    """The thread card's Close ("Close Thread", the card header's button beside Thread Actions), read now."""
-    card = b6.thread_card(app)
+    """The enabled Close Thread button, read in the same tree as the card it belongs to."""
+    tree = app.tree()
+    card = b6.thread_card_in(tree)
     if card is None:
         return None
-    return next((n for n in app.tree() if n["path"].startswith(card["path"].rsplit("/", 1)[0] + "/")
-                 and n["role"] == "AXButton" and kit.named(n, CLOSE)), None)
+    close = kit.find_named(tree, "AXButton", CLOSE, within=card["path"].rsplit("/", 1)[0])
+    return close if close and close.get("enabled") else None
 
 
 def frames_for(t: Row, seconds: float) -> None:
@@ -132,10 +133,8 @@ def b45(t: Row) -> None:
 
     b30.record(app, "start")
     try:
-        close = card_close(app)
-        if close is None:
-            raise Fail("the thread card offers no Close")
-        app.press(f"path={close['path']};role=AXButton")
+        t.wait(f"the thread card's enabled {CLOSE} button", lambda: card_close(app), 15)
+        app.press(f"role=AXButton;exact={CLOSE}")
         t.wait("the thread card to close", lambda: b6.thread_card(app) is None, 15)
         frames_for(t, 1.5)
     finally:

@@ -464,6 +464,8 @@ package final class ConversationHeaderView: NSView {
 
     /// The tab group VoiceOver reads the tabs in, named "Conversation Views" (DESIGN.md 3.32.2).
     private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yHeaderTabs(), host: self, members: tabs)
+    /// The title row's group keeps controls that appear as room facts arrive ahead of the tabs, in their own group.
+    private var titleGroup: DrawnGroupElement?
     /// The conversation's name as a heading (3.32.4) around the name button that opens the details; where no details
     /// open (a preview, an invitation) the plain title is the heading itself (`readTitle(asHeading:)`).
     private lazy var nameHeading = makeNameHeading()
@@ -475,9 +477,29 @@ package final class ConversationHeaderView: NSView {
         }
     }
 
-    /// The header's elements, with the tabs inside their tab group.
+    /// The group around the title row, framed where it draws now.
+    private func makeTitleGroup() -> DrawnGroupElement {
+        let group = DrawnGroupElement(view: self) { view in
+            NSRect(x: 0, y: 0, width: view.bounds.width, height: Self.titleRow)
+        }
+        group.setAccessibilityParent(self)
+        return group
+    }
+
+    /// The header's two rows in reading order, each in a stable position in the accessibility tree.
     override package func accessibilityChildren() -> [Any]? {
-        nameHeading.gather(tabGroup.gather(super.accessibilityChildren()))
+        let grouped = nameHeading.gather(tabGroup.gather(super.accessibilityChildren()))
+        guard let grouped, grouped.contains(where: { ($0 as AnyObject) === tabGroup }) else {
+            return grouped
+        }
+        let title = titleGroup ?? makeTitleGroup()
+        titleGroup = title
+        let children = grouped.filter { ($0 as AnyObject) !== tabGroup }
+        for case let child as any NSAccessibilityProtocol in children {
+            child.setAccessibilityParent(title)
+        }
+        title.setAccessibilityChildren(children)
+        return [title, tabGroup]
     }
 
     /// An empty header.
@@ -834,7 +856,13 @@ package final class ConversationHeaderView: NSView {
             return
         }
         mirrored.begin(parts)
-        defer { mirrored.end(parts, LayoutMirror(self)) }
+        defer {
+            mirrored.end(parts, LayoutMirror(self))
+            // VoiceOver can revisit the title group directly after layout without asking the header for it again.
+            if titleGroup != nil {
+                _ = accessibilityChildren()
+            }
+        }
         let side = Self.buttonSide
         var x = FabricMetric[.headerLeading]
         let isPerson: Bool

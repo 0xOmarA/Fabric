@@ -98,7 +98,9 @@ struct AnnouncementsCompositionTests {
     }
 
     /// A read finished before Jump to First Unread can clear the old New line before its replacement draws.
-    /// VoiceOver counts the whole arrival once, even when the server repeats those events.
+    /// VoiceOver counts the whole arrival once, even when the server repeats those events. The window is covered only once
+    /// every read the opening started has ended, so the hand-driven frame starts the read of the sync that cleared the
+    /// line however long the opening's own reads take (a read of the window waits for the one still running).
     @Test func aReceiptMovingTheNewLineDoesNotHideNewMessagesFromVoiceOver() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -118,6 +120,7 @@ struct AnnouncementsCompositionTests {
         await scene.settled { session.open(roomId, origin: .keyboard) }
         await scene.settle { window.timeline.displayed.contains { $0.id == .readMarker } }
         let model = try #require(window.timeline.model)
+        await scene.settle { Self.readsEnded(of: model) }
         let source = try #require(scene.frames.sources.last)
         #expect(model.anchor == .liveEnd)
         let before = window.timeline.displayed.map(\.id)
@@ -163,6 +166,13 @@ struct AnnouncementsCompositionTests {
         let afterLine = try #require(after.firstIndex(of: .item(.event(unread))))
         #expect(beforeLine < line && line < afterLine, "the New line moved past both of the first two new messages")
         #expect(counts == [3], "the original sync and its replay read \(counts)")
+    }
+
+    /// Whether every read of `model`'s window has ended and was applied or discarded at a frame: none is still running
+    /// or waiting for its frame, so the next read starts at the next frame.
+    static func readsEnded(of model: TimelineModel) -> Bool {
+        let statistics = model.statistics
+        return statistics.readsStarted == statistics.applications + statistics.discardedResults
     }
 
     /// The caps check fails on each planted mistake: new messages announced 1 s apart, typing at medium priority, a

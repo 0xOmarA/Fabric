@@ -1,6 +1,8 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricPlatform
 import FabricPresentation
 import FabricStrings
 import FabricTestScratchTesting
@@ -62,6 +64,72 @@ struct HeaderTabsCompositionTests {
         #expect(focused)
         #expect(!searchOpened)
         #expect(draft == "half a thought")
+    }
+
+    /// The accessibility element and its position in the main window's tree.
+    private static func threads(in window: NSWindow) -> SuiteDriverCommands.Node? {
+        guard let root = AccessibilityElement(window) else {
+            return nil
+        }
+        var tab: SuiteDriverCommands.Node?
+        SuiteDriverCommands.walk([root], depth: 12) { node in
+            if node.element.role == "AXRadioButton", node.element.labels.contains(L10n.headerTabThreads()) {
+                tab = node
+            }
+            return tab == nil
+        }
+        return tab
+    }
+
+    /// The first frame's Threads control keeps its identity and tree position as the room facts and first message arrive.
+    @Test func threadsTabStaysAtItsFirstAccessibilityPath() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        _ = await open.scene.rest()
+        let window = open.window
+        let shell = try #require(window.window)
+        let room = open.rooms[0]
+        let splitChildren = {
+            AccessibilityElement(shell)?.children.first { $0.role == "AXSplitGroup" }?.children.map { "\($0.role) \($0.label)" } ?? []
+        }
+
+        // Act
+        open.session.open(room, origin: .keyboard)
+        shell.layoutIfNeeded()
+        shell.contentView?.layoutSubtreeIfNeeded()
+        shell.contentView?.displayIfNeeded()
+        let first = Self.threads(in: shell)
+        let firstChildren = splitChildren()
+        let firstFacts = window.shownFacts?.room
+        await open.scene.settle { window.shownFacts?.room == room }
+        _ = await open.scene.rest()
+        shell.layoutIfNeeded()
+        let withFacts = Self.threads(in: shell)
+        open.scene.transport.answerOnce(
+            .get, RoomLinksCompositionTests.syncPath, status: 200, body: LinkLandingCompositionTests.arrivals(in: room, count: 1))
+        await open.scene.settle { !window.timeline.displayed.isEmpty }
+        _ = await open.scene.rest()
+        shell.layoutIfNeeded()
+        let settled = Self.threads(in: shell)
+        let lastChildren = splitChildren()
+        let pressed = settled?.path == first?.path && (settled?.element.perform("AXPress") ?? false)
+        if pressed {
+            await open.scene.settle { window.threadsTab != nil }
+        }
+        let selected = window.shownTab
+        await open.close()
+
+        // Assert
+        #expect(firstFacts == nil)
+        let initial = try #require(first)
+        let loaded = try #require(withFacts)
+        let final = try #require(settled)
+        #expect(initial.element.object === loaded.element.object)
+        #expect(initial.path == loaded.path)
+        #expect(initial.element.object === final.element.object)
+        #expect(initial.path == final.path, "Split view children changed from \(firstChildren) to \(lastChildren)")
+        #expect(pressed && selected == .threads)
     }
 
     /// Pressing the header's Threads tab through Accessibility shows the room's threads in the conversation card in place
