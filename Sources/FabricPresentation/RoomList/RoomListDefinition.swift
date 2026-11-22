@@ -371,11 +371,13 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case .ordinary: break
         }
         return switch (summary.preview, summary.latest) {
+        // A send a suspension holds says it waits, whatever it says (C-244).
+        case (_, .outgoing(let transaction)) where suspended: .waitingSuspended(transaction)
         case (.text(let text), _): .text(text)
         case (.undecryptable, _): .undecryptable
         case (.redacted, _): .redacted
         case (.media, _): .media
-        case (.none, .outgoing(let transaction)): suspended ? .waitingSuspended(transaction) : .outgoing(transaction)
+        case (.none, .outgoing(let transaction)): .outgoing(transaction)
         case (.none, .event), (.none, .none): .none
         }
     }
