@@ -17,7 +17,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct MarkUnreadFromHereCompositionTests {
     /// The conversation.
-    static let room = try! RoomId("!room0:fabric.test")
+    nonisolated static let room = try! RoomId("!room0:fabric.test")
     /// The chosen message: the third-newest of the conversation.
     static let chosen = try! EventId("$m3:fabric.test")
 
