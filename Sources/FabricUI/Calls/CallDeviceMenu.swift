@@ -1,6 +1,6 @@
 package import AppKit
 internal import FabricComponents
-internal import FabricVoIP
+package import FabricVoIP
 
 /// The device menus show the system audio defaults and the effective camera for the next call.
 ///
@@ -12,13 +12,16 @@ package final class CallDeviceMenu: NSObject {
     private let listing: any CameraListing
     /// The choice the menu edits.
     private let choice: CallDeviceChoice
+    /// Sends the next-call choice to the host's shared preference.
+    private let choose: (CameraChoice) -> Void
     /// The choice each camera item stands for, by item tag.
     private var entries: [CameraChoice] = []
 
     /// A menu over `listing` that edits `choice`.
-    package init(listing: any CameraListing, choice: CallDeviceChoice) {
+    package init(listing: any CameraListing, choice: CallDeviceChoice, choose: ((CameraChoice) -> Void)? = nil) {
         self.listing = listing
         self.choice = choice
+        self.choose = choose ?? choice.select
     }
 
     /// The menu for the cameras connected now.
@@ -98,7 +101,7 @@ package final class CallDeviceMenu: NSObject {
         guard entries.indices.contains(sender.tag) else {
             return
         }
-        choice.select(entries[sender.tag])
+        choose(entries[sender.tag])
     }
 }
 
