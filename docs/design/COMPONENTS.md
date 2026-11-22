@@ -174,6 +174,8 @@ the native contact actions and the dialog's button role. `FormActivityTable` kee
 heading above its bounded scrolling rows. A reset note spans the columns and each activity is announced as one row.
 `FormActivityViewport` reserves the table's full height while the first page is read, so the attached sheet keeps
 its title, App filter and footer when the rows arrive.
+`FormFileChoice` is a form's file button: it hugs a short name and cuts a long one in the middle inside the body,
+with the full name in its tooltip and for VoiceOver.
 
 `NativeFormControl` mounts a measured AppKit control in SwiftUI, including the profile photo editor and the
 approval sheet's `CachedFormIconImageView`. `SettingsInlineIdentity` keeps the blocked person's picture, name,
@@ -288,6 +290,10 @@ takes its side insets from the adjoining conversation's header.
 `ThreadPanelState` fits the static transcript placeholder and inline read failure below that
 heading at the transcript's margins. The first 150 ms are clear. The header keeps Close
 available and waits for the root before offering the root link or its menu.
+
+`TranscriptLoadStateView` is what a conversation's transcript says while it has no row: "Loading messages…"
+beside the kit's arc after the clear 150 ms, or the shared inline notice with Try Again when the read or fetch
+failed. It sits in the middle of the transcript at C38's card measure, and only Retry takes clicks.
 
 `ThreadReplyPlacement` fits the measured transcript and editor. When the root announces
 existing replies, the editor and its drop target wait for the first prepared screen. After

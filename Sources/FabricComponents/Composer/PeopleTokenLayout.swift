@@ -10,16 +10,16 @@ nonisolated package enum PeopleTokenLayout {
     private static let gap: CGFloat = 4
     /// Vertical spacing between lines.
     package static let lineGap: CGFloat = 2
-    /// The native editor has a 20 pt text line centred inside the token row.
-    private static let lineHeight: CGFloat = 20
     /// An editor after chips gets enough room to finish the next token.
     private static let minimumEditorWidth: CGFloat = 80
     /// Space the native editor needs beyond its typed text.
     private static let editorPadding: CGFloat = 12
 
-    /// The same flow result determines the live editor frame and the wrapped field's measured height.
+    /// The same flow result determines the live editor frame and the wrapped field's measured height. The editor keeps
+    /// `editorHeight`, the native single-line height of its font, centred in its token row: a shorter frame makes AppKit
+    /// scroll the editing text away from where the resting placeholder draws.
     package static func arrange(
-        chipWidths: [CGFloat], editorTextWidth: CGFloat, in width: CGFloat
+        chipWidths: [CGFloat], editorTextWidth: CGFloat, editorHeight: CGFloat, in width: CGFloat
     ) -> (chips: [CGRect], field: CGRect, height: CGFloat) {
         var x: CGFloat = 0
         var y: CGFloat = 0
@@ -37,7 +37,8 @@ nonisolated package enum PeopleTokenLayout {
             x = 0
             y += height + lineGap
         }
-        let field = CGRect(x: x, y: y + (height - lineHeight) / 2, width: max(width - x, lineHeight), height: lineHeight)
+        let line = min(editorHeight, height)
+        let field = CGRect(x: x, y: y + (height - line) / 2, width: max(width - x, line), height: line)
         return (frames, field, y + height)
     }
 

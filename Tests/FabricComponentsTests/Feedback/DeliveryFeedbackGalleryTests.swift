@@ -22,7 +22,8 @@ struct DeliveryFeedbackGalleryTests {
         var text: String {
             switch self {
             case .quiet: "Waiting behind a message that was not sent"
-            case .refusal, .conversation: "Not delivered · The server didn’t answer."
+            case .refusal: "Not delivered · You are not allowed to do that here."
+            case .conversation: "Not delivered · The server didn’t answer."
             case .olderVersion: "Reaction not sent: it was written in an older version of Fabric."
             case .narrow: "Your message couldn’t be updated: the server did not answer."
             }
@@ -46,7 +47,7 @@ struct DeliveryFeedbackGalleryTests {
     func theFooterKeepsBothAvailableActions(_ example: Example, _ appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        let delete = example.remedy == nil ? nil : "Delete"
+        let delete = example == .quiet ? nil : "Delete"
         let layout = DeliveryFeedbackLayout(text: example.text, font: font, dividerFont: font, width: example.width,
                                             remedy: example.remedy, delete: delete)
         let height = layout.height + 9
@@ -83,7 +84,10 @@ struct DeliveryFeedbackGalleryTests {
         #expect(bitmap.pixelsHigh == Int(height * 2) && bitmap.pixelsWide == Int(example.width * 2))
         #expect(layout.words.maxX <= example.width)
         #expect([layout.remedy, layout.delete].compactMap { $0 }.allSatisfy { $0.maxX <= example.width })
-        if example.remedy == nil {
+        if example == .refusal {
+            #expect(layout.remedy == nil && layout.delete != nil && layout.dot == nil && layout.height == 16)
+            #expect(layout.words.width >= (example.text as NSString).size(withAttributes: [.font: font]).width)
+        } else if example.remedy == nil {
             #expect(layout.remedy == nil && layout.delete == nil && layout.dot == nil && layout.height == 16)
         } else {
             let remedy = try #require(layout.remedy)

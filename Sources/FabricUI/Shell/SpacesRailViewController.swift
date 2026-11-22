@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+package import FabricRuntime
 package import FabricStore
 package import FabricComponents
 internal import FabricStrings
@@ -40,7 +41,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     /// Where space photos come from, while its owner holds it.
     private weak var avatars: (any RoomAvatarImages)?
     /// The photo subscriptions of the shown tiles.
-    private var photoTokens: [MediaInterestToken] = []
+    private var photoTokens: [RoomId: (uri: MxcUri, token: MediaInterestToken)] = [:]
     /// The observations of a live scroll's start and end: the region follows a trackpad freely, then settles on a whole
     /// pitch.
     private var liveScroll: [NotificationObservation] = []
@@ -56,6 +57,19 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     }
     /// Hears that the tiles were built again (the region they lie in sizes itself to them).
     package var tilesChanged: () -> Void = {}
+    /// Whether the spaces query has answered once: until then the region is pending, not empty (C-14).
+    package private(set) var hasRead = false
+    /// Whether the region shows under the tabs: while it has spaces, and while its first read is pending, so a read
+    /// that has not answered never looks like an account with no spaces.
+    package var showsRegion: Bool {
+        !displayed.isEmpty || !hasRead
+    }
+    /// The two placeholder tiles shown after C38's 150 ms while the first read is pending.
+    package private(set) var pendingTiles: SkeletonPlaceholderView?
+    /// The clock C38's delay is read on; without one the placeholder shows at once.
+    private let clock: (any InstantClock)?
+    /// C38's delay before the placeholder tiles.
+    private let pendingDelay = ModelTasks()
     /// The account's rooms with a highlight, as last read: the rail's Mentions tab count (DESIGN.md 3.5.3); nil until its
     /// query, which starts after the first frame, first answers, while the tab shows no count rather than a wrong one.
     package private(set) var mentionedRooms: Int?
@@ -90,14 +104,17 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     }
     /// The spaces the last application brought, waiting for the frame.
     private var target: [SpaceRailItem] = []
+    /// Whether the query has brought an output, which the next frame applies as the first read's answer.
+    private var answered = false
     /// Whether a frame is asked for.
     private var frameRequest = ControllerFrameRequest.idle
 
     /// A region reading `reader`'s snapshots on `feed`'s commits, applying at `scheduler`'s frames.
     package init(
         scheduler: any FrameScheduling, reader: any SnapshotReading, feed: ChangeFeed, locale: Locale, account: UserId? = nil,
-        avatars: (any RoomAvatarImages)? = nil, choose: @escaping (RoomListFilter) -> Void
+        avatars: (any RoomAvatarImages)? = nil, clock: (any InstantClock)? = nil, choose: @escaping (RoomListFilter) -> Void
     ) {
+        self.clock = clock
         self.scheduler = scheduler
         self.locale = locale
         self.avatars = avatars
@@ -134,6 +151,53 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         query.start { [weak self] application in
             self?.applied(application)
         }
+        awaitFirstRead()
+    }
+
+    /// Shows the placeholder tiles once C38's delay has passed while the first read still has not answered.
+    private func awaitFirstRead() {
+        guard !hasRead else {
+            return
+        }
+        guard let clock else {
+            showPendingTiles()
+            return
+        }
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        pendingDelay.spawn { [weak self] in
+            guard (try? await clock.sleep(until: deadline)) != nil, let self, !self.hasRead else {
+                return
+            }
+            self.showPendingTiles()
+        }
+    }
+
+    /// Two tiles' worth of placeholder in the first two pitches, read as one loading element.
+    private func showPendingTiles() {
+        let side = FabricMetric[.railSpaceTile]
+        let width = scrollView.bounds.width > 0 ? scrollView.bounds.width : FabricMetric[.railWidth]
+        let x = ((width - side) / 2).rounded()
+        let shapes = (0..<2).map { index in
+            SkeletonPlaceholderShape(frame: CGRect(x: x, y: RailSpaceLayout.tileTop(at: index), width: side, height: side), radius: FabricMetric[.railTileRadius])
+        }
+        let contrast = self.contrast
+        let pending = SkeletonPlaceholderView(
+            shapes: shapes, fade: .none, label: L10n.spacesRailLoading(), frame: CGRect(x: 0, y: 0, width: width, height: RailSpaceLayout.tileTop(at: 2)),
+            ink: { _ in FabricColor.color(.theme(.railTileHover), contrast: contrast) })
+        pendingTiles?.removeFromSuperview()
+        pendingTiles = pending
+        document.addSubview(pending)
+    }
+
+    /// The first read answered: the placeholder goes, and the region shows only if there are spaces.
+    private func finishFirstRead() {
+        guard !hasRead else {
+            return
+        }
+        hasRead = true
+        pendingDelay.cancelAll()
+        pendingTiles?.removeFromSuperview()
+        pendingTiles = nil
     }
 
     /// Releases the photo subscriptions.
@@ -180,7 +244,14 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     package func frame(_ tick: FrameTick) {
         frameRequest = .idle
         advanceCountStart()
+        let firstAnswer = answered && !hasRead
+        if firstAnswer {
+            finishFirstRead()
+        }
         guard target != displayed else {
+            if firstAnswer {
+                spacesChanged(showsRegion)
+            }
             return
         }
         let marksOnly = target.map(\.id) == displayed.map(\.id) && target.map(\.title) == displayed.map(\.title)
@@ -193,7 +264,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         } else {
             rebuildTiles()
         }
-        spacesChanged(!displayed.isEmpty)
+        spacesChanged(showsRegion)
     }
 
     /// The title of the space at `index` of `displayed`.
@@ -248,6 +319,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         guard case .output(let output, _) = application else {
             return
         }
+        answered = true
         target = output.items
         guard case .idle = frameRequest else {
             return
@@ -281,9 +353,9 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     /// Gives the photo subscriptions back to their source while it is alive.
     private func releasePhotos() {
         if let avatars {
-            photoTokens.forEach(avatars.release)
+            photoTokens.values.forEach { avatars.release($0.token) }
         }
-        photoTokens = []
+        photoTokens = [:]
     }
 
     /// Draws `tile` at the region's contrast.
@@ -291,40 +363,85 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         tile.contrast = contrast
     }
 
-    /// Enables `tile`, or disables it and draws it disabled.
+    /// Enables `tile`, or disables it and draws it disabled without its mark.
     private func applyEnabled(to tile: RailTileButton) {
         tile.isEnabled = isEnabled
+        tile.hidesMarks = !isEnabled
         tile.alphaValue = isEnabled ? 1 : RailView.lockedAlpha
     }
 
-    /// One tile per shown space, in order: the monogram at once, the photo when it is decoded.
+    /// One tile per shown space, in order: the monogram at once, the photo when it is decoded. A space shown before keeps
+    /// its tile (C-144): its title, mark and photo change in place, so keyboard focus and the region's scroll stay where
+    /// they were; the tile of a space that goes passes the keyboard to the nearest tile left. The chosen tile is scrolled
+    /// into view only when the spaces or their order changed.
     private func rebuildTiles() {
-        tiles.forEach { $0.removeFromSuperview() }
-        releasePhotos()
+        let before = tiles
+        let focusWindow = isViewLoaded ? FormKit.window(of: view) : nil
+        let focusedIndex = focusWindow.flatMap { window in before.firstIndex { window.firstResponder === $0 } }
+        var kept: [RoomId: RailTileButton] = [:]
+        for tile in before {
+            if case .space(let id) = tile.kind {
+                kept[id] = tile
+            }
+        }
+        let titles = displayed.indices.map { title(at: $0) ?? "" }
+        let faces = SpaceTileInitials.faces(of: zip(titles, displayed).map { (name: $0, roomID: $1.id.rawValue) }, locale: locale)
         tiles = displayed.enumerated().map { index, item in
-            let tile = RailTileButton(kind: .space(item.id))
+            let tile = kept.removeValue(forKey: item.id) ?? makeTile(for: item.id)
             tile.contrast = contrast
-            let title = title(at: index) ?? ""
-            tile.show(space: item.id, name: title, label: title, locale: locale)
-            if let uri = item.avatar, let avatars {
-                let pixels = Int((tile.bounds.width * 2).rounded())
-                photoTokens.append(avatars.subscribe(uri, pixels: pixels) { [weak tile] image in tile?.show(photo: image) })
+            let samePhoto = item.avatar != nil && photoTokens[item.id]?.uri == item.avatar
+            tile.show(space: item.id, name: titles[index], label: titles[index], locale: locale, face: faces[index], keepingPhoto: samePhoto)
+            if !samePhoto {
+                subscribePhoto(of: tile, space: item.id, uri: item.avatar)
             }
             tile.isChosen = item.id == chosen
             tile.spaceMark = item.mark
-            tile.target = self
-            tile.action = #selector(tileClicked(_:))
             tile.menu = spaceMenu(item.id)
             applyEnabled(to: tile)
-            document.addSubview(tile)
             return tile
+        }
+        for (id, gone) in kept {
+            releasePhoto(of: id)
+            gone.removeFromSuperview()
         }
         if let chosen, !displayed.contains(where: { $0.id == chosen }) {
             self.chosen = nil
         }
         layoutTiles()
-        revealChosen()
+        if let focusedIndex, let focusWindow, !tiles.contains(before[focusedIndex]), !tiles.isEmpty {
+            focusWindow.makeFirstResponder(tiles[min(focusedIndex, tiles.count - 1)])
+        }
+        if before.map(\.kind) != tiles.map(\.kind) {
+            revealChosen()
+        }
         tilesChanged()
+    }
+
+    /// A new tile for `space`, clicking through the region and placed in its document.
+    private func makeTile(for space: RoomId) -> RailTileButton {
+        let tile = RailTileButton(kind: .space(space))
+        tile.target = self
+        tile.action = #selector(tileClicked(_:))
+        document.addSubview(tile)
+        return tile
+    }
+
+    /// Asks for `uri` as `space`'s photo on `tile`, giving back the photo it asked for before; none without `uri`.
+    private func subscribePhoto(of tile: RailTileButton, space: RoomId, uri: MxcUri?) {
+        releasePhoto(of: space)
+        guard let uri, let avatars else {
+            return
+        }
+        let pixels = Int((tile.bounds.width * 2).rounded())
+        let token = avatars.subscribe(uri, pixels: pixels) { [weak tile] image in tile?.show(photo: image) }
+        photoTokens[space] = (uri: uri, token: token)
+    }
+
+    /// Gives back `space`'s photo subscription, if any.
+    private func releasePhoto(of space: RoomId) {
+        if let held = photoTokens.removeValue(forKey: space) {
+            avatars?.release(held.token)
+        }
     }
 
     /// Frames the document and the tiles: each tile centred in its pitch, so the region, sized to whole pitches, shows

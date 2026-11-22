@@ -52,4 +52,47 @@ struct NewMessageHeaderGalleryTests {
         #expect(label.font == input.font)
         #expect(abs(labelBaseline - inputBaseline) <= 0.5)
     }
+
+    /// Owner report 16: while the recipient entry is edited, its text and caret sit on the line its resting placeholder
+    /// draws on, in the middle of the 32 pt token row.
+    @Test func recipientEntryTypesOnThePlaceholderLineInTheMiddleOfItsRow() throws {
+        // Arrange
+        let width: CGFloat = 240
+        let host = NewMessageOverlayView(frame: CGRect(x: 0, y: 0, width: width, height: PeopleTokenLayout.height))
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        let font = NSFont.systemFont(ofSize: 18)
+        let input = NSTextField(string: "")
+        input.isBordered = false
+        input.drawsBackground = false
+        input.focusRingType = .none
+        input.font = font
+        input.textColor = .black
+        input.cell?.isScrollable = true
+        input.cell?.usesSingleLineMode = true
+        input.placeholderAttributedString = NSAttributedString(string: "Ho", attributes: [.font: font, .foregroundColor: NSColor.black])
+        host.addSubview(input)
+        let unbounded = CGRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        let line = ceil(try #require(input.cell).cellSize(forBounds: unbounded).height)
+        input.frame = PeopleTokenLayout.arrange(chipWidths: [], editorTextWidth: 0, editorHeight: line, in: width).field
+        let resting = try #require(GalleryInk.verticalExtent(of: host))
+
+        // Act
+        try #require(window.makeFirstResponder(input))
+        let editor = try #require(input.currentEditor() as? NSTextView)
+        editor.insertionPointColor = .clear
+        editor.insertText("Ho", replacementRange: editor.selectedRange())
+        host.layoutSubtreeIfNeeded()
+        let typed = try #require(GalleryInk.verticalExtent(of: host))
+        editor.insertionPointColor = .black
+        editor.setSelectedRange(NSRange(location: 0, length: 0))
+        let caretFrame = unsafe editor.firstRect(forCharacterRange: NSRange(location: 0, length: 0), actualRange: nil)
+        let caret = host.convert(window.convertFromScreen(caretFrame), from: nil)
+
+        // Assert
+        let row = PeopleTokenLayout.height / 2
+        #expect(abs(typed.top - resting.top) <= 0.5 && abs(typed.bottom - resting.bottom) <= 0.5, "typed \(typed), resting \(resting)")
+        #expect(abs((resting.top + resting.bottom) / 2 - row) <= 1, "resting ink \(resting) in a \(PeopleTokenLayout.height) pt row")
+        #expect(caret.minY >= 0 && caret.maxY <= PeopleTokenLayout.height && abs(caret.midY - row) <= 1.5, "caret \(caret)")
+    }
 }

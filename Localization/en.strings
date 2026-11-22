@@ -4585,6 +4585,9 @@
 /* The message menu's item that copies a link to the message, in Slack's sentence case (DESIGN.md C65). */
 "messageMenuCopyLink" = "Copy link";
 
+/* The message menu's item that marks the conversation unread from this message, in Slack's words and sentence case. */
+"messageMenuMarkUnread" = "Mark unread";
+
 /* The message menu's item that sends a copy of the message to a conversation the user chooses, Slack's words (DESIGN.md C65). */
 "messageMenuForward" = "Forward message…";
 
@@ -4708,6 +4711,9 @@
 
 /* Message action: reply. */
 "actionReply" = "Reply";
+
+/* Message action: mark the conversation unread from this message, the New line above it, until it is read again. */
+"actionMarkUnreadFromHere" = "Mark Unread from Here";
 
 /* Message action: add a reaction. */
 "actionReact" = "React";
@@ -4889,6 +4895,9 @@
 
 /* Accessibility label of the spaces rail. */
 "spacesRailLabel" = "Spaces";
+
+/* What VoiceOver reads for the placeholder tiles of the spaces rail while its first read has not answered. */
+"spacesRailLoading" = "Loading spaces…";
 
 /* Accessibility label of a room's member list. */
 "memberListLabel" = "Members";

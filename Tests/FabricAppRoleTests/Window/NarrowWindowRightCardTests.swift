@@ -31,7 +31,7 @@ struct NarrowWindowRightCardTests {
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.setContentSize(NSSize(width: 472, height: 480))
         window.layoutIfNeeded()
-        // A change of appearance shows the conversation again from nothing (`TimelineViewController.showAgain`).
+        // The narrower transcript forms its rows again for the new width before the root can be selected.
         await open.scene.settle { controller.timeline.displayed.contains { $0.id == .item(.event(Self.root)) } }
         let before = window.frame
         var resizes: [NSRect] = []
@@ -48,7 +48,10 @@ struct NarrowWindowRightCardTests {
         await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }
         window.layoutIfNeeded()
         let during = window.frame
-        let stacked = controller.split.rightCardStacked && controller.split.conversationItem.isCollapsed && controller.split.listItem.isCollapsed
+        let parts = (
+            card: controller.split.rightCardStacked, conversation: controller.split.conversationItem.isCollapsed,
+            list: controller.split.listItem.isCollapsed)
+        let stacked = parts.card && parts.conversation && parts.list
         let cardWidth = controller.shell.rightCard.card.frame.width
         controller.closeThread()
         await open.scene.settle { !controller.split.isRightCardShown }
@@ -63,9 +66,7 @@ struct NarrowWindowRightCardTests {
         #expect(before.size == CGSize(width: 472, height: 480))
         #expect(during == before && after == before)
         #expect(reported.allSatisfy { $0 == before }, "resize notifications: \(reported)")
-        #expect(stacked)
-        #expect(abs(cardWidth - 400) < 1, "the card is \(cardWidth) wide")
-        #expect(home)
+        #expect(stacked && abs(cardWidth - 400) < 1 && home, "stacked card, conversation and list collapsed: \(parts), card width \(cardWidth)")
     }
 
     /// Leaving a stacked profile for an invite keeps the same window and shows the invitation inside it.

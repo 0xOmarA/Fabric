@@ -51,10 +51,35 @@ struct DocumentWriter {
             case .paragraph(let inlines)? = document.blocks.first {
             let font = FontKey(family: .emoji, weight: .regular, slant: .upright, size: metrics.largeEmojiSize)
             let attributes = TextAttributes.plain(font)
-            self.inlines(inlines, attributes)
+            let spacing = TextAttributes.plain(FontKey(family: .text, weight: .regular, slant: .upright, size: metrics.largeEmojiSize))
+            for inline in inlines {
+                guard case .text(let text) = inline else {
+                    self.inlines([inline], attributes)
+                    continue
+                }
+                largeEmojiText(text.revealForDisplay(), emoji: attributes, spacing: spacing)
+            }
             output.closeParagraph(BlockContext.root(metrics).format(.emojiOnly), separatorAttributes: attributes)
         } else {
             blocks(document.blocks, in: .root(metrics))
+        }
+    }
+
+    /// Writes the text of a large-emoji line: emoji in the emoji face, the whitespace between them in the text face
+    /// at the same size, because Apple Color Emoji's space is a full em wide and spread three emoji over half a line.
+    private mutating func largeEmojiText(_ text: String, emoji: TextAttributes, spacing: TextAttributes) {
+        var run = ""
+        var runIsSpace = false
+        for character in text {
+            if character.isWhitespace != runIsSpace, !run.isEmpty {
+                output.append(run, runIsSpace ? spacing : emoji)
+                run = ""
+            }
+            runIsSpace = character.isWhitespace
+            run.append(character)
+        }
+        if !run.isEmpty {
+            output.append(run, runIsSpace ? spacing : emoji)
         }
     }
 
