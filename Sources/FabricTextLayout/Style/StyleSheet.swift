@@ -44,17 +44,20 @@ package struct StyleSheet: Sendable, Hashable {
     }
 }
 
-/// The type size and line height supplied by a body role with the layout's regular text face.
+/// The size, line height and slant supplied by a body role with the layout's regular text face.
 package struct BodyTypography: Sendable, Hashable {
     /// Size in points after text scaling.
     let pointSize: Double
     /// Minimum line height in points after scaling, if the role specifies one.
     let lineHeight: Double?
+    /// The role reads as an action in italic.
+    let italic: Bool
 
     /// The metrics of the selected role.
-    package init(pointSize: Double, lineHeight: Double?) {
+    package init(pointSize: Double, lineHeight: Double?, italic: Bool = false) {
         self.pointSize = pointSize
         self.lineHeight = lineHeight
+        self.italic = italic
     }
 }
 
