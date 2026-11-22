@@ -112,6 +112,11 @@ extension EncryptionService {
         try WithheldShareRecord.listedWrongly(
             inputs.users.map(\.nid), session: share.session, fromIndex: share.nextIndex, in: &txn)
         try sharing.logTally(of: share, in: txn)
+        if try TrustGraph.deviceTrust(of: context.device.user, device: context.device.device, own: context.device, in: txn) == .notCrossSigned {
+            // The account's own log says it at each send: people whose clients hide messages from unverified devices
+            // (`end_to_end_encryption.md` lines 68 to 71) won't see this one (the owner's report 9 of 2026-11-22).
+            Log.crypto.notice("this Mac is not verified: people whose apps hide messages from unverified devices won't see this message")
+        }
         return .ready(
             session: OutboundSessionRef(sessionId: share.session), dependencies: try sharing.dependencies(of: share.session, in: txn),
             outcome: try sharing.outcome(of: share.session, in: txn))

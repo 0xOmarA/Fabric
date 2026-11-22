@@ -50,6 +50,30 @@ struct DeadlineTests {
         #expect(failure == nil)
     }
 
+    /// A history page (`/messages`) waits up to the computed 120 s for its first byte, well beyond 90 s, then completes: a
+    /// server that fetches the history from other servers first answers late, and keeps working on it after a client
+    /// gives up, so a page cut at 30 s showed a spinner, then nothing, until a third press found the answer ready (the
+    /// owner's report of 2026-11-22).
+    @Test func historyPageWaitsBeyondNinetySecondsForItsFirstByte() async throws {
+        // Arrange
+        let fixture = try CoordinatorFixture()
+        let room = try RoomId("!history:example.org")
+        let page = fixture.call { () throws(NetworkFailure) in
+            try await fixture.coordinator.read(GetRoomEvents(roomId: room, dir: .b, limit: 250), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
+        }
+        let exchange = await fixture.transport.next()
+
+        // Act
+        await fixture.advance(by: .seconds(120) - .nanoseconds(1))
+        let endingBeforeDeadline = exchange.ending
+        exchange.respond(status: 200, body: #"{"start":"t2","end":"t1","chunk":[]}"#)
+        let failure = await page.value.failure
+
+        // Assert
+        #expect(endingBeforeDeadline == .running)
+        #expect(failure == nil)
+    }
+
     /// A long poll with a 30 s server timeout gets its first byte deadline at 45 s; the repeat after one
     /// first-byte timeout waits 30 s + 120 s.
     @Test func longPollFirstByteDeadlineIsServerTimeoutPlusFifteenSeconds() async throws {

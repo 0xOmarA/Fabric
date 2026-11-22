@@ -554,3 +554,49 @@ nonisolated package enum SetupAction: Sendable, Equatable {
     /// A terms row's checkbox: tick or untick the policy at this position.
     case toggleAgreement(Int)
 }
+
+extension SetupAction {
+    /// Stable shortcut identity. Dynamic controls resolve to the similarly named action for the currently focused choice.
+    var shortcutID: String {
+        switch self {
+        case .submitServer: "setup.submitServer"
+        case .useServerAnyway: "setup.useServerAnyway"
+        case .changeServer: "setup.changeServer"
+        case .signInWithPassword: "setup.signInWithPassword"
+        case .continueWithOAuth: "setup.continueWithOAuth"
+        case .singleSignOn: "setup.singleSignOn"
+        case .signInWithAnotherDevice: "setup.signInWithAnotherDevice"
+        case .forgotPassword: "setup.forgotPassword"
+        case .createAccount: "setup.createAccount"
+        case .openSignInCode: "setup.openSignInCode"
+        case .submitSignInCode: "setup.submitSignInCode"
+        case .openGuest: "setup.openGuest"
+        case .continueAsGuest: "setup.continueAsGuest"
+        case .register: "setup.register"
+        case .back: "setup.back"
+        case .cancel: "setup.cancel"
+        case .tryAgain: "setup.tryAgain"
+        case .chooseRegion: "setup.chooseRegion"
+        case .learnMore: "setup.learnMore"
+        case .requestReset: "setup.requestReset"
+        case .submitResetCode: "setup.submitResetCode"
+        case .resetPassword: "setup.resetPassword"
+        case .resend: "setup.resend"
+        case .toggleSignOutOthers: "setup.toggleSignOutOthers"
+        case .signInAfterReset: "setup.signInAfterReset"
+        case .skipStep: "setup.skipStep"
+        case .verifyWithAnotherDevice: "setup.verifyWithAnotherDevice"
+        case .verifyWithRecoveryKey: "setup.verifyWithRecoveryKey"
+        case .copyRecoveryKey: "setup.copyRecoveryKey"
+        case .saveRecoveryKey: "setup.saveRecoveryKey"
+        case .keyWasSaved: "setup.keyWasSaved"
+        case .submitRecoveryKey: "setup.submitRecoveryKey"
+        case .makeRecoveryKey: "setup.makeRecoveryKey"
+        case .turnOnNotifications: "setup.turnOnNotifications"
+        case .allowBackgroundItem: "setup.allowBackgroundItem"
+        case .finish: "setup.finish"
+        case .submitStage: "setup.submitStage"
+        case .toggleAgreement: "setup.toggleAgreement"
+        }
+    }
+}

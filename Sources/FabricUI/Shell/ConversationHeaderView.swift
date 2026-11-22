@@ -488,10 +488,18 @@ package final class ConversationHeaderView: NSView {
         return [title, tabGroup]
     }
 
+    /// Keeps the header's tooltips on the current key assignments.
+    private func updateShortcutHints() {
+        titleButton.toolTip = ShortcutCatalog.hint(for: NavigationShortcuts.details, title: L10n.headerDetailsTooltip())
+        find.toolTip = ShortcutCatalog.hint(for: SearchCallFileShortcuts.findInConversation, title: L10n.headerFind())
+    }
+
     /// An empty header.
     package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: Self.height))
         identifier = ShellIdentifier.conversationHeader
+        updateShortcutHints()
+        ShortcutBindings.shared.observe(self) { [weak self] in self?.updateShortcutHints() }
         wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -514,7 +522,6 @@ package final class ConversationHeaderView: NSView {
         topic.lineBreakMode = .byTruncatingTail
         topic.maximumNumberOfLines = 1
         topic.cell?.truncatesLastVisibleLine = true
-        titleButton.toolTip = L10n.headerDetailsTooltip()
         titleButton.target = self
         titleButton.action = #selector(titleClicked(_:))
         memberCount.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
@@ -531,7 +538,6 @@ package final class ConversationHeaderView: NSView {
         facepileButton.target = self
         facepileButton.action = #selector(facepileClicked(_:))
         find.image = FabricSymbol.image(SymbolUse(.magnifyingglass, 17.5))
-        find.toolTip = L10n.headerFind()
         find.setVoiceOverLabel(L10n.menuFindInConversation())
         find.action = FabricMenuAction.findInConversation.selector
         more.image = Self.verticalEllipsis()

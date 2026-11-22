@@ -112,6 +112,16 @@ package enum SuiteRows {
         recording?.tickNow()
     }
 
+    /// Counts a view's draw pass while a suite recording is running. Production windows have no recorder.
+    package static func noteDraw(_ name: String) {
+        recording?.noteDraw(name)
+    }
+
+    /// Counts a page's layout pass while an acceptance frame recording is running.
+    package static func noteLayout(_ name: String) {
+        recording?.noteLayout(name)
+    }
+
     /// The rows `windows` show now, as JSON objects. A view a picture of rows covers (`SuiteRowsPicture`) reads as the
     /// rows of its picture.
     static func rows(in windows: [NSWindow]) -> [[String: Any]] {
@@ -344,6 +354,10 @@ package enum SuiteRows {
         private var ticks: [[String: Any]] = []
         /// The timer.
         private var timer: Timer?
+        /// The draw passes recorded by named views, cumulative for this recording.
+        private var draws: [String: Int] = [:]
+        /// The layout passes recorded by named views, cumulative for this recording.
+        private var layouts: [String: Int] = [:]
         /// When it started (a diagnostic reading of real time: reported, never compared).
         private let started = Stopwatch.start()
         /// The windows it reads.
@@ -376,6 +390,20 @@ package enum SuiteRows {
             tick(windows())
         }
 
+        /// Records one draw of a named view while the timer is running.
+        func noteDraw(_ name: String) {
+            if isRunning {
+                draws[name, default: 0] += 1
+            }
+        }
+
+        /// Records one layout of a named view while the timer is running.
+        func noteLayout(_ name: String) {
+            if isRunning {
+                layouts[name, default: 0] += 1
+            }
+        }
+
         /// Reads the rows once.
         private func tick(_ windows: [NSWindow]) {
             guard ticks.count < SuiteRows.limit else {
@@ -385,6 +413,7 @@ package enum SuiteRows {
             var read: [String: Any] = [
                 "tick": ticks.count, "at": started.elapsed().milliseconds.rounded() / 1_000, "rows": SuiteRows.rows(in: windows),
                 "tables": SuiteRows.placements(in: windows), "panels": SuiteRows.panels(in: windows),
+                "draws": draws, "layouts": layouts,
             ]
             if pictures {
                 read["pictures"] = SuitePictures.pictures(in: windows, colour: false)

@@ -17,6 +17,62 @@ internal import os
 /// (3.25.6, CR-W14-24): the privacy setting's refusal asks to open System Settings, any other failure says "Couldn't
 /// share your screen", and neither places a call.
 extension MainWindowController {
+    /// Binds actions to the same live call controls that the current window draws.
+    func installCallShortcuts(in dispatcher: ShortcutDispatcher) {
+        dispatcher.register(
+            SearchCallFileShortcuts.toggleCall, isEnabled: { [weak self] in self?.conversationCallShortcut() != nil }, repetition: .singlePress,
+            perform: { [weak self] in self?.conversationCallShortcut()?() })
+        for (command, control) in CallViewController.shortcutControls where command.scope == .call {
+            dispatcher.register(
+                command, isInScope: { [weak self] in self?.currentCallControl != nil },
+                isEnabled: { [weak self] in self?.currentCallControl?.content.state(of: control)?.isEnabled == true }, repetition: .singlePress,
+                perform: { [weak self] in self?.currentCallControl?.perform(control) })
+        }
+    }
+
+    /// The shown account's active call controls, or the only other account's active call controls.
+    private var currentCallControl: CallViewController? {
+        if let session, let shown = callControl(of: session) { return shown }
+        let others = openedSessions().filter { $0 !== session }.compactMap(callControl(of:))
+        return others.count == 1 ? others.first : nil
+    }
+
+    /// A session's visible or minimized panel for the call it is following.
+    private func callControl(of session: AccountSession) -> CallViewController? {
+        let calls = session.calls
+        guard let active = calls.coordinator.inCallItem, active.label != .join else {
+            return nil
+        }
+        return calls.coordinator.window(for: active.room)?.callViewController
+    }
+
+    /// The existing start, join or leave action offered for the shown conversation.
+    private func conversationCallShortcut() -> (() -> Void)? {
+        guard let session, let room = session.shownRoom, lockedSlots.state == .active else {
+            return nil
+        }
+        let calls = session.calls
+        let coordinator = calls.coordinator
+        if coordinator.ringingRooms.contains(room), let ringing = calls.live[room]?.call.call {
+            guard coordinator.response(for: room).answer.isEnabled else {
+                return nil
+            }
+            return { self.handleCall(.answer, call: ringing, in: room, of: session) }
+        }
+        if coordinator.capsule?.room == room {
+            return { coordinator.capsulePressed(.hangUp) }
+        }
+        if let controller = coordinator.window(for: room)?.callViewController,
+            controller.content.state(of: .hangUp)?.isEnabled == true
+        {
+            return { controller.perform(.hangUp) }
+        }
+        guard canPerform(.startVoiceCall) else {
+            return nil
+        }
+        return { self.perform(.startVoiceCall) }
+    }
+
     /// Whether the call command `command` applies now. Answer Call and Decline Call apply to the call `ringingCall()`
     /// names, whatever the window shows, so the keyboard reaches a ring from anywhere in the app, and each is enabled
     /// exactly when that call's own button would act: the ring mirror's Join or Not Now and the header's Join pill, all

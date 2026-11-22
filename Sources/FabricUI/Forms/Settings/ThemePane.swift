@@ -149,7 +149,9 @@ struct ThemeReviewSheet: View {
     var body: some View {
         switch model.review {
         case .refused(let file, let problems):
-            FormSheet(ThemePaneCopy.refusedTitle(file), close: model.closeReview) {
+            FormSheet(ThemePaneCopy.refusedTitle(file), close: model.closeReview, shortcuts: [
+                SheetShortcutAction(SearchCallFileShortcuts.closeThemeReview, perform: model.closeReview)
+            ]) {
                 VStack(alignment: .leading, spacing: 8) {
                     PrefsText(ThemePaneCopy.refusedIntro, role: .prefsBody, colour: .fixed(.bodyText))
                     ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
@@ -161,7 +163,10 @@ struct ThemeReviewSheet: View {
                     .keyboardShortcut(.defaultAction).accessibilityLabel(ThemePaneCopy.done)
             }
         case .contrast(let review):
-            FormSheet(ThemePaneCopy.contrastTitle(review.theme), close: model.closeReview) {
+            FormSheet(ThemePaneCopy.contrastTitle(review.theme), close: model.closeReview, shortcuts: [
+                SheetShortcutAction(SearchCallFileShortcuts.closeThemeReview, perform: model.closeReview),
+                SheetShortcutAction(SearchCallFileShortcuts.addReviewedTheme, enabled: review.remaining.isEmpty, perform: model.addReviewed),
+            ]) {
                 VStack(alignment: .leading, spacing: 8) {
                     PrefsText(ThemePaneCopy.contrastIntro, role: .prefsBody, colour: .fixed(.bodyText))
                     if review.remaining.isEmpty {

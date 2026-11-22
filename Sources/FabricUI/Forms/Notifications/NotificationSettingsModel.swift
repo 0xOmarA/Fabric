@@ -313,6 +313,38 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
         }
     }
 
+    /// The action of the current notification button or option, with the pane's enabling.
+    package func shortcutAction(_ action: NotificationSettingsShortcut, bannerActions: any BannerActions) -> (() -> Void)? {
+        guard state.pending == nil else { return nil }
+        let shown = state.snapshot
+        let change: NotificationSettingsChange
+        switch action {
+        case .enableAll:
+            guard shown.everythingOff else { return nil }
+            change = .rule(.disableEverythingOff)
+        case .toggleDevice: change = .deviceDelivery(shown.deviceDelivery == .on ? .off : .on)
+        case .toggleBackground: change = .backgroundDelivery(shown.background == .on ? .off : .on)
+        case .fixBackground:
+            guard case .unavailable(let problem) = shown.agent, let fix = BannerContent.button(for: problem) else { return nil }
+            return { bannerActions.perform(fix) }
+        case .openSystem:
+            return { bannerActions.perform(.openNotificationPermissionSettings) }
+        case .privacyFull: change = .privacy(.full)
+        case .privacySender: change = .privacy(.senderOnly)
+        case .privacyHidden: change = .privacy(.hidden)
+        case .allGroupMessages: change = .rule(.groupRooms(.everyMessage))
+        case .groupMentions: change = .rule(.groupRooms(.mentionsAndKeywordsOnly))
+        case .toggleDirect: change = .rule(.directChats(shown.directChats == .on ? .off : .on))
+        case .toggleCalls: change = .rule(.calls(shown.calls == .on ? .off : .on))
+        case .toggleInvites: change = .rule(.invites(shown.invites == .on ? .off : .on))
+        case .retry:
+            guard let retry = state.notice?.retried, availability(of: retry) == .offered else { return nil }
+            return { [weak self] in self?.tryAgain() }
+        }
+        guard availability(of: change) == .offered else { return nil }
+        return { [weak self] in self?.apply(change) }
+    }
+
     /// Applies `change`, unless another is in flight or the account is not offered it.
     package func apply(_ change: NotificationSettingsChange) {
         guard state.pending == nil else {

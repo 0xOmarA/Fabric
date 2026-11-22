@@ -257,6 +257,42 @@ package final class StickerPickerController: NSViewController, NSTextFieldDelega
         onClose()
     }
 
+    /// Whether this picker owns the focused view.
+    package var ownsKeyboard: Bool {
+        guard let focused = FormKit.window(of: pickerView)?.firstResponder as? NSView else { return false }
+        if let editor = focused as? NSTextView, editor.isFieldEditor {
+            return (editor.delegate as? NSView)?.isDescendant(of: pickerView) == true
+        }
+        return focused.isDescendant(of: pickerView)
+    }
+
+    /// The existing picker action for the given command.
+    package func action(for command: ShortcutCommand) -> (() -> Void)? {
+        guard isShown else { return nil }
+        let grid = pickerView.grid
+        switch command.id {
+        case ComposerPickerCommand.searchStickers.shortcut.id:
+            return { [weak self] in
+                if let view = self?.pickerView { FormKit.window(of: view)?.makeFirstResponder(view.search) }
+            }
+        case ComposerPickerCommand.recentStickers.shortcut.id: return { [weak self] in self?.pickerView.show(.recents) }
+        case ComposerPickerCommand.nextStickerPack.shortcut.id: return pickerView.packAction(step: 1)
+        case ComposerPickerCommand.previousStickerPack.shortcut.id: return pickerView.packAction(step: -1)
+        case ComposerPickerCommand.stickerUp.shortcut.id: return { grid.moveSelection(by: -StickerGridView.columns) }
+        case ComposerPickerCommand.stickerDown.shortcut.id: return { grid.moveSelection(by: StickerGridView.columns) }
+        case ComposerPickerCommand.stickerLeft.shortcut.id: return { grid.moveSelection(by: -1) }
+        case ComposerPickerCommand.stickerRight.shortcut.id: return { grid.moveSelection(by: 1) }
+        case ComposerPickerCommand.chooseSticker.shortcut.id:
+            guard let sticker = grid.selectedSticker else { return nil }
+            return { [weak self] in self?.choose(sticker) }
+        case ComposerPickerCommand.useStickerPackEverywhere.shortcut.id: return pickerView.usePackEverywhereAction
+        case ComposerPickerCommand.manageStickerPacks.shortcut.id: return pickerView.managePacksAction
+        case ComposerPickerCommand.stickerEncryptionDetails.shortcut.id: return pickerView.encryptionAction
+        case ComposerPickerCommand.closeStickers.shortcut.id: return { [weak self] in self?.close() }
+        default: return nil
+        }
+    }
+
     /// Each keystroke in the search field filters the grid.
     package func controlTextDidChange(_ notification: Notification) {
         pickerView.filter(pickerView.search.stringValue)
@@ -482,6 +518,39 @@ package final class StickerPickerView: ComposerFlippedView {
         manage.target = self
         menu.addItem(manage)
         return menu
+    }
+
+    /// The next or previous pack, if the strip has one in that direction.
+    func packAction(step: Int) -> (() -> Void)? {
+        let index: Int
+        switch activeTab {
+        case .recents: index = -1
+        case .pack(let pack): index = pack
+        }
+        let next = index + step
+        guard content.shelf.packs.indices.contains(next) else { return nil }
+        return { [weak self] in self?.show(.pack(next)) }
+    }
+
+    /// The active pack's tab menu action.
+    var usePackEverywhereAction: (() -> Void)? {
+        guard content.tabMenus, case .pack(let index) = activeTab, content.shelf.packs.indices.contains(index) else { return nil }
+        return { [weak self] in
+            guard let self else { return }
+            let item = self.tabMenu(for: index).items.first
+            if let item { self.useEverywhereChosen(item) }
+        }
+    }
+
+    /// The tab menu's Manage Packs action.
+    var managePacksAction: (() -> Void)? {
+        guard content.tabMenus else { return nil }
+        return { [weak self] in self?.onManagePacks() }
+    }
+
+    /// The details control in encrypted rooms.
+    var encryptionAction: (() -> Void)? {
+        content.encrypted ? { [weak self] in self?.toggleEncryptionDetail(nil) } : nil
     }
 
     /// Use in All Conversations was chosen: the pack's reference is added or removed, and the checkmark follows at once.

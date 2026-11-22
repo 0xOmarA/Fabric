@@ -279,7 +279,12 @@ struct IdentityServerSheet: View {
     var body: some View {
         let state = model.identityServerSheet ?? .entering(problem: nil)
         let checking = state == .checking
-        FormSheet(L10n.identityServerSheetTitle(), size: .compact, leading: checking ? AnyView(progress) : nil, close: close) {
+        let canUse = !checking && !address.trimmingCharacters(in: .whitespaces).isEmpty
+        let use = { model.perform(.identityServer(.use(address))) }
+        FormSheet(L10n.identityServerSheetTitle(), size: .compact, leading: checking ? AnyView(progress) : nil, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelIdentityServer, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.useIdentityServer, enabled: canUse, perform: use),
+        ]) {
             PrefsTextInput(L10n.identityServerAddressPlaceholder(), text: $address).disabled(checking)
             if case .entering(.some(let problem)) = state {
                 PrefsErrorLine(problem)
@@ -287,9 +292,9 @@ struct IdentityServerSheet: View {
         } footer: {
             Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(AccountFormCopy.cancel)
-            Button(L10n.identityServerUse()) { model.perform(.identityServer(.use(address))) }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
+            Button(L10n.identityServerUse(), action: use).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.identityServerUse())
-                .disabled(checking || address.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(!canUse)
         }
     }
 
@@ -341,7 +346,11 @@ struct IdentityServerLeaveSheet: View {
 
     /// The sheet.
     var body: some View {
-        FormSheet(L10n.identityServerLeaveTitle(), size: .compact, leading: state.stopping ? AnyView(SlackSpinner()) : nil, close: close) {
+        let leave = { model.perform(.identityServer(.leave(stopping: state.addresses.filter { !kept.contains($0) }))) }
+        FormSheet(L10n.identityServerLeaveTitle(), size: .compact, leading: state.stopping ? AnyView(SlackSpinner()) : nil, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.keepIdentityServer, enabled: !state.stopping, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.leaveIdentityServer, enabled: !state.stopping, perform: leave),
+        ]) {
             PrefsText(L10n.identityServerLeaveBody(server: state.server), role: .prefsBody, colour: .fixed(.bodyText))
             VStack(alignment: .leading, spacing: PrefsRadioGroup.spacing) {
                 ForEach(state.addresses, id: \.self) { address in
@@ -358,7 +367,7 @@ struct IdentityServerLeaveSheet: View {
         } footer: {
             Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(AccountFormCopy.cancel).disabled(state.stopping)
-            Button(AccountFormCopy.continueTitle) { model.perform(.identityServer(.leave(stopping: state.addresses.filter { !kept.contains($0) }))) }
+            Button(AccountFormCopy.continueTitle, action: leave)
                 .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(AccountFormCopy.continueTitle).disabled(state.stopping)
         }

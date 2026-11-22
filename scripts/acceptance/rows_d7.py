@@ -433,9 +433,9 @@ def act(t: Row, app: kit.App, verb: str, find: Callable[[], Optional[Dict[str, A
         t.note(f"{what}: the driver missed {len(errors)} time(s) first ({errors[-1]})")
 
 
-# The rows of “Settings sections”: the account, Add Account…, the separator, then the eight panes in their fixed
-# order (SettingsPaneKind), Privacy & Security fifth.
-PRIVACY_ROW = 7
+# The rows of “Settings sections”: the account, Add Account…, the separator, then the nine panes in their fixed
+# order (SettingsPaneKind), Privacy & Security sixth.
+PRIVACY_ROW = 8
 
 
 def row_name(nodes: List[Dict[str, Any]], row: Dict[str, Any]) -> str:

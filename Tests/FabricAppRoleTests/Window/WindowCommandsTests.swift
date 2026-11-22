@@ -692,7 +692,41 @@ struct WindowCommandsTests {
         // Assert
         #expect(open.window.statistics.helpOpened == 1)
         #expect(lines.contains { $0.hasSuffix("⇧⌘U") })
-        #expect(lines.contains { $0.hasSuffix("⌥⌘F") })
+        #expect(lines.contains { $0.hasSuffix("⌘F") })
+    }
+
+    /// Rebinding Help changes the menu path that opens the real shortcut panel.
+    @Test func helpFollowsItsAssignedAndRestoredKeys() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let command = WindowShortcuts.fabricHelp
+        let bindings = ShortcutBindings.shared
+        let saved = bindings.keys(for: command)
+        defer { bindings.set(saved, for: command) }
+        let defaultKey = try #require(command.defaultKeys.first)
+        let changed = MenuKeyEquivalent("h", [.command, .control, .option, .shift])
+
+        // Act
+        let assigned = bindings.set([changed], for: command)
+        let stale = try SearchCallShortcutTests.press(defaultKey, in: open.window)
+        let before = open.window.statistics.helpOpened
+        let rebound = try SearchCallShortcutTests.press(changed, in: open.window)
+        let after = open.window.statistics.helpOpened
+        let shown = open.window.help?.window?.title
+        bindings.set([], for: command)
+        let cleared = try SearchCallShortcutTests.press(changed, in: open.window)
+        let afterClear = open.window.statistics.helpOpened
+        bindings.set(command.defaultKeys, for: command)
+        let restored = try SearchCallShortcutTests.press(defaultKey, in: open.window)
+        let afterReset = open.window.statistics.helpOpened
+        await open.close()
+
+        // Assert
+        #expect(assigned == .available)
+        #expect(!stale && before == 0)
+        #expect(rebound && after == 1 && shown == "Fabric Help")
+        #expect(!cleared && afterClear == 1)
+        #expect(restored && afterReset == 2)
     }
 
     /// View › Show Sidebar ⌃⌘S works with focus in the list. AppKit sends the item's action up the responder chain from

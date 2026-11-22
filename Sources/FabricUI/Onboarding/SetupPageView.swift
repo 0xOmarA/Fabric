@@ -267,6 +267,8 @@ package final class SetupPageView: SetupPageLayoutView {
         let focusedIndex = focused.flatMap { button in keyViewOrder.firstIndex { $0 === button } }
         availableMethods = rows.flatMap(\.views).compactMap { $0 as? SetupMethodButton }
         targets = []
+        shortcutControls = [:]
+        shortcutMenuItems = [:]
         fills = []
         arrangement = page.layout.arrangement
         rowWidth = fittedColumnWidth
@@ -428,8 +430,49 @@ package final class SetupPageView: SetupPageLayoutView {
         regionSelectView?.select.look = selectLook
     }
 
+    /// The present controls for each setup action. A page rebuild discards the old controls.
+    private var shortcutControls: [String: [NSControl]] = [:]
+
+    /// The current page's alternate method menu items.
+    private var shortcutMenuItems: [String: [NSMenuItem]] = [:]
+
+    /// Makes this page's current controls available under their configured shortcuts.
+    private func installShortcuts(in dispatcher: ShortcutDispatcher) {
+        for command in SearchCallFileShortcuts.setupCommands {
+            dispatcher.register(command, isInScope: { [weak self] in
+                self?.hostWindow != nil && self?.isHiddenOrHasHiddenAncestor == false
+            }, isEnabled: { [weak self] in
+                self?.shortcutAction(command.id) != nil
+            }, perform: { [weak self] in
+                self?.shortcutAction(command.id)?()
+            })
+        }
+    }
+
+    /// Finds the same enabled control a pointer or VoiceOver would activate, choosing by keyboard focus when needed.
+    private func shortcutAction(_ id: String) -> (() -> Void)? {
+        if id == "setup.chooseRegion", let popUp = regionSelectView?.select.popUp,
+            popUp.isEnabled, popUp.isDescendant(of: self), !popUp.isHiddenOrHasHiddenAncestor
+        {
+            return { popUp.performClick(nil) }
+        }
+        let controls = (shortcutControls[id] ?? []).filter {
+            $0.isEnabled && $0.isDescendant(of: self) && !$0.isHiddenOrHasHiddenAncestor
+        }
+        let chosen = controls.first(where: { $0 === hostWindow?.firstResponder }) ?? (controls.count == 1 ? controls.first : nil)
+        if let chosen, let action = chosen.action {
+            return { _ = chosen.sendAction(action, to: chosen.target) }
+        }
+        let menuItems = (shortcutMenuItems[id] ?? []).filter { $0.isEnabled && !$0.isHidden }
+        if controls.isEmpty, menuItems.count == 1, let item = menuItems.first, let action = item.action, !page.isBusy {
+            return { _ = NSApplication.shared.sendAction(action, to: item.target, from: item) }
+        }
+        return nil
+    }
+
     /// Makes `control` perform `action`.
     func bind(_ control: NSControl, to action: SetupAction) {
+        shortcutControls[action.shortcutID, default: []].append(control)
         let target = ClosureButtonTarget { [weak self] in
             self?.onAction(action)
         }
@@ -440,10 +483,12 @@ package final class SetupPageView: SetupPageLayoutView {
 
     /// Makes `button` pop `menu` up under itself.
     func bindMenu(_ button: NSButton, menu: NSMenu) {
-        let target = ClosureButtonTarget { [weak button] in
+        shortcutControls["setup.otherOptions", default: []].append(button)
+        let target = ClosureButtonTarget { [weak self, weak button] in
             guard let button else {
                 return
             }
+            self?.showOptionKeys(in: menu)
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
         }
         targets.append(target)
@@ -451,8 +496,19 @@ package final class SetupPageView: SetupPageLayoutView {
         button.action = #selector(ClosureButtonTarget.run(_:))
     }
 
+    /// Shows the keyboard assignments for the current sign-in options.
+    private func showOptionKeys(in menu: NSMenu) {
+        let visible = Set(menu.items.map(ObjectIdentifier.init))
+        for command in SearchCallFileShortcuts.setupCommands {
+            for item in shortcutMenuItems[command.id] ?? [] where visible.contains(ObjectIdentifier(item)) {
+                ShortcutBindings.shared.showKey(for: command, in: item)
+            }
+        }
+    }
+
     /// Makes `item` perform `action`.
     func bind(_ item: NSMenuItem, to action: SetupAction) {
+        shortcutMenuItems[action.shortcutID, default: []].append(item)
         let target = ClosureButtonTarget { [weak self] in
             self?.onAction(action)
         }
@@ -655,6 +711,9 @@ package final class SetupPageView: SetupPageLayoutView {
     override package func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
         hostWindow = newWindow
+        if let window = newWindow as? any ShortcutWindowDispatching {
+            installShortcuts(in: window.shortcuts)
+        }
         responderObservation = newWindow?.observe(\.firstResponder, options: [.new]) { [weak self] _, _ in
             MainActor.assumeIsolated {
                 self?.updateLooks()

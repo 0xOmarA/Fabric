@@ -25,9 +25,22 @@ nonisolated package enum MessageMenu {
         package let modifiers: NSEvent.ModifierFlags
         /// Whether the item is destructive.
         package let destructive: Bool
+
+        /// Builds the item with the assignment in effect when the menu opens.
+        @MainActor
+        init(action: TimelineRowAction, title: String, symbol: SymbolName, destructive: Bool = false) {
+            let equivalent = MessageShortcuts.command(for: action).flatMap { ShortcutBindings.shared.keys(for: $0).first }
+            self.action = action
+            self.title = title
+            self.symbol = symbol
+            key = equivalent?.key ?? ""
+            modifiers = equivalent?.modifiers.mask ?? []
+            self.destructive = destructive
+        }
     }
 
     /// The groups of `actions`, in the menu's order; empty groups are left out.
+    @MainActor
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
         let order: [[TimelineRowAction]] = [
             [.showMessage, .openEncryptionSettings], [.edit], [.react, .viewReactions, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.copyLink, .copy], [.pin, .unpin], [.pollDetails, .endPoll],
@@ -36,48 +49,48 @@ nonisolated package enum MessageMenu {
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
     }
 
-    /// The entry of `action`: Slack's words and Slack's single keys (`message-actions/015`: E, L, P, ⌘C, delete), which
-    /// choose the item while the card shows; Slack's R and T for a reaction and a thread reply.
+    /// The menu entry and the primary assignment currently in effect for its command.
+    @MainActor
     static func entry(_ action: TimelineRowAction) -> Entry {
         switch action {
-        case .react: Entry(action: action, title: L10n.actionsMenuAddReaction(), symbol: .fabricFaceSmilingBadgePlus, key: "r", modifiers: [], destructive: false)
-        case .viewReactions: Entry(action: action, title: L10n.messageMenuViewReactions(), symbol: .fabricFaceSmiling, key: "", modifiers: [], destructive: false)
-        case .reply: Entry(action: action, title: L10n.actionReply(), symbol: .arrowshapeTurnUpLeft, key: "", modifiers: [], destructive: false)
-        case .replyInThread: Entry(action: action, title: L10n.messageMenuReplyInThread(), symbol: .textBubble, key: "t", modifiers: [], destructive: false)
-        case .edit: Entry(action: action, title: L10n.actionsMenuEditMessage(), symbol: .pencil, key: "e", modifiers: [], destructive: false)
-        case .copy: Entry(action: action, title: L10n.messageMenuCopy(), symbol: .docOnDoc, key: "c", modifiers: .command, destructive: false)
-        case .copyLink: Entry(action: action, title: L10n.messageMenuCopyLink(), symbol: .link, key: "l", modifiers: [], destructive: false)
-        case .forward: Entry(action: action, title: L10n.messageMenuForward(), symbol: .arrowshapeTurnUpRight, key: "", modifiers: [], destructive: false)
-        case .pin: Entry(action: action, title: L10n.messageMenuPin(), symbol: .pin, key: "p", modifiers: [], destructive: false)
-        case .unpin: Entry(action: action, title: L10n.messageMenuUnpin(), symbol: .pinSlash, key: "p", modifiers: [], destructive: false)
+        case .react: Entry(action: action, title: L10n.actionsMenuAddReaction(), symbol: .fabricFaceSmilingBadgePlus)
+        case .viewReactions: Entry(action: action, title: L10n.messageMenuViewReactions(), symbol: .fabricFaceSmiling)
+        case .reply: Entry(action: action, title: L10n.actionReply(), symbol: .arrowshapeTurnUpLeft)
+        case .replyInThread: Entry(action: action, title: L10n.messageMenuReplyInThread(), symbol: .textBubble)
+        case .edit: Entry(action: action, title: L10n.actionsMenuEditMessage(), symbol: .pencil)
+        case .copy: Entry(action: action, title: L10n.messageMenuCopy(), symbol: .docOnDoc)
+        case .copyLink: Entry(action: action, title: L10n.messageMenuCopyLink(), symbol: .link)
+        case .forward: Entry(action: action, title: L10n.messageMenuForward(), symbol: .arrowshapeTurnUpRight)
+        case .pin: Entry(action: action, title: L10n.messageMenuPin(), symbol: .pin)
+        case .unpin: Entry(action: action, title: L10n.messageMenuUnpin(), symbol: .pinSlash)
         case .viewSource:
-            Entry(action: action, title: L10n.messageMenuViewSource(), symbol: .chevronLeftForwardslashChevronRight, key: "", modifiers: [], destructive: false)
-        case .delete: Entry(action: action, title: L10n.messageMenuDelete(), symbol: .trash, key: "\u{8}", modifiers: [], destructive: true)
-        case .report: Entry(action: action, title: L10n.messageMenuReport(), symbol: .flag, key: "", modifiers: [], destructive: false)
-        case .loadMissing: Entry(action: action, title: L10n.timelineGapLoad(), symbol: .arrowDown, key: "", modifiers: [], destructive: false)
-        case .showMessage: Entry(action: action, title: L10n.timelineShowMessage(), symbol: .eye, key: "", modifiers: [], destructive: false)
+            Entry(action: action, title: L10n.messageMenuViewSource(), symbol: .chevronLeftForwardslashChevronRight)
+        case .delete: Entry(action: action, title: L10n.messageMenuDelete(), symbol: .trash, destructive: true)
+        case .report: Entry(action: action, title: L10n.messageMenuReport(), symbol: .flag)
+        case .loadMissing: Entry(action: action, title: L10n.timelineFixTryAgain(), symbol: .arrowDown)
+        case .showMessage: Entry(action: action, title: L10n.timelineShowMessage(), symbol: .eye)
         case .openEncryptionSettings:
-            Entry(action: action, title: L10n.timelineEncryptionSettings(), symbol: .checkmarkShield, key: "", modifiers: [], destructive: false)
-        case .cancelUpload: Entry(action: action, title: L10n.actionCancelUpload(), symbol: .xmark, key: "", modifiers: [], destructive: true)
-        case .saveToFile: Entry(action: action, title: L10n.actionSaveToFile(), symbol: .squareAndArrowDown, key: "", modifiers: [], destructive: false)
-        case .openInMaps: Entry(action: action, title: L10n.actionOpenInMaps(), symbol: .locationFill, key: "", modifiers: [], destructive: false)
-        case .endPoll: Entry(action: action, title: L10n.actionEndPoll(), symbol: .chartBarXaxis, key: "", modifiers: [], destructive: false)
-        case .pollDetails: Entry(action: action, title: L10n.actionPollDetails(), symbol: .chartBarXaxis, key: "", modifiers: [], destructive: false)
+            Entry(action: action, title: L10n.timelineEncryptionSettings(), symbol: .checkmarkShield)
+        case .cancelUpload: Entry(action: action, title: L10n.actionCancelUpload(), symbol: .xmark, destructive: true)
+        case .saveToFile: Entry(action: action, title: L10n.actionSaveToFile(), symbol: .squareAndArrowDown)
+        case .openInMaps: Entry(action: action, title: L10n.actionOpenInMaps(), symbol: .locationFill)
+        case .endPoll: Entry(action: action, title: L10n.actionEndPoll(), symbol: .chartBarXaxis)
+        case .pollDetails: Entry(action: action, title: L10n.actionPollDetails(), symbol: .chartBarXaxis)
         case .open:
             // Opening is a double click or Space on the row, as in Slack, never a menu item; VoiceOver offers it.
-            Entry(action: action, title: L10n.actionOpen(), symbol: .eye, key: "", modifiers: [], destructive: false)
+            Entry(action: action, title: L10n.actionOpen(), symbol: .eye)
         case .deleteUnsent:
             // A message still waiting to be sent: it goes from the queue at once, and nothing reaches the server.
-            Entry(action: action, title: L10n.messageMenuDeleteUnsent(), symbol: .trash, key: "\u{8}", modifiers: [], destructive: true)
+            Entry(action: action, title: L10n.messageMenuDeleteUnsent(), symbol: .trash, destructive: true)
         case .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac:
             // An unreadable message's fixes stand on its line and in Why?, never in the message menu.
-            Entry(action: action, title: action.title, symbol: .checkmarkShield, key: "", modifiers: [], destructive: false)
+            Entry(action: action, title: action.title, symbol: .checkmarkShield)
         case .explainUnreadable:
             // Why? opens over the row's own link, never from the menu.
-            Entry(action: action, title: action.title, symbol: .xmarkShield, key: "", modifiers: [], destructive: false)
+            Entry(action: action, title: action.title, symbol: .xmarkShield)
         case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .dismissNotice:
             // An unsent message's fixes sit in its own fix menu, never in the message menu's groups.
-            Entry(action: action, title: action.title, symbol: .exclamationmarkCircle, key: "", modifiers: [], destructive: false)
+            Entry(action: action, title: action.title, symbol: .exclamationmarkCircle)
         }
     }
 
@@ -117,6 +130,7 @@ nonisolated package enum MessageMenu {
 
     /// The actions a menu that offered `opened` gains once the room's rules are read and its row offers `now`: those
     /// `now` adds, in the menu's order. Nothing when the rules refuse what they gate, or allow nothing new.
+    @MainActor
     package static func gained(opened: [TimelineRowAction], now: [TimelineRowAction]) -> [Entry] {
         groups(of: now.filter { !opened.contains($0) }).flatMap(\.self)
     }

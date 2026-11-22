@@ -320,6 +320,7 @@ struct SettingsRenders {
         case .notifications: "notifications"
         case .appearance: "appearance"
         case .messagesAndMedia: "messages-and-media"
+        case .shortcuts: "shortcuts"
         case .accessibility: "accessibility"
         case .calls: "calls"
         case .privacyAndSecurity: "privacy-and-security"
