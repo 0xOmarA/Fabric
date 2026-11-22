@@ -148,7 +148,7 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         .presentationSizing(.fitted)
         .background(surface)
         .ignoresSafeArea(edges: dialog ? .all : [])
-        .background(SheetNameMarker(name: title, refitsAttachedWindow: bodyFit == .settingsReview))
+        .background(SheetNameMarker(name: title))
     }
 
     /// A Settings body takes its intrinsic height until the scroll viewport is needed.
@@ -190,12 +190,10 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
 private struct SheetNameMarker: NSViewRepresentable {
     /// The accessible name.
     let name: String
-    /// Whether this bounded Settings sheet follows its content while attached to a parent.
-    let refitsAttachedWindow: Bool
 
     /// The marker that names its host when attached.
     func makeNSView(context: Context) -> SheetNameView {
-        SheetNameView(name: name, refitsAttachedWindow: refitsAttachedWindow)
+        SheetNameView(name: name)
     }
 
     /// Follows a title change in the same window.
@@ -204,7 +202,7 @@ private struct SheetNameMarker: NSViewRepresentable {
     }
 }
 
-/// Supplies the accessible name and optional fitting updates for an attached SwiftUI sheet.
+/// Names an attached SwiftUI sheet and keeps its window the size of the form as fields appear and go.
 package final class SheetNameView: NSView {
     /// The name the window should announce.
     package var name: String {
@@ -221,15 +219,12 @@ package final class SheetNameView: NSView {
 
     /// The host supplied by AppKit on attachment.
     private weak var host: NSWindow?
-    /// Bounded Settings sheets may change their height while they remain attached.
-    private let refitsAttachedWindow: Bool
     /// Coalesces successive frame proposals into one AppKit sizing update.
     private var fittingScheduled = false
 
     /// A marker for a sheet named `name`.
-    package init(name: String, refitsAttachedWindow: Bool = false) {
+    package init(name: String) {
         self.name = name
-        self.refitsAttachedWindow = refitsAttachedWindow
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
@@ -261,7 +256,7 @@ package final class SheetNameView: NSView {
 
     /// Applies fitting outside SwiftUI layout so a native resize cannot re-enter the current layout pass.
     private func scheduleFitting() {
-        guard refitsAttachedWindow, !fittingScheduled else { return }
+        guard !fittingScheduled else { return }
         fittingScheduled = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
