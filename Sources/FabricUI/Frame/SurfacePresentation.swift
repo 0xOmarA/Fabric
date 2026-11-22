@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// Whether panels and sheets reach the window server (ES 1.13, E8; backbone 3.7, CR-W13-41): the running app orders
 /// them on screen, while in-process tests and the app scene record them off screen, so no test depends on the attached
@@ -100,6 +101,11 @@ extension SurfacePresentation {
             list.resize = { [weak popover] size in popover?.contentSize = size }
             list.dismiss = { [weak popover] in popover?.performClose(nil) }
             popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
+            // The popover takes the keyboard as it opens, so one Escape closes it before the pointer enters (B-103).
+            if let target = list.keyboardTarget, let window = AppKitFormWindow.containing(target) {
+                window.makeKey()
+                window.makeFirstResponder(target)
+            }
         case .offscreen(let recorder):
             recorder.pollDetails?.dismiss?()
             recorder.recordShown(.pollDetails)

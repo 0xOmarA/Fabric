@@ -106,6 +106,15 @@ package final class AppKitPopoverListView: NSView {
         return NSSize(width: width, height: min(titleRow + listHeight(rowCounts: rowCounts), tallest))
     }
 
+    /// The list takes the keyboard when its popover opens, so Escape reaches the popover and not the window behind it.
+    override package var acceptsFirstResponder: Bool { true }
+
+    /// Gives keys to the system's key bindings: Escape becomes `cancelOperation(_:)`, which goes up the responder chain
+    /// to the popover's owner.
+    override package func keyDown(with event: NSEvent) {
+        interpretKeyEvents([event])
+    }
+
     /// Arranges a fixed title and a scrolling document of groups.
     package init(title: String, groups: [Group], look: Look, feedback: Feedback? = nil) {
         let rowCounts = groups.map { $0.rows.count }

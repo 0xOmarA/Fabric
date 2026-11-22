@@ -20,6 +20,8 @@ package final class PopoverListController: NSViewController {
     package var dismiss: (() -> Void)?
     /// Hears once that the popover closed, however it closed.
     package var onClose: (() -> Void)?
+    /// The view that takes the keyboard while the list shows, so Escape reaches `cancelOperation(_:)`.
+    package var keyboardTarget: NSView? { presented }
     /// Each line as laid out in the list's scrolling part, top first (tests read them).
     package var lines: [PopoverListLine] { presented?.lines ?? [] }
 
@@ -50,11 +52,16 @@ package final class PopoverListController: NSViewController {
         self.content = content
         self.feedback = feedback.map { AppKitPopoverListView.Feedback(view: $0.view, height: $0.height) }
         guard isViewLoaded else { return }
+        let window = AppKitFormWindow.containing(view)
+        let hadKeyboard = presented.map { window?.firstResponder === $0 } ?? false
         releaseAvatars()
         avatarViews.removeAll()
         presented?.removeFromSuperview()
         render(in: view)
         resize?(presentationSize)
+        if hadKeyboard, let presented {
+            window?.makeFirstResponder(presented)
+        }
     }
 
     /// Places the current state in the retained popover root.
