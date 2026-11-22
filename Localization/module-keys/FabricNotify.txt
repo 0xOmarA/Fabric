@@ -19,6 +19,7 @@ inviteBody
 missedVideoCall
 missedVoiceCall
 notificationFromUnverifiedDevice
+notificationGroupSenderAndAccount
 notificationHiddenTitle
 notificationNewActivity
 notificationNewMessage
