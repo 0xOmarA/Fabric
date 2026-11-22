@@ -7,7 +7,8 @@ import Testing
 /// once the request that would bring them failed. A transcript with rows, the thread card and a linked message's status
 /// keep their own words.
 struct TranscriptLoadStateTests {
-    /// Fails if any empty conversation state is left blank, or if the state covers rows, the thread card or a jump.
+    /// Fails if any empty conversation state is left blank, if the state covers rows, the thread card or a jump, or if an
+    /// invitation with nothing to bring says it is loading.
     @Test(arguments: [TimelineSlot.conversation, .searchPreview])
     func anEmptyTranscriptSaysItIsLoadingOrThatLoadingFailed(_ slot: TimelineSlot) {
         // Arrange
@@ -18,11 +19,13 @@ struct TranscriptLoadStateTests {
         let withRows = olders.map { TranscriptLoadState.of(slot: slot, showsRows: true, jumping: false, older: $0) }
         let jumping = olders.map { TranscriptLoadState.of(slot: slot, showsRows: false, jumping: true, older: $0) }
         let thread = olders.map { TranscriptLoadState.of(slot: .thread, showsRows: false, jumping: false, older: $0) }
+        let notMember = olders.map { TranscriptLoadState.of(slot: slot, showsRows: false, jumping: false, older: $0, arrivals: false) }
 
         // Assert
         #expect(empty == [.waiting, .waiting, .failed])
         #expect(withRows == [.hidden, .hidden, .hidden])
         #expect(jumping == [.hidden, .hidden, .hidden])
         #expect(thread == [.hidden, .hidden, .hidden])
+        #expect(notMember == [.waiting, .hidden, .failed])
     }
 }

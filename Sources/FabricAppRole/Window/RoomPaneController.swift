@@ -305,6 +305,7 @@ package final class RoomPaneController: NSViewController {
     /// kept for it: the account can no longer send there, so a save could only fail.
     package func showStanding(_ standing: PaneStanding) {
         self.standing = standing
+        timeline.expectsArrivals = standing == .composer
         let showsBar: Bool
         switch standing {
         case .composer:

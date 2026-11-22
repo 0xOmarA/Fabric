@@ -355,6 +355,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
     let loadStateDelay = ModelTasks()
     /// The load state the transcript's model asks for, which `loadState` shows once its delay has passed.
     var wantedLoadState = TranscriptLoadState.hidden
+    /// Whether messages the model cannot bring itself may still arrive (the account is a member and sync delivers them):
+    /// the host turns it off while the conversation shows an invitation or another standing in place of its composer,
+    /// so a transcript with nothing to bring does not say it is loading.
+    package var expectsArrivals = true {
+        didSet {
+            if expectsArrivals != oldValue, let model {
+                updateLoadState(of: model)
+            }
+        }
+    }
     /// The custom rotors, retained for the table.
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.
