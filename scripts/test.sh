@@ -87,7 +87,8 @@
 # ends in) to the processes, the file with the most `@Test`s first, each to the process that holds the fewest so far;
 # every process but the last selects the tests of its own files (`^<Target>\..*/(?:<File>|...)\.swift:L:C$`, ANDed
 # with the caller's --filter) and the last selects the rest of the bundle by skipping every other process's pattern, so
-# each test runs in exactly one process, also one in a file added after the split was dealt. A suite with one process
+# each test runs in exactly one process, also one in a file added after the split was dealt. The filtered design
+# suite keeps the process-wide theme tests in their own process, as the named shards do. A suite with one process
 # keeps its label; otherwise each process is labelled <label>-<Target>, or <label>-<Target>-<n> for the n-th process of
 # a split bundle. The processes of one suite call run at most FABRIC_SUITE_PROCESS_WIDTH (the Mac's processor count) at
 # a time in numbered places, as unit's bundles do, and each writes its own log, event stream and xUnit report.
@@ -121,8 +122,8 @@
 #                surface (scripts/design-shards.txt): one call per shard, labelled design-<shard>, the shards' test
 #                processes side by side when `direct_apply` holds (one `swift test` call after another otherwise),
 #                or the one shard `--shard NAME` names, so the machine queue runs each shard as a job
-#                of its own; a caller's --filter without --shard runs one call over the whole target instead, since
-#                the filter already narrows it. Not part of `all`, since the whole matrix renders for minutes
+#                of its own; a caller's --filter without --shard splits the target across processes by test file
+#                when direct launches are available. Not part of `all`, since the whole matrix renders for minutes
 #                (DESIGN.md 5.1)
 #   all          every suite above except design, after `scripts/lint.sh` over the whole tree (every rule but L6
 #                and L49 before the build; L6 and L49 on the symbol graphs and modules of the build right after it). `report` is not part of it
@@ -627,8 +628,8 @@ design_shard_chosen() {
     [[ -z "$DESIGN_SHARD" || " $DESIGN_SHARD " == *" $1 "* ]]
 }
 
-# design_suite: the design suite as the caller asked for it: every shard (or the --shard one) in calls of their own,
-# or, for a caller's --filter without --shard, one call over the target that the filter narrows.
+# design_suite: an explicit shard or the named design shards, or a file-based process split of the target when
+# the caller passes a filter without a shard.
 design_suite() {
     if [[ ${#USER_FILTERS[@]} -gt 0 && -z "$DESIGN_SHARD" ]]; then
         run_suite design
@@ -920,8 +921,10 @@ direct_suite() {
 
 # direct_apply: whether this run's suite calls launch their test processes themselves (see the header): the conditions
 # of `unit`'s bundles, which a `swift test` call needs for a test's own duration or SwiftPM's merged coverage.
+# An admission lane with one reserved place can still launch its prebuilt bundles directly.
 direct_apply() {
-    [[ "$UNIT_BUNDLE_WIDTH" -gt 1 && $COVERAGE -eq 0 && $COST -eq 0 ]] && helper_arguments
+    [[ $COVERAGE -eq 0 && $COST -eq 0 ]] &&
+        [[ "$UNIT_BUNDLE_WIDTH" -gt 1 || ( -n "$PROOF_PROCESS_LIMIT" && $PREBUILT -eq 2 ) ]] && helper_arguments
 }
 
 # suite_word SUITE: prints the word every test of SUITE's pattern has in its ID when the pattern names no target
@@ -961,7 +964,8 @@ split_count() {
 # last (see the header): the target's Swift files (Tests/TARGET, by file name) dealt to COUNT processes, the file with
 # the most `@Test`s first (ties by name), each to the process holding the fewest so far (ties to the first); a file
 # without one goes to the last process, which also gets every test a pattern misses. A process dealt no file gets no
-# pattern, so a target of fewer files than COUNT runs in fewer processes.
+# pattern, so a target of fewer files than COUNT runs in fewer processes. The design file that sets the running
+# theme gets the first process to itself.
 split_patterns() {
     local pattern
     SPLIT_PATTERNS=()
@@ -979,6 +983,10 @@ split_patterns() {
             close($fh);
             my $found = () = $text =~ /\@Test\b/g;
             $tests{$name} += $found;
+        }
+        if ($target eq "FabricDesignTests" && delete $tests{"ThemeWindowRenders"}) {
+            print "^\Q$target\E\\..*/ThemeWindowRenders\\.swift:[0-9]+:[0-9]+\$\n";
+            --$count;
         }
         my @files = sort { $tests{$b} <=> $tests{$a} || $a cmp $b } grep { $tests{$_} > 0 } keys %tests;
         my @load = (0) x $count;
@@ -1215,13 +1223,25 @@ if [[ -n "$JOB_PROCESSES" ]]; then
     [[ -n "${FABRIC_UNIT_BUNDLE_WIDTH:-}" ]] || UNIT_BUNDLE_WIDTH=$((per_suite < 2 ? 2 : per_suite))
     [[ -n "${FABRIC_SUITE_PROCESS_WIDTH:-}" ]] || SUITE_PROCESS_WIDTH=$per_suite
 fi
+# Admission reserves places across its selected lanes. The limiter can grant
+# fewer places to this job, and neither explicit width can widen the reservation.
+PROOF_PROCESS_LIMIT="${FABRIC_TEST_PROCESS_LIMIT:-}"
+unset FABRIC_TEST_PROCESS_LIMIT
+if [[ -n "$PROOF_PROCESS_LIMIT" ]]; then
+    [[ "$PROOF_PROCESS_LIMIT" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_TEST_PROCESS_LIMIT must be a whole number, at least 1"
+    if [[ -n "$JOB_PROCESSES" && "$JOB_PROCESSES" -lt "$PROOF_PROCESS_LIMIT" ]]; then
+        PROOF_PROCESS_LIMIT="$JOB_PROCESSES"
+    fi
+    [[ "$UNIT_BUNDLE_WIDTH" -le "$PROOF_PROCESS_LIMIT" ]] || UNIT_BUNDLE_WIDTH="$PROOF_PROCESS_LIMIT"
+    [[ "$SUITE_PROCESS_WIDTH" -le "$PROOF_PROCESS_LIMIT" ]] || SUITE_PROCESS_WIDTH="$PROOF_PROCESS_LIMIT"
+fi
 # The bundles split across several processes, `<Target>:<processes>` (see the header): the interface targets, whose
 # tests are nearly all @MainActor (FabricUITests 174 of 204 files, FabricAppRoleTests 170 of 197, FabricCapabilityTests
 # 55 of 65). FabricAppRoleTests gets more processes than FabricUITests for fewer tests: its composition tests take
 # longer each (in a full run its six processes of about 165 tests all took about 290 s, the UI ones 15 to 284 s).
-# FabricDesignTests has its shards (scripts/design-shards.txt); FabricPresentationTests runs in `unit` in seconds,
-# beside the other unit bundles.
-SPLIT_BUNDLES=(FabricUITests:8 FabricAppRoleTests:10 FabricCapabilityTests:3)
+# The unfiltered design suite uses the named shards in scripts/design-shards.txt. Filtered design uses this
+# split by file, including the last process that carries any test the file patterns missed.
+SPLIT_BUNDLES=(FabricUITests:8 FabricAppRoleTests:10 FabricCapabilityTests:3 FabricDesignTests:8)
 
 # report_suite_filters: sets REPORT_FILTERS to one --filter per report suite (see `report` in the header): every
 # `<Name>ReportTests.swift` under Tests/ (fixtures aside) that carries the `.reportRun` trait in code (a comment that

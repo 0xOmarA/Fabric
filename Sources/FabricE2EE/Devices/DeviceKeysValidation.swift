@@ -5,10 +5,11 @@ internal import FabricJSON
 
 /// The checks every `device_keys` object passes before Fabric stores or uses it (EI 1.14, 1.16).
 ///
-/// The object must name the user and device it is listed under, carry exactly one Ed25519 and one Curve25519
-/// key, both named for its own device ID and both valid keys, and be self-signed by that Ed25519 key over the
-/// canonical JSON of the bytes it was received in, minus `signatures` and `unsigned` (backbone 8.4). Anything
-/// else is refused with the reason, never repaired.
+/// The object must name the user and device it is listed under, carry one Ed25519 and one Curve25519 key named for
+/// its own device ID, both valid keys, and be self-signed by that Ed25519 key over the canonical JSON of the bytes it
+/// was received in, minus `signatures` and `unsigned` (backbone 8.4). Other entries of `keys` (named for another ID, or
+/// of an algorithm Fabric does not know) are ignored, as other clients ignore them; the signature covers them all the
+/// same. Anything else is refused with the reason, never repaired.
 ///
 /// ```swift
 /// switch DeviceKeysValidation.validate(object, listedAs: bob, device: deviceID) {
@@ -27,10 +28,13 @@ package enum DeviceKeysValidation {
         guard object.deviceId == device else {
             return .failure(.deviceMismatch)
         }
-        let signingEntries = object.keys.entries.filter { $0.id.algorithm == .ed25519 }
-        let identityEntries = object.keys.entries.filter { $0.id.algorithm == .curve25519 }
-        guard signingEntries.count == 1, identityEntries.count == 1, let signingText = object.ed25519Key,
-            let identityText = object.curve25519Key
+        // Only the two keys named for the device count; any other entry (a key named for another ID, an algorithm Fabric
+        // does not know) is covered by the signature and otherwise ignored, as other clients ignore it: refusing the
+        // device for it kept the room's keys from a device whose own signature holds (the owner's report 9, 2026-11-22).
+        let selfKey = KeyID(algorithm: .ed25519, identifier: device.rawValue)
+        let identityKey = KeyID(algorithm: .curve25519, identifier: device.rawValue)
+        guard object.keys.entries.count(where: { $0.id == selfKey }) == 1, object.keys.entries.count(where: { $0.id == identityKey }) == 1,
+            let signingText = object.ed25519Key, let identityText = object.curve25519Key
         else {
             return .failure(.keysNotExactlyOnePair)
         }
@@ -42,7 +46,6 @@ package enum DeviceKeysValidation {
         } catch {
             return .failure(.invalidKey(error))
         }
-        let selfKey = KeyID(algorithm: .ed25519, identifier: device.rawValue)
         guard let signatureText = object.signatures.signature(by: owner, key: selfKey) else {
             return .failure(.unsigned)
         }
@@ -88,7 +91,7 @@ package enum DeviceKeysRejection: Error, Sendable, Equatable {
     case userMismatch
     /// `device_id` is not the device ID the object is listed under.
     case deviceMismatch
-    /// The keys are not exactly one Ed25519 and one Curve25519 key named for the device.
+    /// The Ed25519 or the Curve25519 key named for the device is missing.
     case keysNotExactlyOnePair
     /// A key does not decode as a valid key.
     case invalidKey(KeyValidationError)

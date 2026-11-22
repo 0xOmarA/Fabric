@@ -10629,9 +10629,11 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
   | Ranking bounded (R11, O9) | "Ranked among the newest 5,000 matches." |
   | Messages the analyser cut (C11) | "1 message is too long to search to its end." ("3 messages are too long to search to their end.") |
 
-  Several states join in this order, one sentence each. "Show Conversations" opens a popover listing every incomplete
-  conversation of the scope with its limit ("Searched back to 12 March 2024", "History not downloaded", "12 messages
-  can't be read yet"), complete, never a sample (C4). The note never says "all" or "everything" while any part is
+  Several states join in this order, one sentence each. "Show Conversations" opens a native menu under the note listing
+  every incomplete conversation of the scope with its limit ("Searched back to 12 March 2024", "History not
+  downloaded", "12 messages can't be read yet") as each item's subtitle, complete, never a sample (C4): "Still
+  Downloading" ("Older messages are searched as they arrive.") then "Can't Be Read Yet" ("Verify this Mac or enter your
+  recovery key to read them."), and choosing a conversation opens it. The note never says "all" or "everything" while any part is
   incomplete (C5). Its date is the oldest message held in the least-covered conversation, month and year before this
   year, day and month this year (C6). Slack has no such note (not seen); it is Fabric's, for end-to-end encryption.
 - **Corrections (T4, T5)** sit under the note (or the count line), 8 pt above the first result, in 13.5 pt
@@ -11420,9 +11422,14 @@ marks the conversation read as Conversation › Mark as Read does, and so does E
 chosen. The New line rests just under the bar, which never covers it, and the bar gives way while the list shows the
 top of its history, which it would cover with nothing to scroll out from under it. The line and the bar stay where they were while
 the messages under them are read, and go together, in one update, once nothing is counted unread or Mark as Read is
-pressed; the rows do not move for either. The unread-above pill gives way to the bar; the other pills sit under it.
+pressed; the rows do not move for either. They stay only while the person may be reading the window (it is key and
+visible with the session unlocked, and no other tab covers the transcript): while it is away they follow what the store
+counts unread at every read, the person's reading on another device included, and the first read once the person is
+back gives the line they read from, which then stays. Coming back after reading elsewhere and new messages puts the line
+over the first of those, never over a message already read (the lead's decision 2026-11-22). The unread-above pill
+gives way to the bar; the other pills sit under it.
 Opening a conversation, hovering and an inactive window mark nothing read, and Mark as Read refuses the click that only
-brings the window forward. Checks: `UnreadSinceBarTests`, `UnreadSinceBarSceneTests`.
+brings the window forward. Checks: `UnreadSinceBarTests`, `UnreadSinceBarSceneTests`, `NewLineFollowsReadsElsewhereTests`.
 
 Row tints ([C40]): the open thread root (3.9), the jump flash (3.8.6) and a pinned message each tint the row's full
 width with their own role and leading bar or line, one at a time in [C40]'s order; hover and
@@ -19171,7 +19178,7 @@ media pane (`preferences/040`, `preferences/045`).
   Downloaded media uses 1.2 GB on this Mac.                               [ Clear Media Cache… ]
   ─────────────────────────────────────────────────────────────────────────────────
   Typing
-  [✓] Correct spelling automatically
+  [ ] Correct spelling automatically
       When this is off, Fabric never replaces a word you typed, and your text replacements from System
       Settings › Keyboard aren't applied either. Misspelt words are still underlined.
   ─────────────────────────────────────────────────────────────────────────────────
@@ -19215,7 +19222,8 @@ media pane (`preferences/040`, `preferences/045`).
   the `DestructiveConsent` the deletion takes (ES 1.5.3, backbone 5.4). Checks: `automaticDownloadLimitAppliesToNewRows`,
   `clearMediaCacheAsksFirst`.
 - Typing (the owner's report of 2026-11-18: no way to turn autocorrect off). "Correct spelling automatically", a
-  checkbox, on by default as the system's own text fields start, with the help text above. It is one choice for every
+  checkbox, off by default (the owner's report 8 of 2026-11-22: a message box never changes a word unasked until the
+  person turns this on; a choice an existing person stored, on or off, is kept), with the help text above. It is one choice for every
   message box of the app (the conversation's, the thread's, an edit in place's), applied at once and kept across
   launches beside the text size. Off, the text system's automatic correction and its text replacement are both off,
   since each changes what was typed without being asked. The red underline and the grammar marks change nothing and

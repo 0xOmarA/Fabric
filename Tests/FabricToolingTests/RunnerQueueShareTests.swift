@@ -68,6 +68,33 @@ struct RunnerQueueShareTests {
         #expect(widths.allSatisfy { $0.last == given }, "\(widths)")
     }
 
+    @Test(arguments: zip(["1", "4"], ["4", "1"]))
+    func aSelectedLaneUsesTheSmallerOfItsReservationAndTheLimiterShare(reserved: String, granted: String) async throws {
+        // Arrange
+        let rig = try await RunnerPrebuiltTests.Rig.make()
+        defer { rig.remove() }
+        let bin = try UnitBundles.make(in: rig.standIns, named: UnitBundles.unit)
+        _ = try await rig.standIns.git(["add", "-A"])
+        _ = try await rig.standIns.git(["commit", "-q", "-m", "Add the test bundles"])
+        let prebuild = try await rig.prebuild()
+        let environment = [
+            "FAKE_SWIFT_BIN_PATH": bin, "FABRIC_UNIT_BUNDLE_WIDTH": "8",
+            "FABRIC_TEST_PROCESS_LIMIT": reserved, "FABRIC_TEST_PROCESSES": granted,
+        ]
+
+        // Act
+        let result = try await rig.suite("unit", "--prebuilt-only", environment: environment)
+        let places = PlaceReplay(standardError: result.standardError, label: "unit", width: 1)
+
+        // Assert
+        #expect(prebuild.status == 0, "\(prebuild.standardError)")
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(result.standardError.contains("test.sh: unit: 5 bundles, at most 1 at a time"))
+        #expect(places.placesOutsideTheWidth.isEmpty, "\(result.standardError)")
+        #expect(try rig.tests().isEmpty)
+        #expect(try rig.builds().count == 1)
+    }
+
     /// `all` divides the share among the suites it runs side by side: three processes run three suites at once, one
     /// process each (the unit suite two, as above), so the run never has more test processes than its share and two.
     /// Each suite's own lines are in its log, which the runner prints on its standard output.

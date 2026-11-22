@@ -130,11 +130,12 @@ package final class ContentPaneSlots {
         filled[slot]
     }
 
-    /// Puts `controller` in `slot`, replacing what it held.
+    /// Puts `controller` in `slot`, replacing what it held. The header precedes the pane in accessibility order,
+    /// so showing a transcript or composer control cannot move the header in the tree.
     package func fill(_ slot: ContentPaneSlot, with controller: NSViewController) {
         clear(slot)
         filled[slot] = controller
-        card.install(controller, above: true)
+        card.install(controller, above: slot != .header)
     }
 
     /// Empties `slot`.
