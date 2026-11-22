@@ -7,9 +7,10 @@ shown and then gone again (fault b); still empty after the wait (fault a, then w
 "Load missing messages" button in its transcript (fault c). It prints one line per conversation and a summary; it
 fails when a conversation is never shown, when shown messages vanish, or when the median time is over a second.
 
-A message's row is known by its text: every seeded body starts with `FR <room index> #<n>`; an encrypted room's rows
-are the app's "can't read yet" rows (`ENCRYPTED_TEXTS`). The first select of the run waits for the first sync's
-listing of the conversation; each later select starts after the previous conversation was read.
+The times are the copy's own: the suite report (`FABRIC_APP_REPORT`) records each time the main transcript's count of
+message rows goes from none to some or back (`transcriptRows`), stamped on CLOCK_UPTIME_RAW, which the row reads
+just before it opens a conversation. A conversation is opened by its cell in the list when the list draws it, else
+by its suggestion under the toolbar search field (the list gives Accessibility only the cells it draws).
 
     scripts/acceptance.sh --only S1 --instance <n>
     S1_SAMPLE=all scripts/acceptance.sh --only S1 --instance <n>     # every one of the 150, not the sample
@@ -31,10 +32,6 @@ import rows_h as h
 import steps
 from kit import Fail, Row, row
 
-# The texts of an encrypted message the device holds no key for (Localization/en.strings, timelineUndecryptable*,
-# timelineAwaitingDecryption).
-ENCRYPTED_TEXTS = ("Unable to decrypt", "Waiting for this message", "Sent before you signed in",
-                   "hasn't received this message's key")
 GAP_BUTTON = "Load missing messages"
 # How long a conversation may take before it counts as slow, and before it counts as empty.
 SHOWN_BOUND = 1.0
@@ -71,14 +68,6 @@ def sample(manifest: Dict[str, Any]) -> List[Dict[str, Any]]:
     chosen = conversations[:30] + [c for c in conversations[30:] if c["index"] % 10 == 0]
     wanted = os.environ.get("S1_SAMPLE", "")
     return chosen[:int(wanted)] if wanted.isdigit() else chosen
-
-
-def messages_shown(texts: List[str], c: Dict[str, Any]) -> int:
-    """How many of the transcript's texts are messages of conversation `c`."""
-    own = f"{first_run_account.PREFIX} {c['index']:03d} #"
-    if c["encrypted"]:
-        return sum(1 for x in texts if any(e in x for e in ENCRYPTED_TEXTS))
-    return sum(1 for x in texts if own in x)
 
 
 class Reading:
