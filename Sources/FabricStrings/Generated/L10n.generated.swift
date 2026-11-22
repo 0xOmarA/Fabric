@@ -4551,6 +4551,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label of the spaces rail.
     case spacesRailLabel
 
+    /// What VoiceOver reads for the placeholder tiles of the spaces rail while its first read has not answered.
+    case spacesRailLoading
+
     /// Accessibility label of a room's member list.
     case memberListLabel
 
@@ -13442,6 +13445,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .spacesRailLabel:
             return L10nTemplate(segments: [
                 .literal("Spaces"),
+            ])
+        case .spacesRailLoading:
+            return L10nTemplate(segments: [
+                .literal("Loading spaces…"),
             ])
         case .memberListLabel:
             return L10nTemplate(segments: [
@@ -29825,6 +29832,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func spacesRailLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.spacesRailLabel, arguments: [])
+    }
+
+    /// What VoiceOver reads for the placeholder tiles of the spaces rail while its first read has not answered.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spacesRailLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.spacesRailLoading, arguments: [])
     }
 
     /// Accessibility label of a room's member list.
