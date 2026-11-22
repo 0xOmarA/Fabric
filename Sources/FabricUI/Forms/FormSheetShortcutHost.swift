@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricComponents
+internal import SwiftUI
 
 /// A sheet button's command, availability and action for the current form state.
 @MainActor
@@ -16,6 +17,17 @@ package struct SheetShortcutAction {
         self.command = command
         self.enabled = enabled
         self.perform = perform
+    }
+}
+
+/// Connects a hosted sheet's controls to the window's native keyboard scope.
+struct FormSheetShortcutHost: View {
+    /// The commands of the displayed form.
+    let actions: [SheetShortcutAction]
+
+    /// Keeps the keyboard scope in place as the form's controls change.
+    var body: some View {
+        NativeFormControl(make: { FormSheetKeyView(frame: .zero) }, update: { $0.show(actions) })
     }
 }
 
@@ -39,11 +51,6 @@ final class FormSheetKeyView: KeyViewLeaf, ShortcutWindowDispatching {
     /// Whether another sheet overlays this form.
     var isUnderSheet: Bool {
         host?.attachedSheet != nil
-    }
-
-    /// Embeds a keyboard scope in the host without adding a visible control.
-    static func control(actions: [SheetShortcutAction]) -> NativeFormControl<FormSheetKeyView> {
-        NativeFormControl { FormSheetKeyView(frame: .zero) } update: { $0.show(actions) }
     }
 
     /// Registers the current state and withdraws controls that left the form.

@@ -103,7 +103,7 @@ package struct ShortcutSettingsView: View {
             help: PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText))
         ) {
             HStack {
-                ShortcutRecorderButton.control(label: ShortcutCatalog.keyLabels(keys, pointer: pointer), commandID: command.id, commandName: name) { key in
+                ShortcutRecorder(label: ShortcutCatalog.keyLabels(keys, pointer: pointer), commandID: command.id, commandName: name) { key in
                     propose([key], for: command)
                 }
                 Spacer()
