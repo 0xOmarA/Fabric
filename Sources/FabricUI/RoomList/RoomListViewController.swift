@@ -742,8 +742,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
         rememberedDisclosures[disclosureScope] = collapsedKeys
         disclosureMemory?.save(disclosureScope, collapsedKeys.sorted())
         model?.setUnreadRows(needsUnreadRows)
+        foldingSection = DisplayOptions.reading(.shared).motion == .reduced ? nil : section
         reloadRows()
+        foldingSection = nil
     }
+
+    /// The section a person is folding or unfolding during this update: its rows slide over 250 ms and its caret turns
+    /// over 150 ms (DESIGN §2.10, B-24); nil for every other update and under Reduce Motion, which swap at once.
+    private var foldingSection: SidebarSectionID?
 
     /// Shows the compact placeholder during first sync, as outstanding rows commit into its slots.
     private func updateLoadingRows(_ model: RoomListModel) {
@@ -992,15 +998,25 @@ package final class RoomListViewController: NSViewController, FrameClient {
             self.focusedHeader = nil
         }
         restoringSelection = .restoring
-        table.beginUpdates()
-        plan.apply(to: table)
-        table.endUpdates()
+        if foldingSection == nil {
+            table.beginUpdates()
+            plan.apply(to: table)
+            table.endUpdates()
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = MotionToken.standard.seconds
+                table.beginUpdates()
+                plan.apply(to: table, animation: [.slideUp, .effectFade])
+                table.endUpdates()
+            }
+        }
         for index in plan.updates {
             switch (rows[index], table.rowView(atRow: index, makeIfNecessary: false)) {
             case (.room(let item, _), let view as RoomListRowView):
                 configure(view, with: item)
             case (.header(let header), let view as SidebarSectionHeaderView):
-                view.configure(header, listSize: environment.listSize)
+                let turn = header.section == foldingSection ? MotionToken.quick.seconds : 0
+                view.configure(header, listSize: environment.listSize, caretTurn: turn)
             default:
                 break
             }
