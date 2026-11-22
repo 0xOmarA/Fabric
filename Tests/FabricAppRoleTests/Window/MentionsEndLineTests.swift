@@ -163,6 +163,8 @@ struct MentionsEndLineTests {
         window.isReleasedWhenClosed = false
         window.contentViewController = list
         window.setContentSize(NSSize(width: 320, height: 600))
+        window.layoutIfNeeded()
+        list.view.layoutSubtreeIfNeeded()
         list.show(
             MentionsListModel(
                 own: OwnDevice(user: open.account.userId, device: open.account.deviceId, account: open.account.key), rooms: .every,

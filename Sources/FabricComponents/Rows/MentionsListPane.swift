@@ -30,6 +30,7 @@ package final class MentionsListPane: NSView {
         self.heading.textColor = ink
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
+        table.autoresizingMask = [.width]
         scrollView.documentView = table
         addSubview(field)
         addSubview(self.heading)
@@ -52,6 +53,10 @@ package final class MentionsListPane: NSView {
         let titleWidth = max(bounds.width - 2 * Self.headerInset, 0)
         heading.frame = CGRect(x: Self.headerInset, y: height + Self.headerBottom, width: titleWidth, height: Self.headingHeight)
         content.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
+        content.layoutSubtreeIfNeeded()
+        if let table = scrollView.documentView as? MentionsTable, table.frame.width != scrollView.contentSize.width {
+            table.setFrameSize(CGSize(width: scrollView.contentSize.width, height: table.frame.height))
+        }
     }
 }
 

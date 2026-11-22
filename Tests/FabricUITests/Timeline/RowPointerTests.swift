@@ -58,7 +58,7 @@ struct RowPointerTests {
         let store = try await ListsStore.make()
         try await store.join(room, name: "Pointer", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(events())
-        let window = TimelineWindow(store: store)
+        let window = TimelineWindow(store: store, manualMotion: true)
         window.timeline.view.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         let model = await window.show(room)
         await window.run { model.backward == .idle && window.scheduler.state == .paused && HoverBarCells.sendPermission(window.timeline.rowContext) == .allowed }
@@ -146,7 +146,7 @@ struct RowPointerTests {
             pointer.move(to: point)
             if name == "outside" {
                 // Out of the window the hover bar lingers (`hoverBarLinger`) before the row lets its look go.
-                await window.run { Self.lit(in: window).isEmpty }
+                await window.time.advance(by: MotionToken.hoverBarLinger.duration)
             }
             looks.append(HoverWork.lookChanges)
             seen.append("\(name): \(Self.lit(in: window)), gutter \(gutter())")

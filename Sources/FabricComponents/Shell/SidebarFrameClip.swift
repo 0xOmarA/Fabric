@@ -42,7 +42,6 @@ package final class SidebarFrameClip: NSView {
     private func updateMask() {
         shape.frame = bounds
         let transform = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: bounds.height)
-        /// The default outline clips to the full pane bounds.
         let path = CGMutablePath()
         path.addPath(outline(shape.bounds, userInterfaceLayoutDirection == .leftToRight), transform: transform)
         shape.path = path

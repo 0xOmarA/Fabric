@@ -66,7 +66,7 @@ extension TimelineViewController {
         pointerReport = report
         let reach = clickReach(at: point)
         let place = pointerPlace(at: point, crossing: nil, reach: reach)
-        guard place != pointerOver else {
+        guard place != pointerOver || (reach == .elsewhere && hoverExit != nil) else {
             return
         }
         pointerOver = place
