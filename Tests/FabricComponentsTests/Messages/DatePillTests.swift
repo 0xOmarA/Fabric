@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -115,6 +116,97 @@ struct DatePillTests {
         #expect(reached == Array(repeating: ["latest", "offline"], count: 4).flatMap { $0 } && view.menuButton == nil)
     }
 
+    /// The 24 pt floating treatment crossfades, then stays put for 1.5 s before a 150 ms departure.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func floatingDateLingersAndFadesWithoutMovingTheButton(appearance: ComponentGalleryAppearance) async throws {
+        // Arrange
+        let pill = Self.pill(appearance)
+        pill.frame = CGRect(x: 0, y: 0, width: 320, height: 41)
+        pill.menuSource = { [[.init("Jump to Latest") {}]] }
+        let layout = pill.measure(label: "Wednesday", top: 8)
+        let clock = ManualClock()
+        let actions = AsyncStream<String>.makeStream()
+        let start = clock.now
+        var next = actions.stream.makeAsyncIterator()
+
+        // Act
+        pill.showFloating(layout, material: .glass, fadeSeconds: 0.15)
+        let glass = try #require(pill.subviews.first { $0 is NSGlassEffectView })
+        let entry = pill.layer?.animation(forKey: "opacity") as? CABasicAnimation
+        let fill = (glass as? NSGlassEffectView)?.contentView?.layer?.animation(forKey: "backgroundColor") as? CABasicAnimation
+        let initialTarget = pill.menuButton?.frame
+        let size = pill.bounds.size
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            let panel = MessageGalleryPictures.panel(CGRect(origin: .zero, size: size))
+            let floating = Self.pill(appearance)
+            floating.menuSource = { [[.init("Jump to Latest") {}]] }
+            floating.frame = panel.bounds
+            floating.showFloating(layout, material: .glass, fadeSeconds: 0)
+            panel.addSubview(floating)
+            return panel
+        })
+        pill.linger(
+            wait: { try await clock.sleep(until: start.advanced(by: .milliseconds(1500)), tolerance: nil) },
+            fade: {
+                actions.continuation.yield("departing")
+                try await clock.sleep(until: start.advanced(by: .milliseconds(1650)), tolerance: nil)
+            },
+            fadeSeconds: 0.15,
+            ended: { actions.continuation.yield("hidden") })
+        await clock.sleepers(atLeast: 1)
+        await clock.advance(by: .milliseconds(1499))
+        let visibleBeforeLingerEnds = !pill.isHidden && pill.menuButton?.frame == initialTarget
+        await clock.advance(by: .milliseconds(1))
+        let departing = await next.next()
+        let exit = pill.layer?.animation(forKey: "opacity") as? CABasicAnimation
+        let displayedDuringDeparture = !pill.isHidden && pill.menuButton == nil && pill.isDeparting
+        await clock.advance(by: .milliseconds(150))
+        let hidden = await next.next()
+        actions.continuation.finish()
+
+        // Assert
+        try MessageGalleryPictures.save(bitmap, as: "floating-date-motion-\(appearance)")
+        #expect(initialTarget == layout.frame && layout.frame.height == 24)
+        #expect(glass.frame == layout.frame)
+        #expect(entry?.duration == 0.15 && fill?.duration == 0.15)
+        #expect(visibleBeforeLingerEnds)
+        #expect(departing == "departing" && displayedDuringDeparture && exit?.duration == 0.15)
+        #expect(hidden == "hidden" && pill.isHidden)
+    }
+
+    /// Reduced transparency uses an opaque capsule, and Reduced Motion removes it without a fade.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func floatingDateCanUseAnInstantOpaqueAlternative(appearance: ComponentGalleryAppearance) async throws {
+        // Arrange
+        let pill = Self.pill(appearance)
+        let size = CGSize(width: 320, height: 41)
+        pill.frame.size = size
+        let layout = pill.measure(label: "Wednesday", top: 8)
+        let completed = AsyncStream<Bool>.makeStream()
+        var phases = completed.stream.makeAsyncIterator()
+
+        // Act
+        pill.showFloating(layout, material: .opaque, fadeSeconds: 0)
+        let glass = try #require(pill.subviews.first { $0 is NSGlassEffectView })
+        let usedOpaquePlate = glass.isHidden && pill.material == .opaque
+        let entry = pill.layer?.animation(forKey: "opacity")
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            let panel = MessageGalleryPictures.panel(CGRect(origin: .zero, size: size))
+            panel.addSubview(pill)
+            return panel
+        })
+        pill.linger(wait: {}, fade: { completed.continuation.yield(false) }, fadeSeconds: 0) {
+            completed.continuation.yield(true)
+            completed.continuation.finish()
+        }
+        let instant = await phases.next()
+
+        // Assert
+        try MessageGalleryPictures.save(bitmap, as: "floating-date-opaque-\(appearance)")
+        #expect(usedOpaquePlate && entry == nil)
+        #expect(instant == true && pill.isHidden)
+    }
+
     /// A new divider must push the pill out of its old day. Hiding it must clear its label while a divider can keep its rule.
     @Test(arguments: ComponentGalleryAppearance.allCases, widths)
     func departingPillClipsAndClears(appearance: ComponentGalleryAppearance, width: CGFloat) throws {
@@ -167,7 +259,7 @@ struct DatePillTests {
             let shadow = DatePillShadow(offset: CGSize(width: 0, height: -1), blur: 2, colour: .black.withAlphaComponent(0.1))
             return DatePillPalette(
                 ink: .labelColor, fill: .windowBackgroundColor, edge: .separatorColor,
-                shadow: appearance.increasedContrast ? nil : shadow)
+                shadow: appearance.increasedContrast ? nil : shadow, floatingFill: .controlBackgroundColor)
         }
     }
 

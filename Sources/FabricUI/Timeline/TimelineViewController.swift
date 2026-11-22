@@ -100,6 +100,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
     /// above the top.
     package let stickyDate: DatePillView = TimelineDatePill.makeView()
+    /// The last clip origin used to place the date; another origin starts a new linger.
+    private var stickyDateScrollTop: CGFloat?
+    /// Prevents an unchanged resting layout from immediately resurrecting the faded pill.
+    private var stickyDateLingerExpired = false
     /// Applies an existing date jump in the window that owns this transcript.
     package var onDatePillJump: (DatePillJump, TimelineModel) -> Void = { _, _ in }
     /// The day dividers whose pills are replaced by the sticky pill or covered by the unread bar.
@@ -426,6 +430,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         unreadInkCover.isHidden = true
         container.addSubview(unreadInkCover)
         stickyDate.menuSource = { [weak self] in self?.datePillActions() ?? [] }
+        stickyDate.didCloseMenu = { [weak self] in self?.placeStickyDate() }
         container.addSubview(stickyDate)
         jumpStatus.retry.target = self
         jumpStatus.retry.action = #selector(retryJump(_:))
@@ -450,6 +455,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
         if scrolling {
+            stickyDateLingerExpired = false
+            stickyDate.cancelLinger()
             model?.keepOpeningPosition()
             loopAlarm.personActed()
         }
@@ -517,6 +524,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.model = model
         self.history = history
         if replaced {
+            resetStickyDate()
             showsFirstRows = false
             environment.media?.releaseAll()
             environment.inlineImages?.releaseAll()
@@ -585,6 +593,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Drops the shown timeline's rows, images, focus and visibility, and tells the attention publisher none is visible.
     private func clear() {
+        resetStickyDate()
         model = nil
         displayed = []
         rowMeasurements = [:]
@@ -1427,6 +1436,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
+    /// A changed conversation releases the old pill, its action and its clock.
+    private func resetStickyDate() {
+        stickyDateScrollTop = nil
+        stickyDateLingerExpired = false
+        stickyDate.show(.hidden)
+    }
+
     /// Places the sticky date pill for the topmost visible day, or hides it (DESIGN C45): it looks back from the first
     /// visible row to that day's divider and on to the next day's, so the work is the day's rows, never the list's. The
     /// divider's own row hides its pill while the sticky one shows its day. As Slack's, the pill floats over the rows
@@ -1437,6 +1453,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         let visible = scrollView.contentView.documentVisibleRect
+        if stickyDateScrollTop != visible.minY {
+            stickyDateScrollTop = visible.minY
+            stickyDateLingerExpired = false
+            stickyDate.cancelLinger()
+        }
         let first = table.rows(in: visible).location
         var placed: (separator: Int, top: CGFloat)?
         if displayed.indices.contains(first), let separator = displayed[...first].lastIndex(where: Self.isDaySeparator) {
@@ -1458,7 +1479,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
             let pill = stickyDate.measure(label: label, top: placed.top)
             let pillInTable = table.convert(pill.frame, from: stickyDate)
             let shows = isLiveScrolling || !visibleTextFrames(near: pillInTable).contains { $0.intersects(pillInTable) }
-            stickyDate.show(shows ? .sticky(pill) : .hidden)
+            if shows, !stickyDateLingerExpired {
+                showStickyDate(pill)
+            } else {
+                stickyDate.show(.hidden)
+            }
         } else {
             stickyDate.show(.hidden)
         }
@@ -1509,6 +1534,32 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return nil
         }
         return covered
+    }
+
+    /// Shares the measured date with the kit and follows its finite resting visibility.
+    private func showStickyDate(_ layout: DatePillLayout) {
+        let display = environment.options.options
+        let material: DatePillView.Material = if model.map(Self.offersDatePresets(in:)) != true {
+            .content
+        } else if display.transparency == .reduced {
+            .opaque
+        } else {
+            .glass
+        }
+        let seconds = display.motion == .reduced ? 0 : MotionToken.quick.seconds
+        stickyDate.showFloating(layout, material: material, fadeSeconds: seconds)
+        guard !isLiveScrolling else { return }
+        let clock = environment.clock
+        let lingerUntil = clock.now().advanced(by: MotionToken.datePillLinger.duration)
+        stickyDate.linger(
+            wait: { try await clock.sleep(until: lingerUntil) },
+            fade: { try await clock.sleep(until: clock.now().advanced(by: MotionToken.quick.duration)) },
+            fadeSeconds: seconds,
+            ended: { [weak self] in
+                guard let self else { return }
+                self.stickyDateLingerExpired = true
+                self.placeStickyDate()
+            })
     }
 
     /// The day dividers whose pills would show through or peek out above the unread bar.

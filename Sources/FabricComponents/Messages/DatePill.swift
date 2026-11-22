@@ -73,15 +73,18 @@ package struct DatePillPalette {
     package let ink: NSColor
     /// The capsule fill.
     package let fill: NSColor
+    /// The solid floating capsule under Reduce Transparency.
+    package let floatingFill: NSColor?
     /// The capsule edge and divider rule.
     package let edge: NSColor
     /// The optional capsule shadow.
     package let shadow: DatePillShadow?
 
     /// Creates the palette from the host's design tokens.
-    package init(ink: NSColor, fill: NSColor, edge: NSColor, shadow: DatePillShadow? = nil) {
+    package init(ink: NSColor, fill: NSColor, edge: NSColor, shadow: DatePillShadow? = nil, floatingFill: NSColor? = nil) {
         self.ink = ink
         self.fill = fill
+        self.floatingFill = floatingFill
         self.edge = edge
         self.shadow = shadow
     }
@@ -146,6 +149,28 @@ package final class DatePillView: NSView {
     private let palette: (NSAppearance) -> DatePillPalette
     /// The most recent presentation.
     package private(set) var presentation = DatePillPresentation.hidden
+    /// The C45 material treatment used only by the floating control.
+    package enum Material: Equatable {
+        /// The divider or a floating pill in a limited conversation.
+        case content
+        /// The native floating glass treatment.
+        case glass
+        /// The solid floating fall-back for Reduce Transparency.
+        case opaque
+    }
+
+    /// The appearance treatment chosen for the current floating placement.
+    package private(set) var material: Material = .content
+    /// The glass is bounded by the same capsule frame as the label and input.
+    private let glass = NSGlassEffectView()
+    /// The date and chevron painted above the native glass.
+    private lazy var glassLabels = DatePillGlassLabels { [weak self] in self?.drawGlassLabels() }
+    /// The date’s pending linger or departure fade.
+    private var departure: Task<Void, Never>?
+    /// Whether a fade is underway and the old button has stopped taking input.
+    package private(set) var isDeparting = false
+    /// A presentation-only crossfade leaving the model frame and clip unchanged.
+    private static let fadeKey = "opacity"
     /// The native command target occupying precisely the visible capsule.
     private let button = DatePillMenuButton(frame: .zero)
     /// The capability-approved sections read when the menu is opened.
@@ -158,6 +183,8 @@ package final class DatePillView: NSView {
     }
     /// Whether the menu is tracking and already owns the press.
     private var menuIsOpen = false
+    /// The host can resume the resting timer after the native menu has dismissed.
+    package var didCloseMenu: (() -> Void)?
     /// Whether the native control is still holding this press inside the pill.
     private var isHeld = false
     /// The gap between the capsule and its native menu.
@@ -171,7 +198,11 @@ package final class DatePillView: NSView {
         self.palette = palette
         super.init(frame: .zero)
         isHidden = true
+        wantsLayer = true
         setAccessibilityElement(false)
+        glass.isHidden = true
+        glass.contentView = glassLabels
+        addSubview(glass)
         button.isHidden = true
         button.isBordered = false
         button.reach = .local
@@ -180,7 +211,7 @@ package final class DatePillView: NSView {
             cell.button = button
             cell.heldDidChange = { [weak self] held in
                 self?.isHeld = held
-                self?.needsDisplay = true
+                self?.refreshInk()
             }
         }
         button.title = ""
@@ -233,8 +264,89 @@ package final class DatePillView: NSView {
             direction: userInterfaceLayoutDirection)
     }
 
+    /// Detaches the same face into the floating treatment; changes to the clip do not start another fade.
+    package func showFloating(_ layout: DatePillLayout, material: Material, fadeSeconds: TimeInterval) {
+        let appearing = presentation.pill == nil || self.material != material
+        if self.material != material {
+            self.material = material
+            refreshGlass()
+        }
+        show(.sticky(layout))
+        if appearing && fadeSeconds > 0 {
+            animateOpacity(from: 0, to: 1, seconds: fadeSeconds)
+            if material == .glass {
+                animateMaterial(seconds: fadeSeconds)
+            }
+        }
+    }
+
+    /// The outgoing content fill dissolves above the native glass without moving its label.
+    private func animateMaterial(seconds: TimeInterval) {
+        let transition = CABasicAnimation(keyPath: "backgroundColor")
+        transition.fromValue = palette(effectiveAppearance).fill.cgColor
+        transition.toValue = NSColor.clear.cgColor
+        transition.duration = seconds
+        transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        glassLabels.layer?.add(transition, forKey: "backgroundColor")
+    }
+
+    /// A clear pill at rest remains in place for the grace period, then releases its native hit target and fades.
+    package func linger(
+        wait: @escaping @MainActor () async throws -> Void, fade: @escaping @MainActor () async throws -> Void,
+        fadeSeconds: TimeInterval, ended: @escaping @MainActor () -> Void
+    ) {
+        guard !menuIsOpen, departure == nil, presentation.pill != nil else { return }
+        departure = Task { @MainActor [weak self] in
+            do {
+                try await wait()
+                guard let self, !Task.isCancelled else { return }
+                if fadeSeconds > 0 {
+                    self.isDeparting = true
+                    self.placeButton()
+                    self.animateOpacity(from: 1, to: 0, seconds: fadeSeconds)
+                    try await fade()
+                    guard !Task.isCancelled else { return }
+                }
+                self.departure = nil
+                self.show(.hidden)
+                ended()
+            } catch {
+                return
+            }
+        }
+    }
+
+    /// Reopening or scrolling cancels the timer without replacing the mounted capsule.
+    package func cancelLinger() {
+        guard departure != nil || isDeparting else { return }
+        departure?.cancel()
+        departure = nil
+        isDeparting = false
+        layer?.removeAnimation(forKey: Self.fadeKey)
+        placeButton()
+    }
+
+    /// Animates the layer’s presentation while leaving placement in the viewport’s hands.
+    private func animateOpacity(from: CGFloat, to: CGFloat, seconds: TimeInterval) {
+        let fade = CABasicAnimation(keyPath: Self.fadeKey)
+        fade.fromValue = from
+        fade.toValue = to
+        fade.duration = seconds
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        if to == 0 {
+            fade.fillMode = .forwards
+            fade.isRemovedOnCompletion = false
+        }
+        layer?.add(fade, forKey: Self.fadeKey)
+    }
+
     /// Replaces the measured presentation at the same view identity.
     package func show(_ presentation: DatePillPresentation) {
+        if case .hidden = presentation {
+            cancelLinger()
+            material = .content
+            layer?.removeAnimation(forKey: Self.fadeKey)
+        }
         guard presentation != self.presentation else {
             return
         }
@@ -245,13 +357,34 @@ package final class DatePillView: NSView {
         } else {
             clipsToBounds = false
         }
+        refreshGlass()
         placeButton()
+        needsDisplay = true
+    }
+
+    /// Fits the native material into the measured capsule rather than the full viewport strip.
+    private func refreshGlass() {
+        guard case .sticky(let pill) = presentation, material == .glass else {
+            glass.isHidden = true
+            glassLabels.layer?.removeAnimation(forKey: "backgroundColor")
+            needsDisplay = true
+            return
+        }
+        glass.frame = pill.frame
+        glass.cornerRadius = pill.frame.height / 2
+        glassLabels.frame = glass.bounds
+        glassLabels.layer?.cornerRadius = glass.cornerRadius
+        if #available(macOS 27.0, *) {
+            glass.effectIsInteractive = true
+        }
+        glass.isHidden = false
+        glassLabels.needsDisplay = true
         needsDisplay = true
     }
 
     /// Gives the native control the exact rectangle and name used by the painted face.
     private func placeButton() {
-        guard menuSource != nil, let pill = presentation.pill else {
+        guard !isDeparting, menuSource != nil, let pill = presentation.pill else {
             button.isHidden = true
             return
         }
@@ -279,12 +412,14 @@ package final class DatePillView: NSView {
             }
         }
         guard !menu.items.isEmpty else { return }
+        cancelLinger()
         menuIsOpen = true
-        needsDisplay = true
+        refreshInk()
         defer {
             menuIsOpen = false
             isHeld = false
-            needsDisplay = true
+            refreshInk()
+            didCloseMenu?()
         }
         menuPresenter(menu, CGPoint(x: pill.frame.minX, y: pill.frame.maxY + Self.menuGap), self)
     }
@@ -298,7 +433,13 @@ package final class DatePillView: NSView {
     /// Ink follows the effective appearance, including while the view is reused.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        refreshInk()
+    }
+
+    /// Refreshes the face whether the label is on the transcript or on its floating material.
+    private func refreshInk() {
         needsDisplay = true
+        glassLabels.needsDisplay = true
     }
 
     /// Paints the divider rule and pill in that order, using the measured rectangles.
@@ -311,7 +452,20 @@ package final class DatePillView: NSView {
         guard let pill = presentation.pill else {
             return
         }
+        guard glass.isHidden else { return }
         drawShell(at: pill.frame, colours: colours)
+        drawChevron(at: pill.chevronFrame, ink: colours.ink)
+        drawLabel(pill, ink: colours.ink)
+    }
+
+    /// The material hosts the same glyphs at the exact same points as its content counterpart.
+    private func drawGlassLabels() {
+        guard let pill = presentation.pill, let context = NSGraphicsContext.current?.cgContext else { return }
+        let colours = palette(NSAppearance.currentDrawing())
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.translateBy(x: -pill.frame.minX, y: -pill.frame.minY)
+        drawEdge(at: pill.frame, colours: colours)
         drawChevron(at: pill.chevronFrame, ink: colours.ink)
         drawLabel(pill, ink: colours.ink)
     }
@@ -327,9 +481,9 @@ package final class DatePillView: NSView {
     /// Fills the capsule and draws the edge inside its measured bounds.
     private func drawShell(at frame: CGRect, colours: DatePillPalette) {
         let radius = frame.height / 2
-        let halfEdge = DatePillMetrics.ruleHeight / 2
         let shell = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
-        colours.fill.setFill()
+        let fill = material == .opaque ? colours.floatingFill ?? colours.fill : colours.fill
+        fill.setFill()
         if let shadow = colours.shadow, let context = NSGraphicsContext.current?.cgContext {
             context.saveGState()
             context.setShadow(offset: shadow.offset, blur: shadow.blur, color: shadow.colour.cgColor)
@@ -337,9 +491,15 @@ package final class DatePillView: NSView {
             context.restoreGState()
         }
         shell.fill()
+        drawEdge(at: frame, colours: colours)
+    }
+
+    /// Keeps the capsule legible in either placement and distinguishes a held press.
+    private func drawEdge(at frame: CGRect, colours: DatePillPalette) {
+        let halfEdge = DatePillMetrics.ruleHeight / 2
         (isHeld || menuIsOpen ? colours.ink : colours.edge).setStroke()
         let inset = frame.insetBy(dx: halfEdge, dy: halfEdge)
-        let insideRadius = max(radius - halfEdge, 0)
+        let insideRadius = max(frame.height / 2 - halfEdge, 0)
         let edge = NSBezierPath(roundedRect: inset, xRadius: insideRadius, yRadius: insideRadius)
         edge.lineWidth = DatePillMetrics.ruleHeight
         edge.stroke()
@@ -407,4 +567,30 @@ private final class DatePillMenuCell: NativeHeldButtonCell {
     override func accessibilityPerformPress() -> Bool {
         button?.accessibilityPerformPress() == true
     }
+}
+
+/// Passive labels inside the native floating treatment.
+private final class DatePillGlassLabels: NSView {
+    /// Draws the date and chevron in their measured positions.
+    private let paint: () -> Void
+
+    /// The glass uses the date component’s measured label painter.
+    init(_ paint: @escaping () -> Void) {
+        self.paint = paint
+        super.init(frame: .zero)
+        wantsLayer = true
+        setAccessibilityElement(false)
+    }
+
+    /// Created by its date capsule only.
+    required init?(coder: NSCoder) { nil }
+
+    /// Labels use the top-leading coordinates of the inline pill.
+    override var isFlipped: Bool { true }
+
+    /// Draws the current date and chevron above the native material.
+    override func draw(_ dirtyRect: NSRect) { paint() }
+
+    /// The native button above this surface handles input.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
