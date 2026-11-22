@@ -142,7 +142,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate {
     /// Records a built menu; the View, Conversation and Help menus get this bar as their delegate.
     func adopt(_ built: NSMenu, as role: MenuRole) {
         switch role {
-        case .view, .conversation, .help:
+        case .view, .conversation, .favourites, .help:
             built.delegate = self
             for item in built.items {
                 baseTitles[ObjectIdentifier(item)] = item.title
@@ -163,10 +163,16 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate {
             return
         }
         updates += 1
+        let favourites = menus[.favourites]
         for item in menu.items {
             if item.identifier == Self.accountsIdentifier {
                 item.submenu = facts?.menuBarAccounts()
                 item.isHidden = item.submenu == nil
+                continue
+            }
+            if let favourites, item.submenu === favourites {
+                menuNeedsUpdate(favourites)
+                item.isHidden = favourites.items.allSatisfy { $0.isHidden || $0.isSeparatorItem }
                 continue
             }
             let subject: MenuBarItem

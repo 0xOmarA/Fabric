@@ -1,4 +1,3 @@
-internal import FabricTextLayout
 internal import QuartzCore
 
 // Generated from DESIGN.md 2.2 by the W14.16 token generator, then reviewed; `designTokensMatchTheSpecTables` reads
@@ -318,7 +317,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .senderName: TextStyle(15, .black, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(22))
         case .messageBody: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
         case .messageEmojiOnly:
-            TextStyle(CGFloat(RichMessageTypography.largeEmojiPointSize), .regular, scaling: .transcript, lineHeight: .exact(CGFloat(RichMessageTypography.largeEmojiLineHeight)))
+            TextStyle(28, .regular, scaling: .transcript, lineHeight: .exact(34))
         case .messageEmote: TextStyle(15, .regular, slant: .italic, scaling: .transcript, lineHeight: .exact(22))
         case .messageNotice: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
         case .messageTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))

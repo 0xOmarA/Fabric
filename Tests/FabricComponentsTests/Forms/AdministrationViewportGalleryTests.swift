@@ -28,12 +28,18 @@ struct AdministrationViewportGalleryTests {
         FormGalleryBackdrop.show(behind: card, appearance: appearance)
         for item in [heading, body, notice, done] as [NSView] { card.addSubview(item) }
 
+        body.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            body.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 24),
+            body.widthAnchor.constraint(equalToConstant: width),
+            body.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -72),
+        ])
+
         // Act
         body.show(entries, parentHeight: height)
         let openedHeight = body.visibleHeight
         let size = CGSize(width: 480, height: chrome + openedHeight)
         heading.frame = CGRect(x: 24, y: size.height - 49, width: width, height: 26)
-        body.frame = CGRect(x: 24, y: 72, width: width, height: openedHeight)
         notice.frame = CGRect(x: 24, y: 50, width: width, height: 17)
         done.frame = CGRect(x: 362, y: 14, width: 94, height: 30)
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
@@ -51,6 +57,9 @@ struct AdministrationViewportGalleryTests {
         #expect(visible.intersects(last.convert(last.bounds, to: document)))
         #expect(done.frame == footerFrame && done.frame.maxY < body.frame.minY)
         #expect(heading.frame.minY > body.frame.maxY)
+        let lines = entries.compactMap { $0 as? AppKitFormMetadataView }.flatMap { [$0.heading, $0.activity].compactMap { $0 } }
+        #expect(lines.count == 2 * count)
+        #expect(lines.allSatisfy { GalleryInk.trailingExtent(of: $0) >= $0.attributedStringValue.size().width - 2 })
     }
 
     /// Full and sparse rows keep clipped values available through their tooltips and VoiceOver.

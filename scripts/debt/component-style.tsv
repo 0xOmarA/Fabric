@@ -37,7 +37,6 @@ Sources/FabricTextLayout/Style/Typeface.swift	1	letbaseSize:CGFloat=13
 Sources/FabricUI/Details/DetailsMembersView.swift	1	letpagingMargin=20
 Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	2	size:12.5
 Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	1	size:13
-Sources/FabricUI/Forms/Admin/ServerAdministrationSheet.swift	1	width:480
 Sources/FabricUI/Forms/Banners/QuitAlert.swift	1	height:10
 Sources/FabricUI/Forms/Banners/QuitAlert.swift	1	height:24
 Sources/FabricUI/Forms/Banners/QuitAlert.swift	1	letwidth:CGFloat=480

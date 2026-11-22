@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricPresentation
+internal import FabricStrings
 
 /// What the Dock menu lists, in order (DESIGN.md 3.28.2), from what each signed-in account's store says.
 ///
@@ -59,7 +60,7 @@ nonisolated package enum DockMenuContent {
         if several {
             entries.append(
                 .showAllMentions(
-                    .accounts(facts.accounts.map { account in DockAccountChoice(account: account.key, name: account.name, user: account.user, enabled: account.standing == .readable) })
+                    .accounts(facts.accounts.map { account in DockAccountChoice(account: account.key, name: account.name, user: account.user, standing: account.standing) })
                 ))
         } else if let only = facts.accounts.first {
             entries.append(.showAllMentions(.single(account: only.key, enabled: only.standing == .readable)))
@@ -196,17 +197,32 @@ nonisolated package struct DockAccountChoice: Sendable, Equatable {
     package let account: AccountKey
     /// Its display name, or its user ID.
     package let name: String
-    /// Its user ID, the item's subtitle.
+    /// Its user ID.
     package let user: UserId
-    /// Whether its Mentions view can open now.
-    package let enabled: Bool
+    /// Whether its store reads, or why it cannot be chosen now.
+    package let standing: DockAccountStanding
 
     /// A choice from its parts.
-    package init(account: AccountKey, name: String, user: UserId, enabled: Bool) {
+    package init(account: AccountKey, name: String, user: UserId, standing: DockAccountStanding) {
         self.account = account
         self.name = name
         self.user = user
-        self.enabled = enabled
+        self.standing = standing
+    }
+
+    /// Whether its Mentions view can open now.
+    package var enabled: Bool {
+        standing == .readable
+    }
+
+    /// The item's second line, naming the account once (C-222): the user ID under a display name, nothing under a title
+    /// that is already the ID, and why an account cannot be chosen, Locked or not readable now, in place of the ID.
+    package var subtitle: String? {
+        switch standing {
+        case .readable: name == user.rawValue ? nil : user.rawValue
+        case .locked: L10n.dockAccountLocked()
+        case .storeUnavailable: L10n.dockAccountUnreadable()
+        }
     }
 }
 

@@ -274,7 +274,7 @@ final class CardRowWindow {
         return CardRowPass(
             stops: stops, atRest: atRest, seen: seen, hands: hands, after: after, handAfter: cursor.shown,
             hovered: try drawn([.cardBackground], over: FabricColor.color(.fixed(.rowHover))),
-            chosen: try drawn([.cardBackground], over: FabricColor.color(.fixed(.selectedCardTint))), rest: try drawn([.cardBackground], over: .clear))
+            chosen: try drawn([.cardBackground], over: FabricColor.color(.fixed(chosenTint))), rest: try drawn([.cardBackground], over: .clear))
     }
 
     /// Moves the pointer to `point` (window coordinates).

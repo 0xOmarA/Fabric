@@ -28,8 +28,7 @@ struct NewMessagePaneTests {
         // Arrange
         let scene = try await Self.typed("")
         let field = scene.pane.field
-        let fieldParent = unsafe field.superview
-        let header = try #require(fieldParent)
+        let header = try #require(Self.parent(of: field, under: scene.pane.view))
         let label = try #require(header.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == L10n.newMessageTo() })
 
         // Act
@@ -44,6 +43,15 @@ struct NewMessagePaneTests {
         #expect(label.font == field.input.font)
         #expect(abs(caption - entry) <= 0.5)
         #expect(field.lineCount > 1 && abs(wrappedCaption - caption) <= 0.5)
+    }
+
+    /// The view under `root` whose subviews hold `child`, found top down: `NSView.superview` is an `unowned(unsafe)`
+    /// reference, which strict memory safety refuses outside an unsafe island.
+    private static func parent(of child: NSView, under root: NSView) -> NSView? {
+        if root.subviews.contains(where: { $0 === child }) {
+            return root
+        }
+        return root.subviews.lazy.compactMap { parent(of: child, under: $0) }.first
     }
 
     /// A native control's first baseline in its parent's coordinates.
