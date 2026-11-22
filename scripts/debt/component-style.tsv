@@ -47,10 +47,7 @@ Sources/FabricUI/Forms/FormHosting.swift	2	height:640
 Sources/FabricUI/Forms/FormHosting.swift	1	letinset:CGFloat=20
 Sources/FabricUI/Forms/FormHosting.swift	3	padding(32
 Sources/FabricUI/Forms/FormHosting.swift	2	width:820
-Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift	1	height:20
 Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift	1	spacing:6
-Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift	1	spacing:8
-Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift	1	width:20
 Sources/FabricUI/Forms/Prompts/PromptSheet.swift	1	letwidth:CGFloat=480
 Sources/FabricUI/Forms/Prompts/PromptSheet.swift	1	spacing:4
 Sources/FabricUI/Forms/Rooms/ConversationActivitySheet.swift	1	spacing:12
