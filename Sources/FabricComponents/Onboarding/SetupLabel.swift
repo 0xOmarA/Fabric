@@ -16,6 +16,11 @@ open class SetupFormLabel: NSTextField {
         attributedStringValue = text
     }
 
+    /// A label of plain text in one font and ink, using the same native measurement as an attributed label.
+    package convenience init(text: String, font: NSFont, ink: NSColor, lines: Int = 0) {
+        self.init(text: NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: ink]), lines: lines)
+    }
+
     /// Labels are built in code only.
     public required init?(coder: NSCoder) {
         nil

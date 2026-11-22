@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import FabricAPI
 import FabricAppRole
 import FabricCore
@@ -548,6 +549,157 @@ struct SearchPageWindowTests {
         #expect(submitted.closed && submitted.query == "another query")
     }
 
+    /// Waiting, empty and failed lookups each tell the reader what is visible and what they can do.
+    @Test func aFacetDistinguishesWaitingEmptyAndFailedLookups() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource())
+        let delay = ClockFreeLatch()
+        defer { delay.open() }
+        let source = HeldFacetSearch(first: delay, person: AppScene.alice)
+        await open.scene.settled {
+            open.window.useSearchResultsPage(source: source, today: { Date(timeIntervalSince1970: 1_700_100_000) }, calendar: Self.utc)
+        }
+        let search = try #require(open.window.search)
+        let page = search.page
+        await open.scene.settled { search.search(for: "message") }
+        let chip = try #require(page.chips.first { $0.role == .in })
+        page.openFacet(.conversations, under: chip)
+        let picker = try #require(page.popover)
+        await page.model.settled()
+
+        // Act
+        picker.field.stringValue = "missing"
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        await open.scene.settle { delay.heldCount == 1 }
+        let waiting = (picker.lookupStatus, picker.frame)
+        delay.open()
+        await page.model.settled()
+        let empty = (picker.lookupStatus, picker.frame, picker.rows.isEmpty)
+        picker.field.stringValue = "offline"
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        await page.model.settled()
+        let failed = picker.lookupStatus
+        let retry = try #require(picker.lookupRetry)
+        retry.performClick(nil)
+        let retried = picker.lookupStatus == "Searching…" && picker.field.stringValue == "offline"
+        await page.model.settled()
+        let query = page.model.text.text
+        await open.close()
+
+        // Assert
+        #expect(waiting.0 == "Searching…")
+        #expect(empty.0 == "Nothing turned up" && empty.2)
+        #expect(waiting.1 == empty.1)
+        #expect(failed == "Search isn't available right now." && retried && query == "message")
+    }
+
+    /// The active picker takes Tab first and keeps the same choice focused across repeated answers.
+    @Test func aFacetKeepsItsKeyboardFocusThroughRefreshAndDismissal() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let window = try #require(open.window.window as? ShellWindow)
+        window.keyboardNavigation = { true }
+        let page = try await Self.usePage(in: open, query: "message")
+        let chip = try #require(page.chips.first { $0.role == .from })
+        page.openFacet(.people, under: chip)
+        let picker = try #require(page.popover)
+        await page.model.settled()
+        let enteredEditor = window.firstResponder === picker.field.currentEditor()
+        let value = SearchFacetValue(value: AppScene.alice.rawValue, name: "Alice", mark: .person(AppScene.alice), recent: true)
+        picker.show([value], chosen: [])
+        window.layoutIfNeeded()
+        let row = try #require(picker.rows.first)
+
+        // Act
+        window.selectKeyView(following: picker.field)
+        let tabReachedChoice = window.firstResponder === row.checkbox
+        picker.show([value], chosen: [value.value])
+        let choiceKeptFocus = picker.rows.first === row && window.firstResponder === row.checkbox && row.checkbox.state == .on
+        picker.show([], chosen: [])
+        let removedChoiceReturnedToEditor = window.firstResponder === picker.field.currentEditor()
+        let dismissed = page.dismissFacetByEscape()
+        let openerRegainedFocus = window.firstResponder === chip
+        await open.close()
+
+        // Assert
+        #expect(enteredEditor && tabReachedChoice && choiceKeptFocus)
+        #expect(removedChoiceReturnedToEditor && dismissed && openerRegainedFocus)
+    }
+
+    /// A pending older edit may neither leave its actions enabled nor replace the already displayed newer answer.
+    @Test(arguments: [SearchFilterFacet.people, .conversations])
+    func aLateFacetReplyCannotReplaceChoicesForTheCurrentEdit(facet: SearchFilterFacet) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource())
+        let delay = ClockFreeLatch()
+        defer { delay.open() }
+        let source = HeldFacetSearch(first: delay, person: AppScene.alice)
+        await open.scene.settled {
+            open.window.useSearchResultsPage(source: source, today: { Date(timeIntervalSince1970: 1_700_100_000) }, calendar: Self.utc)
+        }
+        let search = try #require(open.window.search)
+        let page = search.page
+        await open.scene.settled { search.search(for: "message") }
+        let role: SearchChipRole = facet == .people ? .from : .in
+        let chip = try #require(page.chips.first { $0.role == role })
+        page.openFacet(facet, under: chip)
+        let picker = try #require(page.popover)
+        await open.scene.settle { picker.rows.map(\.value.name) == ["Initial choice"] }
+
+        // Act
+        picker.field.stringValue = "r"
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        let cleared = picker.rows.isEmpty
+        await open.scene.settle { delay.heldCount == 1 }
+        picker.field.stringValue = "river"
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        await open.scene.settle { picker.rows.map(\.value.name) == ["River plans"] }
+        delay.open()
+        await page.model.settled()
+        let displayed = picker.rows.map(\.value.name)
+        let unchangedQuery = page.model.text.text
+        await open.close()
+
+        // Assert
+        #expect(cleared)
+        #expect(displayed == ["River plans"])
+        #expect(unchangedQuery == "message")
+    }
+
+    /// Stored results measure their matched words in the special ink and face without restyling the conversation's cache.
+    @Test func aStoredSearchHitShapesItsHighlightSeparatelyFromTheTranscript() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let page = try await Self.usePage(in: open, query: "message")
+        let card = try #require(page.cards.first)
+        let rows = try #require(page.messageRows)
+        let key = rows.timeline(of: card.result.record.room)
+        let item = try #require(page.model.items[card.result.record.event])
+        let width = try LayoutWidth(points: Double(SearchPageCardView.rowTextWidth(card.frame.width)))
+
+        // Act
+        await open.scene.settle { card.row.textView.text != nil }
+        let marked = try #require(card.row.textView.text)
+        let normalRow = try #require(rows.textLayout.textRow(for: item, width: width))
+        _ = rows.textLayout.prepareNow(normalRow, in: key)
+        let normal = try #require(rows.textLayout.preparedText(of: item, in: key, width: width))
+        let match = (marked.attributedString.string as NSString).range(of: "message")
+        try #require(match.location != NSNotFound && match.location < normal.attributedString.length)
+        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+        let firstMatched = NSRange(location: match.location, length: 1)
+        let markedFont = marked.attributedString.fontAttributes(in: firstMatched)[fontKey] as? NSFont
+        let plainFont = normal.attributedString.fontAttributes(in: firstMatched)[fontKey] as? NSFont
+        let semibold = markedFont.map { Typeface.font(weight: .semibold, slant: .upright, size: $0.pointSize) }
+        await open.close()
+
+        // Assert
+        #expect(marked.lines.flatMap(\.inkSegments).contains { $0.role?.rawValue == "searchMatch" })
+        #expect(normal.lines.flatMap(\.inkSegments).allSatisfy { $0.role?.rawValue != "searchMatch" })
+        #expect(markedFont?.pointSize == plainFont?.pointSize)
+        #expect(markedFont?.fontName == semibold.map { CTFontCopyPostScriptName($0) as String })
+        #expect(markedFont?.fontName != plainFont?.fontName)
+    }
+
     /// Puts the new page in `open`'s window over the messages its store holds and searches `query` from the field.
     static func usePage(in open: OpenWindow, query: String) async throws -> SearchResultsPageController {
         try await usePage(in: open, corpus: try corpus(of: open.rooms, messages: 40), query: query) { $0.cards.count == 30 }
@@ -613,6 +765,43 @@ struct SearchPageWindowTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         return calendar
+    }
+}
+
+/// The short facet edit answers only after the more precise answer has reached the picker.
+private struct HeldFacetSearch: SearchResultsSource {
+    /// Holds the older facet lookup.
+    let first: ClockFreeLatch
+    /// The stand-in sender used by the people picker.
+    let person: UserId
+
+    /// The results are deliberately empty, since this exercises only the facet lookup.
+    func page(_ request: SearchPageRequest) async throws(SearchPageFailure) -> SearchResultsPage {
+        SearchResultsPage(items: [])
+    }
+
+    /// This filter test has no hits to count.
+    func counts(_ request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchResultKind: SearchCount] { [:] }
+
+    /// The source offers no spelling substitutions.
+    func corrections(of term: String) async -> [String] { [] }
+
+    /// Allows the broader response to land after the narrower one.
+    func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchFacetValue] {
+        let name: String
+        switch typed {
+        case "r":
+            guard await first.pass() == .opened else { return [] }
+            name = "Earlier choice"
+        case "river": name = "River plans"
+        case "missing":
+            _ = await first.pass()
+            return []
+        case "offline": throw .unavailable
+        default: name = "Initial choice"
+        }
+        let mark: SearchFacetMark = facet == .people ? .person(person) : .room(.publicRoom)
+        return [SearchFacetValue(value: name, name: name, mark: mark, recent: false)]
     }
 }
 

@@ -14,6 +14,22 @@
 -->
 <plist version="1.0">
 <dict>
+	<key>roomSummaryWithMentions</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%3$#@mentions@</string>
+		<key>mentions</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>New messages in %1$@: %2$d, including %3$d mention</string>
+			<key>other</key>
+			<string>New messages in %1$@: %2$d, including %3$d mentions</string>
+		</dict>
+	</dict>
 	<key>quitDraftsNotSavedQuestion</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

@@ -4,6 +4,7 @@ package import FabricE2EE
 package import FabricRuntime
 package import FabricSync
 package import FabricWork
+package import Foundation
 
 /// The one banner above the timeline (ES 1.8.11): of everything wrong, the most severe, with exactly one action.
 ///
@@ -47,6 +48,8 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     /// The server refused a change of the person's settings while no pane followed it (DC 13.2, C54): a tier-2 line the
     /// person closes, which stays this launch so a refusal is never lost to a closed pane (`RefusedDocumentEdits`).
     case changeNotSaved(RefusedChange)
+    /// A forward whose originating conversation or thread is no longer visible.
+    case forwardFailure(ForwardFailureNotice)
 
     /// The banner's one action.
     package var action: BannerAction {
@@ -62,6 +65,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .identityChanged, .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou:
             .openSettings(.privacyAndSecurity)
         case .changeNotSaved: .none
+        case .forwardFailure(let notice): notice.offersRetry ? .retryForward(notice.id) : .none
         }
     }
 
@@ -189,6 +193,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
             identity(of: facts.identity), encryptionSetup(of: facts),
         ]
         return storage + delivery + others.compactMap { $0 } + facts.refusals.map(HealthBanner.changeNotSaved)
+            + facts.forwardFailures.map(HealthBanner.forwardFailure)
     }
 
     /// The three tiers of the facts (DESIGN.md 3.20.1, 3.20.4; MAP §20): the highest-ranked tier-3 fact is the
@@ -239,7 +244,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery: .act
         case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .waiting
         case .identityChanged: .card
-        case .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou, .changeNotSaved: .act
+        case .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou, .changeNotSaved, .forwardFailure: .act
         }
     }
 
@@ -260,6 +265,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .recoveryNotSetUp, .recoveryKeyNotSaved: 91
         case .backupKeyNotHere: 92
         case .changeNotSaved: 93
+        case .forwardFailure: 94
         case .offline: 0
         case .ownershipBlocked: 3
         case .sealingKeyWaiting: 4
@@ -323,6 +329,8 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     package let now: ContinuousClock.Instant
     /// The changes of the person's settings the server refused while no pane followed them, oldest first.
     package let refusals: [RefusedChange]
+    /// The closed-source forwards whose outcomes are still shown in this account.
+    package let forwardFailures: [ForwardFailureNotice]
 
     /// Facts from their parts. `problems` defaults to the one problem `delivery` shows and `catchingUp` to its catch-up;
     /// the window passes every problem and the catch-up the health board holds, and whether it shows the opening wait
@@ -330,9 +338,10 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     package init(
         session: SessionPresentation, delivery: DeliveryHealth, connectivity: ConnectivityFact, identity: OwnIdentityState,
         now: ContinuousClock.Instant, problems: [DeliveryProblem]? = nil, catchingUp: CatchUpProgress? = nil, encryption: EncryptionSetup? = nil,
-        opening: Bool = false, refusals: [RefusedChange] = []
+        opening: Bool = false, refusals: [RefusedChange] = [], forwardFailures: [ForwardFailureNotice] = []
     ) {
         self.refusals = refusals
+        self.forwardFailures = forwardFailures
         self.opening = opening
         self.encryption = encryption
         self.session = session
@@ -351,7 +360,24 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     package func advanced(by elapsed: Duration) -> BannerFacts {
         BannerFacts(
             session: session, delivery: delivery, connectivity: connectivity, identity: identity, now: now.advanced(by: elapsed), problems: problems,
-            catchingUp: catchingUp, encryption: encryption, opening: opening, refusals: refusals)
+            catchingUp: catchingUp, encryption: encryption, opening: opening, refusals: refusals, forwardFailures: forwardFailures)
+    }
+}
+
+/// The locally displayed failure and its available remedy, with routing kept in the account session.
+nonisolated package struct ForwardFailureNotice: Sendable, Equatable {
+    /// The operation that can be dismissed or retried.
+    package let id: UUID
+    /// The failure and the selected destination, if one was chosen.
+    package let text: String
+    /// Whether an explicit retry can use the existing forward route.
+    package let offersRetry: Bool
+
+    /// Supplies the resolved feedback to the account notice surface.
+    package init(id: UUID, text: String, offersRetry: Bool) {
+        self.id = id
+        self.text = text
+        self.offersRetry = offersRetry
     }
 }
 
@@ -448,6 +474,8 @@ nonisolated package enum BannerAction: Sendable, Equatable {
     case reauthenticate
     /// Opens the retired-session sheet.
     case reviewRetiredSession
+    /// Repeats the failed preparation of one forward in this account.
+    case retryForward(UUID)
 }
 
 /// The banner chosen, or none.

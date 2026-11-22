@@ -205,6 +205,36 @@ struct MessageMenuReceiptsTests {
         #expect(theirs.items.map(\.title) == ["Copy"])
     }
 
+    /// A failed snapshot leaves the same disabled receipt row at the same menu position.
+    @Test func failedReceiptReadLeavesAnUnavailableRow() async throws {
+        // Arrange
+        let menu = NSMenu()
+        menu.addItem(NSMenuItem(title: "Copy", action: nil, keyEquivalent: ""))
+        let item = try Self.message("$receipt:example.org", from: Self.alice)
+        let section = try #require(MessageMenuReceipts.append(to: menu, item: item, times: Self.listsTimes, today: .unknown))
+        let original = try #require(section.seenBy)
+        let position = menu.index(of: original)
+        let reader = MessageReadersReading(room: try RoomId("!room:example.org"), thread: .main, account: Self.me, readers: BusyReceiptReader())
+        let event = try #require(MessageMenuReceipts.seenEvent(of: item))
+
+        // Act
+        section.fill(await reader.readers(of: event), times: Self.listsTimes, today: .unknown, target: NSObject(), selector: #selector(NSObject.copy))
+
+        // Assert
+        #expect(section.seenBy === original && menu.index(of: original) == position)
+        #expect(original.title == "Read receipts unavailable" && !original.isEnabled && original.submenu == nil)
+    }
+
+    /// The receipt read cannot obtain a store snapshot.
+    nonisolated private struct BusyReceiptReader: SnapshotReading {
+        /// Reports a transient failure on the first read without running the body.
+        func read<Value: Sendable>(
+            _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
+        ) async throws(StoreFailure) -> Versioned<Value> {
+            throw .busy
+        }
+    }
+
     /// The section's separator shows only after a visible item, so a menu never starts with one: on a message on its
     /// way whose menu has nothing else to show (its one item hidden), the separator is hidden and the delivery row leads;
     /// after a visible item it shows. A store that cannot say who read the account's own message takes out Seen by

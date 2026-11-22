@@ -34,6 +34,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case hairline
     /// 2.6.6; used by C35, C40, C50, C57, C61, C67
     case rowHover
+    /// The held face on a native member row.
+    case rowPressed
     /// 2.6.6; used by C46 removal tile, C58 "@room" tile, C63, C64 room tiles and the "On server" chip
     case tileFill
     /// 2.6.6; used by C67 outlined buttons and sheet fields, C69
@@ -438,7 +440,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .filterChipChosen: ColourDefinition(.hex(0x1264A3), .hex(0x499FCD), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .filterChipChosenText: ColourDefinition(.hex(0xFFFFFF), .hex(0x0B0100), .hex(0xFFFFFF), .hex(0x0B0100))
         case .prefsNavHover: ColourDefinition(.hex(0xF4F4F4), .hex(0x2B2F32), .hex(0xEBEBEB), .hex(0x33373B))
-        case .suggestionPressed: ColourDefinition(.black(0.10), .white(0.10), .black(0.16), .white(0.16))
+        case .suggestionPressed, .rowPressed: ColourDefinition(.black(0.10), .white(0.10), .black(0.16), .white(0.16))
         case .prefsNavGlyph: ColourDefinition(.hex(0x575757), .hex(0xB4B7BB), .hex(0x404040), .hex(0xCCCFD3))
         case .prefsNavText: ColourDefinition(.hex(0x0F0F0F), .hex(0xFFFFFF), .hex(0x000000), .hex(0xFFFFFF))
         case .prefsChoiceFill: ColourDefinition(.hex(0x0076FF), .hex(0xA0C2F6), .hex(0x005FCC), .hex(0xB5D1FA))

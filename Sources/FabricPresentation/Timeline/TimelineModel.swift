@@ -1068,6 +1068,17 @@ package final class TimelineModel: Observable {
         askDateJump(DateJumpRequest(day: day, instant: instant, direction: direction), number: number)
     }
 
+    /// Resolves D51's The Very Beginning from the first server timestamp, without applying a local time zone.
+    package func focusAtBeginning() {
+        dateJumps &+= 1
+        guard Self.offersJumpToDate(capabilities.current) else {
+            setDateJump(.notOffered)
+            return
+        }
+        let start = Date(timeIntervalSince1970: 0)
+        askDateJump(DateJumpRequest(day: start, instant: ServerInstant(milliseconds: 0), direction: .forward), number: dateJumps)
+    }
+
     /// Reads again at the next frame (after a failure); a focused event still not placed is asked for again.
     package func refresh() {
         focusRequest = .notAsked
@@ -2176,7 +2187,7 @@ extension HistoryGap {
 
 /// The way a reader meets a gap: scrolling up toward older rows (the gap above what they read) or down toward newer ones
 /// (the gap below).
-package enum ReadingDirection: Sendable, Hashable {
+nonisolated package enum ReadingDirection: Sendable, Hashable {
     /// Toward older rows.
     case up
     /// Toward newer rows.

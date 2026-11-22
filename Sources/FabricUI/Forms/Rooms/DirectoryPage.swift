@@ -322,7 +322,7 @@ package final class DirectoryPageController: NSViewController {
             text.alignment = .center
             views.append(Self.centered([text]))
         } else if state.activity == .searching && state.rooms.isEmpty {
-            views.append(Self.container(rows: (0..<6).map { _ in SkeletonRowView() }))
+            views.append(Self.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
         } else if !state.rooms.isEmpty {
             let roomRows = state.rooms.map { room in
                 let refusal = state.noticeRoom == room.id ? state.notice.map(RoomCopy.notice) : nil
@@ -342,7 +342,7 @@ package final class DirectoryPageController: NSViewController {
             }
             var rows: [NSView] = roomRows
             if state.activity == .loadingMore {
-                rows += (0..<3).map { _ in SkeletonRowView() }
+                rows += (0..<3).map { _ in makeDirectoryLoadingRow() }
             }
             let list = Self.container(rows: rows)
             list.setAccessibilityLabel(FormsCopy.publicRoomsOn(server))
@@ -824,7 +824,7 @@ private enum DirectoryRows {
                 if page.createAccount != nil {
                     trailing.append(button(FormsCopy.createAccount, kind: .createAccount, room: room, page: page))
                 }
-            case .joined, .needsInvitation, .needsFullAccount, .banned: break
+            case .joined, .joinQueued, .needsInvitation, .needsFullAccount, .banned: break
             }
         }
         let row = RoomRowView(
@@ -845,6 +845,7 @@ private enum DirectoryRows {
     /// The caption of line 3, nil where the outcome has none.
     static func caption(_ offer: DirectoryOffer) -> String? {
         switch offer {
+        case .joinQueued: FormsCopy.joinQueued
         case .requestSent: FormsCopy.requestSent
         case .requestNotAccepted: FormsCopy.requestNotAccepted
         case .needsInvitation: FormsCopy.needsInvitation
@@ -872,44 +873,10 @@ private enum DirectoryRows {
     }
 }
 
-/// A skeleton row of the loading state ([C38]): a 36 pt rounded block and two 8 pt bars at 40 and 70 percent of the
-/// text column, in `skeleton`, never shimmering.
-package final class SkeletonRowView: NSView {
-    /// A 64 pt skeleton row.
-    package init() {
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        let block = FormSurfaceView(fill: .skeleton, edge: nil, radius: 8)
-        let first = FormSurfaceView(fill: .skeleton, edge: nil, radius: 4)
-        let second = FormSurfaceView(fill: .skeleton, edge: nil, radius: 4)
-        let guide = NSLayoutGuide()
-        addLayoutGuide(guide)
-        for view in [block, first, second] {
-            addSubview(view)
-        }
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 64),
-            block.widthAnchor.constraint(equalToConstant: 36),
-            block.heightAnchor.constraint(equalToConstant: 36),
-            block.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            block.centerYAnchor.constraint(equalTo: centerYAnchor),
-            guide.leadingAnchor.constraint(equalTo: block.trailingAnchor, constant: 12),
-            guide.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            first.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-            first.widthAnchor.constraint(equalTo: guide.widthAnchor, multiplier: 0.4),
-            first.heightAnchor.constraint(equalToConstant: 8),
-            first.bottomAnchor.constraint(equalTo: centerYAnchor, constant: -4),
-            second.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-            second.widthAnchor.constraint(equalTo: guide.widthAnchor, multiplier: 0.7),
-            second.heightAnchor.constraint(equalToConstant: 8),
-            second.topAnchor.constraint(equalTo: centerYAnchor, constant: 4),
-        ])
-        setAccessibilityElement(false)
-    }
-
-    /// Rows are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
+/// Supplies the directory's appearance to the static loading row used by public rooms and spaces.
+@MainActor func makeDirectoryLoadingRow() -> SkeletonPlaceholderRow {
+    SkeletonPlaceholderRow(.directoryRoom) { appearance in
+        FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
     }
 }
 

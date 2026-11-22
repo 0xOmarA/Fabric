@@ -2,17 +2,18 @@ package import AppKit
 internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
-internal import FabricPresentation
+internal import FabricNotify
+package import FabricPresentation
 internal import FabricSync
 package import FabricUI
 internal import os
 
 /// First run after a sign-in on this Mac (DESIGN 3.23; `end_to_end_encryption.md`: clients "SHOULD encourage users to
 /// cross-sign their devices ... when logging in a new device" and "SHOULD encourage users to set up their Secret
-/// Storage"): once the account's security overview says where it stands, the window shows the pages that apply as a
-/// sheet. An account that has an identity gets Verify This Mac (another device, or its recovery key); one without
-/// recovery gets Keep Your Messages Safe, whose Set Up Recovery makes the recovery key and shows it; every account gets Get
-/// Notified and Done. Each button runs the account's own security action, the one Settings › Privacy & Security runs,
+/// Storage"): when the account's security overview is ready, the window shows the applicable steps in the existing
+/// sign-in surface, or in a sheet after Add Account. An account with an identity gets Verify This Mac, using another
+/// device or its recovery key. An account without recovery gets Keep Your Messages Safe to create and show its key.
+/// Every account gets Get Notified and Done. Each button runs the account's own security action, the one Settings › Privacy & Security runs,
 /// so a key entered here cross-signs this Mac, takes the backup key from secret storage and restores history exactly as
 /// it does there. The recovery key passes through here only to the page, the pasteboard and the file the user chooses,
 /// and never reaches a log.
@@ -29,6 +30,18 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private weak var window: MainWindowController?
     /// The account just signed in.
     private let session: AccountSession
+    /// The same cover that held step one of an accountless sign-in.
+    private weak var inline: SignInContainer?
+
+    /// An overview bound to the same account by an offscreen composition, when supplied.
+    private let securityModel: SecurityModel?
+    /// The supplied action model, or the account's usual actions.
+    private let actionModel: SecurityActionModel?
+
+    /// The account's live overview.
+    private var security: SecurityModel { securityModel ?? session.settings.security }
+    /// The account's security action model, shared with Settings in the app.
+    private var actions: SecurityActionModel { actionModel ?? session.settings.securityActions }
 
     /// The account the pages are for.
     package var account: AccountKey {
@@ -63,9 +76,15 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private let tasks = ModelTasks()
 
     /// First run of `session`'s account in `window`.
-    package init(window: MainWindowController, session: AccountSession) {
+    package init(
+        window: MainWindowController, session: AccountSession, inline: SignInContainer? = nil,
+        securityModel: SecurityModel? = nil, actionModel: SecurityActionModel? = nil
+    ) {
         self.window = window
         self.session = session
+        self.inline = inline
+        self.securityModel = securityModel
+        self.actionModel = actionModel
     }
 
     /// Follows the account's security overview and presents the available pages.
@@ -82,8 +101,6 @@ package final class FirstRunCoordinator: FirstRunHandling {
         guard !ended else {
             return
         }
-        let security = session.settings.security
-        let actions = session.settings.securityActions
         let (content, state, freshness) = withObservationTracking {
             (security.content, actions.state, session.listModel.freshness)
         } onChange: { [weak self] in
@@ -195,6 +212,18 @@ package final class FirstRunCoordinator: FirstRunHandling {
         if securityReadFailed {
             made.securityOverviewFailed()
         }
+        if let inline {
+            guard window.signInPage === inline,
+                let presentation = session.ui.own(.firstRun, close: { [weak self] in self?.close() })
+            else {
+                close()
+                return
+            }
+            controller = made
+            self.presentation = presentation
+            inline.show(made, back: nil, advances: true, motion: window.parts.displayOptions.options.motion)
+            return
+        }
         let holder = SheetWindow(contentViewController: made)
         // A sheet on the account's window, registered with its scope: it ends with the account (a sign-out, a removal)
         // as the account's other sheets do, and is laid out off screen where the window is.
@@ -214,7 +243,6 @@ package final class FirstRunCoordinator: FirstRunHandling {
             return
         }
         self.waiting = nil
-        let actions = session.settings.securityActions
         switch (action, result) {
         case (.setUpRecovery, .completed(.recoveryKeyCreated(.some))):
             // The key in words as the encryption card's strip shows it, read once from the finished action.
@@ -228,9 +256,12 @@ package final class FirstRunCoordinator: FirstRunHandling {
             controller.recoveryKeyFailed(SecurityCopy.result(result))
         case (.enterRecovery, .completed(.backupKeyAccepted)):
             controller.backupKeyAccepted(SecurityCopy.result(result))
-        case (.confirmRecoveryKeySaved, _) where !result.succeeded:
-            // The key stays kept, so the reminders go on and offer it again.
-            Log.ui.notice("first run could not record that the recovery key was saved: \(cases: result)")
+        case (.confirmRecoveryKeySaved, _):
+            if result.succeeded {
+                controller.recoveryKeyConfirmationSucceeded()
+            } else {
+                controller.recoveryKeyConfirmationRefused(SecurityCopy.result(result))
+            }
         case (.enterRecovery, _) where !result.succeeded:
             controller.recoveryRefused(SecurityCopy.result(result))
         case (.startVerification, _) where !result.succeeded:
@@ -249,14 +280,13 @@ package final class FirstRunCoordinator: FirstRunHandling {
     /// Starts `action` and waits for its end.
     private func begin(_ action: SecurityAction) {
         waiting = action
-        session.settings.securityActions.begin(action)
+        actions.begin(action)
     }
 
     // MARK: FirstRunHandling
 
     /// Asks the account's existing overview query to read again.
     package func retrySecurityOverview() {
-        let security = session.settings.security
         securityRetryRead = security.statistics.applications
         security.reread()
     }
@@ -306,12 +336,28 @@ package final class FirstRunCoordinator: FirstRunHandling {
 
     /// The person typed the key's last group and pressed Continue: this Mac forgets the key it kept.
     package func recoveryKeySaved(_ key: String) {
-        begin(.confirmRecoveryKeySaved(RecoveryKeyText(key)))
+        switch actions.state {
+        case .confirming, .running:
+            controller?.recoveryKeyConfirmationRefused(SetupCopy.securityActionInProgress)
+        case .idle, .finished:
+            begin(.confirmRecoveryKeySaved(RecoveryKeyText(key)))
+        }
     }
 
     /// Asks for the notification permission.
     package func turnOnNotifications() {
-        session.health.actions.perform(.requestNotificationPermission)
+        guard let actions = session.health.actions as? WindowBannerActions else {
+            controller?.notificationPermissionAnswered(.unavailable)
+            return
+        }
+        session.ui.spawn { [weak self] _ in
+            let answer: FirstRunNotificationDecision = switch await actions.answerFirstRunNotificationPermission() {
+            case .granted: .allowed
+            case .notGranted: .declined
+            case .failed, .abandoned: .unavailable
+            }
+            self?.controller?.notificationPermissionAnswered(answer)
+        }
     }
 
     /// Skip while the request was being sent: it is withdrawn once the start ends with its flow.
@@ -346,6 +392,10 @@ package final class FirstRunCoordinator: FirstRunHandling {
         // The pages and whatever secret they held go with the sheet, and the window lets first run go.
         controller?.forgetSecrets()
         controller = nil
+        if let inline {
+            inline.removeForm()
+            window?.finishFirstRun(in: inline)
+        }
         if let window, window.firstRun === self {
             window.firstRun = nil
         }

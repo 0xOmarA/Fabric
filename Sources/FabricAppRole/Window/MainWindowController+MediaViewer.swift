@@ -313,6 +313,12 @@ final class WindowMediaViewerSource: MediaViewerSource {
         }
     }
 
+    /// Uses the same effective choice as inline animations.
+    var animationOptions: DisplayOptionsSource { window?.parts.displayOptions ?? .shared }
+
+    /// Measures manual playback on the role's clock.
+    var animationTime: TimeSource { window?.parts.time ?? .system }
+
     /// Whether a call is connected.
     var callConnected: Bool {
         window?.callConnected ?? false

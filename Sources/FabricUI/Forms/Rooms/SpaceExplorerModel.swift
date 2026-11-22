@@ -188,8 +188,10 @@ nonisolated package struct SpaceExplorerState: Sendable, Equatable {
     package let children: [SpaceChild]
     /// Whether a further page exists.
     package let hasMore: Bool
-    /// The children the user joined or queued from this list.
+    /// The children the user joined from this list.
     package let joined: Set<RoomId>
+    /// The children with a queued join that has not returned membership.
+    package let queued: Set<RoomId>
     /// The children the user asked to join from this list.
     package var knocked: Set<RoomId>
     /// What runs.
@@ -242,7 +244,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
         self.browser = browser
         loads = AttemptRunner(time: time)
         joins = AttemptRunner(time: time)
-        super.init(SpaceExplorerState(children: [], hasMore: false, joined: [], knocked: [], activity: .idle, notice: nil))
+        super.init(SpaceExplorerState(children: [], hasMore: false, joined: [], queued: [], knocked: [], activity: .idle, notice: nil))
         settles(on: loads)
         settles(on: joins)
     }
@@ -268,7 +270,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
 
     /// Whether `child` is joined or asked for from this list, or was joined before.
     private func entered(_ child: SpaceChild) -> Bool {
-        child.joined || child.knocked || state.joined.contains(child.id) || state.knocked.contains(child.id)
+        child.joined || child.knocked || state.joined.contains(child.id) || state.queued.contains(child.id) || state.knocked.contains(child.id)
     }
 
     /// Joins one child whose row offers Join.
@@ -283,14 +285,16 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
                 return
             }
             var joined = state.joined
+            var queued = state.queued
             var notice: SpaceExplorerNotice?
             switch end {
-            case .finished(.joined), .finished(.queued): joined.insert(child.id)
+            case .finished(.joined): joined.insert(child.id)
+            case .finished(.queued): queued.insert(child.id)
             case .finished(.failed(let failure)): notice = .failed(failure)
             case .finished(.refused(let refusal)): notice = .failed(RoomAdminFailure(refusal.reason))
             case .timedOut: notice = .timedOut
             }
-            move(to: copy(joined: joined, activity: .idle, notice: notice))
+            move(to: copy(joined: joined, queued: queued, activity: .idle, notice: notice))
         }
     }
 
@@ -326,7 +330,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     package func removed(_ child: RoomId) {
         move(
             to: SpaceExplorerState(
-                children: state.children.filter { $0.id != child }, hasMore: state.hasMore, joined: state.joined, knocked: state.knocked,
+                children: state.children.filter { $0.id != child }, hasMore: state.hasMore, joined: state.joined, queued: state.queued, knocked: state.knocked,
                 activity: state.activity, notice: state.notice))
     }
 
@@ -396,17 +400,18 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
                 return
             }
             var joined = state.joined
+            var queued = state.queued
             switch end {
             case .finished(.joined):
                 report.joined += 1
                 joined.insert(child.id)
             case .finished(.queued):
                 report.queued += 1
-                joined.insert(child.id)
+                queued.insert(child.id)
             case .finished(.failed), .finished(.refused): report.failed.append(Self.name(of: child))
             case .timedOut: report.unfinished.append(Self.name(of: child))
             }
-            move(to: copy(joined: joined, activity: state.activity, notice: nil))
+            move(to: copy(joined: joined, queued: queued, activity: state.activity, notice: nil))
             nextJoin()
         }
     }
@@ -419,7 +424,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     /// Requests a page and appends it to `earlier`; `activity` says whether Join All's question waits for it.
     private func fetch(after: String?, appending earlier: [SpaceChild], activity: SpaceExplorerActivity = .loading) {
         let forQuestion = activity == .findingAll
-        move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: activity, notice: nil))
+        move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, queued: state.queued, knocked: state.knocked, activity: activity, notice: nil))
         let browser = browser
         let space = space
         loads.start(limit: Self.limit, operation: { await browser.children(of: space, after: after) }) { [weak self] end in
@@ -430,10 +435,11 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
             case .finished(.page(let page)):
                 nextBatch = page.nextBatch
                 spaceAddress = page.spaceAddress ?? spaceAddress
+                let confirmed = page.children.lazy.filter(\.joined).map(\.id)
                 move(
                     to: SpaceExplorerState(
-                        children: Self.merging(page.children, after: earlier), hasMore: page.nextBatch != nil, joined: state.joined, knocked: state.knocked,
-                        activity: .idle, notice: nil))
+                        children: Self.merging(page.children, after: earlier), hasMore: page.nextBatch != nil,
+                        joined: state.joined, queued: state.queued.subtracting(confirmed), knocked: state.knocked, activity: .idle, notice: nil))
                 if forQuestion {
                     // A page that adds no room ends the walk: a server repeating itself never holds the question.
                     if state.children.count == earlier.count {
@@ -444,11 +450,11 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
             case .finished(.failed(let failure)):
                 move(
                     to: SpaceExplorerState(
-                        children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .failed(failure)))
+                        children: earlier, hasMore: after != nil, joined: state.joined, queued: state.queued, knocked: state.knocked, activity: .idle, notice: .failed(failure)))
             case .timedOut:
                 move(
                     to: SpaceExplorerState(
-                        children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .timedOut))
+                        children: earlier, hasMore: after != nil, joined: state.joined, queued: state.queued, knocked: state.knocked, activity: .idle, notice: .timedOut))
             }
         }
     }
@@ -465,10 +471,10 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
 
     /// The state with some parts replaced.
     private func copy(
-        joined: Set<RoomId>? = nil, activity: SpaceExplorerActivity, notice: SpaceExplorerNotice?
+        joined: Set<RoomId>? = nil, queued: Set<RoomId>? = nil, activity: SpaceExplorerActivity, notice: SpaceExplorerNotice?
     ) -> SpaceExplorerState {
         SpaceExplorerState(
-            children: state.children, hasMore: state.hasMore, joined: joined ?? state.joined, knocked: state.knocked, activity: activity, notice: notice)
+            children: state.children, hasMore: state.hasMore, joined: joined ?? state.joined, queued: queued ?? state.queued, knocked: state.knocked, activity: activity, notice: notice)
     }
 }
 

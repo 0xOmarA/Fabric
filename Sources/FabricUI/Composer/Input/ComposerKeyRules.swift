@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricPresentation
 package import FabricRichText
 
 /// What the composer does with a command the text system sends through `doCommand(by:)` (ES 1.8.6 rules 1, 2
@@ -37,6 +38,7 @@ nonisolated package enum ComposerKeyRules {
         }
         switch key {
         case .returnKey(let chord): return returnAction(chord, in: context)
+        case .page(let direction): return .scrollTranscript(direction)
         case .down, .right: return arrowAction(in: context)
         case .deleteBackward: return deleteAction(in: context)
         case .up:
@@ -100,7 +102,7 @@ nonisolated package enum ComposerKeyRules {
         case .down: .next
         case .tab, .returnKey(.plain): .accept
         case .escape: .dismiss
-        case .returnKey, .backtab, .right, .deleteBackward, .other: nil
+        case .returnKey, .backtab, .right, .deleteBackward, .page, .other: nil
         }
     }
 
@@ -157,6 +159,8 @@ nonisolated package enum ComposerKey: Equatable {
     case backtab
     /// Escape.
     case escape
+    /// An unmodified Page Up or Page Down.
+    case page(ReadingDirection)
     /// Any other command, left to the text system.
     case other
 
@@ -173,6 +177,8 @@ nonisolated package enum ComposerKey: Equatable {
         case #selector(NSResponder.insertTab(_:)): self = .tab
         case #selector(NSResponder.insertBacktab(_:)): self = .backtab
         case #selector(NSResponder.cancelOperation(_:)): self = .escape
+        case #selector(NSResponder.scrollPageUp(_:)) where MenuModifiers(modifiers).isEmpty: self = .page(.up)
+        case #selector(NSResponder.scrollPageDown(_:)) where MenuModifiers(modifiers).isEmpty: self = .page(.down)
         default: self = .other
         }
     }
@@ -359,6 +365,8 @@ nonisolated package enum ComposerKeyAction: Equatable {
     case cancelReplyOrEdit
     /// Give focus back to the previous owner.
     case returnFocus
+    /// Scroll the transcript by one page while the caret stays in the field.
+    case scrollTranscript(ReadingDirection)
     /// Move focus along the key-view loop.
     case moveFocus(FocusDirection)
     /// A command for the autocomplete popup.

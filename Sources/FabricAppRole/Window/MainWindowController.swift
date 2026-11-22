@@ -12,7 +12,6 @@ internal import FabricSync
 package import FabricAccount
 internal import FabricTextLayout
 package import FabricUI
-internal import Observation
 internal import os
 
 /// The main window (ES 1.8.2, 1.8.10, 1.9): created in `applicationWillFinishLaunching` with the effective appearance,
@@ -483,6 +482,9 @@ package final class MainWindowController: NSWindowController {
             self?.bringForward()
         }
         pane.hostWindow = window
+        timeline.onDatePillJump = { [weak self] jump, model in
+            self?.handleDatePillJump(jump, in: model)
+        }
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
@@ -504,6 +506,7 @@ package final class MainWindowController: NSWindowController {
         router.register(responder, for: MenuCommandResponder.answered)
         window.delegate = router
         router.closing = { [weak self] in
+            self?.firstRun?.finished()
             self?.releaseTyping()
             // The ring mirrors leave the closing window for the screen's corner (3.25.3).
             self?.placeRingMirrors(at: .screen)
@@ -786,6 +789,14 @@ package final class MainWindowController: NSWindowController {
             sidebarDisclosure: { [preferences = parts.preferences] in preferences.sidebarDisclosure(for: $0) },
             rejoinHeldRoom: { [weak self] room, session in self?.joinPreviewed(room, via: [], guests: false, in: session) },
             withdrawRoomRequest: { [weak self] room, session in self?.cancelRequest(room, in: session) },
+            followDecline: { [weak self] room, session, announce in
+                let navigation = self?.navigationTicket ?? 0
+                return { [weak self, weak session] in
+                    if let self, let session {
+                        self.completeDeparture(from: room, in: session, navigation: navigation, toast: announce ? .invitationDeclined : nil)
+                    }
+                }
+            },
             previewSuccessor: { [weak self] room, via, session in self?.presentRoomPreview(.room(room), via: via, in: session) },
             heldRoomListAction: { [weak self] action, room, session in
                 guard let self else { return }
@@ -805,8 +816,12 @@ package final class MainWindowController: NSWindowController {
     /// A session whose account left (its UI scope is dead, `AccountUIScope.isLive`) is refused: nothing of it is drawn
     /// (its room list, rail, search or health), the window stays as it is, and false is returned; a session handed back
     /// after a wait its account left during cannot reach the window.
+    ///
+    /// While first run is pending, the matching sign-in container still covers the readying account.
     @discardableResult
-    package func show(session: AccountSession, restoring: Bool = true, initialRoom: RoomId? = nil) -> Bool {
+    package func show(
+        session: AccountSession, restoring: Bool = true, initialRoom: RoomId? = nil, keepingSignIn inline: SignInContainer? = nil
+    ) -> Bool {
         guard session.ui.isLive else {
             statistics.departedSessionsRefused += 1
             Log.ui.notice("a session whose account left was not shown")
@@ -819,9 +834,12 @@ package final class MainWindowController: NSWindowController {
         self.session = session
         departedShownAccount = nil
         dismissStorePage()
-        dismissSignInPage()
-        if case .hidden = toolbar.state {
-            toolbar.apply(.shown)
+        let keepsSetupVisible = signInPage != nil && (signInPage === inline || firstRun?.account == session.surface.key)
+        if !keepsSetupVisible {
+            dismissSignInPage()
+            if case .hidden = toolbar.state {
+                toolbar.apply(.shown)
+            }
         }
         followCallCapability(of: session)
         session.list.heldStrip.onOpen = { [weak self, weak session] index in
@@ -964,7 +982,9 @@ package final class MainWindowController: NSWindowController {
         let readers = session.surface.readers
         firstHomeReading = tasks.spawnCancellable { [weak self, weak session] in
             let found = try? await readers.read { snapshot throws(StoreFailure) in try RoomListPages.mostRecentJoined(in: snapshot) }.value
-            guard !Task.isCancelled, let self, let session, self.canChooseFirstHome(in: session, at: ticket), let found else { return }
+            guard !Task.isCancelled, let self, let session, self.canChooseFirstHome(in: session, at: ticket),
+                case .room(let found)? = found
+            else { return }
             self.firstHomeReading = nil
             session.show(found, anchor: session.openingAnchor(for: found), thread: .main)
             self.focus.roomOpened(found, keepingListFocus: self.focus.hasKeyboard(.roomList))
@@ -987,6 +1007,9 @@ package final class MainWindowController: NSWindowController {
         }
         if case .addAccount? = form?.kind {
             closeForm(presentingHeld: false)
+        }
+        if firstRun?.account == leaving.surface.key {
+            firstRun?.finished()
         }
         leaving.composing.releaseAll()
         shownFacts = nil
@@ -1168,6 +1191,18 @@ package final class MainWindowController: NSWindowController {
         followShownConversation()
     }
 
+    /// Reveals the mounted account in the same window when its inline first run finishes.
+    func finishFirstRun(in container: SignInContainer) {
+        guard signInPage === container else {
+            return
+        }
+        dismissSignInPage()
+        if session?.ui.isLive == true {
+            toolbar.apply(.shown)
+            followShownConversation()
+        }
+    }
+
     /// Takes the sign-in page down, if it is up; the shell's views it covered are back, each as its owner left it.
     private func dismissSignInPage() {
         guard let page = signInPage else {
@@ -1197,7 +1232,7 @@ package final class MainWindowController: NSWindowController {
         ) { [weak self] model, file in
             guard purpose == .report, let self, let sheet = exportSheet, sheet.model === model else { return }
             dismissExportLogs(sheet)
-            parts.links.revealInFinder(file)
+            parts.links.selectInFinder(file)
         }
         let sheet = ExportLogsSheet(model: model, chooser: parts.chooser, purpose: purpose) { [weak self] sheet in
             self?.dismissExportLogs(sheet)

@@ -33,6 +33,8 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
     case replyNotSent
     /// Forward… of a message on this card sent no copy: no conversation can take it now.
     case forwardNoDestination
+    /// The chosen conversation can no longer take the copy.
+    case forwardDestinationUnavailable
 
     /// The localised text.
     package var text: String {
@@ -54,6 +56,7 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
         case .draftSendUnresolved: L10n.composerDraftSendUnresolved()
         case .replyNotSent: L10n.composerReplyNotSent()
         case .forwardNoDestination: L10n.composerForwardNoDestination()
+        case .forwardDestinationUnavailable: L10n.forwardDestinationUnavailable()
         }
     }
 

@@ -34,7 +34,7 @@ package enum SymbolAudit {
     /// The symbol names DESIGN.md 2.8's Symbol column lists, spelled as the table spells them. Kept equal to the table
     /// by `symbolTableMatchesDesignSectionTwoEight`, so the audit and the design cannot disagree on a symbol.
     package static let documented: Set<String> = [
-        "archivebox", "arrow.down.right.and.arrow.up.left.rectangle", "arrow.up.forward.square", "point.3.connected.trianglepath.dotted",
+        "accessibility", "archivebox", "arrow.down.right.and.arrow.up.left.rectangle", "arrow.up.forward.square", "point.3.connected.trianglepath.dotted",
         "arrow.up.left.and.arrow.down.right.rectangle", "arrow.up.left.and.arrow.down.right", "arrow.down.right.and.arrow.up.left", "minus.magnifyingglass", "plus.magnifyingglass", "square", "chevron.up", "display", "headphones", "paperplane", "arrow.clockwise", "arrow.left", "arrow.right",
         "arrow.down", "arrow.down.to.line", "questionmark.circle",
         "arrow.up", "arrow.up.circle", "arrow.up.forward.app", "arrow.uturn.backward",
@@ -60,7 +60,7 @@ package enum SymbolAudit {
         "pin", "pin.fill", "pin.slash", "play.fill", "plus", "plus.circle", "qrcode", "qrcode.viewfinder",
         "rectangle.on.rectangle", "rectangle.portrait.and.arrow.right", "server.rack", "shield.slash",
         "sportscourt", "square.3.layers.3d", "square.and.arrow.down", "square.and.arrow.up", "square.and.pencil", "square.grid.2x2", "star",
-        "star.fill", "star.slash", "strikethrough", "tag", "text.bubble", "text.quote",
+        "star.fill", "star.slash", "stop.fill", "strikethrough", "tag", "text.bubble", "text.quote",
         "textformat", "trash", "underline", "video", "video.fill", "video.slash.fill", "wifi.slash", "xmark",
         "xmark.circle.fill", "xmark.shield",
     ]

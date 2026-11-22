@@ -187,6 +187,39 @@ nonisolated package enum TextColour: Sendable, Hashable {
 /// text.font = FabricFont.font(.messageBody, scale: settings.transcriptScale)
 /// ```
 nonisolated package enum FabricFont {
+    /// The compact native About window uses Fabric's same text family as the rest of the app.
+    @MainActor enum AboutWindow {
+        /// The application name under the icon.
+        static let name = FabricFont.font(size: 13, weight: .bold, design: .standard)
+        /// The version, build and optional copyright.
+        static let detail = FabricFont.font(size: 11, weight: .regular, design: .standard)
+    }
+
+    /// The measured text styles in the toolbar search results popover.
+    @MainActor enum SearchPopover {
+        /// The regular suggestion title.
+        static let title = FabricFont.font(size: 13.5, weight: .regular, design: .standard)
+        /// The title of a person or an emphasized query.
+        static let highlight = FabricFont.font(size: 13.5, weight: .semibold, design: .standard)
+        /// The message sender's title.
+        static let sender = FabricFont.font(size: 13.5, weight: .bold, design: .standard)
+        /// The result context and filter syntax.
+        static let subtitle = FabricFont.font(size: 12, weight: .regular, design: .standard)
+        /// The message preview's timestamp and the keyboard hint label.
+        static let time = FabricFont.font(size: 11.5, weight: .regular, design: .standard)
+        /// The message excerpt.
+        static let body = FabricFont.font(size: 13, weight: .regular, design: .standard)
+        /// The section label and its action.
+        static let header = FabricFont.font(size: 12, weight: .semibold, design: .standard)
+        /// The quick-filter label.
+        static let chip = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
+        /// The symbol in a keyboard hint.
+        static let key = FabricFont.font(size: 11, weight: .semibold, design: .standard)
+    }
+
+    /// The conversation header's privacy badge.
+    @MainActor static let headerPrivacyBadge = font(size: 11.5, weight: .semibold, design: .standard)
+
     /// The font of `role` at `scale` and `list`.
     package static func font(_ role: TextRole, scale: TranscriptScale = .standard, list: ListSize = .medium) -> NSFont {
         let style = role.style
@@ -224,6 +257,11 @@ nonisolated package enum FabricFont {
     /// Apple Color Emoji at `size`, for an emoji drawn on its own (an emoji monogram).
     package static func emoji(size: CGFloat) -> NSFont {
         Typeface.emoji(size: size) as NSFont
+    }
+
+    /// The native default text font for the keyboard command reference window.
+    package static var referenceText: NSFont {
+        NSFont.userFont(ofSize: 0) ?? .systemFont(ofSize: NSFont.systemFontSize)
     }
 
     /// A secure field's bullets on the sign-in and first-run pages: the system font, whose bullets AppKit's secure cell

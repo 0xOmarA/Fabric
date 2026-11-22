@@ -195,8 +195,10 @@ package final class SearchPageCardView: NSView {
     package let body = SearchLinkTextView()
     /// The file cards.
     private var fileCards: [SearchPageFileCard] = []
-    /// "+3 more".
-    private let moreFiles = searchLabel(FabricFont.font(size: 12.5, weight: .semibold, design: .standard))
+    /// The native action exposing additional file previews in this result.
+    private let moreFiles = SearchPageLink()
+    /// The same date and sender for every attachment in the fallback result.
+    private let fileSharedText: String
     /// The replies line's faces.
     package private(set) var faces: [AvatarView] = []
     /// "4 replies".
@@ -238,6 +240,7 @@ package final class SearchPageCardView: NSView {
     /// A card of `result`, dated against `now` in `style`.
     package init(result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale) {
         self.result = result
+        fileSharedText = SearchPageWords.sharedBy(result.senderName, on: result.record.sent, now: now, style: style)
         super.init(frame: .zero)
         addSubview(plate)
         name.stringValue = result.senderName
@@ -267,12 +270,13 @@ package final class SearchPageCardView: NSView {
         for view in [avatar, name, contextGlyph, context, serverChip, leftChip, time, body, row, rowShowMore] as [NSView] {
             addSubview(view)
         }
-        let shared = SearchPageWords.sharedBy(result.senderName, on: result.record.sent, now: now, style: style)
-        fileCards = result.files.prefix(2).map { SearchPageFileCard(file: $0, shared: shared) }
+        fileCards = result.files.prefix(2).map { SearchPageFileCard(file: $0, shared: fileSharedText) }
         fileCards.forEach(addSubview)
-        if result.files.count > 2 {
-            moreFiles.stringValue = L10n.searchPageMoreFiles(count: result.files.count - 2)
-            moreFiles.textColor = FabricColor.color(.link)
+        moreFiles.isHidden = result.files.count <= fileCards.count
+        if !moreFiles.isHidden {
+            moreFiles.show(L10n.searchPageMoreFiles(count: result.files.count - fileCards.count), size: 12.5, chevron: false)
+            moreFiles.target = self
+            moreFiles.action = #selector(showMoreFiles(_:))
             addSubview(moreFiles)
         }
         if let thread = result.replies {
@@ -379,9 +383,10 @@ package final class SearchPageCardView: NSView {
         for part in [avatar, name, body] as [NSView] {
             part.isHidden = drawsRow
         }
-        for part in fileCards as [NSView] + faces as [NSView] + [replies, lastReply, moreFiles] {
+        for part in fileCards as [NSView] + faces as [NSView] + [replies, lastReply] {
             part.isHidden = drawsRow
         }
+        moreFiles.isHidden = drawsRow || result.files.count <= fileCards.count
         needsLayout = true
     }
 
@@ -396,6 +401,26 @@ package final class SearchPageCardView: NSView {
     /// Show More under the row grows the card to the whole message.
     @objc private func rowShowMorePressed(_ sender: Any?) {
         showWhole()
+    }
+
+    /// Reveals the remaining previews inside the same result without opening a conversation.
+    @objc private func showMoreFiles(_ sender: Any?) {
+        guard !moreFiles.isHidden else { return }
+        if let window = FormKit.window(of: moreFiles), window.firstResponder === moreFiles {
+            window.selectKeyView(following: moreFiles)
+        }
+        let added = result.files.dropFirst(fileCards.count).map { SearchPageFileCard(file: $0, shared: fileSharedText) }
+        added.forEach(addSubview)
+        fileCards += added
+        moreFiles.isHidden = true
+        grew()
+    }
+
+    /// The height occupied by the currently visible fallback previews.
+    private var fileStackHeight: CGFloat {
+        let bands = (fileCards.count + 1) / 2
+        let gap = SearchPageMetrics.attachmentTop
+        return CGFloat(bands) * SearchPageMetrics.fileCard + CGFloat(max(bands - 1, 0)) * gap
     }
 
     /// The text column's width in a card `width` wide.
@@ -413,8 +438,9 @@ package final class SearchPageCardView: NSView {
         self.excerpt = excerpt
         let bodyTop = SearchPageMetrics.cardPadding + Self.contextLine + 2
         var height = bodyTop + SearchPageMetrics.nameLine + SearchPageMetrics.bodyTop + CGFloat(excerpt.lines) * excerpt.lineHeight
-        if !result.files.isEmpty {
-            height += SearchPageMetrics.attachmentTop + SearchPageMetrics.fileCard
+        if !fileCards.isEmpty {
+            height += SearchPageMetrics.attachmentTop + fileStackHeight
+            if !moreFiles.isHidden { height += SearchPageMetrics.attachmentTop + SearchPageMetrics.metaLine }
         }
         if result.replies != nil {
             height += SearchPageMetrics.attachmentTop + RowInteractionsLayout.repliesHeight
@@ -452,15 +478,21 @@ package final class SearchPageCardView: NSView {
         var y = body.frame.maxY
         if !fileCards.isEmpty {
             y += SearchPageMetrics.attachmentTop
-            let cardWidth = min((textWidth - 8) / 2, 360)
+            let gap = SearchPageMetrics.attachmentTop
+            let column = fileCards.count == 1 ? textWidth : max(textWidth - gap, 0) / 2
+            let cardWidth = min(column, SearchPageMetrics.fileCardMaxWidth)
+            let band = SearchPageMetrics.fileCard + gap
             for (index, card) in fileCards.enumerated() {
-                card.frame = CGRect(x: textX + CGFloat(index) * (cardWidth + 8), y: y, width: cardWidth, height: SearchPageMetrics.fileCard)
+                let x = textX + CGFloat(index % 2) * (cardWidth + gap)
+                card.frame = CGRect(x: x, y: y + CGFloat(index / 2) * band, width: cardWidth, height: SearchPageMetrics.fileCard)
             }
-            if result.files.count > 2 {
-                moreFiles.sizeToFit()
-                moreFiles.frame.origin = CGPoint(x: textX + 2 * (cardWidth + 8), y: y + (SearchPageMetrics.fileCard - moreFiles.frame.height) / 2)
+            y += fileStackHeight
+            if !moreFiles.isHidden {
+                y += gap
+                let width = min(moreFiles.intrinsicContentSize.width, textWidth)
+                moreFiles.frame = CGRect(x: textX, y: y, width: width, height: SearchPageMetrics.metaLine)
+                y += SearchPageMetrics.metaLine
             }
-            y += SearchPageMetrics.fileCard
         }
         if result.replies != nil {
             y += SearchPageMetrics.attachmentTop
@@ -543,6 +575,9 @@ package final class SearchPageCardView: NSView {
                 return rowShowMore
             }
             return self
+        }
+        if !moreFiles.isHidden, moreFiles.frame.contains(local) {
+            return moreFiles
         }
         if let hit = super.hitTest(point), hit is SearchLinkTextView {
             return hit

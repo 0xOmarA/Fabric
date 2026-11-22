@@ -110,6 +110,45 @@ struct SidebarViewportGalleryTests {
         #expect(layout.listFrame(endingIn: 120...176).height == 120)
     }
 
+    /// A plain document can scroll its choices without moving the field above the clip.
+    @Test(arguments: [ComponentGalleryAppearance.light, .dark])
+    func aChoiceDocumentScrollsUnderItsFixedEditor(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 270, height: 182)
+        let (field, ink) = Self.field(appearance)
+        let entry = NSTextField(string: "Reading")
+        entry.frame = CGRect(x: 20, y: 134, width: 230, height: 32)
+        field.addSubview(entry)
+        let document = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: size.width, height: 240))
+        let options = ["Reading Circle", "Reading Plans", "Reading List", "Reading Room", "Reading Notes", "Reading Archive"]
+        let labels = options.enumerated().map { index, name in
+            let label = NSTextField(labelWithString: name)
+            label.textColor = ink
+            label.frame = CGRect(x: 24, y: 10 + CGFloat(index) * 39, width: 210, height: 20)
+            document.addSubview(label)
+            return label
+        }
+        let scroll = ListScrollView(frame: CGRect(x: 0, y: 0, width: size.width, height: 122))
+        scroll.show(document)
+        field.addSubview(scroll)
+        let last = try #require(labels.last)
+
+        // Act
+        let start = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        let initiallyClipped = !scroll.documentVisibleRect.intersects(last.frame)
+        let entryFrame = entry.frame
+        document.scrollToVisible(last.frame)
+        let end = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        try RowsGalleryArtifact.write(start, named: "choice-document-start", appearance: appearance)
+        try RowsGalleryArtifact.write(end, named: "choice-document-end", appearance: appearance)
+
+        // Assert
+        #expect(initiallyClipped)
+        #expect(scroll.documentVisibleRect.contains(last.frame))
+        #expect(scroll.contentSize.width == size.width)
+        #expect(entry.frame == entryFrame && entry.stringValue == "Reading")
+    }
+
     /// The offscreen examples use a whole pane surface in the requested platform appearance.
     private static func field(_ appearance: ComponentGalleryAppearance) -> (ActivityCardField, NSColor) {
         let dark = appearance == .dark || appearance == .increasedDark

@@ -99,6 +99,13 @@
 /* @args room:user, count:int */
 "roomSummary" = "New messages in %1$@: %2$d";
 
+/* Body of a catch-up summary when some of the new messages mentioned the user. */
+/* @args room:user, count:int, mentions:int */
+"roomSummaryWithMentions" = "New messages in %1$@: %2$d, including %3$d mentions";
+
+/* Additional line of a catch-up summary when more messages may be in a gap. */
+"roomSummaryMoreMessages" = "More messages";
+
 /* Body of the notification for a request to verify another of the account's own devices. */
 "verificationRequestOwnDevice" = "Another of your devices wants to verify";
 
@@ -628,6 +635,22 @@
 /* The microphone menu's one entry: calls use the Mac's default microphone. */
 "callDefaultMicrophone" = "System default microphone";
 
+/* The audio output heading in the call's native More menu. */
+"callSpeakerSection" = "Speaker";
+
+/* The call's audio output follows the system's current choice. */
+"callDefaultSpeaker" = "System default speaker";
+
+/* Where the microphone and speaker used by calls can be changed. */
+"callAudioSettings" = "Change audio devices in System Settings → Sound";
+
+/* The saved camera is absent, so System Default is in use for the next call. */
+"callSavedCameraDisconnected" = "Saved camera is disconnected";
+
+/* A qualifier for cameras with the same display name. */
+/* @args name:user, number:int */
+"callNumberedCamera" = "%1$@ (%2$d)";
+
 /* Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu. */
 "callChooseMicrophone" = "Choose Microphone";
 
@@ -808,6 +831,9 @@
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
 
+/* A late call result kept for the conversation that already has a call. */
+"callExistingInConversation" = "A call is already in progress in this conversation";
+
 /* Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere. */
 "callInviteUnreadable" = "Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices";
 
@@ -831,6 +857,9 @@
 
 /* The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed. */
 "callShareFailed" = "Couldn't share your screen";
+
+/* Start a screen-sharing call: the system picker could not open. */
+"callScreenPickerUnavailable" = "Couldn't open the screen picker";
 
 /* The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9). */
 "callCameraFailed" = "Couldn't turn on the camera";
@@ -938,6 +967,9 @@
 
 /* The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once. */
 "mediaTilePlay" = "Play";
+
+/* VoiceOver action and tooltip for the inline animation control. */
+"mediaTileStopAnimation" = "Stop Animation";
 
 /* The Try Again button of a picture row's tile whose picture could not be loaded. */
 "mediaTileTryAgain" = "Try Again";
@@ -1725,6 +1757,12 @@
 /* The line under Lock Account. */
 "serverAdminLockLine" = "A locked account can't be used until it's unlocked.";
 
+/* Progress while the server settles a confirmed suspension change. */
+"serverAdminUpdatingSuspension" = "Updating suspension…";
+
+/* Progress while the server settles a confirmed lock change. */
+"serverAdminUpdatingLock" = "Updating lock…";
+
 /* The caption over a person's sessions in Server Administration. */
 "serverAdminSessions" = "Sessions";
 
@@ -1744,6 +1782,9 @@
 
 /* The button that closes Server Administration. */
 "serverAdminDone" = "Done";
+
+/* The footer when the selected account is offline. */
+"serverAdminOffline" = "You’re offline. Reconnect to administer this account.";
 
 /* What is said when the server refuses an administration read or change. */
 "serverAdminRefused" = "Your server refused this. Only its administrators can do it, and not to another administrator.";
@@ -2611,6 +2652,13 @@
 /* The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to). */
 "composerForwardNoDestination" = "The message wasn't forwarded because none of your conversations can take it right now.";
 
+/* Forward retry when the selected conversation is no longer eligible. */
+"forwardDestinationUnavailable" = "The message wasn't forwarded because the selected conversation can't take it right now.";
+
+/* The existing explanation and the confirmed destination of a failed forward in the sidebar. */
+/* @args reason:text, destination:text */
+"forwardFailureWithDestination" = "%1$@ The destination was %2$@.";
+
 /* Button that sends an unknown slash command as ordinary text. */
 "composerSendAsText" = "Send as Text";
 
@@ -3348,6 +3396,18 @@
 
 /* Date divider label for the day before the current day (DESIGN C45). */
 "timelineYesterday" = "Yesterday";
+
+/* D51 date divider menu. Jump back one week. */
+"timelineDateLastWeek" = "Last Week";
+
+/* D51 date divider menu. Jump back one month. */
+"timelineDateLastMonth" = "Last Month";
+
+/* D51 date divider menu. Jump to the start of the conversation. */
+"timelineDateBeginning" = "The Very Beginning";
+
+/* D51 date divider menu. Choose the date with the calendar. */
+"timelineDateSpecificDay" = "Jump to a Specific Date…";
 
 /* Failure line under a message the server refused or never answered (DESIGN 3.12). */
 "timelineNotDelivered" = "Not delivered";
@@ -4578,6 +4638,9 @@
 /* The More actions menu's last row while it reads who has seen the message, before the count is known (owner 2026-11-08). */
 "actionsMenuSeenByReading" = "Seen by";
 
+/* The same disabled Seen by row after reading the message's receipts fails (DESIGN 3.10, C-114). */
+"actionsMenuSeenByUnavailable" = "Read receipts unavailable";
+
 /* The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08). */
 "actionsMenuNotSeenYet" = "Not seen yet";
 
@@ -5189,6 +5252,15 @@
 /* Sentence under the title of an empty results page while older history is still downloading. */
 "searchPageNothingYetHint" = "More results will appear as older messages finish downloading.";
 
+/* Title after an incomplete message search returns no results. */
+"searchPagePartialEmpty" = "No matches in the history searched";
+
+/* Sentence explaining the coverage of an incomplete message search. */
+"searchPagePartialEmptyHint" = "Search checked the messages available on this Mac. Some history hasn't been searched.";
+
+/* Why the explicit server search action is unavailable while the account is offline. */
+"searchPageOlderOffline" = "Go online to search older messages on the server.";
+
 /* Results page when a person filter names nobody (S7). */
 /* @args name:user */
 "searchPageNoPerson" = "No person named “%1$@”";
@@ -5597,6 +5669,9 @@
 
 /* Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70). */
 "designToastJoinRequestWithdrawn" = "Join request withdrawn";
+
+/* Confirms that the server took a declined invitation, after its room leaves the window (DESIGN.md C70). */
+"designToastInvitationDeclined" = "Invitation declined";
 
 /* The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page). */
 "designLockedHeadline" = "Your Account Is Locked";
@@ -6415,6 +6490,20 @@
 /* The Settings pane list's row and pane title for the appearance of messages. */
 "settingsPaneAppearance" = "Appearance";
 
+/* Settings sidebar and title. */
+"settingsPaneAccessibility" = "Accessibility";
+
+/* Accessibility preferences. */
+"settingsAccessibilityDisplayOptions" = "Other display options";
+/* Label of the animation choice in Accessibility settings. */
+"settingsAllowAnimatedImages" = "Allow animated images and emoji";
+/* Animation choice that follows the Mac accessibility setting. */
+"settingsAnimatedImagesFollowSystem" = "Use System Setting";
+/* Animation choice that enables automatic playback. */
+"settingsAnimatedImagesOn" = "On";
+/* Animation choice that keeps images still until played. */
+"settingsAnimatedImagesOff" = "Off";
+
 /* The Settings pane list's row and pane title for messages and media. */
 "settingsPaneMessagesAndMedia" = "Messages & media";
 
@@ -6460,6 +6549,9 @@
 /* Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself. */
 /* @args megabytes:int */
 "settingsDownloadUpTo" = "Up to %1$d MB";
+
+/* Settings › Messages & Media: progress after the user confirms clearing downloaded files. */
+"settingsMediaCacheClearing" = "Clearing the media cache…";
 
 /* Settings › Messages & Media: the media cache line while its size is measured. */
 "settingsMediaCacheMeasuring" = "Measuring the media cache…";

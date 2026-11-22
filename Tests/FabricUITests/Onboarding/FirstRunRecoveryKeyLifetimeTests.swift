@@ -6,24 +6,33 @@ import Testing
 /// (I Saved It, Later) or the pages close, the controller holds them no longer.
 @MainActor
 struct FirstRunRecoveryKeyLifetimeTests {
-    /// A made key that was saved: the controller held it while its page showed it, and holds it no longer once the next
-    /// page shows.
-    @Test func theKeyIsDroppedOnceItsPageIsLeft() {
+    /// A failed record keeps the same key and answer available for a retry, and a success clears both.
+    @Test func savedKeyConfirmationWaitsForTheAccountAndCanRetry() throws {
         // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
         let controller = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
+        let handler = RecordingFirstRun()
+        controller.handler = handler
         controller.perform(.makeRecoveryKey)
         controller.recoveryKeyMade("EsTc 1234 abcd EFGH 5678 ijkl MNOP 9012 qrst UVWX 3456 yzab")
-        let whileShown = controller.holdsRecoveryKey
+        controller.pageView.onEdit(.lastGroup, "yzab")
+        let confirmationField = try #require(controller.pageView.field(.lastGroup))
 
         // Act
         controller.perform(.keyWasSaved)
-        let afterwards = controller.holdsRecoveryKey
+        controller.perform(.keyWasSaved)
+        let pending = (controller.step, controller.holdsRecoveryKey, controller.page.footer.trailing?.isEnabled)
+        controller.recoveryKeyConfirmationRefused("Recording failed.")
+        let retry = (controller.step, controller.holdsRecoveryKey, controller.page.footer.trailing?.isEnabled, controller.page.notice)
+        controller.perform(.keyWasSaved)
+        controller.recoveryKeyConfirmationSucceeded()
 
         // Assert
-        #expect(whileShown)
-        #expect(!afterwards)
-        #expect(controller.step != .keepSafe)
+        #expect(pending.0 == .keepSafe && pending.1 && pending.2 == false)
+        #expect(retry.0 == .keepSafe && retry.1 && retry.2 == true && retry.3 == .weather("Recording failed.", []))
+        #expect(handler.calls == ["makeRecoveryKey", "recoveryKeySaved", "recoveryKeySaved"])
+        #expect(controller.step == .notify && !controller.holdsRecoveryKey)
+        #expect(confirmationField.stringValue.isEmpty)
     }
 
     /// The pages close while the key shows (the account left, or Done elsewhere): `forgetSecrets()` drops it.

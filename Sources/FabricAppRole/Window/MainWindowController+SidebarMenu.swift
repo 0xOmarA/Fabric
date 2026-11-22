@@ -40,17 +40,37 @@ extension MainWindowController {
     private func invitationMenu(of item: RoomListItem, session: AccountSession) -> NSMenu? {
         let room = item.id
         let menu = NSMenu()
-        menu.addItem(DetailsMenuItem(title: AppCopy.declineInvite) { [weak session, weak self] in
-            session?.declineInvite(room) { message in self?.session?.ui.inform(message, on: self?.window) }
-        })
-        if case .invitation = item.preview, session.capabilities.current.availability(of: .ignoreUser) == .offered {
-            menu.addItem(DetailsMenuItem(title: L10n.invitationBlock()) { [weak session] in session?.blockInviter(of: room) })
+        if let decision = session.invitationDecisionContent(in: room) {
+            if decision.buttons.contains(.declineWithoutBlocking) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.declineWithoutBlockingTitle) { [weak session] in
+                    session?.declineWithoutBlocking(in: room)
+                })
+            }
+            if decision.buttons.contains(.retryBlock) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.retryBlockTitle) { [weak session] in
+                    session?.retryInvitationBlock(in: room)
+                })
+            }
+            if decision.buttons.contains(.retryDecline) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.retryDeclineTitle) { [weak session] in
+                    session?.retryInvitationDecline(in: room)
+                })
+            }
+            return menu.items.isEmpty ? nil : menu
         }
-        if session.list.displayed.filter({ $0.section == .invites && $0.standing != .knocked }).count > 1 {
-            menu.addItem(.separator())
+        if session.canDeclineInvitation(in: room) {
+            menu.addItem(DetailsMenuItem(title: AppCopy.declineInvite) { [weak session, weak self] in
+                session?.declineInvite(room) { message in self?.session?.ui.inform(message, on: self?.window) }
+            })
+            if case .invitation = item.preview, AccountSession.canBlockInvitation(session.capabilities.current) {
+                menu.addItem(DetailsMenuItem(title: L10n.invitationBlock()) { [weak session] in session?.blockInviter(of: room) })
+            }
+        }
+        if session.canDeclineBulkInvitations, session.list.displayed.filter({ $0.section == .invites && $0.standing != .knocked }).count > 1 {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
             menu.addItem(DetailsMenuItem(title: L10n.invitationsDeclineAll()) { [weak session] in session?.declineAllInvitations() })
         }
-        return menu
+        return menu.items.isEmpty ? nil : menu
     }
 
     /// A room row's menu: joined, held (left, removed or banned) or knocked, each as 3.4.5 lists it.
@@ -514,7 +534,7 @@ extension MainWindowController {
                 switch try await actions.leave(room) {
                 case .left:
                     if let self, let session {
-                        self.completeRequestWithdrawal(room, in: session, navigation: navigation)
+                        self.completeDeparture(from: room, in: session, navigation: navigation, toast: .joinRequestWithdrawn)
                     }
                 case .refused(let refusal):
                     ui.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
@@ -527,8 +547,9 @@ extension MainWindowController {
         }
     }
 
-    /// Removes the withdrawn request from this account's history without interrupting a newer navigation.
-    private func completeRequestWithdrawal(_ room: RoomId, in session: AccountSession, navigation: Int) {
+    /// After a withdrawn request or a declined invitation: removes `room` from this account's history, returns to the
+    /// conversation before it when it is still shown and no newer navigation started, and shows an optional confirmation.
+    func completeDeparture(from room: RoomId, in session: AccountSession, navigation: Int, toast: Toast?) {
         let account = session.surface.key
         histories[account]?.removeVisits(to: room)
         guard self.session === session else {
@@ -542,7 +563,7 @@ extension MainWindowController {
                 session.showNoRoom()
             }
         }
-        showToast(.joinRequestWithdrawn)
+        if let toast { showToast(toast) }
     }
 
     // MARK: Building

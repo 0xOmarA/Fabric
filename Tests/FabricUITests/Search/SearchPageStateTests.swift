@@ -155,6 +155,34 @@ struct SearchPageStateTests {
         #expect(page.emptyGlyph.isHidden)
     }
 
+    /// The warning and its words fit in one group and the action clears a wrapped heading.
+    @Test func anUnavailableSearchFitsTheEntireWarningInsideTheColumn() async throws {
+        // Arrange
+        let page = try Self.page { _ throws(SearchPageFailure) in throw .unavailable }
+        page.model.search("pricing")
+        await Self.until { if case .failed = page.model.state { true } else { false } }
+        page.view.frame.size.width = 1440
+        page.refresh()
+        page.view.layoutSubtreeIfNeeded()
+        let wide = page.emptyTitle.frame
+        let englishWidth = page.emptyTitle.unwrappedWidth
+
+        // Act
+        page.view.frame.size.width = 196
+        page.refresh()
+        page.view.layoutSubtreeIfNeeded()
+        let heading = page.emptyTitle.frame
+        let mark = page.emptyGlyph.frame
+        let action = page.emptyButton.frame
+
+        // Assert
+        #expect(wide.width >= englishWidth + 2 * page.emptyTitle.inkInset)
+        #expect(heading.height > wide.height)
+        #expect(mark.minX >= SearchPageMetrics.wideMargin)
+        #expect(heading.maxX <= page.document.bounds.width - SearchPageMetrics.wideMargin)
+        #expect(action.minY >= heading.maxY)
+    }
+
     /// Mistake: a filter that names nobody shown as a bold title, with no way to the person meant, or the chosen match
     /// written somewhere else than the filter's own place in the text (S7).
     @Test func aFilterNamingNobodySaysSoAndOffersItsClosestMatches() async throws {

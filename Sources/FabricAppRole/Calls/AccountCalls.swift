@@ -131,7 +131,8 @@ package final class AccountCalls {
         time: TimeSource,
         sender: any RequestSender, networkChanges: any NetworkChangeSource,
         recording: any LaunchRecording, start: CallIntakeStart, started: ReceiptStamp, capabilities: LiveCapabilities,
-        poster: any AccessibilityPosting = SystemAccessibilityPoster(), captureAccess: (any CaptureAccessProvider)? = nil
+        poster: any AccessibilityPosting = SystemAccessibilityPoster(), captureAccess: (any CaptureAccessProvider)? = nil,
+        chooseCamera: ((CameraChoice) -> Void)? = nil
     ) {
         tasks = ModelTasks(census: surface.feed.census)
         user = surface.account.userId
@@ -166,7 +167,7 @@ package final class AccountCalls {
             }
         coordinator = CallSurfaceCoordinator(
             CallSurfaceDependencies(
-                actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: cameras, choice: devices),
+                actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: cameras, choice: devices, choose: chooseCamera),
                 menus: PopUpMenuPresenter(), labels: UserIdLabels(own: surface.account.userId), activity: activity, display: display,
                 time: time, windowFrames: frames, waitsForRoomFacts: true, poster: poster,
                 cameraUnavailable: {
@@ -350,22 +351,13 @@ package final class AccountCalls {
         }
     }
 
-    /// Conversation › Share My Screen…, before any call (3.25.6, CR-W14-24): shows the system's picker, then places a
-    /// call sharing what the user chose. Cancelling places nothing; ScreenCaptureKit's user-declined error is
-    /// `refusedAccess`, any other failure before the invite is sent `failed`, and neither places a call. An account that
-    /// left while the picker was up places nothing and has nothing to say (`cancelled`).
-    package func placeBySharing(in room: RoomId) async -> ShareChange {
-        let selection: ScreenShareSelection
+    /// Conversation › Share My Screen… shows the system picker, then places a call for the picked content.
+    /// The window uses the typed placement result to describe any refusal in the original conversation.
+    package func placeBySharing(in room: RoomId) async -> ScreenSharePlacementResult {
         switch await picker.pick() {
-        case .picked(let picked): selection = picked
-        case .cancelled: return .cancelled
-        case .unavailable: return .failed
-        }
-        switch await startScreenShare(selection, in: room) {
-        case .placed: return .done
-        case .captureFailed(let failure): return Self.shareFailure(failure)
-        case .accountLeft: return .cancelled
-        case .notOneToOne, .peerUnreadable, .needsFullAccount, .belowInviteLevel, .refused: return .failed
+        case .picked(let selection): .placement(await startScreenShare(selection, in: room))
+        case .cancelled: .cancelled
+        case .unavailable: .pickerUnavailable
         }
     }
 
@@ -845,6 +837,16 @@ nonisolated package enum CallActionHandling: Sendable, Equatable {
     /// Answer or Decline found no call presented here and the call's invite could not be read: nothing was answered or
     /// declined, which the window says.
     case inviteUnreadable
+}
+
+/// What happened when the user chose to place a screen-sharing call.
+nonisolated package enum ScreenSharePlacementResult: Sendable, Equatable {
+    /// The user closed the picker.
+    case cancelled
+    /// The system could not open the picker.
+    case pickerUnavailable
+    /// The picker returned a choice and the call placement returned a result.
+    case placement(CallStartOutcome)
 }
 
 /// How starting a call ended.

@@ -561,6 +561,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                     ? ownInk : FabricColor.color(.mentionOtherText).cgColor
             case .roomMention: return FabricColor.color(.bodyText).cgColor
             case .inlineCode: return FabricColor.color(.inlineCodeText).cgColor
+            case .searchMatch: return FabricColor.color(.searchMatchText).cgColor
             case nil: break
             }
             return switch TextDecorationStyle.ink(of: segment, in: line, ownPills: ownPills) {
