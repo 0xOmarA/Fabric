@@ -156,6 +156,7 @@ final class TimelineWindow {
     }
 
     /// Lays the window's views out, as a display pass would.
+    func layout() {
         window.layoutIfNeeded()
         timeline.view.layoutSubtreeIfNeeded()
     }
