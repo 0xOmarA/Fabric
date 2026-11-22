@@ -1290,17 +1290,20 @@ private final class MoreChoice: NSObject {
 package final class SearchPageDocumentView: SearchResultsDocumentView {
     /// The page resolves the focused document's native commands.
     weak var page: SearchResultsPageController? {
-        didSet {
-            command = { [weak page = page] command in
-                guard let page else { return }
-                switch command {
-                case .previous: page.step(-1)
-                case .next: page.step(1)
-                case .commit: page.commitChosen()
-                case .cancel:
-                    if !page.dismissFacetByEscape() { page.escaped() }
-                case .background: page.closePopover()
-                }
+        didSet { bindCommands(to: page) }
+    }
+
+    /// Sends the document's native commands to `page`, held weakly.
+    private func bindCommands(to page: SearchResultsPageController?) {
+        command = { [weak page] command in
+            guard let page else { return }
+            switch command {
+            case .previous: page.step(-1)
+            case .next: page.step(1)
+            case .commit: page.commitChosen()
+            case .cancel:
+                if !page.dismissFacetByEscape() { page.escaped() }
+            case .background: page.closePopover()
             }
         }
     }

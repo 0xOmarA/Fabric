@@ -25,6 +25,7 @@ package protocol MessageAccessibilitySource: AnyObject {
     func setAccessibilityFocused(_ focused: Bool)
 }
 
+/// The accessibility element of a transcript row, which keeps its label and actions while the row's view is unloaded.
 open class MessageAccessibilityCell: NSView {
     /// The row whose current accessibility actions and label this cell exposes.
     package weak var source: (any MessageAccessibilitySource)?

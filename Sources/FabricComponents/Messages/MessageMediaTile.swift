@@ -13,15 +13,17 @@ package enum MessageMediaTile {
     private static let wordsSize = CGSize(width: 120, height: 80)
     /// The vertical space allotted to a glyph or action.
     private static let glyphRow: CGFloat = 22
-    /// The two-line title's visible height and its native measurement proposal.
+    /// The two-line title's visible height.
     private static let titleHeight: CGFloat = 34
+    /// The two-line title's native measurement proposal.
     private static let titleProposal: CGFloat = 40
     /// The detail's native measurement proposal.
     private static let detailProposal: CGFloat = 20
     /// The gap between successive tile parts.
     private static let rowGap: CGFloat = 6
-    /// The video badge margin and height.
+    /// The video badge margin.
     private static let videoInset: CGFloat = 6
+    /// The video badge height.
     private static let videoBadgeHeight: CGFloat = 18
     /// The horizontal padding in a video badge.
     private static let videoBadgePadding: CGFloat = 12

@@ -426,10 +426,14 @@ package final class RoomSettingsTabController: NSViewController {
             guard roomRules != oldValue else {
                 return
             }
-            if let drawn {
-                drawnSettings = nil
-                draw(drawn)
-            }
+            redrawForRoomRules()
+        }
+    }
+    /// Draws the shown settings again under the room's new rules.
+    private func redrawForRoomRules() {
+        if let drawn {
+            drawnSettings = nil
+            draw(drawn)
         }
     }
     /// Runs each time the tab is shown (its view unhidden, as the details sheet does when the Settings tab is chosen):
