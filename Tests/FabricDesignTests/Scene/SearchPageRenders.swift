@@ -209,7 +209,7 @@ struct SearchPageRenders {
             await scene.operate("page.compactIn") { page.openFacet(.conversations, under: inside) }
             let compact = try #require(page.popover)
             try await scene.settle("ten room choices") { compact.rows.count == SearchFacetPopover.mostRows }
-            var outputs = try await SearchRenders.render("facet-compact-in", in: scene, into: folder, size: minimum)
+            var outputs = try await SearchRenders.render("facet-compact-in", in: scene, into: folder, size: Self.minimum)
             let height = compact.choiceViewport.documentView?.bounds.height ?? 0
             let scrolls = compact.choiceViewport.documentVisibleRect.height < height
 
@@ -218,20 +218,20 @@ struct SearchPageRenders {
             let picker = try #require(page.popover)
             await Self.type("r", in: picker, scene: scene)
             try await scene.settle("the held facet answer") { delay.heldCount == 1 && picker.lookupStatus != nil }
-            outputs += try await SearchRenders.render("facet-lookup-pending", in: scene, into: folder, size: minimum)
+            outputs += try await SearchRenders.render("facet-lookup-pending", in: scene, into: folder, size: Self.minimum)
             let pending = picker.lookupStatus
 
             await Self.type("river", in: picker, scene: scene)
             try await scene.settle("the newer facet answer") { picker.rows.map(\.value.name) == ["River"] }
-            outputs += try await SearchRenders.render("facet-lookup-newer", in: scene, into: folder, size: minimum)
+            outputs += try await SearchRenders.render("facet-lookup-newer", in: scene, into: folder, size: Self.minimum)
             delay.open()
             await page.model.settled()
-            outputs += try await SearchRenders.render("facet-lookup-after-older-reply", in: scene, into: folder, size: minimum)
+            outputs += try await SearchRenders.render("facet-lookup-after-older-reply", in: scene, into: folder, size: Self.minimum)
             let afterOlder = picker.rows.map(\.value.name)
 
             await Self.type("missing", in: picker, scene: scene)
             try await scene.settle("the empty facet answer") { picker.lookupStatus == "Nothing turned up" }
-            outputs += try await SearchRenders.render("facet-lookup-empty", in: scene, into: folder, size: minimum)
+            outputs += try await SearchRenders.render("facet-lookup-empty", in: scene, into: folder, size: Self.minimum)
             let empty = picker.rows.isEmpty && picker.field.stringValue == "missing"
 
             let more = try #require(page.chips.first { $0.role == .more })
@@ -240,12 +240,12 @@ struct SearchPageRenders {
                 await scene.operate("page.moreFacet") { page.openFacet(.people, writing: modifier, under: more) }
                 let named = try #require(page.popover)
                 try await scene.settle("the named filter's choices") { !named.rows.isEmpty }
-                outputs += try await SearchRenders.render(state, in: scene, into: folder, size: minimum)
+                outputs += try await SearchRenders.render(state, in: scene, into: folder, size: Self.minimum)
                 opened.append(named.modifier)
             }
             let committed = page.model.text.text
             try await SearchRenders.type(invalidDate, in: window, scene: scene)
-            outputs += try await SearchRenders.render("field-invalid-date", in: scene, into: folder, size: minimum)
+            outputs += try await SearchRenders.render("field-invalid-date", in: scene, into: folder, size: Self.minimum)
             let toolbar = window.searchField.driver.panel.rowViews.map(\.row)
             return (outputs, scrolls, pending, afterOlder, empty, opened, committed, toolbar)
         }
