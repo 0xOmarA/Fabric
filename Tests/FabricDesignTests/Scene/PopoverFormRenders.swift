@@ -9,8 +9,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PopoverFormRenders {
-    /// The card preserves its inside edge, clipped content and soft shadow in light and dark. The frame takes Increase
-    /// Contrast from the window's effective appearance, which an offscreen window never reports, so set C is not rendered.
+    /// The card preserves its inside edge, clipped content and appearance-dependent shadow. Offscreen the window's
+    /// appearance never reports Increase Contrast, so set C gives the card the display options' contrast, as a host does.
     @Test func cardRetainsItsSurfaceInEveryAppearance() throws {
         // Arrange
         DrawnTextReader.enable()
@@ -18,10 +18,11 @@ struct PopoverFormRenders {
         var renders: [(RenderOutput, CGSize, Bool)] = []
 
         // Act
-        for set in [RenderSet.a] {
+        for set in [RenderSet.a, .c] {
             for appearance in set.appearances {
                 let content = AskToJoinPopoverController { _ in }
                 let popover = CardPopover(content: content)
+                popover.contrast = set.contrast == .high ? .increased : .standard
                 let window = FormsRenderFixtures.cardWindow(popover)
                 defer { window.close() }
                 let output = try render(window, state: "card", appearance: appearance, contrast: set.contrast, size: popover.size, into: folder)
@@ -30,12 +31,12 @@ struct PopoverFormRenders {
         }
 
         // Assert
-        #expect(renders.count == 2)
+        #expect(renders.count == 4)
         for (output, content, hasShadow) in renders {
             #expect(content.width == 300)
             #expect(output.sidecar.render.size.width == 348)
             #expect(output.sidecar.render.size.height == Int(content.height) + 48)
-            #expect(hasShadow)
+            #expect(hasShadow == (output.sidecar.render.contrast == .standard))
             #expect(RenderedText.contains("Send Request", in: RenderedText.texts(in: output.sidecar)))
         }
     }

@@ -41,6 +41,19 @@ package final class CardPopover {
     private var monitor: Any?
     /// The application's deactivation and the window's closing.
     private var observations: [NotificationObservation] = []
+    /// The contrast the frame's look reads.
+    private let setting: CardPopoverSetting
+
+    /// The display options' contrast. A window whose appearance reports Increase Contrast needs none; an offscreen
+    /// render, whose appearance never does, gets it from its host as a form surface does (`FormSurfaceView.contrast`).
+    package var contrast: ContrastSetting {
+        get { setting.contrast }
+        set {
+            guard newValue != setting.contrast else { return }
+            setting.contrast = newValue
+            frame.needsLayout = true
+        }
+    }
 
     /// A card holding `content` at its preferred size (or its view's fitting size).
     package init(content: NSViewController) {
@@ -52,8 +65,10 @@ package final class CardPopover {
             size = view.fittingSize
         }
         view.frame = CGRect(origin: .zero, size: size)
+        let setting = CardPopoverSetting()
+        self.setting = setting
         frame = CardPopoverFrame(content: view) { appearance in
-            let palette = DesignAppearance(appearance)
+            let palette = DesignAppearance(appearance, contrast: setting.contrast)
             let shadow = CardShadow.shadows(in: palette).last.map {
                 CardPopoverFrame.Shadow(ink: $0.colour.color, radius: $0.blur / 2, offset: CGSize(width: 0, height: -$0.offsetY / 2))
             }
@@ -166,4 +181,11 @@ package final class CardPopoverPanel: NSPanel {
     override package func cancelOperation(_ sender: Any?) {
         cancelled()
     }
+}
+
+/// The contrast a card popover's look reads, shared with the frame's look before the popover finishes initialising.
+@MainActor
+private final class CardPopoverSetting {
+    /// The display options' contrast.
+    var contrast: ContrastSetting = .standard
 }
