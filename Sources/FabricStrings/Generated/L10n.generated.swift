@@ -6132,6 +6132,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Animation choice that keeps images still until played.
     case settingsAnimatedImagesOff
 
+    /// Under the animation choice while it follows the Mac and the Mac plays animated images.
+    case settingsAnimatedImagesSystemPlays
+
+    /// Under the animation choice while it follows the Mac and the Mac keeps animated images still.
+    case settingsAnimatedImagesSystemStill
+
     /// The Settings pane list's row and pane title for messages and media.
     case settingsPaneMessagesAndMedia
 
@@ -15825,6 +15831,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .settingsAnimatedImagesOff:
             return L10nTemplate(segments: [
                 .literal("Off"),
+            ])
+        case .settingsAnimatedImagesSystemPlays:
+            return L10nTemplate(segments: [
+                .literal("Animated images play now: Auto-play animated images is on in System Settings › Accessibility › Display."),
+            ])
+        case .settingsAnimatedImagesSystemStill:
+            return L10nTemplate(segments: [
+                .literal("Animated images stay still now: Auto-play animated images is off in System Settings › Accessibility › Display."),
             ])
         case .settingsPaneMessagesAndMedia:
             return L10nTemplate(segments: [
@@ -34319,6 +34333,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsAnimatedImagesOff(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsAnimatedImagesOff, arguments: [])
+    }
+
+    /// Under the animation choice while it follows the Mac and the Mac plays animated images.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesSystemPlays(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesSystemPlays, arguments: [])
+    }
+
+    /// Under the animation choice while it follows the Mac and the Mac keeps animated images still.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesSystemStill(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesSystemStill, arguments: [])
     }
 
     /// The Settings pane list's row and pane title for messages and media.
