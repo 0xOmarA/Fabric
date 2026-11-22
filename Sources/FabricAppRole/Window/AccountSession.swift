@@ -2218,12 +2218,16 @@ package final class SessionListView {
     package private(set) var tab = RailTab.home
     /// The Home view's filter while another view is shown.
     package private(set) var home = RoomListFilter.all
+    /// Whether View › All Unreads shows every conversation's unread messages in the Home list's place; choosing any
+    /// view, Home included, or a space ends it.
+    package var showsUnreads = false
 
     /// Home, showing every conversation.
     package init() {}
 
     /// A space tile or Go › Space chose `scope`: the Home view's scope, and the Home view shows (3.5.1).
     package func scoped(_ scope: RoomListFilter) {
+        showsUnreads = false
         tab = .home
         home = scope
     }
@@ -2235,6 +2239,7 @@ package final class SessionListView {
     package func choose(_ tab: RailTab, showing current: RoomListFilter) -> RoomListFilter {
         let leaving = self.tab
         self.tab = tab
+        showsUnreads = false
         if leaving == .home, tab != .home {
             home = current
         }

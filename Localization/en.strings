@@ -1501,6 +1501,37 @@
 /* The Mentions view's header in the list pane (DESIGN.md 3.5.6). */
 "mentionsHeader" = "Mentions";
 
+/* The Unreads view's heading: every conversation's unread messages, in Slack's words. */
+"unreadsHeader" = "All unreads";
+
+/* VoiceOver's name of the Unreads view's list. */
+"unreadsListLabel" = "Unread messages";
+
+/* The Unreads view's empty state: nothing is unread. */
+"unreadsEmptyTitle" = "You're all caught up";
+
+/* The line under the Unreads view's empty state. */
+"unreadsEmptyLine" = "Messages you haven't read show up here, grouped by conversation.";
+
+/* The Unreads view could not read the messages on this Mac. */
+"unreadsLocalReadFailed" = "Couldn't read your unread messages.";
+
+/* How many messages of a conversation are unread, beside its name in the Unreads view. */
+/* @args count:int */
+"unreadsGroupCount" = "%1$d new";
+
+/* The Unreads view's action that marks one conversation read, in Slack's words. */
+"unreadsMarkRead" = "Mark as read";
+
+/* The caret that collapses a conversation's group in the Unreads view. */
+"unreadsCollapse" = "Collapse";
+
+/* The caret that opens a collapsed conversation's group in the Unreads view. */
+"unreadsExpand" = "Expand";
+
+/* View menu item that shows every conversation's unread messages. */
+"menuAllUnreads" = "All Unreads";
+
 /* The Mentions view's empty state title (DESIGN.md 3.5.6). */
 "mentionsEmptyTitle" = "No Mentions";
 

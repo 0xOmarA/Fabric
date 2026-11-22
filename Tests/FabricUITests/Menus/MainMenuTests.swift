@@ -73,7 +73,7 @@ struct MainMenuTests {
                 item("Messages", MenuKeyEquivalent("1", [.command, .control])),
             ] + (1...5).map { item("Space \($0)", MenuKeyEquivalent(String($0 + 1), [.command, .control])) } + [
                 item("Unread", MenuKeyEquivalent("7", [.command, .control])), item("People", MenuKeyEquivalent("8", [.command, .control])),
-                item("Mentions", MenuKeyEquivalent("9", [.command, .control])), item("Threads"),
+                item("Mentions", MenuKeyEquivalent("9", [.command, .control])), item("All Unreads"), item("Threads"),
                 item("Show Joins and Leaves"), item("Bigger", MenuKeyEquivalent("+", [.command])), item("Smaller", MenuKeyEquivalent("-", [.command])),
                 item("Actual Size"), item("Enter Full Screen", MenuKeyEquivalent("f", [.command, .control])),
             ]
