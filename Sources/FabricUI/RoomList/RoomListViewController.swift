@@ -1367,13 +1367,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package var draftRooms: Set<RoomId> = [] {
         didSet {
             guard draftRooms != oldValue, isViewLoaded else { return }
-            let changed = draftRooms.symmetricDifference(oldValue)
-            table.enumerateAvailableRowViews { view, index in
-                guard let row = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index], changed.contains(item.id) else {
-                    return
-                }
-                configure(row, with: item)
+            redrawDraftMarks(of: draftRooms.symmetricDifference(oldValue))
+        }
+    }
+    /// Draws the pencil again on the shown rows of `changed`, the rooms whose draft came or went.
+    private func redrawDraftMarks(of changed: Set<RoomId>) {
+        table.enumerateAvailableRowViews { view, index in
+            guard let row = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index], changed.contains(item.id) else {
+                return
             }
+            configure(row, with: item)
         }
     }
 
