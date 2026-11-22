@@ -2960,5 +2960,13 @@
     ],
     "call": "\\bFormActivityViewport\\s*\\{",
     "bypass": "\\bstruct\\s+\\w*FormActivityViewport\\b"
+  },
+  {
+    "name": "SearchFileLeadView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchFileLeadView.swift"
+    ],
+    "call": "\\bSearchFileLeadView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchFileLeadView\\w*\\s*[:{]"
   }
 ]

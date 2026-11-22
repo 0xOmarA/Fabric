@@ -605,6 +605,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         didSet { if isSelected != oldValue { restyle() } }
     }
 
+    /// The row draws its own selected plate and colours every part itself, so its parts keep the normal background
+    /// style: with the emphasized style AppKit drew the join-rule glyph white on the light selected plate whenever the
+    /// list had the keyboard, and the lock vanished.
+    package override var interiorBackgroundStyle: NSView.BackgroundStyle {
+        .normal
+    }
+
     /// Redraws selection when the table's emphasis changes.
     package override var isEmphasized: Bool {
         didSet {
