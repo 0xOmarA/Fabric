@@ -261,6 +261,71 @@ struct InvitationFloodTests {
         #expect(confirmations.isEmpty && declines == 0)
     }
 
+    /// The failed member of a batch retains its row and only that invitation is retried.
+    @Test(arguments: [false, true])
+    func retriesOnlyTheInvitationsThatTheBatchCouldNotDecline(useSummary: Bool) async throws {
+        // Arrange
+        let rooms = try (0..<3).map { try RoomId("!bulk-decline\($0):example.org") }
+        let failed = try checked(1, of: rooms, "the three invitations")
+        let new = try RoomId("!new-invite:example.org")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            for room in rooms {
+                try await scene.invite(to: room, stripped: Self.stripped(from: "@river:example.org", name: "Garden Club"), in: account.key)
+            }
+        }
+        let transport = open.scene.transport
+        let path = { (room: RoomId) in "/_matrix/client/v3/rooms/\(room.rawValue)/leave" }
+        for room in rooms + [new] { transport.answer(.post, path(room), status: 200, body: "{}") }
+        transport.answer(.post, path(failed), status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No permission"}"#)
+        open.scene.prompts.holds = true
+        await open.waitUntilOwned()
+        let previous = try #require(open.rooms.first)
+        let window = open.window
+        open.session.open(previous, origin: .keyboard)
+        await open.scene.settle { window.history.current?.room == previous }
+        open.session.open(failed, origin: .keyboard)
+        await open.scene.settle {
+            window.history.current?.room == failed && open.session.list.displayed.filter { $0.section == .invites }.count == 3
+        }
+
+        // Act
+        let confirmation = L10n.invitationsDeclineAllQuestion(count: 3)
+        open.session.declineAllInvitations()
+        await open.scene.settle { !open.scene.prompts.open(confirmation).isEmpty }
+        let confirm = try #require(open.scene.prompts.open(confirmation).first)
+        confirm.answer(.confirmed)
+        let summary = "Fabric couldn’t decline one invitation."
+        await open.scene.settle { !open.scene.prompts.open(summary).isEmpty }
+        let retry = try #require(open.scene.prompts.open(summary).first)
+        let rowIndex = try #require(open.session.list.row(of: failed))
+        let row = try #require(open.session.list.table.rowView(atRow: rowIndex, makeIfNecessary: true) as? RoomListRowView)
+        let keptMark = row.invitationDeclineStatus == .refused && row.trailingMarks.contains(.degraded)
+        let keptStanding = open.window.pane.standingBar?.shown.refusal == true
+        let offers = open.scene.prompts.retryOffers
+        let sent = rooms.map { transport.count(.post, path($0)) }
+        try await open.scene.invite(to: new, stripped: Self.stripped(from: "@river:example.org", name: "New Garden Club"), in: open.account.key)
+        transport.answer(.post, path(failed), status: 200, body: "{}")
+        if useSummary {
+            retry.answer(.confirmed)
+        } else {
+            retry.answer(.cancelled)
+            window.pane.standingBar?.decline(nil)
+        }
+        await open.scene.settle { transport.count(.post, path(failed)) == 2 }
+        try await open.scene.leave(failed, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        if !useSummary { await open.scene.settle { open.session.shownRoom == previous } }
+        let after = (rooms + [new]).map { transport.count(.post, path($0)) }
+        let shown = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(sent == [1, 1, 1] && keptMark && keptStanding)
+        #expect(offers == [summary])
+        #expect(after == [1, 2, 1, 0])
+        if !useSummary { #expect(shown == previous) }
+    }
+
     /// An invitation whose stripped state names no inviter offers nothing to block: its bar has Decline and Accept, and
     /// its row's menu has no Block….
     @Test func anInvitationNamingNoInviterOffersNoBlock() async throws {

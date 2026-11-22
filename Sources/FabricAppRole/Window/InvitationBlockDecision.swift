@@ -62,3 +62,31 @@ extension InviteStanding {
         }
     }
 }
+
+/// One invitation's own status in a batch, independent of the other invitations' outcomes.
+nonisolated enum BulkInvitationDecline: Equatable {
+    /// The current departure has not been confirmed.
+    case pending
+    /// The original invitation remains after a failed departure.
+    case refused(DepartureRefusal)
+
+    /// Shares the same state with the sidebar's row.
+    var rowStatus: InvitationDeclineStatus {
+        switch self {
+        case .pending: .pending
+        case .refused: .refused
+        }
+    }
+
+    /// Leaves the invited room visible and shows the reason in the existing standing strip.
+    @MainActor func content(replacing invited: StandingBarContent) -> StandingBarContent {
+        switch self {
+        case .pending:
+            StandingBarContent(line: "Declining the invitation…", buttons: [], pending: true)
+        case .refused(let reason):
+            StandingBarContent(line: AppCopy.departureRefused(reason, of: .decline),
+                               buttons: reason == .serverNoticeRoom ? invited.buttons.subtracting([.decline, .block]) : invited.buttons,
+                               refusal: true)
+        }
+    }
+}

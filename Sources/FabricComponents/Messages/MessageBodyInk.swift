@@ -57,8 +57,7 @@ package enum MessageBodyInk {
             case .codeBlock(let edge):
                 paintEdge(edge, width: MessageBodyInk.codeEdge, radius: MessageBodyInk.codeRadius, in: frame)
             case .inlineCode(let edge, let width, let radius):
-                guard frame.width > width else { return }
-                paintEdge(edge, width: width, radius: radius, in: frame)
+                InlineCodeChip.draw(in: frame, border: width, radius: radius, fill: fill, edge: edge)
             }
         }
 

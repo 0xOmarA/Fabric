@@ -322,6 +322,8 @@ nonisolated package enum Toast: Sendable, Hashable {
     case forwarded(destination: String)
     /// A withdrawn request to join, after its room disappears from the list.
     case joinRequestWithdrawn
+    /// A declined invitation the server took, after its room leaves the window.
+    case invitationDeclined
 
     /// The toast's words, from the string table.
     package var text: String {
@@ -330,6 +332,7 @@ nonisolated package enum Toast: Sendable, Hashable {
         case .codeCopied: L10n.designToastCopied()
         case .forwarded(let destination): L10n.designToastForwarded(destination: destination)
         case .joinRequestWithdrawn: L10n.designToastJoinRequestWithdrawn()
+        case .invitationDeclined: L10n.designToastInvitationDeclined()
         }
     }
 
@@ -339,7 +342,7 @@ nonisolated package enum Toast: Sendable, Hashable {
         case .linkCopied: .link
         case .codeCopied: .docOnDoc
         case .forwarded: .arrowshapeTurnUpRight
-        case .joinRequestWithdrawn: .checkmark
+        case .joinRequestWithdrawn, .invitationDeclined: .checkmark
         }
     }
 }

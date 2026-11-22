@@ -4857,6 +4857,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sentence under the title of an empty results page while older history is still downloading.
     case searchPageNothingYetHint
 
+    /// Title after an incomplete message search returns no results.
+    case searchPagePartialEmpty
+
+    /// Sentence explaining the coverage of an incomplete message search.
+    case searchPagePartialEmptyHint
+
+    /// Why the explicit server search action is unavailable while the account is offline.
+    case searchPageOlderOffline
+
     /// Results page when a person filter names nobody (S7).
     case searchPageNoPerson
 
@@ -5237,6 +5246,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70).
     case designToastJoinRequestWithdrawn
+
+    /// Confirms that the server took a declined invitation, after its room leaves the window (DESIGN.md C70).
+    case designToastInvitationDeclined
 
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
     case designLockedHeadline
@@ -13821,6 +13833,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("More results will appear as older messages finish downloading."),
             ])
+        case .searchPagePartialEmpty:
+            return L10nTemplate(segments: [
+                .literal("No matches in the history searched"),
+            ])
+        case .searchPagePartialEmptyHint:
+            return L10nTemplate(segments: [
+                .literal("Search checked the messages available on this Mac. Some history hasn't been searched."),
+            ])
+        case .searchPageOlderOffline:
+            return L10nTemplate(segments: [
+                .literal("Go online to search older messages on the server."),
+            ])
         case .searchPageNoPerson:
             return L10nTemplate(segments: [
                 .literal("No person named “"),
@@ -14369,6 +14393,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .designToastJoinRequestWithdrawn:
             return L10nTemplate(segments: [
                 .literal("Join request withdrawn"),
+            ])
+        case .designToastInvitationDeclined:
+            return L10nTemplate(segments: [
+                .literal("Invitation declined"),
             ])
         case .designLockedHeadline:
             return L10nTemplate(segments: [
@@ -30475,6 +30503,30 @@ package enum L10n {
         resolver.render(.searchPageNothingYetHint, arguments: [])
     }
 
+    /// Title after an incomplete message search returns no results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPagePartialEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPagePartialEmpty, arguments: [])
+    }
+
+    /// Sentence explaining the coverage of an incomplete message search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPagePartialEmptyHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPagePartialEmptyHint, arguments: [])
+    }
+
+    /// Why the explicit server search action is unavailable while the account is offline.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageOlderOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageOlderOffline, arguments: [])
+    }
+
     /// Results page when a person filter names nobody (S7).
     ///
     /// - Parameters:
@@ -31520,6 +31572,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func designToastJoinRequestWithdrawn(resolver: L10nResolver = .main) -> String {
         resolver.render(.designToastJoinRequestWithdrawn, arguments: [])
+    }
+
+    /// Confirms that the server took a declined invitation, after its room leaves the window (DESIGN.md C70).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designToastInvitationDeclined(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designToastInvitationDeclined, arguments: [])
     }
 
     /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).

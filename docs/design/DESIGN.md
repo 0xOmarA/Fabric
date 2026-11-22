@@ -7999,7 +7999,8 @@ The results page is composed with the card host in 3.6.8.3. The original table m
   ("Link copied"), a code block's copy button ("Copied") and Forward… to
   another conversation ("Forwarded to design-review", the destination's
   name). Withdrawing a join request returns to the previous conversation and shows
-  “Join request withdrawn”. Copy (⌘C) of text shows nothing, as on the rest of macOS.
+  “Join request withdrawn”; a declined invitation the server took does the same and shows
+  “Invitation declined”. Copy (⌘C) of text shows nothing, as on the rest of macOS.
 - Never for an error (3.0: errors show where they happen, in the row, field
   or card), never for a state that has its own place (sending, uploads,
   health, joining), never with a button (none of these actions has an undo),
@@ -22070,7 +22071,7 @@ alert opened from the [C60] bar's Forget Conversation… (W14.4 renders the aler
   window raises no alert and no sheet, and its result is drawn in the same frame as the local echo).
 - Toasts [C70] confirm only actions whose result has no place on screen: Copy Link and Copy Link to Conversation ("Link
   copied"), a code block's copy button ("Copied"), Forward… ("Forwarded to design-review"), and successful withdrawal
-  of a join request ("Join request withdrawn"). ⌘C on text shows
+  of a join request ("Join request withdrawn") or of an invitation ("Invitation declined"). ⌘C on text shows
   nothing, as everywhere on macOS. A toast never carries an error or a button. Check: [C70]'s
   `toastsOnlyForTheListedActions` and `toastNeverCarriesAButton`.
 - Fabric offers no Undo for sent actions: each is already on the server, and the opposite action (Remove from

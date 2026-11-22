@@ -297,6 +297,14 @@
     }
   },
   {
+    "name": "InlineCodeChip",
+    "owners": [
+      "Sources/FabricComponents/Messages/InlineCodeChip.swift"
+    ],
+    "call": "\\bInlineCodeChip\\s*\\.\\s*draw\\s*\\(",
+    "bypass": "\\b(?:struct|enum|class)\\s+InlineCodeChip\\b"
+  },
+  {
     "name": "ReactionLayout",
     "owners": [
       "Sources/FabricComponents/Messages/ReactionLayout.swift",
