@@ -6054,6 +6054,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself.
     case settingsDownloadUpTo
 
+    /// Settings › Messages & Media: progress after the user confirms clearing downloaded files.
+    case settingsMediaCacheClearing
+
     /// Settings › Messages & Media: the media cache line while its size is measured.
     case settingsMediaCacheMeasuring
 
@@ -15574,6 +15577,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Up to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" MB"),
+            ])
+        case .settingsMediaCacheClearing:
+            return L10nTemplate(segments: [
+                .literal("Clearing the media cache…"),
             ])
         case .settingsMediaCacheMeasuring:
             return L10nTemplate(segments: [
@@ -33767,6 +33774,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsDownloadUpTo(megabytes: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsDownloadUpTo, arguments: [.integer(megabytes)])
+    }
+
+    /// Settings › Messages & Media: progress after the user confirms clearing downloaded files.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMediaCacheClearing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMediaCacheClearing, arguments: [])
     }
 
     /// Settings › Messages & Media: the media cache line while its size is measured.

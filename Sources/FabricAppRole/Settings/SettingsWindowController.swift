@@ -789,10 +789,13 @@ package final class SettingsPanes {
     /// the question says "from this Mac", and reads the figures again; a cache that could not be cleared is said under
     /// the row with Try Again (fourth audit S-C7).
     func clearMediaCache() {
+        guard local.facts.mediaCache != .clearing else { return }
         window.prompts.confirm(AppCopy.clearMediaCacheQuestion, on: window.settingsWindow()) { [weak self] answer in
-            guard case .confirmed = answer, let self else {
+            guard case .confirmed = answer, let self, local.facts.mediaCache != .clearing else {
                 return
             }
+            _ = mediaReads.begin()
+            local.showMediaCache(.clearing)
             let caches = window.mediaCaches
             tasks.spawn { [weak self] in
                 let cleared = await SettingsMediaCache.clear(await caches())
@@ -1188,13 +1191,17 @@ package final class SettingsPanes {
     }
 
     /// Reads device facts immediately and then measures only the media cache’s use.
-    private func measure(notCleared: Bool = false) {
-        let read = mediaReads.begin()
+    private func measure(notCleared: Bool? = nil) {
         var measuring = local.facts
         readCaptureFacts(into: &measuring)
         measuring.linkPreviews = window.linkPreviewReach()
+        if measuring.mediaCache == .clearing, notCleared == nil {
+            local.show(measuring)
+            return
+        }
+        let read = mediaReads.begin()
         measuring.mediaCache = .measuring
-        measuring.mediaCacheNotCleared = notCleared
+        measuring.mediaCacheNotCleared = notCleared ?? false
         local.show(measuring)
         let mediaCaches = window.mediaCaches
         tasks.spawn { [weak self] in

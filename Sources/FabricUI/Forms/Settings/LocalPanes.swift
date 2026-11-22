@@ -76,6 +76,7 @@ nonisolated package enum LocalPaneCopy {
     package static func mediaCache(_ use: MediaCacheUse) -> String {
         switch use {
         case .measuring: L10n.settingsMediaCacheMeasuring()
+        case .clearing: L10n.settingsMediaCacheClearing()
         case .measured(let bytes): L10n.settingsMediaCacheUsage(size: size(bytes))
         case .unreadable: L10n.settingsMediaCacheUnreadable()
         }
@@ -218,10 +219,12 @@ struct MessagesAndMediaPane: View {
                         get: { SettingsLocalPanes.limits.firstIndex(of: values.downloadLimit) ?? 1 },
                         set: { index in model.change { $0.downloadLimit = SettingsLocalPanes.limits[index] } }),
                     help: LocalPaneCopy.downloadHelp)
+                let clearing = model.facts.mediaCache == .clearing
                 PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache),
                                 button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache),
                                 placement: .trailingWhenFits)
-                if model.facts.mediaCacheNotCleared {
+                    .disabled(clearing)
+                if model.facts.mediaCacheNotCleared, !clearing {
                     PrefsErrorLine(LocalPaneCopy.mediaCacheNotCleared, retry: model.actions.clearMediaCache).padding(.top, 6)
                 }
             }
