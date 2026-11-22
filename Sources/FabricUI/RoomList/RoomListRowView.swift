@@ -129,7 +129,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let nameX = density == .compact ? Self.compactNameX : StandardRowGeometry.textX - SidebarRowMetrics.labelPadding
         let leading = swipeEdge == .leading
         let titleInset = nameX + (leading ? 0 : FabricMetric[.space2] - swipeTravel)
-        return swipeActionsView?.width(in: bounds.width, titleInset: titleInset) ?? 0
+        return swipeActionsView?.width(in: swipeLane.maxX - bounds.minX, titleInset: titleInset) ?? 0
+    }
+
+    /// The lane the actions open in: the row's plate, so the actions take its inset and its corners (the owner's
+    /// report 6 of 2026-11-22: actions running past the plate to the pane's edge looked arbitrary beside the row).
+    private var swipeLane: CGRect {
+        conversationPlate.fillRect
     }
 
     /// A compact room's glyph stops just inside the row plate as the action edge continues its reveal.
@@ -143,7 +149,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let ordered = reverse ? Array(actions.reversed()) : actions
         let strip = RowSwipeActionsView(actions: ordered.map { action in
             action.buttonAction { perform(action.kind) }
-        })
+        }, font: SidebarRowMetrics.swipeTitleFont)
+        strip.cornerRadius = conversationPlate.radius
         swipeActionsView = strip
         clipsBeforeSwipe = clipsToBounds
         clipsToBounds = true
@@ -184,7 +191,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         strip.isHidden = swipeReveal == 0 || width == 0
         guard !strip.isHidden else { return }
         let reveal = RowSwipeActionsView.Reveal(
-            in: bounds, leading: swipeEdge == .leading, width: width, distance: swipeReveal,
+            in: swipeLane, leading: swipeEdge == .leading, width: width, distance: swipeReveal,
             travel: swipeTravel, gap: FabricMetric[.space2])
         for view in placed where !view.isHidden {
             view.frame = reveal.frame(for: view.frame, truncates: view is NSTextField)

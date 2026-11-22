@@ -5,7 +5,7 @@ import Testing
 /// The open conversation row's solid action strip in both display appearances.
 @MainActor
 struct RowSwipeActionsGalleryTests {
-    /// Buttons use separate full-height backgrounds and a shared boundary, with their ordinary widths and actions.
+    /// Buttons use separate full-height backgrounds and a shared boundary, each as wide as the widest, with their actions.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func swipeCommandsAreSolidFromEdgeToEdge(appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -15,7 +15,7 @@ struct RowSwipeActionsGalleryTests {
                 invoked.append("alerts")
             },
             .init(title: "Leave", image: nil, fill: .systemRed, ink: .white) { invoked.append("leave") },
-        ])
+        ], font: CenteredTextProbe.lato(12, .bold))
         let size = CGSize(width: strip.measuredWidth, height: 28)
 
         // Act
@@ -30,7 +30,7 @@ struct RowSwipeActionsGalleryTests {
         // Assert
         #expect(alerts.frame.height == size.height && leave.frame.height == size.height)
         #expect(alerts.frame.minX == 0 && alerts.frame.maxX == leave.frame.minX && leave.frame.maxX == size.width)
-        #expect(alerts.frame.width > leave.frame.width)
+        #expect(alerts.frame.width == leave.frame.width)
         #expect(firstInk?.alphaComponent == 1 && lastInk?.alphaComponent == 1 && firstInk != lastInk)
         #expect(strip.button(at: CGPoint(x: leave.frame.midX, y: leave.frame.midY)) === leave)
         #expect(invoked == ["alerts", "leave"])
@@ -53,7 +53,7 @@ struct RowSwipeActionsGalleryTests {
         let strip = RowSwipeActionsView(actions: [
             .init(title: "Hide Alerts", image: NSImage(systemSymbolName: "bell.slash.fill", accessibilityDescription: nil), fill: .systemIndigo, ink: .white) {},
             .init(title: "Leave", image: nil, fill: .systemRed, ink: .white) {},
-        ])
+        ], font: CenteredTextProbe.lato(12, .bold))
         let width = strip.width(in: bounds.width, titleInset: 34)
         view.addSubview(glyph)
         view.addSubview(title)
@@ -81,6 +81,6 @@ struct RowSwipeActionsGalleryTests {
         #expect(strip.buttons.count == 2 && strip.buttons.allSatisfy {
             $0.frame.width >= ceil($0.attributedTitle.size().width) + 4 && $0.frame.height == 28
         })
-        #expect(strip.buttons.first?.image != nil || rowWidth == 200)
+        #expect(rowWidth == 200 || abs(strip.buttons[0].frame.width - strip.buttons[1].frame.width) <= 0.5)
     }
 }

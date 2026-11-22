@@ -190,7 +190,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     /// The text being typed: a field that takes a value set through Accessibility as an edit, into the field editor
     /// while the field has the keyboard (step 3 gives it the keyboard), so the editor never writes its old text back over
     /// it (`AccessibleTextField`).
-    package let input = AccessibleTextField(string: "")
+    package let input: AccessibleTextField = SetupTextInput(string: "")
     /// Called after the typed text changes.
     package var onTextChange: ((String) -> Void)?
     /// Called after a chip is added or removed.
@@ -400,7 +400,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     /// The frames of the chips and the input for `width`, and the height they take.
     private func arrangement(for width: CGFloat) -> (frames: [CGRect], input: CGRect, height: CGFloat) {
         let placement = PeopleTokenLayout.arrange(
-            chipWidths: chips.map { $0.fittingSize.width }, editorTextWidth: input.attributedStringValue.size().width, in: width)
+            chipWidths: chips.map { $0.fittingSize.width }, editorTextWidth: input.attributedStringValue.size().width, in: width, line: Self.line)
         return (placement.chips, placement.field, placement.height)
     }
 
@@ -409,11 +409,18 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
         NSSize(width: NSView.noIntrinsicMetric, height: arrangement(for: max(bounds.width, 1)).height)
     }
 
-    /// Labels align to the first recipient line even when tokens wrap the editor to a later line.
+    /// The input's line: the input font's line height and its middle, as the setup fields centre theirs.
+    private static var line: (height: CGFloat, top: (CGFloat) -> CGFloat) {
+        let font = FormKit.inputFont
+        return (SetupEditorLine.height(of: font), { SetupEditorLine.top(of: font, secure: false, middle: $0) })
+    }
+
+    /// Labels align to the first recipient line even when tokens wrap the editor to a later line: the baseline the
+    /// input's line is drawn on, at rest and while editing alike (`SetupTextInput`), not AppKit's own cell layout, which
+    /// sits higher for Lato.
     override package var firstBaselineOffsetFromTop: CGFloat {
-        /// The editor's frame on the first line, before any chip.
-        let frame = PeopleTokenLayout.arrange(chipWidths: [], editorTextWidth: 0, in: bounds.width).field
-        return input.alignmentRect(forFrame: frame).minY + input.firstBaselineOffsetFromTop
+        let frame = PeopleTokenLayout.arrange(chipWidths: [], editorTextWidth: 0, in: bounds.width, line: Self.line).field
+        return frame.minY + SetupEditorLine.baseline(in: input)
     }
 
     /// The number of chip lines at the current width.

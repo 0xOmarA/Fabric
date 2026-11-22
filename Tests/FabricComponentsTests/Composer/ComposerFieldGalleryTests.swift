@@ -392,7 +392,7 @@ struct ComposerFieldGalleryTests {
         host.passesThrough = { $0.y > 70 }
 
         // Act
-        let fit = PeopleTokenLayout.arrange(chipWidths: [100, 90], editorTextWidth: 10, in: 160)
+        let fit = PeopleTokenLayout.arrange(chipWidths: [100, 90], editorTextWidth: 10, in: 160, line: (height: 20, top: { $0 - 10 }))
         input.frame = fit.field
         let rendered = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
 

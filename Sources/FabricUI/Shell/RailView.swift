@@ -245,11 +245,42 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         refresh()
     }
 
+    /// What a click and the hover reach beyond the tile's square, in the tile's coordinates: a tab tile's label and the
+    /// gap above it, which `RailView` sets at each layout (the owner's report 15 of 2026-11-22: only the icon reacted).
+    /// Nil on every other tile.
+    package var labelReach: CGRect?
+
     /// A click: AppKit tracks it until the tile is released, then the press is whatever the cell's highlight is now, so
-    /// no route AppKit ends the press by leaves the tile drawing the pressed (chosen) fill (row K13, 2026-11-17).
+    /// no route AppKit ends the press by leaves the tile drawing the pressed (chosen) fill (row K13, 2026-11-17). A tab
+    /// tile with a label tracks the click over its square and its label as one target (`trackReach(_:)`).
     override package func mouseDown(with event: NSEvent) {
+        if let labelReach, isEnabled {
+            trackReach(bounds.union(labelReach))
+            return
+        }
         super.mouseDown(with: event)
         pressChanged(cell?.isHighlighted ?? false)
+    }
+
+    /// Tracks a click over `area`, the square and the label: pressed while the pointer is inside it, the tab chosen
+    /// on release inside it, nothing when released outside, a drag out and back in pressing it again (rule 6).
+    private func trackReach(_ area: CGRect) {
+        var inside = true
+        highlight(true)
+        pressChanged(true)
+        while let next = FormKit.window(of: self)?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: .distantFuture, inMode: .eventTracking, dequeue: true) {
+            inside = area.contains(convert(next.locationInWindow, from: nil))
+            highlight(inside)
+            pressChanged(inside)
+            if next.type == .leftMouseUp {
+                break
+            }
+        }
+        highlight(false)
+        pressChanged(false)
+        if inside {
+            sendAction(action, to: target)
+        }
     }
 
     /// AppKit's highlight changed: it tracks a click with the pointer inside the tile, or stopped.
@@ -625,6 +656,8 @@ package final class RailView: NSView {
     private let tabLabels: [NSTextField] = RailTab.allCases.map {
         WindowFieldSurface.RailColumn.caption($0.label, font: FabricFont.font(.railLabel))
     }
+    /// Each tab's tile, label and the gap between them, where a click and the hover reach the tile.
+    private let tabReaches: [RailTabReach] = RailTab.allCases.map { _ in RailTabReach() }
     /// The space region under the tabs, holding the space tiles, which scroll under the fixed tabs.
     package let spaceRegion = WindowFieldSurface.RailViewport(
         measure: RailSpaceLayout.measure, frame: CGRect(x: 0, y: 0, width: FabricMetric[.railWidth], height: 600))
@@ -706,6 +739,10 @@ package final class RailView: NSView {
             tile.setVoiceOverRole(.radioButton)
             addSubview(tile)
             addSubview(label)
+        }
+        for (reach, tile) in zip(tabReaches, tabTiles) {
+            reach.tile = tile
+            addSubview(reach)
         }
         addSubview(spaceHairline)
         spaceRegion.identifier = ShellIdentifier.spaceRegion
@@ -853,8 +890,14 @@ package final class RailView: NSView {
         column.place(
             in: bounds, account: accountTile, tabs: tabTiles, captions: tabLabels,
             create: createTile, avatar: profileTile, rule: spaceHairline, spaces: spaceRegion)
+        for (reach, (tile, label)) in zip(tabReaches, zip(tabTiles, tabLabels)) {
+            reach.frame = tile.frame.union(label.frame)
+            tile.labelReach = tile.convert(reach.frame, from: self)
+            tile.hover.extend(over: reach.bounds, in: reach)
+        }
         refreshColours()
     }
+
 
     /// Colours follow the new appearance.
     override package func viewDidChangeEffectiveAppearance() {
@@ -950,5 +993,33 @@ package final class RailView: NSView {
         tile.isMenuOpen = true
         menu.popUp(positioning: nil, at: point, in: tile)
         tile.isMenuOpen = false
+    }
+}
+
+/// A rail tab's whole item, its tile, the gap under it and its label (the owner's report 15 of 2026-11-22: only the icon
+/// reacted to a click): it lies over them, draws nothing and is no element for assistive applications, and a click in it
+/// reaches the tab's tile, which tracks the click over the item (`RailTileButton.labelReach`); the tile's hover tracks
+/// the pointer over it (`PointerHover.extend(over:in:)`).
+final class RailTabReach: NSView {
+    /// The tab's tile.
+    weak var tile: RailTileButton?
+
+    /// An item that takes no click of its own.
+    init() {
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+    }
+
+    /// Built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// A click in the item reaches the tile, while the tile shows and takes clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let tile, !tile.isHidden, tile.isEnabled, super.hitTest(point) != nil else {
+            return nil
+        }
+        return tile
     }
 }
