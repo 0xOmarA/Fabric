@@ -108,6 +108,48 @@ struct SignInPresentationCompositionTests {
         #expect(current.pageView.page.body?.words.contains(active.userId.rawValue) == true)
         #expect(current.pageView.page.fields.contains { $0.id == .password } && browserRequests == 0)
     }
+
+    /// The replacement explanation survives the attempt and is still delivered if account retirement ends the sheet.
+    @Test func aReplacedDeviceIsExplainedBeforeRetiringItsSheet() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        let registry = try #require(open.composition.process?.registry)
+        let row = open.session.surface.account
+        let profile = HomeserverProfile(
+            baseURL: row.homeserver, identityServer: .none,
+            versions: SupportedVersions(versions: ["v1.11"]), auth: .legacy(LoginFlows(flows: [LoginFlow(type: .password)])))
+        let model = ReauthenticationModel(backend: ReplacedCredentialSubmission(), options: SignInOptions(profile))
+        window.reauthenticationPreparation = { _, _ in .ready(model) }
+        window.presentReauthentication()
+        await open.scene.settle { window.form != nil }
+        let page = try #require(window.form?.window.contentViewController as? SetupReauthenticationController)
+        let passwordField = try #require(page.pageView.field(.password))
+        passwordField.stringValue = "fixture"
+
+        // Act
+        page.pageView.onEdit(.password, "fixture")
+        page.perform(.signInWithPassword)
+        await open.scene.settle { model.state == .deviceReplaced }
+        await open.commandsSettled()
+        let terminal = window.form?.window.contentViewController as? SetupReauthenticationController
+        terminal?.view.layoutSubtreeIfNeeded()
+        let reason = terminal?.pageView.page.notice
+        let done = terminal?.pageView.page.footer.trailing?.action
+        let passwordCleared = passwordField.stringValue.isEmpty
+        let current = try #require(try await registry.accounts().first { $0.key == row.key })
+        let retired = try await registry.transition(row.key, from: current.sequence, to: .retired(.deviceRevoked(.keysMissingAfterReauth)))
+        await open.scene.settle { window.form == nil }
+        let notices = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
+        let message = AuthCopy.reauthReplaced(for: row.userId.rawValue)
+        #expect(reason == .weather(message, []))
+        #expect(done == .finish && passwordCleared)
+        #expect(notices.filter { $0 == message }.count == 1)
+        if case .applied = retired {} else { Issue.record("retirement did not apply: \(retired)") }
+    }
 }
 
 /// A credential sheet fixture with no route to a system session or live request.
@@ -115,5 +157,13 @@ private struct NoCredentialSubmission: ReauthenticationBackend {
     /// The gallery never submits a credential.
     func reauthenticate(with method: ReauthMethod, observer: any SignInFinishObserver) async throws(ReauthFailure) -> ReauthOutcome {
         throw .signIn(.cancelled)
+    }
+}
+
+/// A credential result that simulates a server which can no longer identify the stored device.
+private struct ReplacedCredentialSubmission: ReauthenticationBackend {
+    /// Returns only the fixture result; opens no browser and submits no real request.
+    func reauthenticate(with method: ReauthMethod, observer: any SignInFinishObserver) async throws(ReauthFailure) -> ReauthOutcome {
+        .deviceReplaced
     }
 }
