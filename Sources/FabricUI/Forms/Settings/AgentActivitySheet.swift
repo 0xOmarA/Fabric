@@ -268,9 +268,11 @@ package struct AgentActivitySheet: View {
             close: { model.perform(.closeActivity) }
         ) {
             PrefsPopUpRow(AgentActivityCopy.app, items: [AgentActivityCopy.allApps] + apps.map(\.name), selection: filter(facts.filter, apps: apps))
-            table(facts)
-            if model.facts.changeFailed {
-                PrefsStatusLine(AgentsCopy.changeFailed)
+            FormActivityViewport {
+                table(facts)
+                if model.facts.changeFailed {
+                    PrefsStatusLine(AgentsCopy.changeFailed)
+                }
             }
         } footer: {
             Button(AgentActivityCopy.done) { model.perform(.closeActivity) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.defaultAction)

@@ -30,6 +30,9 @@ struct KeyViewLoopCompositionTests {
         let findings = KeyViewLoopCheck.findings(of: controller)
         let walk = KeyViewLoopCheck.walk(from: controller.toolbar.band.back)
         let regions = KeyViewLoopCheck.regions(of: walk.stops, in: controller)
+        let outside = walk.stops.filter { KeyViewLoopCheck.region(of: $0, in: controller) == .other }.map { stop in
+            "\(type(of: stop)) \(stop.accessibilityLabel() ?? "") \(stop.toolTip ?? "")"
+        }
         let order = KeyViewLoopCheck.places(
             of: [controller.header.tabs.first, controller.timeline.table, controller.pane.composer?.textView, controller.pane.composerSurface.sendButton],
             in: walk.stops)
@@ -41,7 +44,7 @@ struct KeyViewLoopCompositionTests {
         // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(walk.closed)
-        #expect(regions == [.toolbar, .rail, .list, .conversation, .composer, .rightCard], "\(regions)")
+        #expect(regions == [.toolbar, .rail, .list, .conversation, .composer, .rightCard], "\(regions) \(outside)")
         #expect(order.allSatisfy { $0 != nil } && order == order.sorted { ($0 ?? 0) < ($1 ?? 0) }, "\(order)")
         #expect(!headerButtons.isEmpty && headerButtons.allSatisfy { $0.offset < (order[0] ?? 0) }, "\(headerButtons.map(\.offset)) \(order)")
     }

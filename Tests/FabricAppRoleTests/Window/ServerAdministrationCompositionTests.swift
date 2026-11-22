@@ -70,8 +70,8 @@ struct ServerAdministrationCompositionTests {
     }
 
     /// The switch titled `title` in `sheet`.
-    static func box(_ title: String, in sheet: ServerAdministrationSheet) -> DetailsCheckbox? {
-        MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { $0 as? DetailsCheckbox }.first { $0.accessibilityLabel() == title }
+    static func box(_ title: String, in sheet: ServerAdministrationSheet) -> FormToggle? {
+        MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { $0 as? FormToggle }.first { $0.accessibilityLabel() == title }
     }
 
     /// Each confirmed switch is visible while another status or the optional sessions request is still held.
@@ -238,7 +238,7 @@ struct ServerAdministrationCompositionTests {
         Self.box(L10n.serverAdminLock(), in: sheet)?.performClick(nil)
         await open.commandsSettled()
         let puts = open.scene.transport.requests(.put, Self.lockPath).count
-        let shown = Self.box(L10n.serverAdminLock(), in: sheet)?.isOn
+        let shown = Self.box(L10n.serverAdminLock(), in: sheet).map { $0.state == .on }
         await open.close()
 
         // Assert
@@ -261,7 +261,7 @@ struct ServerAdministrationCompositionTests {
         events.goOffline()
         await open.scene.settle { sheet.content.offline }
         let off = Self.box(L10n.serverAdminLock(), in: sheet)
-        let offline = (on: off?.isOn, enabled: off?.isEnabled, value: sheet.content.lock)
+        let offline = (on: off.map { $0.state == .on }, enabled: off?.isEnabled, value: sheet.content.lock)
         let notices = MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { ($0 as? NSTextField)?.stringValue }
         sheet.onSwitch?(.lock, false)
         events.goOnline()
@@ -309,7 +309,7 @@ struct ServerAdministrationCompositionTests {
         Self.box(L10n.serverAdminSuspend(), in: sheet)?.performClick(nil)
         await open.scene.settle { !open.scene.transport.requests(.put, Self.suspendPath).isEmpty }
         let pending = Self.box(L10n.serverAdminSuspend(), in: sheet)
-        let waiting = (on: pending?.isOn, enabled: pending?.isEnabled, value: sheet.content.suspend,
+        let waiting = (on: pending.map { $0.state == .on }, enabled: pending?.isEnabled, value: sheet.content.suspend,
                        otherEnabled: Self.box(L10n.serverAdminLock(), in: sheet)?.isEnabled)
         sheet.onSwitch?(.suspend, false)
         sheet.onSwitch?(.suspend, true)

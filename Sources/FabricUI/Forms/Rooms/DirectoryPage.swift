@@ -824,7 +824,7 @@ private enum DirectoryRows {
                 if page.createAccount != nil {
                     trailing.append(button(FormsCopy.createAccount, kind: .createAccount, room: room, page: page))
                 }
-            case .joined, .joinQueued, .needsInvitation, .needsFullAccount, .banned: break
+            case .joined, .needsInvitation, .needsFullAccount, .banned: break
             }
         }
         let row = RoomRowView(
@@ -845,7 +845,6 @@ private enum DirectoryRows {
     /// The caption of line 3, nil where the outcome has none.
     static func caption(_ offer: DirectoryOffer) -> String? {
         switch offer {
-        case .joinQueued: FormsCopy.joinQueued
         case .requestSent: FormsCopy.requestSent
         case .requestNotAccepted: FormsCopy.requestNotAccepted
         case .needsInvitation: FormsCopy.needsInvitation

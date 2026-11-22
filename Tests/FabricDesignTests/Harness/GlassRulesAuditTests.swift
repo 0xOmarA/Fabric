@@ -174,7 +174,7 @@ struct GlassRulesAuditTests {
         var outputs: [RenderOutput] = []
         for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
             let window = FixtureWindows.make()
-            let state = FieldState(options: .fixed(.standard))
+            let state = FieldState(theme: .aubergine, options: .fixed(.standard))
             let field = FieldView(state: state, frame: try #require(window.contentView).bounds)
             window.contentView = field
             outputs.append(try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "field", appearance: appearance)), into: run))
@@ -206,13 +206,13 @@ struct GlassRulesAuditTests {
     @Test func themeDriftCheckJudgesTheSelectedRowDrawnAsItsOwnView() throws {
         // Arrange
         let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
-        let slack = FabricColor.resolved(.listSelected, in: FabricUI.DesignAppearance.dark)
+        let slack = FabricColor.resolved(.listSelected, in: FabricUI.DesignAppearance.dark, theme: .aubergine)
         let fills = [NSColor(srgbRed: CGFloat(slack.red), green: CGFloat(slack.green), blue: CGFloat(slack.blue), alpha: 1), Self.nsColour(hex: 0x8A3F96)]
         var outputs: [RenderOutput] = []
         for (index, fill) in fills.enumerated() {
             let window = FixtureWindows.make()
             let content = try #require(window.contentView)
-            let wash = FabricColor.resolved(.listWashOpaque, in: FabricUI.DesignAppearance.dark)
+            let wash = FabricColor.resolved(.listWashOpaque, in: FabricUI.DesignAppearance.dark, theme: .aubergine)
             let pane = FixtureWindows.swatch(
                 frame: NSRect(x: 72, y: 0, width: 260, height: content.bounds.height),
                 colour: NSColor(srgbRed: CGFloat(wash.red), green: CGFloat(wash.green), blue: CGFloat(wash.blue), alpha: 1))

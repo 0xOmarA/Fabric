@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import AppKit
 
 /// The bars of a voice message's waveform in its transcript card (C-417, as Slack draws an audio clip): the levels the
 /// sender's client measured, scaled to 0...1, spread over the width the card leaves beside the duration. Each bar takes
