@@ -100,6 +100,7 @@ struct LaunchPathTests {
     /// ahead, by a tracked task, so the rest waited for it and the advance that follows reaches it. A composition built
     /// outside the activity (as the app and every test build it) ran the deadline as a plain task, which the rest did
     /// not wait for: its sleep had no task label, and it could park only after an advance had already moved the clock.
+    /// The deadline counts from the launch; the covered window's frame ticks may move the clock while it waits.
     @Test func theFirstFrameDeadlineSleepsAsATrackedTaskOfTheComposition() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -114,7 +115,6 @@ struct LaunchPathTests {
         let now = scene.time.continuous.now.offset
         let sleepers = scene.time.continuous.sleepers
         let phase = composition.phase
-        // The deadline counts from the launch; the covered window's frame ticks may move the clock while it waits.
         let deadlines = sleepers.filter { $0.deadline - launched == AppComposition.firstFrameDeadline }
         let end = await scene.quit(composition, run: run)
 
