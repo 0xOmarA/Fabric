@@ -2,6 +2,7 @@ import AppKit
 @testable import FabricAppRole
 import FabricCore
 import FabricE2EE
+import FabricNotify
 @testable import FabricPresentation
 import FabricTestScratchTesting
 import FabricUI
