@@ -95,6 +95,8 @@ nonisolated package enum SettingsPane: Sendable, Hashable {
     case agents(request: RequestCode?)
     /// Storage: space per account and damaged interface data.
     case storage
+    /// Sync: how far the history of every conversation of the chosen account is on this Mac.
+    case sync
     /// Advanced: input options, the developer toggle and Export Logs.
     case advanced
 
@@ -110,6 +112,7 @@ nonisolated package enum SettingsPane: Sendable, Hashable {
         case .privacyAndSecurity: .pane(.privacyAndSecurity)
         case .agents: .pane(.agents)
         case .storage: .pane(.storage)
+        case .sync: .pane(.sync)
         case .advanced: .pane(.advanced)
         }
     }
@@ -141,6 +144,8 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     case agents
     /// Storage.
     case storage
+    /// Sync.
+    case sync
     /// Advanced.
     case advanced
     /// Accessibility.
@@ -157,6 +162,7 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
         case .privacyAndSecurity: .privacyAndSecurity
         case .agents: .agents(request: nil)
         case .storage: .storage
+        case .sync: .sync
         case .advanced: .advanced
         }
     }

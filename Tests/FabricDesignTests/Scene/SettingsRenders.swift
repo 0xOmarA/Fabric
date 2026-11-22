@@ -325,6 +325,7 @@ struct SettingsRenders {
         case .privacyAndSecurity: "privacy-and-security"
         case .agents: "agents"
         case .storage: "storage"
+        case .sync: "sync"
         case .advanced: "advanced"
         }
     }
