@@ -41,9 +41,7 @@ struct ConversationBrowserLayoutGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in surface })
-        let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        let path = FileManager.default.temporaryDirectory.appending(path: "fabric-conversation-browser-\(compact)-\(appearance).png")
-        try png.write(to: path)
+        try FrameGalleryPicture.write(bitmap, named: "fabric-conversation-browser-\(compact)-\(appearance)")
         let headerFrame = header.frame
         let bandFrame = band.frame
         let last = try #require(lines.last)

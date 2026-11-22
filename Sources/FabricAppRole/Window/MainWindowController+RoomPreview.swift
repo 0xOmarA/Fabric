@@ -4,7 +4,6 @@ internal import FabricAccount
 internal import FabricStore
 internal import FabricRuntime
 internal import FabricNet
-internal import Observation
 internal import FabricAPI
 internal import FabricPresentation
 internal import FabricStrings
