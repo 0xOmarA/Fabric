@@ -61,7 +61,10 @@ struct ServerAdministrationCompositionTests {
         menu.performActionForItem(at: index)
         let administration = try #require(open.window.details.administration)
         if waitForReads {
-            await open.scene.settle { !administration.content.checkingAccess && administration.content.devices != nil }
+            await open.scene.settle {
+                let content = administration.content
+                return !content.checkingAccess && content.devices != nil && content.suspend != .reading && content.lock != .reading
+            }
         }
         return administration
     }
@@ -69,6 +72,34 @@ struct ServerAdministrationCompositionTests {
     /// The switch titled `title` in `sheet`.
     static func box(_ title: String, in sheet: ServerAdministrationSheet) -> DetailsCheckbox? {
         MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { $0 as? DetailsCheckbox }.first { $0.accessibilityLabel() == title }
+    }
+
+    /// Each confirmed switch is visible while another status or the optional sessions request is still held.
+    @Test func theSwitchesSettleBeforeTheOptionalSessionsRead() async throws {
+        // Arrange
+        let open = try await Self.launch { scene in
+            scene.transport.hold(.get, Self.lockPath)
+            scene.transport.answer(.get, Self.suspendPath, status: 200, body: #"{"suspended":true}"#)
+            scene.transport.hold(.get, Self.whoisPath)
+        }
+
+        // Act
+        let sheet = try await Self.openAdministration(of: open, waitForReads: false)
+        await open.scene.settle { sheet.content.suspend == .shown(isOn: true) }
+        let first = sheet.content
+        open.scene.transport.answerOnce(.get, Self.lockPath, status: 200, body: #"{"locked":true}"#)
+        await open.scene.settle { sheet.content.suspend == .shown(isOn: true) && sheet.content.lock == .shown(isOn: true) }
+        let whileHeld = sheet.content
+        open.scene.transport.answerOnce(.get, Self.whoisPath, status: 200, body: #"{"user_id":"@alice:fabric.test","devices":{}}"#)
+        await open.scene.settle { sheet.content.devices != nil }
+        let settled = sheet.content
+        await open.close()
+
+        // Assert
+        #expect(first.lock == .reading && first.suspend == .shown(isOn: true) && first.readingSessions)
+        #expect(whileHeld.suspend == .shown(isOn: true) && whileHeld.lock == .shown(isOn: true))
+        #expect(whileHeld.readingSessions && whileHeld.devices == nil)
+        #expect(!settled.readingSessions && settled.devices == [])
     }
 
     /// The menu offers Server Administration on Alice and not on the user's own row; the sheet shows both switches off,
