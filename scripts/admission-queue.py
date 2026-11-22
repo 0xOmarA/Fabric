@@ -930,7 +930,7 @@ class Queue:
         identities = ", ".join(dict.fromkeys(test["id"] for test in tests))
         detail = f"blocked by failures outside the head's reach: {identities}"
         self.event("retrying", f"{candidate[:12]} {identities} after {' '.join(job for job, _, _ in failures.values())}")
-        with self.quiet(self.args.quiet_seconds or 3600) as quiet:
+        with self.quiet(self.args.quiet_seconds or 3600, drain=False) as quiet:
             if not quiet or STOP:
                 raise GateWaiting(detail if outside else "blocked waiting for quiet to retry " + identities,
                                   outside=outside)
@@ -1651,7 +1651,7 @@ class DevelopAudit:
         quiet_jobs = {}
         if found:
             self.q.event("whole check quiet retry", f"{tip} {found} ({folder})")
-            with self.q.quiet(self.q.args.quiet_seconds or 3600) as quiet:
+            with self.q.quiet(self.q.args.quiet_seconds or 3600, drain=False) as quiet:
                 if not quiet or STOP:
                     return self.defer_check(f"whole-check quiet retry interrupted for {tip} ({folder})")
                 rc, quiet_log = self.q.stage("audit-quiet-retry", tip, folder, json.dumps(found), scratch=self.scratch)

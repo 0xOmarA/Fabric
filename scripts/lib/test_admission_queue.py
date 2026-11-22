@@ -57,6 +57,9 @@ if verb == 'submit':
     label = opts.get('--label', '')
     rehearsal = label.startswith('OWNER speed act ')
     step = label.removeprefix('OWNER speed act ') if rehearsal else label.rpartition(': ')[2]
+    if (root / 'watch-retry').exists() and (root / 'quiet').exists():
+        with (root / 'quiet-trace').open('a') as out:
+            print(json.dumps(['retry-job', opts.get('--priority'), (root / 'retry-helper').exists()]), file=out)
     if step == 'manifest':
         call = [sys.executable, '-c',
                 "import shutil,sys; shutil.copyfile('Package.swift', sys.argv[1])", call[-1]]
@@ -128,6 +131,7 @@ elif verb == 'quiet':
         if traced == 'probe' and (root / 'draining-helper').exists():
             print('quiet: still running: helper')
         else:
+            (root / 'retry-helper').unlink(missing_ok=True)
             print('quiet: waited 0s; no job below priority 11 runs')
     elif action in ('show', 'on'):
         print(f'quiet: ON since 17:00:00 by {state.read_text()}, until 18:00' if state.exists() else 'quiet: off')
@@ -856,6 +860,7 @@ done
     def test_following_only_takes_quiet_after_a_repeated_assertion(self):
         self.follower_setup()
         self.submit("first", "Sources/Math/Answer.swift", "// first run only\n")
+        limiter = self.plant_retry_helper()
 
         self.follow()
 
@@ -863,6 +868,7 @@ done
         self.assertEqual([row["quiet"] for row in repeats], [False, True])
         self.assertEqual(repeats[0]["filters"], repeats[1]["filters"])
         self.assertEqual(self.remote_ref("green"), self.remote_ref("develop"))
+        self.assert_retry_overlapped_helper(limiter)
 
     def test_following_records_a_failure_already_on_green_without_reverting(self):
         # Arrange
@@ -1549,6 +1555,7 @@ exit 1
 
     def test_quiet_retry_records_the_two_jobs_and_exact_candidate(self):
         head = self.submit("needs-quiet", "Sources/math.txt", "quiet\n")
+        limiter = self.plant_retry_helper()
         self.queue()
         findings = self.state / "findings.jsonl"
         self.assertTrue(findings.exists(), self.gate_logs())
@@ -1557,8 +1564,24 @@ exit 1
         self.assertNotEqual(finding["failed_job"], finding["retry_job"])
         self.assertEqual(self.git("rev-parse", "develop"), finding["candidate"])
         self.assertEqual(self.git("rev-parse", "develop^2"), head)
+        self.assert_retry_overlapped_helper(limiter)
         self.assertFalse((self.repo / ".build/known-intermittent.txt").exists())
         self.assertNotIn("checking:", self.queue().stdout)
+
+    def plant_retry_helper(self):
+        limiter = self.repo / ".tools/testq/state"
+        limiter.mkdir(parents=True, exist_ok=True)
+        (limiter / "watch-retry").touch()
+        (limiter / "retry-helper").touch()
+        return limiter
+
+    def assert_retry_overlapped_helper(self, limiter):
+        rows = [json.loads(line) for line in (limiter / "quiet-trace").read_text().splitlines()]
+        self.assertEqual([row for row in rows if row[0] == "retry-job"], [["retry-job", "11", True]])
+        actions = [row[0] for row in rows if row[0] != "show" and row[0] != "preflight-source"]
+        self.assertEqual(actions, ["on", "retry-job", "off"])
+        self.assertTrue((limiter / "retry-helper").exists())
+        self.assertFalse((limiter / "quiet").exists())
 
     def test_refusals_precede_suite_jobs(self):
         unsigned = self.submit("unsigned", "Sources/unsigned.txt", "x", "Unsigned test input", "--no-gpg-sign")

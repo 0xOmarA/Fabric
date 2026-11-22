@@ -213,9 +213,6 @@ def run_stage(stage, repo, checkout, candidate, out, tools, extra, env, limiter)
                 raise RuntimeError("limiter quiet switch already held")
             run(*command, "quiet", "on", "--by", owner, "--for", "3600")
             try:
-                drained = run(*command, "quiet", "wait", "--max", "900", capture=True)
-                if "no job below priority 11 runs" not in drained:
-                    raise RuntimeError(drained.strip())
                 retry_suites(limiter, [suite])
             finally:
                 run(*command, "quiet", "off", "--by", owner)
