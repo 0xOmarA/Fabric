@@ -117,9 +117,11 @@ package struct NotificationTextRenderer: Sendable {
         }
     }
 
-    /// A message or placeholder titles a direct conversation with its sender. Groups give the room its own title.
+    /// A message or placeholder titles a direct conversation with its sender. Groups give the room its own title, unless
+    /// that title reads as Fabric's own name (a room so named, or one other member who calls themselves so): it would
+    /// stand as Fabric's notice, so the sender titles it, whose name carries their user ID (hostile-input B19).
     private func conversation(room: RoomLabel, sender: SenderLabel, account: UserId?, isDirect: Bool, body: String) -> RenderedNotificationText {
-        if isDirect {
+        if isDirect || FabricNameLookAlike.reads(RoomLabelText.userText(room).revealForDisplay()) {
             let subtitle = account.map { Self.isolated(UserText($0.rawValue)) }
             return RenderedNotificationText(title: Self.isolated(sender.userText), subtitle: subtitle, body: body)
         }

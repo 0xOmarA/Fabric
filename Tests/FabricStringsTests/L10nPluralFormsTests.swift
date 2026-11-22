@@ -55,6 +55,8 @@ struct L10nPluralFormsTests {
         .searchShowAll,  // "Show All 2"
         .settingsDownloadUpTo,  // "Up to 2 MB"
         .stickerPickerEmojiCount,  // "1 emoji", "12 emoji": the word does not change
+        .callNumberedCamera,  // "FaceTime HD Camera (2)": a second device of one name, never a count of things
+        .unreadsGroupCount,  // "1 new", "3 new": "new" reads the same for every count
     ]
 
     /// The sidebar's section header as VoiceOver reads it, which the real bundle read as "Invitations, 1 conversations".
