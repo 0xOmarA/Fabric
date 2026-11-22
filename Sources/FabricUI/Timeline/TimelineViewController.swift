@@ -282,6 +282,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var olderAsked = AskedAt.never
     /// The update at which newer rows were last asked for.
     var newerAsked = AskedAt.never
+    /// The model's window read (`TimelineModel.windowReads`) the table's rows were last drawn from; nil until a frame drew
+    /// one. Older and newer rows are asked for only from a table that shows the model's last read (`askForHistory`).
+    var drawnReads: UInt64?
     /// The event Show Original last brought into view and chose (a jump to a thread reply, a click on a Threads card's
     /// reply); tests read it, as the selection it makes may move on.
     package private(set) var originalShown: EventId?
@@ -539,6 +542,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             originalShown = nil
             olderAsked = .never
             newerAsked = .never
+            drawnReads = nil
             pressedEdge = nil
             countedBeyond = nil
             shownReachLiveEnd = false
@@ -743,6 +747,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             startLayoutJob(target, width: width, model: model, restyled: restyled)
             return
         }
+        // Each way on from here draws the model's rows as read now (an update, or the same rows kept).
+        drawnReads = model.windowReads
         showUnreadBar(model.unreadSince, model: model, today: { if case .known(let day) = today { day } else { nil } }())
         if target.map(\.id) == displayed.map(\.id), target == displayed {
             // A mentioned person's name arrived and the rows are the same: only the rows whose pills name them read anew,
