@@ -130,7 +130,7 @@ struct SearchCallShortcutTests {
         let saved = [next, previous].map { command in (command, bindings.keys(for: command)) }
         defer { for (command, keys) in saved { bindings.set(keys, for: command) } }
         let old = try #require(next.defaultKeys.first)
-        let changed = MenuKeyEquivalent("j", [.command, .control, .option])
+        let changed = MenuKeyEquivalent("u", [.command, .control, .option, .shift])
         let event = try #require(MenuReachabilityTests.keyDown(changed, in: window))
 
         // Act

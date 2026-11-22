@@ -704,7 +704,7 @@ struct WindowCommandsTests {
         let saved = bindings.keys(for: command)
         defer { bindings.set(saved, for: command) }
         let defaultKey = try #require(command.defaultKeys.first)
-        let changed = MenuKeyEquivalent("j", [.command, .control, .option])
+        let changed = MenuKeyEquivalent("h", [.command, .control, .option, .shift])
 
         // Act
         let assigned = bindings.set([changed], for: command)
