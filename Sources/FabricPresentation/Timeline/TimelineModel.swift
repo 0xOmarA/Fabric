@@ -39,10 +39,8 @@ internal import Observation
 /// table.apply(timeline.content)
 /// ```
 package final class TimelineModel: Observable {
-    /// How many rows a visible-gap demand asks DC to add: about six screens of a tall window (25 rows a screen), so the
-    /// page outlasts the 1.5 screens at which the list asks for more (the owner's report of 2026-11-22: 30 rows were
-    /// used up within the next scroll, which asked again at once).
-    package static let pageTarget = 150
+    /// How many rows a visible-gap demand asks DC to add.
+    package static let pageTarget = 30
 
     /// The account.
     package let account: AccountKey
