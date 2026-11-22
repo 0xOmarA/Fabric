@@ -882,6 +882,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             view = datePill
         } else {
             view = TimelineDatePill.makeView()
+            view.menuSource = { [weak self] in self?.configuration?.handler?.datePillActions() ?? [] }
             datePill = view
             addSubview(view, positioned: .above, relativeTo: lines)
         }
@@ -1367,6 +1368,9 @@ package final class TimelineRowView: TranscriptRowChrome {
             children.append(picture)
         }
         var views: [NSView] = []
+        if let dateButton = datePill?.menuButton {
+            views.append(dateButton)
+        }
         // A poll's answers are controls of the message, in reading order before End Poll… (C44).
         for button in ([gapButton, profileButton] as [NSView]) + pollButtons + [pollEndButton, inlineActionButton] where !button.isHidden {
             views.append(button)
@@ -1823,6 +1827,8 @@ package protocol TimelineRowHandling: AnyObject {
     func retryMedia(of item: TimelineItem)
     /// The hover card of one of the row's parts: shown over `view` once the tooltip delay has passed, or withdrawn (nil).
     func hoverCard(_ content: HoverCardContent?, over view: NSView)
+    /// The currently available date divider commands, in menu section order.
+    func datePillActions() -> [[DatePillAction]]
     /// Whether a plain click on this message acts. Used when AppKit lists the message's press action.
     func canClickMessage(_ row: TimelineRowView) -> Bool
     /// A plain click on `row`'s message (its words with no drag and no link, pill or picture under it, or the message's
@@ -1837,6 +1843,9 @@ package protocol TimelineRowHandling: AnyObject {
 
 /// What a handler that does not take them does with a plain click and a time: nothing, as the conversation does.
 extension TimelineRowHandling {
+    /// A host without transcript navigation has no date actions.
+    package func datePillActions() -> [[DatePillAction]] { [] }
+
     /// A plain click has no action in the conversation.
     package func canClickMessage(_ row: TimelineRowView) -> Bool {
         false

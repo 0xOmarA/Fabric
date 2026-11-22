@@ -482,6 +482,9 @@ package final class MainWindowController: NSWindowController {
             self?.bringForward()
         }
         pane.hostWindow = window
+        timeline.onDatePillJump = { [weak self] jump, model in
+            self?.handleDatePillJump(jump, in: model)
+        }
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell

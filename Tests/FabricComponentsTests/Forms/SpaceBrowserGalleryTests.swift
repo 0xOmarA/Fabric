@@ -85,6 +85,8 @@ struct SpaceBrowserGalleryTests {
         case expanded
         /// Collapsed with no rows visible.
         case collapsed
+        /// A room whose join is still queued.
+        case queued
         /// Waiting for the room list before asking a question.
         case finding
         /// Asking for confirmation with more than eight names.
@@ -123,9 +125,13 @@ struct SpaceBrowserGalleryTests {
                                              hoverInk: { _ in .controlColor }, pressedInk: { _ in .secondaryLabelColor })
             self.group = group
             group.showHover(state == .expanded)
-            let rows: [NSView] = state == .collapsed ? [group] : [group, Self.label("Design critique"), Self.label("Component reviews")]
+            let room = state == .queued ? Self.queuedRoom() : Self.label("Design critique")
+            let rows: [NSView] = state == .collapsed ? [group] : [group, room, Self.label("Component reviews")]
             let column = AppKitFormLayout.column(rows, spacing: SpaceBrowserLayout.groupGap)
             group.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            if state == .queued {
+                room.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            }
             let band = NSView()
             band.translatesAutoresizingMaskIntoConstraints = false
             let action = Self.button("Join All")
@@ -140,7 +146,7 @@ struct SpaceBrowserGalleryTests {
             card.layer?.cornerRadius = SpaceJoinAllLayout.radius
             let cancel = Self.button("Cancel")
             switch state {
-            case .expanded, .collapsed:
+            case .expanded, .collapsed, .queued:
                 names = nil
             case .finding:
                 names = nil
@@ -158,6 +164,28 @@ struct SpaceBrowserGalleryTests {
                                            actions: [cancel, Self.button("Join")], title: question)
                 SpaceJoinAllLayout.present(card: card, on: Self.scrim(), in: page)
             }
+        }
+
+        /// Seats a queued join caption in the directory row's measured text column.
+        private static func queuedRoom() -> NSView {
+            let row = NSView()
+            row.translatesAutoresizingMaskIntoConstraints = false
+            let portrait = PersonPictureView(size: .avatar(DirectoryRoomRowLayout.portraitSide))
+            portrait.unknownFill = .quaternaryLabelColor
+            let title = label("Design critique")
+            title.font = .systemFont(ofSize: DirectoryRoomRowLayout.titleSize, weight: .semibold)
+            let caption = label("Join queued")
+            caption.font = .systemFont(ofSize: DirectoryRoomRowLayout.captionSize)
+            caption.textColor = .secondaryLabelColor
+            let text = AppKitFormLayout.column([title, label("42 members"), caption], spacing: DirectoryRoomRowLayout.lineGap)
+            let actions = NSView()
+            actions.translatesAutoresizingMaskIntoConstraints = false
+            DirectoryRoomRowLayout.install(in: row, portrait: portrait, text: text, actions: actions, hasCaption: true)
+            NSLayoutConstraint.activate([
+                actions.widthAnchor.constraint(equalToConstant: 0),
+                actions.heightAnchor.constraint(equalToConstant: 0),
+            ])
+            return row
         }
 
         /// Supplies a fit-sized label without autoresizing constraints.

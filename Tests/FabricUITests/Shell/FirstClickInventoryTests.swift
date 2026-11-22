@@ -106,6 +106,7 @@ struct FirstClickInventoryTests {
         "ListScopeButton": "the list header's scope name, opening its menu",
         "MenuPickerView": "opens the native picker menu",
         "MemberLookupField": "places the editor in the members search field",
+        "MemberPressTable": "a Members row, opening a profile only on release",
         "MentionsTable": "the Mentions list, selecting a row",
         "MessageTextView": "decides: a link or pill takes it, the words do not",
         "ModalCloseButton": "a modal's close",

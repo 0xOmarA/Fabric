@@ -313,6 +313,8 @@ package final class SpaceBrowserPageController: NSViewController {
             trailing.append(spinner)
         } else if state.knocked.contains(child.id) || (child.knocked && !joined) {
             caption = FormsCopy.requestSent
+        } else if !joined && state.queued.contains(child.id) {
+            caption = FormsCopy.joinQueued
         } else if !joined {
             switch child.offer(in: model.space) {
             case .join: lit.append(button(FormsCopy.join, for: child, action: #selector(joinPressed(_:))))

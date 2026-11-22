@@ -3,8 +3,7 @@ import FabricComponents
 import Foundation
 import Testing
 
-/// The passive date pill in each placement, two viewport widths and four appearances.
-/// The divider owns its accessible name. Button, loading and failure states do not apply.
+/// The date pill's painted geometry and its native menu in two placements, two widths and four appearances.
 @MainActor
 struct DatePillTests {
     /// Conversation and open-thread viewport widths.
@@ -42,6 +41,64 @@ struct DatePillTests {
         #expect(rulePixel != noRulePixel)
         #expect(view.label == "Tuesday" && view.clipsToBounds)
         #expect(!view.isAccessibilityElement() && hit == nil)
+    }
+
+    /// B-43 sends a click on the chevron to the same 24 pt button in both placements and keeps disabled choices inert.
+    @Test(arguments: ComponentGalleryAppearance.allCases, widths)
+    func bothPlacementsOpenFromTheirWholeCapsule(appearance: ComponentGalleryAppearance, width: CGFloat) throws {
+        // Arrange
+        _ = NSApplication.shared
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: width, height: 41))
+        let view = Self.pill(appearance)
+        view.frame = host.bounds
+        host.addSubview(view)
+        view.appearance = NSAppearance(named: appearance.appearance)
+        var reached: [String] = []
+        var presented: [(titles: [String], y: CGFloat)] = []
+        view.menuSource = {
+            [[.init("Jump to Latest") { reached.append("latest") }], [.init("Yesterday", run: nil)]]
+        }
+        view.menuPresenter = { menu, point, _ in
+            presented.append((titles: menu.items.filter { !$0.isSeparatorItem }.map(\.title), y: point.y))
+            if let latest = menu.items.first, let action = latest.action {
+                NSApplication.shared.sendAction(action, to: latest.target, from: latest)
+            }
+            if let yesterday = menu.items.last, !yesterday.isEnabled {
+                reached.append("offline")
+            }
+        }
+        let inline = view.divider(label: "Tuesday")
+        let layout = try #require(inline.pill)
+
+        // Act
+        var hits: [Bool] = []
+        for (name, state) in [("inline", inline), ("sticky", .sticky(layout))] {
+            view.show(state)
+            let button = try #require(view.menuButton)
+            let point = view.convert(CGPoint(x: layout.chevronFrame.midX, y: layout.chevronFrame.midY), to: host)
+            let rule = view.convert(CGPoint(x: 1, y: layout.frame.midY), to: host)
+            hits.append(view.hitTest(point) === button && view.hitTest(rule) == nil)
+            button.performClick(nil)
+            let size = host.frame.size
+            let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+                let panel = MessageGalleryPictures.panel(host.bounds)
+                view.removeFromSuperview()
+                panel.addSubview(view)
+                return panel
+            })
+            try MessageGalleryPictures.save(bitmap, as: "date-menu-\(name)-\(appearance)-\(Int(width))")
+            host.addSubview(view)
+        }
+        let finalButton = view.menuButton
+        view.show(.hidden)
+
+        // Assert
+        #expect(hits == [true, true])
+        #expect(finalButton?.frame == layout.frame && finalButton?.frame.height == 24)
+        #expect(finalButton?.cell?.accessibilityRole() == .popUpButton && finalButton?.cell?.accessibilityLabel() == "Tuesday")
+        #expect(presented.map(\.titles) == [["Jump to Latest", "Yesterday"], ["Jump to Latest", "Yesterday"]])
+        #expect(presented.map(\.y) == [layout.frame.maxY + 4, layout.frame.maxY + 4])
+        #expect(reached == ["latest", "offline", "latest", "offline"] && view.menuButton == nil)
     }
 
     /// A new divider must push the pill out of its old day. Hiding it must clear its label while a divider can keep its rule.

@@ -231,8 +231,8 @@ struct SpaceJoinAllQuestionTests {
         await model.settled()
         Self.apply(page)
         let card = try #require(page.question)
-        let joinTakes = card.joinButton?.acceptsFirstMouse(for: nil)
-        let cancelTakes = card.cancelButton.acceptsFirstMouse(for: nil)
+        let joinTakes = (card.joinButton as NSView?)?.acceptsFirstMouse(for: nil)
+        let cancelTakes = (card.cancelButton as NSView).acceptsFirstMouse(for: nil)
         window.close()
 
         // Assert

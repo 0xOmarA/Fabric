@@ -142,8 +142,8 @@ struct ClosedWindowsLetGoCompositionTests {
         firstRun.start()
         await open.scene.settle { firstRun.controller != nil }
         let page = try #require(firstRun.controller)
-        let inOriginal = original.contentView.map(page.view.isDescendant(of:)) ?? false
-        let mounted = signIn.form === page && inOriginal && firstRun.shownSheet == nil
+        let inOriginalWindow = original.contentView.map { page.view.isDescendant(of: $0) } == true
+        let mounted = signIn.form === page && inOriginalWindow && firstRun.shownSheet == nil
         firstRun.finished()
         let revealed = window.signInPage == nil && signIn.form == nil && window.session === session && window.window === original
         await open.close()

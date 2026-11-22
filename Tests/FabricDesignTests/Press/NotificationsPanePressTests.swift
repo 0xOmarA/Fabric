@@ -88,7 +88,9 @@ struct NotificationsPanePressTests {
         // Assert
         #expect(lines.count == 1)
         let top = try #require(lines.first?.frame.y)
-        #expect(top > (try #require(direct)) && top < (try #require(calls)))
+        let directTop = try #require(direct)
+        let callsTop = try #require(calls)
+        #expect(top > directTop && top < callsTop)
         #expect(previous == .on)
         #expect(opened && actions.presses == [.openNotificationPermissionSettings])
     }

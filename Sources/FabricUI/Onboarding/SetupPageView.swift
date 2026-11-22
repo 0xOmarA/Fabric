@@ -201,7 +201,7 @@ package final class SetupPageView: SetupPageLayoutView {
     /// Tells VoiceOver what changed from `shown` to the page now (DESIGN.md 3.22.14, 3.23): a page with another title is
     /// announced by its title, followed by its kicker ("Get notified, Step 3 of 3"), since the button that moved the page
     /// on is gone and VoiceOver would otherwise say nothing of the new page; a page that keeps its title but says
-    /// something else (Get Notified's Login Items half) is announced by its new body; a notice that appears or changes (a
+    /// something else is announced by its new body; a notice that appears or changes (a
     /// status line, a refusal, a weather line) is announced by its sentence. Each once, at medium priority, and only
     /// while VoiceOver runs and the page is in a window.
     private func announceChange(from shown: SetupPage) {
