@@ -202,6 +202,7 @@ struct CallWindowTests {
         window.controller.button(for: .more)?.performClick(nil)
         _ = await window.menus.next()
         let chose = window.menus.choose("Hold Call")
+        window.menus.close()
         let holding = chose ? await window.actions.next(1) : []
         window.controller.apply(held)
         window.controller.button(for: .more)?.performClick(nil)
@@ -300,6 +301,7 @@ struct CallWindowTests {
         _ = await window.menus.next()
         let offered = window.menus.shown.last?.map(\.title).prefix(2)
         let chose = window.menus.choose("Show Keypad")
+        window.menus.close()
         let keypad = try #require(window.controller.keypad)
         for tone in [DialTone.seven, .star, .zero] {
             keypad.key(for: tone)?.performClick(nil)

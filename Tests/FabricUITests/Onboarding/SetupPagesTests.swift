@@ -291,14 +291,13 @@ struct SetupPagesTests {
         view.layoutSubtreeIfNeeded()
         let box = try #require(view.box(of: .password)).boxFrame
         let sentence = try #require(refused.notice?.sentence)
-        let notice = try #require(view.column.subviews.compactMap { $0 as? InlineNoticeView }.first { $0.sentence.stringValue == sentence })
-        let label = try #require(notice.sentence as? SetupLabel)
-        let labelFrame = view.column.convert(label.frame, from: notice)
+        let (label, triangle) = try Self.warning(in: view.column, sentence: sentence)
+        let labelFrame = label.frame
         let font = try #require(Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
         let ink = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]
         var lightInk: CGColor?
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { lightInk = ink?.cgColor }
-        let glyph = view.column.convert(notice.glyph.frame, from: notice)
+        let glyph = triangle.frame
 
         // Assert
         #expect(font.pointSize == 13 && font.familyName == "Lato", "\(font)")
@@ -693,6 +692,15 @@ struct SetupPagesTests {
         view.subviews.flatMap { child in [child] + (child is NSControl ? [] : descendants(of: child)) }
     }
 
+    /// The warning sentence and its preceding triangle in the shared setup column.
+    static func warning(in column: NSView, sentence: String) throws -> (SetupLabel, NSImageView) {
+        let children = column.subviews
+        let pair = try #require(zip(children, children.dropFirst()).first { previous, current in
+            previous is NSImageView && (current as? SetupLabel)?.stringValue == sentence
+        })
+        return (try #require(pair.1 as? SetupLabel), try #require(pair.0 as? NSImageView))
+    }
+
     /// VoiceOver reads each field's placeholder and the region pop-up's "Country or Region" (3.22.2): no field or pop-up
     /// of the method page, step 1, Create Account or the reset is unlabelled.
     @Test func fieldsAndTheRegionPopUpReadTheirLabels() throws {
@@ -819,7 +827,12 @@ struct SetupPagesTests {
 
         // Assert
         #expect(page.title == SetupCopy.checkMessagesTitle)
-        #expect(page.body == .plain(SetupCopy.sentText(server.name, to: number.number)))
+        guard case .text(let runs) = page.body else {
+            Issue.record("the page has no reset instructions")
+            return
+        }
+        #expect(runs.map(\.text).joined() == SetupCopy.sentText(server.name, to: number.number))
+        #expect(runs.filter(\.isEmphasised).map(\.text) == [number.number])
         #expect(page.parts.isEmpty && page.footer.trailing?.action == .submitResetCode)
     }
 }

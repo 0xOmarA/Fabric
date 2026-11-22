@@ -245,12 +245,12 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         emptyState != nil
     }
 
-    /// The end line's cell while the table shows it.
+    /// The end line's cell when the table includes its row.
     package var endCell: MentionsEndCell? {
         guard endLine != nil, table.numberOfRows > displayed.count else {
             return nil
         }
-        return table.view(atColumn: 0, row: displayed.count, makeIfNecessary: false) as? MentionsEndCell
+        return table.view(atColumn: 0, row: displayed.count, makeIfNecessary: true) as? MentionsEndCell
     }
 
     /// Try Again on the end line.

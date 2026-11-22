@@ -384,7 +384,7 @@ struct SlackTranscriptTests {
 
         // Act
         view.show([ReactionItem(key: "👍", count: 1, own: .none)], gating: ReactionGating(adding: .allowed, takingBack: .allowed), hovering: false)
-        let pill = try #require(view.subviews.compactMap { $0 as? NSButton }.first { !$0.isHidden && $0.accessibilityLabel() == L10n.actionsAddReaction() })
+        let pill = try #require(view.pointerParts.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == L10n.actionsAddReaction() })
 
         // Assert
         #expect(pill.cell?.accessibilityLabel() == L10n.actionsAddReaction())
@@ -413,7 +413,7 @@ struct SlackTranscriptTests {
         func parts(of row: TimelineRowView) -> (avatar: CGRect?, text: CGRect, lines: [CGRect], pills: [CGRect]) {
             let avatar = row.subviews.compactMap { $0 as? AvatarView }.first { !$0.isHidden }?.frame
             let strip = row.subviews.compactMap { $0 as? ReactionPillsView }.first
-            let pills = strip.map { strip in strip.subviews.filter { !$0.isHidden }.map { $0.convert($0.bounds, to: row) } } ?? []
+            let pills = strip?.pointerParts.compactMap { $0 as? NSView }.map { $0.convert($0.bounds, to: row) } ?? []
             return (avatar, row.textView.frame, row.drawnLines.map(\.frame), pills)
         }
 

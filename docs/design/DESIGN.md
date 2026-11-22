@@ -1304,7 +1304,8 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `setupTitle` (sign-in, first run) | 48 black, two lines, line height 52 | no | `bodyText` | revision 2 [S22]; Slack's sign-in headline (`states/002`: 35 pt capitals) |
 | `setupBody` | 18 regular, line height 26, centred | no | `signInSecondaryText` | revision 2 [S22]; Slack's sign-in lead (`states/002`: #454245) |
 | `sasEmoji` | 40 regular | no | | [Dir 11.4] |
-| `sasEmojiName` | 11 regular, one line | no | `metaText` | revision 2 |
+| `sasEmojiName` | 12 regular, two lines | no | `metaText` | 3.14.9 |
+| `verificationInstruction` | 14 regular, line height 20 | no | `metaText` | 3.14.9 |
 | `sasNumber` | 28 semibold, rounded | no | `bodyText` | [Dir 11.4] |
 | `recoveryKey` | 15 regular monospaced | no | `bodyText` | revision 2 |
 | `viewSource` | 12 regular monospaced | no | `bodyText` | [Dir 7] |
