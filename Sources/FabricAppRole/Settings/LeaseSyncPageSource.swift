@@ -5,6 +5,7 @@ package import FabricStore
 internal import FabricSync
 internal import FabricUI
 package import Foundation
+internal import Synchronization
 
 /// Settings › Sync's source for one account: the history sync's board of the account's current lease
 /// (`AccountRuntime.historySync`), each conversation named as the sidebar names it. A tick of the board is read at most
@@ -13,7 +14,7 @@ package import Foundation
 /// ```swift
 /// let watch = SyncPageWatch(source: LeaseSyncPageSource(owner: surface.owner, readers: surface.readers, locale: .current, time: time))
 /// ```
-package struct LeaseSyncPageSource: SyncPageSource {
+package final class LeaseSyncPageSource: SyncPageSource {
     /// The account's lease.
     let owner: OwnerAccess
     /// The account's store, for the conversations' names.
@@ -22,6 +23,10 @@ package struct LeaseSyncPageSource: SyncPageSource {
     let locale: Locale
     /// The clock of the pace.
     let time: TimeSource
+    /// The pace's clock, opened with the source.
+    private let clock: OpenedClock
+    /// When the last read started, on the pace's clock.
+    private let lastRead = Mutex<Duration?>(nil)
 
     /// A source over `owner`'s lease, naming conversations from `readers` in `locale`, paced on `time`.
     package init(owner: OwnerAccess, readers: ReaderPool, locale: Locale, time: TimeSource) {
@@ -29,14 +34,28 @@ package struct LeaseSyncPageSource: SyncPageSource {
         self.readers = readers
         self.locale = locale
         self.time = time
+        clock = OpenedClock.continuous(of: time)
     }
 
     /// The least time between two reads of the board's progress.
     static let pace = Duration.seconds(1)
 
-    /// The board's progress now with the conversations' names, nil without a lease or when the store cannot be read;
-    /// after a read it waits out the pace before returning, so the next tick is read a second later at the earliest.
+    /// The board's progress now with the conversations' names, nil without a lease or when the store cannot be read. The
+    /// first read is at once; a later one waits until a second has passed since the read before it.
     package func overview() async -> SyncPageOverview? {
+        if let last = lastRead.withLock({ $0 }) {
+            let due = last + Self.pace
+            let now = clock.elapsed()
+            if due > now {
+                do {
+                    try await clock.sleep(for: due - now)
+                } catch {
+                    return nil
+                }
+            }
+        }
+        let started = clock.elapsed()
+        lastRead.withLock { $0 = started }
         guard let runtime = await owner.runtime() else {
             return nil
         }
@@ -49,9 +68,7 @@ package struct LeaseSyncPageSource: SyncPageSource {
         let rooms = progress.conversations.map(\.room)
         let locale = locale
         let names = (try? await readers.read { snapshot throws(StoreFailure) in try Self.names(of: rooms, locale: locale, in: snapshot) }.value) ?? [:]
-        let overview = Self.overview(of: progress, names: names)
-        try? await OpenedClock.continuous(of: time).sleep(for: Self.pace)
-        return overview
+        return Self.overview(of: progress, names: names)
     }
 
     /// How long the page waits before it looks for a lease again when the account has none in this process yet.
@@ -60,7 +77,6 @@ package struct LeaseSyncPageSource: SyncPageSource {
     /// The board's ticks for the current lease, waiting for one while the account has none in this process; nil only when
     /// the page goes away while it waits.
     package func changes() async -> TrackedStream<Void>? {
-        let clock = OpenedClock.continuous(of: time)
         while !Task.isCancelled {
             if let runtime = await owner.runtime() {
                 return runtime.historySync.changes()
