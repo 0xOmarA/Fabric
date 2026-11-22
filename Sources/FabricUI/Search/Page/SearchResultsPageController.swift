@@ -885,7 +885,7 @@ package final class SearchResultsPageController: NSViewController {
     }
 
     /// The words a result's row marks: its matched spans as the message has them.
-    static func markedWords(of result: SearchMessageResult) -> [String] {
+    package static func markedWords(of result: SearchMessageResult) -> [String] {
         let text = result.record.text as NSString
         var words: [String] = []
         for span in result.matches where span.range.upperBound <= text.length {
