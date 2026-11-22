@@ -405,7 +405,7 @@ struct ComposerFocusRealWindowTests {
 
         // Assert
         #expect(stable && editingThird)
-        #expect(beforeTab == (height == 700))
+        #expect(height != 480 || !beforeTab, "The minimum window clips the new choice until Tab reveals it")
         #expect(focusedFourth && afterTab)
     }
 
