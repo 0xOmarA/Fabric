@@ -25,7 +25,7 @@ nonisolated package enum SetupEditorMetrics {
     /// The reserved slot when an appearance has no chevron image.
     package static let chevronFallback = CGSize(width: 12, height: 8)
     /// Minimum space between the native title and the chevron.
-    package static let chevronGap: CGFloat = 8
+    package static let titleChevronGap: CGFloat = 8
     /// The native cell's leading inset for a borderless popup.
     package static let popupTitleInset: CGFloat = 7
     /// The share of a field's text room a suffix may occupy.

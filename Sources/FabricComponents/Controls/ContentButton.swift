@@ -203,12 +203,14 @@ open class ContentButtonView: ActionButtonView {
 
     /// The visible button face excludes the focus decoration.
     package var faceBounds: CGRect {
+        /// The alignment inset is present only while exterior focus can draw.
         let inset = showsExteriorFocus ? Self.focusOutset : 0
         return bounds.insetBy(dx: inset, dy: inset)
     }
 
     /// Exterior focus preserves the button's fitted placement.
     override public var alignmentRectInsets: NSEdgeInsets {
+        /// The alignment inset is present only while exterior focus can draw.
         let inset = showsExteriorFocus ? Self.focusOutset : 0
         return NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
     }

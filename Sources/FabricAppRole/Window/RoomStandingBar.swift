@@ -75,7 +75,7 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     /// A bar whose buttons do `actions`.
     package init(actions: RoomStandingActions) {
         self.actions = actions
-        super.init(font: FabricFont.font(size: 14, weight: .regular, design: .standard), ink: FabricColor.color(.glassLabel))
+        super.init(font: FabricFont.invitationCaption(), ink: FabricColor.color(.glassLabel))
         acceptButton.target = self
         acceptButton.action = #selector(accept(_:))
         declineButton.target = self
@@ -385,12 +385,12 @@ package struct InvitationCaption: Equatable {
     package func attributed() -> NSAttributedString {
         let label = FabricColor.color(.glassLabel)
         let secondary = FabricColor.color(.glassSecondary)
-        let text = NSMutableAttributedString(string: caption, attributes: [.font: FabricFont.font(size: 14, weight: .regular, design: .standard), .foregroundColor: label])
+        let text = NSMutableAttributedString(string: caption, attributes: [.font: FabricFont.invitationCaption(), .foregroundColor: label])
         let whole = caption as NSString
         if let name = InviterText.shownName(of: inviter) {
             let range = whole.range(of: name)
             if range.location != NSNotFound {
-                text.addAttribute(.font, value: FabricFont.font(size: 14, weight: .semibold, design: .standard), range: range)
+                text.addAttribute(.font, value: FabricFont.invitationCaption(emphasized: true), range: range)
             }
         }
         let id = whole.range(of: inviter.user.rawValue, options: .backwards)

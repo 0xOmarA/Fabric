@@ -91,6 +91,7 @@ package final class TimelineRowView: NSTableRowView {
     /// The tooltip over the "Not encrypted" mark (`RowDrawing.notEncrypted`); VoiceOver hears its sentence in the row's
     /// description, so the view is not an element of its own.
     private let notEncryptedTip: PassThroughView = {
+        /// The tip passes pointer events through to the row.
         let view = PassThroughView()
         view.setAccessibilityElement(false)
         view.isHidden = true

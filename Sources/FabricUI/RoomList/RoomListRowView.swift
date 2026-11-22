@@ -880,9 +880,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let available = max(trailingEnd - FabricMetric[.space8] - nameX - muteWidth, 0)
         let invitation = item.flatMap(RoomListText.inviterSuffix)
         let widths = invitation.map { _ in
-            let padding = 2 * SidebarRowMetrics.labelPadding
-            let naturalName = ceil(name.attributedStringValue.size().width) + padding
-            let naturalInviter = ceil(suffix.attributedStringValue.size().width) + padding
+            let labelInsets = SidebarRowMetrics.labelPadding + SidebarRowMetrics.labelPadding
+            let naturalName = ceil(name.attributedStringValue.size().width) + labelInsets
+            let naturalInviter = ceil(suffix.attributedStringValue.size().width) + labelInsets
             return SidebarInvitationText(name: naturalName, inviter: naturalInviter, gap: suffixGap, available: available)
         }
         let nameWidth = widths?.nameWidth ?? min(name.frame.width, max(available - suffixWidth, 0))

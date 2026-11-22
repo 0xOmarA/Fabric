@@ -819,6 +819,7 @@ package final class ListHeaderButton: KeyStopButton, PointerHoverable {
 
 }
 
+/// Supplies the sidebar design roles for its shared divider.
 extension ListHeaderRule {
     /// Uses the shared divider with the sidebar's measured inset and current ink.
     package convenience init() {

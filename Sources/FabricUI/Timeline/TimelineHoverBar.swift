@@ -2,6 +2,7 @@ internal import AppKit
 package import FabricComponents
 internal import FabricStrings
 
+/// Connects the shared hover bar to application design roles and actions.
 extension TimelineHoverBar {
     /// Creates the message action strip with the application's design and native window policies.
     package convenience init() {

@@ -78,8 +78,8 @@ struct SettingsNavigationCellGalleryTests {
         let image = try #require(bitmap.cgImage)
         let pixels = try #require(image.dataProvider?.data as Data?)
         let stride = image.bytesPerRow
-        /// The gallery bitmap is premultiplied sRGB, with fully opaque row plates.
-        func red(_ x: Int, _ y: Int) -> CGFloat { CGFloat(pixels[y * stride + x * 4]) / 255 }
+        // Samples the red channel of a premultiplied sRGB bitmap with opaque row plates.
+        let red = { (x: Int, y: Int) in CGFloat(pixels[y * stride + x * 4]) / 255 }
         let quietSymbol = (48..<81).contains { x in
             (14..<49).contains { y in abs(red(x, y) - quietInk.redComponent) < 0.08 }
         }

@@ -90,7 +90,7 @@ open class SetupSelectBoxView: NSView {
             height: chevronSize.height)
         regionMenu.frame = CGRect(
             x: box.minX + SetupEditorMetrics.inset - SetupEditorMetrics.popupTitleInset, y: (box.minY + (box.height - height) / 2).rounded(),
-            width: max(0, chevronImageView.frame.minX - SetupEditorMetrics.chevronGap - box.minX - SetupEditorMetrics.inset + SetupEditorMetrics.popupTitleInset), height: height)
+            width: max(0, chevronImageView.frame.minX - SetupEditorMetrics.titleChevronGap - box.minX - SetupEditorMetrics.inset + SetupEditorMetrics.popupTitleInset), height: height)
         applyLook()
     }
 

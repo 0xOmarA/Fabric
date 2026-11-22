@@ -1,9 +1,12 @@
 import AppKit
 import FabricComponents
+import FabricTestScratch
+import FabricTestScratchTesting
 import Testing
 
 /// Renders a fixed-height room creation sheet and the short and full invitation body.
 @MainActor
+@Suite(.scratchDirectory)
 struct ScrollableFormGalleryTests {
     /// Moving among different body sizes leaves the title and trailing action in place.
     @Test(arguments: ComponentGalleryAppearance.allCases)
@@ -151,7 +154,7 @@ struct ScrollableFormGalleryTests {
     private static func picture(_ view: NSView, size: CGSize, appearance: ComponentGalleryAppearance, name: String) throws -> NSBitmapImageRep {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        let path = FileManager.default.temporaryDirectory.appending(path: "fabric-forms-2-scroll-\(name)-\(appearance).png")
+        let path = try TestScratch.folder().appending(path: "fabric-forms-2-scroll-\(name)-\(appearance).png")
         try png.write(to: path)
         return bitmap
     }

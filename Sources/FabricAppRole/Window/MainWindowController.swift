@@ -1116,7 +1116,7 @@ package final class MainWindowController: NSWindowController {
         ) { [weak self] model, file in
             guard purpose == .report, let self, let sheet = exportSheet, sheet.model === model else { return }
             dismissExportLogs(sheet)
-            parts.links.revealInFinder(file)
+            parts.links.selectFileInFinder(file)
         }
         let sheet = ExportLogsSheet(model: model, chooser: parts.chooser, purpose: purpose) { [weak self] sheet in
             self?.dismissExportLogs(sheet)

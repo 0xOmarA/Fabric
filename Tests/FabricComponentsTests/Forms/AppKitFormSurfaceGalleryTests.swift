@@ -1,9 +1,12 @@
 import AppKit
 import FabricComponents
+import FabricTestScratch
+import FabricTestScratchTesting
 import Testing
 
 /// Exercises the AppKit form plate and its native one-line and multiline editor placements.
 @MainActor
+@Suite(.scratchDirectory)
 struct AppKitFormSurfaceGalleryTests {
     /// The three-line field keeps 72 pt for the native editor and a continuous edge in each appearance.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
@@ -27,7 +30,7 @@ struct AppKitFormSurfaceGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in surface })
         let png = try #require(bitmap.representation(using: .png, properties: [:]))
         let name = "fabric-forms-2-field-\(appearance)-\(focused).png"
-        try png.write(to: FileManager.default.temporaryDirectory.appending(path: name))
+        try png.write(to: TestScratch.folder().appending(path: name))
 
         // Assert
         #expect(surface.alignmentRect(forFrame: surface.frame).height == 92)

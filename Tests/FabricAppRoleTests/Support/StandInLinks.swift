@@ -17,7 +17,7 @@ final class StandInLinks: ExternalLinkOpening {
     init() {}
 
     /// Records a file selection.
-    func revealInFinder(_ file: URL) {
+    func selectFileInFinder(_ file: URL) {
         revealed.append(file)
     }
 

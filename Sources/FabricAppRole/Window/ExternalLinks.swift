@@ -9,7 +9,7 @@ internal import os
 @MainActor
 package protocol ExternalLinkOpening: AnyObject {
     /// Shows the saved file selected in Finder.
-    func revealInFinder(_ file: URL)
+    func selectFileInFinder(_ file: URL)
     /// Opens `url`.
     func open(_ url: URL)
     /// Opens the local `file` in the app whose bundle identifier is `application`, returning once the system answered.
@@ -53,7 +53,7 @@ package final class SystemLinkOpener: ExternalLinkOpening {
     package init() {}
 
     /// Selects a saved diagnostic file in Finder.
-    package func revealInFinder(_ file: URL) {
+    package func selectFileInFinder(_ file: URL) {
         NSWorkspace.shared.activateFileViewerSelecting([file])
     }
 
@@ -98,7 +98,7 @@ package final class RecordedLinkOpener: ExternalLinkOpening {
     }
 
     /// Records the Finder selection without opening a window.
-    package func revealInFinder(_ file: URL) {
+    package func selectFileInFinder(_ file: URL) {
         record("reveal " + file.absoluteString)
     }
 

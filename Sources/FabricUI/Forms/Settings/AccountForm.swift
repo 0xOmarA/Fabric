@@ -1189,6 +1189,7 @@ private func profilePhoto(model: AccountFormModel, facts: AccountFormFacts, pict
     }
 }
 
+/// Adapts account facts to the shared profile photo editor.
 extension ProfilePhotoLook {
     /// The look of an account form's photo: the picture when it is the facts' photo's, the menu where the server lets
     /// the photo be changed, Remove Photo while there is one, and the upload's state.

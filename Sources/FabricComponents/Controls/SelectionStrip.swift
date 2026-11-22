@@ -186,6 +186,7 @@ package final class TabStripView: NSView {
     /// A host can share its cursor across the controls mounted in its window.
     package var pointerChanged: ((Bool, AnyObject) -> Void)? {
         didSet {
+            /// Each mounted tab forwards its tracking state to the current observer.
             for tab in tabs.values {
                 tab.observePointer(pointerChanged)
             }

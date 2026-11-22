@@ -73,7 +73,7 @@ struct SetupButtonFaceGalleryTests {
 
     /// The measured hit area remains the size of the visible plate in each pointer state.
     @Test(arguments: ComponentGalleryAppearance.allCases)
-    func quietActionPlateUsesOneFootprint(_ appearance: ComponentGalleryAppearance) throws {
+    func quietActionPlateKeepsItsSize(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let title = CGRect(x: 10, y: 4, width: 60, height: 28)
         let footprint = SetupQuietActionMetrics.hitFrame(for: title)

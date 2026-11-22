@@ -55,7 +55,10 @@ struct SetupTypeGalleryTests {
         guard text.length > 0 else {
             return nil
         }
-        // The offset is in bounds and the optional output pointer is nil.
-        return unsafe text.attribute(key, at: text.length - 1, effectiveRange: nil)
+        var value: Any?
+        text.enumerateAttribute(key, in: NSRange(location: text.length - 1, length: 1)) { attribute, _, _ in
+            value = attribute
+        }
+        return value
     }
 }

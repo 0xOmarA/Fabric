@@ -51,7 +51,7 @@
       "Sources/FabricUI/Forms/Banners/HealthLinesView.swift"
     ],
     "call": "\\b(?:StatusLineView|StatusLineStackView|StatusLineAccessoryController|HealthLineRowView|HealthLinesView)\\s*\\(",
-    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|\\w*StatusLineView|WaitingSpinner)\\s*[:{]"
+    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|StatusLineView|WaitingSpinner)\\s*[:{]"
   },
   {
     "name": "NoticeCard",
@@ -673,6 +673,7 @@
     "owners": [
       "Sources/FabricComponents/Feedback/InlineNoticeView.swift",
       "Sources/FabricComponents/Feedback/InlineNoticeField.swift",
+      "Sources/FabricComponents/Onboarding/SetupNoticeLayout.swift",
       "Sources/FabricComponents/Feedback/RefusalTriangle.swift"
     ],
     "call": "\\b(?:InlineNoticeView|InlineNoticeField)\\s*\\(",
@@ -1309,7 +1310,7 @@
     "owners": [
       "Sources/FabricComponents/Composer/ComposerDocumentMark.swift"
     ],
-    "call": "\\bComposerDocumentMark\\.(?:codeBlock|inlineCode|quote|marker)\\s*\\(",
+    "call": "\\b(?:ComposerDocumentDecoration\\s*\\(|ComposerDocumentMark\\.(?:codeBlock|inlineCode|quote|marker)\\s*\\()",
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerDocumentMark\\b"
   },
   {
@@ -1801,10 +1802,9 @@
   {
     "name": "SidebarFrameClip",
     "owners": [
-      "Sources/FabricComponents/Shell/SidebarFrameClip.swift",
-      "Sources/FabricUI/Shell/ShellRootController.swift"
+      "Sources/FabricComponents/Shell/SidebarFrameClip.swift"
     ],
-    "call": "\\b(?:SidebarFrameClip|ListPaneController)\\s*\\(",
+    "call": "\\bSidebarFrameClip\\s*\\(",
     "bypass": "\\bclass\\s+(?:SidebarFrameClip|PaneClipView)\\s*[:{]"
   },
   {

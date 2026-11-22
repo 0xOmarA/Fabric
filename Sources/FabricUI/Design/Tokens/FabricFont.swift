@@ -212,6 +212,11 @@ nonisolated package enum FabricFont {
     /// The conversation header's privacy badge.
     @MainActor static let headerPrivacyBadge = font(size: 11.5, weight: .semibold, design: .standard)
 
+    /// The name and address in an invitation's caption.
+    @MainActor static func invitationCaption(emphasized: Bool = false) -> NSFont {
+        font(size: 14, weight: emphasized ? .semibold : .regular, design: .standard)
+    }
+
     /// The font of `role` at `scale` and `list`.
     package static func font(_ role: TextRole, scale: TranscriptScale = .standard, list: ListSize = .medium) -> NSFont {
         let style = role.style

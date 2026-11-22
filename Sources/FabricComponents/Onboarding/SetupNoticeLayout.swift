@@ -31,8 +31,9 @@ package enum SetupNoticeLayout {
 
     /// Fits the inline triangle, its sentence and the available remediation links.
     package static func warning(
-        _ label: SetupFormLabel, image: NSImage, ink: NSColor, lineHeight: CGFloat, font: NSFont, width: CGFloat, actions: [NSButton]
+        _ label: SetupFormLabel, ink: NSColor, lineHeight: CGFloat, font: NSFont, width: CGFloat, actions: [NSButton]
     ) -> SetupRow {
+        let image = RefusalTriangle.image()
         let glyph = NSImageView()
         glyph.image = image
         glyph.contentTintColor = ink
