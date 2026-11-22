@@ -167,11 +167,12 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         }
     }
 
-    /// The form's body rows in their reading order.
+    /// The form's body rows in their reading order. Rows hear that the sheet's gaps replace their own Settings gap.
     private func bodyColumn(spacing: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: spacing) {
             content
         }
+        .environment(\.isInSheetBody, true)
     }
 
     /// One heading, with room for the close control in a dialog.
@@ -278,4 +279,11 @@ package final class SheetNameView: NSView {
         window.setAccessibilityTitle(name)
         window.setAccessibilityLabel(name)
     }
+}
+
+/// Where a form row sits.
+extension EnvironmentValues {
+    /// True inside a sheet's body, whose own gaps (between rows and above the footer) replace the gap a Settings row
+    /// leaves under itself in a pane.
+    @Entry package var isInSheetBody = false
 }

@@ -27,6 +27,8 @@ package struct PrefsRadioGroup: View {
     let options: [PrefsRadioOption]
     /// The chosen option's index.
     @Binding var selection: Int
+    /// Whether the group sits in a sheet, whose gaps replace the pane gap under it.
+    @Environment(\.isInSheetBody) private var inSheet
 
     /// A group of `options`.
     package init(_ label: String? = nil, options: [PrefsRadioOption], selection: Binding<Int>) {
@@ -56,7 +58,7 @@ package struct PrefsRadioGroup: View {
             }
             .accessibilityElement(children: .contain)
         }
-        .padding(.bottom, 10)
+        .padding(.bottom, inSheet ? 0 : 10)
     }
 }
 

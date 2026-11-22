@@ -139,11 +139,12 @@ struct ThemeRows: View {
         let chosen = model.chosenListing
         let write = model.write
         PrefsSection(ThemePaneCopy.section, description: ThemePaneCopy.description) {
+            // The section's title already names the select, so it draws no second "Theme" above it.
             PrefsPopUpRow(
-                ThemePaneCopy.label, items: [ThemePaneCopy.builtIn] + listings.map { ThemePaneCopy.item($0.theme) },
+                label: ThemePaneCopy.label, items: [ThemePaneCopy.builtIn] + listings.map { ThemePaneCopy.item($0.theme) },
                 selection: Binding(
                     get: { chosen.flatMap { listing in listings.firstIndex { $0.id == listing.id } }.map { $0 + 1 } ?? 0 },
-                    set: { index in model.choose(index: index) }))
+                    set: { index in model.choose(index: index) }), help: nil)
                 .disabled(write.isSaving)
             if write.belongsToChoice {
                 writeFeedback(write)
