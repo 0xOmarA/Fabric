@@ -203,6 +203,14 @@ nonisolated package struct UnreadGroupsParameters: Sendable, Equatable {
     package let messages: Int
     /// The formatter of times.
     package let formatter: TimeFormatter
+
+    /// Parameters from their parts.
+    package init(account: AccountKey, groups: Int, messages: Int, formatter: TimeFormatter) {
+        self.account = account
+        self.groups = groups
+        self.messages = messages
+        self.formatter = formatter
+    }
 }
 
 /// One snapshot's groups.

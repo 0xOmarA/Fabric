@@ -98,15 +98,21 @@ package enum UnreadStart {
             return []
         }
         let walk = try ScopeWalk.prepare(room: room, account: account, markedUnread: .honoured, in: snapshot)
-        guard let main = walk.main, case .at(let at) = try ReadPosition.indexed(walk, in: snapshot) else {
+        guard let main = walk.main else {
             return []
+        }
+        // Where no term marks a position, every stored event the count counts is unread, as Jump to First Unread reads it.
+        let after: OrderKey
+        switch try ReadPosition.indexed(walk, in: snapshot) {
+        case .at(let at): after = at.key
+        case .beforeEverything: after = OrderKey(major: .min)
         }
         let facts = try AccountCountingFacts.read(account: account, in: snapshot)
         let rules = try UnreadRules.prepare(
             room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: snapshot),
             facts: facts, plaintext: DecryptedRelationPlaintext(), in: snapshot)
         var found: [EventId] = []
-        var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, at.key))
+        var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, after))
         while true {
             for item in page {
                 guard case .event(let event) = item.content, event.thread == .main, case .counted = try rules.counts(event, in: snapshot),
