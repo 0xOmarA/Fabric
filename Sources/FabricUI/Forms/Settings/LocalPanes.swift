@@ -331,11 +331,10 @@ struct AdvancedPane: View {
                 PrefsRadioGroup(
                     options: [PrefsRadioOption(LocalPaneCopy.newSearch), PrefsRadioOption(LocalPaneCopy.earlierSearch)],
                     selection: Binding(
-                        get: { model.values.searchEngine == .searchFile ? 0 : 1 },
+                        get: { model.values.searchEngineOption },
                         set: { index in
-                            let chosen: SearchEngineChoice = index == 0 ? .searchFile : .blindIndex
-                            if chosen != model.values.searchEngine {
-                                model.change { $0.searchEngine = chosen }
+                            if index != model.values.searchEngineOption {
+                                model.change { $0.chooseSearchEngine(option: index) }
                             }
                         }))
                 PrefsText(LocalPaneCopy.searchChangeOnReopening, role: .prefsHelp, colour: .fixed(.metaText))
