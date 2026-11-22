@@ -1601,11 +1601,13 @@ case "raise":
     // copy, so the path names this process). The prompt is never touched.
     if !raised(pid, within: 1.0) {
         if let bundle = NSRunningApplication(processIdentifier: pid)?.bundleURL {
-            let open = Process()
-            open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            open.arguments = ["-a", bundle.path]
-            try? open.run()
-            open.waitUntilExit()
+            // An activation takes the person's focus, so LaunchServices brings the copy forward only while the run does
+            // not ask for the built-in display (WindowScreenRequest.allowsActivation), as the driver's own opens do.
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"]?.lowercased() != "builtin"
+            let answered = DispatchSemaphore(value: 0)
+            NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { _, _ in answered.signal() }
+            _ = answered.wait(timeout: .now() + 5)
         }
         guard raised(pid, within: 3.0) else {
             fail(4, "raise: pid \(pid) is not frontmost after AXFrontmost and a LaunchServices activation; the front is pid \(launchServicesFront() ?? 0)")
