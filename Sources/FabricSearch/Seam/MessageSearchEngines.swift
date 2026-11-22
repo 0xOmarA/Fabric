@@ -77,6 +77,13 @@ package protocol SearchFileEngineMaking: Sendable {
     func owner(account: AccountKey, user: UserId) -> (any SearchFileOwner)?
 }
 
+extension SearchFileSearch {
+    /// An engine that does not say answers only where it covers.
+    package var answers: Bool {
+        get async { false }
+    }
+}
+
 extension SearchFileEngineMaking {
     /// An engine that writes no file (a test's stand-in of the reading side) has no owner's side.
     package func owner(account: AccountKey, user: UserId) -> (any SearchFileOwner)? {
@@ -89,6 +96,9 @@ package protocol SearchFileSearch: Sendable {
     /// Whether the file holds everything the store holds of every conversation of `scope` the asker may see: each is
     /// moved for the file's salt, or first seen after the move started.
     func covers(_ scope: SearchScope, visible: SearchVisibility) async -> Bool
+    /// Whether the file can answer a query at all now, covering its scope or not: it exists and its move has begun, so
+    /// each answer carries the file's own coverage of what it lacks.
+    var answers: Bool { get async }
     /// The pages of one view, every answer the search file's.
     func pager() -> any MessageSearchPaging
     /// The index's words close to `typed` (T1, T2), best first, among what `visible` lets the asker see.
