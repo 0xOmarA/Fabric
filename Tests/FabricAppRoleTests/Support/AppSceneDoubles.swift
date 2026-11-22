@@ -1217,12 +1217,15 @@ final class ScriptedPrompts: WindowPrompting {
     var conversation: RoomId?
     /// The conversations Forward…'s chooser offered, in order.
     private(set) var conversationChoices: [[ConversationChoice]] = []
+    /// Lets a fixture change the source card before the chooser confirms the destination.
+    var beforeConversationAnswer: () -> Void = {}
 
     /// Records the offer and answers with `conversation`.
     func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void)
         -> ShownPrompt
     {
         conversationChoices.append(choices)
+        beforeConversationAnswer()
         answer(conversation.map(ConversationAnswer.chosen) ?? .cancelled)
         return .gone
     }

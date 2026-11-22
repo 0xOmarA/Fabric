@@ -2503,6 +2503,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
     case composerForwardNoDestination
 
+    /// Forward retry when the selected conversation is no longer eligible.
+    case forwardDestinationUnavailable
+
+    /// The existing explanation and the confirmed destination of a failed forward in the sidebar.
+    case forwardFailureWithDestination
+
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
 
@@ -10288,6 +10294,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerForwardNoDestination:
             return L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because none of your conversations can take it right now."),
+            ])
+        case .forwardDestinationUnavailable:
+            return L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because the selected conversation can't take it right now."),
+            ])
+        case .forwardFailureWithDestination:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" The destination was "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .composerSendAsText:
             return L10nTemplate(segments: [
@@ -23917,6 +23934,24 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerForwardNoDestination(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerForwardNoDestination, arguments: [])
+    }
+
+    /// Forward retry when the selected conversation is no longer eligible.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardDestinationUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardDestinationUnavailable, arguments: [])
+    }
+
+    /// The existing explanation and the confirmed destination of a failed forward in the sidebar.
+    ///
+    /// - Parameters:
+    ///   - reason: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - destination: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardFailureWithDestination(reason: String, destination: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardFailureWithDestination, arguments: [.plain(reason), .plain(destination)])
     }
 
     /// Button that sends an unknown slash command as ordinary text.

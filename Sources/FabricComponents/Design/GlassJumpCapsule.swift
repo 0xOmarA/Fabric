@@ -23,6 +23,16 @@ open class GlassJumpCapsule: NSGlassEffectView {
     /// The measured height of the glass.
     package let pillHeight: CGFloat
 
+    /// A retiring capsule still reserves its place until its foreground has faded out.
+    private var retirement: Task<Void, Never>?
+    /// The host presenting the capsule during its visible and retiring states.
+    private weak var presentationHost: NSView?
+    /// The key of the capsule's presentation-only opacity animation.
+    private static let fadeKey = "jump-capsule-opacity"
+
+    /// Whether the current destination can still be activated.
+    package final var isOffered: Bool { !isHidden && button.isEnabled && presentationHost.map { isDescendant(of: $0) } == true }
+
     /// The C62 horizontal inset around the symbol and words.
     package static let padding = TranscriptOverlayMetrics.unreadPadding
     /// The C62 separation between the symbol and words.
@@ -84,6 +94,80 @@ open class GlassJumpCapsule: NSGlassEffectView {
         } else {
             content.layer?.backgroundColor = nil
         }
+    }
+
+    /// Mounts the destination and restores it if a previous removal was still animating.
+    package final func offer(in host: NSView, fade: TimeInterval) {
+        wantsLayer = true
+        let needsMount = !isDescendant(of: host)
+        let new = isHidden || needsMount
+        presentationHost = host
+        let returning = retirement != nil
+        retirement?.cancel()
+        retirement = nil
+        isHidden = false
+        button.isEnabled = true
+        if needsMount { host.addSubview(self) }
+        if new || returning {
+            animateOpacity(to: 1, from: new ? 0 : nil, seconds: fade)
+        }
+    }
+
+    /// Fades the capsule out where it was placed. The host recentres its remaining destinations at completion.
+    package final func withdraw(
+        fade: TimeInterval, wait: @escaping @MainActor @Sendable () async throws -> Void,
+        completion: @escaping @MainActor @Sendable () -> Void
+    ) {
+        guard !isHidden, let presentationHost, isDescendant(of: presentationHost), retirement == nil else { return }
+        button.isEnabled = false
+        animateOpacity(to: 0, from: nil, seconds: fade)
+        retirement = Task { @MainActor [weak self] in
+            do {
+                try await wait()
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.retirement = nil
+            self.removeImmediately()
+            completion()
+        }
+    }
+
+    /// Clears the capsule at once when its entire transcript changes.
+    package final func removeImmediately() {
+        retirement?.cancel()
+        retirement = nil
+        button.isEnabled = false
+        isHidden = true
+        presentationHost = nil
+        removeFromSuperview()
+        layer?.removeAnimation(forKey: Self.fadeKey)
+    }
+
+    /// A retreating visual cannot take the click meant for a remaining destination.
+    public override func hitTest(_ point: NSPoint) -> NSView? {
+        retirement == nil ? super.hitTest(point) : nil
+    }
+
+    /// The authored opacity change, with no implicit position or hit-area animation.
+    private func animateOpacity(to opacity: Float, from fixed: Float?, seconds: TimeInterval) {
+        guard let layer else { return }
+        let start = fixed ?? layer.presentation()?.opacity ?? layer.opacity
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = opacity
+        if seconds > 0 {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = start
+            fade.toValue = opacity
+            fade.duration = seconds
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: Self.fadeKey)
+        } else {
+            layer.removeAnimation(forKey: Self.fadeKey)
+        }
+        CATransaction.commit()
     }
 
     /// The caption and glyph widths plus even padding.

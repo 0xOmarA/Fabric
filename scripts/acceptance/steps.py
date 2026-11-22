@@ -18,16 +18,20 @@ UNREADABLE_WORDS = (
 )
 
 
-# The verification surface's name (Sources/FabricUI/Forms/Security/VerificationCopy.swift `title`). Since develop
-# 9d9d0b389 the flow is a sheet on the main window's topmost sheet (first run's pages while they show), an AXSheet named
-# "Verify" inside the main window; before, it was a window of its own titled "Verify". Rows find it with
-# `verification_surface`, which accepts either.
+# The verification surface is an AXSheet inside the main window. The current named sheet uses "Verify <subject>"
+# (VerificationSubject.title); older copies use "Verify" for an attached sheet or a separate window.
 VERIFICATION_TITLE = "Verify"
 
 
 def verification_surface(tree):
-    """The node of the verification surface in one tree read: an AXSheet or an AXWindow titled "Verify", or None."""
-    return next((n for n in tree if n.get("role") in ("AXSheet", "AXWindow") and n.get("title") == VERIFICATION_TITLE), None)
+    """The named verification surface in one tree read, preferring the innermost sheet."""
+    for node in reversed(tree):
+        name = kit.name_of(node)
+        if node.get("role") == "AXSheet" and (name == VERIFICATION_TITLE or name.startswith(VERIFICATION_TITLE + " ")):
+            return node
+        if node.get("role") == "AXWindow" and name == VERIFICATION_TITLE:
+            return node
+    return None
 
 
 # The titles of the first-run pages the window shows after every sign-in (Sources/FabricUI/Onboarding/SetupCopy.swift),

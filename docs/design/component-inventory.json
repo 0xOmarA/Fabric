@@ -2937,5 +2937,13 @@
     ],
     "call": "\\bCallMenuStatusRow\\s*\\.\\s*item\\s*\\(",
     "bypass": "\\bclass\\s+\\w*CallMenuStatusRow\\s*:"
+  },
+  {
+    "name": "AboutIdentityView",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReferenceWindowContent.swift"
+    ],
+    "call": "\\bAboutIdentityView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+AboutIdentityView\\s*[:{]"
   }
 ]

@@ -92,6 +92,7 @@ struct BannerContentTests {
             case .none: return button == nil
             case .reauthenticate: return button == .reauthenticate
             case .reviewRetiredSession: return button == .reviewRetiredSession
+            case .retryForward(let id): return button == .retryForward(id)
             case .openSettings(let pane):
                 let permissionFixes: [BannerButton?] = [.openLoginItems, .requestNotificationPermission, .openNotificationPermissionSettings]
                 return button == .showSettings(pane) || (pane == .notifications && permissionFixes.contains(button))
