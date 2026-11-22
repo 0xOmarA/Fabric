@@ -111,6 +111,21 @@ package final class ShellWindow: NSWindow {
         change()
     }
 
+    /// Restores the shell's content width and height after AppKit proposes a larger window for the two cards.
+    func keepContentAtFrameSize() {
+        guard let content = contentView, let close = standardWindowButton(.closeButton),
+            let frameView = content.ancestorShared(with: close) else { return }
+        for constraint in frameView.constraints {
+            switch constraint.identifier {
+            case "NSWindow-current-width" where constraint.constant != frame.width: constraint.constant = frame.width
+            case "NSWindow-current-height" where constraint.constant != frame.height: constraint.constant = frame.height
+            default: break
+            }
+        }
+        content.needsLayout = true
+        frameView.layoutSubtreeIfNeeded()
+    }
+
     /// Records the frame implied by the requested bottom-left origin.
     override package func setFrameOrigin(_ point: NSPoint) {
         movementLog?.frameRequest(.setFrameOrigin, from: frame, to: NSRect(origin: point, size: frame.size))

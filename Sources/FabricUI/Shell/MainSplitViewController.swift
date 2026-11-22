@@ -375,6 +375,7 @@ package final class MainSplitViewController: NSSplitViewController {
         guard !exchangingRightCard, shown != isRightCardShown else {
             return
         }
+        let window = ShellWindow.holding(splitView)
         let place = { [self] in
             // While the card's item opens beside the conversation AppKit lays the shell out for the wider window it
             // asks for (724 pt in a 472 pt window). The window keeps its frame, so the split returns to its size from
@@ -384,6 +385,7 @@ package final class MainSplitViewController: NSSplitViewController {
             exchangingRightCard = true
             exchangeRightCard(shown)
             exchangingRightCard = false
+            window?.keepContentAtFrameSize()
             if splitView.frame.size != size {
                 splitView.setFrameSize(size)
             }
@@ -392,7 +394,7 @@ package final class MainSplitViewController: NSSplitViewController {
             splitView.layoutSubtreeIfNeeded()
             itemsResized()
         }
-        if let window = ShellWindow.holding(splitView) {
+        if let window {
             window.keepingFrameDuringLayout(place)
         } else {
             place()

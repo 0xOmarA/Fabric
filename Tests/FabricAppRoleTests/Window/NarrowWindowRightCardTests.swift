@@ -52,6 +52,7 @@ struct NarrowWindowRightCardTests {
         window.layoutIfNeeded()
         controller.shell.rightCard.view.layoutSubtreeIfNeeded()
         let during = window.frame
+        let contentDuring = window.contentView?.frame.width
         let panes = (stacked: controller.split.rightCardStacked, conversation: controller.split.conversationItem.isCollapsed,
                      list: controller.split.listItem.isCollapsed)
         let stacked = panes.stacked && panes.conversation && panes.list
@@ -70,6 +71,7 @@ struct NarrowWindowRightCardTests {
         // Assert
         #expect(before.size == CGSize(width: 472, height: 480))
         #expect(during == before && after == before)
+        #expect(contentDuring == before.width)
         #expect(reported.allSatisfy { $0 == before }, "resize notifications: \(reported)")
         #expect(stacked && abs(cardWidth - 400) < 1 && home, "panes \(panes), card width \(cardWidth), restored \(home). Before \(beforeLayout). Open \(openLayout). Closed \(closedLayout).")
     }
