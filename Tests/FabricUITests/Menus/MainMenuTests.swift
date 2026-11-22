@@ -116,12 +116,13 @@ struct MainMenuTests {
                 item("Decline Call", MenuKeyEquivalent("x", [.command, .control])), item("Bring All to Front"),
             ]
         ),
-        ("Help", [item("Fabric Help"), item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]),
+        ("Help", [item("Fabric Help"), item("Keyboard Shortcuts"), item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]),
     ]
 
-    /// The items of one menu as the test compares them: no separators, and only Find's submenu opened.
+    /// The items of one menu as the test compares them: no separators, no account holder filled only while several
+    /// accounts are signed in, and only Find's submenu opened.
     static func compared(_ menu: NSMenu) -> [Expected] {
-        menu.items.filter { !$0.isSeparatorItem }.flatMap { item -> [Expected] in
+        menu.items.filter { !$0.isSeparatorItem && $0.identifier != FabricMenuBar.accountsIdentifier }.flatMap { item -> [Expected] in
             let own = Expected(title: item.title, key: MenuKeyEquivalent(of: item)?.description)
             guard let submenu = item.submenu, item.title == "Find" else {
                 return [own]
@@ -177,7 +178,7 @@ struct MainMenuTests {
                 switch entry {
                 case .item(let item): [item.trace]
                 case .submenu(let inner): traces(of: [inner])
-                case .services, .tags, .separator: []
+                case .services, .tags, .accounts, .separator: []
                 }
             }
         }

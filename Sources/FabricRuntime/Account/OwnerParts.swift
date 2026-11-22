@@ -148,7 +148,11 @@ struct OwnerParts: Sendable {
             parts: ReconcilerParts(
                 account: context.key, presenter: environment.presenter, authorization: environment.authorization, ledger: composition.ledger,
                 writer: writer, readers: readers, feed: feed, renderer: environment.renderer, build: environment.build, list: environment.deliveredList,
-                poster: role.posterRole, health: environment.board, activity: environment.activity),
+                poster: role.posterRole, health: environment.board, activity: environment.activity,
+                accountForMessageSubtitle: { [registry = environment.registry, key = context.key, user = context.account.userId] in
+                    guard let rows = try? await registry.accounts(), rows.contains(where: { $0.key != key && $0.isSignedIn }) else { return nil }
+                    return user
+                }),
             time: environment.time, census: environment.resources)
         let inbox: InboxWriter
         do {

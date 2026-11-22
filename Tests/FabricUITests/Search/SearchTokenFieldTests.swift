@@ -121,40 +121,38 @@ struct SearchTokenFieldTests {
     /// What the field draws now, read from its pixels: for each token shape, whether its fill shows just inside its
     /// leading end and whether the token ink shows inside it.
     static func drawn(_ field: BandSearchField) -> [(fill: Bool, ink: Bool, seen: String)] {
-        field.layoutSubtreeIfNeeded()
-        guard let bitmap = field.bitmapImageRepForCachingDisplay(in: field.bounds) else {
+        guard let grab = pixels(of: field), let grid = try? PixelGrid(grab.bitmap) else {
             return []
         }
-        field.cacheDisplay(in: field.bounds, to: bitmap)
-        let scale = CGFloat(bitmap.pixelsWide) / max(field.bounds.width, 1)
-        func colour(at point: CGPoint) -> NSColor? {
-            let x = Int(point.x * scale)
-            let y = field.isFlipped ? Int(point.y * scale) : Int((field.bounds.height - point.y) * scale)
-            guard x >= 0, y >= 0, x < bitmap.pixelsWide, y < bitmap.pixelsHigh else {
-                return nil
-            }
-            return bitmap.colorAt(x: x, y: y)
+        let appearance = DesignAppearance(field.effectiveAppearance)
+        let fill = FabricColor.resolved(.searchTokenFill, in: appearance)
+        let ink = FabricColor.resolved(.searchTokenText, in: appearance)
+        // The measured 1× reference includes strokes at half coverage. Read the bitmap in sRGB and allow those
+        // mixtures of fill and ink, while still requiring a stroke with a distinct colour from the fill.
+        let strokes = (4...8).map { fill.mixed(toward: ink, by: CGFloat($0) / 8) }
+        /// A pixel is within the tolerance of the intended opaque colour.
+        func matches(_ pixel: SRGBValue, _ colour: SRGBValue) -> Bool {
+            pixel.alpha > 0.95 && abs(pixel.red - colour.red) <= 0.08 && abs(pixel.green - colour.green) <= 0.08
+                && abs(pixel.blue - colour.blue) <= 0.08
         }
         return field.tokenShapes.map { shape in
             var fills = 0
             var inks = 0
-            var counts: [String: Int] = [:]
+            var counts: [UInt32: Int] = [:]
             for x in stride(from: shape.minX + 0.25, to: shape.maxX, by: 0.5) {
                 for y in stride(from: shape.minY + 0.25, to: shape.maxY, by: 0.5) {
-                    let sampled = colour(at: CGPoint(x: x, y: y))
-                    if let rgb = sampled?.usingColorSpace(.sRGB) {
-                        let key = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { String(Int($0 * 255), radix: 16) }.joined(separator: ",")
-                        counts[key, default: 0] += 1
-                    }
-                    if isRole(sampled, .searchTokenFill, in: field, tolerance: 0.08) {
+                    let row = field.isFlipped ? y : field.bounds.height - y
+                    let sampled = grid[x: Int(x * grab.scale), y: Int(row * grab.scale)]
+                    counts[sampled.hex, default: 0] += 1
+                    if matches(sampled, fill) {
                         fills += 1
-                    } else if isRole(sampled, .searchTokenText, in: field, tolerance: 0.08) {
+                    } else if strokes.contains(where: { matches(sampled, $0) }) {
                         inks += 1
                     }
                 }
             }
             let area = Int((shape.width * 2) * (shape.height * 2))
-            let mode = counts.max { $0.value < $1.value }?.key ?? "none"
+            let mode = counts.max { $0.value < $1.value }.map { String($0.key, radix: 16) } ?? "none"
             return (fills * 3 > area, inks > 0, "\(fills) fill and \(inks) ink pixels of \(area) in \(shape), most often \(mode)")
         }
     }
@@ -423,12 +421,14 @@ struct SearchTokenFieldTests {
             }
         }
         let idleQuery = field.currentText
+        let wasIdle = field.currentEditor() == nil
         window.makeFirstResponder(field)
 
         // Assert
         #expect(truncated.location != NSNotFound && truncated.length > 0)
         #expect(shape.maxX <= text.maxX && shape.width >= 65)
-        #expect(drawing.count == 1 && drawing.first?.fill == true && drawing.first?.ink == true)
+        #expect(wasIdle)
+        #expect(drawing.count == 1 && drawing.first?.fill == true && drawing.first?.ink == true, "\(drawing)")
         #expect(!clearPixels.contains { Self.isRole($0, .searchTokenFill, in: field, tolerance: 0.035) })
         #expect(idleQuery == query && field.currentText == query)
         #expect(idle.storage.string == query)

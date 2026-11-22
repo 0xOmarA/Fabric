@@ -819,7 +819,7 @@ struct SetupPagesTests {
 
         // Assert
         #expect(page.title == SetupCopy.checkMessagesTitle)
-        #expect(page.body == .plain(SetupCopy.sentText(server.name, to: number.number)))
+        #expect(page.body == .text(SetupCopy.runs(SetupCopy.sentText(server.name, to: number.number), emphasising: number.number)))
         #expect(page.parts.isEmpty && page.footer.trailing?.action == .submitResetCode)
     }
 }

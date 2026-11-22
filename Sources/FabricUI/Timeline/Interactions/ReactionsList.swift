@@ -45,10 +45,11 @@ package final class ReactionsListController: NSViewController {
         FabricColor.resolved(SkeletonSurface.card.role, in: DesignAppearance(appearance)).color
     }
 
-    /// A list of `reactions`' people, reading until `show(_:)` gives them.
+    /// A list of `reactions`' people, reading until `show(_:)` gives them. `wait` ends the grace period before the
+    /// loading rows appear, on the host's clock; without one the grace period never ends and only the headers show.
     package init(
         reactions: [ReactionItem], times: TimeFormatter, avatars: (any RoomAvatarImages)? = nil,
-        wait: @escaping @MainActor () async throws -> Void = { try await Task.sleep(for: MotionToken.loadingDelay.duration) }
+        wait: @escaping @MainActor () async throws -> Void = { throw CancellationError() }
     ) {
         self.reactions = reactions
         self.times = times

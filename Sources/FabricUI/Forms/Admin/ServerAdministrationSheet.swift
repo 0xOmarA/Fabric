@@ -66,6 +66,8 @@ nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
     package var readingActions: Set<ServerAdministrationAction> = []
     /// The current problem came from a read that can be repeated.
     package var retryRead = false
+    /// The server rejected further commands for this subject.
+    package var commandsRefused = false
     /// The active account has no network path.
     package var offline = false
     /// Confirmed writes still waiting for the server, one per offered action.
@@ -130,7 +132,7 @@ package final class ServerAdministrationSheet: FormSheetController {
     /// The parent's content height measured before the sheet attaches.
     private let initialParentHeight: CGFloat
     /// Keeps the sessions at the same position when the moderation controls refresh.
-    private let sessions = AppKitFormViewport(spacing: 8)
+    private let sessions = AppKitFormViewport(spacing: AppKitFormLayout.listEntryGap)
     /// The device content already mounted in the viewport.
     private var mountedDevices: [ServerAdministrationDevice] = []
     /// Identifies the newest complete request for this particular sheet.
@@ -188,7 +190,7 @@ package final class ServerAdministrationSheet: FormSheetController {
             case .shown(let on): isOn = on
             }
             let pending = content.pendingActions.contains(action)
-            let unavailable = content.checkingAccess || content.retryRead || pending || content.offline || content.readingActions.contains(action)
+            let unavailable = content.checkingAccess || content.retryRead || content.commandsRefused || pending || content.offline || content.readingActions.contains(action)
             switch action {
             case .suspend:
                 rows.append(
@@ -213,7 +215,11 @@ package final class ServerAdministrationSheet: FormSheetController {
             body.append(FormKit.label(FormsCopy.adminReading(L10n.serverAdminTitle()), font: FormKit.metaFont, ink: .metaText))
         }
         if let problem = content.problem, !content.offline {
-            body.append(FormWeatherLine(problem, buttonTitle: content.retryRead ? FormsCopy.tryAgain : nil, target: self, action: #selector(retryPressed)))
+            if content.retryRead {
+                body.append(FormWeatherLine(problem, buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(retryPressed)))
+            } else {
+                body.append(FormKit.label(problem, font: FormKit.metaFont, ink: .metaText, lines: 0))
+            }
         }
         let devices = content.devices ?? []
         if !devices.isEmpty || (content.readingSessions && !content.offline) {

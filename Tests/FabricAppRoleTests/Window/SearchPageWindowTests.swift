@@ -257,7 +257,7 @@ struct SearchPageWindowTests {
         page.model.itemReader = HeldSearchItems(reader: reader, gate: gate)
 
         // Act
-        await open.scene.settled { search.search(for: "message") }
+        search.search(for: "message")
         await open.scene.settle { gate.heldCount == 1 }
         let waiting = page.cards.isEmpty
         if late {

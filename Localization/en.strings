@@ -29,6 +29,10 @@
 /* Body of a notification for a message whose text is withheld or that cannot be shown yet. */
 "notificationNewMessage" = "New message";
 
+/* Subtitle of a group message notification when more than one Fabric account is signed in. */
+/* @args sender:user, account:text */
+"notificationGroupSenderAndAccount" = "%1$@ · %2$@";
+
 /* First line of a notification body for a message encrypted by another user's device (a bridge): the sender is not confirmed, and whose session carried the message. */
 /* @args owner:user */
 "notificationUnconfirmedSenderVia" = "Unconfirmed sender, via %1$@";
@@ -1407,6 +1411,12 @@
 /* Help menu item that opens Fabric's help. */
 "menuFabricHelp" = "Fabric Help";
 
+/* View menu submenu that switches between signed-in accounts. */
+"menuAccount" = "Account";
+
+/* Help menu item that opens the keyboard shortcut reference. */
+"menuKeyboardShortcuts" = "Keyboard Shortcuts";
+
 /* Help menu item that exports Fabric's logs. */
 "menuExportLogs" = "Export Logs…";
 
@@ -1786,8 +1796,21 @@
 /* The footer when the selected account is offline. */
 "serverAdminOffline" = "You’re offline. Reconnect to administer this account.";
 
-/* What is said when the server refuses an administration read or change. */
-"serverAdminRefused" = "Your server refused this. Only its administrators can do it, and not to another administrator.";
+/* The target of the refused request is another administrator. */
+/* @args name:user, server:text */
+"serverAdminOtherAdministrator" = "You can’t suspend or lock %1$@’s account. Administrators of %2$@ can’t act on each other’s accounts.";
+
+/* An administration permission check confirmed that the active account lost its grant. */
+/* @args server:text */
+"serverAdminLostAccess" = "You’re no longer an administrator of %1$@.";
+
+/* The administration endpoint could not find an active target account. */
+/* @args name:user, server:text */
+"serverAdminInactiveSubject" = "%1$@ doesn’t have an active account on %2$@.";
+
+/* A failed read that may be tried again in Server Administration. */
+/* @args name:user */
+"serverAdminReadFailed" = "Couldn’t load %1$@’s account.";
 
 /* What is said when the server does not offer an administration action. */
 "serverAdminNotOffered" = "Your server doesn't offer this.";
@@ -2339,6 +2362,9 @@
 
 /* Title of the Files tab's empty Photos & Videos segment. */
 "filesTabNoPhotos" = "No Photos";
+
+/* Title of the Files tab's empty Photos & Videos segment with no filter. */
+"filesTabNoPhotosOrVideos" = "No Photos or Videos";
 
 /* Body of the Files tab's empty Photos & Videos segment. */
 "filesTabNoPhotosBody" = "Photos and videos shared here appear here.";

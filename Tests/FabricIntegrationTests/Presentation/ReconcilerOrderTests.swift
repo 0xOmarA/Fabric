@@ -1,10 +1,14 @@
 import FabricCore
+import FabricJSON
 import FabricNotify
+import FabricProtocol
 import FabricStore
 import FabricStrings
+import FabricSync
 import FabricTestDoubles
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricWork
 import Testing
 
 /// PN-T13: the reconciler lists the delivered notifications before it reads the store, so it never removes what
@@ -17,6 +21,35 @@ struct ReconcilerOrderTests {
     static let bob = try! UserId("@bob:example.org")
     /// A direct room.
     static let room = try! RoomId("!dm:example.org")
+
+    /// The operating system receives titles from the account's room kind even when two rooms have misleading names.
+    @Test func messageTitlesFollowTheAccountsDirectConversationList() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        let group = try RoomId("!group:example.org")
+        try await fixture.createRoom(Self.room, members: [Self.bob], name: "Renamed conversation")
+        try await fixture.createRoom(group, members: [Self.bob])
+        let data = #"{"type":"m.direct","content":{"\#(Self.bob.rawValue)":["\#(Self.room.rawValue)"]}}"#
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(data.utf8)).root)
+        try await fixture.write(try PosterFixture.liveSegment) { txn throws(StoreFailure) in
+            try GlobalAccountData.write([event], creator: IntentCreator(kinds: IntentKindRegistry()), trace: TraceID.random(), in: &txn)
+        }
+        try await fixture.sync(Self.room, [.text("$direct", from: Self.bob, "direct message")])
+        try await fixture.sync(group, [.text("$group", from: Self.bob, "group message")])
+        let directId = try await fixture.identifier(of: try EventId("$direct"), in: Self.room)
+        let groupId = try await fixture.identifier(of: try EventId("$group"), in: group)
+
+        // Act
+        let outcome = try await fixture.reconciler.pass()
+        let direct = try #require(outcome.added.first { $0.identifier == directId }?.content)
+        let groupNotice = try #require(outcome.added.first { $0.identifier == groupId }?.content)
+        await fixture.release()
+
+        // Assert
+        let sender = "\u{2068}\(Self.bob.rawValue)\u{2069}"
+        #expect(direct.title == sender && direct.subtitle == nil)
+        #expect(!groupNotice.title.isEmpty && groupNotice.subtitle == sender)
+    }
 
     /// A present and a withdraw committed between the delivered list and the store read: the new present is added
     /// once with its sound and never removed, the withdrawn notification is removed, and the next pass adds nothing.

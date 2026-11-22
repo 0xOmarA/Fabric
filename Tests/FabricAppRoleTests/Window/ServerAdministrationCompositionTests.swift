@@ -157,6 +157,34 @@ struct ServerAdministrationCompositionTests {
         #expect(content.lock == .shown(isOn: false) && content.problem == nil && !content.retryRead)
     }
 
+    /// A forbidden read makes one second grant check, and only proven lost access removes the menu item.
+    @Test(arguments: [false, true])
+    func aForbiddenReadDistinguishesTheTargetFromLostAccess(retainsGrant: Bool) async throws {
+        // Arrange
+        let open = try await Self.launch { scene in
+            scene.transport.hold(.get, Self.lockPath)
+        }
+        let sheet = try await Self.openAdministration(of: open, waitForReads: false)
+        await open.scene.settle { !open.scene.transport.requests(.get, Self.lockPath).isEmpty }
+        let grantChecks = open.scene.transport.requests(.get, Self.capabilitiesPath).count
+        open.scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: retainsGrant ? Self.granting : #"{"capabilities":{}}"#)
+
+        // Act
+        open.scene.transport.answerOnce(.get, Self.lockPath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
+        await open.scene.settle { sheet.content.problem != nil }
+        let content = sheet.content
+        let checkedGrants = open.scene.transport.requests(.get, Self.capabilitiesPath).count
+        let offersAdministration = !open.window.details.administered.isEmpty
+        await open.close()
+
+        // Assert
+        let other = L10n.serverAdminOtherAdministrator(name: UserText(content.person), server: content.server)
+        let lost = L10n.serverAdminLostAccess(server: content.server)
+        #expect(checkedGrants == grantChecks + 1 && offersAdministration == retainsGrant)
+        #expect(content.problem == (retainsGrant ? other : lost) && !content.retryRead)
+        #expect(content.suspend == .absent && content.lock == .absent && content.devices == nil)
+    }
+
     /// A server that grants nothing (`m.account_moderation` absent): no Server Administration on Alice.
     @Test func nothingIsOfferedWhereTheServerGrantsNothing() async throws {
         // Arrange
@@ -263,7 +291,7 @@ struct ServerAdministrationCompositionTests {
         await open.close()
 
         // Assert
-        #expect(content.problem == L10n.serverAdminRefused())
+        #expect(content.problem == L10n.serverAdminOtherAdministrator(name: UserText(content.person), server: content.server))
         #expect(content.lock == .shown(isOn: false))
     }
     /// Lifting a suspension asks nothing: turning Suspend Account off sends `{"suspended":false}` at once and the switch
@@ -317,7 +345,7 @@ struct ServerAdministrationCompositionTests {
 
         // Assert
         #expect(open.scene.prompts.confirmations.isEmpty, "unlocking asked a question")
-        #expect(content.problem == L10n.serverAdminRefused())
+        #expect(content.problem == L10n.serverAdminOtherAdministrator(name: UserText(content.person), server: content.server))
         #expect(content.lock == .shown(isOn: true))
     }
 }

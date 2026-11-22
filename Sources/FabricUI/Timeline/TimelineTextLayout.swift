@@ -88,7 +88,7 @@ package final class TimelineTextLayout {
         switch (item.id, item.content) {
         case (.item(let id), .message(let message)):
             identity = id
-            document = message.document
+            document = message.style == .emote ? TimelineText.emote(message.document, sender: TimelineText.sender(message.header.senderLabel)) : message.document
         case (.item(let id), .outgoing(let echo)):
             if let act = echo.heldAct {
                 // A held room act: what the person did, as the row's text.
@@ -100,7 +100,13 @@ package final class TimelineTextLayout {
                 return nil
             }
             identity = id
-            document = RichContent.document(plainBody: body.revealForDisplay())
+            let original = RichContent.document(plainBody: body.revealForDisplay())
+            if echo.style == .emote {
+                let sender = item.placement.ownSender.map { TimelineText.sender($0.label) } ?? TimelineText.you
+                document = TimelineText.emote(original, sender: sender)
+            } else {
+                document = original
+            }
         case (.item(let id), .stateChange(let change)):
             // A room change's sentence wraps as a message does under its actor's name row (Slack's `messages/034`).
             identity = id
@@ -108,7 +114,7 @@ package final class TimelineTextLayout {
         default:
             return nil
         }
-        let rowStyle = item.transcriptBodyRole == .messageNotice ? style.forNotice() : style
+        let rowStyle = style.forBodyRole(item.transcriptBodyRole)
         let key = LayoutKey(
             item: identity, revision: ContentRevision(document, pills: pillTexts(of: item)), width: width, style: rowStyle.revision,
             details: details(of: identity), highlightedWords: words)

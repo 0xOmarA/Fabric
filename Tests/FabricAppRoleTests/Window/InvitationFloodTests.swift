@@ -59,7 +59,6 @@ struct InvitationFloodTests {
         // Act
         bar.block(nil)
         await open.scene.settle { transport.count(.post, "/_matrix/client/v3/rooms/!flood:evil.test/leave") == 1 }
-        try await open.scene.leave(room, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
         await open.scene.settle { open.session.shownRoom == previous }
         let question = open.scene.prompts.confirmations.last
         let ignored = transport.requests(.put, Self.ignoreList).last.map { String(decoding: $0.body, as: UTF8.self) }
@@ -91,6 +90,7 @@ struct InvitationFloodTests {
         transport.answer(.get, Self.ignoreList, status: 200, body: #"{"ignored_users":{}}"#)
         transport.answer(.put, Self.ignoreList, status: 403, body: refusal)
         transport.answer(.post, declinePath, status: retryBlock ? 403 : 200, body: retryBlock ? refusal : "{}")
+        Self.answerInvitationMembership(in: transport, room: room)
         await open.waitUntilOwned()
         await open.openRoom(room)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.block) == true }
@@ -257,7 +257,7 @@ struct InvitationFloodTests {
         let action = try #require(bulk.action)
 
         // Act
-        try await open.scene.leave(second, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
+        Self.answerInvitationSync(in: open.scene, room: second, stripped: nil)
         await open.scene.settle { open.session.list.displayed.filter { $0.section == .invites }.count == 1 }
         NSApp.sendAction(action, to: bulk.target, from: bulk)
         await open.scene.settled { await open.session.standingActionsSettled() }
@@ -287,6 +287,7 @@ struct InvitationFloodTests {
         let path = { (room: RoomId) in "/_matrix/client/v3/rooms/\(room.rawValue)/leave" }
         for room in rooms + [new] { transport.answer(.post, path(room), status: 200, body: "{}") }
         transport.answer(.post, path(failed), status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No permission"}"#)
+        Self.answerInvitationMembership(in: transport, room: failed)
         open.scene.prompts.holds = true
         await open.waitUntilOwned()
         let previous = try #require(open.rooms.first)
@@ -313,7 +314,8 @@ struct InvitationFloodTests {
         let keptStanding = open.window.pane.standingBar?.shown.refusal == true
         let offers = open.scene.prompts.retryOffers
         let sent = rooms.map { transport.count(.post, path($0)) }
-        try await open.scene.invite(to: new, stripped: Self.stripped(from: "@river:example.org", name: "New Garden Club"), in: open.account.key)
+        Self.answerInvitationSync(in: open.scene, room: new, stripped: Self.stripped(from: "@river:example.org", name: "New Garden Club"))
+        await open.scene.settle { open.session.list.displayed.contains { $0.id == new && $0.section == .invites } }
         transport.answer(.post, path(failed), status: 200, body: "{}")
         if useSummary {
             retry.answer(.confirmed)
@@ -322,7 +324,6 @@ struct InvitationFloodTests {
             window.pane.standingBar?.decline(nil)
         }
         await open.scene.settle { transport.count(.post, path(failed)) == 2 }
-        try await open.scene.leave(failed, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
         await open.scene.settled { await open.session.standingActionsSettled() }
         await open.scene.settle { open.session.shownRoom == previous }
         let after = (rooms + [new]).map { transport.count(.post, path($0)) }
@@ -337,6 +338,25 @@ struct InvitationFloodTests {
         #expect(after == [1, 2, 1, 0])
         #expect(shown == previous && history.current?.room == previous && !history.entries.contains { $0.room == failed })
         #expect(confirmationAfterRetry == "Invitation declined")
+    }
+
+    /// A refusing server still reports the invitation when the membership command verifies its state.
+    private static func answerInvitationMembership(in transport: HeldTransport, room: RoomId) {
+        let path = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.member/\(AppScene.me.rawValue)"
+        transport.answer(.get, path, status: 200, body: #"{"membership":"invite"}"#)
+    }
+
+    /// Sends a live invitation or departure through the owner instead of taking its store lease from the test.
+    private static func answerInvitationSync(in scene: AppScene, room: RoomId, stripped: [String]?) {
+        let response: String
+        if let stripped {
+            response = #"{"next_batch":"invite-arrived","rooms":{"invite":{"\#(room.rawValue)":{"invite_state":{"events":[\#(stripped.joined(separator: ","))]}}}}}"#
+        } else {
+            let user = AppScene.me.rawValue
+            let event = #"{"event_id":"$remote-leave:example.org","type":"m.room.member","state_key":"\#(user)","sender":"\#(user)","origin_server_ts":1700000300000,"content":{"membership":"leave"},"unsigned":{"prev_content":{"membership":"invite"}}}"#
+            response = #"{"next_batch":"invite-withdrawn","rooms":{"leave":{"\#(room.rawValue)":{"timeline":{"events":[\#(event)],"limited":false}}}}}"#
+        }
+        scene.transport.answerOnce(.get, "/_matrix/client/v3/sync", status: 200, body: response)
     }
 
     /// An invitation whose stripped state names no inviter offers nothing to block: its bar has Decline and Accept, and

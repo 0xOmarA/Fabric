@@ -1271,7 +1271,22 @@ struct ServerSettingsTab: View {
                 get: { model.identityServerSheet != nil || model.termsSheet != nil || model.identityServerLeave != nil },
                 set: { if !$0 { model.perform(.identityServer(Self.dismissal(of: model))) } })
         ) {
-            IdentityServerSheets(model: model)
+            Self.identitySheet(of: model)
+        }
+    }
+
+    /// The sheet the slot shows: the leave question while it is asked, else the identity server's terms (over the
+    /// Identity Server sheet when its check asked), else the Identity Server sheet.
+    @ViewBuilder static func identitySheet(of model: AccountFormModel) -> some View {
+        if let leave = model.identityServerLeave {
+            IdentityServerLeaveSheet(model: model, state: leave)
+        } else if let terms = model.termsSheet {
+            IdentityTermsSheet(
+                terms: terms, agree: { model.perform(.identityServer(.agreeTerms)) }, decline: { model.perform(.identityServer(.declineTerms)) }
+            )
+            .id(terms)
+        } else {
+            IdentityServerSheet(model: model)
         }
     }
 

@@ -147,8 +147,12 @@ struct HealthSurfacesTests {
         _ = try #require(FabricComponents.ComponentGallery.bitmap(size: size, appearance: option) { _ in footer })
         let row = try #require(footer.rows.first)
         let link = try #require(row.button as? ContentLinkButton)
-        let textInk = try #require(Self.ink(in: row.label.attributedStringValue))
-        let linkInk = try #require(Self.ink(in: link.attributedTitle))
+        var inks: (text: NSColor?, link: NSColor?) = (nil, nil)
+        native.performAsCurrentDrawingAppearance {
+            inks = (Self.ink(in: row.label.attributedStringValue), Self.ink(in: link.attributedTitle))
+        }
+        let textInk = try #require(inks.text)
+        let linkInk = try #require(inks.link)
         let glyph = try #require(row.glyph as? NSImageView)
         let glyphInk = try #require(glyph.contentTintColor?.usingColorSpace(.sRGB))
         footer.show([line], palette: .listPane)
