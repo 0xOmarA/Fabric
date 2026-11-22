@@ -571,6 +571,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The microphone menu's one entry: calls use the Mac's default microphone.
     case callDefaultMicrophone
 
+    /// The audio output heading in the call's native More menu.
+    case callSpeakerSection
+
+    /// The call's audio output follows the system's current choice.
+    case callDefaultSpeaker
+
+    /// Where the microphone and speaker used by calls can be changed.
+    case callAudioSettings
+
+    /// The saved camera is absent, so System Default is in use for the next call.
+    case callSavedCameraDisconnected
+
+    /// A qualifier for cameras with the same display name.
+    case callNumberedCamera
+
     /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
     case callChooseMicrophone
 
@@ -2487,6 +2502,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
     case composerForwardNoDestination
+
+    /// Forward retry when the selected conversation is no longer eligible.
+    case forwardDestinationUnavailable
+
+    /// The existing explanation and the confirmed destination of a failed forward in the sidebar.
+    case forwardFailureWithDestination
 
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
@@ -4842,6 +4863,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sentence under the title of an empty results page while older history is still downloading.
     case searchPageNothingYetHint
 
+    /// Title after an incomplete message search returns no results.
+    case searchPagePartialEmpty
+
+    /// Sentence explaining the coverage of an incomplete message search.
+    case searchPagePartialEmptyHint
+
+    /// Why the explicit server search action is unavailable while the account is offline.
+    case searchPageOlderOffline
+
     /// Results page when a person filter names nobody (S7).
     case searchPageNoPerson
 
@@ -6041,6 +6071,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself.
     case settingsDownloadUpTo
+
+    /// Settings › Messages & Media: progress after the user confirms clearing downloaded files.
+    case settingsMediaCacheClearing
 
     /// Settings › Messages & Media: the media cache line while its size is measured.
     case settingsMediaCacheMeasuring
@@ -7547,6 +7580,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callDefaultMicrophone:
             return L10nTemplate(segments: [
                 .literal("System default microphone"),
+            ])
+        case .callSpeakerSection:
+            return L10nTemplate(segments: [
+                .literal("Speaker"),
+            ])
+        case .callDefaultSpeaker:
+            return L10nTemplate(segments: [
+                .literal("System default speaker"),
+            ])
+        case .callAudioSettings:
+            return L10nTemplate(segments: [
+                .literal("Change audio devices in System Settings → Sound"),
+            ])
+        case .callSavedCameraDisconnected:
+            return L10nTemplate(segments: [
+                .literal("Saved camera is disconnected"),
+            ])
+        case .callNumberedCamera:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(")"),
             ])
         case .callChooseMicrophone:
             return L10nTemplate(segments: [
@@ -10238,6 +10294,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerForwardNoDestination:
             return L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because none of your conversations can take it right now."),
+            ])
+        case .forwardDestinationUnavailable:
+            return L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because the selected conversation can't take it right now."),
+            ])
+        case .forwardFailureWithDestination:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" The destination was "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .composerSendAsText:
             return L10nTemplate(segments: [
@@ -13783,6 +13850,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("More results will appear as older messages finish downloading."),
             ])
+        case .searchPagePartialEmpty:
+            return L10nTemplate(segments: [
+                .literal("No matches in the history searched"),
+            ])
+        case .searchPagePartialEmptyHint:
+            return L10nTemplate(segments: [
+                .literal("Search checked the messages available on this Mac. Some history hasn't been searched."),
+            ])
+        case .searchPageOlderOffline:
+            return L10nTemplate(segments: [
+                .literal("Go online to search older messages on the server."),
+            ])
         case .searchPageNoPerson:
             return L10nTemplate(segments: [
                 .literal("No person named “"),
@@ -15543,6 +15622,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Up to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" MB"),
+            ])
+        case .settingsMediaCacheClearing:
+            return L10nTemplate(segments: [
+                .literal("Clearing the media cache…"),
             ])
         case .settingsMediaCacheMeasuring:
             return L10nTemplate(segments: [
@@ -18603,6 +18686,48 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callDefaultMicrophone(resolver: L10nResolver = .main) -> String {
         resolver.render(.callDefaultMicrophone, arguments: [])
+    }
+
+    /// The audio output heading in the call's native More menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callSpeakerSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callSpeakerSection, arguments: [])
+    }
+
+    /// The call's audio output follows the system's current choice.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callDefaultSpeaker(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callDefaultSpeaker, arguments: [])
+    }
+
+    /// Where the microphone and speaker used by calls can be changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callAudioSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callAudioSettings, arguments: [])
+    }
+
+    /// The saved camera is absent, so System Default is in use for the next call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callSavedCameraDisconnected(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callSavedCameraDisconnected, arguments: [])
+    }
+
+    /// A qualifier for cameras with the same display name.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - number: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callNumberedCamera(name: UserText, number: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.callNumberedCamera, arguments: [.user(name), .integer(number)])
     }
 
     /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
@@ -23809,6 +23934,24 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerForwardNoDestination(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerForwardNoDestination, arguments: [])
+    }
+
+    /// Forward retry when the selected conversation is no longer eligible.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardDestinationUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardDestinationUnavailable, arguments: [])
+    }
+
+    /// The existing explanation and the confirmed destination of a failed forward in the sidebar.
+    ///
+    /// - Parameters:
+    ///   - reason: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - destination: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardFailureWithDestination(reason: String, destination: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardFailureWithDestination, arguments: [.plain(reason), .plain(destination)])
     }
 
     /// Button that sends an unknown slash command as ordinary text.
@@ -30395,6 +30538,30 @@ package enum L10n {
         resolver.render(.searchPageNothingYetHint, arguments: [])
     }
 
+    /// Title after an incomplete message search returns no results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPagePartialEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPagePartialEmpty, arguments: [])
+    }
+
+    /// Sentence explaining the coverage of an incomplete message search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPagePartialEmptyHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPagePartialEmptyHint, arguments: [])
+    }
+
+    /// Why the explicit server search action is unavailable while the account is offline.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageOlderOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageOlderOffline, arguments: [])
+    }
+
     /// Results page when a person filter names nobody (S7).
     ///
     /// - Parameters:
@@ -33702,6 +33869,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsDownloadUpTo(megabytes: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsDownloadUpTo, arguments: [.integer(megabytes)])
+    }
+
+    /// Settings › Messages & Media: progress after the user confirms clearing downloaded files.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMediaCacheClearing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMediaCacheClearing, arguments: [])
     }
 
     /// Settings › Messages & Media: the media cache line while its size is measured.

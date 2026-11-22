@@ -137,13 +137,21 @@ struct SettingsCompositionTests {
 
         // Act
         local.actions.clearMediaCache()
-        await open.scene.settle { !FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false)) }
+        let pending = local.facts.mediaCache
+        local.actions.clearMediaCache()
+        await open.scene.settle {
+            if case .measured = local.facts.mediaCache { return true }
+            return false
+        }
         let remains = FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false))
+        let settled = local.facts.mediaCache != .clearing && local.facts.mediaCache != .measuring
         await open.close()
 
         // Assert
+        #expect(pending == .clearing)
         #expect(open.scene.prompts.confirmations == [AppCopy.clearMediaCacheQuestion])
         #expect(remains == false)
+        #expect(settled)
     }
 
     /// Clear Media Cache… clears "from this Mac" (fourth audit S-C7): the cache of an account signed in on this Mac that

@@ -98,6 +98,8 @@ package final class WindowBannerActions: BannerActions {
             window?.openEncryptionReminder(.restoreFromRecoveryKey)
         case .continueIdentitySetup:
             window?.openEncryptionReminder(.continueIdentitySetup)
+        case .retryForward(let id):
+            window?.session?.health.retryForward(id)
         }
     }
 }

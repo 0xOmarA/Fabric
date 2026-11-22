@@ -71,7 +71,7 @@ package final class QuitAlert: FormSheetController {
         var body: [NSView] = []
         var footer: [FormButton] = []
         if reasons.count == 1, let reason = reasons.first {
-            let words = FormKit.label(Self.sentence(of: reason), font: FormKit.bodyFont, ink: .bodyText, lines: 0)
+            let words = FormKit.label(reasonSentence(for: reason), font: FormKit.bodyFont, ink: .bodyText, lines: 0)
             sentence = words
             let box = QuitCheckbox(title: BannerCopy.dontAskAgain)
             suppression = box
@@ -89,7 +89,7 @@ package final class QuitAlert: FormSheetController {
                     targets.append(target)
                     return (title, target)
                 }
-                let row = QuitReasonRow(sentence: Self.sentence(of: reason), fix: fix, width: Self.accessoryWidth)
+                let row = QuitReasonRow(sentence: reasonSentence(for: reason), fix: fix, width: Self.accessoryWidth)
                 row.checkbox.onToggle = { [weak self] in self?.model.toggleDontAskAgain(code: reason.code) }
                 return row
             }
@@ -118,7 +118,7 @@ package final class QuitAlert: FormSheetController {
     /// the list of accounts cannot be read, the sentence that says the reasons are those of the accounts read last.
     package var informativeText: String {
         let reasons: [QuitReason] = if case .asking(let content) = model.state { content.reasons } else { [] }
-        let sentences = reasons.count == 1 ? [Self.sentence(of: reasons[0])] : []
+        let sentences = reasons.count == 1 ? [reasonSentence(for: reasons[0])] : []
         return Self.informative(sentences, unreadable: unreadable)
     }
 
@@ -139,10 +139,10 @@ package final class QuitAlert: FormSheetController {
         return [note]
     }
 
-    /// The sentence of `reason`; with several accounts, the user IDs it concerns.
-    static func sentence(of reason: QuitReason) -> String {
+    /// Each reason identifies its affected accounts when more than one account is signed in.
+    private func reasonSentence(for reason: QuitReason) -> String {
         let sentence = BannerCopy.delivery(reason.problem)
-        guard reason.accounts.count > 1 else {
+        guard model.signedInAccountCount > 1 else {
             return sentence
         }
         return sentence + " This affects " + ListFormatter.localizedString(byJoining: reason.accounts.map(\.name)) + "."

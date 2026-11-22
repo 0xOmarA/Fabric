@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricAccount
 internal import FabricCore
 internal import FabricPresentation
@@ -55,10 +56,12 @@ extension MainWindowController {
         guard let session else {
             return
         }
+        let holder = Self.topmostSheet(of: details.sheetWindow ?? window)
         let sheet = ServerAdministrationSheet(
             content: ServerAdministrationContent(
                 person: name, server: session.surface.account.userId.server.rawValue, suspend: .absent,
-                lock: .absent, devices: nil, problem: nil))
+                lock: .absent, devices: nil, problem: nil),
+            parentHeight: holder?.contentLayoutRect.height ?? AppKitFormViewport.defaultParentHeight)
         sheet.onSwitch = { [weak self, weak sheet] action, on in
             guard let self, let sheet else {
                 return
@@ -70,7 +73,6 @@ extension MainWindowController {
             self.refreshAdministration(of: user, into: sheet, session: session)
         }
         // One of the account's sheets, over the details sheet: it ends when the account leaves (`AccountUIScope.attach`).
-        let holder = Self.topmostSheet(of: details.sheetWindow ?? window)
         let sheetWindow = Self.formSheet(for: sheet, titled: L10n.serverAdminTitle())
         let presentation = session.ui.attach(sheetWindow, to: holder, as: .form) { [weak self, weak sheet] in
             if let sheet, self?.details.administration === sheet {
@@ -316,15 +318,11 @@ extension MainWindowController {
                 case .unattributed: L10n.serverAdminNoDevice()
                 }
             let connections = device.connections.map { connection in
-                var lines: [String] = []
-                if let seen = connection.lastSeen {
+                let lastSeen = connection.lastSeen.map { seen in
                     let when = RelativeDateTimeFormatter().localizedString(for: TimeFormatter.date(of: seen), relativeTo: now)
-                    lines.append(L10n.serverAdminLastSeen(time: when))
+                    return L10n.serverAdminLastSeen(time: when)
                 }
-                if let agent = connection.userAgent {
-                    lines.append(agent)
-                }
-                return ServerAdministrationConnection(address: connection.ip ?? L10n.serverAdminNoAddress(), lines: lines)
+                return ServerAdministrationConnection(address: connection.ip ?? L10n.serverAdminNoAddress(), lastSeen: lastSeen, agent: connection.userAgent)
             }
             return ServerAdministrationDevice(caption: caption, connections: connections)
         }

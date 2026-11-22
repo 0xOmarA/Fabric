@@ -127,9 +127,6 @@ Sources/FabricUI/Forms/Storage/StorageSettingsView.swift	1	height:28
 Sources/FabricUI/Forms/Storage/StorageSettingsView.swift	1	spacing:10
 Sources/FabricUI/Forms/Storage/StorageSettingsView.swift	2	spacing:8
 Sources/FabricUI/Forms/Storage/StorageSettingsView.swift	1	width:28
-Sources/FabricUI/Frame/AboutPanel.swift	1	height:200
-Sources/FabricUI/Frame/AboutPanel.swift	1	letwidth:CGFloat=284
-Sources/FabricUI/Frame/AboutPanel.swift	1	spacing=8
 Sources/FabricUI/RoomList/HeldConversationsStrip.swift	1	size:13
 Sources/FabricUI/RoomList/RoomListViewController.swift	1	width=-1
 Sources/FabricUI/Search/Page/SearchFacetPopover.swift	1	height:100

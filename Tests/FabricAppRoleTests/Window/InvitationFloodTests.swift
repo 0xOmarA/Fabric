@@ -229,6 +229,103 @@ struct InvitationFloodTests {
         #expect(afterConfirm == [1, 1, 1, 0, 0])
     }
 
+    /// A command left in a previously valid menu explains why the smaller current list can no longer use it.
+    @Test func declineAllExplainsWhenTheInvitationListShrinksBeforeThePress() async throws {
+        // Arrange
+        let first = try RoomId("!first-invite:example.org")
+        let second = try RoomId("!second-invite:example.org")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            for room in [first, second] {
+                try await scene.invite(to: room, stripped: Self.stripped(from: "@river:example.org", name: "Garden Club"), in: account.key)
+            }
+        }
+        await open.waitUntilOwned()
+        await open.scene.settle { open.session.list.displayed.filter { $0.section == .invites }.count == 2 }
+        let item = try #require(open.session.list.displayed.first { $0.id == first })
+        let menu = try #require(open.window.sidebarMenu(for: .room(item, in: .invitations)))
+        let bulk = try #require(menu.items.first { $0.title == L10n.invitationsDeclineAll() })
+        let action = try #require(bulk.action)
+
+        // Act
+        try await open.scene.leave(second, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
+        await open.scene.settle { open.session.list.displayed.filter { $0.section == .invites }.count == 1 }
+        NSApp.sendAction(action, to: bulk.target, from: bulk)
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        let messages = open.scene.prompts.informations
+        let confirmations = open.scene.prompts.confirmations
+        let declines = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/\(first.rawValue)/leave")
+        await open.close()
+
+        // Assert
+        #expect(messages == ["Your invitations changed. Fewer than two remain."])
+        #expect(confirmations.isEmpty && declines == 0)
+    }
+
+    /// The failed member of a batch retains its row and only that invitation is retried.
+    @Test(arguments: [false, true])
+    func retriesOnlyTheInvitationsThatTheBatchCouldNotDecline(useSummary: Bool) async throws {
+        // Arrange
+        let rooms = try (0..<3).map { try RoomId("!bulk-decline\($0):example.org") }
+        let failed = try checked(1, of: rooms, "the three invitations")
+        let new = try RoomId("!new-invite:example.org")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            for room in rooms {
+                try await scene.invite(to: room, stripped: Self.stripped(from: "@river:example.org", name: "Garden Club"), in: account.key)
+            }
+        }
+        let transport = open.scene.transport
+        let path = { (room: RoomId) in "/_matrix/client/v3/rooms/\(room.rawValue)/leave" }
+        for room in rooms + [new] { transport.answer(.post, path(room), status: 200, body: "{}") }
+        transport.answer(.post, path(failed), status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No permission"}"#)
+        open.scene.prompts.holds = true
+        await open.waitUntilOwned()
+        let previous = try #require(open.rooms.first)
+        let window = open.window
+        open.session.open(previous, origin: .keyboard)
+        await open.scene.settle { window.history.current?.room == previous }
+        open.session.open(failed, origin: .keyboard)
+        await open.scene.settle {
+            window.history.current?.room == failed && open.session.list.displayed.filter { $0.section == .invites }.count == 3
+        }
+
+        // Act
+        let confirmation = L10n.invitationsDeclineAllQuestion(count: 3)
+        open.session.declineAllInvitations()
+        await open.scene.settle { !open.scene.prompts.open(confirmation).isEmpty }
+        let confirm = try #require(open.scene.prompts.open(confirmation).first)
+        confirm.answer(.confirmed)
+        let summary = "Fabric couldn’t decline one invitation."
+        await open.scene.settle { !open.scene.prompts.open(summary).isEmpty }
+        let retry = try #require(open.scene.prompts.open(summary).first)
+        let rowIndex = try #require(open.session.list.row(of: failed))
+        let row = try #require(open.session.list.table.rowView(atRow: rowIndex, makeIfNecessary: true) as? RoomListRowView)
+        let keptMark = row.invitationDeclineStatus == .refused && row.trailingMarks.contains(.degraded)
+        let keptStanding = open.window.pane.standingBar?.shown.refusal == true
+        let offers = open.scene.prompts.retryOffers
+        let sent = rooms.map { transport.count(.post, path($0)) }
+        try await open.scene.invite(to: new, stripped: Self.stripped(from: "@river:example.org", name: "New Garden Club"), in: open.account.key)
+        transport.answer(.post, path(failed), status: 200, body: "{}")
+        if useSummary {
+            retry.answer(.confirmed)
+        } else {
+            retry.answer(.cancelled)
+            window.pane.standingBar?.decline(nil)
+        }
+        await open.scene.settle { transport.count(.post, path(failed)) == 2 }
+        try await open.scene.leave(failed, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        if !useSummary { await open.scene.settle { open.session.shownRoom == previous } }
+        let after = (rooms + [new]).map { transport.count(.post, path($0)) }
+        let shown = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(sent == [1, 1, 1] && keptMark && keptStanding)
+        #expect(offers == [summary])
+        #expect(after == [1, 2, 1, 0])
+        if !useSummary { #expect(shown == previous) }
+    }
+
     /// An invitation whose stripped state names no inviter offers nothing to block: its bar has Decline and Accept, and
     /// its row's menu has no Block….
     @Test func anInvitationNamingNoInviterOffersNoBlock() async throws {

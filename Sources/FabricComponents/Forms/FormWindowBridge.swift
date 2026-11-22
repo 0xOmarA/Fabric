@@ -1,6 +1,17 @@
 package import AppKit
 package import SwiftUI
 
+/// Resolves an AppKit view's window through the application's retained windows.
+@MainActor
+package enum AppKitFormWindow {
+    /// The window showing this view, including a view used as a SwiftUI window anchor.
+    package static func containing(_ view: NSView) -> NSWindow? {
+        NSApp?.windows.first { window in
+            window.contentView.map { view.isDescendant(of: $0) } ?? false
+        }
+    }
+}
+
 /// The window a SwiftUI view is in, for the AppKit work it hands on that belongs to that window: an open or save panel
 /// runs as a sheet on it (`FilePanels`), so it shows where the window is. SwiftUI gives a button's action no window, so
 /// a plain view of its own, put behind the SwiftUI view (`HostWindowReader`), notes itself here, and the window is read
@@ -18,10 +29,9 @@ package final class HostWindow {
     /// Nothing read yet.
     package init() {}
 
-    /// The window the reader's view is in, nil while it is in none (found among the app's windows, `FormKit.window(of:)`:
-    /// a view's own `window` is an unowned reference).
+    /// The current window, found through ownership while the view belongs to it.
     package var window: NSWindow? {
-        view.flatMap(FormKit.window(of:))
+        view.flatMap(AppKitFormWindow.containing)
     }
 }
 
@@ -45,5 +55,13 @@ package struct HostWindowReader: NSViewRepresentable {
     /// Notes the view again, should SwiftUI hand the reader another host.
     package func updateNSView(_ nsView: NSView, context: Context) {
         host.view = nsView
+    }
+}
+
+/// Lets a SwiftUI form give its native window to platform controls.
+extension View {
+    /// Reads the containing native window without giving the SwiftUI form another visible child.
+    package func readFormWindow(_ host: HostWindow) -> some View {
+        background(HostWindowReader(host: host))
     }
 }

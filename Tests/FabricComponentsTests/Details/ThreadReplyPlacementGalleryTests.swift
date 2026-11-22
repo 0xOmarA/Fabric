@@ -14,6 +14,7 @@ struct ThreadReplyPlacementGalleryTests {
         let host = NSView(frame: CGRect(origin: .zero, size: size))
         let root = NSView(frame: placement.transcript)
         let editor = NSButton(frame: placement.editor)
+        editor.title = "Reply…"
         let skeleton = NSView(frame: placement.placeholder)
         root.wantsLayer = true
         skeleton.wantsLayer = true
@@ -45,6 +46,7 @@ struct ThreadReplyPlacementGalleryTests {
         let host = NSView(frame: CGRect(origin: .zero, size: size))
         let transcript = NSView(frame: placement.transcript)
         let editor = NSButton(frame: placement.editor)
+        editor.title = "Reply…"
         host.addSubview(transcript)
         host.addSubview(editor)
 

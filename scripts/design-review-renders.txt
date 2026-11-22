@@ -11,6 +11,7 @@
 # A screen added here needs a render that writes it; a suite added here needs a shard.
 
 suite ShellRenders
+suite StoreFailureShellRenders
 suite AssembledWindowRenders
 suite SlackReplicaRenders
 suite SidebarRenders
@@ -25,6 +26,7 @@ suite ThreadsTabRenders
 suite FilesTabRenders
 suite MediaViewerRenders
 suite SettingsRenders
+suite SettingsRowTextRenders
 suite SettingsReplicaRenders
 suite SettingsSheetRenders
 suite ActivityLinesRenders
@@ -33,6 +35,9 @@ suite CallWindowRenders
 suite CallCorpusRenders
 suite CallReplicaRenders
 suite FormsRenders
+suite LogExportSheetRenders
+suite AppKitFormSurfaceRenders
+suite AdministrationFormRenders
 suite FormsReplicaRenders
 suite HealthRenders
 suite AuthenticationDialogRenders
@@ -57,12 +62,16 @@ screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/failed-bright-pe
 screen s13/group-members*,people-replica/slack-041-members.* The details panel's Members tab (the member list)
 screen s13/person-*,people-replica/slack-024-profile-card.*,people-replica/gallery-profile.* A profile (panel, page and card)
 screen s24/*,s24-replica/*,s24-this-mac/* Every Settings pane
+screen c-settings-row-text/* Calls and Messages and Media status actions
 screen s25/ring-*,s25/row23-ben-ringing.*,replica/replica-invitation.* The call ringing
 screen s25/video-connected.*,s25/sharing-with-camera-minimum.*,s25/audio-connected.*,s25/row23-call-window.*,replica/replica-huddle-window.*,replica/replica-mini-window-connected.* The call window live
 screen s25/ended.*,s25/ended-call-back.* The call window ended
 screen s25/row23-alice-call.*,replica/replica-mini-window.* The docked call bar in the main window
 screen s15/*,s17/*,s17-replica/*,s18/*,s24-sheets/*,s22-dialogs/*,s8/delete-modal.* Each sheet
 screen s30/*,s24-failures/*,s20/* Each alert and notice
+screen c-export-logs/* Export Logs through its disclosure, progress and outcomes
+screen c-appkit-form-surfaces/* Native sheet panels, tabs and confirmation toasts
+screen c-administration/* Server Administration in a short window
 screen s8/hover-bar.*,s8/reactions-and-replies.* The hover bar on a message
 screen s8/menu-own.*,s8/menu-others.* A message's menu
 screen s11/emoji-picker*,s8/emoji-picker.* The emoji picker
