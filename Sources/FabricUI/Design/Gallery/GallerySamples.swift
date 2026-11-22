@@ -701,11 +701,13 @@ nonisolated private enum SpecimenFill {
         }
         let fills = AppearanceValues(fill(in: .light), fill(in: .dark), fill(in: .highContrastLight), fill(in: .highContrastDark))
         let contrast = ContrastSetting(appearance)
-        let holder = AppKitFormSurface(radius: radius, cornerCurve: .circular) { native in
-            (fills.value(in: DesignAppearance(native, contrast: contrast)).color, nil, nil)
+        let holder = AppKitFormSurface(radius: radius, cornerCurve: .circular) { _ in (nil, nil, nil) }
+        // Until a sheet hosts it, the holder reads in the requested appearance, as the specimen it stands for; once hosted,
+        // in the appearance it draws in, so an appearance switch reaches it.
+        holder.colours = { [weak holder] native in
+            let shown = unsafe holder?.superview == nil ? appearance : DesignAppearance(native, contrast: contrast)
+            return (fills.value(in: shown).color, nil, nil)
         }
-        // The holder resolves its fill in its own appearance, which is the requested one before any sheet hosts it.
-        holder.appearance = appearance.appearance
         holder.frame.size = CGSize(width: width, height: max(height, label.frame.height))
         label.setFrameOrigin(CGPoint(x: ((width - label.frame.width) / 2).rounded(), y: ((holder.frame.height - label.frame.height) / 2).rounded()))
         holder.addSubview(label)
@@ -729,7 +731,6 @@ private func swatch(role: PaintRole, appearance: DesignAppearance) -> AppKitForm
     let sample = AppKitFormSurface(radius: 6, cornerCurve: .circular) { native in
         (FabricColor.resolved(role, in: DesignAppearance(native, contrast: contrast)).color, edge, nil)
     }
-    sample.appearance = appearance.appearance
     sample.frame.size = CGSize(width: 64, height: 28)
     return sample
 }

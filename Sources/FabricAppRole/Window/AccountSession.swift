@@ -279,7 +279,7 @@ package final class AccountSession {
         let filtered = listModel
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale, account: surface.account.userId,
-            avatars: avatars, choose: { filter in filtered.setFilter(filter) })
+            avatars: avatars, clock: services.clock, choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(list: list)
         let receiptSwitches = services.conversations, receiptAccount = surface.key
         actions = RoomActions(

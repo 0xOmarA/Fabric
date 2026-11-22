@@ -43,10 +43,10 @@ package final class SearchResultsPageController: NSViewController {
             followFileTiles()
         }
     }
-    /// Draws the file rows' conversation pictures again whenever the shared media reader brings a tile.
+    /// A picture that arrives grows its card's row from the waiting tile, as a person's photo does.
     private func followFileTiles() {
         if let media = messageRows?.media {
-            media.onTile = { [weak self] _, _ in self?.showFilePictures() }
+            media.onTile = { [weak self] _, _ in self?.relayout() }
         }
     }
     /// Opens a link or pill of a result's message, in its conversation, as the transcript does.
@@ -850,7 +850,9 @@ package final class SearchResultsPageController: NSViewController {
             _ = layout.prepareNow(row, in: key)
             full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
         }
-        guard let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) else {
+        // A picture or file without a caption has no text to measure: its row is the media alone, as in Pins.
+        let textless = full == nil && layout.textRow(for: item, width: layoutWidth, highlighting: words) == nil
+        guard let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) ?? (textless ? 0 : nil) else {
             card.showRow(nil, height: 0, cut: false, marks: [])
             return card.height(forWidth: width)
         }

@@ -202,7 +202,7 @@ private struct SheetNameMarker: NSViewRepresentable {
     }
 }
 
-/// Names an attached sheet when it acquires a window or its title changes.
+/// Names an attached SwiftUI sheet and keeps its window the size of the form as fields appear and go.
 package final class SheetNameView: NSView {
     /// The name the window should announce.
     package var name: String {
@@ -219,6 +219,8 @@ package final class SheetNameView: NSView {
 
     /// The host supplied by AppKit on attachment.
     private weak var host: NSWindow?
+    /// Coalesces successive frame proposals into one AppKit sizing update.
+    private var fittingScheduled = false
 
     /// A marker for a sheet named `name`.
     package init(name: String) {
@@ -236,6 +238,35 @@ package final class SheetNameView: NSView {
         host = newWindow
         if let newWindow {
             Self.name(newWindow, name)
+        }
+    }
+
+    /// Schedules a fit after AppKit finishes attaching the sheet.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        scheduleFitting()
+    }
+
+    /// Follows the SwiftUI shell's actual measured area when its content changes.
+    override package func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed { scheduleFitting() }
+    }
+
+    /// Applies fitting outside SwiftUI layout so a native resize cannot re-enter the current layout pass.
+    private func scheduleFitting() {
+        guard !fittingScheduled else { return }
+        fittingScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.fittingScheduled = false
+            guard let window = self.host, window.sheetParent != nil else { return }
+            let target = self.bounds.size
+            let current = window.contentRect(forFrameRect: window.frame).size
+            guard target.width > 0, target.height > 0, target.width.isFinite, target.height.isFinite,
+                  abs(target.height - current.height) >= 1 || abs(target.width - current.width) >= 1 else { return }
+            window.setContentSize(target)
         }
     }
 

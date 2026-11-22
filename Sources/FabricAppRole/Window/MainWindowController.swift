@@ -629,6 +629,9 @@ package final class MainWindowController: NSWindowController {
         pane.reportEvent = { [weak self] event, timeline in
             self?.presentReport(.event(timeline.room, event))
         }
+        pane.markUnreadFrom = { [weak self] event, timeline in
+            self?.markConversationUnread(from: event, timeline)
+        }
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
         }
@@ -1325,6 +1328,13 @@ package final class MainWindowController: NSWindowController {
     /// Whether navigation `ticket` is still the latest, without a word in the log.
     func isCurrentNavigation(_ ticket: Int) -> Bool {
         ticket == navigationTicket
+    }
+
+    /// A destination the person chose in another account (a person's profile) supersedes every navigation still
+    /// pending, the first Home visit's newest conversation included, without the search and thread changes a
+    /// navigation to a conversation makes (`startNavigation()`).
+    func supersedePendingNavigation() {
+        navigationTicket += 1
     }
 
     /// Takes down the question and the notice an older link left, before a newer one is read.

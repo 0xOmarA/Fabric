@@ -49,7 +49,9 @@ struct AccountSessionCensusTests {
             room: room, own: surface.account.userId, capabilities: session.capabilities, reader: surface.readers, feed: surface.feed,
             scheduler: frames)
         let typing = TypingModel(source: surface.ephemeral, room: room, account: surface.account.userId, readers: surface.readers, feed: surface.feed)
+        let beforeForwarding = tasks.current
         let forwarding = ForwardReachModel(own: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: frames)
+        let forwardingTasks = tasks.current - beforeForwarding
         let models = tasks.current - beforeModels
         let beforeShow = tasks.current
 
@@ -60,7 +62,9 @@ struct AccountSessionCensusTests {
 
         // Assert
         #expect(models > 0)
-        #expect(shown == models + 5)
+        // The window opened the newest conversation at launch (A61), so the account's Forward… reach already exists.
+        #expect(forwardingTasks > 0)
+        #expect(shown == models - forwardingTasks + 5)
         withExtendedLifetime(timeline) {}
         withExtendedLifetime(standing) {}
         withExtendedLifetime(typing) {}

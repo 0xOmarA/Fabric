@@ -80,7 +80,10 @@ struct OwnLevelQuestionCompositionTests {
     @Test func rolesCardAsksBeforeGivingTheAccountsOwnLevel() async throws {
         // Arrange
         let open = try await Self.launch(users: #"{"@me:fabric.test":100,"@alice:fabric.test":50}"#)
-        let change = try await Self.rolesCardButton(L10n.roomAdminChangeRole(), in: open)
+        let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminRolesTitle())
+        let roles = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminRolesTitle(), in: tab))
+        let alices = try #require(BannedPeopleCompositionTests.rows(of: roles).first { $0.user == AppScene.alice.rawValue })
+        let change = try #require(alices.button)
         open.scene.prompts.optionChoice = L10n.roomAdminRoleAdmin()
 
         // Act

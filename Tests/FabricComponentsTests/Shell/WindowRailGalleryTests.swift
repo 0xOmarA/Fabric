@@ -120,6 +120,27 @@ struct WindowRailGalleryTests {
                 blue: CGFloat(hex & 255) / 255, alpha: 1)
     }
 
+    /// An interrupted turn of the + starts back from the angle on screen (B-53): closing the menu halfway through its
+    /// opening turn returns from the eased halfway angle, never from the open −45°, and rests at 0.
+    @Test func anInterruptedCreateTurnStartsFromTheDisplayedAngle() throws {
+        // Arrange
+        let create = Self.button(kind: .create, title: "", radius: 18)
+        let open = -CGFloat.pi / 4
+
+        // Act
+        create.plate.turn(menuOpen: true, duration: 0.15, now: 100)
+        let halfway = create.plate.displayedAngle(at: 100.075)
+        create.plate.turn(menuOpen: false, duration: 0.15, now: 100.075)
+        let back = try #require(create.plate.plusTurn as? CABasicAnimation)
+        let from = try #require(back.fromValue as? CGFloat)
+        let rest = create.plate.displayedAngle(at: 101)
+
+        // Assert
+        #expect(halfway < open * 0.5 && halfway > open * 0.9)
+        #expect(abs(from - halfway) < 0.0001)
+        #expect(back.toValue as? CGFloat == 0 && abs(rest) < 0.0001 && create.plate.plusAngle == 0)
+    }
+
     /// Mounts the kit's painted state on the same kind of native button as the shell.
     private static func button(
         kind: ActionButtonView.RailTileDecoration.Kind, title: String, radius: CGFloat

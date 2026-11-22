@@ -29,6 +29,26 @@ enum GalleryInk {
         return count
     }
 
+    /// Pixels inside a rectangle of a gallery bitmap, in the drawn view's coordinates, whose colour differs from the pixel
+    /// at its leading middle, such as the title drawn on a button's fill.
+    static func contrastingPixels(in bitmap: NSBitmapImageRep, rect: CGRect, of view: NSView) -> Int {
+        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        let top = view.isFlipped ? rect.minY : view.bounds.height - rect.maxY
+        let x0 = Int((rect.minX * scale).rounded()), x1 = Int((rect.maxX * scale).rounded())
+        let y0 = Int((top * scale).rounded()), y1 = Int(((top + rect.height) * scale).rounded())
+        guard x1 > x0 + 2, y1 > y0, let base = bitmap.colorAt(x: x0 + 1, y: (y0 + y1) / 2)?.usingColorSpace(.sRGB) else { return 0 }
+        var count = 0
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                guard let pixel = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let distance = max(abs(pixel.redComponent - base.redComponent), abs(pixel.greenComponent - base.greenComponent),
+                                   abs(pixel.blueComponent - base.blueComponent))
+                if distance > 0.25 { count += 1 }
+            }
+        }
+        return count
+    }
+
     /// The distance in points from the view's left edge to its rightmost inked column; zero when nothing is drawn.
     static func trailingExtent(of view: NSView) -> CGFloat {
         guard let rep = drawing(of: view) else { return 0 }

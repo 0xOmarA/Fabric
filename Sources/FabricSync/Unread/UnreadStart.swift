@@ -49,7 +49,7 @@ package enum UnreadStart {
         guard let counted = try mainRow(room, in: snapshot), counted.tally.unread > 0 else {
             return nil
         }
-        let walk = try ScopeWalk.prepare(room: room, account: account, in: snapshot)
+        let walk = try ScopeWalk.prepare(room: room, account: account, markedUnread: .honoured, in: snapshot)
         guard let main = walk.main else {
             return nil
         }
@@ -154,6 +154,9 @@ extension ReadPosition {
     /// timeline after them, one read of the `event_room_sender` index.
     static func indexed(_ walk: ScopeWalk, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReadPositionResult {
         let bound = walk.bound(for: .main)
+        if walk.marked != nil, let bound {
+            return .at(bound)
+        }
         guard let main = walk.main, let own = walk.own else {
             return bound.map(ReadPositionResult.at) ?? .beforeEverything
         }

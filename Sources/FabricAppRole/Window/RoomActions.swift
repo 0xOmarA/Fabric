@@ -133,6 +133,13 @@ nonisolated package struct RoomActions: Sendable {
         _ = try await commands.submit(try RoomCommands.command(SetMarkedUnreadCommand(room: room, flag: .yes), lane: .independent))
     }
 
+    /// Mark Unread from Here: sets the room's `m.marked_unread` flag with `event` as the message it is unread from
+    /// (`sync.setMarkedUnread`), on an independent lane like the room-level flag. Only the account's own room account data
+    /// changes: no receipt and no `m.fully_read` moves, so nothing another person sees changes.
+    package func markUnread(_ room: RoomId, from event: EventId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(SetMarkedUnreadCommand(room: room, flag: .yes, from: event), lane: .independent))
+    }
+
     /// Pin: tags the room `m.favourite` at `order`, first removing `m.lowpriority` (a no-op where the room has none),
     /// so a Low Priority room leaves Low Priority and Unpin later returns it to the main list.
     package func pin(_ room: RoomId, order: TagOrder) async throws(CommandSubmitFailure) {

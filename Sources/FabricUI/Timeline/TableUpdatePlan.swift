@@ -63,14 +63,15 @@ nonisolated package struct TableUpdatePlan: Equatable {
         operations.isEmpty && updates.isEmpty
     }
 
-    /// Applies the operations to `table`, which must be inside `beginUpdates`; nothing animates, so no Core Animation
-    /// work runs for rows outside the visible bounds (ES-B11). Runs of removals and of insertions go to the table as
+    /// Applies the operations to `table`, which must be inside `beginUpdates`; by default nothing animates, so no Core
+    /// Animation work runs for rows outside the visible bounds (ES-B11). A person's sidebar fold passes its row
+    /// animation (B-24). Runs of removals and of insertions go to the table as
     /// one call each, because each call costs the table a pass over its rows.
-    @MainActor package func apply(to table: NSTableView) {
+    @MainActor package func apply(to table: NSTableView, animation: NSTableView.AnimationOptions = []) {
         for batch in batches {
             switch batch {
-            case .remove(let rows): table.removeRows(at: rows, withAnimation: [])
-            case .insert(let rows): table.insertRows(at: rows, withAnimation: [])
+            case .remove(let rows): table.removeRows(at: rows, withAnimation: animation)
+            case .insert(let rows): table.insertRows(at: rows, withAnimation: animation)
             case .move(let from, let to): table.moveRow(at: from, to: to)
             }
         }

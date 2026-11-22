@@ -17,8 +17,9 @@ nonisolated package enum TranscriptLoadState: Sendable, Equatable {
     case failed
 
     /// The state of a transcript in `slot` that shows a row when `showsRows`, while a linked message's status shows when
-    /// `jumping`, and whose model says `older` of the rows before its window.
-    package static func of(slot: TimelineSlot, showsRows: Bool, jumping: Bool, older: OlderRows) -> TranscriptLoadState {
+    /// `jumping`, whose model says `older` of the rows before its window, and to which messages may still arrive by sync
+    /// when `arrivals` (the account is a member).
+    package static func of(slot: TimelineSlot, showsRows: Bool, jumping: Bool, older: OlderRows, arrivals: Bool = true) -> TranscriptLoadState {
         if case .thread = slot {
             return .hidden
         }
@@ -27,7 +28,8 @@ nonisolated package enum TranscriptLoadState: Sendable, Equatable {
         }
         switch older {
         case .failed: return .failed
-        case .coming, .none: return .waiting
+        case .coming: return .waiting
+        case .none: return arrivals ? .waiting : .hidden
         }
     }
 }
@@ -37,7 +39,8 @@ extension TimelineViewController {
     /// after C38's clear first 150 ms, or nothing.
     func updateLoadState(of model: TimelineModel) {
         let wanted = TranscriptLoadState.of(
-            slot: environment.slot, showsRows: !displayed.isEmpty, jumping: jumpStatus.status != .hidden, older: model.olderRows)
+            slot: environment.slot, showsRows: !displayed.isEmpty, jumping: jumpStatus.status != .hidden, older: model.olderRows,
+            arrivals: expectsArrivals)
         guard wanted != wantedLoadState else {
             return
         }
