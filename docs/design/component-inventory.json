@@ -2210,6 +2210,14 @@
     "bypass": "\\bstruct\\s+\\w*FormActivityTable\\b"
   },
   {
+    "name": "FormActivityViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormActivityTable.swift"
+    ],
+    "call": "\\bFormActivityViewport\\s*\\{",
+    "bypass": "\\bstruct\\s+\\w*FormActivityViewport\\b"
+  },
+  {
     "name": "FormActionMenu",
     "owners": [
       "Sources/FabricComponents/Forms/FormActionMenu.swift"
