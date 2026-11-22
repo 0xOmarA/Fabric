@@ -183,7 +183,7 @@ struct SuggestionPlacementTests {
                 }
                 #expect(people?.height == 8 * 32 as CGFloat)
                 #expect(people?.width == min(320, composer.width))
-                #expect(commands?.width == min(380, composer.width))
+                #expect(commands?.width == min(480, composer.width))
             }
         }
     }
