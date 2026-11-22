@@ -83,6 +83,7 @@ struct IdentityServerChoiceOrderTests {
         await open.waitUntilOwned()
         let transport = open.scene.transport
         ContactFindMeCompositionTests.answerIdentityServer(on: transport)
+        transport.answer(.get, "/.well-known/matrix/client", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
         transport.keepAccountData(.read, pathPrefix: Self.accountData)
         transport.keepAccountData(.write, pathPrefix: Self.accountData)
         let addresses = "/_matrix/client/v3/account/3pid"
@@ -93,6 +94,7 @@ struct IdentityServerChoiceOrderTests {
         let pane = IdentityServerPane(
             settings: open.session.settings.identityServer, contacts: contacts, form: { form },
             tasks: ModelTasks(census: open.scene.system.census), redraw: {})
+        await open.scene.settle { pane.facts?.current != nil }
         let current = pane.facts?.current
 
         // Act

@@ -38,7 +38,7 @@ struct MentionsEndLineTests {
         await open.close()
 
         // Assert
-        #expect(waiting.empty == false && waiting.rows == 1 && waiting.line == "Loading older mentions…")
+        #expect(waiting.empty == false && waiting.rows == 1 && waiting.line == "Loading older mentions…", "\(waiting)")
         #expect(ended.empty && ended.line == "No older mentions.")
     }
 
