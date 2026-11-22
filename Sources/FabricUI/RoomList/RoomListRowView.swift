@@ -1162,7 +1162,8 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
         if case .degraded = item.health {
             marks.append(.degraded)
         }
-        if item.sendQueue == .failed {
+        // A message waiting for a suspension to lift is not a failure: its preview says so, with no red mark (C-244).
+        if item.sendQueue == .failed, !Self.waitsForSuspension(item) {
             marks.append(.notDelivered)
         }
         if invitationDecline == .pending {
@@ -1172,6 +1173,11 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
             marks.append(.degraded)
         }
         return marks
+    }
+
+    /// Whether the row's latest message waits only for the account's suspension to lift.
+    private static func waitsForSuspension(_ item: RoomListItem) -> Bool {
+        if case .waitingSuspended = item.preview { true } else { false }
     }
 
     /// The symbol.
