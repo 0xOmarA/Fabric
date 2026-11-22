@@ -54,7 +54,7 @@ struct RoomAdminPromptRenders {
         // Assert
         #expect(!before && !invalidEnabled && afterReturn.isEmpty)
         #expect(textBeforeCorrection == invalid && field.text == valid)
-        #expect(order.last === error && field.fittingSize.height == 45.5)
+        #expect(order.last === error && field.fittingSize.height == 45.5, "\(field.fittingSize)")
         #expect(error.isHidden && confirm.isEnabled && responses == [.alertFirstButtonReturn])
         #expect(invalidRenders.count == 4 && validRenders.count == 4)
         for render in invalidRenders {

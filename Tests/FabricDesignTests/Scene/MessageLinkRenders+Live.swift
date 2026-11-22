@@ -26,7 +26,7 @@ extension MessageLinkRenders {
             let source = try RenderLinkSource()
             defer { source.release() }
             window.linkPreviewSource.use(source, for: corpus.session.surface.key)
-            let post = try await corpus.peerSends("Read (source.first.text) and (source.second.text)", from: .ben, in: room)
+            let post = try await corpus.peerSends("Read \(source.first.text) and \(source.second.text)", from: .ben, in: room)
             let anchor = try await corpus.peerSends("Reading anchor below the link preview", from: .priya, in: room)
             try await scene.settle("the initial link preview and the reading anchor") {
                 Self.cards(for: post, in: timeline).count == 1 && Self.isVisible(anchor, in: timeline)
@@ -54,7 +54,7 @@ extension MessageLinkRenders {
             }
             outputs += try await Self.captureLinkState("link-preview-edited-away", in: scene, anchor: anchor, timeline: timeline, into: folder)
 
-            let denied = try await corpus.peerSends("See (source.first.text)", from: .ben, in: room)
+            let denied = try await corpus.peerSends("See \(source.first.text)", from: .ben, in: room)
             try await scene.settle("a later message has a ready card") { Self.cards(for: denied, in: timeline).count == 1 }
             try await corpus.putState(
                 as: .maya, in: room, type: "org.matrix.room.preview_urls", content: ["disable": true])

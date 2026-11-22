@@ -59,7 +59,7 @@ struct AdministrationFormRenders {
         // Assert
         #expect(samples.count == fixtures.count * 4)
         for sample in samples {
-            #expect(sample.size.width == sample.width && sample.size.height <= 384)
+            #expect(sample.size.width == sample.width && sample.size.height <= 384, "\(sample.fixture.state) at \(sample.width): \(sample.size)")
             #expect(sample.switches == sample.fixture.switches)
             #expect(sample.enabled == sample.fixture.enabled)
             #expect(sample.skeletons == sample.fixture.skeletons)
@@ -69,7 +69,7 @@ struct AdministrationFormRenders {
                 #expect(RenderedText.contains(line, in: sample.words), "Missing line in \(sample.fixture.state)")
             }
             if sample.fixture.content.devices?.isEmpty == false {
-                #expect((sample.viewport ?? 0) > 0)
+                #expect((sample.viewport ?? 0) > 0, "\(sample.fixture.state) at \(sample.width): \(String(describing: sample.viewport))")
                 #expect(sample.fullAddress == Self.address && sample.fullAgent == Self.agent)
             } else {
                 #expect(sample.viewport == nil)
