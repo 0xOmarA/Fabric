@@ -137,6 +137,12 @@ package final class ServerAdministrationSheet: FormSheetController {
     private let sessions = AppKitFormViewport(spacing: AppKitFormLayout.listEntryGap)
     /// The device content already mounted in the viewport.
     private var mountedDevices: [ServerAdministrationDevice] = []
+    /// Whether the viewport also holds the person, the switches and their lines, because the sheet would otherwise
+    /// leave the sessions too little room or pass the parent's limit (a narrow or short parent).
+    package private(set) var scrollsWholeBody = false
+    /// The least room the sessions keep before everything above them scrolls with them: a device's caption and its
+    /// first connection's address, activity and agent lines.
+    private static let leastSessionsHeight: CGFloat = 96
     /// Identifies the newest complete request for this particular sheet.
     package private(set) var readGeneration: UInt64 = 0
 
@@ -231,13 +237,41 @@ package final class ServerAdministrationSheet: FormSheetController {
         if !devices.isEmpty {
             sessions.fit(in: sheet, parentHeight: parentHeight)
         }
-        if mountedDevices != devices {
+        if mountedDevices != devices || scrollsWholeBody {
             mountedDevices = devices
+            scrollsWholeBody = false
             sessions.show(devices.flatMap(Self.deviceViews), parentHeight: parentHeight)
         } else if !devices.isEmpty {
             sessions.fit(inParent: parentHeight)
         }
+        if let split = crowdedSplit(of: body, in: sheet) {
+            show(wholeBodySheet(above: Array(body[..<split.above]), below: Array(body[split.below...]), devices: devices, done: done))
+            return
+        }
         show(sheet)
+    }
+
+    /// Where the body divides when it cannot show as laid out: what scrolls (before `above`) and the lines kept under
+    /// the viewport (from `below`); nil when the sessions keep their least room and the sheet keeps the parent's limit.
+    private func crowdedSplit(of body: [NSView], in sheet: FormSheetView) -> (above: Int, below: Int)? {
+        if let place = body.firstIndex(where: { $0 === sessions }) {
+            let least = min(Self.leastSessionsHeight, sessions.naturalHeight)
+            return sessions.visibleHeight < least ? (place, place + 1) : nil
+        }
+        guard body.count > 1, sheet.fittingSize.height > AppKitFormViewport.formHeight(inParent: parentHeight) else {
+            return nil
+        }
+        return (body.count - 1, body.count - 1)
+    }
+
+    /// The sheet whose viewport holds everything above the sessions with them, the lines below them kept in view under
+    /// it, so a narrow or short parent still shows the sessions and reaches every row by scrolling.
+    private func wholeBodySheet(above: [NSView], below: [NSView], devices: [ServerAdministrationDevice], done: FormButton) -> FormSheetView {
+        let sheet = FormSheetView(width: sheetWidth, title: L10n.serverAdminTitle(), body: [sessions] + below, buttons: [done])
+        scrollsWholeBody = true
+        sessions.show(above + devices.flatMap(Self.deviceViews), parentHeight: parentHeight)
+        sessions.fit(in: sheet, parentHeight: parentHeight)
+        return sheet
     }
 
     /// Shares the standard subtitle row and leaves the switch slot unavailable until its value is confirmed.
