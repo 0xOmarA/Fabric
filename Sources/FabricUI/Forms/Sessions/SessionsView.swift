@@ -36,6 +36,10 @@ nonisolated package enum SessionsCopy {
     package static let renameHelp = "Device names are visible to people you talk to."
     /// Progress while the list loads.
     package static let loading = "Loading sessions…"
+    /// The server answered with no session at all, not even this Mac's.
+    package static let noSessions = "The server lists no sessions for this account."
+    /// Reads the list again.
+    package static let refresh = "Refresh"
     /// Progress while a change is made.
     package static let working = "Working…"
     /// The account page's link that signs another device out (`org.matrix.device_delete`).
@@ -263,7 +267,9 @@ struct SessionsView: View {
         let current = DeviceChoice.current(chosen, in: ids)
         return Group {
             if sessions.isEmpty {
-                PrefsEmptyWell(SessionsCopy.loading)
+                // A finished read with no session says so and offers to read again; loading has its own look (C-332).
+                PrefsEmptyWell(SessionsCopy.noSessions)
+                PrefsButtonRow([PrefsButton(SessionsCopy.refresh) { model.load() }]).padding(.top, PrefsListCard<EmptyView>.addGap)
             } else {
                 devicesFrame {
                     ForEach(sessions.indices, id: \.self) { index in
