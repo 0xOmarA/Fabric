@@ -99,6 +99,13 @@
 /* @args room:user, count:int */
 "roomSummary" = "New messages in %1$@: %2$d";
 
+/* Body of a catch-up summary when some of the new messages mentioned the user. */
+/* @args room:user, count:int, mentions:int */
+"roomSummaryWithMentions" = "New messages in %1$@: %2$d, including %3$d mentions";
+
+/* Additional line of a catch-up summary when more messages may be in a gap. */
+"roomSummaryMoreMessages" = "More messages";
+
 /* Body of the notification for a request to verify another of the account's own devices. */
 "verificationRequestOwnDevice" = "Another of your devices wants to verify";
 
