@@ -312,7 +312,8 @@ struct RoomFormsCompositionTests {
     }
 
     /// Cancel Request removes the pending visit after success and returns with a short confirmation.
-    /// The withdrawal arrives as the server reports it: the app owns the store now, so the scene cannot write it directly.
+    /// The withdrawal arrives as the server reports it in a sync: the app owns the store then, so the scene cannot
+    /// write it directly.
     @Test func withdrawingARequestReturnsToThePreviousConversation() async throws {
         // Arrange
         let pending = try RoomId("!requested:example.org")
