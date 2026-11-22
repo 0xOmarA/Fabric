@@ -1551,6 +1551,7 @@ extension MainWindowController: DestinationNavigating {
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     package func startNavigation() -> Int {
         searchGivesWay()
+        searchField.giveWay()
         if threadCard.awaitsRoot {
             closeThread()
         }
