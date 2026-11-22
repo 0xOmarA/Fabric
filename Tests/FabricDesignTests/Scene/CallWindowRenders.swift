@@ -241,6 +241,93 @@ struct CallWindowRenders {
         })
     }
 
+    /// Shows the actual miniature call controls beside each of the four surfaces they open.
+    @Test func miniCallKeypadAndDeviceMenuAnchorsRenderTogether() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "call-popovers")
+        let facts = Self.facts(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered, keypad: .available))
+        let devices = CallDeviceMenu(listing: NoCameras(), choice: CallDeviceChoice())
+        let call = CallViewController(
+            content: CallWindowContent(facts), actions: InertCallActions(), surfaces: StillCallSurfaces(),
+            deviceMenu: devices, menus: NoMenus(), labels: StillCallLabels())
+        let stage = call.view
+        let stageSize = CallWindowLayout.audioSize
+        stage.appearance = NSAppearance(named: .darkAqua)
+        stage.frame.size = stageSize
+        stage.layoutSubtreeIfNeeded()
+        let more = try #require(call.circle(for: .more))
+        let microphone = try #require(call.circle(for: .microphone))
+        let camera = try #require(call.circle(for: .camera))
+        let micChevron = try #require(microphone.chevron)
+        let cameraChevron = try #require(camera.chevron)
+        let keypad = CallKeypadController { _ in }
+        let keypadView = keypad.view
+        keypadView.frame.size = keypadView.fittingSize
+        let menuCases: [(name: String, circle: CallControlCircle, anchor: NSView, segment: CallSplitControl.Segment, menu: NSMenu)] = [
+            ("more", more, more.button, .main, call.makeMoreMenu()),
+            ("microphone", microphone, micChevron, .chevron, devices.makeMicrophoneMenu()),
+            ("camera", camera, cameraChevron, .chevron, devices.makeMenu()),
+        ]
+        var outputs: [RenderOutput] = []
+
+        // Act
+        for example in menuCases {
+            let picture = MenuPicture(menu: example.menu)
+            picture.appearance = stage.appearance
+            let inAnchor = stage.convert(stage.bounds, to: example.anchor)
+            let origin = CallMenuPlacement.origin(anchor: example.anchor.bounds, stage: inAnchor, flipped: example.anchor.isFlipped)
+            let menuTop = stage.convert(origin, from: example.anchor)
+            let bottomSpace = picture.frame.height - menuTop.y
+            let width = max(stageSize.width, menuTop.x + picture.frame.width)
+            let size = DesignSize(width: Int(width.rounded(.up)), height: Int((stageSize.height + bottomSpace).rounded(.up)))
+            let window = FixtureWindows.make(size: size, styleMask: [.borderless])
+            defer { window.close() }
+            let sheet = try #require(window.contentView)
+            stage.frame.origin = CGPoint(x: 0, y: bottomSpace)
+            sheet.addSubview(stage)
+            picture.frame.origin = CGPoint(x: menuTop.x, y: 0)
+            sheet.addSubview(picture)
+            example.circle.setOpen(true, example.segment)
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s25", state: "mini-\(example.name)-menu-anchor", appearance: appearance, size: size)
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key, menus: [example.menu]), into: folder))
+            }
+            example.circle.setOpen(false, example.segment)
+            stage.removeFromSuperview()
+        }
+
+        let button = more.button
+        let anchor = button.convert(button.bounds, to: stage)
+        let stageInButton = stage.convert(stage.bounds, to: button)
+        let edge = CallMenuPlacement.origin(anchor: button.bounds, stage: stageInButton, flipped: button.isFlipped)
+        let keypadTop = stage.convert(edge, from: button).y
+        let bottomSpace = keypadView.frame.height - keypadTop
+        let keypadOrigin = CGPoint(x: anchor.midX - keypadView.frame.width / 2, y: 0)
+        let size = DesignSize(
+            width: Int(max(stageSize.width, keypadOrigin.x + keypadView.frame.width).rounded(.up)),
+            height: Int((stageSize.height + bottomSpace).rounded(.up)))
+        let window = FixtureWindows.make(size: size, styleMask: [.borderless])
+        defer { window.close() }
+        let sheet = try #require(window.contentView)
+        stage.frame.origin = CGPoint(x: 0, y: bottomSpace)
+        sheet.addSubview(stage)
+        keypadView.appearance = stage.appearance
+        keypadView.frame.origin = keypadOrigin
+        sheet.addSubview(keypadView)
+        more.setOpen(true, .main)
+        for appearance in RenderSet.a.appearances {
+            let key = try RenderKey(surface: "s25", state: "mini-keypad-anchor", appearance: appearance, size: size)
+            outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+        }
+
+        // Assert
+        #expect(outputs.count == 8)
+        #expect(menuCases[0].menu.items.contains { $0.title == "Show Keypad" })
+        #expect(DialTone.keypad.allSatisfy { keypad.key(for: $0) != nil })
+        #expect(keypadView.frame.midX == anchor.midX)
+        #expect(stage.frame.minY - keypadView.frame.maxY > 0)
+    }
+
     /// The production call window of `shown`, never shown on screen.
     static func window(for shown: Shown, time: TimeSource? = nil) -> CallWindowController {
         let content = CallWindowContent(shown.facts, connectedFor: shown.connectedFor, callBack: shown.callBack)
