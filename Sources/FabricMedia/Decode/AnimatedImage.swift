@@ -1,12 +1,12 @@
 package import CoreGraphics
+internal import FabricAPI
 internal import Foundation
 internal import ImageIO
 
 /// An animated image whose frames are decoded on demand at display size (ES 1.5.4, MEDIA-11).
 ///
-/// The actor keeps its image source and the frame delays and buffers at most three decoded frames: the
-/// requested one and the two after it, which is what a cell advancing on its display link needs. A cell
-/// shows `first` until `AnimationPolicy` says it may play.
+/// The actor keeps the first frame and the most recently requested frame. A player can also hold the previous
+/// frame until it replaces the layer's contents. There is no lookahead decode.
 ///
 /// ```swift
 /// let next = await animation.frame(at: (index + 1) % animation.frameCount)
@@ -22,11 +22,17 @@ package actor AnimatedImage {
     private let source: CGImageSource
     /// The display size.
     private let target: TargetPixels
-    /// Decoded frames by index, at most `bufferSize`.
+    /// The last nonzero frame decoded.
     private var buffer: [Int: CGImage] = [:]
+    /// The gate shared with regular picture decodes in the account.
+    private let gate: DecodeGate
+    /// The number of nonzero frame decodes started, read by playback tests.
+    package private(set) var frameDecodes = 0
 
-    /// Frames kept decoded.
+    /// The maximum number of frames charged to the decoded image cache, including the displayed frame.
     static let bufferSize = 3
+    /// The gate used when an animation is decoded outside an account repository.
+    private static let standaloneGate = DecodeGate()
     /// Delays below this are shown as `slowDelay`, as browsers do for GIFs that ask for 0 or 10 ms.
     static let fastestDelay = Duration.milliseconds(20)
     /// The delay of a frame that asks for less than `fastestDelay` or states none.
@@ -43,37 +49,66 @@ package actor AnimatedImage {
 
     /// The animation of `frames`; `nil` when its bytes no longer form an image source.
     package static func open(_ frames: AnimatedFrames) -> AnimatedImage? {
-        guard let source = try? ImageDecoder.makeSource(frames.input) else {
+        open(frames, gate: standaloneGate)
+    }
+
+    /// The animation of these frames, using the same gate as the repository's still images.
+    static func open(_ frames: AnimatedFrames, gate: DecodeGate) -> AnimatedImage? {
+        guard let source = try? ImageDecoder.makeSource(frames.input, cache: false) else {
             return nil
         }
-        return AnimatedImage(source: source, frames: frames)
+        return AnimatedImage(source: source, frames: frames, gate: gate)
     }
 
     /// The animation of `frames` over its own image source.
-    private init(source: CGImageSource, frames: AnimatedFrames) {
+    private init(source: CGImageSource, frames: AnimatedFrames, gate: DecodeGate) {
         self.source = source
         first = frames.first
         frameCount = frames.frameCount
         target = frames.target
         delays = Self.delays(of: source, count: frames.frameCount)
-        buffer[0] = frames.first.image
+        self.gate = gate
     }
 
-    /// Frame `index` at display size, decoding it and the next frames when they are not buffered; `nil` for
-    /// an index outside the animation or a frame ImageIO cannot decode.
-    package func frame(at index: Int) -> CGImage? {
-        guard (0..<frameCount).contains(index) else {
+    /// Frame `index` at display size. A cancelled player queued at the gate starts no decode.
+    package func frame(at index: Int) async -> CGImage? {
+        guard !Task.isCancelled, (0..<frameCount).contains(index) else {
             return nil
         }
-        let wanted = (0..<Self.bufferSize).map { (index + $0) % frameCount }
-        buffer = buffer.filter { wanted.contains($0.key) }
-        wanted.filter { buffer[$0] == nil }.forEach { buffer[$0] = ImageDecoder.frame(of: source, at: $0, target: target) }
-        return buffer[index]
+        if index == 0 {
+            return first.image
+        }
+        if let cached = buffer[index] {
+            return cached
+        }
+        guard await gate.enter(.visible) == .admitted else {
+            return nil
+        }
+        defer { gate.leave() }
+        guard !Task.isCancelled else {
+            return nil
+        }
+        if let cached = buffer[index] {
+            return cached
+        }
+        frameDecodes += 1
+        let decoded = ImageDecoder.frame(of: source, at: index, target: target)
+        CGImageSourceRemoveCacheAtIndex(source, index)
+        guard let image = decoded else {
+            return nil
+        }
+        buffer = [index: image]
+        return image
     }
 
-    /// The number of frames decoded now.
+    /// The byte count of the currently retained decoded pixels.
+    package var bufferedBytes: Int {
+        buffer.values.reduce(first.cost) { $0 + $1.bytesPerRow * $1.height }
+    }
+
+    /// The number of retained decoded frames, including the first frame.
     package var bufferedFrames: Int {
-        buffer.count
+        buffer.count + 1
     }
 
     /// The delays of the first `count` frames of `source`.
@@ -100,7 +135,7 @@ package actor AnimatedImage {
         guard let seconds, seconds.isFinite, seconds >= 0 else {
             return slowDelay
         }
-        let delay = Duration.milliseconds(Int64(min(seconds, 60) * 1_000))
+        let delay = Duration.milliseconds(Int64((min(seconds, 60) * 1_000).rounded()))
         return delay < fastestDelay ? slowDelay : delay
     }
 }

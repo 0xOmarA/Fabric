@@ -1325,6 +1325,11 @@ package enum SettingsPaneViews {
         AnyView(MessagesAndMediaPane(model: local, activity: activity, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil))
     }
 
+    /// Accessibility.
+    package static func accessibility(_ local: SettingsLocalModel) -> AnyView {
+        AnyView(AccessibilityPane(model: local))
+    }
+
     /// Calls.
     package static func calls(_ local: SettingsLocalModel) -> AnyView {
         AnyView(CallsPane(model: local))

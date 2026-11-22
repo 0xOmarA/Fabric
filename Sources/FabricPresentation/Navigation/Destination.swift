@@ -74,7 +74,7 @@ nonisolated package enum CallAction: Sendable, Hashable {
 }
 
 /// What the Settings window shows (DESIGN.md 3.24's pane list, ES 1.8.11): one row per signed-in account, opened on
-/// one of its three tabs, then the eight panes. An account row names its account, so a destination such as the account
+/// one of its three tabs, then the nine panes. An account row names its account, so a destination such as the account
 /// menu's Settings… lands on that account and never on whichever account happens to be shown.
 nonisolated package enum SettingsPane: Sendable, Hashable {
     /// A signed-in account's form on `tab` (revision 2's `.accounts`).
@@ -85,6 +85,8 @@ nonisolated package enum SettingsPane: Sendable, Hashable {
     case appearance
     /// Messages & Media (revision 2's `.media` and General's conversation rows).
     case messagesAndMedia
+    /// Accessibility: automatic playback of animated images.
+    case accessibility
     /// Calls: the camera of the next call and the capture permissions.
     case calls
     /// Privacy & Security (revision 2's `.security`): invitations, blocked people and the encryption card.
@@ -96,13 +98,14 @@ nonisolated package enum SettingsPane: Sendable, Hashable {
     /// Advanced: input options, the developer toggle and Export Logs.
     case advanced
 
-    /// The row of the pane list this pane is drawn under: an account's row, or one of the eight panes.
+    /// The row of the pane list this pane is drawn under: an account's row, or one of the nine panes.
     package var row: SettingsPaneRow {
         switch self {
         case .account(let account, _): .account(account)
         case .notifications: .pane(.notifications)
         case .appearance: .pane(.appearance)
         case .messagesAndMedia: .pane(.messagesAndMedia)
+        case .accessibility: .pane(.accessibility)
         case .calls: .pane(.calls)
         case .privacyAndSecurity: .pane(.privacyAndSecurity)
         case .agents: .pane(.agents)
@@ -112,16 +115,16 @@ nonisolated package enum SettingsPane: Sendable, Hashable {
     }
 }
 
-/// A selectable row of the Settings pane list (3.24): an account's row or one of the eight panes. "Add Account…" is a
+/// A selectable row of the Settings pane list (3.24): an account's row or one of the nine panes. "Add Account…" is a
 /// command row and is never selected, so it is no case here.
 nonisolated package enum SettingsPaneRow: Sendable, Hashable {
     /// The row of a signed-in account.
     case account(AccountKey)
-    /// One of the eight panes.
+    /// One of the nine panes.
     case pane(SettingsPaneKind)
 }
 
-/// The eight panes of the Settings pane list, in the list's fixed order (3.24, `settingsPaneListOrderIsFixed`): Agents
+/// The nine panes of the Settings pane list, in the list's fixed order (3.24, `settingsPaneListOrderIsFixed`): Agents
 /// follows Privacy & Security because approving apps is a privacy decision (owner decision 17, CR-W14-28).
 nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     /// Notifications.
@@ -140,6 +143,8 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     case storage
     /// Advanced.
     case advanced
+    /// Accessibility.
+    case accessibility
 
     /// The pane this row opens, with no request selected on Agents.
     package var pane: SettingsPane {
@@ -147,6 +152,7 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
         case .notifications: .notifications
         case .appearance: .appearance
         case .messagesAndMedia: .messagesAndMedia
+        case .accessibility: .accessibility
         case .calls: .calls
         case .privacyAndSecurity: .privacyAndSecurity
         case .agents: .agents(request: nil)
