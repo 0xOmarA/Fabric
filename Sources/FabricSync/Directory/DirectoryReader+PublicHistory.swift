@@ -42,7 +42,15 @@ extension DirectoryReader {
         let response = try await sender.read(GetRoomEvents(roomId: room, dir: .b, from: from, limit: limit), scope: device.scope, options: options).value
         let older: PaginationToken? =
             if response.chunk.isEmpty { nil } else { response.end.flatMap { try? PaginationToken($0) } }
-        return OutsiderHistoryPage(events: response.chunk, older: older)
+        return OutsiderHistoryPage(events: response.chunk, newest: try? PaginationToken(response.start), older: older)
+    }
+}
+
+extension DirectoryReader {
+    /// The current state of `room`, read by someone not in it; a room the user may not read is the server's
+    /// `M_FORBIDDEN`.
+    package func outsiderState(_ room: RoomId, trace: TraceID = .random()) async throws(NetworkFailure) -> [ReceivedEvent] {
+        try await sender.read(GetRoomState(roomId: room), scope: device.scope, options: Self.options(trace: trace, remote: nil, caching: .off)).value
     }
 }
 
@@ -50,12 +58,15 @@ extension DirectoryReader {
 package struct OutsiderHistoryPage: Sendable, Equatable {
     /// The events, newest first.
     package let events: [ReceivedEvent]
+    /// The token where the page started: for a page read from the live end, the token above the room's newest event.
+    package let newest: PaginationToken?
     /// The token of the next older page; nil once the beginning of the room is reached.
     package let older: PaginationToken?
 
     /// A page of its parts.
-    package init(events: [ReceivedEvent], older: PaginationToken?) {
+    package init(events: [ReceivedEvent], newest: PaginationToken?, older: PaginationToken?) {
         self.events = events
+        self.newest = newest
         self.older = older
     }
 }

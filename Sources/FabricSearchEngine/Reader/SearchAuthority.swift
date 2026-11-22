@@ -28,6 +28,8 @@ package enum HitConversation: Sendable, Hashable {
     /// Left, removed or banned: still findable up to the leave, as its history is still shown, and the result says so
     /// (the lead's decision of 2026-11-17).
     case left
+    /// Never joined: a public conversation anyone may read, stored so search covers it; the result says so.
+    case notJoined
 }
 
 /// Whether the store still holds a shown hit's event.
@@ -132,7 +134,7 @@ package enum StoreSearchAuthority {
     /// FabricSync, which FabricSearch cannot import).
     static let forgetJob = "compaction"
 
-    /// A conversation's verdict from its row: joined, left and banned are readable (their history is still shown;
+    /// A conversation's verdict from its row: joined, left, banned and never-joined readable ones are readable (their history is still shown;
     /// "may no longer read" means forgotten only), invited and knocked are not, and one with the compaction job's
     /// forget mark shows nothing while its deletion runs.
     private static func verdict(of room: RoomStanding?) -> RoomVerdict {
@@ -145,6 +147,7 @@ package enum StoreSearchAuthority {
         switch OwnMembership(rawValue: room.membership) {
         case .joined: return .readable(.joined)
         case .left, .banned: return .readable(.left)
+        case .outsider: return .readable(.notJoined)
         case .invited, .knocked, nil: return .withheld(.notReadable)
         }
     }

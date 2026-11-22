@@ -82,7 +82,7 @@ enum ActivityBump {
         let deliveredInvite: Bool =
             switch room.meta.ownMembership {
             case .invited, .knocked: try txn.query(InviteRowQuery.byRoom, room.nid).first?.receivedCommit == commit.value
-            case .joined, .left, .banned: false
+            case .joined, .left, .banned, .outsider: false
             }
         return createdOutgoing || deliveredInvite ? ActivityKey(commit: commit.value, timestamp: old.timestamp) : old
     }

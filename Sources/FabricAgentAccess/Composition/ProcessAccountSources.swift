@@ -264,6 +264,7 @@ package struct RoomVisibilityReading: Sendable {
         case .known(.knocked): membership = .knocked
         case .known(.left): membership = .left
         case .known(.banned): membership = .banned
+        case .known(.outsider): membership = .outsider
         case .confirmedAbsent, .unknown, .unavailable: membership = nil
         }
         switch try facts.encryption(of: room, in: snapshot) {

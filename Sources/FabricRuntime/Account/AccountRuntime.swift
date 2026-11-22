@@ -376,6 +376,19 @@ package actor AccountRuntime {
                 group.addTask("owner.loop") { await Self.until(othersStop, in: activity, loop) }
             }
             if case .app = context.role.behaviour, case .on = environment.historyFetch {
+                let reading = publicHistoryLoop()
+                group.addTask("owner.publicHistory") {
+                    await Self.until(othersStop, in: activity) {
+                        do {
+                            try await supervisor.supervise { _ in reading }
+                            return .stopped
+                        } catch {
+                            return .fenced
+                        }
+                    }
+                }
+            }
+            if case .app = context.role.behaviour, case .on = environment.historyFetch {
                 let fetch = historyFetchLoop()
                 group.addTask("owner.historyFetch") {
                     await Self.until(othersStop, in: activity) {

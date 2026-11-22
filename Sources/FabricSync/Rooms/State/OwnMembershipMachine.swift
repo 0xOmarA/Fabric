@@ -83,8 +83,8 @@ package enum OwnMembershipMachine {
     /// Whether a `join` or `leave` section is consistent with the stored membership.
     private static func agrees(_ stored: OwnMembership, with section: MembershipGroup) -> Bool {
         switch (section, stored) {
-        case (.join, .joined), (.leave, .left), (.leave, .banned): true
-        case (.join, .invited), (.join, .knocked), (.join, .left), (.join, .banned): false
+        case (.join, .joined), (.leave, .left), (.leave, .banned), (.leave, .outsider): true
+        case (.join, .invited), (.join, .knocked), (.join, .left), (.join, .banned), (.join, .outsider): false
         case (.leave, .joined), (.leave, .invited), (.leave, .knocked): false
         case (.invite, _), (.knock, _): true
         }
@@ -136,7 +136,7 @@ package struct OwnMembershipTransition: Sendable, Hashable {
     package var startsMembershipEpoch: Bool {
         switch to {
         case .joined, .invited, .knocked: true
-        case .left, .banned: false
+        case .left, .banned, .outsider: false
         }
     }
 
@@ -155,7 +155,7 @@ package struct OwnMembershipTransition: Sendable, Hashable {
         switch (from, to) {
         case (.stored(.invited), .invited), (.stored(.knocked), .knocked): false
         case (.stored(.invited), _), (.stored(.knocked), _): true
-        case (.unseen, _), (.stored(.joined), _), (.stored(.left), _), (.stored(.banned), _): false
+        case (.unseen, _), (.stored(.joined), _), (.stored(.left), _), (.stored(.banned), _), (.stored(.outsider), _): false
         }
     }
 }

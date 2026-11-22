@@ -524,6 +524,31 @@ struct SearchPageViewTests {
         #expect(!joined.spoken.contains("you left"))
     }
 
+    /// Mistake: a hit from a public conversation the person never joined looking like one they are in, or like one they
+    /// left (owner 2026-11-22: "clearly marked as not joined").
+    @Test func aHitFromAPublicConversationNotJoinedSaysNotJoined() throws {
+        // Arrange
+        let calendar = Self.calendar
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
+        let record = SearchPageRecord(
+            event: try EventId("$open:example.org"), room: try RoomId("!open:example.org"), sender: try UserId("@sara:example.org"), threadRoot: nil,
+            kinds: [], text: "pricing notes", sent: now)
+        let formatter = TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US"))
+
+        // Act
+        let card = SearchPageCardView(
+            result: SearchMessageResult(
+                record: record, score: 1, matches: [], senderName: "Sara Chen", context: .room(name: "open-design", mark: .publicRoom),
+                standing: SearchHitStanding(conversation: .notJoined, event: .held)),
+            now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: Locale(identifier: "en_US"))
+
+        // Assert
+        #expect(!card.leftChip.isHidden)
+        #expect(card.leftChip.stringValue == "Not joined")
+        #expect(card.spoken.hasSuffix("a public conversation you haven't joined"))
+        #expect(!card.spoken.contains("you left"))
+    }
+
     /// Mistake: a replier known only by a name drawn as a picture coloured from that name (develop's rule: a person not
     /// known by a user ID is the neutral tile), or a known replier not drawn as their own picture.
     @Test func repliersShowTheirPictureOrTheNeutralTile() throws {

@@ -1177,7 +1177,7 @@ package final class AccountSession {
                 },
                 rejoin: { [weak self] in
                     guard let self, self.drawsInWindow, self.shownRoom == room,
-                          case .left(_, .rejoin) = self.standing?.standing, self.capabilities.current.availability(of: .joinRoom) == .offered else {
+                          Self.offersJoin(self.standing?.standing), self.capabilities.current.availability(of: .joinRoom) == .offered else {
                         return
                     }
                     self.services.rejoinHeldRoom(room, self)
@@ -1240,6 +1240,14 @@ package final class AccountSession {
         showAsk(popover, anchor)
     }
 
+    /// Whether `standing` offers a join from the bar: a held room with Rejoin, or a public room read without joining.
+    private static func offersJoin(_ standing: RoomStanding?) -> Bool {
+        switch standing {
+        case .left(_, .rejoin)?, .notJoined?: true
+        default: false
+        }
+    }
+
     /// The live account gates apply to the current facts as well as to each activation.
     private static func standingContent(_ standing: RoomStanding, capabilities: AccountCapabilities) -> PaneStanding {
         let canForget = capabilities.availability(of: .forget) == .offered && !capabilities.policy.forgetsOnLeave
@@ -1248,7 +1256,7 @@ package final class AccountSession {
             return content
         }
         if capabilities.availability(of: .joinRoom) != .offered {
-            bar = bar.without(.rejoin)
+            bar = bar.without(.rejoin).without(.join)
         }
         if capabilities.availability(of: .knock) != .offered {
             bar = bar.without(.askToJoin)

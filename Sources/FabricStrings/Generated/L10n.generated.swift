@@ -4749,6 +4749,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What VoiceOver reads after a result from a conversation the person has left.
     case searchPageLeftSpoken
 
+    /// Chip after a result's conversation when the person never joined it: a public conversation anyone may read.
+    case searchPageNotJoinedChip
+
+    /// What VoiceOver reads after a result from a public conversation the person never joined.
+    case searchPageNotJoinedSpoken
+
     /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").
     case searchPageSharedBy
 
@@ -13521,6 +13527,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchPageLeftSpoken:
             return L10nTemplate(segments: [
                 .literal("you left this conversation"),
+            ])
+        case .searchPageNotJoinedChip:
+            return L10nTemplate(segments: [
+                .literal("Not joined"),
+            ])
+        case .searchPageNotJoinedSpoken:
+            return L10nTemplate(segments: [
+                .literal("a public conversation you haven't joined"),
             ])
         case .searchPageSharedBy:
             return L10nTemplate(segments: [
@@ -29846,6 +29860,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageLeftSpoken(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageLeftSpoken, arguments: [])
+    }
+
+    /// Chip after a result's conversation when the person never joined it: a public conversation anyone may read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNotJoinedChip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNotJoinedChip, arguments: [])
+    }
+
+    /// What VoiceOver reads after a result from a public conversation the person never joined.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNotJoinedSpoken(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNotJoinedSpoken, arguments: [])
     }
 
     /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").

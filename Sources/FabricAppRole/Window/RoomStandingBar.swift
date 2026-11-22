@@ -48,6 +48,8 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     package let cancelRequestButton = ComposerBarButton(title: FormsCopy.cancelRequest, forward: false)
     /// Rejoins a previously held room.
     package let rejoinButton = ComposerBarButton(title: "Rejoin", forward: true)
+    /// Joins a public conversation the account reads without having joined it.
+    package let joinButton = ComposerBarButton(title: OutsiderCopy.join, forward: true)
     /// Opens the request form for a previously held room.
     package let askToJoinButton = ComposerBarButton(title: L10n.joinLinkAskToJoin(), forward: true)
     /// Forgets the held room through the existing confirmation.
@@ -68,7 +70,7 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     private var orderedButtons: [(StandingBarButton, ComposerBarButton)] {
         [(.decline, declineButton), (.block, blockButton), (.accept, acceptButton), (.askAgain, askAgainButton),
          (.cancelRequest, cancelRequestButton), (.forget, forgetButton), (.removeFromList, removeButton),
-         (.rejoin, rejoinButton), (.askToJoin, askToJoinButton), (.goToNewRoom, goToNewRoomButton), (.joinNewRoom, joinNewRoomButton),
+         (.rejoin, rejoinButton), (.join, joinButton), (.askToJoin, askToJoinButton), (.goToNewRoom, goToNewRoomButton), (.joinNewRoom, joinNewRoomButton),
          (.keepUnencrypted, keepUnencryptedButton), (.retryEncryption, retryEncryptionButton)]
     }
 
@@ -95,6 +97,8 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         cancelRequestButton.action = #selector(cancelRequest(_:))
         rejoinButton.target = self
         rejoinButton.action = #selector(rejoin(_:))
+        joinButton.target = self
+        joinButton.action = #selector(rejoin(_:))
         askToJoinButton.target = self
         askToJoinButton.action = #selector(requestReentry(_:))
         forgetButton.target = self
@@ -135,6 +139,8 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
             .bar(StandingBarContent(line: "You were banned from this conversation", buttons: [canForget ? .forget : .removeFromList]))
         case .bannedWithoutHistory:
             .bar(StandingBarContent(line: FormsCopy.banned, buttons: []))
+        case .notJoined:
+            .bar(StandingBarContent(line: OutsiderCopy.notJoinedLine, buttons: [.join]))
         case .left(let departure, let reentry):
             .bar(StandingBarContent(line: GuestCopy.departureLine(departure), buttons: departureButtons(departure, reentry: reentry, canForget: canForget)))
         case .replaced:
@@ -424,6 +430,8 @@ package enum StandingBarButton: Hashable {
     case cancelRequest
     /// Join a room the account left or was removed from.
     case rejoin
+    /// Join a public room the account reads without having joined it.
+    case join
     /// Open the request form for the held room.
     case askToJoin
     /// Ask to forget held history and membership.

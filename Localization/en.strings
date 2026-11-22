@@ -5116,6 +5116,12 @@
 /* What VoiceOver reads after a result from a conversation the person has left. */
 "searchPageLeftSpoken" = "you left this conversation";
 
+/* Chip after a result's conversation when the person never joined it: a public conversation anyone may read. */
+"searchPageNotJoinedChip" = "Not joined";
+
+/* What VoiceOver reads after a result from a public conversation the person never joined. */
+"searchPageNotJoinedSpoken" = "a public conversation you haven't joined";
+
 /* Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st"). */
 /* @args person:user, date:text */
 "searchPageSharedBy" = "Shared by %1$@ on %2$@";

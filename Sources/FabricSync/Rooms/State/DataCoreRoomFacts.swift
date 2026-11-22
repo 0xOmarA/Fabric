@@ -53,6 +53,7 @@ package struct DataCoreRoomFacts: RoomFactsSource {
         case .known(.knocked): .known(.knocked)
         case .known(.left): .known(.left)
         case .known(.banned): .known(.banned)
+        case .known(.outsider): .known(.left)
         case .confirmedAbsent: .confirmedAbsent
         case .unknown(let reason): .unknown(reason)
         case .unavailable(let reason): .unavailable(reason)

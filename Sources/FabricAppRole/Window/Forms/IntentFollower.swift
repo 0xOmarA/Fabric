@@ -320,7 +320,7 @@ nonisolated package struct OwnDeparture: CommandEffect {
     package func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         switch try RoomFacts(account: user).ownMembership(of: room, in: snapshot) {
         case .known(.left), .known(.banned): true
-        case .known(.joined), .known(.invited), .known(.knocked), .unknown, .unavailable, .confirmedAbsent: false
+        case .known(.joined), .known(.invited), .known(.knocked), .known(.outsider), .unknown, .unavailable, .confirmedAbsent: false
         }
     }
 }

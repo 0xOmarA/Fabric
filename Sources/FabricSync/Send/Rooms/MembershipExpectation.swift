@@ -123,11 +123,12 @@ package enum ExpectedMembership: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The membership the user's own room row names.
+    /// The membership the user's own room row names; a room read without joining has no member event, which the server
+    /// answers as a leave.
     init(own: OwnMembership) {
         switch own {
         case .joined: self = .join
-        case .left: self = .leave
+        case .left, .outsider: self = .leave
         case .knocked: self = .knock
         case .invited: self = .invite
         case .banned: self = .ban

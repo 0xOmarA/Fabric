@@ -186,7 +186,7 @@ package final class SearchPageCardView: NSView {
     package let time = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
     /// The "On Server" chip.
     private let serverChip = searchLabel(FabricFont.font(size: 10.5, weight: .semibold, design: .standard))
-    /// The "Left" chip, for a conversation the person left.
+    /// The "Left" chip, for a conversation the person left, or "Not joined" for a public one they never joined.
     package let leftChip = searchLabel(FabricFont.font(size: 10.5, weight: .semibold, design: .standard))
     /// The body.
     package let body = SearchLinkTextView()
@@ -250,10 +250,10 @@ package final class SearchPageCardView: NSView {
         serverChip.isHidden = result.found != .serverOnly
         serverChip.wantsLayer = true
         serverChip.layer?.cornerRadius = 8
-        leftChip.stringValue = L10n.searchPageLeftChip()
+        leftChip.stringValue = result.standing.conversation == .notJoined ? L10n.searchPageNotJoinedChip() : L10n.searchPageLeftChip()
         leftChip.textColor = FabricColor.color(.metaText)
         leftChip.alignment = .center
-        leftChip.isHidden = result.standing.conversation != .left
+        leftChip.isHidden = result.standing.conversation == .joined
         leftChip.wantsLayer = true
         leftChip.layer?.cornerRadius = 8
         body.followed = { [weak self] link in
@@ -337,8 +337,10 @@ package final class SearchPageCardView: NSView {
         if result.found == .serverOnly {
             parts.append(L10n.searchOnServerSpoken())
         }
-        if result.standing.conversation == .left {
-            parts.append(L10n.searchPageLeftSpoken())
+        switch result.standing.conversation {
+        case .joined: break
+        case .left: parts.append(L10n.searchPageLeftSpoken())
+        case .notJoined: parts.append(L10n.searchPageNotJoinedSpoken())
         }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
