@@ -345,7 +345,7 @@ package actor PresentationReconciler {
             results.stop = .abandoned
             return results
         }
-        let hasMessages = planned.contains { $0.request.category == .message || $0.request.category == .placeholder }
+        let hasMessages = planned.contains { $0.request.category.usesMessageTitle }
         let account = hasMessages ? await parts.accountForMessageSubtitle() : nil
         for (index, add) in planned.enumerated() {
             guard !Task.isCancelled else {
@@ -353,7 +353,8 @@ package actor PresentationReconciler {
                 return results
             }
             let request = PresenterRequest(
-                presenting: add.request, sound: add.sound, interruption: add.interruption, renderer: parts.renderer, accountForSubtitle: account)
+                presenting: add.request, sound: add.sound, interruption: add.interruption, renderer: parts.renderer,
+                accountForSubtitle: account, isDirect: add.isDirect)
             do throws(PresenterFailure) {
                 try await parts.presenter.add(request)
                 NotificationLog.posted(add, by: parts.poster, under: prefix)
