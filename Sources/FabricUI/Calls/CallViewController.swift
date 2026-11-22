@@ -342,7 +342,7 @@ package final class CallViewController: NSViewController {
     /// report), a separator, then the device menu.
     package func makeMoreMenu(keypad live: KeypadAvailability? = nil) -> NSMenu {
         checkedKeypad = live
-        let menu = deviceMenu.makeMenu()
+        let menu = deviceMenu.makeMoreMenu()
         var items: [NSMenuItem] = []
         if let hold = content.holdItem {
             let item = NSMenuItem(title: hold.title, action: #selector(holdChosen(_:)), keyEquivalent: "")

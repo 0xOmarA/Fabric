@@ -265,13 +265,16 @@ final class ReactionPill: NSControl, PointerFollowing {
     /// Shows local feedback while a permitted pointer press is held.
     override func mouseDown(with event: NSEvent) {
         hoverCard(nil, self)
-        click.press(inside: isEnabled)
+        click.press(inside: isEnabled && bounds.contains(convert(event.locationInWindow, from: nil)))
         face.pressed = click.pressed
     }
 
-    /// The face returns to its resting state when the press leaves the capsule.
+    /// Leaving the capsule cancels this press even if the pointer later returns.
     override func mouseDragged(with event: NSEvent) {
-        face.pressed = click.pressed && isEnabled && bounds.contains(convert(event.locationInWindow, from: nil))
+        if !isEnabled || !bounds.contains(convert(event.locationInWindow, from: nil)) {
+            click.press(inside: false)
+        }
+        face.pressed = click.pressed
     }
 
     /// The shared reaction changes only on the release of a permitted press inside the capsule.

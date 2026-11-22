@@ -4,7 +4,7 @@ import Testing
 @testable import FabricPresentation
 @testable import FabricUI
 
-/// C49 reactions activate on an enabled release in the same capsule, or on VoiceOver press.
+/// C49 reactions activate on an enabled uninterrupted release in the same capsule, or on VoiceOver press.
 @MainActor
 struct ReactionPressTests {
     /// An aborted or repeated release must not send. Each complete click and a VoiceOver press send once.
@@ -20,6 +20,7 @@ struct ReactionPressTests {
         pill.frame = CGRect(x: 0, y: 0, width: 60, height: 24)
         let down = try Self.event(.leftMouseDown, in: pill, point: CGPoint(x: 12, y: 12))
         let drag = try Self.event(.leftMouseDragged, in: pill, point: CGPoint(x: 70, y: 12))
+        let returnInside = try Self.event(.leftMouseDragged, in: pill, point: CGPoint(x: 12, y: 12))
         let outside = try Self.event(.leftMouseUp, in: pill, point: CGPoint(x: 70, y: 12))
         let inside = try Self.event(.leftMouseUp, in: pill, point: CGPoint(x: 12, y: 12))
 
@@ -30,13 +31,18 @@ struct ReactionPressTests {
         pill.mouseUp(with: outside)
         let atCancel = toggles
         pill.mouseDown(with: down)
+        pill.mouseDragged(with: drag)
+        pill.mouseDragged(with: returnInside)
+        pill.mouseUp(with: inside)
+        let afterReturning = toggles
+        pill.mouseDown(with: down)
         pill.mouseUp(with: inside)
         pill.mouseUp(with: inside)
         let atClick = toggles
         let voiceOver = pill.accessibilityPerformPress()
 
         // Assert
-        #expect(atDown.isEmpty && atCancel.isEmpty)
+        #expect(atDown.isEmpty && atCancel.isEmpty && afterReturning.isEmpty)
         #expect(atClick == ["🎉"])
         #expect(voiceOver && toggles == ["🎉", "🎉"])
     }

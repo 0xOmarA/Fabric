@@ -4,6 +4,7 @@ package import FabricCore
 internal import FabricPlatform
 package import FabricPresentation
 package import FabricRuntime
+internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 internal import SwiftUI
@@ -1225,6 +1226,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
         restoringSelection = .idle
     }
 
+    /// An invitation's pending or refused decline follows its room when the table reuses a row.
+    private var invitationDeclines: [RoomId: InvitationDeclineStatus] = [:]
+
+    /// Updates only the affected invitation's status in the sidebar.
+    package func showInvitationDecline(_ status: InvitationDeclineStatus?, in room: RoomId) {
+        guard invitationDeclines[room] != status else { return }
+        invitationDeclines[room] = status
+        table.enumerateAvailableRowViews { view, _ in
+            guard let row = view as? RoomListRowView, row.item?.id == room else { return }
+            row.showInvitationDecline(status)
+        }
+    }
+
     /// Configures a room row view.
     private func configure(_ view: RoomListRowView, with item: RoomListItem) {
         let density = rowDensity
@@ -1237,7 +1251,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         view.sidebarPalette = sidebarPalette
         view.configure(
             item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars,
-            presence: item.directPeer.flatMap(presence))
+            presence: item.directPeer.flatMap(presence),
+            invitationDecline: item.section == .invites && item.standing != .knocked ? invitationDeclines[item.id] : nil)
     }
 
     /// The presence the account holds for a person, which one-to-one direct conversation rows show on their avatar

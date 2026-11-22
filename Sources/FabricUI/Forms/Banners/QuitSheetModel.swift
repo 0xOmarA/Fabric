@@ -105,21 +105,27 @@ nonisolated package enum QuitSheetState: Sendable, Equatable {
 /// if let sheet = await QuitSheetModel.prepare(concerns: concerns, suppression: store) { show(sheet) }
 /// ```
 package final class QuitSheetModel: StateModel<QuitSheetState> {
+    /// The signed-in accounts, including those whose delivery facts could not be read.
+    package let signedInAccountCount: Int
     /// Remembers the silenced reasons.
     private let suppression: any QuitPromptSuppression
     /// The task root.
     private let tasks = ModelTasks()
 
     /// The sheet for `content`.
-    private init(content: QuitSheetContent, suppression: any QuitPromptSuppression) {
+    private init(content: QuitSheetContent, signedInAccountCount: Int, suppression: any QuitPromptSuppression) {
+        self.signedInAccountCount = signedInAccountCount
         self.suppression = suppression
         super.init(.asking(content))
         settles(on: tasks)
     }
 
     /// The sheet for the reasons of `concerns` the user has not silenced, or `nil` when there is nothing to ask; with
-    /// `accountsUnreadable`, the concerns are those of the accounts read last, which the sheet says.
-    package static func prepare(concerns: [QuitConcern], suppression: any QuitPromptSuppression, accountsUnreadable: Bool = false) async -> QuitSheetModel? {
+    /// `accountsUnreadable`, the concerns are those of the accounts read last, which the sheet says. Supply the
+    /// signed-in count separately when some accounts may be missing a delivery reading.
+    package static func prepare(
+        concerns: [QuitConcern], suppression: any QuitPromptSuppression, signedInAccountCount: Int? = nil, accountsUnreadable: Bool = false
+    ) async -> QuitSheetModel? {
         let silenced = await suppression.suppressedCodes()
         let concerning = concerns.filter { $0.problem != nil && !silenced.contains($0.problem?.code ?? "") }
         var seen = Set<String>()
@@ -130,7 +136,8 @@ package final class QuitSheetModel: StateModel<QuitSheetState> {
         guard !reasons.isEmpty else {
             return nil
         }
-        return QuitSheetModel(content: QuitSheetContent(reasons: reasons, accountsUnreadable: accountsUnreadable), suppression: suppression)
+        return QuitSheetModel(content: QuitSheetContent(reasons: reasons, accountsUnreadable: accountsUnreadable),
+                              signedInAccountCount: signedInAccountCount ?? concerns.count, suppression: suppression)
     }
 
     /// Ticks or unticks "Don't ask again" for the reason with `code`.

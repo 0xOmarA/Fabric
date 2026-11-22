@@ -44,6 +44,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     package private(set) var activityMention: ActivityMentionCard?
     /// The standard row's second preview line, which runs to the trailing edge past the first line's trailing slot.
     private let previewTail = RowLabel()
+    /// The progress or refusal of the current invitation's decline.
+    package private(set) var invitationDeclineStatus: InvitationDeclineStatus?
     /// The trailing glyphs, in slot order.
     private var trailing: [TrailingMark] = []
     /// The trailing glyphs' views.
@@ -369,8 +371,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// row's formatted time.
     package func configure(
         _ item: RoomListItem, density: RoomListDensity, listSize: ListSize = .medium, locale: Locale, time: String = "", avatars: any RoomAvatarImages,
-        presence: PresenceSource? = nil
+        presence: PresenceSource? = nil, invitationDecline: InvitationDeclineStatus? = nil
     ) {
+        invitationDeclineStatus = invitationDecline
         configurationCount &+= 1
         let previous = self.item
         name.isHidden = false
@@ -665,7 +668,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         avatar.surface = GroupGlyphView.surface(on: row)
         countTile?.sidebarPalette = sidebarPalette
         countTile?.row = row
-        trailing = TrailingMark.marks(of: item)
+        trailing = TrailingMark.marks(of: item, invitationDecline: invitationDeclineStatus)
         trailingViews.forEach { $0.removeFromSuperview() }
         trailingViews = trailing.map { mark in
             let view = DecorativeImageView()
@@ -1007,7 +1010,21 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             case .presence(let mark): mark
             case .none, .badge: nil
             }
-        return item.map { RoomListText.accessibilityLabel(of: $0, presence: presence, locale: locale) }
+        return item.map {
+            let label = RoomListText.accessibilityLabel(of: $0, presence: presence, locale: locale)
+            switch invitationDeclineStatus {
+            case .pending: return label + ", Declining invitation"
+            case .refused: return label + ", Couldn’t decline invitation"
+            case nil: return label
+            }
+        }
+    }
+
+    /// An invitation's operation changes its existing mark and spoken status independently of its list data.
+    func showInvitationDecline(_ status: InvitationDeclineStatus?) {
+        guard item?.section == .invites, item?.standing != .knocked, invitationDeclineStatus != status else { return }
+        invitationDeclineStatus = status
+        restyle()
     }
 
     /// Forgets the item and its avatar before reuse.
@@ -1020,6 +1037,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             activityMention?.reset()
         }
         content = .empty
+        invitationDeclineStatus = nil
         hovered = false
         keyboardFocused = false
         accessibilityFocus = .unfocused
@@ -1091,6 +1109,14 @@ nonisolated package enum RowNameWeight: Sendable, Equatable {
     }
 }
 
+/// The feedback attributed to a pending or refused decline of one invitation.
+nonisolated package enum InvitationDeclineStatus: Sendable, Equatable {
+    /// Decline has not been confirmed.
+    case pending
+    /// The invitation stayed in place after a failure.
+    case refused
+}
+
 /// A glyph of the compact row's trailing slot (3.4.4), in slot order. Alerts hidden is no slot glyph: its `bell.slash`
 /// follows the name, as on Slack's muted channels.
 nonisolated package enum TrailingMark: Sendable, Hashable {
@@ -1098,15 +1124,23 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
     case degraded
     /// Not delivered: `exclamationmark.circle.fill` in `listFailure`.
     case notDelivered
+    /// An invitation awaiting the server's answer shows the same clock as its standing strip.
+    case awaitingDecline
 
     /// The marks `item` carries, in slot order.
-    static func marks(of item: RoomListItem) -> [TrailingMark] {
+    static func marks(of item: RoomListItem, invitationDecline: InvitationDeclineStatus? = nil) -> [TrailingMark] {
         var marks: [TrailingMark] = []
         if case .degraded = item.health {
             marks.append(.degraded)
         }
         if item.sendQueue == .failed {
             marks.append(.notDelivered)
+        }
+        if invitationDecline == .pending {
+            marks.append(.awaitingDecline)
+        }
+        if invitationDecline == .refused, !marks.contains(.degraded) {
+            marks.append(.degraded)
         }
         return marks
     }
@@ -1115,6 +1149,7 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
     var symbol: SymbolName {
         switch self {
         case .degraded: .exclamationmarkTriangle
+        case .awaitingDecline: .clock
         case .notDelivered: .exclamationmarkCircleFill
         }
     }
@@ -1122,7 +1157,7 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
     /// The role on an unselected row.
     var role: ThemeColourRole {
         switch self {
-        case .degraded: .listMeta
+        case .degraded, .awaitingDecline: .listMeta
         case .notDelivered: .listFailure
         }
     }

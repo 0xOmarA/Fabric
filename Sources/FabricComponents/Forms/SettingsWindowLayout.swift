@@ -40,6 +40,35 @@ package enum SettingsWindowLayout {
         CGRect(origin: .zero, size: CGSize(width: SettingsWindowMetrics.windowWidth, height: SettingsWindowMetrics.windowHeight))
     }
 
+    /// Fits the settings window, makes its full-height content surface transparent at the titlebar, and stores its frame.
+    package static func configure(_ window: NSWindow, autosaveName: NSWindow.FrameAutosaveName) {
+        window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.titlebarSeparatorStyle = .none
+        window.toolbar = nil
+        window.isReleasedWhenClosed = false
+        window.collectionBehavior.insert(.fullScreenNone)
+        let width = SettingsWindowMetrics.windowWidth
+        window.contentMinSize = NSSize(width: width, height: SettingsWindowMetrics.minimumHeight)
+        window.contentMaxSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        window.setContentSize(NSSize(width: width, height: SettingsWindowMetrics.windowHeight))
+        window.setFrameAutosaveName(autosaveName)
+        hideWindowButtons(of: window)
+        window.standardWindowButton(.miniaturizeButton)?.isEnabled = false
+        window.standardWindowButton(.zoomButton)?.isEnabled = false
+    }
+
+    /// Keeps only the modal header's close control when AppKit adds its titlebar controls again.
+    package static func hideWindowButtons(of window: NSWindow) {
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            if let shown = window.standardWindowButton(button) {
+                shown.isHidden = true
+                shown.removeFromSuperview()
+            }
+        }
+    }
+
     /// Pins the title to the top and fills the space below with the supplied columns.
     package static func installTitle(_ title: NSView, above columns: NSView, in root: NSView) {
         attach([columns, title], to: root)

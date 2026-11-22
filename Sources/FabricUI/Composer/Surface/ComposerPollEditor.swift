@@ -53,7 +53,8 @@ nonisolated package struct ComposerPollDraft: Sendable, Equatable {
 
     /// Whether the field at `index` has a remove button: a field after the second, not the trailing empty one.
     package func removable(_ index: Int) -> Bool {
-        index >= 2 && choices.indices.contains(index) && !(index == choices.count - 1 && choices[index].isEmpty)
+        index >= ComposerPollChoiceList.firstRemovableChoice && choices.indices.contains(index)
+            && !(index == choices.count - 1 && choices[index].isEmpty)
     }
 
     /// The poll to start with `question`: nil until there is a question and two choices (C44: Send is tinted then).
@@ -99,7 +100,7 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     /// A field's text changed: index and text.
     package var choiceChanged: @MainActor (Int, String) -> Void = { _, _ in }
     /// A remove button was pressed.
-    package var choiceRemoved: @MainActor (Int) -> Void = { _ in }
+    package var choiceRemoved: (@MainActor (Int) -> Void)?
     /// An option of the pull-down was chosen.
     package var optionChosen: @MainActor (ComposerPollOption) -> Void = { _ in }
     /// Return in a choice field.
@@ -146,12 +147,10 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
             field.font = FabricFont.font(.composerFillQuote)
             field.identifier = NSUserInterfaceItemIdentifier("fabric.part.poll-choice")
             field.delegate = self
-            field.tag = fields.count
             choiceList.choices.addSubview(field)
             fields.append(field)
             let remove = ComposerSymbolButton(
                 symbol: SymbolUse(.xmarkCircleFill, ComposerPollHeader.glyphSize), tint: .composerGlyph, label: L10n.pollEditorRemoveChoice())
-            remove.tag = removeButtons.count
             remove.target = self
             remove.action = #selector(removeChoice(_:))
             choiceList.choices.addSubview(remove)
@@ -159,6 +158,8 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         }
         for (index, field) in fields.enumerated() {
             let shown = index < draft.choices.count
+            field.tag = index
+            removeButtons[index].tag = index
             field.isHidden = !shown
             removeButtons[index].isHidden = !shown || !draft.removable(index)
             guard shown else {
@@ -213,9 +214,23 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         optionChosen(option)
     }
 
-    /// A remove button was pressed.
+    /// Retires only the removed choice's controls so surviving choices keep their native editors.
     @objc private func removeChoice(_ sender: NSButton) {
-        choiceRemoved(sender.tag)
+        let index = sender.tag
+        guard let choiceRemoved, draft.removable(index) else { return }
+        let window = FormKit.window(of: self)
+        let removed = fields[index]
+        if focusedChoice === removed || window?.firstResponder === sender {
+            let adjacent = draft.choices.indices.contains(index + 1) ? index + 1 : index - 1
+            window?.makeFirstResponder(fields[adjacent])
+        }
+        fields.remove(at: index).removeFromSuperview()
+        removeButtons.remove(at: index).removeFromSuperview()
+        choiceRemoved(index)
+        if let focusedChoice {
+            layoutSubtreeIfNeeded()
+            choiceList.choices.scrollToVisible(focusedChoice.frame)
+        }
     }
 
     /// A field's text changed.

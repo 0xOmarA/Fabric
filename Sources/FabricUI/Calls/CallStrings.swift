@@ -37,6 +37,14 @@ nonisolated enum CallStrings {
     static var microphoneSection: String { L10n.callMicrophoneSection() }
     /// The microphone menu's entry: calls use the Mac's default microphone.
     static var defaultMicrophone: String { L10n.callDefaultMicrophone() }
+    /// The heading for the call's audio output.
+    static var speakerSection: String { L10n.callSpeakerSection() }
+    /// Calls use the Mac's default speaker.
+    static var defaultSpeaker: String { L10n.callDefaultSpeaker() }
+    /// Where the Mac's audio defaults can be changed.
+    static var audioSettings: String { L10n.callAudioSettings() }
+    /// The next call will use the system camera while the saved camera is unplugged.
+    static var savedCameraDisconnected: String { L10n.callSavedCameraDisconnected() }
     /// "Ava Chen is inviting you to a video call".
     static func ringInvitingVideo(_ person: UserText) -> String { L10n.ringInvitingVideo(person: person) }
     /// "Ava Chen is inviting you to a voice call".
@@ -45,6 +53,8 @@ nonisolated enum CallStrings {
     static func ringInvitingScreen(_ person: UserText) -> String { L10n.ringInvitingScreen(person: person) }
     /// The more control.
     static var more: String { L10n.callDevices() }
+    /// The stable display name for one of several cameras with the same system name.
+    static func numberedCamera(_ name: String, number: Int) -> String { L10n.callNumberedCamera(name: UserText(name), number: number) }
     /// The ring mirror's Accept.
     static var accept: String { L10n.ringAccept() }
     /// The button that declines an incoming call.

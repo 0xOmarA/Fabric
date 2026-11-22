@@ -248,7 +248,9 @@ open class StatusLineView: NSView {
         let glyphFrame = CGRect(
             x: (metrics.glyphCentre - glyphSize.width / 2).rounded(), y: ((Self.height - glyphSize.height) / 2).rounded(),
             width: glyphSize.width, height: glyphSize.height)
-        let textWidth = max(width - metrics.textLeading - metrics.trailing, 0)
+        let dismissesWithoutAction = button == nil && dismissControl != nil
+        let dismissReserve = dismissesWithoutAction ? Self.dismissSide + Self.dismissGap : 0
+        let textWidth = max(width - metrics.textLeading - metrics.trailing - dismissReserve, 0)
         let textHeight = font.boundingRectForFont.height.rounded(.up)
         let labelFrame = CGRect(x: metrics.textLeading, y: ((Self.height - textHeight) / 2).rounded(), width: textWidth, height: textHeight)
         var result = Geometry(height: bar == nil ? Self.height : Self.progressHeight, glyph: glyphFrame, label: labelFrame)
@@ -298,6 +300,11 @@ open class StatusLineView: NSView {
             result.label.size.height = wrapsFullText ? wrapped : min(wrapped, twoLines)
             result.glyph.origin.y = firstLineGlyphY(label: result.label, glyph: glyphFrame, font: font)
             result.height = result.label.maxY + metrics.wrappedInset
+        }
+        if dismissesWithoutAction {
+            result.dismiss = CGRect(
+                x: width - metrics.trailing - Self.dismissSide, y: (result.glyph.midY - Self.dismissSide / 2).rounded(),
+                width: Self.dismissSide, height: Self.dismissSide)
         }
         return result
     }
