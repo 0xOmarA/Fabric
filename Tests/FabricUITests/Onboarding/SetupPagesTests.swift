@@ -292,12 +292,13 @@ struct SetupPagesTests {
         let box = try #require(view.box(of: .password)).boxFrame
         let sentence = try #require(refused.notice?.sentence)
         let (label, triangle) = try Self.warning(in: view.column, sentence: sentence)
-        let labelFrame = view.column.convert(label.frame, from: unsafe label.superview)
+        let notice = try #require(view.column.subviews.compactMap { $0 as? InlineNoticeView }.first { $0.sentence === label })
+        let labelFrame = view.column.convert(label.frame, from: notice)
         let font = try #require(Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
         let ink = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]
         var lightInk: CGColor?
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { lightInk = ink?.cgColor }
-        let glyph = view.column.convert(triangle.frame, from: unsafe triangle.superview)
+        let glyph = view.column.convert(triangle.frame, from: notice)
 
         // Assert
         #expect(font.pointSize == 13 && font.familyName == "Lato", "\(font)")
