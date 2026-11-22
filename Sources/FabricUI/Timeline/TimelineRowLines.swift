@@ -574,8 +574,48 @@ nonisolated package enum TimelineRowLines {
         let textX = tile.maxX + 12
         let textWidth = max(card.maxX - 12 - textX, 0)
         drawing.lines.append(RowLine(text: name, frame: NSRect(x: textX, y: card.minY + 11, width: textWidth, height: 19), style: .fileTitle))
-        let detail = media.kind == .audio ? L10n.previewAudio() : fileKindLine(name: name, declared: media.media.info?.mimeType ?? .absent)
-        drawing.lines.append(RowLine(text: detail, frame: NSRect(x: textX, y: card.minY + 31, width: textWidth, height: 17), style: .fileName))
+        let detailFrame = NSRect(x: textX, y: card.minY + 31, width: textWidth, height: 17)
+        if let voice = media.voice {
+            voiceDetail(voice, duration: clockText(media.media.info?.duration), in: detailFrame, into: &drawing)
+            return
+        }
+        let kind = fileKindLine(name: name, declared: media.media.info?.mimeType ?? .absent)
+        let detail = media.kind == .audio
+            ? [kind, clockText(media.media.info?.duration), byteText(media.media.info?.byteCount)]
+                .filter { !$0.isEmpty }.joined(separator: " · ")
+            : kind
+        drawing.lines.append(RowLine(text: detail, frame: detailFrame, style: .fileName))
+    }
+
+    /// A voice message's detail line (C-417, as Slack draws an audio clip): the sender's waveform in the kit's bars and
+    /// its length ("0:04") after them, so a short note and a long recording differ before Play.
+    private static func voiceDetail(_ voice: VoiceClip, duration: String, in frame: NSRect, into drawing: inout RowDrawing) {
+        let durationWidth = duration.isEmpty ? 0 : ceil(measure(duration, font: RowLineStyle.fileName.font)) + 2
+        let gap = duration.isEmpty ? 0 : VoiceWaveformMetrics.durationGap
+        let waveform = NSRect(x: frame.minX, y: frame.minY, width: max(frame.width - durationWidth - gap, 0), height: frame.height)
+        for bar in VoiceWaveformLayout.bars(voice.waveform, in: waveform) {
+            drawing.marks.append(RowMark(frame: bar, shape: .rounded(radius: VoiceWaveformMetrics.barRadius, fill: .metaText, edge: nil)))
+        }
+        if !duration.isEmpty {
+            let x = waveform.maxX + gap
+            drawing.lines.append(RowLine(text: duration, frame: NSRect(x: x, y: frame.minY, width: durationWidth, height: frame.height), style: .fileName))
+        }
+    }
+
+    /// A declared size as a person reads it ("1.2 MB"); empty when the message declares none.
+    private static func byteText(_ declared: DeclaredByteCount?) -> String {
+        guard case .valid(let count)? = declared else {
+            return ""
+        }
+        return ByteCountFormatter.string(fromByteCount: count.value, countStyle: .file)
+    }
+
+    /// A declared duration as a clock ("1:15"); empty when the message declares none.
+    private static func clockText(_ declared: DeclaredDuration?) -> String {
+        guard case .valid(let time)? = declared else {
+            return ""
+        }
+        return ClockText.text(wholeSeconds: time.milliseconds / 1_000)
     }
 
     /// A file card's kind line: the name's extension in capitals ("File" without one), or, when the extension is one macOS

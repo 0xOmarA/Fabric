@@ -28,7 +28,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         .makeTextBigger, .makeTextSmaller, .makeTextActualSize, .reply, .replyInThread, .tapback, .toggleRead, .toggleAlerts, .togglePin,
         .toggleLowPriority, .startVideoCall, .startVoiceCall, .shareMyScreen, .nextConversation, .previousConversation,
         .nextUnreadConversation, .previousUnreadConversation, .jumpToLatest, .jumpToFirstUnread, .goBack, .goForward, .leaveConversation,
-        .showMainWindow, .showCallWindow, .answerCall, .declineCall, .showFabricHelp, .exportLogs, .reportProblem, .showUnread, .toggleJoinsAndLeaves, .editLastMessage,
+        .showMainWindow, .showCallWindow, .answerCall, .declineCall, .showFabricHelp, .showKeyboardShortcuts, .exportLogs, .reportProblem, .showUnread, .toggleJoinsAndLeaves, .editLastMessage,
         .copyConversationLink, .goToPinned, .goToFirstUnpinned, .verifyPerson, .forgetConversation, .jumpToDate,
         .showThreads, .showMentions,
     ]
@@ -79,7 +79,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .showCallWindow: return .showCallWindow
         case .answerCall: return .answerCall
         case .declineCall: return .declineCall
-        case .showFabricHelp: return .help
+        case .showFabricHelp, .showKeyboardShortcuts: return .help
         case .exportLogs: return .exportLogs
         case .reportProblem: return .reportProblem
         case .showUnread: return .unread
@@ -205,6 +205,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func declineCall(_ sender: Any?) { run(.declineCall, sender) }
     /// Help › Fabric Help.
     @objc package func showFabricHelp(_ sender: Any?) { run(.showFabricHelp, sender) }
+    /// Opens the existing shortcut reference.
+    @objc package func showKeyboardShortcuts(_ sender: Any?) { run(.showKeyboardShortcuts, sender) }
     /// Help › Export Logs….
     @objc package func exportLogs(_ sender: Any?) { run(.exportLogs, sender) }
     /// Help › Report a Problem….

@@ -1327,6 +1327,13 @@ package final class MainWindowController: NSWindowController {
         ticket == navigationTicket
     }
 
+    /// A destination the person chose in another account (a person's profile) supersedes every navigation still
+    /// pending, the first Home visit's newest conversation included, without the search and thread changes a
+    /// navigation to a conversation makes (`startNavigation()`).
+    func supersedePendingNavigation() {
+        navigationTicket += 1
+    }
+
     /// Takes down the question and the notice an older link left, before a newer one is read.
     func dropLinkSheets() {
         linkQuestion?.dismiss()
@@ -1549,8 +1556,9 @@ extension MainWindowController: DestinationNavigating {
     /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list and a view or space chosen
     /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
-    func startNavigation() -> Int {
+    package func startNavigation() -> Int {
         searchGivesWay()
+        searchField.giveWay()
         if threadCard.awaitsRoot {
             closeThread()
         }

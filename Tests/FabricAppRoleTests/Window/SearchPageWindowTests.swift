@@ -257,7 +257,7 @@ struct SearchPageWindowTests {
         page.model.itemReader = HeldSearchItems(reader: reader, gate: gate)
 
         // Act
-        await open.scene.settled { search.search(for: "message") }
+        search.search(for: "message")
         await open.scene.settle { gate.heldCount == 1 }
         let waiting = page.cards.isEmpty
         if late {
@@ -384,6 +384,39 @@ struct SearchPageWindowTests {
         let item = NSMenuItem(title: "", action: #selector(NSResponder.performTextFinderAction(_:)), keyEquivalent: "")
         item.tag = action.rawValue
         return item
+    }
+
+    /// A file without a caption is drawn by the conversation's row, its file tile, like every other stored result.
+    /// Mistake: the card's own drawing of the file's name (another card layout in the same list), because the row had
+    /// no text to measure.
+    @Test func aCaptionlessFileResultDrawsItsMessageAsTheConversationDoes() async throws {
+        // Arrange
+        let room = try RoomId("!room1:fabric.test")
+        let event = try EventId("$notes:fabric.test")
+        let body = "spacing-notes.pdf"
+        let content = #"{"msgtype":"m.file","body":"spacing-notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":120}}"#
+        let message = SceneMessage(room: room, id: event.rawValue, type: "m.room.message", content: content, timestamp: 1_700_000_200_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 0, extra: [message], state: Self.privateRooms, time: ManualTimeSource())
+        let window = try #require(open.window.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        let corpus = try Self.corpus(rooms: [room], messages: [(event, room, body)])
+
+        // Act
+        let page = try await Self.usePage(in: open, corpus: corpus, query: "spacing") { page in
+            guard let card = page.cards.first, page.model.items[event] != nil else { return false }
+            card.layoutSubtreeIfNeeded()
+            return card.drawsRow
+        }
+        let card = page.cards.first
+        let drawsRow = card?.drawsRow
+        let rowHeight = card?.row.frame.height ?? 0
+        let read = page.model.items[event] != nil
+        await open.close()
+
+        // Assert
+        #expect(read)
+        #expect(drawsRow == true)
+        #expect(rowHeight > 0)
     }
 
     /// OWNER 2026-11-18, item 1. Mistake: a result's text drawn on its own (a mention as the person's name and address

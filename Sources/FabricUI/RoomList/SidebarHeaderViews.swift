@@ -82,6 +82,14 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         FabricMetric.listRowPitch(listSize) + (first ? 0 : FabricMetric[.listSectionGap])
     }
 
+    /// The part of a header row `row` (in the flipped table's coordinates) that is the drawn heading: the whole row for
+    /// the first section, below the 10 pt gap for every other. Only this face hovers, shows the pointing hand and
+    /// collapses on a click; the gap above it is inert (B-110).
+    nonisolated package static func face(of row: NSRect, first: Bool) -> NSRect {
+        let gap = first ? 0 : FabricMetric[.listSectionGap]
+        return NSRect(x: row.minX, y: row.minY + gap, width: row.width, height: max(row.height - gap, 0))
+    }
+
     /// The name as drawn (tests read it back).
     package var title: String {
         label.stringValue

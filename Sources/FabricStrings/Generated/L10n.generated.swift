@@ -1330,6 +1330,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help menu item that opens Fabric's help.
     case menuFabricHelp
 
+    /// The Conversation submenu that holds the favourite conversations and the first one after them.
+    case menuGoToFavourite
+
+    /// View menu submenu that switches between signed-in accounts.
+    case menuAccount
+
+    /// Help menu item that opens the keyboard shortcut reference.
+    case menuKeyboardShortcuts
+
     /// Help menu item that exports Fabric's logs.
     case menuExportLogs
 
@@ -1675,6 +1684,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The line under Lock Account.
     case serverAdminLockLine
 
+    /// Progress while the server settles a confirmed suspension change.
+    case serverAdminUpdatingSuspension
+
+    /// Progress while the server settles a confirmed lock change.
+    case serverAdminUpdatingLock
+
     /// The caption over a person's sessions in Server Administration.
     case serverAdminSessions
 
@@ -1693,8 +1708,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button that closes Server Administration.
     case serverAdminDone
 
-    /// What is said when the server refuses an administration read or change.
-    case serverAdminRefused
+    /// The footer when the selected account is offline.
+    case serverAdminOffline
+
+    /// The target of the refused request is another administrator.
+    case serverAdminOtherAdministrator
+
+    /// An administration permission check confirmed that the active account lost its grant.
+    case serverAdminLostAccess
+
+    /// The administration endpoint could not find an active target account.
+    case serverAdminInactiveSubject
+
+    /// A failed read that may be tried again in Server Administration.
+    case serverAdminReadFailed
 
     /// What is said when the server does not offer an administration action.
     case serverAdminNotOffered
@@ -2214,6 +2241,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Title of the Files tab's empty Photos & Videos segment.
     case filesTabNoPhotos
+
+    /// Title of the Files tab's empty Photos & Videos segment with no filter.
+    case filesTabNoPhotosOrVideos
 
     /// Body of the Files tab's empty Photos & Videos segment.
     case filesTabNoPhotosBody
@@ -5291,6 +5321,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Dock menu item that opens the Mentions view; with several accounts it is a submenu of the accounts (DESIGN.md 3.28.2).
     case dockShowAllMentions
+
+    /// The second line of a locked account in the Dock's Show All Mentions submenu, under its user ID (DESIGN.md 3.28.2).
+    case dockAccountLocked
+
+    /// The second line of an account whose store can't be read now, in the Dock's Show All Mentions submenu (DESIGN.md 3.28.2).
+    case dockAccountUnreadable
 
     /// What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3).
     case dockSubmenuAnnouncement
@@ -8642,6 +8678,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Fabric Help"),
             ])
+        case .menuGoToFavourite:
+            return L10nTemplate(segments: [
+                .literal("Go to Favourite"),
+            ])
+        case .menuAccount:
+            return L10nTemplate(segments: [
+                .literal("Account"),
+            ])
+        case .menuKeyboardShortcuts:
+            return L10nTemplate(segments: [
+                .literal("Keyboard Shortcuts"),
+            ])
         case .menuExportLogs:
             return L10nTemplate(segments: [
                 .literal("Export Logs…"),
@@ -8887,7 +8935,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .menuFirstUnpinned:
             return L10nTemplate(segments: [
-                .literal("First Unpinned"),
+                .literal("First Conversation After Favourites"),
             ])
         case .menuJumpToDate:
             return L10nTemplate(segments: [
@@ -9121,6 +9169,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("A locked account can't be used until it's unlocked."),
             ])
+        case .serverAdminUpdatingSuspension:
+            return L10nTemplate(segments: [
+                .literal("Updating suspension…"),
+            ])
+        case .serverAdminUpdatingLock:
+            return L10nTemplate(segments: [
+                .literal("Updating lock…"),
+            ])
         case .serverAdminSessions:
             return L10nTemplate(segments: [
                 .literal("Sessions"),
@@ -9148,9 +9204,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Done"),
             ])
-        case .serverAdminRefused:
+        case .serverAdminOffline:
             return L10nTemplate(segments: [
-                .literal("Your server refused this. Only its administrators can do it, and not to another administrator."),
+                .literal("You’re offline. Reconnect to administer this account."),
+            ])
+        case .serverAdminOtherAdministrator:
+            return L10nTemplate(segments: [
+                .literal("You can’t suspend or lock "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("’s account. Administrators of "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" can’t act on each other’s accounts."),
+            ])
+        case .serverAdminLostAccess:
+            return L10nTemplate(segments: [
+                .literal("You’re no longer an administrator of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .serverAdminInactiveSubject:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn’t have an active account on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
+            ])
+        case .serverAdminReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t load "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("’s account."),
             ])
         case .serverAdminNotOffered:
             return L10nTemplate(segments: [
@@ -9906,6 +9989,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("No Photos"),
             ])
+        case .filesTabNoPhotosOrVideos:
+            return L10nTemplate(segments: [
+                .literal("No Photos or Videos"),
+            ])
         case .filesTabNoPhotosBody:
             return L10nTemplate(segments: [
                 .literal("Photos and videos shared here appear here."),
@@ -10222,7 +10309,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .menuGoToPinned:
             return L10nTemplate(segments: [
-                .literal("Go to Pinned "),
+                .literal("Favourite "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
             ])
         case .menuVerifyPerson:
@@ -14488,6 +14575,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .dockShowAllMentions:
             return L10nTemplate(segments: [
                 .literal("Show All Mentions"),
+            ])
+        case .dockAccountLocked:
+            return L10nTemplate(segments: [
+                .literal("Locked"),
+            ])
+        case .dockAccountUnreadable:
+            return L10nTemplate(segments: [
+                .literal("Can't be read right now"),
             ])
         case .dockSubmenuAnnouncement:
             return L10nTemplate(segments: [
@@ -20792,6 +20887,30 @@ package enum L10n {
         resolver.render(.menuFabricHelp, arguments: [])
     }
 
+    /// The Conversation submenu that holds the favourite conversations and the first one after them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuGoToFavourite(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuGoToFavourite, arguments: [])
+    }
+
+    /// View menu submenu that switches between signed-in accounts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuAccount, arguments: [])
+    }
+
+    /// Help menu item that opens the keyboard shortcut reference.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuKeyboardShortcuts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuKeyboardShortcuts, arguments: [])
+    }
+
     /// Help menu item that exports Fabric's logs.
     ///
     /// - Parameters:
@@ -21723,6 +21842,22 @@ package enum L10n {
         resolver.render(.serverAdminLockLine, arguments: [])
     }
 
+    /// Progress while the server settles a confirmed suspension change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUpdatingSuspension(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUpdatingSuspension, arguments: [])
+    }
+
+    /// Progress while the server settles a confirmed lock change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUpdatingLock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUpdatingLock, arguments: [])
+    }
+
     /// The caption over a person's sessions in Server Administration.
     ///
     /// - Parameters:
@@ -21773,12 +21908,50 @@ package enum L10n {
         resolver.render(.serverAdminDone, arguments: [])
     }
 
-    /// What is said when the server refuses an administration read or change.
+    /// The footer when the selected account is offline.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func serverAdminRefused(resolver: L10nResolver = .main) -> String {
-        resolver.render(.serverAdminRefused, arguments: [])
+    package static func serverAdminOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminOffline, arguments: [])
+    }
+
+    /// The target of the refused request is another administrator.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - server: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminOtherAdministrator(name: UserText, server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminOtherAdministrator, arguments: [.user(name), .plain(server)])
+    }
+
+    /// An administration permission check confirmed that the active account lost its grant.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLostAccess(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLostAccess, arguments: [.plain(server)])
+    }
+
+    /// The administration endpoint could not find an active target account.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - server: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminInactiveSubject(name: UserText, server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminInactiveSubject, arguments: [.user(name), .plain(server)])
+    }
+
+    /// A failed read that may be tried again in Server Administration.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminReadFailed(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminReadFailed, arguments: [.user(name)])
     }
 
     /// What is said when the server does not offer an administration action.
@@ -23202,6 +23375,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func filesTabNoPhotos(resolver: L10nResolver = .main) -> String {
         resolver.render(.filesTabNoPhotos, arguments: [])
+    }
+
+    /// Title of the Files tab's empty Photos & Videos segment with no filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoPhotosOrVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoPhotosOrVideos, arguments: [])
     }
 
     /// Body of the Files tab's empty Photos & Videos segment.
@@ -31770,6 +31951,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func dockShowAllMentions(resolver: L10nResolver = .main) -> String {
         resolver.render(.dockShowAllMentions, arguments: [])
+    }
+
+    /// The second line of a locked account in the Dock's Show All Mentions submenu, under its user ID (DESIGN.md 3.28.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dockAccountLocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dockAccountLocked, arguments: [])
+    }
+
+    /// The second line of an account whose store can't be read now, in the Dock's Show All Mentions submenu (DESIGN.md 3.28.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dockAccountUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dockAccountUnreadable, arguments: [])
     }
 
     /// What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3).

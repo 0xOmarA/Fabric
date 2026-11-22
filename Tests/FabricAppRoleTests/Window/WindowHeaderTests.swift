@@ -335,6 +335,8 @@ struct WindowHeaderTests {
     @Test func callButtonOnlyWhereACallCanBePlaced() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [1])
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let bar = try open.conversationMenu()
         let header = open.window.header
         let room = open.rooms[0]

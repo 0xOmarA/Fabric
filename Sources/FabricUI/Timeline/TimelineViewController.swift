@@ -166,6 +166,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var presentReactions: (@MainActor (ReactionsListController, NSView) -> Void)?
     /// The reactions list's popover, while it shows.
     var reactionsPopover: NSPopover?
+    /// The view the reactions popover springs from and the side it hangs on, kept to fit it again when the window
+    /// changes size (C-415).
+    var reactionsPlacement: (anchor: NSView, side: ReactionsPopoverPlacement.Side)?
     /// The row whose message menu card shows (C65): it keeps its hover look and the bar, ⋮ pressed, until the card goes.
     package internal(set) var menuItem: TimelineRowID?
     /// The message menu card showing, if one is.
@@ -230,6 +233,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var fitViewportToRows: @MainActor () -> Void = {}
     /// The message edited in place over its row, if any (DESIGN.md C61).
     var inlineEdit: InlineEditPlacement?
+    /// The current height remains the row's measurement while the editor changes size.
+    var inlineEditHeightChange: InlineEditHeightChange?
+    /// The current opening or closing row transition.
+    var inlineEditHeightTask: ModelTask?
+    /// A passive capture retiring after the native inline editor is gone.
+    var fadingInlineEdit: InlineEditDeparture?
     /// The table height and footer geometry of each shown row.
     var rowMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
     /// The people whose name the pills learned since the rows were last applied: the rows naming them read anew.
@@ -484,6 +493,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
         if scrolling {
+            finishInlineEditHeight()
             stickyDateLingerExpired = false
             stickyDate.cancelLinger()
             model?.keepOpeningPosition()
@@ -502,6 +512,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let inset = min(bottomInset, bounds.height)
         let frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: bounds.height - inset)
         let resized = scrollView.frame.size != frame.size
+        if resized { finishInlineEditHeight() }
         let pinned = resized && isPinnedToLiveEdge
         scrollView.frame = frame
         jumpStatus.frame = frame
@@ -517,6 +528,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         widthMayHaveChanged()
         placeHoverBar()
+        if resized { fitReactionsPopover() }
         if resized, !applyingUpdate, !displayed.isEmpty {
             // Rows a list that is not pinned to its newest row shows when it grows (a thread card opening) become visible
             // here, not by a scroll: their text is prepared and their media asked for now, so none shows an empty body.
@@ -554,6 +566,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.model = model
         self.history = history
         if replaced {
+            cancelInlineEditHeight()
+            cancelInlineDeparture()
             resetStickyDate()
             showsFirstRows = false
             environment.media?.releaseAll()
@@ -576,12 +590,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
             countedBeyond = nil
             shownReachLiveEnd = false
             shownHoldsNewest = false
-            hideJumpPill()
+            hideJumpPill(animated: false)
             jumpTracker = JumpPillTracker()
             pendingNewLine = false
             barSince = nil
             placeUnreadBar()
-            showAbovePills(.none)
+            showAbovePills(.none, animated: false)
             searchJump = nil
             adoptExpectedPlace(for: model)
             table.reloadData()
@@ -623,6 +637,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Drops the shown timeline's rows, images, focus and visibility, and tells the attention publisher none is visible.
     private func clear() {
+        cancelInlineEditHeight()
+        cancelInlineDeparture()
         resetStickyDate()
         model = nil
         displayed = []
@@ -1055,7 +1071,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Measures the row's height and reactions at the width the table will apply.
     func measure(
-        of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none
+        of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none,
+        preparedHeight: Double? = nil
     ) -> TimelineRowMeasurement {
         if let edited = inlineEditHeight(of: item.id), var measured = rowMeasurements[item.id] {
             measured.height = edited
@@ -1063,7 +1080,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         let layout = environment.textLayout
         let text: Double
-        if let measured = layout.textHeight(of: item, in: key, width: width) {
+        if let measured = preparedHeight ?? layout.textHeight(of: item, in: key, width: width) {
             text = measured
         } else if let row = layout.textRow(for: item, width: width) {
             raise(.measurementLost)
@@ -1071,10 +1088,24 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else {
             text = 0
         }
+        let scale = previewScale
+        let fold: MessageBodyInk.Fold?
+        let canFold: Bool = switch item.content {
+        case .message: true
+        case .outgoing(let echo):
+            // A notice where an own message was (`SendingState.notice`) is short and never folds.
+            if case .notice = SendingState(echo) { false } else { echo.media == nil && echo.heldAct == nil }
+        default: false
+        }
+        if canFold, !layout.hasExpandedBody(item.id), let line = TextRole.messageBody.style.lineHeight(at: scale) {
+            fold = MessageBodyInk.Fold(fullHeight: CGFloat(text), lineHeight: line)
+        } else {
+            fold = nil
+        }
         return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
             previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil },
-            scale: previewScale)
+            scale: scale, fold: fold)
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
@@ -1241,42 +1272,47 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         // The pills sit under the bar while it shows.
         let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + TranscriptOverlayMetrics.gap
-        let shown = [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
-        let sizes = shown.map(\.intrinsicContentSize)
-        let total = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(shown.count - 1, 0)) * 8
-        var x = ((view.bounds.width - total) / 2).rounded()
-        for (pill, size) in zip(shown, sizes) {
-            let top = view.isFlipped ? below : view.bounds.height - below - size.height
-            pill.frame = NSRect(x: x, y: top, width: size.width, height: size.height)
-            x += size.width + 8
+        let shown = visibleJumpPills
+        let frames = TranscriptOverlayMetrics.jumpFrames(
+            sizes: shown.map(\.intrinsicContentSize), in: view.bounds, top: below, flipped: view.isFlipped)
+        for (pill, frame) in zip(shown, frames) {
+            pill.frame = frame
         }
         placeUnreadLandingCover()
         // The sticky date pill gives way to the jump pills, which sit where it would.
         placeStickyDate()
     }
 
+    /// Includes departing capsules until their visual has faded.
+    private var visibleJumpPills: [NewMessagesCapsule] {
+        [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
+    }
+
     /// Shows the up pills of `pills`, each in the view only while it shows, and lays the row of pills out again.
-    func showAbovePills(_ pills: AbovePills) {
+    func showAbovePills(_ pills: AbovePills, animated: Bool = true) {
         abovePills = pills
         // The bar says what the unread pill would, and scrolls to the same place.
-        show(unreadAbovePill, count: unreadBar.isHidden ? pills.unread : nil)
-        show(mentionsAbovePill, count: pills.mentions.isEmpty ? nil : pills.mentions.count)
+        show(unreadAbovePill, count: unreadBar.isHidden ? pills.unread : nil, animated: animated)
+        show(mentionsAbovePill, count: pills.mentions.isEmpty ? nil : pills.mentions.count, animated: animated)
         layoutJumpPill()
     }
 
-    /// Shows `pill` with `count`, or takes it out of the view when `count` is nil.
-    private func show(_ pill: NewMessagesCapsule, count: Int?) {
-        guard let count else {
-            pill.isHidden = true
-            pill.removeFromSuperview()
-            return
-        }
-        if pill.count != count {
-            pill.update(count: count)
-        }
-        pill.isHidden = false
-        if !pill.isDescendant(of: view) {
-            view.addSubview(pill)
+    /// Shows the new count or lets the visual leave its reserved position before the strip recentres.
+    private func show(_ pill: NewMessagesCapsule, count: Int?, animated: Bool = true) {
+        if let count {
+            if pill.count != count { pill.update(count: count) }
+            pill.offer(in: view, fade: animated ? MotionToken.quick.seconds : 0)
+        } else if animated {
+            let clock = environment.clock
+            let deadline = clock.now().advanced(by: MotionToken.quick.duration)
+            pill.withdraw(fade: MotionToken.quick.seconds, wait: { try await clock.sleep(until: deadline) }) { [weak self] in
+                self?.layoutJumpPill()
+            }
+            if let window = FormKit.window(of: pill), window.firstResponder === pill.button {
+                window.selectNextKeyView(pill.button)
+            }
+        } else {
+            pill.removeImmediately()
         }
     }
 
@@ -1382,12 +1418,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The count the unread-above pill shows, or nil while it is hidden (tests and diagnostics).
     package var unreadAbovePillCount: Int? {
-        unreadAbovePill.isHidden ? nil : abovePills.unread
+        unreadAbovePill.isOffered ? abovePills.unread : nil
     }
 
     /// The count the mentions-above pill shows, or nil while it is hidden (tests and diagnostics).
     package var mentionsAbovePillCount: Int? {
-        mentionsAbovePill.isHidden ? nil : abovePills.mentions.count
+        mentionsAbovePill.isOffered ? abovePills.mentions.count : nil
     }
 
     /// Shows the jump pill with `count` more messages below. The pill is in the view only while it shows, so nothing
@@ -1400,13 +1436,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The count the jump pill shows, or nil while it is hidden (tests and diagnostics).
     package var jumpPillCount: Int? {
-        newMessagesPill.isHidden ? nil : unseenBelow
+        newMessagesPill.isOffered ? unseenBelow : nil
     }
 
     /// Hides the jump pill and forgets the unseen count.
-    func hideJumpPill() {
+    func hideJumpPill(animated: Bool = true) {
         unseenBelow = 0
-        show(newMessagesPill, count: nil)
+        show(newMessagesPill, count: nil, animated: animated)
         layoutJumpPill()
     }
 
@@ -1510,7 +1546,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let top = view.isFlipped ? scrollView.frame.minY : scrollView.frame.maxY - height
         stickyDate.frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
         let stuck = placed.map { displayed[$0.separator].id }
-        if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, abovePills == .none, newMessagesPill.isHidden,
+        if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, visibleJumpPills.isEmpty,
             unreadBar.isHidden
         {
             let label = DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale)

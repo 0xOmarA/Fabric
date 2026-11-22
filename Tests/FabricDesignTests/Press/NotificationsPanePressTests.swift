@@ -56,6 +56,28 @@ struct NotificationsPanePressTests {
         #expect(!shownAfter)
     }
 
+    /// The previews heading belongs to its radio choices, with a longer gap from delivery.
+    @Test func notificationPreviewChoicesHaveTheirOwnGroup() throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let model = NotificationSettingsModel(snapshot: Self.snapshot, controller: AnsweringNotificationController([]), time: ManualTimeSource().timeSource)
+        let window = Self.window(for: model)
+        defer { window.close() }
+
+        // Act
+        let text = DrawnTextReader.texts(of: window.window)
+        let leading = Self.checkboxTop(NotificationCopy.onThisMac, in: window.window)
+        let label = text.first { $0.text == NotificationCopy.privacy }?.frame
+        let choice = text.first { $0.text == NotificationCopy.privacy(.full) }?.frame
+
+        // Assert
+        let checkTop = try #require(leading)
+        let heading = try #require(label)
+        let first = try #require(choice)
+        #expect(heading.y - checkTop > 35)
+        #expect(first.y - (heading.y + heading.height) <= 14)
+    }
+
     /// A held write marks exactly the changed row while System Settings can still be opened.
     @Test func pendingWriteKeepsTheSystemActionReachable() async throws {
         // Arrange

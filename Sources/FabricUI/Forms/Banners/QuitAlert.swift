@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricPresentation
 package import FabricRuntime
 
@@ -250,34 +251,7 @@ package final class QuitReasonRow: NSView {
         glyph.contentTintColor = FabricColor.color(.fixed(.warningGlyph))
         glyph.hideFromVoiceOver()
         super.init(frame: CGRect(x: 0, y: 0, width: width, height: 10))
-        translatesAutoresizingMaskIntoConstraints = false
-        let textX: CGFloat = 22
-        var views: [NSView] = [glyph, sentence, checkbox]
-        if let button = self.fix {
-            views.append(button)
-        }
-        views.forEach(addSubview)
-        var constraints = [
-            widthAnchor.constraint(equalToConstant: width),
-            glyph.leadingAnchor.constraint(equalTo: leadingAnchor),
-            glyph.topAnchor.constraint(equalTo: topAnchor, constant: 3),
-            sentence.leadingAnchor.constraint(equalTo: leadingAnchor, constant: textX),
-            sentence.topAnchor.constraint(equalTo: topAnchor),
-            checkbox.leadingAnchor.constraint(equalTo: sentence.leadingAnchor),
-            checkbox.topAnchor.constraint(equalTo: sentence.bottomAnchor, constant: 6),
-            checkbox.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ]
-        if let button = self.fix {
-            constraints += [
-                button.trailingAnchor.constraint(equalTo: trailingAnchor),
-                button.topAnchor.constraint(equalTo: topAnchor),
-                sentence.trailingAnchor.constraint(lessThanOrEqualTo: button.leadingAnchor, constant: -12),
-            ]
-        } else {
-            constraints.append(sentence.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor))
-        }
-        NSLayoutConstraint.activate(constraints)
-        sentence.preferredMaxLayoutWidth = width - textX - (self.fix.map { $0.intrinsicContentSize.width + 12 } ?? 0)
+        AppKitFormAccessoryRows.installReason(in: self, width: width, glyph: glyph, sentence: sentence, checkbox: checkbox, fix: self.fix)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(text)

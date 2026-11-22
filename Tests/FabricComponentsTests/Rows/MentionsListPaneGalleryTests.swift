@@ -139,6 +139,80 @@ struct MentionsListPaneGalleryTests {
         #expect(!pane.subviews.contains { $0 === notice })
     }
 
+    /// The failed older page and the unreadable older history end the shipping pane's list below its 46 pt header and a
+    /// loaded card, each with its reason and, for the failed page only, its Retry (C-7).
+    @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
+    func olderHistoryFootersEndTheListInsideThePane(appearance: ComponentGalleryAppearance, refused: Bool) throws {
+        // Arrange
+        let size = CGSize(width: 200, height: 300)
+        let dark = appearance == .dark || appearance == .increasedDark
+        let ink: NSColor = dark ? .white : .black
+        let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
+        let table = MentionsTable()
+        table.tableColumns.first?.width = size.width
+        let picture = PersonPictureView(size: .avatar(28))
+        let palette = ActivityCard.Palette(fill: fill, border: .separatorColor, hover: .clear,
+            selection: .systemIndigo.withAlphaComponent(0.22), focus: .systemIndigo, unread: .clear)
+        let style = ActivityMentionCard.Style(
+            contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
+            contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette)
+        let card = ActivityMentionCard(style: style, portrait: picture) { picture.show($0) }
+        card.show(.init(event: try EventId("$loaded:example.org"), address: nil, context: "Reading circle · 09:00", sender: "Tern",
+                        excerpt: "The notes from Tuesday are in the shared folder.", picture: .generated(try UserId("@tern:example.org")))) { true }
+        let font = NSFont.systemFont(ofSize: 12)
+        let sentence = refused ? "Older mentions couldn't be loaded from the server." :
+            "Older encrypted messages are checked for mentions once this Mac can read them."
+        let footer = MentionsEndCell(line: sentence, font: font, ink: ink, retryTitle: refused ? "Try Again" : nil)
+        let footerHeight = MentionsEndCell.height(forWidth: size.width, text: sentence, font: font, showsRetry: refused)
+        let fixture = MentionsSceneFixture(rows: [(card, 96), (footer, footerHeight)])
+        defer { withExtendedLifetime(fixture) {} }
+        table.dataSource = fixture
+        table.delegate = fixture
+        table.reloadData()
+        let pane = MentionsListPane(heading: "Mentions", font: .systemFont(ofSize: 18, weight: .black), ink: ink, fill: fill, table: table)
+        pane.scrollView.scrollerStyle = .overlay
+
+        // Act
+        pane.frame = CGRect(origin: .zero, size: size)
+        pane.layoutSubtreeIfNeeded()
+        let last = try checkedRow(1, of: table.numberOfRows, "the footer after the loaded card")
+        _ = table.view(atColumn: 0, row: last, makeIfNecessary: true)
+        pane.layoutSubtreeIfNeeded()
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
+        try RowsGalleryArtifact.write(bitmap, named: refused ? "mentions-pane-older-failed" : "mentions-pane-encrypted-history", appearance: appearance)
+        let viewport = pane.scrollView.convert(pane.scrollView.bounds, to: pane)
+        let footerFrame = footer.convert(footer.bounds, to: pane)
+        let cardFrame = card.convert(card.bounds, to: pane)
+
+        // Assert
+        #expect(!pane.scrollView.isHidden && pane.heading.stringValue == "Mentions")
+        #expect(viewport.contains(footerFrame) && viewport.contains(cardFrame))
+        #expect(footerFrame.maxY <= cardFrame.minY && cardFrame.maxY <= pane.heading.frame.minY)
+        #expect(footer.line.stringValue == sentence && footer.retry.isHidden == !refused)
+    }
+
+    /// Supplies a loaded card and an end-of-list footer to the pane's native table, each at its own height.
+    private final class MentionsSceneFixture: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+        /// The row views top to bottom, with their heights.
+        private let rows: [(view: NSView, height: CGFloat)]
+
+        /// Keeps the rows for the table's lifetime.
+        init(rows: [(view: NSView, height: CGFloat)]) { self.rows = rows }
+
+        /// One row per view.
+        func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+        /// The view of `row`.
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            rows.indices.contains(row) ? rows[row].view : nil
+        }
+
+        /// The height of `row`.
+        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+            rows.indices.contains(row) ? rows[row].height : 1
+        }
+    }
+
     /// Supplies the retained activity card to the pane's native table.
     private final class RetainedMentionFixture: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         /// The previously loaded row faces the retry notice.

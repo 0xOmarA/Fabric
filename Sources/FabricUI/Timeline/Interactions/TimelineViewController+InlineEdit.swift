@@ -1,7 +1,8 @@
-internal import AppKit
+package import AppKit
 internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
+internal import FabricRuntime
 internal import FabricSync
 
 /// A message edited in place (DESIGN.md C61, Slack's `message-actions/033`): the editor stands in the message's row, over
@@ -20,11 +21,14 @@ extension TimelineViewController {
     /// Shows `editor` in the row of `event`, replacing an editor shown before, and scrolls the row into view; whether the
     /// row is shown.
     @discardableResult
-    package func showInlineEditor(_ editor: InlineEditorView, for event: EventId) -> Bool {
+    package func showInlineEditor(_ editor: InlineEditorView, for event: EventId, from composer: NSView? = nil) -> Bool {
         guard let index = TimelineItem.index(ofRow: .item(.event(event)), in: displayed) else {
             return false
         }
+        finishInlineEditHeight()
         let pinned = isPinnedToLiveEdge
+        let source = inlineEditSource(composer) ?? inlineEditBodyInWindow(at: index)
+        cancelInlineDeparture()
         let cover = InlineEditCover(
             editor: editor, textColumn: TimelineRowMetrics.textLeading - TimelineRowMetrics.avatarGap / 2,
             background: FabricColor.color(.cardBackground), highlight: FabricColor.color(.composerEditRow))
@@ -41,25 +45,75 @@ extension TimelineViewController {
         if let previous, previous != item {
             remeasure(previous)
         }
-        applyInlineEditHeight(pinned: pinned)
+        applyInlineEditHeight(pinned: pinned, animated: true)
+        cover.enter(fromWindow: source, motion: inlineEditMotion)
         return true
     }
 
     /// Takes the editor away; its row takes its message's height again, and a list following the newest message keeps
     /// following it.
-    package func hideInlineEditor() {
+    package func hideInlineEditor(toward composer: NSView? = nil) {
         guard let inlineEdit else {
             return
         }
         let pinned = isPinnedToLiveEdge
+        let startingHeight = rowMeasurements[inlineEdit.item]?.height
+        let leaving = inlineEdit.cover.departingEditor()
+        cancelInlineEditHeight()
+        cancelInlineDeparture()
         self.inlineEdit = nil
         inlineEdit.cover.removeFromSuperview()
         table.onTile = {}
         listEditorInItsRow()
-        remeasure(inlineEdit.item)
+        remeasure(inlineEdit.item, startingHeight: startingHeight, pinned: pinned)
         if pinned {
             scrollToLiveEdge()
         }
+        if let leaving {
+            let original = inlineEditSource(composer) ?? index(of: inlineEdit.item).flatMap(inlineEditBodyInWindow(at:))
+            depart(leaving, towards: original)
+        }
+    }
+
+    /// The actual body rectangle the person was editing, in the window before or after the row was fitted.
+    private func inlineEditBodyInWindow(at index: Int) -> CGRect? {
+        guard let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, !row.textView.isHidden else { return nil }
+        return row.textView.convert(row.textView.bounds, to: nil)
+    }
+
+    /// The window preferences decide between C61's 250 ms geometry and 150 ms opacity.
+    private var inlineEditMotion: InlineEditMotion {
+        let fadesOnly = environment.options.options.motion == .reduced
+        return .init(duration: fadesOnly ? MotionToken.quick.seconds : MotionToken.standard.seconds, fadesOnly: fadesOnly)
+    }
+
+    /// Retires only the editor's passive image, with no second placement of the native control.
+    private func depart(_ departure: InlineEditDeparture, towards original: CGRect?) {
+        let motion = inlineEditMotion
+        fadingInlineEdit = departure
+        let clock = environment.clock
+        let deadline = clock.now().advanced(by: .seconds(motion.duration))
+        departure.leave(
+            in: scrollView.contentView, toWindow: original, motion: motion,
+            wait: { try await clock.sleep(until: deadline) }
+        ) { [weak self, weak departure] in
+            guard let self, self.fadingInlineEdit === departure else { return }
+            self.fadingInlineEdit = nil
+        }
+    }
+
+    /// Drops a disappearing editor when navigation or another edit takes ownership.
+    func cancelInlineDeparture() {
+        fadingInlineEdit?.cancel()
+        fadingInlineEdit = nil
+    }
+
+    /// Reads a composer frame only when it belongs to the same mounted timeline's window.
+    private func inlineEditSource(_ composer: NSView?) -> CGRect? {
+        guard let composer, let window = FormKit.window(of: view), FormKit.window(of: composer) === window,
+            !composer.isHiddenOrHasHiddenAncestor
+        else { return nil }
+        return composer.convert(composer.bounds, to: nil)
     }
 
     /// Gives each loaded row view the editor when it is the edited row, so the message's element lists the editor
@@ -101,23 +155,105 @@ extension TimelineViewController {
 
     /// The editor's height changed (its text took or gave back a line): its row takes the new height and stays in view.
     package func inlineEditorHeightChanged() {
+        cancelInlineEditHeight()
         applyInlineEditHeight(pinned: isPinnedToLiveEdge)
     }
 
     /// Gives the edited row the editor's height, keeps a list that was `pinned` to the newest message pinned, places the
     /// editor and scrolls the row into view.
-    private func applyInlineEditHeight(pinned: Bool) {
-        guard let inlineEdit, let height = inlineEditHeight(of: inlineEdit.item), let index = displayed.firstIndex(where: { $0.id == inlineEdit.item })
-        else {
+    private func applyInlineEditHeight(pinned: Bool, animated: Bool = false) {
+        guard let item = inlineEdit?.item, let height = measuredInlineEditorHeight(of: item), let index = index(of: item) else {
             return
         }
-        rowMeasurements[inlineEdit.item]?.height = height
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
-        if pinned {
-            scrollToLiveEdge()
+        let start = rowMeasurements[item]?.height ?? table.rect(ofRow: index).height
+        if animated {
+            changeInlineEditHeight(of: item, from: start, to: height, pinned: pinned, revealsEditor: true)
+        } else {
+            placeInlineEditHeight(height, at: index, pinned: pinned, revealsEditor: true)
+        }
+    }
+
+    /// Advances actual table geometry, so neighboring rows and pointer targets move together.
+    private func changeInlineEditHeight(of item: TimelineRowID, from start: CGFloat, to target: CGFloat, pinned: Bool, revealsEditor: Bool) {
+        guard let index = index(of: item) else { return }
+        let motion = inlineEditMotion
+        guard !motion.fadesOnly, abs(target - start) >= 1, FormKit.window(of: view)?.isVisible == true else {
+            placeInlineEditHeight(target, at: index, pinned: pinned, revealsEditor: revealsEditor)
+            return
+        }
+        inlineEditHeightChange = InlineEditHeightChange(item: item, height: start, target: target)
+        placeInlineEditHeight(start, at: index, pinned: pinned, revealsEditor: revealsEditor)
+        let clock = environment.clock
+        let started = clock.now()
+        let deadline = started.advanced(by: .seconds(motion.duration))
+        inlineEditHeightTask = tasks.spawnCancellable { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await clock.sleep(until: min(deadline, clock.now().advanced(by: .milliseconds(16))))
+                } catch {
+                    return
+                }
+                let now = clock.now()
+                let elapsed = started.duration(to: now).components
+                let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+                let finished = now >= deadline
+                let height = finished ? target : motion.height(from: start, to: target, elapsed: seconds)
+                guard !Task.isCancelled, self?.advanceInlineEditHeight(height, of: item, finished: finished, revealsEditor: revealsEditor) == true else {
+                    return
+                }
+            }
+        }
+    }
+
+    /// Installs a measured step and keeps either the same reading position or the live end.
+    private func advanceInlineEditHeight(_ height: CGFloat, of item: TimelineRowID, finished: Bool, revealsEditor: Bool) -> Bool {
+        guard inlineEditHeightChange?.item == item, let index = index(of: item) else {
+            cancelInlineEditHeight()
+            return false
+        }
+        inlineEditHeightChange?.height = height
+        placeInlineEditHeight(height, at: index, pinned: isPinnedToLiveEdge, revealsEditor: revealsEditor)
+        guard !Task.isCancelled else { return false }
+        if finished {
+            inlineEditHeightChange = nil
+            inlineEditHeightTask = nil
+        }
+        return !finished
+    }
+
+    /// Applies a height before placing the row and restoring the viewport that was reading it.
+    private func placeInlineEditHeight(_ height: CGFloat, at index: Int, pinned: Bool, revealsEditor: Bool) {
+        let item = displayed[index].id
+        let oldRow = table.rect(ofRow: index)
+        let top = scrollView.contentView.documentVisibleRect.minY
+        rowMeasurements[item]?.height = height
+        if oldRow.height != height {
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+            table.placeRowViews(afterUpdate: true)
+            if pinned {
+                scrollToLiveEdge()
+            } else if !revealsEditor, oldRow.maxY <= top {
+                scroll(toY: top + table.rect(ofRow: index).height - oldRow.height)
+            }
         }
         placeInlineEditor()
-        revealInlineEditor(at: index)
+        if revealsEditor { revealInlineEditor(at: index) }
+    }
+
+    /// Ends the geometry transition before a new scroll or viewport resize begins.
+    func finishInlineEditHeight() {
+        guard let change = inlineEditHeightChange else { return }
+        cancelInlineEditHeight()
+        if let index = index(of: change.item) {
+            placeInlineEditHeight(change.target, at: index, pinned: isPinnedToLiveEdge, revealsEditor: false)
+        }
+    }
+
+    /// Cancels a row transition when navigation or a new edit takes ownership.
+    func cancelInlineEditHeight() {
+        inlineEditHeightTask?.cancel()
+        inlineEditHeightTask = nil
+        inlineEditHeightChange = nil
     }
 
     /// Scrolls the least that shows the edited row whole: its top at the viewport's top when it lies above or is taller
@@ -135,6 +271,12 @@ extension TimelineViewController {
     /// The edited row's height: the editor's at the width it is about to take, from the avatar's top, with Slack's space
     /// under the box; `nil` for every other row.
     func inlineEditHeight(of item: TimelineRowID) -> CGFloat? {
+        if let change = inlineEditHeightChange, change.item == item { return change.height }
+        return measuredInlineEditorHeight(of: item)
+    }
+
+    /// The native editor's settled height at the transcript's measured width.
+    private func measuredInlineEditorHeight(of item: TimelineRowID) -> CGFloat? {
         guard let inlineEdit else {
             return nil
         }
@@ -198,13 +340,29 @@ extension TimelineViewController {
     }
 
     /// Measures the row of `item` again at the current width, as it is shown when not edited.
-    private func remeasure(_ item: TimelineRowID) {
+    private func remeasure(_ item: TimelineRowID, startingHeight: CGFloat? = nil, pinned: Bool = false) {
         guard let model, let width = layoutWidth, let index = displayed.firstIndex(where: { $0.id == item }) else {
             return
         }
-        rowMeasurements[item] = measure(of: displayed[index], width: width, key: model.key)
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+        let measurement = measure(of: displayed[index], width: width, key: model.key)
+        rowMeasurements[item] = measurement
+        if let startingHeight {
+            rowMeasurements[item]?.height = startingHeight
+            changeInlineEditHeight(of: item, from: startingHeight, to: measurement.height, pinned: pinned, revealsEditor: false)
+        } else {
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+        }
     }
+}
+
+/// A row preserves one height while the viewport advances the editor transition.
+struct InlineEditHeightChange {
+    /// The row (stable even if another message arrives).
+    let item: TimelineRowID
+    /// The currently measured height.
+    var height: CGFloat
+    /// The settled height after the edit opens or closes.
+    let target: CGFloat
 }
 
 /// The edited row and the view over it.

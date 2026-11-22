@@ -350,6 +350,7 @@ struct SidebarListTests {
             try Self.item("Count", badge: .notify(.exact(5))),
             try Self.item("Invite", section: .invites),
             try Self.item("Mention", badge: .highlight(.exact(1))),
+            try Self.item("Direct count", badge: .notify(.exact(5)), direct: true),
         ]
 
         // Act
@@ -361,11 +362,11 @@ struct SidebarListTests {
         }
 
         // Assert
-        #expect(marks.map(\.0) == [true, false, true, false, true])
-        #expect(marks.map { $0.3?.digits } == ["2", nil, "5", nil, "1"])
-        #expect(marks.map { $0.3?.at } == [false, nil, false, nil, false])
-        #expect(marks.map(\.1) == [nil, nil, nil, .invitation, nil])
-        #expect(marks.map { $0.2 == nil } == [false, false, true, true, true])
+        #expect(marks.map(\.0) == [true, false, false, false, true, true])
+        #expect(marks.map { $0.3?.digits } == ["2", nil, nil, nil, "1", "5"])
+        #expect(marks.map { $0.3?.at } == [false, nil, nil, nil, false, false])
+        #expect(marks.map(\.1) == [nil, nil, nil, .invitation, nil, nil])
+        #expect(marks.map { $0.2 == nil } == [false, false, true, true, true, true])
         #expect(marks.compactMap(\.2).allSatisfy { abs($0 - 8) <= 0.5 }, "\(marks.map(\.2))")
     }
 
@@ -431,9 +432,9 @@ struct SidebarListTests {
         let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 68))
 
         // Act
-        standard.configure(try Self.item("Weekend Climbing", badge: .notify(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
+        standard.configure(try Self.item("Weekend Climbing", badge: .highlight(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
         standard.layoutSubtreeIfNeeded()
-        room.configure(try Self.item("Design", badge: .notify(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
+        room.configure(try Self.item("Design", badge: .highlight(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
         direct.configure(try Self.item("Ava", direct: true), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
         section.appearance = NSAppearance(named: .darkAqua)
         section.configure(SidebarHeader(section: .rooms, collapsed: false, first: false, count: 3))
@@ -491,8 +492,8 @@ struct SidebarListTests {
         }
 
         // Act
-        room.configure(try Self.item("Design", badge: .notify(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
-        standard.configure(try Self.item("Weekend Climbing", badge: .notify(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
+        room.configure(try Self.item("Design", badge: .highlight(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
+        standard.configure(try Self.item("Weekend Climbing", badge: .highlight(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
         section.configure(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 3))
         lightSection.configure(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 3))
         header.show(ListHeaderContent(title: "example.org", topic: nil, filter: nil))
@@ -744,7 +745,7 @@ struct SidebarListTests {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
         let text = "Sam: bring the extra rope for the second pitch, and the long slings too"
-        let counted = try Self.item("Weekend Climbing", badge: .notify(.exact(3)), preview: .text(UserText(text)))
+        let counted = try Self.item("Weekend Climbing", badge: .highlight(.exact(3)), preview: .text(UserText(text)))
         let quiet = try Self.item("Bob Martinez", direct: true, preview: .text(UserText("Sounds good, talk soon")))
 
         // Act

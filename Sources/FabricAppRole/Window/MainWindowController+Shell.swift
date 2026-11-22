@@ -675,13 +675,18 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
+    /// Supplies View's Account submenu only while there is a choice of signed-in accounts.
+    package func menuBarAccounts() -> NSMenu? {
+        signedInAccounts.count >= 2 ? accountMenu(switchingOnly: true) : nil
+    }
+
     /// The account tile's menu (3.19): one item per signed-in account in Settings > Accounts' order, its display name as
     /// title and the user ID as subtitle (" · Guest" after it for a guest), a checkmark on the window's account; an
     /// account whose display name is not known (no stored member event names it, or its session is not open yet) is
     /// titled with its user ID and has no subtitle but " Guest" for a guest, so no item names the user ID twice. An
     /// account whose Dock badge value is above 0 shows it as the item's badge. Choosing another switches the window.
     /// Then a separator, Add Account… and Settings….
-    package func accountMenu() -> NSMenu {
+    package func accountMenu(switchingOnly: Bool = false) -> NSMenu {
         let menu = NSMenu()
         menu.identifier = Self.accountMenuIdentifier
         let shown = session?.surface.key ?? storePageAccount
@@ -699,6 +704,7 @@ extension MainWindowController: MenuBarFacts {
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
             menu.addItem(item)
         }
+        if switchingOnly { return menu }
         if !signedInAccounts.isEmpty {
             menu.addItem(.separator())
         }
@@ -1055,6 +1061,7 @@ extension MainWindowController: MenuBarFacts {
             ? .directMessages(contrast: shell.options.options.contrast) : .workspace
         shell.listPane.wash.sidebarPalette = palette
         session?.list.sidebarPalette = palette
+        windowHealth.refreshSidebarPalette()
     }
 
     /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions

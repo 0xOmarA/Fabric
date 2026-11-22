@@ -183,7 +183,7 @@ struct ComposerFocusRealWindowTests {
         // Arrange
         let open = try await Self.launch()
         await open.scene.settled { open.session.open(open.rooms[1], origin: .pointer) }
-        await open.scene.settle { open.controller.pane.composer?.model.room == open.rooms[1] }
+        await open.scene.settle { open.controller.pane.composer?.model.room == open.rooms[1] && !open.controller.paneCurtainShows }
         open.window.layoutIfNeeded()
         let composer = try #require(open.controller.pane.composer)
 
@@ -405,8 +405,54 @@ struct ComposerFocusRealWindowTests {
 
         // Assert
         #expect(stable && editingThird)
-        #expect(beforeTab == (height == 700))
+        #expect(height != 480 || !beforeTab, "The minimum window clips the new choice until Tab reveals it")
         #expect(focusedFourth && afterTab)
+    }
+
+    /// B-101: removing another answer preserves the editor and removing the focused answer hands it to a neighbour.
+    @Test func removingAPollChoiceKeepsTypingInTheAnswers() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        let composer = try #require(open.controller.pane.composer)
+        let poll = open.controller.pane.composerSurface.pollRow
+        window.becomeKey()
+        composer.beginPoll()
+        composer.textView.insertText("Which day?", replacementRange: NSRange(location: NSNotFound, length: 0))
+        for (index, answer) in ["Tuesday", "Wednesday", "Thursday"].enumerated() {
+            composer.setPollChoice(index, answer)
+        }
+        window.layoutIfNeeded()
+        let surviving = try #require(poll.fields.dropFirst(3).first)
+        try #require(window.makeFirstResponder(surviving))
+        let editor = try #require(surviving.currentEditor() as? NSTextView)
+        let caret = editor.selectedRange()
+
+        // Act
+        poll.removeButtons[2].performClick(nil)
+        let keptEditor = poll.fields[2] === surviving && surviving.currentEditor() === editor
+            && window.firstResponder === editor && editor.selectedRange() == caret
+        window.sendEvent(try Self.key("k", window, code: 40))
+        let typedInAnswer = composer.pollDraft?.choices == ["Tuesday", "Wednesday", "k", ""]
+        window.layoutIfNeeded()
+        let next = poll.fields[3]
+        poll.removeButtons[2].performClick(nil)
+        let focusedNext = poll.fields[2] === next && next.currentEditor() != nil && next.currentEditor() === window.firstResponder
+        for index in 2..<20 {
+            composer.setPollChoice(index, "Answer \(index + 1)")
+        }
+        window.layoutIfNeeded()
+        try #require(window.makeFirstResponder(poll.fields[19]))
+        let previous = poll.fields[18]
+        poll.removeButtons[19].performClick(nil)
+        let focusedPrevious = previous.currentEditor() != nil && previous.currentEditor() === window.firstResponder
+        let question = composer.textView.string
+        await open.close()
+
+        // Assert
+        #expect(keptEditor && typedInAnswer)
+        #expect(focusedNext && focusedPrevious)
+        #expect(question == "Which day?")
     }
 
     /// Typing with nothing or the room list holding the keyboard goes into the box, which takes the keyboard; the

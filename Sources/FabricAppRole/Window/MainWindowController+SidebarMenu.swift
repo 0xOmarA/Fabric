@@ -196,23 +196,41 @@ extension MainWindowController {
 
     // MARK: Tags
 
-    /// The Tags › submenu of `room`: the account's user tags as the list knows them, by name, each checked where the
-    /// room has it and toggling it; then New Tag…, which asks for a name and tags the room with it.
+    /// The tags `room` carries and the account's tag choices: the shown conversation's stored tags when `room` is it,
+    /// else its list row's, so a room outside the sidebar's current space still shows its own checks (C-268).
+    private func userTagFacts(of room: RoomId, in session: AccountSession) -> (known: [UserTag], applied: Set<TagName>) {
+        let applied: Set<TagName>
+        if session === self.session, room == session.shownRoom, case .joined(let read) = conversation {
+            applied = read.tags.names
+        } else {
+            applied = Set(session.listModel.content.items.first { $0.id == room }?.userTags.map(\.name) ?? [])
+        }
+        let carried = applied.compactMap { name -> UserTag? in
+            if case .user(let tag) = name.meaning { return tag }
+            return nil
+        }
+        return (session.listModel.accountTags + carried, applied)
+    }
+
+    /// The Tags › submenu of `room`: every user tag of the account, whatever space or page the sidebar shows, by name,
+    /// each checked where the room has it and toggling it; then New Tag…, which asks for a name and tags the room.
     func tagsMenu(of room: RoomId, in session: AccountSession) -> NSMenu {
         let menu = NSMenu(title: L10n.menuTags())
-        let items = session.listModel.content.items
-        let own = Set(items.first { $0.id == room }?.userTags.map(\.name) ?? [])
-        var known: [TagName: String] = [:]
-        for tag in items.flatMap(\.userTags) where known[tag.name] == nil {
-            known[tag.name] = tag.displayName
+        let facts = userTagFacts(of: room, in: session)
+        let own = facts.applied
+        var keys: [String: [TagName]] = [:]
+        for tag in facts.known where !(keys[tag.displayName] ?? []).contains(tag.name) {
+            keys[tag.displayName, default: []].append(tag.name)
         }
-        for (name, title) in known.sorted(by: { $0.value.localizedStandardCompare($1.value) == .orderedAscending }) {
-            let tagged = own.contains(name)
+        for (title, names) in keys.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {
+            let carried = names.filter(own.contains)
+            let tagged = !carried.isEmpty
+            let patches: [TagPatch] = tagged ? carried.map(TagPatch.remove) : [.add(Self.preferredKey(of: names), nil)]
             let item = DetailsMenuItem(title: title) { [weak self, weak session] in
                 guard let session else {
                     return
                 }
-                self?.setTag(name, on: room, to: !tagged, in: session)
+                self?.editTags(of: room, patches, in: session)
             }
             item.state = tagged ? .on : .off
             menu.addItem(item)
@@ -257,22 +275,24 @@ extension MainWindowController {
             guard case .confirmed(let name) = answer, !name.isEmpty, let session else {
                 return
             }
-            self?.setTag(.unknown("u.\(name)"), on: room, to: true, in: session)
+            self?.editTags(of: room, [.add(.unknown("u.\(name)"), nil)], in: session)
         }
     }
 
     // MARK: Acting on a room
 
-    /// Adds or removes the user tag `tag` of `room`.
-    func setTag(_ tag: TagName, on room: RoomId, to tagged: Bool, in session: AccountSession) {
+    /// The key a Tags › item adds for one shown name: the `u.` key where the account has one, else the name it has, so
+    /// pressing the item never adds a second key the room's section would merge with the first (C-267).
+    private static func preferredKey(of names: [TagName]) -> TagName {
+        names.first { $0.wireValue.hasPrefix("u.") } ?? names[0]
+    }
+
+    /// Applies one Tags › press to `room` as one edit: every key behind the shown name removed, or the preferred key added.
+    func editTags(of room: RoomId, _ patches: [TagPatch], in session: AccountSession) {
         let actions = session.actions
         session.ui.spawn { [weak self] ui in
             do {
-                if tagged {
-                    try await actions.addTag(room, tag)
-                } else {
-                    try await actions.removeTag(room, tag)
-                }
+                try await actions.editTags(room, patches)
             } catch {
                 Log.ui.error("a tag change could not be recorded: \(cases: error)")
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
