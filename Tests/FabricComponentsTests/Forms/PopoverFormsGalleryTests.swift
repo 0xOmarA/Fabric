@@ -52,6 +52,61 @@ struct PopoverFormsGalleryTests {
         #expect(details.allSatisfy { $0.frame.width >= ceil($0.attributedStringValue.size().width) + 4 })
     }
 
+    /// Poll Details' list takes the keyboard: Tab and ⇧Tab stay on it, the arrows and End scroll it, and Escape goes to
+    /// its owner (B-109: the first Tab used to open the toolbar's Search under the popover).
+    @Test
+    func listKeepsTheKeyboardInsidePollDetails() throws {
+        // Arrange
+        _ = NSApplication.shared
+        let font = NSFont.systemFont(ofSize: 13)
+        let entries = (0..<20).map { number in
+            AppKitPopoverListView.Person(name: "Reader \(number + 1)", detail: nil, avatar: NSView())
+        }
+        let look = AppKitPopoverListView.Look(fonts: (.boldSystemFont(ofSize: 13.5), .boldSystemFont(ofSize: 12.5), font, font),
+                                              body: .labelColor, metadata: .secondaryLabelColor)
+        let list = AppKitPopoverListView(title: "Poll Details", groups: [.init(title: "Tuesday", count: 20, rows: entries)], look: look)
+        let window = NSWindow(contentRect: list.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let owner = EscapeRecorder(frame: list.frame)
+        window.contentView = owner
+        owner.addSubview(list)
+        owner.layoutSubtreeIfNeeded()
+        let clip = list.scroll.contentView
+
+        // Act
+        let tookKeyboard = window.makeFirstResponder(list)
+        list.insertTab(nil)
+        let afterTab = window.firstResponder
+        list.insertBacktab(nil)
+        let afterBacktab = window.firstResponder
+        list.moveDown(nil)
+        let afterDown = clip.bounds.minY
+        list.scrollToEndOfDocument(nil)
+        let atEnd = clip.bounds.maxY
+        list.moveDown(nil)
+        let pastEnd = clip.bounds.maxY
+        list.cancelOperation(nil)
+
+        // Assert
+        #expect(tookKeyboard)
+        #expect(afterTab === list && afterBacktab === list)
+        #expect(afterDown == AppKitPopoverListView.rowHeight)
+        #expect(atEnd == list.scroll.documentView?.frame.height && pastEnd == atEnd)
+        #expect(owner.escapes == 1)
+        window.close()
+    }
+
+    /// The popover's content view, which hears the Escape its list passes on.
+    final class EscapeRecorder: NSView {
+        /// How many times Escape arrived.
+        private(set) var escapes = 0
+
+        /// Counts one Escape.
+        override func cancelOperation(_ sender: Any?) {
+            escapes += 1
+        }
+    }
+
     /// Progress, an empty result and a retry remain below the same title.
     @Test(arguments: ComponentGalleryAppearance.allCases, FeedbackState.allCases)
     func feedbackKeepsTheTitle(appearance: ComponentGalleryAppearance, state: FeedbackState) throws {
