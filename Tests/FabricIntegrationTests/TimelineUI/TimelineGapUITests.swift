@@ -123,28 +123,29 @@ struct TimelineGapUITests {
     }
 
     /// The owner's report of 2026-11-22: scrolling up loaded so few messages that the next scroll loaded again at once. The
-    /// window asks for the history above the first sync's 20 newest messages by itself as it opens; what it brings then
-    /// holds enough that the reader reads five screens up through rows already on the device, with no request sent.
-    @Test func oneScrollToTheGapBringsSeveralScreensOfHistory() async throws {
+    /// first sync gave the 60 newest of 1,000 messages, more than the window shows; the reader scrolls up six screens, a
+    /// screen at a time. The page asked for when the gap comes within reach holds enough that the rest is read from rows
+    /// already on the device: one request for six screens.
+    @Test func readingSixScreensUpAsksTheServerOnce() async throws {
         // Arrange
-        let world = try await GapWorld.make(timelineLimit: 20)
-        try await world.bobSends(600, prefix: "history")
+        let world = try await GapWorld.make(timelineLimit: 60)
+        try await world.bobSends(1_000, prefix: "history")
         try await world.sync()
         let reader = GapReader(world: world, holding: false)
         defer { reader.close() }
         await reader.open()
         await reader.rest()
-        let first = world.pageRequests
+        let atOpen = world.pageRequests
 
         // Act
-        for _ in 0..<5 {
+        for _ in 0..<6 {
             reader.harness.scrollUpOneScreen()
             await reader.rest()
         }
 
         // Assert
-        #expect(first >= 1)
-        #expect(world.pageRequests == first, "\(world.pageRequests - first) requests while reading five screens up after \(first) at open")
+        #expect(atOpen == 0)
+        #expect(world.pageRequests == 1, "\(world.pageRequests) requests while reading six screens up; \(reader.harness.timeline.displayed.count) rows drawn in \(reader.harness.timeline.table.rowsHeight) points, a screen of \(reader.harness.clip?.bounds.height ?? 0); pages \(world.server.exchanges(matching: GapWorld.messages).map { $0.request.queryValue("limit") ?? "-" }); \(reader.probe)")
     }
 
     /// Two gaps in a row (each sync gave the 12 newest events: the first sync's reach the room's creation and leave no
