@@ -22,6 +22,53 @@ struct DeviceQueryTests {
         DeviceKeysQueryResult(failedServers: [], devices: [user: devices], masterKeys: [:], selfSigningKeys: [:], userSigningKeys: [:])
     }
 
+    /// A device the server stops listing and later lists again under the same ID with other keys is a new device under a
+    /// reused ID (a re-login that keeps its device ID; the owner's report 9): it is stored with its new keys, listed and
+    /// with no conflict, so it is a recipient again, as other clients take it; a key change while the device stays listed
+    /// is still refused (the test above).
+    @Test func aDeviceListedAgainWithNewKeysAfterItWasGoneIsANewDevice() async throws {
+        // Arrange
+        let unit = try await CoreUnitStore.make()
+        let tracker = DeviceTracker(creator: unit.creator)
+        let bob = try UserId("@bob:fabric.test")
+        let phone = try DeviceId("PHONE")
+        let laptop = try DeviceId("LAPTOP")
+        let before = try Self.listed(bob, phone)
+        let after = try Self.listed(bob, phone)
+        let laptopListing = try Self.listed(bob, laptop)
+        let answers = [
+            Self.result(bob, [phone: before, laptop: laptopListing]), Self.result(bob, [laptop: laptopListing]),
+            Self.result(bob, [phone: after, laptop: laptopListing]),
+        ]
+        try await unit.write { txn throws(StoreFailure) in _ = try tracker.track([bob], in: &txn) }
+
+        // Act
+        let summaries = try await unit.write { txn throws(StoreFailure) -> [DeviceQuerySummary] in
+            var summaries: [DeviceQuerySummary] = []
+            for answer in answers {
+                summaries.append(try DeviceQueryApplication.apply(answer, to: try TrackedUserStore.pendingQueries(limit: 10, in: txn), validation: .never, in: &txn))
+                _ = try tracker.markDirty([bob], in: &txn)
+            }
+            return summaries
+        }
+        let stored = try await unit.read { txn throws(StoreFailure) in
+            guard case .interned(let nid) = try txn.lookup(bob) else { return [StoredDevice]() }
+            return try DeviceStore.devices(of: nid, in: txn)
+        }
+
+        // Assert
+        #expect(summaries.map(\.conflicts) == [0, 0, 0])
+        #expect(stored.map(\.id) == [laptop, phone])
+        #expect(stored.last?.listing == .listed)
+        #expect(stored.last?.conflict == KeyConflict.none)
+        guard case .valid(let new, _) = after, case .valid(let old, _) = before else {
+            Issue.record("a listing did not decode")
+            return
+        }
+        #expect(stored.last?.ed25519.base64 == new.ed25519Key)
+        #expect(new.ed25519Key != old.ed25519Key)
+    }
+
     /// A query issued before the user was marked dirty again stores its devices but leaves the list dirty;
     /// the next query, carrying the new generation, makes it fresh. A later listing that presents other keys
     /// for a known device ID keeps the first keys and marks the conflict, and a device no longer listed is
