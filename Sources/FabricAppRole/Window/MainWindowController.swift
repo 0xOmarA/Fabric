@@ -789,11 +789,11 @@ package final class MainWindowController: NSWindowController {
             sidebarDisclosure: { [preferences = parts.preferences] in preferences.sidebarDisclosure(for: $0) },
             rejoinHeldRoom: { [weak self] room, session in self?.joinPreviewed(room, via: [], guests: false, in: session) },
             withdrawRoomRequest: { [weak self] room, session in self?.cancelRequest(room, in: session) },
-            followDecline: { [weak self] room, session in
+            followDecline: { [weak self] room, session, announce in
                 let navigation = self?.navigationTicket ?? 0
                 return { [weak self, weak session] in
                     if let self, let session {
-                        self.completeDeparture(from: room, in: session, navigation: navigation, toast: .invitationDeclined)
+                        self.completeDeparture(from: room, in: session, navigation: navigation, toast: announce ? .invitationDeclined : nil)
                     }
                 }
             },

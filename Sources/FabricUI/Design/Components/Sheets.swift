@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricStrings
 
 /// The menu wrapper of DESIGN.md C65: system `NSMenu`s everywhere; the system draws the glass and Fabric sets no
@@ -166,110 +167,28 @@ package final class SheetHeaderView: NSView {
     }
 }
 
-/// Text tabs inside a sheet (C67, as the channel header's tab row draws them): 13 pt Semibold, `metaText` and the
-/// selected tab `bodyText` with a 2 pt `tabUnderline` under it; a tab group for accessibility, each tab a radio
-/// button, ← → moving between them.
-package final class SheetTabsView: NSView {
-    /// The tabs, in order.
-    package let tabs: [NSButton]
-    /// The selected tab's index.
-    package private(set) var selectedIndex: Int
-    /// The underline.
-    private let underline = CALayer()
-    /// The window's key state (the underline takes `tabUnderlineNotKey` while it is not key).
+/// Supplies the C67 radio strip with the app's current native palette and type.
+package final class SheetTabsView: AppKitSheetTabsView {
+    /// The window's key state supplies one of the two underline roles.
     package var keyState: WindowKeyState = .key {
-        didSet { needsLayout = true }
+        didSet { isKeyAppearance = keyState == .key }
     }
-    /// The display options' contrast: the titles and both underlines take their increased-contrast values under
-    /// Increase Contrast (2.6.7, 2.9.9).
-    package let contrast: ContrastSetting
 
-    /// Tabs titled `titles`, the first selected.
+    /// Tabs with their measured title, spacing and inactive selection.
     package init(titles: [String], selected: Int = 0, contrast: ContrastSetting = .standard) {
-        selectedIndex = selected
-        self.contrast = contrast
-        tabs = titles.map { NSButton(title: $0, target: nil, action: nil) }
-        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 34))
-        wantsLayer = true
-        for (index, tab) in tabs.enumerated() {
-            tab.isBordered = false
-            tab.setButtonType(.radio)
-            tab.imagePosition = .noImage
-            tab.tag = index
-            tab.target = self
-            tab.action = #selector(choose(_:))
-            tab.setVoiceOverRole(.radioButton)
-            addSubview(tab)
-        }
-        layer?.addSublayer(underline)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.tabGroup)
-    }
-
-    /// Tabs are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Selects the clicked tab.
-    @objc private func choose(_ sender: NSButton) {
-        select(sender.tag)
-    }
-
-    /// Selects tab `index`.
-    package func select(_ index: Int) {
-        guard tabs.indices.contains(index) else {
-            return
-        }
-        selectedIndex = index
-        needsLayout = true
-    }
-
-    /// ← and → move between tabs.
-    override package func keyDown(with event: NSEvent) {
-        switch event.specialKey {
-        case .some(.leftArrow): select(selectedIndex - 1)
-        case .some(.rightArrow): select(selectedIndex + 1)
-        default: super.keyDown(with: event)
+        super.init(titles: titles, selected: selected, titleAttributes: FabricFont.attributes(.sheetTab),
+                   geometry: (FabricMetric[.tabGap], FabricMetric[.tabUnderline], FabricMetric[.tabUnderlineRadius])) { appearance, isKey in
+            let current = DesignAppearance(appearance, contrast: contrast)
+            let underline: PaintRole = isKey ? .theme(.tabUnderline) : .fixed(.tabUnderlineNotKey)
+            return TabStripColours(
+                rest: FabricColor.resolved(.metaText, in: current).color,
+                selected: FabricColor.resolved(.bodyText, in: current).color,
+                underline: FabricColor.resolved(underline, in: current).color)
         }
     }
 
-    /// Lays the tabs out again, which re-resolves their colours, in the appearance the tabs now draw in.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
-
-    /// Lays the tabs out 20 pt apart and draws the underline under the selected one.
-    override package func layout() {
-        super.layout()
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        var x: CGFloat = 0
-        for (index, tab) in tabs.enumerated() {
-            let selected = index == selectedIndex
-            tab.state = selected ? .on : .off
-            var attributes = FabricFont.attributes(.sheetTab)
-            attributes[.foregroundColor] = FabricColor.resolved(selected ? .bodyText : .metaText, in: appearance).color
-            tab.attributedTitle = NSAttributedString(string: tab.title, attributes: attributes)
-            let width = tab.attributedTitle.size().width.rounded(.up)
-            tab.frame = CGRect(x: x, y: 6, width: width, height: 20)
-            x += width + FabricMetric[.tabGap]
-        }
-        if tabs.indices.contains(selectedIndex) {
-            let tab = tabs[selectedIndex]
-            let thickness = FabricMetric[.tabUnderline]
-            underline.frame = CGRect(x: tab.frame.minX, y: bounds.height - thickness, width: tab.frame.width, height: thickness)
-            underline.cornerRadius = FabricMetric[.tabUnderlineRadius]
-            underline.backgroundColor = keyState == .key
-                ? FabricColor.resolved(.tabUnderline, in: appearance).color.cgColor
-                : FabricColor.resolved(.tabUnderlineNotKey, in: appearance).color.cgColor
-        }
-    }
+    /// The tab labels come from the form.
+    package required init?(coder: NSCoder) { nil }
 }
 
 /// A row of a content card (C67).
@@ -283,51 +202,38 @@ nonisolated package enum ContentCardRow: Sendable, Hashable {
     case action(title: String, isDestructive: Bool)
 }
 
-/// A content card (C67, replacing revision 2's grouped box): radius 12, a 1 pt `hairline` edge on `cardBackground`,
-/// rows separated by hairlines inset 16 pt at both ends, rows at least 44 pt with 16 pt insets.
-package final class ContentCardView: NSView {
-    /// The rows.
+/// Supplies C67's text roles and values to the shared native content card.
+package final class ContentCardView: AppKitContentCardView {
+    /// The form's semantic rows.
     package let rows: [ContentCardRow]
-    /// One view per row.
-    package private(set) var rowViews: [NSView] = []
-    /// The separators.
-    private var separators: [CALayer] = []
-    /// The 1 pt `hairline` edge, drawn inside the card's outline.
-    private let edge = InsideEdgeLayer()
-    /// The contrast of the appearance the card was made in: the edge and the separators take the increased-contrast
-    /// `hairline` under Increase Contrast (2.6.6, 2.9.9), as the rows' text does.
+    /// The display contrast of the card.
     package let contrast: ContrastSetting
 
-    /// A card of `rows`.
+    /// A card of styled actions, read-only values and optional edit links.
     package init(rows: [ContentCardRow], width: CGFloat, appearance: DesignAppearance) {
         self.rows = rows
-        contrast = ContrastSetting(appearance)
-        super.init(frame: CGRect(x: 0, y: 0, width: width, height: CGFloat(rows.count) * Self.minimumRow))
-        wantsLayer = true
-        layer?.addSublayer(edge)
-        rowViews = rows.map { Self.view(for: $0, appearance: appearance) }
-        rowViews.forEach(addSubview)
-        applyColours()
+        let contrast = ContrastSetting(appearance)
+        self.contrast = contrast
+        let content = rows.map { row in
+            let style: AppKitContentCardView.RowStyle
+            switch row {
+            case .labelValue: style = .labelAndValue
+            case .staticValue, .action: style = .inline
+            }
+            return AppKitContentCardView.Row(style: style, view: Self.view(for: row, appearance: appearance))
+        }
+        super.init(rows: content, width: width, radius: FabricMetric[.bannerRadius]) { native in
+            let current = DesignAppearance(native, contrast: contrast)
+            return (FabricColor.resolved(.cardBackground, in: current).color, FabricColor.resolved(.hairline, in: current).color)
+        }
     }
 
-    /// Cards are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The smallest row.
-    package static let minimumRow: CGFloat = 44
-    /// The row insets.
-    package static let inset: CGFloat = 16
+    /// Cards are built from the form's rows.
+    package required init?(coder: NSCoder) { nil }
 
     /// The view for one row.
     private static func view(for row: ContentCardRow, appearance: DesignAppearance) -> NSView {
-        let container = FlippedRowView()
+        let container = FlippedFormDocumentView()
         switch row {
         case .labelValue(let label, let value, let edit):
             container.addSubview(stateLabel(label, role: .sheetCardLabel, colour: .fixed(.bodyText), appearance: appearance, lines: 1, alignment: .natural))
@@ -358,85 +264,10 @@ package final class ContentCardView: NSView {
         }
         return container
     }
-
-    /// Lays out each row at least 44 pt with its separators.
-    override package func layout() {
-        super.layout()
-        separators.forEach { $0.removeFromSuperlayer() }
-        separators = []
-        var y: CGFloat = 0
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        for (index, view) in rowViews.enumerated() {
-            let labels = view.subviews
-            let width = bounds.width - 2 * Self.inset
-            var height: CGFloat = 0
-            switch rows[index] {
-            case .labelValue:
-                var inner: CGFloat = 10
-                for (labelIndex, label) in labels.enumerated() where labelIndex < 2 {
-                    let size = label.fittingSize
-                    label.frame = CGRect(x: Self.inset, y: inner, width: min(width, size.width), height: size.height)
-                    inner += size.height + 2
-                }
-                if labels.count > 2 {
-                    let edit = labels[2]
-                    edit.frame = CGRect(origin: CGPoint(x: bounds.width - Self.inset - edit.fittingSize.width, y: 10), size: edit.fittingSize)
-                }
-                height = max(Self.minimumRow, inner + 8)
-            case .staticValue, .action:
-                height = Self.minimumRow
-                for (labelIndex, label) in labels.enumerated() {
-                    let size = label.fittingSize
-                    let x = labelIndex == 0 ? Self.inset : bounds.width - Self.inset - size.width
-                    label.frame = CGRect(x: x, y: ((height - size.height) / 2).rounded(), width: min(width, size.width), height: size.height)
-                }
-            }
-            view.frame = CGRect(x: 0, y: y, width: bounds.width, height: height)
-            y += height
-            if index < rowViews.count - 1 {
-                let line = CALayer()
-                line.frame = CGRect(x: Self.inset, y: y - 0.5, width: bounds.width - 2 * Self.inset, height: 1)
-                line.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
-                layer?.addSublayer(line)
-                separators.append(line)
-            }
-        }
-        if abs(frame.height - y) > 0.5 {
-            setFrameSize(NSSize(width: frame.width, height: y))
-        }
-        applyColours()
-    }
-
-    /// Re-resolves colours.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
-
-    /// The fill, the radius and the edge.
-    private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
-        layer?.cornerRadius = FabricMetric[.bannerRadius]
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 0
-        edge.place(in: bounds, radius: FabricMetric[.bannerRadius], width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
-    }
 }
 
-/// A content card row's container, laid out from the top.
-final class FlippedRowView: NSView {
-    /// Rows lay their lines out top to bottom.
-    override var isFlipped: Bool {
-        true
-    }
-}
-
-/// A transient confirmation (C70): a 28 pt capsule of regular glass with a 13 pt symbol and a 13 pt Semibold label in
-/// the system label colour, 12 pt padding; no button, not focusable, announced to VoiceOver. Under Reduce Transparency
-/// an opaque `floatingPillOpaque` capsule with a 1 pt `hairline`. It tells its presenter while the pointer is over it
-/// (`PointerHover`, where the window hits it), which holds its departure; it takes no click, so it keeps the arrow.
-package final class ToastView: NSView, PointerHoverable {
+/// Connects the transient form confirmation to the window's pointer reach and clock.
+package final class ToastView: AppKitToastView, PointerHoverable {
     /// The hover that holds the departure: only where the pointer is over the toast and nothing lies over it.
     private let pointerHover = PointerHover(activity: .activeAlways)
     /// Whether the pointer is over the toast.
@@ -451,94 +282,34 @@ package final class ToastView: NSView, PointerHoverable {
     }
     /// What the toast confirms.
     package let toast: Toast
-    /// The capsule: glass, or the opaque form under Reduce Transparency.
-    package let capsule: NSView
-    /// The symbol.
-    package let symbol = NSImageView()
-    /// The label.
-    package let label: NSTextField
-    /// The contrast the toast was made for, which its opaque form's colours take in every appearance.
-    private let contrast: ContrastSetting
-    /// The opaque form's 1 pt edge; none on glass.
-    private let edge: InsideEdgeLayer?
 
-    /// A toast for `toast`.
+    /// Applies the host's current display and appearance options to the toast face.
     package init(_ toast: Toast, text: String, transparency: TransparencySetting, appearance: DesignAppearance) {
         self.toast = toast
-        contrast = ContrastSetting(appearance)
-        label = NSTextField(labelWithString: text)
-        label.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
-        label.textColor = FabricColor.color(.glassLabel)
-        symbol.image = FabricSymbol.image(SymbolUse(toast.symbol, 13))
-        symbol.contentTintColor = FabricColor.color(.glassLabel)
+        let contrast = ContrastSetting(appearance)
+        let material: AppKitToastView.Material
         switch transparency {
         case .standard:
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = Self.height / 2
-            capsule = glass
+            material = .glass
         case .reduced:
-            let opaque = NSView()
-            opaque.wantsLayer = true
-            opaque.layer?.cornerRadius = Self.height / 2
-            capsule = opaque
+            material = .opaque { native in
+                let current = DesignAppearance(native, contrast: contrast)
+                return (FabricColor.resolved(.floatingPillOpaque, in: current).color, FabricColor.resolved(.hairline, in: current).color)
+            }
         }
-        edge = transparency == .reduced ? InsideEdgeLayer() : nil
-        label.sizeToFit()
-        let width = (Self.padding * 2 + 16 + 6 + label.frame.width).rounded(.up)
-        super.init(frame: CGRect(x: 0, y: 0, width: width, height: Self.height))
-        capsule.frame = bounds
-        if let edge {
-            capsule.layer?.addSublayer(edge)
-        }
-        applyColours(in: appearance)
-        addSubview(capsule)
-        let content = NSView(frame: bounds)
-        symbol.frame = CGRect(x: Self.padding, y: (Self.height - 16) / 2, width: 16, height: 16)
-        label.frame.origin = CGPoint(x: Self.padding + 16 + 6, y: ((Self.height - label.frame.height) / 2).rounded())
-        content.addSubview(symbol)
-        content.addSubview(label)
-        if let glass = capsule as? NSGlassEffectView {
-            glass.contentView = content
-        } else {
-            capsule.addSubview(content)
-        }
-        setAccessibilityElement(false)
+        super.init(text: text, font: FabricFont.font(size: 13, weight: .semibold, design: .standard),
+                   image: FabricSymbol.image(SymbolUse(toast.symbol, 13)), ink: FabricColor.color(.glassLabel),
+                   material: material, initialAppearance: appearance.appearance)
         pointerHover.install(on: self)
     }
 
-    /// Toasts are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
+    /// The window creates the toast with its current display options.
+    package required init?(coder: NSCoder) { nil }
 
-    /// Re-resolves the opaque form's colours in the appearance the toast now draws in.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours(in: DesignAppearance(effectiveAppearance, contrast: contrast))
-    }
-
-    /// The opaque form's fill and edge in `appearance`; glass takes its own.
-    private func applyColours(in appearance: DesignAppearance) {
-        guard let edge else {
-            return
-        }
-        capsule.layer?.backgroundColor = FabricColor.resolved(.floatingPillOpaque, in: appearance).color.cgColor
-        edge.place(in: capsule.bounds, radius: Self.height / 2, width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
-    }
-
-    /// The capsule's height.
-    package static let height: CGFloat = 28
-    /// The horizontal padding.
-    package static let padding: CGFloat = 12
     /// How long a toast stays (C70: 2.5 s, paused while the pointer is over it).
     package static let onScreen: Duration = .milliseconds(2_500)
     /// The gap above the composer or join bar.
     package static let aboveComposer: CGFloat = 12
-
-    /// A toast never takes focus.
-    override package var acceptsFirstResponder: Bool {
-        false
-    }
 }
 
 /// The only actions that show a toast (C70, `toastsOnlyForTheListedActions`). Errors are never toasts.

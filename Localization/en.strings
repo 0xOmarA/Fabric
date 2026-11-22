@@ -99,6 +99,13 @@
 /* @args room:user, count:int */
 "roomSummary" = "New messages in %1$@: %2$d";
 
+/* Body of a catch-up summary when some of the new messages mentioned the user. */
+/* @args room:user, count:int, mentions:int */
+"roomSummaryWithMentions" = "New messages in %1$@: %2$d, including %3$d mentions";
+
+/* Additional line of a catch-up summary when more messages may be in a gap. */
+"roomSummaryMoreMessages" = "More messages";
+
 /* Body of the notification for a request to verify another of the account's own devices. */
 "verificationRequestOwnDevice" = "Another of your devices wants to verify";
 
@@ -1750,6 +1757,12 @@
 /* The line under Lock Account. */
 "serverAdminLockLine" = "A locked account can't be used until it's unlocked.";
 
+/* Progress while the server settles a confirmed suspension change. */
+"serverAdminUpdatingSuspension" = "Updating suspension…";
+
+/* Progress while the server settles a confirmed lock change. */
+"serverAdminUpdatingLock" = "Updating lock…";
+
 /* The caption over a person's sessions in Server Administration. */
 "serverAdminSessions" = "Sessions";
 
@@ -1769,6 +1782,9 @@
 
 /* The button that closes Server Administration. */
 "serverAdminDone" = "Done";
+
+/* The footer when the selected account is offline. */
+"serverAdminOffline" = "You’re offline. Reconnect to administer this account.";
 
 /* What is said when the server refuses an administration read or change. */
 "serverAdminRefused" = "Your server refused this. Only its administrators can do it, and not to another administrator.";
@@ -2635,6 +2651,13 @@
 "composerReplyNotSent" = "Your reply from a notification wasn't sent. It's here, ready to send.";
 /* The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to). */
 "composerForwardNoDestination" = "The message wasn't forwarded because none of your conversations can take it right now.";
+
+/* Forward retry when the selected conversation is no longer eligible. */
+"forwardDestinationUnavailable" = "The message wasn't forwarded because the selected conversation can't take it right now.";
+
+/* The existing explanation and the confirmed destination of a failed forward in the sidebar. */
+/* @args reason:text, destination:text */
+"forwardFailureWithDestination" = "%1$@ The destination was %2$@.";
 
 /* Button that sends an unknown slash command as ordinary text. */
 "composerSendAsText" = "Send as Text";

@@ -548,8 +548,8 @@ extension MainWindowController {
     }
 
     /// After a withdrawn request or a declined invitation: removes `room` from this account's history, returns to the
-    /// conversation before it when it is still shown and no newer navigation started, and confirms with `toast`.
-    func completeDeparture(from room: RoomId, in session: AccountSession, navigation: Int, toast: Toast) {
+    /// conversation before it when it is still shown and no newer navigation started, and shows an optional confirmation.
+    func completeDeparture(from room: RoomId, in session: AccountSession, navigation: Int, toast: Toast?) {
         let account = session.surface.key
         histories[account]?.removeVisits(to: room)
         guard self.session === session else {
@@ -563,7 +563,7 @@ extension MainWindowController {
                 session.showNoRoom()
             }
         }
-        showToast(toast)
+        if let toast { showToast(toast) }
     }
 
     // MARK: Building

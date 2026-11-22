@@ -49,7 +49,7 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
             return NotificationsBannerContent(
                 sentence: sentence, link: link, fix: fix, glyph: "\u{1F512}",
                 sidebarSentence: recovery ? BannerCopy.recoverySidebar : nil, sidebarDismissal: dismissal, sidebarWrapsFullText: recovery)
-        case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved:
+        case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved, .forwardFailure:
             return nil
         }
     }

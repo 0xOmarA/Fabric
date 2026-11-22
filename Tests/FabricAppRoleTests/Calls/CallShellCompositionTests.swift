@@ -188,12 +188,14 @@ struct CallShellCompositionTests {
         let first = try #require(menu.items.firstIndex { $0.title == SceneCapture.cameras[0].name })
         menu.performActionForItem(at: first)
         let chosen = calls.devices.camera
+        let kept = open.scene.preferences.pinnedCamera
         await calls.registry.hangUp(in: room)
         await open.close()
 
         // Assert
         #expect(Array(titles.suffix(3)) == ["System default camera"] + SceneCapture.cameras.map(\.name), "\(titles)")
         #expect(chosen == .pinned(uniqueID: SceneCapture.cameras[0].uniqueID))
+        #expect(kept == SceneCapture.cameras[0].uniqueID)
     }
 
     /// The privacy setting's refusal of a share asks to open System Settings, and Open System Settings goes to the

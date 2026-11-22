@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 @testable import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStore
@@ -30,7 +31,8 @@ struct InvitationFloodTests {
     }
 
     /// Block… on the bar, confirmed: the inviter's ID is in the question, the ignore list written holds them, and the
-    /// invitation is declined; the bar offers Decline, Block… and Accept in that order.
+    /// invitation is declined; the bar offers Decline, Block… and Accept in that order. Once the server takes the
+    /// decline, the former conversation and its visit are restored.
     @Test func blockOnTheBarIgnoresTheInviterAndDeclines() async throws {
         // Arrange
         let room = try RoomId("!flood:evil.test")
@@ -44,8 +46,11 @@ struct InvitationFloodTests {
         transport.answer(.put, Self.ignoreList, status: 200, body: "{}")
         transport.answer(.post, "/_matrix/client/v3/rooms/!flood:evil.test/leave", status: 200, body: "{}")
         await open.waitUntilOwned()
+        let previous = try #require(open.rooms.first)
+        await open.openRoom(previous)
+        await open.scene.settle { open.window.history.current?.room == previous }
         await open.openRoom(room)
-        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.block) == true }
+        await open.scene.settle { open.window.history.current?.room == room && open.window.pane.standingBar?.shown.buttons.contains(.block) == true }
         let bar = try #require(open.window.pane.standingBar)
         bar.layoutSubtreeIfNeeded()
         let buttons: [NSButton] = [bar.declineButton, bar.blockButton, bar.acceptButton]
@@ -53,10 +58,13 @@ struct InvitationFloodTests {
 
         // Act
         bar.block(nil)
-        await open.scene.settled { await open.session.standingActionsSettled() }
         await open.scene.settle { transport.count(.post, "/_matrix/client/v3/rooms/!flood:evil.test/leave") == 1 }
+        try await open.scene.leave(room, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
+        await open.scene.settle { open.session.shownRoom == previous }
         let question = open.scene.prompts.confirmations.last
         let ignored = transport.requests(.put, Self.ignoreList).last.map { String(decoding: $0.body, as: UTF8.self) }
+        let history = open.window.history
+        let confirmation = open.window.toasts.showing?.label.stringValue
         await open.close()
 
         // Assert
@@ -64,6 +72,8 @@ struct InvitationFloodTests {
         #expect(question?.message.contains("@mallory:evil.test") == true, "\(String(describing: question))")
         #expect(ignored?.contains("@mallory:evil.test") == true, "\(ignored ?? "")")
         #expect(transport.count(.post, "/_matrix/client/v3/rooms/!flood:evil.test/leave") == 1)
+        #expect(history.current?.room == previous && !history.entries.contains { $0.room == room })
+        #expect(confirmation == "Invitation declined")
     }
 
     /// A refused block keeps the invitation, and the actions after each stage issue only the chosen command.
@@ -314,16 +324,19 @@ struct InvitationFloodTests {
         await open.scene.settle { transport.count(.post, path(failed)) == 2 }
         try await open.scene.leave(failed, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
         await open.scene.settled { await open.session.standingActionsSettled() }
-        if !useSummary { await open.scene.settle { open.session.shownRoom == previous } }
+        await open.scene.settle { open.session.shownRoom == previous }
         let after = (rooms + [new]).map { transport.count(.post, path($0)) }
         let shown = open.session.shownRoom
+        let history = open.window.history
+        let confirmationAfterRetry = open.window.toasts.showing?.label.stringValue
         await open.close()
 
         // Assert
         #expect(sent == [1, 1, 1] && keptMark && keptStanding)
         #expect(offers == [summary])
         #expect(after == [1, 2, 1, 0])
-        if !useSummary { #expect(shown == previous) }
+        #expect(shown == previous && history.current?.room == previous && !history.entries.contains { $0.room == failed })
+        #expect(confirmationAfterRetry == "Invitation declined")
     }
 
     /// An invitation whose stripped state names no inviter offers nothing to block: its bar has Decline and Accept, and

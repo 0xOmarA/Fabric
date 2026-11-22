@@ -114,7 +114,7 @@
       "Sources/FabricComponents/Controls/TextField.swift",
       "Sources/FabricComponents/Forms/AppKitFormLayout.swift"
     ],
-    "call": "\\b(?:TextFieldEditor|TextFieldChrome|AppKitFormLayout\\.installField)\\s*\\(",
+    "call": "\\b(?:TextFieldEditor|TextFieldChrome|PrefsTextArea|AppKitFormLayout\\.installField)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]"
   },
   {
@@ -715,7 +715,7 @@
     "owners": [
       "Sources/FabricComponents/Forms/SettingsWindowLayout.swift"
     ],
-    "call": "\\b(?:SettingsPaneLayout|SettingsWindowLayout\\.install(?:Columns|Title))\\s*\\(",
+    "call": "\\b(?:SettingsPaneLayout|SettingsWindowLayout\\.(?:configure|install(?:Columns|Title)))\\s*\\(",
     "bypass": "\\b(?:enum|struct)\\s+(?:SettingsColumnMetrics|\\w*SettingsPaneLayout)\\s*[<:{]"
   },
   {
@@ -2896,5 +2896,53 @@
     ],
     "call": "\\bInlineCodeChip\\s*\\.\\s*draw\\s*\\(",
     "bypass": "\\b(?:struct|enum|class)\\s+InlineCodeChip\\b"
+  },
+  {
+    "name": "AppKitFormAccessoryRows",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormAccessoryRows.swift"
+    ],
+    "call": "\\bAppKitFormAccessoryRows\\.install(?:Reason|Request)\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitFormAccessoryRows\\s*[:{]"
+  },
+  {
+    "name": "FormLabelAccessoryRow",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormAccessoryRows.swift"
+    ],
+    "call": "\\bFormLabelAccessoryRow\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormLabelAccessoryRow\\s*[<:{]"
+  },
+  {
+    "name": "AppKitContentCardView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitContentCardView.swift"
+    ],
+    "call": "\\b(?:AppKitContentCardView\\s*\\(|class\\s+\\w+\\s*:\\s*AppKitContentCardView\\b)",
+    "bypass": "\\bclass\\s+\\w*AppKitContentCardView\\s*[:{]"
+  },
+  {
+    "name": "AppKitSheetTabsView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSheetTabsView.swift"
+    ],
+    "call": "\\b(?:AppKitSheetTabsView\\s*\\(|class\\s+\\w+\\s*:\\s*AppKitSheetTabsView\\b)",
+    "bypass": "\\bclass\\s+\\w*AppKitSheetTabsView\\s*[:{]"
+  },
+  {
+    "name": "AppKitToastView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitToastView.swift"
+    ],
+    "call": "\\b(?:AppKitToastView\\s*\\(|class\\s+\\w+\\s*:\\s*AppKitToastView\\b)",
+    "bypass": "\\bclass\\s+\\w*AppKitToastView\\s*[:{]"
+  },
+  {
+    "name": "AppKitFormMetadataView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitFormMetadataView.swift"
+    ],
+    "call": "\\bAppKitFormMetadataView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitFormMetadataView\\s*[:{]"
   }
 ]
