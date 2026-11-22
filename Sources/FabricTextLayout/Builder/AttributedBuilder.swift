@@ -65,8 +65,11 @@ struct DocumentWriter {
 
     /// The body text attributes.
     var bodyAttributes: TextAttributes {
-        .plain(FontKey(family: .text, weight: .regular, slant: .upright, size: metrics.sheet.body?.pointSize ?? metrics.base))
+        .plain(FontKey(family: .text, weight: .regular, slant: bodySlant, size: metrics.sheet.body?.pointSize ?? metrics.base))
     }
+
+    /// The inherited slant of ordinary text, including headings inside an action.
+    private var bodySlant: FontSlant { metrics.sheet.body?.italic == true ? .italic : .upright }
 
     /// Writes blocks in `context`; each block after the first of a sequence gets the block spacing.
     mutating func blocks(_ blocks: [RichBlock], in context: BlockContext) {
@@ -83,7 +86,7 @@ struct DocumentWriter {
             inlines(content, bodyAttributes)
             close(context.format(.text))
         case .heading(let level, let content):
-            let font = FontKey(family: .text, weight: .bold, slant: .upright, size: metrics.headingSize(level))
+            let font = FontKey(family: .text, weight: .bold, slant: bodySlant, size: metrics.headingSize(level))
             inlines(content, .plain(font))
             close(context.format(.text))
         case .quote(let inner):

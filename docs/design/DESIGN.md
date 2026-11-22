@@ -4700,7 +4700,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Spoilers (`data-mx-spoiler`): an opaque rounded fill in `metaText` over
   the hidden span until clicked (ES); the reason, when sent, shows before
   the fill in `metaText`.
-- Emotes (`m.emote`): italic 14 pt "Alice waves" with the sender's display
+- Emotes (`m.emote`): italic 15 pt "Alice waves" with the sender's display
   name as the first word, in a normal row (a continuation when in a run).
 - Notices (`m.notice`): the text in `metaText`.
 - Emoji-only: a message made only of one to three emoji or emotes, nothing
