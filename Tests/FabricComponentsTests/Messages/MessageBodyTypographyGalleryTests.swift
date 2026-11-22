@@ -33,6 +33,7 @@ struct MessageBodyTypographyGalleryTests {
         let headings = try Self.prepare(RichContent.document(html: "<h1>Heading one</h1><h2>Heading two</h2><h3>Heading three</h3>"))
         let one = try Self.prepare("🎉")
         let three = try Self.prepare("🎉 🪁 🌿")
+        let touching = try Self.prepare("🎉🪁🌿")
         let four = try Self.prepare("🎉 🪁 🌿 🌙")
         let mixed = try Self.prepare(RichContent.document(html: "<p>🎉 <img data-mx-emoticon src='mxc://example.org/tern' alt=':tern:'></p>"))
         let view = Sample(rows: [headings, one, three, four])
@@ -41,6 +42,7 @@ struct MessageBodyTypographyGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 320, height: 196), appearance: appearance) { _ in view })
         let headingFonts = headings.lines.compactMap(Self.firstFont)
         let emotes = mixed.decorations.filter { if case .inlineImage = $0.kind { true } else { false } }
+        let spaces = try #require(three.lines.first.map(Self.width)) - (try #require(touching.lines.first.map(Self.width)))
 
         // Assert
         try MessageGalleryPictures.save(bitmap, as: "message-typography-\(appearance)")
@@ -50,6 +52,12 @@ struct MessageBodyTypographyGalleryTests {
         #expect(three.lines.first.flatMap(Self.firstFont)?.pointSize == 28 && three.size.height == 34)
         #expect(four.size.height < three.size.height)
         #expect(emotes.flatMap(\.rects).map(\.height) == [28] && mixed.size.height == 34)
+        #expect(spaces > 0 && spaces < 2 * 28 * 0.4, "two spaces between jumbo emoji are text spaces, not emoji-face ems")
+    }
+
+    /// The typographic width of a measured line.
+    private static func width(_ line: PreparedLine) -> Double {
+        CTLineGetBoundsWithOptions(line.line, []).width
     }
 
     /// The first font Core Text uses in a measured line.

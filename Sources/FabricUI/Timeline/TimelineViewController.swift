@@ -166,6 +166,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var presentReactions: (@MainActor (ReactionsListController, NSView) -> Void)?
     /// The reactions list's popover, while it shows.
     var reactionsPopover: NSPopover?
+    /// The view the reactions popover springs from and the side it hangs on, kept to fit it again when the window
+    /// changes size (C-415).
+    var reactionsPlacement: (anchor: NSView, side: ReactionsPopoverPlacement.Side)?
     /// The row whose message menu card shows (C65): it keeps its hover look and the bar, ⋮ pressed, until the card goes.
     package internal(set) var menuItem: TimelineRowID?
     /// The message menu card showing, if one is.
@@ -505,6 +508,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         widthMayHaveChanged()
         placeHoverBar()
+        if resized { fitReactionsPopover() }
         if resized, !applyingUpdate, !displayed.isEmpty {
             // Rows a list that is not pinned to its newest row shows when it grows (a thread card opening) become visible
             // here, not by a scroll: their text is prepared and their media asked for now, so none shows an empty body.

@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 @testable import FabricAppRole
 import FabricCore
@@ -125,10 +126,11 @@ struct ClosedWindowsLetGoCompositionTests {
         #expect(kept == (true, true, true))
     }
 
-    /// First sign-in uses the existing controller and window for first run and the account that follows it.
+    /// First sign-in uses the existing controller and window for first run and the account that follows it. A guest's first
+    /// run shows its pages without reading the account's security, which this fixture does not answer.
     @Test func inlineFirstRunReusesTheWindowAndReleasesItsCoverOnDone() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         let window = open.window
         let original = try #require(window.window)
         let session = open.session

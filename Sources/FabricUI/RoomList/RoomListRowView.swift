@@ -605,6 +605,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         didSet { if isSelected != oldValue { restyle() } }
     }
 
+    /// The row draws its own selected plate and colours every part itself, so its parts keep the normal background
+    /// style: with the emphasized style AppKit drew the join-rule glyph white on the light selected plate whenever the
+    /// list had the keyboard, and the lock vanished.
+    package override var interiorBackgroundStyle: NSView.BackgroundStyle {
+        .normal
+    }
+
     /// Redraws selection when the table's emphasis changes.
     package override var isEmphasized: Bool {
         didSet {
@@ -673,7 +680,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         trailingViews = trailing.map { mark in
             let view = DecorativeImageView()
             view.image = FabricSymbol.image(SymbolUse(mark.symbol, FabricMetric.listValue(.listTrailingGlyph, listSize)))
-            view.contentTintColor = sidebarPalette.color(row == .unselected ? mark.role : Self.selectedTextRole(row), in: appearance)
+            view.contentTintColor = sidebarPalette.color(Self.markRole(mark, row: row), in: appearance)
             addSubview(view)
             return view
         }
@@ -740,6 +747,17 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         switch row {
         case .unselected: weight == .unread ? .listTextUnread : .listText
         case .selected, .selectedInactive: selectedTextRole(row)
+        }
+    }
+
+    /// A trailing mark's colour role: its own on an unselected row; on a selected row the selected text's, except a
+    /// failure, which keeps the failure colour the theme gives the selected pill, so it never reads as an ordinary
+    /// badge (C-400).
+    package static func markRole(_ mark: TrailingMark, row: MarkRow) -> ThemeColourRole {
+        switch (mark, row) {
+        case (_, .unselected): mark.role
+        case (.notDelivered, .selected), (.notDelivered, .selectedInactive): .listFailureOnSelected
+        default: selectedTextRole(row)
         }
     }
 
