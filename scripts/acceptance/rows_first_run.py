@@ -85,11 +85,14 @@ class Reading:
         self.way = ""
         self.seen = ""
         self.intervals: List[str] = []
+        self.navigated_after: Optional[float] = None
 
     def line(self) -> str:
         c = self.c
         kind = ("DM" if c["kind"] == "direct" else "room") + (" enc" if c["encrypted"] else "")
         when = f"{self.shown_after:.2f} s" if self.shown_after is not None else "never"
+        if self.navigated_after is not None:
+            when += f" (navigated {self.navigated_after:.2f} s)"
         notes = []
         if self.vanished:
             notes.append("VANISHED after being shown")
@@ -201,6 +204,12 @@ class Report:
                 continue
         return found
 
+    def navigated(self, room: str, since: int) -> Optional[int]:
+        """The stamp of the first navigation to `room` at or after `since`."""
+        return next((int(line["uptimeNanoseconds"]) for line in self.lines()
+                     if line.get("event") == "navigated" and (line.get("destination") or {}).get("room") == room
+                     and "uptimeNanoseconds" in line and int(line["uptimeNanoseconds"]) >= since), None)
+
     def rows(self, room: str, since: int) -> List[Tuple[int, int]]:
         return [(int(line["uptimeNanoseconds"]), int(line["messages"])) for line in self.lines()
                 if line.get("event") == "transcriptRows" and line.get("room") == room
@@ -224,6 +233,8 @@ def time_open(t: Row, app: kit.App, report: Report, c: Dict[str, Any], watch: An
         if shown:
             reading.shown_after = (shown[0][0] - started) / 1e9
             reading.count = shown[0][1]
+            navigated = report.navigated(room, started)
+            reading.navigated_after = (navigated - started) / 1e9 if navigated is not None else None
             break
         time.sleep(0.05)
     if reading.shown_after is not None:
