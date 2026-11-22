@@ -534,7 +534,7 @@ extension MainWindowController {
                 switch try await actions.leave(room) {
                 case .left:
                     if let self, let session {
-                        self.completeRequestWithdrawal(room, in: session, navigation: navigation)
+                        self.completeDeparture(from: room, in: session, navigation: navigation, toast: .joinRequestWithdrawn)
                     }
                 case .refused(let refusal):
                     ui.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
@@ -547,8 +547,9 @@ extension MainWindowController {
         }
     }
 
-    /// Removes the withdrawn request from this account's history without interrupting a newer navigation.
-    private func completeRequestWithdrawal(_ room: RoomId, in session: AccountSession, navigation: Int) {
+    /// After a withdrawn request or a declined invitation: removes `room` from this account's history, returns to the
+    /// conversation before it when it is still shown and no newer navigation started, and confirms with `toast`.
+    func completeDeparture(from room: RoomId, in session: AccountSession, navigation: Int, toast: Toast) {
         let account = session.surface.key
         histories[account]?.removeVisits(to: room)
         guard self.session === session else {
@@ -562,7 +563,7 @@ extension MainWindowController {
                 session.showNoRoom()
             }
         }
-        showToast(.joinRequestWithdrawn)
+        showToast(toast)
     }
 
     // MARK: Building

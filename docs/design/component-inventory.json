@@ -199,6 +199,22 @@
     }
   },
   {
+    "name": "FormSectionStack",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormSection.swift"
+    ],
+    "call": "\\b(?:FormSectionStack|PrefsSectionStack)\\s*(?:\\(|\\{)",
+    "bypass": "\\bstruct\\s+\\w*FormSectionStack\\s*[<:{]"
+  },
+  {
+    "name": "FormStatusAction",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormStatusAction.swift"
+    ],
+    "call": "\\bFormStatusAction\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormStatusAction\\s*[<:{]"
+  },
+  {
     "name": "LabeledFormRow",
     "owners": [
       "Sources/FabricComponents/Forms/LabeledFormRow.swift",
@@ -279,6 +295,14 @@
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 3,
       "Sources/FabricUI/RoomList/RoomListRowView.swift": 1
     }
+  },
+  {
+    "name": "InlineCodeChip",
+    "owners": [
+      "Sources/FabricComponents/Messages/InlineCodeChip.swift"
+    ],
+    "call": "\\bInlineCodeChip\\s*\\.\\s*draw\\s*\\(",
+    "bypass": "\\b(?:struct|enum|class)\\s+InlineCodeChip\\b"
   },
   {
     "name": "ReactionLayout",
@@ -677,6 +701,30 @@
     ],
     "call": "\\bSettingsAccountIdentity\\s*\\(",
     "bypass": "\\bstruct\\s+\\w*SettingsAccountIdentity\\b"
+  },
+  {
+    "name": "FormSheetHostingController",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormSheetHostingController.swift"
+    ],
+    "call": "\\bFormSheetHostingController\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*FormSheetHostingController\\s*[<:{]"
+  },
+  {
+    "name": "HostWindowReader",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormWindowBridge.swift"
+    ],
+    "call": "\\b(?:HostWindowReader|readFormWindow)\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*HostWindowReader\\s*[<:{]"
+  },
+  {
+    "name": "FormExplainedControl",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormExplainedControl.swift"
+    ],
+    "call": "\\bFormExplainedControl\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormExplainedControl\\s*[<:{]"
   },
   {
     "name": "FormTitleBar",
@@ -2833,5 +2881,13 @@
     ],
     "call": "\\bAppKitMenuCardSurface\\.(?:install|draw)\\s*\\(",
     "bypass": "\\b(?:enum|struct|class)\\s+\\w*AppKitMenuCardSurface\\s*[:{]"
+  },
+  {
+    "name": "CallMenuStatusRow",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallMenuStatusRow.swift"
+    ],
+    "call": "\\bCallMenuStatusRow\\s*\\.\\s*item\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*CallMenuStatusRow\\s*:"
   }
 ]

@@ -18,6 +18,8 @@ nonisolated package enum CapturePermissionState: Sendable, Hashable {
 nonisolated package enum MediaCacheUse: Sendable, Hashable {
     /// Being measured.
     case measuring
+    /// The user confirmed a clear that is still in progress.
+    case clearing
     /// Measured, in bytes.
     case measured(Int64)
     /// The size could not be read.

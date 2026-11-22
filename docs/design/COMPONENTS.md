@@ -404,6 +404,11 @@ shortens the display names before drawing. VoiceOver gets both the full caller n
 shown. A room without permission to answer gets a single response in the trailing position. The panel enters with a
 12 pt rise and fades out on dismissal. Reduce Motion uses opacity alone.
 
+## Call device menus
+
+`CallMenuStatusRow` supplies legible, noninteractive facts about the microphone and speaker defaults and camera availability.
+The native menu retains its choice actions and puts its top below the painted call stage.
+
 ## Call keypad
 
 `CallKeypadView` places the twelve native telephone keys on an opaque popover field. Each key keeps its 52 pt hit area
@@ -518,6 +523,21 @@ carries the inline image and link help while leaving the message text reachable.
 `MessageBodyInk` paints the measured transcript line, formula, inline image, selection and marks. `MessageMediaTile`
 lays out the loading, failed, picture and video states without taking over requests or playback. `MessagePicturePlayButton`
 draws the native play action for a still animation.
+
+## Transcript placement
+
+A message component measures its part at the text column width supplied by the
+transcript. One row measurement supplies the native table's height and the
+geometry for the row's text, decorations, and action targets. Intrinsic-size
+parts such as reactions, sender warnings, and previews take part in the same
+width pass.
+
+The viewport controller places and clips rows and overlays and restores the
+reading anchor after layout. Component updates supply their new measurements.
+The viewport keeps the same visible row and offset while reading, or the live
+end while following. A cold opening can choose the first unread row once unread
+state is known and before the reader scrolls or types. A receipt that moves the
+New line leaves a reader at the live end.
 
 ## How far the kit reaches
 

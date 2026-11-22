@@ -628,6 +628,22 @@
 /* The microphone menu's one entry: calls use the Mac's default microphone. */
 "callDefaultMicrophone" = "System default microphone";
 
+/* The audio output heading in the call's native More menu. */
+"callSpeakerSection" = "Speaker";
+
+/* The call's audio output follows the system's current choice. */
+"callDefaultSpeaker" = "System default speaker";
+
+/* Where the microphone and speaker used by calls can be changed. */
+"callAudioSettings" = "Change audio devices in System Settings → Sound";
+
+/* The saved camera is absent, so System Default is in use for the next call. */
+"callSavedCameraDisconnected" = "Saved camera is disconnected";
+
+/* A qualifier for cameras with the same display name. */
+/* @args name:user, number:int */
+"callNumberedCamera" = "%1$@ (%2$d)";
+
 /* Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu. */
 "callChooseMicrophone" = "Choose Microphone";
 
@@ -5220,6 +5236,15 @@
 /* Sentence under the title of an empty results page while older history is still downloading. */
 "searchPageNothingYetHint" = "More results will appear as older messages finish downloading.";
 
+/* Title after an incomplete message search returns no results. */
+"searchPagePartialEmpty" = "No matches in the history searched";
+
+/* Sentence explaining the coverage of an incomplete message search. */
+"searchPagePartialEmptyHint" = "Search checked the messages available on this Mac. Some history hasn't been searched.";
+
+/* Why the explicit server search action is unavailable while the account is offline. */
+"searchPageOlderOffline" = "Go online to search older messages on the server.";
+
 /* Results page when a person filter names nobody (S7). */
 /* @args name:user */
 "searchPageNoPerson" = "No person named “%1$@”";
@@ -5628,6 +5653,9 @@
 
 /* Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70). */
 "designToastJoinRequestWithdrawn" = "Join request withdrawn";
+
+/* Confirms that the server took a declined invitation, after its room leaves the window (DESIGN.md C70). */
+"designToastInvitationDeclined" = "Invitation declined";
 
 /* The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page). */
 "designLockedHeadline" = "Your Account Is Locked";
@@ -6505,6 +6533,9 @@
 /* Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself. */
 /* @args megabytes:int */
 "settingsDownloadUpTo" = "Up to %1$d MB";
+
+/* Settings › Messages & Media: progress after the user confirms clearing downloaded files. */
+"settingsMediaCacheClearing" = "Clearing the media cache…";
 
 /* Settings › Messages & Media: the media cache line while its size is measured. */
 "settingsMediaCacheMeasuring" = "Measuring the media cache…";
