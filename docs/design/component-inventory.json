@@ -1889,10 +1889,9 @@
   {
     "name": "SidebarFrameClip",
     "owners": [
-      "Sources/FabricComponents/Shell/SidebarFrameClip.swift",
-      "Sources/FabricUI/Shell/ShellRootController.swift"
+      "Sources/FabricComponents/Shell/SidebarFrameClip.swift"
     ],
-    "call": "\\b(?:SidebarFrameClip|ListPaneController)\\s*\\(",
+    "call": "\\bSidebarFrameClip\\s*\\(",
     "bypass": "\\bclass\\s+(?:SidebarFrameClip|PaneClipView)\\s*[:{]"
   },
   {
