@@ -9,27 +9,21 @@ import Testing
 struct SheetRefitGalleryTests {
     /// Fields or a refusal line appearing grow the attached window to the form; their going shrinks it back, for a
     /// fitted form (Change Password) and a bounded review (Set Up Recovery) alike.
+    /// A SwiftUI `.sheet` keeps its presented size after it appears; the plain host must not resize the window either.
+    /// The sheet reports its parent rather than being attached on the window server, so the test needs no screen.
     @Test(arguments: [SheetBodyFit.fitted, .settingsReview])
     func anAttachedSheetFollowsItsFields(fit: SheetBodyFit) async throws {
         // Arrange
         let model = Choice()
         let host = NSHostingView(rootView: Sample(choice: model, fit: fit))
-        // A SwiftUI `.sheet` keeps its presented size after it appears; the plain host must not resize the window either.
         host.sizingOptions = []
         let start = Self.measure(model, fit: fit)
-        let parent = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 780, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
-        let sheet = NSWindow(contentRect: CGRect(origin: .zero, size: start), styleMask: [.titled], backing: .buffered, defer: false)
-        parent.isReleasedWhenClosed = false
-        sheet.isReleasedWhenClosed = false
+        let parent = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 780, height: 640), styleMask: [.titled], backing: .buffered, defer: true)
+        let sheet = AttachedSheetWindow(contentRect: CGRect(origin: .zero, size: start), styleMask: [.titled], backing: .buffered, defer: true)
+        sheet.reportedParent = parent
         sheet.contentView = host
-        parent.beginSheet(sheet, completionHandler: nil)
-        defer {
-            parent.endSheet(sheet)
-            sheet.close()
-            parent.close()
-        }
         await Self.settle(host)
-        let attached = sheet.sheetParent === parent
+        let atStart = Self.contentHeight(of: sheet)
 
         // Act
         model.passphrase = true
@@ -40,7 +34,7 @@ struct SheetRefitGalleryTests {
         let shrunk = (fit: Self.measure(model, fit: fit).height, window: Self.contentHeight(of: sheet))
 
         // Assert
-        #expect(attached)
+        #expect(abs(atStart - start.height) < 1)
         #expect(grown.fit > start.height + 40)
         #expect(abs(grown.window - grown.fit) < 1)
         #expect(abs(shrunk.fit - start.height) < 1)
@@ -57,11 +51,23 @@ struct SheetRefitGalleryTests {
         window.contentRect(forFrameRect: window.frame).height
     }
 
-    /// Lays out `host` and lets the main queue run the deferred fit.
+    /// Lays out `host` and lets the main queue run the fit it deferred to its next turn.
     private static func settle(_ host: NSView) async {
         for _ in 0..<5 {
             host.layoutSubtreeIfNeeded()
-            try? await Task.sleep(for: .milliseconds(40))
+            await Task.yield()
+        }
+    }
+
+    /// A sheet window that reports its parent as attached without asking the window server to attach it: the shell
+    /// refits only a window with a sheet parent.
+    private final class AttachedSheetWindow: NSWindow {
+        /// The window reported as the sheet's parent.
+        var reportedParent: NSWindow?
+
+        /// The reported parent.
+        override var sheetParent: NSWindow? {
+            reportedParent
         }
     }
 
