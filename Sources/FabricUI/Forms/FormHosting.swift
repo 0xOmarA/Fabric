@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricComponents
 package import AppKit
 package import Foundation
 package import FabricPresentation
@@ -69,7 +70,7 @@ package enum FormHosting {
     ) -> NSViewController {
         let controller = FormSheetHostingController(
             rootView: VerificationSheetView(model: model, cameras: cameras, avatars: avatars, resolve: resolve, close: close),
-            title: model.title, drawsTitleBar: true)
+            title: model.title, titleBarFill: { FabricColor.color(.cardBackground) })
         model.titleChanged = { [weak controller] name in controller?.nameSheet(name) }
         return controller
     }
@@ -135,13 +136,13 @@ package enum FormHosting {
 
     /// The report form, with the target's title in the in-sheet header and the window's accessibility name.
     package static func report(_ model: ReportModel, subject: ReportSubject, avatars: (any RoomAvatarImages)? = nil, close: @escaping () -> Void) -> NSViewController {
-        FormSheetHostingController(rootView: ReportView(model: model, subject: subject, avatars: avatars, close: close), title: subject.title, drawsTitleBar: true)
+        FormSheetHostingController(rootView: ReportView(model: model, subject: subject, avatars: avatars, close: close), title: subject.title, titleBarFill: { FabricColor.color(.cardBackground) })
     }
 
     /// A conversation's Activity sheet (DESIGN 3.8.8.5).
     package static func activityLines(_ model: ConversationActivityModel, close: @escaping () -> Void) -> NSViewController {
         FormSheetHostingController(
-            rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle(), drawsTitleBar: true
+            rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle(), titleBarFill: { FabricColor.color(.cardBackground) }
         )
     }
 

@@ -703,6 +703,30 @@
     "bypass": "\\bstruct\\s+\\w*SettingsAccountIdentity\\b"
   },
   {
+    "name": "FormSheetHostingController",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormSheetHostingController.swift"
+    ],
+    "call": "\\bFormSheetHostingController\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*FormSheetHostingController\\s*[<:{]"
+  },
+  {
+    "name": "HostWindowReader",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormWindowBridge.swift"
+    ],
+    "call": "\\b(?:HostWindowReader|readFormWindow)\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*HostWindowReader\\s*[<:{]"
+  },
+  {
+    "name": "FormExplainedControl",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormExplainedControl.swift"
+    ],
+    "call": "\\bFormExplainedControl\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormExplainedControl\\s*[<:{]"
+  },
+  {
     "name": "FormTitleBar",
     "owners": [
       "Sources/FabricComponents/Forms/FormTitleBar.swift"
