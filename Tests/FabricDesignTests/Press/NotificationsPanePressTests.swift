@@ -68,14 +68,14 @@ struct NotificationsPanePressTests {
         let text = DrawnTextReader.texts(of: window.window)
         let leading = Self.checkboxTop(NotificationCopy.onThisMac, in: window.window)
         let label = text.first { $0.text == NotificationCopy.privacy }?.frame
-        let choice = text.first { $0.text == NotificationCopy.privacy(.full) }?.frame
+        let choice = Self.markTop(NotificationCopy.privacy(.full), role: .radioButton, in: window.window)
 
         // Assert
         let checkTop = try #require(leading)
         let heading = try #require(label)
         let first = try #require(choice)
         #expect(heading.y - checkTop > 35)
-        #expect(first.y - (heading.y + heading.height) <= 14)
+        #expect(first - (heading.y + heading.height) <= 14)
     }
 
     /// A held write marks exactly the changed row while System Settings can still be opened.
@@ -148,15 +148,25 @@ struct NotificationsPanePressTests {
 
     /// Finds the native checkbox mark by its VoiceOver label. The visible title is hidden from the accessibility tree.
     private static func checkbox(_ label: String, in view: NSView) -> NSButton? {
-        if let button = view as? NSButton, button.accessibilityRole() == .checkBox, button.accessibilityLabel() == label {
+        mark(label, role: .checkBox, in: view)
+    }
+
+    /// Finds the native choice mark of `role` by its VoiceOver label.
+    private static func mark(_ label: String, role: NSAccessibility.Role, in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.accessibilityRole() == role, button.accessibilityLabel() == label {
             return button
         }
-        return view.subviews.lazy.compactMap { checkbox(label, in: $0) }.first
+        return view.subviews.lazy.compactMap { mark(label, role: role, in: $0) }.first
     }
 
     /// The checkbox mark's top in the same window coordinates as `DrawnTextReader`.
     private static func checkboxTop(_ label: String, in window: NSWindow) -> Double? {
-        guard let root = FrameView.of(window), let mark = checkbox(label, in: root) else {
+        markTop(label, role: .checkBox, in: window)
+    }
+
+    /// The top of the choice mark of `role` labelled `label`, in the same window coordinates as `DrawnTextReader`.
+    private static func markTop(_ label: String, role: NSAccessibility.Role, in window: NSWindow) -> Double? {
+        guard let root = FrameView.of(window), let mark = mark(label, role: role, in: root) else {
             return nil
         }
         return Double(root.bounds.height - mark.convert(mark.bounds, to: nil).maxY)
