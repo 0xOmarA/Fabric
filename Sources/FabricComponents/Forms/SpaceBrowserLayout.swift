@@ -75,6 +75,7 @@ package enum SpaceBrowserLayout {
             rule.trailingAnchor.constraint(equalTo: band.trailingAnchor),
             action.centerYAnchor.constraint(equalTo: band.centerYAnchor),
             action.trailingAnchor.constraint(equalTo: column.trailingAnchor),
+            action.leadingAnchor.constraint(greaterThanOrEqualTo: column.leadingAnchor),
             document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
             document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
