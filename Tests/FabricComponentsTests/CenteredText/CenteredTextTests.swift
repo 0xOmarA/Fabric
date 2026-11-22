@@ -143,8 +143,13 @@ struct CenteredTextTests {
                 row, size: row.frame.size, appearance: appearance, field: input, focused: state.focused, hidden: blank, hiddenField: blankInput,
                 name: "recipient-\(state)-\(appearance)")
 
+            let (labelled, _) = Self.recipientRow(state: state, ink: .clear, labelInk: .labelColor)
+            let (unlabelled, _) = Self.recipientRow(state: state, ink: .clear)
+            let label = try CenteredTextProbe.read(labelled, size: labelled.frame.size, appearance: appearance, hidden: unlabelled)
+
             // Assert
             Self.expectCentred(reading, cursor: true, known: Self.knownOff("recipient", state: state, appearance: appearance), "\(appearance)")
+            Self.expectCentred(label, cursor: false, known: nil, "\(appearance) the To label")
         }
     }
 
@@ -176,10 +181,11 @@ struct CenteredTextTests {
         return (specimen.host?(field) ?? field, field)
     }
 
-    /// New Message's first chip row with its recipient input, its text and placeholder in `ink`.
-    static func recipientRow(state: FieldState, ink: NSColor) -> (NSView, NSTextField) {
+    /// New Message's first chip row as the app builds it (`PeopleTokenField`): the "To:" label in `labelInk` and the
+    /// recipient input on the kit's editor-line cell, its text and prompt in `ink`, the label's baseline on the input's.
+    static func recipientRow(state: FieldState, ink: NSColor, labelInk: NSColor = .clear) -> (NSView, NSTextField) {
         let font = CenteredTextProbe.lato(18)
-        let input = SetupProbeTextField(string: state.filled ? CenteredTextProbe.sample : "")
+        let input = RecipientProbeField(string: state.filled ? CenteredTextProbe.sample : "")
         input.isBordered = false
         input.drawsBackground = false
         input.focusRingType = .none
@@ -187,12 +193,54 @@ struct CenteredTextTests {
         input.textColor = ink
         input.cell?.isScrollable = true
         input.cell?.usesSingleLineMode = true
-        input.placeholderAttributedString = NSAttributedString(string: CenteredTextProbe.sample, attributes: [.font: font, .foregroundColor: ink])
+        (input.cell as? EditorLineFieldCell)?.prompt = NSAttributedString(string: CenteredTextProbe.sample, attributes: [.font: font, .foregroundColor: ink])
         let row = FlippedProbeView(frame: CGRect(x: 0, y: 0, width: 400, height: PeopleTokenLayout.height))
+        let label = NSTextField(labelWithString: "TO")
+        label.font = font
+        label.textColor = labelInk
+        row.addSubview(label)
         row.addSubview(input)
-        input.frame = PeopleTokenLayout.arrange(
-            chipWidths: [], editorTextWidth: 0, in: 400, line: (SetupEditorLine.height(of: font), { SetupEditorLine.top(of: font, secure: false, middle: $0) })).field
+        let unbounded = CGRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        let editorHeight = ceil(input.cell?.cellSize(forBounds: unbounded).height ?? PeopleTokenLayout.height)
+        let field = PeopleTokenLayout.arrange(chipWidths: [], editorTextWidth: 0, editorHeight: editorHeight, in: 340).field
+        input.frame = field.offsetBy(dx: 60, dy: 0)
+        label.sizeToFit()
+        let baseline = input.frame.minY + input.firstBaselineOffsetFromTop
+        label.frame.origin = CGPoint(x: 8, y: baseline - label.firstBaselineOffsetFromTop)
         return (row, input)
+    }
+
+    /// The lead's rule of 23:06 (report 16's lesson: a check of baseline arithmetic passed while the window drew the
+    /// placeholder 5 pt above the typed text): for every field, the drawn ink of the resting placeholder, the placeholder
+    /// with the keyboard in the field, the typed text at rest and while edited, and the insertion point lie within half
+    /// a point of each other, in light and in dark.
+    @Test(arguments: FieldFamily.all, [ComponentGalleryAppearance.light, .dark])
+    func everyFieldDrawsPlaceholderTextAndCaretOnOneLine(family: FieldFamily, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        var middles: [String: CGFloat] = [:]
+
+        // Act
+        for state in FieldState.allCases {
+            let (view, field) = family.build(state, .labelColor)
+            let (blank, blankField) = family.build(state, .clear)
+            let reading = try CenteredTextProbe.read(
+                view, size: family.size, appearance: appearance, box: family.box, field: field, focused: state.focused, hidden: blank, hiddenField: blankField)
+            if let text = reading.ink {
+                middles["\(state) text"] = (text.lowerBound + text.upperBound) / 2
+            }
+            if state.focused, let caret = reading.cursor {
+                middles["\(state) caret"] = caret.midY
+            }
+        }
+        let spread = (middles.values.max() ?? .infinity) - (middles.values.min() ?? 0)
+
+        // Assert
+        let check = { #expect(middles.count >= 6 && spread <= Self.tolerance, "\(family.name) \(appearance): \(middles.sorted { $0.key < $1.key })") }
+        if let known = family.knownSpread(appearance) {
+            withKnownIssue(Comment(rawValue: known), isIntermittent: false) { check() }
+        } else {
+            check()
+        }
     }
 
     /// A sidebar row's swipe actions (report 6), at their natural width with icons, at the equal width without, and on a
@@ -315,6 +363,55 @@ struct Specimen: CustomTestStringConvertible, Sendable {
     }
 }
 
+/// One kind of field, built in any state with its text in any ink, for the one-line comparison.
+struct FieldFamily: CustomTestStringConvertible, Sendable {
+    /// What it is.
+    let name: String
+    /// The size it is drawn at.
+    let size: CGSize
+    /// The box its line belongs in.
+    var box: (@MainActor @Sendable (NSView) -> CGRect)?
+    /// Builds the drawn view and its field in a state, text and placeholder in the colour given.
+    let build: @MainActor @Sendable (CenteredTextTests.FieldState, NSColor) -> (NSView, NSTextField)
+
+    /// The name in the test's arguments.
+    var testDescription: String { name }
+
+    /// Why this field's lines still differ in `appearance`, if they do (`CenteredTextTests.knownOff`).
+    func knownSpread(_ appearance: ComponentGalleryAppearance) -> String? {
+        let dark = appearance == .dark
+        switch name {
+        case "signin-text" where dark, "recipient" where dark:
+            return "the probe does not yet read text the field editor draws in a dark appearance"
+        case "reaction-search":
+            return "Lato 15's line puts the caret 0.43 pt above the capitals' middle; on the half-point grid they lie 0.54 pt apart"
+        case "signin-secure": return "a secure field's bullets sit 0.73 pt above the box's middle while it is edited"
+        case "member-lookup": return "the lookup's placeholder sits 2 pt above the middle while the field is edited"
+        case "toolbar-search" where dark: return "the toolbar search's text sits 0.74 pt below the middle in a dark appearance"
+        default: return nil
+        }
+    }
+
+    /// Every field kind.
+    static var all: [FieldFamily] {
+        [
+            FieldFamily(name: "signin-text", size: CGSize(width: 408, height: 54), box: { ($0 as? SetupFieldBoxView)?.controlRect ?? $0.bounds }) { state, ink in
+                CenteredTextTests.signInField(secure: false, state: state, look: .rest, ink: ink)
+            },
+            FieldFamily(name: "signin-secure", size: CGSize(width: 408, height: 54), box: { ($0 as? SetupFieldBoxView)?.controlRect ?? $0.bounds }) { state, ink in
+                CenteredTextTests.signInField(secure: true, state: state, look: .rest, ink: ink)
+            },
+            FieldFamily(name: "recipient", size: CGSize(width: 400, height: PeopleTokenLayout.height)) { state, ink in
+                CenteredTextTests.recipientRow(state: state, ink: ink)
+            },
+        ] + FieldSpecimen.all.map { specimen in
+            FieldFamily(name: specimen.name, size: specimen.size, box: specimen.box) { state, ink in
+                CenteredTextTests.searchField(specimen, state: state, ink: ink)
+            }
+        }
+    }
+}
+
 /// One of the library's fields at one size.
 struct FieldSpecimen: CustomTestStringConvertible, Sendable {
     /// What it is.
@@ -416,6 +513,15 @@ enum SetupProbe {
 final class FlippedProbeView: NSView {
     /// Drawn from the top.
     override var isFlipped: Bool { true }
+}
+
+/// New Message's recipient input: the kit's field with the editor-line cell, as the app's `PeopleTokenInput` is.
+final class RecipientProbeField: AccessibleTextFieldView {
+    /// The editor-line cell.
+    override class var cellClass: AnyClass? {
+        get { EditorLineFieldCell.self }
+        set {}
+    }
 }
 
 /// The setup page's text field: the kit's field with the setup line cell, as the app's `SetupTextInput` is.

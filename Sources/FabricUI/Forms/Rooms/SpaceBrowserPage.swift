@@ -35,6 +35,10 @@ package final class SpaceBrowserPageController: NSViewController {
     package private(set) var roomRows: [RoomRowView] = []
     /// The stops the page linked last, in a window of its own.
     private var linkedStops: [NSView] = []
+    /// The scrolling documents watched so the key-view loop follows their rows (`PageKeyViews.watchDocuments`).
+    private var documentWatches: [NotificationObservation] = []
+    /// Extra layout passes asked for because the loop was linked over a stop not laid out yet (at most two in a row).
+    private var unsizedRelinks = 0
     /// Takes a child out of the space (3.16.5): each row's context menu offers Remove from Space while it is set, which
     /// the window does only for people whose power allows `m.space.child` in the space.
     package var remove: ((SpaceChild) -> Void)? {
@@ -138,7 +142,17 @@ package final class SpaceBrowserPageController: NSViewController {
             focusQuestion(question)
         }
         if placement != .page {
+            if documentWatches.isEmpty {
+                documentWatches = PageKeyViews.watchDocuments(in: view) { [weak self] in self?.view.needsLayout = true }
+            }
             linkedStops = PageKeyViews.link(view, replacing: linkedStops)
+            // A row built in this pass may not have its frame yet; its place in reading order comes from the next pass.
+            if linkedStops.contains(where: { $0.frame.isEmpty }), unsizedRelinks < 2 {
+                unsizedRelinks += 1
+                view.needsLayout = true
+            } else {
+                unsizedRelinks = 0
+            }
         }
     }
 
@@ -381,8 +395,6 @@ package final class SpaceBrowserPageController: NSViewController {
             trailing.append(spinner)
         } else if state.knocked.contains(child.id) || (child.knocked && !joined) {
             caption = FormsCopy.requestSent
-        } else if !joined && state.queued.contains(child.id) {
-            caption = FormsCopy.joinQueued
         } else if !joined {
             switch child.offer(in: model.space) {
             case .join: lit.append(button(FormsCopy.join, for: child, action: #selector(joinPressed(_:))))

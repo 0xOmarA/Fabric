@@ -54,7 +54,7 @@ struct ComposerLayoutTests {
     }
 
     /// Text pasted to 40 lines stops growing at 40 percent of the card and shows fewer lines than it holds; with the
-    /// reply, formatting and notice bands in a short card one full text line still shows, past the cap.
+    /// reply, formatting and notice bands in a short card three full text lines still show, past the cap (A117).
     @Test func composerGrowsThenScrollsAtItsCap() {
         // Arrange
         let tall: CGFloat = 822
@@ -69,8 +69,42 @@ struct ComposerLayoutTests {
         // Assert
         #expect(pasted.glass <= tall * 0.4 && pasted.visibleLines < 40 && pasted.visibleLines > 4)
         #expect(pastedShort.glass <= short * 0.4 && pastedShort.visibleLines < pasted.visibleLines)
-        #expect(crowded.visibleLines == 1)
-        #expect(crowded.glass == 36 + 48 + 39 + 8 + 22 + 9 + 40 as CGFloat)
+        #expect(crowded.visibleLines == 3)
+        #expect(crowded.glass == 36 + 48 + 39 + 8 + 3 * 22 + 9 + 40 as CGFloat)
+    }
+
+    /// A117: in the minimum window, where the 40 percent cap leaves less than one line beside the formatting bar, a
+    /// fourteen-line draft still shows three lines, and a two-line draft shows both.
+    @Test func longDraftShowsThreeLinesInTheMinimumWindow() {
+        // Arrange
+        let card: CGFloat = 300
+
+        // Act
+        let long = ComposerLayout.glassHeight(lines: 14, fillRows: [.formatting], chipRows: 0, cardHeight: card)
+        let short = ComposerLayout.glassHeight(lines: 2, fillRows: [.formatting], chipRows: 0, cardHeight: card)
+
+        // Assert
+        #expect(long == ComposerHeight(glass: 118 + 2 * 22, visibleLines: 3))
+        #expect(short == ComposerHeight(glass: 118 + 22, visibleLines: 2))
+    }
+
+    /// A118: fourteen lines laid out at the editor's 20.5 pt pitch show as many whole lines as the cap allows (seven in
+    /// the 144 pt a 600 pt card leaves beside the bar), and the text area ends at the last shown line's bottom, never
+    /// inside the next line; at the minimum window three show.
+    @Test func longDraftShowsWholeLinesOnly() {
+        // Arrange
+        let bottoms = (1...14).map { CGFloat($0) * 20.5 }
+        let fixed = ComposerLayout.glassHeight(lines: 1, fillRows: [.formatting], chipRows: 0, cardHeight: 900).glass - 22
+
+        // Act
+        let tall = ComposerLayout.glassHeight(lineBottoms: bottoms, fillRows: [.formatting], chipRows: 0, cardHeight: 600)
+        let minimum = ComposerLayout.glassHeight(lineBottoms: bottoms, fillRows: [.formatting], chipRows: 0, cardHeight: 300)
+        let one = ComposerLayout.glassHeight(lineBottoms: [20.5], fillRows: [.formatting], chipRows: 0, cardHeight: 600)
+
+        // Assert
+        #expect(tall.visibleLines == 7 && tall.glass - fixed == 7 * 20.5)
+        #expect(minimum.visibleLines == 3 && minimum.glass - fixed == 3 * 20.5)
+        #expect(one == ComposerHeight(glass: 118, visibleLines: 1))
     }
 
     /// Three chips wrap into the band's rows by width; ten chips need more rows than the band shows, so the band
@@ -115,7 +149,7 @@ struct SuggestionPlacementTests {
                 }
                 #expect(people?.height == 8 * 32 as CGFloat)
                 #expect(people?.width == min(320, composer.width))
-                #expect(commands?.width == min(380, composer.width))
+                #expect(commands?.width == min(480, composer.width))
             }
         }
     }
@@ -299,6 +333,41 @@ struct ComposerSurfaceTests {
         surface.layoutSubtreeIfNeeded()
     }
 
+    /// B-121, B-112: the gray Send of an empty draft keeps the arrow and its rest face under the pointer; once the draft
+    /// can be sent, Send shows the hand and its green darkens a step on hover and two while pressed.
+    @Test func sendReactsToThePointerOnlyWhenItCanSend() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = Self.surface(fixture)
+        let send = surface.sendButton
+        let frame = send.convert(send.bounds, to: nil)
+        let middle = CGPoint(x: frame.midX, y: frame.midY)
+        send.setHovered(true)
+        let idle = (hand: send.pointerHand.shape(at: middle), face: Self.sendFace(send))
+        send.setHovered(false)
+
+        // Act
+        fixture.controller.textView.insertText("ready", replacementRange: NSRange(location: 0, length: 0))
+        Self.lay(surface)
+        let resting = Self.sendFace(send)
+        send.setHovered(true)
+        let ready = (hand: send.pointerHand.shape(at: middle), face: Self.sendFace(send))
+
+        // Assert
+        #expect(idle.hand == .arrow && idle.face == nil)
+        #expect(send.isTinted && resting == .rest)
+        #expect(ready.hand == .pointingHand && ready.face == .hovered)
+    }
+
+    /// The green state Send draws, or nil while it draws no fill.
+    static func sendFace(_ send: ComposerSendButton) -> ContentButtonState? {
+        let drawn =
+            send.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first { !$0.isHidden && $0.fillColor != nil && !($0 is ComponentInsideEdgeLayer) && !($0 is ComponentFocusHaloLayer) }?.fillColor
+            ?? send.layer?.backgroundColor
+        let appearance = DesignAppearance(send.effectiveAppearance)
+        return ContentButtonState.allCases.first { ContentButtonLook.fill(of: .green, in: $0, appearance: appearance)?.cgColor == drawn }
+    }
+
     /// One container, one glass view and no other glass: Send and every part inside are plain, never a glass view or a
     /// glass bezel of their own.
     @Test func composerIsOneGlassShape() {
@@ -333,7 +402,7 @@ struct ComposerSurfaceTests {
     /// bottom, 118 pt with the formatting bar; the bar's band on top with Bold 8 pt in; the text 13 pt in under the bar
     /// (the placeholder's label frame 2 pt wider each side, as a label insets its text); the tool row along the bottom
     /// with + 9 pt in, the rule before Commands and Send 32 x 28 pt 6 pt from the trailing edge; the strip 4 pt under the
-    /// box. A second line adds 22 pt; hiding the bar takes the box to 80 pt.
+    /// box. A second line adds its laid-out height (A118); hiding the bar takes a one-line box to 80 pt.
     @Test func composerGeometryMatchesSpec() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -348,6 +417,7 @@ struct ComposerSurfaceTests {
         fixture.controller.textView.insertText("first line\nsecond line", replacementRange: NSRange(location: 0, length: 0))
         Self.lay(surface)
         let twoLines = (glass: surface.glassContainer.frame, send: surface.sendButton.frame)
+        let secondLineBottom = try checked(1, of: fixture.controller.textView.lineBottoms(width: 834), "the laid-out lines")
         surface.setFormattingShown(false)
         Self.lay(surface)
 
@@ -363,9 +433,10 @@ struct ComposerSurfaceTests {
         #expect(shown.commands == CGRect(x: 150, y: 84, width: 28, height: 28))
         #expect(shown.send == CGRect(x: 822, y: 84, width: 32, height: 28))
         #expect(shown.strip == CGRect(x: 0, y: 122, width: 900, height: 16))
-        #expect(twoLines.glass.height == 118 + 22 as CGFloat)
-        #expect(twoLines.send.minY == 84 + 22 as CGFloat)
-        #expect(surface.glassContainer.frame.height == 80 + 22 as CGFloat)
+        #expect((40...44).contains(secondLineBottom))
+        #expect(twoLines.glass.height == 118 - 22 + secondLineBottom)
+        #expect(twoLines.send.minY == 84 - 22 + secondLineBottom)
+        #expect(surface.glassContainer.frame.height == 80 - 22 + secondLineBottom)
         #expect(surface.formattingRow.isHidden)
     }
 

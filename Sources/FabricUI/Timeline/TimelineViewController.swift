@@ -166,6 +166,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var presentReactions: (@MainActor (ReactionsListController, NSView) -> Void)?
     /// The reactions list's popover, while it shows.
     var reactionsPopover: NSPopover?
+    /// The view the reactions popover springs from and the side it hangs on, kept to fit it again when the window
+    /// changes size (C-415).
+    var reactionsPlacement: (anchor: NSView, side: ReactionsPopoverPlacement.Side)?
     /// The row whose message menu card shows (C65): it keeps its hover look and the bar, ⋮ pressed, until the card goes.
     package internal(set) var menuItem: TimelineRowID?
     /// The message menu card showing, if one is.
@@ -353,6 +356,30 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var repeatedRowsReported = false
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
     package let jumpStatus = TimelineJumpStatusView(retryTitle: L10n.timelineJumpTryAgain(), ink: FabricColor.color(.metaText))
+    /// What the conversation's transcript says while it has no row to show: its messages loading, or why they could not
+    /// be loaded, with Retry (`TranscriptLoadState`).
+    package let loadState = TranscriptLoadStateView(
+        font: FabricFont.font(.prefsDescription), ink: FabricColor.color(.fixed(.metaText)), arcInk: { _ in FabricColor.color(.fixed(.metaText)) })
+    /// C38's clear first 150 ms before the waiting line shows.
+    let loadStateDelay = ModelTasks()
+    /// The load state the transcript's model asks for, which `loadState` shows once its delay has passed.
+    var wantedLoadState = TranscriptLoadState.hidden
+    /// Whether messages the model cannot bring itself may still arrive (the account is a member and sync delivers them):
+    /// the host turns it off while the conversation shows an invitation or another standing in place of its composer,
+    /// so a transcript with nothing to bring does not say it is loading.
+    package var expectsArrivals = true {
+        didSet {
+            if expectsArrivals != oldValue {
+                updateLoadStateForArrivals()
+            }
+        }
+    }
+    /// Says again what the transcript is waiting for, once whether messages may still arrive has changed.
+    private func updateLoadStateForArrivals() {
+        if let model {
+            updateLoadState(of: model)
+        }
+    }
     /// The custom rotors, retained for the table.
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.
@@ -450,6 +477,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         container.addSubview(stickyDate)
         jumpStatus.retry.target = self
         jumpStatus.retry.action = #selector(retryJump(_:))
+        container.addSubview(loadState)
         container.addSubview(jumpStatus)
         installHoverBar(in: container)
         view = container
@@ -494,6 +522,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let pinned = resized && isPinnedToLiveEdge
         scrollView.frame = frame
         jumpStatus.frame = frame
+        loadState.frame = frame
         if pinned {
             scrollView.tile()
             scrollToLiveEdge()
@@ -505,6 +534,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         widthMayHaveChanged()
         placeHoverBar()
+        if resized { fitReactionsPopover() }
         if resized, !applyingUpdate, !displayed.isEmpty {
             // Rows a list that is not pinned to its newest row shows when it grows (a thread card opening) become visible
             // here, not by a scroll: their text is prepared and their media asked for now, so none shows an empty body.
@@ -721,6 +751,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         defer {
             updateJumpStatus(of: model)
+            updateLoadState(of: model)
             followNewestBeyond(model)
             if openingRoot != nil {
                 requestFrame()
@@ -836,6 +867,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
             break
         }
         showsFirstRows = true
+        // A conversation with nothing to show applies no rows, so the intro would never start reading there; an
+        // invitation's intro is all such a pane shows (A80). Starting it again is a no-op.
+        model.rowsShown()
         firstRowsShown()
     }
 
@@ -1046,7 +1080,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Measures the row's height and reactions at the width the table will apply.
     func measure(
-        of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none
+        of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none,
+        preparedHeight: Double? = nil
     ) -> TimelineRowMeasurement {
         if let edited = inlineEditHeight(of: item.id), var measured = rowMeasurements[item.id] {
             measured.height = edited
@@ -1054,7 +1089,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         let layout = environment.textLayout
         let text: Double
-        if let measured = layout.textHeight(of: item, in: key, width: width) {
+        if let measured = preparedHeight ?? layout.textHeight(of: item, in: key, width: width) {
             text = measured
         } else if let row = layout.textRow(for: item, width: width) {
             raise(.measurementLost)
@@ -1062,10 +1097,24 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else {
             text = 0
         }
+        let scale = previewScale
+        let fold: MessageBodyInk.Fold?
+        let canFold: Bool = switch item.content {
+        case .message: true
+        case .outgoing(let echo):
+            // A notice where an own message was (`SendingState.notice`) is short and never folds.
+            if case .notice = SendingState(echo) { false } else { echo.media == nil && echo.heldAct == nil }
+        default: false
+        }
+        if canFold, !layout.hasExpandedBody(item.id), let line = TextRole.messageBody.style.lineHeight(at: scale) {
+            fold = MessageBodyInk.Fold(fullHeight: CGFloat(text), lineHeight: line)
+        } else {
+            fold = nil
+        }
         return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
             previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil },
-            scale: previewScale)
+            scale: scale, fold: fold)
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
@@ -1355,6 +1404,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.actions.markRead(model.key)
     }
 
+    /// The conversation of this timeline was marked unread from one of its messages: the New line and the bar move to it
+    /// with the store's next answer.
+    package func conversationMarkedUnread() {
+        model?.markedUnread()
+    }
+
     /// Escape in the transcript with no message chosen marks the conversation read while it has unread messages (Slack's
     /// Escape, the lead's decision for R10); false when there is nothing to mark, so the key goes on.
     func escapeMarksRead() -> Bool {
@@ -1546,6 +1601,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
         unreadInkCover.frame = UnreadBannerClearance.coverFrame(in: viewport, height: height, flipped: view.isFlipped)
         unreadInkCover.isHidden = unreadInkCover.frame.isEmpty
+        // The New line's label overhangs its row upwards into the covered band: the cover leaves it unpainted.
+        if let marker = index(of: .readMarker) {
+            let row = table.rect(ofRow: marker)
+            let label = TimelineRowLines.newLineLabelFrame(width: row.width).offsetBy(dx: row.minX, dy: row.minY).insetBy(dx: -1, dy: -1)
+            unreadInkCover.notch = unreadInkCover.convert(view.convert(label, from: table), from: view)
+        } else {
+            unreadInkCover.notch = .null
+        }
     }
 
     /// Whether `row` lies behind the resting banner and is absent from the visible ink.

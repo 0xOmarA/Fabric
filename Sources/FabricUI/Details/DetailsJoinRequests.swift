@@ -83,11 +83,15 @@ package final class DetailsRequestButtons: NSView {
 
     /// Places the native actions before the caller's trailing slot.
     func place(trailing: CGFloat, rowHeight: CGFloat) -> CGFloat {
-        guard !isHidden else { return trailing }
-        let leading = actions.place(trailing: trailing, rowHeight: rowHeight)
-        frame = actions.frame
-        actions.frame.origin = .zero
-        return leading
+        guard !isHidden, let placed = actions.fit(trailing: trailing, rowHeight: rowHeight) else { return trailing }
+        if frame != placed {
+            frame = placed
+        }
+        let local = CGRect(origin: .zero, size: placed.size)
+        if actions.frame != local {
+            actions.frame = local
+        }
+        return placed.minX - DetailsMemberRowMetrics.gutter
     }
 
     /// Approve.

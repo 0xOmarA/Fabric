@@ -556,13 +556,16 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
+        // Nothing is chosen until the user picks a conversation; Forward waits for it (B-76).
         let picker = AppKitPromptPicker(
-            ConversationChoice.display(choices), label: AppCopy.forwardQuestion, font: FormKit.bodyFont,
+            ConversationChoice.display(choices), placeholder: AppCopy.forwardChoose, label: AppCopy.forwardQuestion, font: FormKit.bodyFont,
             caption: FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 0))
         let sheet = PromptSheet(
             question: PromptQuestion(title: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirm: AppCopy.forwardConfirm, cancel: AppCopy.cancel),
-            control: picker)
+            control: picker, focus: picker.popUp)
         _ = sheet.view
+        sheet.confirmButton?.isEnabled = false
+        picker.onSelection = { [weak sheet] index in sheet?.confirmButton?.isEnabled = choices.indices.contains(index) }
         return begin(sheet, on: window) { response in
             let index = picker.selectedIndex
             guard response == .alertFirstButtonReturn, choices.indices.contains(index) else {

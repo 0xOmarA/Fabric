@@ -1420,11 +1420,44 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Mentions view's header in the list pane (DESIGN.md 3.5.6).
     case mentionsHeader
 
+    /// The Unreads view's heading: every conversation's unread messages, in Slack's words.
+    case unreadsHeader
+
+    /// VoiceOver's name of the Unreads view's list.
+    case unreadsListLabel
+
+    /// The Unreads view's empty state: nothing is unread.
+    case unreadsEmptyTitle
+
+    /// The line under the Unreads view's empty state.
+    case unreadsEmptyLine
+
+    /// The Unreads view could not read the messages on this Mac.
+    case unreadsLocalReadFailed
+
+    /// How many messages of a conversation are unread, beside its name in the Unreads view.
+    case unreadsGroupCount
+
+    /// The Unreads view's action that marks one conversation read, in Slack's words.
+    case unreadsMarkRead
+
+    /// The caret that collapses a conversation's group in the Unreads view.
+    case unreadsCollapse
+
+    /// The caret that opens a collapsed conversation's group in the Unreads view.
+    case unreadsExpand
+
+    /// View menu item that shows every conversation's unread messages.
+    case menuAllUnreads
+
     /// The Mentions view's empty state title (DESIGN.md 3.5.6).
     case mentionsEmptyTitle
 
     /// The Mentions view's empty state line (DESIGN.md 3.5.6).
     case mentionsEmptyLine
+
+    /// The Mentions view while its first read of the mentions on this Mac has not answered.
+    case mentionsLoading
 
     /// VoiceOver's name for the Mentions view's list.
     case mentionsListLabel
@@ -4260,6 +4293,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item that copies a link to the message, in Slack's sentence case (DESIGN.md C65).
     case messageMenuCopyLink
 
+    /// The message menu's item that marks the conversation unread from this message, in Slack's words and sentence case.
+    case messageMenuMarkUnread
+
     /// The message menu's item that sends a copy of the message to a conversation the user chooses, Slack's words (DESIGN.md C65).
     case messageMenuForward
 
@@ -4377,6 +4413,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Message action: reply.
     case actionReply
 
+    /// Message action: mark the conversation unread from this message, the New line above it, until it is read again.
+    case actionMarkUnreadFromHere
+
     /// Message action: add a reaction.
     case actionReact
 
@@ -4427,6 +4466,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Room list line while the account's rooms are first being loaded.
     case roomListLoading
+
+    /// The sidebar's conversation list when its first read of the conversations on this Mac failed; Try Again reads it again.
+    case roomListReadFailed
 
     /// Room list section of pending invitations and requests to join (DESIGN.md 3.4.3).
     case listSectionInvitations
@@ -4500,6 +4542,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of the list's capsule while the unread mentions lie above the visible rows.
     case a11yUnreadMentionsAbove
 
+    /// Part of a conversation row's VoiceOver label while it holds an unsent draft (C-241).
+    case a11yRoomDraft
+
+    /// The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages").
+    case listUnreadMessages
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie below the visible rows.
+    case a11yUnreadMessagesBelow
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows.
+    case a11yUnreadMessagesAbove
+
     /// List status line while Fabric catches up with what happened while it was away.
     case listCatchingUp
 
@@ -4544,6 +4598,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label of the spaces rail.
     case spacesRailLabel
+
+    /// What VoiceOver reads for the placeholder tiles of the spaces rail while its first read has not answered.
+    case spacesRailLoading
 
     /// Accessibility label of a room's member list.
     case memberListLabel
@@ -4952,6 +5009,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Marker after an edited message on a result card.
     case searchPageEdited
+
+    /// Quiet mark after the last word of a message edited in place, in the conversation and its thread.
+    case timelineEdited
 
     /// Link after the two file cards of a result card when it has more files.
     case searchPageMoreFiles
@@ -6071,6 +6131,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Animation choice that keeps images still until played.
     case settingsAnimatedImagesOff
+
+    /// Under the animation choice while it follows the Mac and the Mac plays animated images.
+    case settingsAnimatedImagesSystemPlays
+
+    /// Under the animation choice while it follows the Mac and the Mac keeps animated images still.
+    case settingsAnimatedImagesSystemStill
 
     /// The Settings pane list's row and pane title for messages and media.
     case settingsPaneMessagesAndMedia
@@ -8795,6 +8861,47 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Mentions"),
             ])
+        case .unreadsHeader:
+            return L10nTemplate(segments: [
+                .literal("All unreads"),
+            ])
+        case .unreadsListLabel:
+            return L10nTemplate(segments: [
+                .literal("Unread messages"),
+            ])
+        case .unreadsEmptyTitle:
+            return L10nTemplate(segments: [
+                .literal("You're all caught up"),
+            ])
+        case .unreadsEmptyLine:
+            return L10nTemplate(segments: [
+                .literal("Messages you haven't read show up here, grouped by conversation."),
+            ])
+        case .unreadsLocalReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn't read your unread messages."),
+            ])
+        case .unreadsGroupCount:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" new"),
+            ])
+        case .unreadsMarkRead:
+            return L10nTemplate(segments: [
+                .literal("Mark as read"),
+            ])
+        case .unreadsCollapse:
+            return L10nTemplate(segments: [
+                .literal("Collapse"),
+            ])
+        case .unreadsExpand:
+            return L10nTemplate(segments: [
+                .literal("Expand"),
+            ])
+        case .menuAllUnreads:
+            return L10nTemplate(segments: [
+                .literal("All Unreads"),
+            ])
         case .mentionsEmptyTitle:
             return L10nTemplate(segments: [
                 .literal("No Mentions"),
@@ -8802,6 +8909,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsEmptyLine:
             return L10nTemplate(segments: [
                 .literal("Messages that mention you appear here."),
+            ])
+        case .mentionsLoading:
+            return L10nTemplate(segments: [
+                .literal("Loading mentions…"),
             ])
         case .mentionsListLabel:
             return L10nTemplate(segments: [
@@ -13017,6 +13128,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Copy link"),
             ])
+        case .messageMenuMarkUnread:
+            return L10nTemplate(segments: [
+                .literal("Mark unread"),
+            ])
         case .messageMenuForward:
             return L10nTemplate(segments: [
                 .literal("Forward message…"),
@@ -13087,7 +13202,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .deleteModalTitle:
             return L10nTemplate(segments: [
-                .literal("Delete message"),
+                .literal("Delete message?"),
             ])
         case .deleteModalSentence:
             return L10nTemplate(segments: [
@@ -13183,6 +13298,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Reply"),
             ])
+        case .actionMarkUnreadFromHere:
+            return L10nTemplate(segments: [
+                .literal("Mark Unread from Here"),
+            ])
         case .actionReact:
             return L10nTemplate(segments: [
                 .literal("React"),
@@ -13250,6 +13369,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomListLoading:
             return L10nTemplate(segments: [
                 .literal("Loading rooms…"),
+            ])
+        case .roomListReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Conversations couldn't be loaded."),
             ])
         case .listSectionInvitations:
             return L10nTemplate(segments: [
@@ -13356,6 +13479,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Unread mentions above"),
             ])
+        case .a11yRoomDraft:
+            return L10nTemplate(segments: [
+                .literal("draft"),
+            ])
+        case .listUnreadMessages:
+            return L10nTemplate(segments: [
+                .literal("Unread messages"),
+            ])
+        case .a11yUnreadMessagesBelow:
+            return L10nTemplate(segments: [
+                .literal("Unread messages below"),
+            ])
+        case .a11yUnreadMessagesAbove:
+            return L10nTemplate(segments: [
+                .literal("Unread messages above"),
+            ])
         case .listCatchingUp:
             return L10nTemplate(segments: [
                 .literal("Updating…"),
@@ -13428,6 +13567,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .spacesRailLabel:
             return L10nTemplate(segments: [
                 .literal("Spaces"),
+            ])
+        case .spacesRailLoading:
+            return L10nTemplate(segments: [
+                .literal("Loading spaces…"),
             ])
         case .memberListLabel:
             return L10nTemplate(segments: [
@@ -14041,6 +14184,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchPageEdited:
+            return L10nTemplate(segments: [
+                .literal("(edited)"),
+            ])
+        case .timelineEdited:
             return L10nTemplate(segments: [
                 .literal("(edited)"),
             ])
@@ -15684,6 +15831,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .settingsAnimatedImagesOff:
             return L10nTemplate(segments: [
                 .literal("Off"),
+            ])
+        case .settingsAnimatedImagesSystemPlays:
+            return L10nTemplate(segments: [
+                .literal("Animated images play now: Auto-play animated images is on in System Settings › Accessibility › Display."),
+            ])
+        case .settingsAnimatedImagesSystemStill:
+            return L10nTemplate(segments: [
+                .literal("Animated images stay still now: Auto-play animated images is off in System Settings › Accessibility › Display."),
             ])
         case .settingsPaneMessagesAndMedia:
             return L10nTemplate(segments: [
@@ -21120,6 +21275,87 @@ package enum L10n {
         resolver.render(.mentionsHeader, arguments: [])
     }
 
+    /// The Unreads view's heading: every conversation's unread messages, in Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsHeader, arguments: [])
+    }
+
+    /// VoiceOver's name of the Unreads view's list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsListLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsListLabel, arguments: [])
+    }
+
+    /// The Unreads view's empty state: nothing is unread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsEmptyTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsEmptyTitle, arguments: [])
+    }
+
+    /// The line under the Unreads view's empty state.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsEmptyLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsEmptyLine, arguments: [])
+    }
+
+    /// The Unreads view could not read the messages on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsLocalReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsLocalReadFailed, arguments: [])
+    }
+
+    /// How many messages of a conversation are unread, beside its name in the Unreads view.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsGroupCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsGroupCount, arguments: [.integer(count)])
+    }
+
+    /// The Unreads view's action that marks one conversation read, in Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsMarkRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsMarkRead, arguments: [])
+    }
+
+    /// The caret that collapses a conversation's group in the Unreads view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsCollapse(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsCollapse, arguments: [])
+    }
+
+    /// The caret that opens a collapsed conversation's group in the Unreads view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unreadsExpand(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unreadsExpand, arguments: [])
+    }
+
+    /// View menu item that shows every conversation's unread messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuAllUnreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuAllUnreads, arguments: [])
+    }
+
     /// The Mentions view's empty state title (DESIGN.md 3.5.6).
     ///
     /// - Parameters:
@@ -21134,6 +21370,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsEmptyLine(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsEmptyLine, arguments: [])
+    }
+
+    /// The Mentions view while its first read of the mentions on this Mac has not answered.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsLoading, arguments: [])
     }
 
     /// VoiceOver's name for the Mentions view's list.
@@ -29011,6 +29255,14 @@ package enum L10n {
         resolver.render(.messageMenuCopyLink, arguments: [])
     }
 
+    /// The message menu's item that marks the conversation unread from this message, in Slack's words and sentence case.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuMarkUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuMarkUnread, arguments: [])
+    }
+
     /// The message menu's item that sends a copy of the message to a conversation the user chooses, Slack's words (DESIGN.md C65).
     ///
     /// - Parameters:
@@ -29332,6 +29584,14 @@ package enum L10n {
         resolver.render(.actionReply, arguments: [])
     }
 
+    /// Message action: mark the conversation unread from this message, the New line above it, until it is read again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionMarkUnreadFromHere(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionMarkUnreadFromHere, arguments: [])
+    }
+
     /// Message action: add a reaction.
     ///
     /// - Parameters:
@@ -29466,6 +29726,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomListLoading(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomListLoading, arguments: [])
+    }
+
+    /// The sidebar's conversation list when its first read of the conversations on this Mac failed; Try Again reads it again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomListReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomListReadFailed, arguments: [])
     }
 
     /// Room list section of pending invitations and requests to join (DESIGN.md 3.4.3).
@@ -29667,6 +29935,38 @@ package enum L10n {
         resolver.render(.a11yUnreadMentionsAbove, arguments: [])
     }
 
+    /// Part of a conversation row's VoiceOver label while it holds an unsent draft (C-241).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRoomDraft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRoomDraft, arguments: [])
+    }
+
+    /// The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listUnreadMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listUnreadMessages, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie below the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMessagesBelow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMessagesBelow, arguments: [])
+    }
+
+    /// VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadMessagesAbove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadMessagesAbove, arguments: [])
+    }
+
     /// List status line while Fabric catches up with what happened while it was away.
     ///
     /// - Parameters:
@@ -29795,6 +30095,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func spacesRailLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.spacesRailLabel, arguments: [])
+    }
+
+    /// What VoiceOver reads for the placeholder tiles of the spaces rail while its first read has not answered.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spacesRailLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.spacesRailLoading, arguments: [])
     }
 
     /// Accessibility label of a room's member list.
@@ -30932,6 +31240,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageEdited(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageEdited, arguments: [])
+    }
+
+    /// Quiet mark after the last word of a message edited in place, in the conversation and its thread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEdited(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEdited, arguments: [])
     }
 
     /// Link after the two file cards of a result card when it has more files.
@@ -34017,6 +34333,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsAnimatedImagesOff(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsAnimatedImagesOff, arguments: [])
+    }
+
+    /// Under the animation choice while it follows the Mac and the Mac plays animated images.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesSystemPlays(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesSystemPlays, arguments: [])
+    }
+
+    /// Under the animation choice while it follows the Mac and the Mac keeps animated images still.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesSystemStill(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesSystemStill, arguments: [])
     }
 
     /// The Settings pane list's row and pane title for messages and media.

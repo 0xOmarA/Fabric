@@ -395,7 +395,7 @@ struct WindowFocusOrderTests {
         let collapsed = try Self.press(.forward, times: 3, in: window, reading: open.window)
         open.window.perform(.toggleSidebar)
         try await open.show(try RoomId("!invite:fabric.test"), expecting: .invited)
-        await open.scene.settle { open.window.pane.standing != .composer }
+        await open.scene.settle { open.window.pane.standing != .composer && !open.window.paneCurtainShows }
         window.makeFirstResponder(open.session.list.table)
         let invite = try Self.press(.forward, times: 3, in: window, reading: open.window)
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
@@ -481,7 +481,9 @@ struct WindowFocusOrderTests {
         window.sendEvent(enter)
         let expandedAfterReturn = !list.collapsed.contains(section)
         let listFocusAfterReturn = window.firstResponder === list.table
-        await open.scene.settle { !open.window.timeline.displayed.isEmpty }
+        await open.scene.settle {
+            open.window.timeline.displayed.contains { $0.id == .item(.event(ThreadCardEntryCompositionTests.root)) } && !open.window.paneCurtainShows
+        }
         let timeline = open.window.timeline
         let root = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(ThreadCardEntryCompositionTests.root)) })
         open.window.focus.focus(.timeline(open.rooms[0]))

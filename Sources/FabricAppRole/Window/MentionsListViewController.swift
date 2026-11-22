@@ -3,6 +3,7 @@ package import FabricComponents
 internal import FabricCore
 package import FabricNotify
 package import FabricPresentation
+package import FabricRuntime
 internal import FabricRichText
 internal import FabricStrings
 internal import FabricSync
@@ -50,6 +51,14 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     package let table = MentionsTable()
     /// The empty state and whether it currently replaces the table.
     private var emptyState: ContentStateView?
+    /// The clock C38's 150 ms before "Loading mentions…" is read on; without one the first read shows no loading line.
+    private let clock: (any InstantClock)?
+    /// The wait before the loading line.
+    private let loadingDelay = ModelTasks()
+    /// "Loading mentions…" with the kit's arc, while the first local read has not answered after C38's delay.
+    package private(set) var loadingState: TranscriptLoadStateView?
+    /// Whether the first local read is pending.
+    private var awaitsFirstRead = false
     /// Local failures replace a first read or sit just above retained rows.
     private enum LocalFailurePlacement: Equatable {
         /// No local rows have been read yet.
@@ -94,8 +103,9 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     /// A Mentions view applying at `scheduler`'s frames, opening messages through `open`.
     package init(
         scheduler: any FrameScheduling, locale: Locale, people: TimelinePeoplePhotos? = nil, keptPictures: KeptPictures? = nil,
-        open: @escaping (Destination) -> Void
+        clock: (any InstantClock)? = nil, open: @escaping (Destination) -> Void
     ) {
+        self.clock = clock
         self.scheduler = scheduler
         self.locale = locale
         self.people = people
@@ -182,6 +192,8 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         case .loading, .loaded: nil
         }
         showLocalFailure(failure)
+        let pending = if case .loading = content { true } else { false }
+        showLoading(pending)
         apply(output?.items ?? [], older: older, history: output?.history ?? history, loaded: output != nil)
     }
 
@@ -193,6 +205,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         }
         let nextEnd = loaded ? Self.endLine(of: older, history: history) : nil
         let endOnly = items == displayed && (nextEnd == nil) == (endLine == nil)
+        let selectedMention = displayed.indices.contains(table.selectedRow) ? displayed[table.selectedRow].id : nil
         displayed = items
         people?.want(Set(items.compactMap { row in
             Self.senderHeader(of: row)?.senderAvatar.map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) }
@@ -208,6 +221,22 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             }
         } else {
             table.reloadData()
+            keepSelection(on: selectedMention)
+        }
+    }
+
+    /// Selects `mention` again at its row in the new page, so cards arriving above it keep its selection and the
+    /// keyboard's Return target (B-86); nothing is selected once it leaves the list.
+    private func keepSelection(on mention: EventId?) {
+        guard let mention else {
+            return
+        }
+        guard let index = displayed.firstIndex(where: { $0.id == mention }) else {
+            table.deselectAll(nil)
+            return
+        }
+        if table.selectedRow != index {
+            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }
     }
 
@@ -330,6 +359,31 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     /// A click on a row opens its message.
     @objc private func rowClicked(_ sender: Any?) {
         open(row: table.clickedRow)
+    }
+
+    /// Says "Loading mentions…" in the rows' place once the first local read has been pending for C38's 150 ms; takes it
+    /// away when the read answers, the empty state or the failure then taking its place as they apply.
+    private func showLoading(_ pending: Bool) {
+        guard pending != awaitsFirstRead else { return }
+        awaitsFirstRead = pending
+        loadingDelay.cancelAll()
+        guard pending else {
+            if loadingState != nil {
+                loadingState = nil
+                updateListReplacement(restoringKeyboardIn: nil)
+            }
+            return
+        }
+        guard let clock else { return }
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        loadingDelay.spawn { [weak self] in
+            guard (try? await clock.sleep(until: deadline)) != nil, let self, self.awaitsFirstRead else { return }
+            let ink = FabricColor.color(.fixed(.metaText))
+            let state = TranscriptLoadStateView(font: FabricFont.font(.prefsDescription), ink: ink, arcInk: { _ in ink })
+            state.showWaiting(L10n.mentionsLoading())
+            self.loadingState = state
+            self.pane?.show(state)
+        }
     }
 
     /// Shows or hides the empty state, the rows taking its place.

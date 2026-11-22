@@ -987,7 +987,7 @@ extension MainWindowController: MenuBarFacts {
         followOwnPresence(of: session)
         let spaces = session.rail
         shell.rail.showSpaces(spaces)
-        shell.rail.hasSpaces = !spaces.displayed.isEmpty
+        shell.rail.hasSpaces = spaces.showsRegion
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any
         }
@@ -1047,7 +1047,11 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         let mentions = session.listView.tab == .mentions
-        showMentionsList(mentions)
+        if !mentions, session.listView.showsUnreads {
+            showUnreadsList()
+        } else {
+            showMentionsList(mentions)
+        }
         shell.rail.choose(session.railSelection.tab)
         session.markChosenSpace()
         // Follow the list on screen. A pending Home or DM page installs its own width once its rows arrive (3.3.3).
@@ -1061,6 +1065,7 @@ extension MainWindowController: MenuBarFacts {
             ? .directMessages(contrast: shell.options.options.contrast) : .workspace
         shell.listPane.wash.sidebarPalette = palette
         session?.list.sidebarPalette = palette
+        windowHealth.refreshSidebarPalette()
     }
 
     /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions

@@ -60,6 +60,12 @@ struct DirectorySwitchCompositionTests {
         card(L10n.roomAdminDirectoryTitle(), in: tab).flatMap { descendants(of: $0).compactMap { $0 as? DetailsCheckbox }.first }
     }
 
+    /// The words of every Settings card and of the lines under them, as the tab shows them: a card's footer (its
+    /// pending change) stands under the card, not inside it.
+    static func settingsWords(in tab: RoomSettingsTabController) -> [String] {
+        tab.appendix.flatMap { words(in: $0) }
+    }
+
     /// Every view under `view`.
     static func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
@@ -134,9 +140,12 @@ struct DirectorySwitchCompositionTests {
 
         // Act
         box.performClick(nil)
-        await open.scene.settle { !Self.puts(open).isEmpty && Self.box(in: tab)?.isEnabled == false }
-        let firstCard = try #require(Self.card(L10n.roomAdminDirectoryTitle(), in: tab))
-        let waiting = (open.window.details.directory.confirmed, open.window.details.directory.pending, Self.words(in: firstCard))
+        await open.scene.settle {
+            !Self.puts(open).isEmpty && Self.box(in: tab)?.isEnabled == false
+                && Self.settingsWords(in: tab).contains(pendingText)
+        }
+        _ = try #require(Self.card(L10n.roomAdminDirectoryTitle(), in: tab))
+        let waiting = (open.window.details.directory.confirmed, open.window.details.directory.pending, Self.settingsWords(in: tab))
         open.window.closeDetails()
         let reopened = try await Self.openSettings(of: open)
         await open.scene.settle { Self.box(in: reopened) != nil }
@@ -150,8 +159,8 @@ struct DirectorySwitchCompositionTests {
         await open.scene.settle { Self.box(in: reopened)?.isOn == false && Self.box(in: reopened)?.isEnabled == true }
         let afterConfirmation = Self.puts(open)
         let confirmed = open.window.details.directory.confirmed
-        let replacement = try #require(Self.card(L10n.roomAdminDirectoryTitle(), in: reopened))
-        let progressAfter = Self.words(in: replacement).contains(pendingText)
+        _ = try #require(Self.card(L10n.roomAdminDirectoryTitle(), in: reopened))
+        let progressAfter = Self.settingsWords(in: reopened).contains(pendingText)
         await open.close()
 
         // Assert

@@ -24,6 +24,8 @@ struct DocumentWriter {
     let names: any MentionNameLookup
     /// Which `details` blocks are open.
     let details: DetailsDisclosure
+    /// The quiet mark after the last word, if the request asks for one.
+    let trailingMark: TrailingTextMark?
     /// The text so far.
     var output = TextAccumulator()
     /// Spoilers met so far, which numbers the next one.
@@ -40,6 +42,7 @@ struct DocumentWriter {
         metrics = StyleMetrics(sheet: request.style)
         names = request.names
         details = request.details
+        trailingMark = request.trailingMark
         width = Double(request.width.points)
         textWidth = width
     }
@@ -51,10 +54,73 @@ struct DocumentWriter {
             case .paragraph(let inlines)? = document.blocks.first {
             let font = FontKey(family: .emoji, weight: .regular, slant: .upright, size: metrics.largeEmojiSize)
             let attributes = TextAttributes.plain(font)
-            self.inlines(inlines, attributes)
+            let spacing = TextAttributes.plain(FontKey(family: .text, weight: .regular, slant: .upright, size: metrics.largeEmojiSize))
+            for inline in inlines {
+                guard case .text(let text) = inline else {
+                    self.inlines([inline], attributes)
+                    continue
+                }
+                largeEmojiText(text.revealForDisplay(), emoji: attributes, spacing: spacing)
+            }
+            if let trailingMark {
+                appendMark(trailingMark, after: spacing)
+            }
             output.closeParagraph(BlockContext.root(metrics).format(.emojiOnly), separatorAttributes: attributes)
+        } else if let trailingMark {
+            blocksEndingWith(trailingMark, document.blocks)
         } else {
             blocks(document.blocks, in: .root(metrics))
+        }
+    }
+
+    /// Writes the root blocks as `blocks(_:in:)` does, with `mark` after the last paragraph's last word, or on a line of
+    /// its own when the last block is not a paragraph.
+    private mutating func blocksEndingWith(_ mark: TrailingTextMark, _ blocks: [RichBlock]) {
+        let root = BlockContext.root(metrics)
+        for (position, block) in blocks.enumerated() {
+            let context = position == 0 ? root : root.spaced(metrics.blockSpacing)
+            guard position == blocks.count - 1, case .paragraph(let content) = block else {
+                self.block(block, in: context)
+                continue
+            }
+            textWidth = context.textWidth(within: width)
+            inlines(content, bodyAttributes)
+            appendMark(mark, after: bodyAttributes)
+            close(context.format(.text))
+            return
+        }
+        let context = blocks.isEmpty ? root : root.spaced(metrics.blockSpacing)
+        textWidth = context.textWidth(within: width)
+        output.append(mark.text, markAttributes(mark))
+        close(context.format(.text))
+    }
+
+    /// Appends a space in `space`'s face, then `mark` in its own size and the meta ink.
+    private mutating func appendMark(_ mark: TrailingTextMark, after space: TextAttributes) {
+        output.append(" ", space)
+        output.append(mark.text, markAttributes(mark))
+    }
+
+    /// The mark's regular upright face at its own size, in the meta ink.
+    private func markAttributes(_ mark: TrailingTextMark) -> TextAttributes {
+        TextAttributes.plain(FontKey(family: .text, weight: .regular, slant: .upright, size: mark.pointSize)).colored(.meta)
+    }
+
+    /// Writes the text of a large-emoji line: emoji in the emoji face, the whitespace between them in the text face
+    /// at the same size, because Apple Color Emoji's space is a full em wide and spread three emoji over half a line.
+    private mutating func largeEmojiText(_ text: String, emoji: TextAttributes, spacing: TextAttributes) {
+        var run = ""
+        var runIsSpace = false
+        for character in text {
+            if character.isWhitespace != runIsSpace, !run.isEmpty {
+                output.append(run, runIsSpace ? spacing : emoji)
+                run = ""
+            }
+            runIsSpace = character.isWhitespace
+            run.append(character)
+        }
+        if !run.isEmpty {
+            output.append(run, runIsSpace ? spacing : emoji)
         }
     }
 

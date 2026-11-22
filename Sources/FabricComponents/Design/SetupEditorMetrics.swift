@@ -55,13 +55,6 @@ package enum SetupEditorLine {
         return (height(of: font) / 2 + font.ascender - font.capHeight / 2) / 2
     }
 
-    /// The distance from the top of `field` to the baseline its setup line cell (`SetupLineTextCell`) and its field
-    /// editor draw its text on: the cell's top inset, then the line's ascent.
-    package static func baseline(in field: NSTextField) -> CGFloat {
-        let font = field.font ?? .systemFont(ofSize: NSFont.systemFontSize)
-        return (field.cell?.drawingRect(forBounds: SetupTextMetrics.probeRect).minY ?? 0) + measure.defaultBaselineOffset(for: font)
-    }
-
     /// The top, on the 2× pixel grid, of a line of `font` whose capitals and insertion point belong in the middle of a
     /// box whose middle is `middle`: of the two grid positions around the exact one (`centre(of:secure:)`), the one
     /// that keeps the farther of the two from `middle` nearer, so neither strays half a point; for a secure field the

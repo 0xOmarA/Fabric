@@ -25,6 +25,7 @@ struct AccountSessionCensusTests {
     /// header and menus, its people's trust watch, which reads whom the account verified for the header's seal and the
     /// details (3.14.5), and the shown room's pinned list, whose live query gives the header's Pins tab its count
     /// (3.7.3, 3.13.7). A session whose root counted elsewhere would add only the models' tasks.
+    /// The window opened the newest conversation at launch (A61), so the account's Forward… reach already exists.
     @Test func showingARoomCountsTheSessionsOwnTasksInTheSystemCensus() async throws {
         // Arrange
         let clock = ManualTimeSource()
@@ -49,7 +50,9 @@ struct AccountSessionCensusTests {
             room: room, own: surface.account.userId, capabilities: session.capabilities, reader: surface.readers, feed: surface.feed,
             scheduler: frames)
         let typing = TypingModel(source: surface.ephemeral, room: room, account: surface.account.userId, readers: surface.readers, feed: surface.feed)
+        let beforeForwarding = tasks.current
         let forwarding = ForwardReachModel(own: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: frames)
+        let forwardingTasks = tasks.current - beforeForwarding
         let models = tasks.current - beforeModels
         let beforeShow = tasks.current
 
@@ -60,7 +63,8 @@ struct AccountSessionCensusTests {
 
         // Assert
         #expect(models > 0)
-        #expect(shown == models + 5)
+        #expect(forwardingTasks > 0)
+        #expect(shown == models - forwardingTasks + 5)
         withExtendedLifetime(timeline) {}
         withExtendedLifetime(standing) {}
         withExtendedLifetime(typing) {}

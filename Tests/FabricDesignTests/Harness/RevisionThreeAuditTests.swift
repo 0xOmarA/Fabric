@@ -97,7 +97,7 @@ struct RevisionThreeAuditTests {
         let card = FabricColor.resolved(.cardBackground, in: dark)
         let body = FabricColor.resolved(.bodyText, in: dark)
         let newLine = FabricColor.resolved(.newLine, in: dark)
-        let wash = FabricColor.resolved(.listWashOpaque, in: dark)
+        let wash = FabricColor.resolved(.listWashOpaque, in: dark, theme: .aubergine)
         let star = FabricColor.resolved(.favouriteStar, in: dark)
         let glassLabel = FabricColor.resolved(.glassLabel, in: dark)
         let red = FabricColor.resolved(.failure, in: dark)

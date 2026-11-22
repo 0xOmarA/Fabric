@@ -9,6 +9,7 @@ import Testing
 struct CenteredTextCoverageTests {
     /// Components the check measures, and the test that measures each.
     static let measured: [String: String] = [
+        "EditorLineFieldCell": "newMessageRecipientInputCentresItsLineInTheRow",
         "CountBadge": "everyOneLineComponentCentresItsText",
         "RowSwipeActionsView": "swipeActionsCentreTheirWordsInTheirAreas",
         "SetupEditorLine": "signInFieldCentresItsLineAndItsInsertionPoint",
@@ -24,6 +25,8 @@ struct CenteredTextCoverageTests {
 
     /// Components that show one line of text in a box and are not measured yet: the section's report lists them as left.
     static let pending: Set<String> = [
+        "MessageBodyExpandButton",
+        "FormFileChoice",
         "HeaderFocusControl",
         "MessageReactionStripView",
         "AppKitPopoverListView",
@@ -103,6 +106,10 @@ struct CenteredTextCoverageTests {
     /// Components that show no single line of text in a box of their own: layouts, surfaces, pictures, marks and
     /// multi-line text.
     static let exempt: Set<String> = [
+        "ReactionsPopoverPlacement",
+        "SearchFileLeadView",
+        "TranscriptLoadState",
+        "UnreadGroupHeader",
         "AccountReminder",
         "PersonPicture",
         "StatusLine",

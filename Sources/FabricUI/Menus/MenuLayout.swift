@@ -120,6 +120,7 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuUnreadFilter, .showUnread, MenuKeyEquivalent("7", [.command, .control]), trace: .feature("Mark as Unread"))),
             .item(.fabric(.menuPeopleFilter, .showPeople, MenuKeyEquivalent("8", [.command, .control]), trace: .feature("Direct messages, New Message"))),
             .item(.fabric(.menuMentionsFilter, .showMentions, MenuKeyEquivalent("9", [.command, .control]), trace: .feature("Mentions list"))),
+            .item(.fabric(.menuAllUnreads, .showAllUnreads, nil, trace: .feature("Mark as Unread"))),
             .accounts,
             .separator,
             .item(.fabric(.menuThreads, .showThreads, nil, trace: .feature("Threads and the thread list"))),

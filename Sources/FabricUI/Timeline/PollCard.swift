@@ -162,6 +162,11 @@ nonisolated package struct PollCard: Equatable {
             }
             let faces = item.showsResults ? (item.faces[answer.id] ?? []).prefix(PollVoter.shownLimit) : []
             var faceX = row.maxX - inset - result.countWidth - result.facesWidth
+            if item.showsResults {
+                // The faces, the gap and the count are one target: a click anywhere on the tally opens Poll Details.
+                let height = max(Self.faceSide, Self.metaLine)
+                drawing.pollTallies.append(NSRect(x: faceX, y: center - height / 2, width: row.maxX - inset - faceX, height: height))
+            }
             for face in faces {
                 drawing.pollFaces.append(
                     PollFace(

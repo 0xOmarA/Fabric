@@ -131,6 +131,7 @@ struct SettingsPaneListLookTests {
     }
 
     /// The selected Privacy & security padlock keeps at least 3:1 contrast as the rail loses and regains emphasis.
+    /// Offscreen no window reports Increase Contrast, so the rail resolves its inks in the appearance the window has.
     @Test(arguments: DesignAppearance.allCases)
     func selectedPrivacyGlyphFollowsItsTitleOnTheInactivePlate(in appearance: DesignAppearance) throws {
         // Arrange
@@ -138,8 +139,9 @@ struct SettingsPaneListLookTests {
         defer { hosted.window.close() }
         let list = hosted.columns.list
         let top = hosted.top(of: try hosted.row(.pane(.privacyAndSecurity)))
-        let activeInk = FabricColor.resolved(.prefsNavSelectedText, in: appearance)
-        let inactiveInk = FabricColor.resolved(.nameText, in: appearance)
+        let shown = DesignAppearance(hosted.window.effectiveAppearance)
+        let activeInk = FabricColor.resolved(.prefsNavSelectedText, in: shown)
+        let inactiveInk = FabricColor.resolved(.nameText, in: shown)
 
         // Act
         let samples = try [WindowKeyState.key, .notKey, .key].map { state in

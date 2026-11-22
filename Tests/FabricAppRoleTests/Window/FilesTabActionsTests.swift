@@ -36,6 +36,11 @@ struct FilesTabActionsTests {
         [UInt8](try #require(RoomPhotoCompositionTests.pngBytes))
     }
 
+    /// Every bar button under `view`.
+    static func barButtons(in view: NSView) -> [FilesBarButton] {
+        ((view as? FilesBarButton).map { [$0] } ?? []) + view.subviews.flatMap { barButtons(in: $0) }
+    }
+
     /// Shows the Files tab of the window's first room and waits until it lists `count` items.
     static func showFilesTab(in open: OpenWindow, count: Int) async throws -> FilesTabViewController {
         try await open.showRoomWithRows(open.rooms[0])
@@ -168,9 +173,17 @@ struct FilesTabActionsTests {
     /// With Keyboard Navigation on, the grid holding the focus shows the bar on its selected tile only; Tab walks the
     /// bar's buttons (Save…, Forward…, Show in Conversation, ⋯) with the bar staying shown, and the Tab after its last
     /// button leaves the grid and the bar hides. → moves the selection to the next tile and the bar with it.
+    /// The photos' files are served, so Save… is not waiting for an original (C-260) and takes its stop.
+    /// Each small photo's tile downloads the file itself, and the shown bar's Save… waits for it (C-260).
     @Test func keyboardShowsTheSelectedTilesBarAndTabWalksItsButtons() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, extra: (0..<6).map(FilesTabCompositionTests.photo))
+        let png = try Self.png()
+        let open = try await OpenWindow.launch(rooms: 2, extra: (0..<6).map(FilesTabCompositionTests.photo)) { scene, _ in
+            for path in ["/_matrix/client/v1/media/", "/_matrix/media/v3/"] {
+                scene.transport.answer(.get, pathPrefix: path + "download/fabric.test/pic", status: 200, bytes: png)
+                scene.transport.answer(.get, pathPrefix: path + "thumbnail/fabric.test/pic", status: 200, bytes: png)
+            }
+        }
         let tab = try await Self.showFilesTab(in: open, count: 6)
         let window = try #require(open.window.window as? ShellWindow)
         window.keyboardNavigation = { true }
@@ -187,6 +200,11 @@ struct FilesTabActionsTests {
         window.sendEvent(right)
         await open.scene.settle { tab.litItems == [ids[1]] }
         let afterArrow = (tab.grid.selectionIndexPaths.first?.item, tab.litItems)
+        await open.scene.settle {
+            let shown = Self.barButtons(in: tab.view).filter { $0.barAction == .save && !$0.isHiddenOrHasHiddenAncestor }
+            return !shown.isEmpty && shown.allSatisfy(\.isEnabled)
+        }
+        let barStates = Self.barButtons(in: tab.view).map { "\(String(describing: $0.barAction)) \($0.isEnabled) \($0.isHidden) \($0.toolTip ?? "")" }
         var walked: [FilesItemAction?] = []
         var shownWhileWalking: [[EventId]] = []
         var responders: [String] = []
@@ -207,7 +225,7 @@ struct FilesTabActionsTests {
         #expect(beforeFocus.isEmpty)
         #expect(onFocus == [ids[0]])
         #expect(afterArrow.0 == 1 && afterArrow.1 == [ids[1]])
-        #expect(walked == [.save, .forward, .showInConversation, .more], "\(responders)")
+        #expect(walked == [.save, .forward, .showInConversation, .more], "\(responders) \(barStates)")
         #expect(shownWhileWalking == Array(repeating: [ids[1]], count: 4))
         #expect(afterLeaving.isEmpty, "focus went to \(leftFor ?? "nothing")")
         #expect(!(window.firstResponder is FilesBarButton))

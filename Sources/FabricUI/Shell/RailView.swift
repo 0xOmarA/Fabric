@@ -165,6 +165,17 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
             applyMark()
         }
     }
+    /// Whether the tile keeps its count and dot to itself: true while the window's account is locked, so no
+    /// conversation-derived count shows or is read on a disabled tile (3.20.6). The mark and count stay stored and show
+    /// again when the lock lifts.
+    package var hidesMarks = false {
+        didSet {
+            guard hidesMarks != oldValue else {
+                return
+            }
+            applyMark()
+        }
+    }
     /// The space's name, which the tile's label leads with.
     private var spaceName = ""
     /// The display options' contrast the tile's colours resolve at: under Increase Contrast every rail role takes its
@@ -438,14 +449,18 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         return nil
     }
 
-    /// Shows a space's initials (Slack's workspace initials of `name`) on the flat grey tile, named `label`.
-    package func show(space: RoomId, name: String, label: String, locale: Locale) {
-        let initials = SpaceTileInitials.face(name: name, roomID: space.rawValue, locale: locale)
-        spaceFace = .initials(initials)
-        decoration.setPhoto(nil)
+    /// Shows a space's initials (Slack's workspace initials of `name`, or `face` when the rail set this space apart from
+    /// another with the same initials) on the flat grey tile, named `label`. With `keepingPhoto` a photo the tile shows
+    /// stays, and only its initials behind it, tooltip and label change (the space was renamed, its photo was not).
+    package func show(space: RoomId, name: String, label: String, locale: Locale, face: MonogramFace? = nil, keepingPhoto: Bool = false) {
+        let initials = face ?? SpaceTileInitials.face(name: name, roomID: space.rawValue, locale: locale)
+        if !keepingPhoto || spaceFace != .photo {
+            spaceFace = .initials(initials)
+            decoration.setPhoto(nil)
+            letter.isHidden = false
+        }
         letter.stringValue = initials.text
         letter.font = Self.initialsFont(initials)
-        letter.isHidden = false
         toolTip = label
         spaceName = label
         applyMark()
@@ -485,7 +500,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
 
     /// The unread dot's frame in the tile, if one is shown.
     package var markDotFrame: CGRect? {
-        spaceMark == .dot ? decoration.dotFrame : nil
+        spaceMark == .dot && !hidesMarks ? decoration.dotFrame : nil
     }
 
     /// The mention count drawn on a space tile, nil without one (tests read it back).
@@ -505,7 +520,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         guard case .space = kind else {
             return
         }
-        switch spaceMark {
+        switch hidesMarks ? SpaceTileMark.none : spaceMark {
         case .none:
             markPill?.isHidden = true
             setVoiceOverLabel(spaceName)
@@ -529,7 +544,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// Shows `tab`'s count as the space tiles show theirs (C29's count pill at the top trailing corner) and reads it after
     /// the tab's name; none while it is 0.
     private func applyTabCount(of tab: RailTab) {
-        guard tabCount > 0 else {
+        guard tabCount > 0, !hidesMarks else {
             markPill?.isHidden = true
             setVoiceOverLabel(tab.label)
             needsLayout = true
@@ -627,6 +642,55 @@ nonisolated package enum SpaceTileInitials {
             return MonogramInitials.room(name: name, roomID: roomID, locale: locale)
         }
         return .initials(initials.prefix(2).joined().uppercased(with: locale))
+    }
+
+    /// The faces of the rail's spaces, `spaces` in order as names and room IDs: each space's own face, except that
+    /// spaces whose initials another space also draws take a distinguishing token from their names (A99: eleven
+    /// "Paper Workshop 01" to "11" all read "PW"): the first letter and the name's first number, up to two digits
+    /// ("P01"), else the first letter and the initial of the first word where the names part ("Design Team Alpha" and
+    /// "Design Team Beta" read "DA" and "DB"). A group no token tells apart keeps its shared initials.
+    package static func faces(of spaces: [(name: String, roomID: String)], locale: Locale) -> [MonogramFace] {
+        let own = spaces.map { face(name: $0.name, roomID: $0.roomID, locale: locale) }
+        var faces = own
+        let groups = Dictionary(grouping: own.indices) { own[$0] }
+        for (shared, members) in groups where members.count > 1 {
+            guard case .initials = shared else {
+                continue
+            }
+            let words = members.map { words(of: spaces[$0].name) }
+            let tokens = words.map { distinguishing(in: $0, among: words, locale: locale) }
+            for (member, token) in zip(members, tokens) {
+                if let token {
+                    faces[member] = .initials(token)
+                }
+            }
+        }
+        return faces
+    }
+
+    /// The words of `name` that draw something: whitespace-separated, each with a letter or a digit.
+    private static func words(of name: String) -> [Substring] {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isWhitespace)
+            .filter { $0.contains { $0.isLetter || $0.isNumber } }
+    }
+
+    /// The token that sets `words` apart from the other names of its group, `group`: the first letter and the first
+    /// number, else the first letter and the initial of the first word where the names part; nil without either.
+    private static func distinguishing(in words: [Substring], among group: [[Substring]], locale: Locale) -> String? {
+        guard let first = words.first?.first(where: { $0.isLetter || $0.isNumber }) else {
+            return nil
+        }
+        let lead = String(first).uppercased(with: locale)
+        if let number = words.dropFirst().first(where: { $0.allSatisfy(\.isNumber) }) {
+            return lead + String(number.prefix(2))
+        }
+        let parting = words.indices.dropFirst().first { index in
+            group.contains { other in index >= other.count || other[index].lowercased() != words[index].lowercased() }
+        }
+        guard let parting, let initial = words[parting].first(where: { $0.isLetter || $0.isNumber }) else {
+            return nil
+        }
+        return lead + String(initial).uppercased(with: locale)
     }
 }
 
@@ -953,9 +1017,10 @@ package final class RailView: NSView {
     /// The opacity the tabs, their labels and + are drawn at while the account is locked: the system's disabled look.
     package static let lockedAlpha: CGFloat = 0.42
 
-    /// Enables the tabs and + unless the account is locked, and draws them disabled while it is.
+    /// Enables the tabs and + unless the account is locked, and draws them disabled with no count while it is.
     private func applyLock() {
         (tabTiles + [createTile]).forEach { $0.isEnabled = !isLocked }
+        tabTiles.forEach { $0.hidesMarks = isLocked }
         for part in tabTiles + tabLabels + [createTile] as [NSView] {
             part.alphaValue = isLocked ? Self.lockedAlpha : 1
         }

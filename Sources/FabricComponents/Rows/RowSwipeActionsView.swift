@@ -18,13 +18,18 @@ package final class RowSwipeActionsView: NSView {
         let ink: NSColor
         /// The command to dispatch on release or accessibility press.
         let perform: @MainActor () -> Void
+        /// Whether others see what the command does (Leave): its button then takes no first click from another app.
+        let reachesOthers: Bool
 
         /// Supplies the command's complete presentation and activation.
-        package init(title: String, image: NSImage?, fill: NSColor, ink: NSColor, perform: @escaping @MainActor () -> Void) {
+        package init(
+            title: String, image: NSImage?, fill: NSColor, ink: NSColor, reachesOthers: Bool = false, perform: @escaping @MainActor () -> Void
+        ) {
             self.title = title
             self.image = image
             self.fill = fill
             self.ink = ink
+            self.reachesOthers = reachesOthers
             self.perform = perform
         }
     }
@@ -205,6 +210,7 @@ package final class SwipeActionButton: NSButton {
         fill = action.fill
         ink = action.ink
         icon = action.image
+        reachesOthers = action.reachesOthers
         titleFont = font
         super.init(frame: .zero)
         isBordered = false
@@ -217,8 +223,17 @@ package final class SwipeActionButton: NSButton {
     /// Built in code only.
     package required init?(coder: NSCoder) { nil }
 
+    /// Whether others see what the action does.
+    private let reachesOthers: Bool
+
     /// Drawn from the top.
     override package var isFlipped: Bool { true }
+
+    /// A private action (alerts, read state) acts on a first click from another app; one others see (Leave) only brings
+    /// the window forward (rule 3).
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        !reachesOthers
+    }
 
     /// The title's whole width.
     var titleWidth: CGFloat {

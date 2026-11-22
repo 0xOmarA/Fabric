@@ -527,8 +527,24 @@ package final class SettingsAccountModels {
             .editing(newPassword: nil, other: AccountFormCopy.needsFullAccount)
         case .cancelled:
             .editing(newPassword: nil, other: nil)
-        case .serverFactsUnknown, .ended:
+        case .serverFactsUnknown:
             .editing(newPassword: nil, other: AccountFormCopy.passwordFailed)
+        case .ended(let end):
+            .editing(newPassword: nil, other: passwordNotice(end).map { AccountFormCopy.passwordFailed + " " + AuthCopy.connection($0) } ?? AccountFormCopy.passwordFailed)
+        }
+    }
+
+    /// Why a password change's run ended without changing it, as the profile rows say it (C-426): the server's refusal,
+    /// no answer, a restriction or an unfinishable check; none when the run gives no reason to name.
+    private static func passwordNotice(_ end: OwnerOperationEnd) -> ConnectionNotice? {
+        switch end {
+        case .ended(.failed(let reason)): ConnectionNotice(reason)
+        case .ended(.authenticationUnavailable(let impasse)): .authenticationUnavailable(impasse)
+        case .ended(.parked(.accountRestricted)): .accountRestricted(nil)
+        case .ended(.parked): .sessionNeedsAttention
+        case .interrupted(.mayHaveLeft): .noAnswer
+        case .notOwned, .storeUnreadable: .internalFault
+        case .ended(.succeeded), .ended(.cancelled), .interrupted(.held): nil
         }
     }
 

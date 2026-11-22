@@ -46,6 +46,7 @@ struct SendStatesRenders {
     /// the app's prompts do), the account's stored recent emoji then Slack's defaults, and starts with the bar's three
     /// emoji; the modal's Cancel and Delete are Lato Bold 15 and no run of the modal is in another face;
     /// GlassAudit reports nothing of the hover bar's glass under either menu.
+    /// The failure line carries the server's refusal after its separator in one run (C-401).
     @Test func sendStatesRenderTheConversationTheThreadAndTheMenus() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "send-states")
@@ -221,7 +222,7 @@ struct SendStatesRenders {
         for output in modals {
             let views = MessageActionsSidecar.deleteModal(in: output.sidecar)
             let runs = views.flatMap(\.textRuns)
-            let buttons = runs.filter { [L10n.deleteModalCancel(), L10n.deleteModalConfirm()].contains($0.text) }
+            let buttons = views.filter { $0.className.hasSuffix(".SlackModalButton") && $0.visibility == .shown }.flatMap(\.textRuns)
             #expect(buttons.map(\.text).sorted() == [L10n.deleteModalCancel(), L10n.deleteModalConfirm()].sorted(), "\(runs.map(\.text))")
             #expect(buttons.allSatisfy { $0.font == "Lato-Bold" && $0.size == 15 }, "\(buttons.map { ($0.text, $0.font, $0.size) })")
             let ids = Set(views.map(\.id))
@@ -230,8 +231,8 @@ struct SendStatesRenders {
         }
         for lines in run.value.lines {
             let shown = lines.map(Self.withoutIsolates)
-            #expect(shown.contains(L10n.timelineNotDelivered()), "\(shown)")
-            #expect(shown.contains("·"), "\(shown)")
+            let failure = shown.first { $0.hasPrefix(L10n.timelineNotDelivered()) }
+            #expect(failure?.contains(" · ") == true, "\(shown)")
             #expect(!shown.contains { $0.hasPrefix("Delivered") || $0.hasPrefix("Read ") || $0 == L10n.timelineSending() }, "\(shown)")
         }
         let own = run.value.menus.first?.lastSection ?? []

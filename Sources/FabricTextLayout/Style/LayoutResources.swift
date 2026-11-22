@@ -100,6 +100,7 @@ enum LayoutResources {
         case .mention: .mention
         case .roomMention: .roomMention
         case .inlineCode: .inlineCode
+        case .meta: .meta
         case .context, .declared: nil
         }
         if let role {
@@ -139,7 +140,7 @@ enum LayoutResources {
     /// Text runs and a formula's rules and strokes share it, so a formula is one colour.
     static func ink(of color: TextColor, metrics: StyleMetrics) -> MathsInk {
         switch color {
-        case .context, .roomMention:
+        case .context, .roomMention, .meta:
             .context
         case .link:
             .explicit(metrics.linkColor)

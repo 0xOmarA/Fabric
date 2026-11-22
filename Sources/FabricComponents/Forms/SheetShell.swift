@@ -50,6 +50,8 @@ nonisolated package enum SheetBodyFit: Equatable, Sendable {
 nonisolated package enum SheetShellMetrics {
     /// The content inset at each edge.
     package static let padding: CGFloat = 24
+    /// The corner radius macOS gives an attached sheet's window, measured from its drawn corner (C-430).
+    package static let windowRadius: CGFloat = 16
     /// The dialog's close hit target.
     package static var closeTarget: CGFloat { FormTitleBarStyle.closeTarget }
     /// The dialog's close target inset from the outside edge.
@@ -167,11 +169,12 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         }
     }
 
-    /// The form's body rows in their reading order.
+    /// The form's body rows in their reading order. Rows hear that the sheet's gaps replace their own Settings gap.
     private func bodyColumn(spacing: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: spacing) {
             content
         }
+        .environment(\.isInSheetBody, true)
     }
 
     /// One heading, with room for the close control in a dialog.
@@ -202,7 +205,7 @@ private struct SheetNameMarker: NSViewRepresentable {
     }
 }
 
-/// Names an attached sheet when it acquires a window or its title changes.
+/// Names an attached SwiftUI sheet and keeps its window the size of the form as fields appear and go.
 package final class SheetNameView: NSView {
     /// The name the window should announce.
     package var name: String {
@@ -219,6 +222,8 @@ package final class SheetNameView: NSView {
 
     /// The host supplied by AppKit on attachment.
     private weak var host: NSWindow?
+    /// Coalesces successive frame proposals into one AppKit sizing update.
+    private var fittingScheduled = false
 
     /// A marker for a sheet named `name`.
     package init(name: String) {
@@ -239,6 +244,35 @@ package final class SheetNameView: NSView {
         }
     }
 
+    /// Schedules a fit after AppKit finishes attaching the sheet.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        scheduleFitting()
+    }
+
+    /// Follows the SwiftUI shell's actual measured area when its content changes.
+    override package func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed { scheduleFitting() }
+    }
+
+    /// Applies fitting outside SwiftUI layout so a native resize cannot re-enter the current layout pass.
+    private func scheduleFitting() {
+        guard !fittingScheduled else { return }
+        fittingScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.fittingScheduled = false
+            guard let window = self.host, window.sheetParent != nil else { return }
+            let target = self.bounds.size
+            let current = window.contentRect(forFrameRect: window.frame).size
+            guard target.width > 0, target.height > 0, target.width.isFinite, target.height.isFinite,
+                  abs(target.height - current.height) >= 1 || abs(target.width - current.width) >= 1 else { return }
+            window.setContentSize(target)
+        }
+    }
+
     /// Applies a nonempty name to the window's accessible title and label.
     package static func name(_ window: NSWindow, _ name: String) {
         guard !name.isEmpty else {
@@ -246,5 +280,26 @@ package final class SheetNameView: NSView {
         }
         window.setAccessibilityTitle(name)
         window.setAccessibilityLabel(name)
+    }
+}
+
+/// Where a form row sits.
+extension EnvironmentValues {
+    /// True inside a sheet's body, whose own gaps (between rows and above the footer) replace the gap a Settings row
+    /// leaves under itself in a pane.
+    @Entry package var isInSheetBody = false
+}
+
+/// A sheet's edge.
+extension View {
+    /// A ring just inside the sheet window's rounded edge, so the sheet reads as raised over its dimmed parent window in
+    /// dark, where the two surfaces are a few levels apart (C-430).
+    package func sheetEdge(_ colour: Color, width: CGFloat) -> some View {
+        overlay {
+            RoundedRectangle(cornerRadius: SheetShellMetrics.windowRadius, style: .continuous)
+                .strokeBorder(colour, lineWidth: width)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }

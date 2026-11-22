@@ -5,7 +5,8 @@ import Testing
 /// The open conversation row's solid action strip in both display appearances.
 @MainActor
 struct RowSwipeActionsGalleryTests {
-    /// Buttons use separate full-height backgrounds and a shared boundary, each as wide as the widest, with their actions.
+    /// Buttons use separate full-height backgrounds and a shared boundary, each as wide as the widest, with their actions;
+    /// Leave, which others see, takes no first click from another app.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func swipeCommandsAreSolidFromEdgeToEdge(appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -14,7 +15,7 @@ struct RowSwipeActionsGalleryTests {
             .init(title: "Hide Alerts", image: NSImage(systemSymbolName: "bell.slash.fill", accessibilityDescription: nil), fill: .systemIndigo, ink: .white) {
                 invoked.append("alerts")
             },
-            .init(title: "Leave", image: nil, fill: .systemRed, ink: .white) { invoked.append("leave") },
+            .init(title: "Leave", image: nil, fill: .systemRed, ink: .white, reachesOthers: true) { invoked.append("leave") },
         ], font: CenteredTextProbe.lato(12, .bold))
         let size = CGSize(width: strip.measuredWidth, height: 28)
 
@@ -34,6 +35,7 @@ struct RowSwipeActionsGalleryTests {
         #expect(firstInk?.alphaComponent == 1 && lastInk?.alphaComponent == 1 && firstInk != lastInk)
         #expect(strip.button(at: CGPoint(x: leave.frame.midX, y: leave.frame.midY)) === leave)
         #expect(invoked == ["alerts", "leave"])
+        #expect(alerts.acceptsFirstMouse(for: nil) && !leave.acceptsFirstMouse(for: nil))
     }
 
     /// The action edge tracks the reveal while the existing glyph and the start of the title stay visible.

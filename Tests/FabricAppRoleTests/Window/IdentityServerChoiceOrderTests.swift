@@ -82,6 +82,12 @@ struct IdentityServerChoiceOrderTests {
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: ContactFindMeCompositionTests.chosen)
         await open.waitUntilOwned()
         let transport = open.scene.transport
+        ContactFindMeCompositionTests.answerIdentityServer(on: transport)
+        transport.answer(.get, "/.well-known/matrix/client", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
+        transport.answer(.get, "/_matrix/identity/v2", status: 200, body: "{}")
+        transport.answer(.get, "/_matrix/identity/v2/terms", status: 200, body: #"{"policies":{}}"#)
+        transport.keepAccountData(.read, pathPrefix: Self.accountData)
+        transport.keepAccountData(.write, pathPrefix: Self.accountData)
         let addresses = "/_matrix/client/v3/account/3pid"
         let address = "noor@example.org"
         transport.answer(.get, addresses, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"Not available"}"#)
@@ -90,6 +96,8 @@ struct IdentityServerChoiceOrderTests {
         let pane = IdentityServerPane(
             settings: open.session.settings.identityServer, contacts: contacts, form: { form },
             tasks: ModelTasks(census: open.scene.system.census), redraw: {})
+        await open.scene.settled { await open.session.settings.identityServer.refresh() }
+        #expect(pane.facts != nil, "the identity server row is \(open.session.settings.identityServer.offer)")
         let current = pane.facts?.current
 
         // Act

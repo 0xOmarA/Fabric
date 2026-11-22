@@ -15,13 +15,11 @@ nonisolated package enum PeopleTokenLayout {
     /// Space the native editor needs beyond its typed text.
     private static let editorPadding: CGFloat = 12
 
-    /// The same flow result determines the live editor frame and the wrapped field's measured height. The editor is
-    /// as tall as its font's line (`line.height`, `SetupEditorLine.height(of:)`) and its top is where `line.top` puts a
-    /// line whose middle is its chip row's (`SetupEditorLine.top(of:secure:middle:)`): the typed
-    /// text, the placeholder and the insertion point sit in the middle of the row (the owner's report 16 of
-    /// 2026-11-22: they sat above it).
+    /// The same flow result determines the live editor frame and the wrapped field's measured height. The editor keeps
+    /// `editorHeight`, the native single-line height of its font, centred in its token row: a shorter frame makes AppKit
+    /// scroll the editing text away from where the resting placeholder draws.
     package static func arrange(
-        chipWidths: [CGFloat], editorTextWidth: CGFloat, in width: CGFloat, line: (height: CGFloat, top: (CGFloat) -> CGFloat)
+        chipWidths: [CGFloat], editorTextWidth: CGFloat, editorHeight: CGFloat, in width: CGFloat
     ) -> (chips: [CGRect], field: CGRect, height: CGFloat) {
         var x: CGFloat = 0
         var y: CGFloat = 0
@@ -39,8 +37,8 @@ nonisolated package enum PeopleTokenLayout {
             x = 0
             y += height + lineGap
         }
-        let top = line.top(y + height / 2)
-        let field = CGRect(x: x, y: top, width: max(width - x, line.height), height: line.height)
+        let line = min(editorHeight, height)
+        let field = CGRect(x: x, y: y + (height - line) / 2, width: max(width - x, line), height: line)
         return (frames, field, y + height)
     }
 

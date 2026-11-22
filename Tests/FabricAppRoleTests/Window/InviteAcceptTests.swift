@@ -71,6 +71,36 @@ struct InviteAcceptTests {
         #expect(refusedJoin == ["followed", "ended"])
     }
 
+    /// A selected invitation the store holds no history of opens on its intro (DESIGN 3.15.2, A80): the intro row alone,
+    /// naming the room and Alice as the inviter, with no "Older messages" or "Newer messages" row, where the pane was
+    /// empty but for a Show Newer Messages pill.
+    @Test func aSelectedInvitationShowsItsIntroInsteadOfAnEmptyPane() async throws {
+        // Arrange
+        let invited = try RoomId("!paper:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: invited, name: "Paper exchange", in: account.key)
+        }
+        await open.waitUntilOwned()
+        let timeline = open.window.timeline
+
+        // Act
+        open.session.show(invited, anchor: .liveEnd, thread: .main)
+        await open.scene.settle { timeline.displayed.contains { $0.id == .invitationStart } }
+        let rows = timeline.displayed
+        let intro = timeline.model?.intro?.state
+        await open.close()
+
+        // Assert
+        #expect(rows.first?.id == .invitationStart && rows.first?.content == .boundary(.roomStart))
+        #expect(!rows.contains { if case .windowEdge = $0.content { true } else { false } })
+        guard case .known(let facts)? = intro else {
+            Issue.record("the intro was not read: \(String(describing: intro))")
+            return
+        }
+        #expect(facts.invitation?.user == AppScene.alice)
+        #expect(facts.title == .plain(UserText("Paper exchange")))
+    }
+
     /// The bar: pressing Accept says "Joining…" at once, disables Accept (Decline stays) and starts the action once,
     /// however often it is pressed; the standing shown again while the join runs keeps "Joining…"; a standing that no
     /// longer offers Accept, or the action's end, shows the standing's own line again.
@@ -150,6 +180,8 @@ struct InviteAcceptTests {
     }
 
     /// Selecting an invitation keeps Search closed; accepting puts the keyboard in the joined conversation.
+    /// The join arrives as the server reports it: the app owns the store now, so the scene cannot write it directly.
+    /// A click on the invitation's row gives the list the keyboard before the row opens, as the table takes a click.
     @Test func selectingAndAcceptingAnInvitationKeepsFocusInTheConversation() async throws {
         // Arrange
         let invited = try RoomId("!sidebar-invite:example.org")
@@ -161,15 +193,18 @@ struct InviteAcceptTests {
         joins.forEach { transport.hold(.post, $0) }
         await open.waitUntilOwned()
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        await open.scene.settle { !open.window.paneCurtainShows }
         let window = try #require(open.window.window as? ShellWindow)
         window.keyboardNavigation = { true }
         let oldComposer = try #require(open.window.pane.composer?.textView)
         try #require(window.makeFirstResponder(oldComposer))
 
         // Act
+        window.makeFirstResponder(open.session.list.table)
         open.session.open(invited, origin: .pointer)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
         let pendingFocus = window.firstResponder === open.session.list.table
+        let pendingResponder = window.firstResponder.map { "\(type(of: $0))" } ?? "nil"
         let pendingSearch = open.window.searchField.focused || !open.window.searchField.driver.panel.isHidden
         let bar = try #require(open.window.pane.standingBar)
         try #require(window.makeFirstResponder(bar.acceptButton))
@@ -178,7 +213,10 @@ struct InviteAcceptTests {
         await open.scene.settle { joins.contains { transport.count(.post, $0) == 1 } }
         let join = joins.first { transport.count(.post, $0) == 1 } ?? joins[0]
         transport.answerOnce(.post, join, status: 200, body: #"{"room_id":"!sidebar-invite:example.org"}"#)
-        try await open.scene.join([SceneRoom(room: invited, name: "Members only")], in: open.session.surface.key)
+        let member = #"{"type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","content":{"membership":"join"},"event_id":"$joined-me:example.org","origin_server_ts":1700000300000}"#
+        transport.answerOnce(
+            .get, "/_matrix/client/v3/sync", status: 200,
+            body: #"{"next_batch":"s-joined","rooms":{"join":{"\#(invited.rawValue)":{"state":{"events":[\#(member)]},"timeline":{"events":[]}}}}}"#)
         await open.scene.settled { await open.session.standingActionsSettled() }
         await open.scene.settle { open.window.pane.standingBar?.isHidden == true }
         let composer = open.window.pane.composer?.textView
@@ -187,7 +225,7 @@ struct InviteAcceptTests {
         await open.close()
 
         // Assert
-        #expect(pendingFocus && waitingFocus)
+        #expect(pendingFocus && waitingFocus, "the keyboard was in \(pendingResponder)")
         #expect(acceptedFocus)
         #expect(!pendingSearch && !acceptedSearch)
     }

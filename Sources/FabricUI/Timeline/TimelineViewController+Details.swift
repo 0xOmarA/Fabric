@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricPresentation
 internal import FabricTextLayout
 
@@ -7,6 +8,30 @@ internal import FabricTextLayout
 /// toggles the block for that message, and its row is typeset again off the main actor and takes its new height in one
 /// anchored update, so the message read keeps its place and a list pinned to the newest message stays pinned.
 extension TimelineViewController {
+    /// Keeps the opened message at the same reading position, including when it was the end of the conversation.
+    @objc func expandMessageBody(_ sender: Any?) {
+        guard let button = sender as? NSButton, let model, let width = layoutWidth,
+            case let index = table.row(for: button), displayed.indices.contains(index)
+        else { return }
+        let item = displayed[index]
+        guard rowMeasurements[item.id]?.bodyFold != nil else { return }
+        let hadKeyboard = FormKit.window(of: button)?.firstResponder === button
+        model.keepOpeningPosition()
+        environment.textLayout.expandBody(of: item.id)
+        keepingReadingPlace(of: model, holding: item.id, followingHeldEnd: false) {
+            rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
+            let rows = IndexSet(integer: index)
+            table.noteHeightOfRows(withIndexesChanged: rows)
+            table.placeRowViews(afterUpdate: true)
+            reconfigure(rows: rows)
+            table.rowView(atRow: index, makeIfNecessary: false)?.layoutSubtreeIfNeeded()
+        }
+        if hadKeyboard, let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView {
+            FormKit.window(of: row)?.makeFirstResponder(row.textView)
+        }
+        rowHeightsChanged()
+    }
+
     /// Toggles the block of `sender` (a `DetailsBlockClick`) in the message whose text it was clicked in. Its name is
     /// not the View menu's `toggleDetails(_:)`: with that name the timeline took Show Details off the menu router.
     @objc func toggleDetailsBlock(_ sender: Any?) {

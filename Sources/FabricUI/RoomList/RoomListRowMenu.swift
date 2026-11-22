@@ -19,7 +19,7 @@ package struct RowSwipe {
     /// The kit action, invoking the host's live command lookup on release.
     func buttonAction(perform: @escaping @MainActor () -> Void) -> RowSwipeActionsView.Action {
         let image = kind.symbol.flatMap { FabricSymbol.image(SymbolUse($0, 13, .semibold)) }
-        return .init(title: kind.title, image: image, fill: kind.colour, ink: RowSwipeKind.titleInk, perform: perform)
+        return .init(title: kind.title, image: image, fill: kind.colour, ink: RowSwipeKind.titleInk, reachesOthers: kind == .leave, perform: perform)
     }
 }
 

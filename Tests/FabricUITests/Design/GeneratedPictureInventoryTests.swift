@@ -137,6 +137,7 @@ struct GeneratedPictureInventoryTests {
         "FabricAppRole/Window/MainWindowController+Details.swift": [0, 0, 2, 0, 0],
         "FabricAppRole/Window/MainWindowController+PersonProfile.swift": [0, 0, 1, 0, 0],
         "FabricAppRole/Window/MainWindowController+Shell.swift": [0, 0, 2, 2, 0],
+        "FabricAppRole/Window/UnreadsListViewController.swift": [1, 0, 1, 0, 0],
         "FabricAppRole/Window/MentionsListViewController.swift": [1, 0, 1, 0, 0],
         "FabricComponents/Pictures/PersonPictureView.swift": [0, 0, 0, 1, 0],
         "FabricPresentation/Threads/ThreadRepliers.swift": [0, 0, 0, 0, 1],
@@ -173,7 +174,7 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Forms/Settings/SettingsPaneList.swift": [1, 0, 1, 0, 0],
         "FabricUI/Media/Viewer/MediaViewerView.swift": [1, 0, 0, 1, 0],
         "FabricUI/RoomList/GroupGlyphView.swift": [1, 0, 0, 0, 0],
-        "FabricUI/RoomList/RoomListRowView.swift": [2, 0, 3, 0, 0],
+        "FabricUI/RoomList/RoomListRowView.swift": [2, 0, 7, 0, 0],
         "FabricUI/Search/Page/SearchFacetPopover.swift": [1, 0, 0, 1, 0],
         "FabricUI/Search/Page/SearchFilterChip.swift": [1, 0, 1, 0, 0],
         "FabricUI/Search/Page/SearchPageCardView.swift": [2, 0, 0, 2, 0],
@@ -186,9 +187,9 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Timeline/Interactions/ReplyViews.swift": [1, 1, 0, 0, 0],
         "FabricUI/Timeline/Interactions/SeenBySheet.swift": [1, 1, 0, 0, 0],
         "FabricUI/Timeline/TimelinePeoplePhotos.swift": [0, 0, 1, 0, 0],
-        "FabricUI/Timeline/TimelineRowLines.swift": [0, 0, 1, 0, 0],
+        "FabricUI/Timeline/TimelineRowLines.swift": [0, 0, 2, 0, 0],
         "FabricUI/Timeline/TimelineRowView+Poll.swift": [1, 1, 0, 0, 0],
-        "FabricUI/Timeline/TimelineRowView.swift": [2, 1, 0, 0, 0],
+        "FabricUI/Timeline/TimelineRowView.swift": [3, 1, 0, 0, 0],
     ]
 
     /// Source lines outside full-line comments. Component patterns can keep whitespace for Swift token boundaries.

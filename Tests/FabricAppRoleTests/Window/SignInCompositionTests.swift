@@ -28,11 +28,15 @@ struct SignInCompositionTests {
     /// loop reaches what the page covers; a password sign-in creates the account,
     /// whose store custody finds usable and whose creation transaction seeded the bootstrap checklist, and the window
     /// shows its room list, its rail and its toolbar in place of the page.
+    /// A new account's server: no key backup and no published keys, so first run can read the account's security.
     @Test func passwordSignInOnAnEmptyMacCreatesTheAccountAndShowsIt() async throws {
         // Arrange
         let scene = try AppScene()
         Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
         scene.transport.hold(.get, "/_matrix/client/v3/sync")
+        scene.transport.answer(.get, "/_matrix/client/v3/room_keys/version", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"No backup"}"#)
+        scene.transport.answer(
+            .post, "/_matrix/client/v3/keys/query", status: 200, body: #"{"device_keys":{},"master_keys":{},"self_signing_keys":{},"user_signing_keys":{}}"#)
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()

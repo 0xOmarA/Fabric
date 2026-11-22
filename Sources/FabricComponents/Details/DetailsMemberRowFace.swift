@@ -129,44 +129,58 @@ package final class DetailsMemberRowFace: NSView {
         if let role {
             role.isHidden = role.stringValue.isEmpty
             if !role.isHidden {
-                role.sizeToFit()
-                role.frame.origin = CGPoint(x: trailing - role.frame.width, y: (height - role.frame.height) / 2)
+                let size = Self.natural(role)
+                Self.seat(role, CGRect(x: trailing - size.width, y: (height - size.height) / 2, width: size.width, height: size.height))
                 trailing = role.frame.minX - DetailsMemberRowMetrics.gutter
             }
         }
         let leading = portrait.frame.maxX + DetailsMemberRowMetrics.gutter
         let width = max(trailing - leading, 0)
-        memberName.sizeToFit()
+        let name = Self.natural(memberName)
         memberDetail.isHidden = memberDetail.stringValue.isEmpty
-        memberDetail.sizeToFit()
+        let detail = Self.natural(memberDetail)
         var fittedTime = CGSize.zero
         if let memberTime {
             memberTime.isHidden = memberTime.stringValue.isEmpty
             if !memberTime.isHidden {
-                memberTime.sizeToFit()
-                fittedTime = CGSize(width: min(width, memberTime.frame.width), height: memberTime.frame.height)
+                let time = Self.natural(memberTime)
+                fittedTime = CGSize(width: min(width, time.width), height: time.height)
             }
         }
-        let lineHeight = max(memberDetail.isHidden ? 0 : memberDetail.frame.height, fittedTime.height)
+        let lineHeight = max(memberDetail.isHidden ? 0 : detail.height, fittedTime.height)
         let detailHeight = lineHeight > 0 ? lineHeight + DetailsMemberRowMetrics.detailGap : 0
-        let top = ((height - memberName.frame.height - detailHeight) / 2).rounded()
-        memberName.frame = CGRect(x: leading, y: top, width: min(memberName.frame.width, width), height: memberName.frame.height)
+        let top = ((height - name.height - detailHeight) / 2).rounded()
+        Self.seat(memberName, CGRect(x: leading, y: top, width: min(name.width, width), height: name.height))
         let detailTop = memberName.frame.maxY + DetailsMemberRowMetrics.detailGap
         let reserved = fittedTime.width > 0 ? fittedTime.width + DetailsMemberRowMetrics.gutter : 0
         if !memberDetail.isHidden {
-            memberDetail.frame = CGRect(x: leading, y: detailTop, width: max(width - reserved, 0), height: memberDetail.frame.height)
+            Self.seat(memberDetail, CGRect(x: leading, y: detailTop, width: max(width - reserved, 0), height: detail.height))
         }
-        if fittedTime.width > 0 {
+        if fittedTime.width > 0, let memberTime {
             let x = memberDetail.isHidden ? leading : trailing - fittedTime.width
-            memberTime?.frame = CGRect(origin: CGPoint(x: x, y: detailTop), size: fittedTime)
+            Self.seat(memberTime, CGRect(origin: CGPoint(x: x, y: detailTop), size: fittedTime))
         }
         if let sealTip, let textBeforeSeal {
             let frame = CGRect(x: leading + DetailsMemberRowMetrics.labelInset + textBeforeSeal, y: top,
                                width: DetailsMemberRowMetrics.seal, height: memberName.frame.height).integral
             sealTip.isHidden = frame.maxX > memberName.frame.maxX + DetailsMemberRowMetrics.clippingTolerance
-            sealTip.frame = frame
+            Self.seat(sealTip, frame)
         } else {
             sealTip?.isHidden = true
+        }
+    }
+
+    /// A label's single-line size, measured without resizing it: a layout pass that resized a label and then gave it a
+    /// narrower frame changed its frame on every pass, and AppKit ended the app for a layout that never settled.
+    private static func natural(_ label: NSTextField) -> CGSize {
+        let size = label.cell?.cellSize ?? label.intrinsicContentSize
+        return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
+    }
+
+    /// Gives `view` its frame only when it changes, so placing a row leaves its window's layout settled.
+    private static func seat(_ view: NSView, _ frame: CGRect) {
+        if view.frame != frame {
+            view.frame = frame
         }
     }
 

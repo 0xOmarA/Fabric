@@ -83,6 +83,8 @@ struct WindowCommandsTests {
     @Test func nextRoomFollowsTheDrawnRowsNotTheStoredOrder() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, space: "Club", spaceChildren: [0])
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let space = try RoomId("!space:fabric.test")
         let stored = open.session.list.displayed.map(\.id)
         let drawn = open.session.list.rows.compactMap { $0.item?.id }
@@ -116,6 +118,8 @@ struct WindowCommandsTests {
                 try RoomId("!room0:fabric.test"), type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.1},"u.work":{}}}"#, in: account.key)
             try await scene.syncRoomAccountData(try RoomId("!room1:fabric.test"), type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.2}}}"#, in: account.key)
         }
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let list = open.session.list
         await open.scene.settle { list.rows.contains { $0.id == .header(.userTag("work")) } && list.rows.count == 8 }
         let drawn: [SidebarRowID?] = list.rows.filter { $0.item != nil }.map(\.id)
@@ -976,6 +980,7 @@ struct OpenWindow {
         await openRoom(room)
         await scene.settle {
             window.timeline.model?.room == room && !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities)
+                && !window.paneCurtainShows
         }
         #expect(
             window.timeline.model?.room == room && !window.timeline.displayed.isEmpty,

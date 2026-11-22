@@ -279,7 +279,7 @@ package final class AccountSession {
         let filtered = listModel
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale, account: surface.account.userId,
-            avatars: avatars, choose: { filter in filtered.setFilter(filter) })
+            avatars: avatars, clock: services.clock, choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(list: list)
         let receiptSwitches = services.conversations, receiptAccount = surface.key
         actions = RoomActions(
@@ -373,6 +373,7 @@ package final class AccountSession {
             self?.migrationChanged(progress)
         }
         followServerFacts()
+        refreshDraftMarks()
         ownWindows()
     }
 
@@ -519,6 +520,19 @@ package final class AccountSession {
             return false
         }
         return versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion)
+    }
+
+    /// Reads which of the account's rooms hold an unsent draft and gives them to the sidebar's rows, after a draft was
+    /// kept for the conversation the person left and when the session starts (C-241).
+    package func refreshDraftMarks() {
+        let drafts = services.drafts
+        let account = surface.key
+        tasks.spawn { [weak self] in
+            guard let rooms = try? await drafts.roomsWithDrafts(of: account) else {
+                return
+            }
+            self?.list.draftRooms = rooms
+        }
     }
 
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
@@ -1073,6 +1087,7 @@ package final class AccountSession {
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
             leaving.keepDraftNow()
+            refreshDraftMarks()
             composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
@@ -1258,7 +1273,7 @@ package final class AccountSession {
                     self?.goToSuccessor(of: room, mayJoin: true, inform: inform)
                 },
                 cancelRequest: { [weak self] in
-                    guard let self, self.drawsInWindow, self.shownRoom == room, case .requestPending = self.standing?.standing,
+                    guard let self, self.drawsInWindow, self.shownRoom == room, self.showsPendingRequest(in: room),
                           self.capabilities.current.availability(of: .leave) == .offered else {
                         return
                     }
@@ -1733,6 +1748,20 @@ package final class AccountSession {
             scheduler: services.scheduler)
         standing = model
         applyStanding(of: model)
+    }
+
+    /// Whether the bar shows `room`'s request as pending: its read standing says so, or, before the standing is read, the
+    /// list row's knock does (the bar's Cancel Request is offered from that row at once).
+    private func showsPendingRequest(in room: RoomId) -> Bool {
+        switch standing?.standing {
+        case .requestPending?:
+            return true
+        case .notRead?, nil:
+            if case .knocked? = list.displayed.first(where: { $0.id == room })?.standing { return true }
+            return false
+        default:
+            return false
+        }
     }
 
     /// Gives the pane what `model` says now, and again at its next change while it is the shown room's; the pane is the
@@ -2218,12 +2247,16 @@ package final class SessionListView {
     package private(set) var tab = RailTab.home
     /// The Home view's filter while another view is shown.
     package private(set) var home = RoomListFilter.all
+    /// Whether View › All Unreads shows every conversation's unread messages in the Home list's place; choosing any
+    /// view, Home included, or a space ends it.
+    package var showsUnreads = false
 
     /// Home, showing every conversation.
     package init() {}
 
     /// A space tile or Go › Space chose `scope`: the Home view's scope, and the Home view shows (3.5.1).
     package func scoped(_ scope: RoomListFilter) {
+        showsUnreads = false
         tab = .home
         home = scope
     }
@@ -2235,6 +2268,7 @@ package final class SessionListView {
     package func choose(_ tab: RailTab, showing current: RoomListFilter) -> RoomListFilter {
         let leaving = self.tab
         self.tab = tab
+        showsUnreads = false
         if leaving == .home, tab != .home {
             home = current
         }

@@ -113,6 +113,12 @@ enum CenteredTextProbe {
             defer { release(hidden, from: other) }
             if focused, let hiddenField {
                 other.makeFirstResponder(hiddenField)
+                // A field editor maps its colours for a dark appearance, a clear one included; its text is cleared outright.
+                if let editor = hiddenField.currentEditor() as? NSTextView {
+                    editor.usesAdaptiveColorMappingForDarkAppearance = false
+                    editor.setTextColor(.clear, range: NSRange(location: 0, length: (editor.string as NSString).length))
+                    editor.insertionPointColor = .clear
+                }
             }
             blank = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in hidden })
         } else {
