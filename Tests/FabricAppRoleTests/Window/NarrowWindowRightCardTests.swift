@@ -63,7 +63,9 @@ struct NarrowWindowRightCardTests {
         #expect(before.size == CGSize(width: 472, height: 480))
         #expect(during == before && after == before)
         #expect(reported.allSatisfy { $0 == before }, "resize notifications: \(reported)")
-        #expect(stacked && abs(cardWidth - 400) < 1 && home)
+        #expect(stacked)
+        #expect(abs(cardWidth - 400) < 1, "the card is \(cardWidth) wide")
+        #expect(home)
     }
 
     /// Leaving a stacked profile for an invite keeps the same window and shows the invitation inside it.
