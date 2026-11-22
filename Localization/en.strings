@@ -1411,6 +1411,9 @@
 /* Help menu item that opens Fabric's help. */
 "menuFabricHelp" = "Fabric Help";
 
+/* The Conversation submenu that holds the favourite conversations and the first one after them. */
+"menuGoToFavourite" = "Go to Favourite";
+
 /* View menu submenu that switches between signed-in accounts. */
 "menuAccount" = "Account";
 
@@ -1599,7 +1602,7 @@
 "menuPreviousConversation" = "Previous Conversation";
 
 /* Conversation menu item that opens the first conversation after the pinned ones. */
-"menuFirstUnpinned" = "First Unpinned";
+"menuFirstUnpinned" = "First Conversation After Favourites";
 
 /* Conversation menu item that asks for a date and shows the conversation there. */
 "menuJumpToDate" = "Jump to Date…";
@@ -2603,7 +2606,7 @@
 
 /* Conversation menu item that opens one of the first nine pinned conversations; the argument is its place. */
 /* @args number:int */
-"menuGoToPinned" = "Go to Pinned %1$d";
+"menuGoToPinned" = "Favourite %1$d";
 
 /* Conversation menu item that verifies the person of the conversation; the argument is their name. */
 /* @args name:user */

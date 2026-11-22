@@ -162,10 +162,7 @@ nonisolated package enum MenuLayout {
                 .fabric(
                     .menuPreviousUnread, .previousUnreadConversation, MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option, .shift]),
                     trace: .windowAndNavigation)),
-        ] + PinnedShortcut.allCases.map { pin in
-            .item(MenuItemSpec(title: .pinned(pin), key: MenuKeyEquivalent(String(pin.rawValue), [.command]), action: .fabric(.goToPinned, tag: pin.rawValue), trace: .feature("Favourites and low priority")))
-        } + [
-            .item(.fabric(.menuFirstUnpinned, .goToFirstUnpinned, MenuKeyEquivalent("1", [.command, .option]), trace: .feature("Favourites and low priority"))),
+            .submenu(favourites),
             .separator,
             .item(.fabric(.menuJumpToLatest, .jumpToLatest, MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.command]), trace: .windowAndNavigation)),
             .item(.fabric(.menuJumpToFirstUnread, .jumpToFirstUnread, MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift]), trace: .feature("Read marker"))),
@@ -178,6 +175,18 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuLeaveConversation, .leaveConversation, nil, trace: .windowAndNavigation)),
             .item(.fabric(.menuForgetConversation, .forgetConversation, nil, trace: .feature("Forget a conversation the account left"))),
             .item(.fabric(.menuRemoveFromList, .removeFromList, nil, trace: .feature("Forget a conversation the account left"))),
+        ])
+
+    /// The live Favourites section, with the first conversation after it as the final choice.
+    private static let favourites = MenuSpec(
+        title: .menuGoToFavourite, role: .favourites,
+        entries: PinnedShortcut.allCases.map { pin in
+            .item(MenuItemSpec(title: .pinned(pin), key: MenuKeyEquivalent(String(pin.rawValue), [.command]),
+                               action: .fabric(.goToPinned, tag: pin.rawValue), trace: .feature("Favourites and low priority")))
+        } + [
+            .separator,
+            .item(.fabric(.menuFirstUnpinned, .goToFirstUnpinned, MenuKeyEquivalent("1", [.command, .option]),
+                          trace: .feature("Favourites and low priority"))),
         ])
 
     /// Format.
@@ -250,6 +259,8 @@ nonisolated package enum MenuRole: Sendable, Hashable {
     case view
     /// Conversation.
     case conversation
+    /// Conversation › Go to Favourite.
+    case favourites
     /// Format.
     case format
     /// Window.
