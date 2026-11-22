@@ -73,8 +73,28 @@ struct UnreadBannerClearanceGalleryTests {
         #expect(visibleBelow == previousBelow)
     }
 
+    /// The New line's label, which overhangs its row into the covered band, shows whole through the cover's notch while
+    /// the rest of the band stays covered.
+    @Test func theNewLabelShowsThroughTheCover() throws {
+        // Arrange
+        let viewport = CGRect(x: 0, y: 0, width: 120, height: 80)
+        let frame = UnreadBannerClearance.coverFrame(in: viewport, height: 20, flipped: false)
+        let notch = CGRect(x: 80, y: 0, width: 30, height: 8)
+
+        // Act
+        let covered = try Self.unreadCoverProbe(viewport: viewport, cover: frame)
+        let notched = try Self.unreadCoverProbe(viewport: viewport, cover: frame, notch: notch)
+        let underLabel = try DatePillTests.pixel(in: notched, x: 190, y: 36)
+        let besideLabel = try DatePillTests.pixel(in: notched, x: 30, y: 36)
+
+        // Assert
+        #expect(underLabel != (try DatePillTests.pixel(in: covered, x: 190, y: 36)))
+        #expect(underLabel == (try DatePillTests.pixel(in: covered, x: 30, y: 100)))
+        #expect(besideLabel == (try DatePillTests.pixel(in: covered, x: 30, y: 36)))
+    }
+
     /// Renders a coloured transcript with the same cover used in the window.
-    private static func unreadCoverProbe(viewport: CGRect, cover: CGRect?) throws -> NSBitmapImageRep {
+    private static func unreadCoverProbe(viewport: CGRect, cover: CGRect?, notch: CGRect = .null) throws -> NSBitmapImageRep {
         try #require(ComponentGallery.bitmap(size: viewport.size, appearance: .light) { _ in
             let host = NSView(frame: viewport)
             let transcript = NSBox(frame: viewport)
@@ -85,6 +105,7 @@ struct UnreadBannerClearanceGalleryTests {
             if let cover {
                 let view = UnreadBannerCoverView(fill: .white)
                 view.frame = cover
+                view.notch = notch
                 host.addSubview(view)
             }
             return host

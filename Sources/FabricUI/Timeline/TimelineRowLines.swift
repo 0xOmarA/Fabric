@@ -1315,14 +1315,19 @@ nonisolated package enum TimelineRowLines {
     private static func newLine(width: CGFloat, height: CGFloat) -> RowDrawing {
         var drawing = RowDrawing()
         let label = L10n.timelineNewLine()
-        let font = RowLineStyle.marker.font
-        let labelWidth = ceil(measure(label, font: font)) + 1
-        let labelX = width - TimelineRowMetrics.trailingInset - labelWidth
-        drawing.marks.append(RowMark(frame: NSRect(x: 0, y: 0, width: max(labelX - 6, 0), height: 1), shape: .rounded(radius: 0, fill: .newLine, edge: nil)))
-        let labelHeight = ceil(font.ascender - font.descender)
-        drawing.lines.append(
-            RowLine(text: label, frame: NSRect(x: labelX, y: 0.5 - labelHeight / 2, width: labelWidth, height: labelHeight + 2), style: .marker))
+        let frame = newLineLabelFrame(width: width)
+        drawing.marks.append(RowMark(frame: NSRect(x: 0, y: 0, width: max(frame.minX - 6, 0), height: 1), shape: .rounded(radius: 0, fill: .newLine, edge: nil)))
+        drawing.lines.append(RowLine(text: label, frame: frame, style: .marker))
         return drawing
+    }
+
+    /// Where the New line's label sits in its one-point row of `width`, centred on the line and overhanging the row
+    /// upwards; the unread banner's cover leaves this place unpainted.
+    static func newLineLabelFrame(width: CGFloat) -> NSRect {
+        let font = RowLineStyle.marker.font
+        let labelWidth = ceil(measure(L10n.timelineNewLine(), font: font)) + 1
+        let labelHeight = ceil(font.ascender - font.descender)
+        return NSRect(x: width - TimelineRowMetrics.trailingInset - labelWidth, y: 0.5 - labelHeight / 2, width: labelWidth, height: labelHeight + 2)
     }
 
     // MARK: Measuring
