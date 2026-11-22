@@ -176,9 +176,12 @@ package final class DatePillView: NSView {
         button.isBordered = false
         button.reach = .local
         button.activatesFocusedReturn = true
-        (button.cell as? NativeHeldButtonCell)?.heldDidChange = { [weak self] held in
-            self?.isHeld = held
-            self?.needsDisplay = true
+        if let cell = button.cell as? DatePillMenuCell {
+            cell.button = button
+            cell.heldDidChange = { [weak self] held in
+                self?.isHeld = held
+                self?.needsDisplay = true
+            }
         }
         button.title = ""
         button.target = self
@@ -372,8 +375,18 @@ package final class DatePillView: NSView {
 private final class DatePillMenuButton: ActionButtonView {
     /// The shared cell keeps native mouse tracking and reports the pressed appearance.
     override class var cellClass: AnyClass? {
-        get { NativeHeldButtonCell.self }
+        get { DatePillMenuCell.self }
         set {}
+    }
+
+    /// Acknowledges an accessible press before AppKit begins tracking the native menu.
+    override func accessibilityPerformPress() -> Bool {
+        guard isEnabled, !isHiddenOrHasHiddenAncestor, action != nil, target != nil else { return false }
+        Task { @MainActor [weak self] in
+            guard let self, self.isEnabled, !self.isHiddenOrHasHiddenAncestor else { return }
+            _ = self.sendAction(self.action, to: self.target)
+        }
+        return true
     }
 
     /// Draws the focus mask exactly around the measured target.
@@ -383,4 +396,15 @@ private final class DatePillMenuButton: ActionButtonView {
 
     /// The focus mask has the same frame as the button.
     override var focusRingMaskBounds: CGRect { bounds }
+}
+
+/// Forwards the cell-backed accessibility element's press to its native control.
+private final class DatePillMenuCell: NativeHeldButtonCell {
+    /// The mounted control owns the cell and keeps its menu action.
+    weak var button: DatePillMenuButton?
+
+    /// Acknowledges the same action as the view-backed accessibility element.
+    override func accessibilityPerformPress() -> Bool {
+        button?.accessibilityPerformPress() == true
+    }
 }

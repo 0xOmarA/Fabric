@@ -43,18 +43,24 @@ struct DatePillTests {
         #expect(!view.isAccessibilityElement() && hit == nil)
     }
 
-    /// B-43 sends a click on the chevron to the same 24 pt button in both placements and keeps disabled choices inert.
+    /// Mouse and VoiceOver use the same 24 pt button in both placements, and disabled choices stay inert.
     @Test(arguments: ComponentGalleryAppearance.allCases, widths)
-    func bothPlacementsOpenFromTheirWholeCapsule(appearance: ComponentGalleryAppearance, width: CGFloat) throws {
+    func bothPlacementsOpenFromTheirWholeCapsule(appearance: ComponentGalleryAppearance, width: CGFloat) async throws {
         // Arrange
         _ = NSApplication.shared
         let host = NSView(frame: CGRect(x: 0, y: 0, width: width, height: 41))
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
         let view = Self.pill(appearance)
         view.frame = host.bounds
         host.addSubview(view)
         view.appearance = NSAppearance(named: appearance.appearance)
         var reached: [String] = []
         var presented: [(titles: [String], y: CGFloat)] = []
+        let opens = AsyncStream<Void>.makeStream()
+        var commands = opens.stream.makeAsyncIterator()
         view.menuSource = {
             [[.init("Jump to Latest") { reached.append("latest") }], [.init("Yesterday", run: nil)]]
         }
@@ -66,12 +72,14 @@ struct DatePillTests {
             if let yesterday = menu.items.last, !yesterday.isEnabled {
                 reached.append("offline")
             }
+            opens.continuation.yield(())
         }
         let inline = view.divider(label: "Tuesday")
         let layout = try #require(inline.pill)
 
         // Act
         var hits: [Bool] = []
+        var spokenDoesPress: [Bool] = []
         for (name, state) in [("inline", inline), ("sticky", .sticky(layout))] {
             view.show(state)
             let button = try #require(view.menuButton)
@@ -79,6 +87,10 @@ struct DatePillTests {
             let rule = view.convert(CGPoint(x: 1, y: layout.frame.midY), to: host)
             hits.append(view.hitTest(point) === button && view.hitTest(rule) == nil)
             button.performClick(nil)
+            _ = await commands.next()
+            let accepted = button.cell?.accessibilityPerformPress() == true
+            spokenDoesPress.append(accepted)
+            if accepted { _ = await commands.next() }
             let size = host.frame.size
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
                 let panel = MessageGalleryPictures.panel(host.bounds)
@@ -89,16 +101,18 @@ struct DatePillTests {
             try MessageGalleryPictures.save(bitmap, as: "date-menu-\(name)-\(appearance)-\(Int(width))")
             host.addSubview(view)
         }
+        opens.continuation.finish()
         let finalButton = view.menuButton
         view.show(.hidden)
 
         // Assert
         #expect(hits == [true, true])
+        #expect(spokenDoesPress == [true, true])
         #expect(finalButton?.frame == layout.frame && finalButton?.frame.height == 24)
         #expect(finalButton?.cell?.accessibilityRole() == .popUpButton && finalButton?.cell?.accessibilityLabel() == "Tuesday")
-        #expect(presented.map(\.titles) == [["Jump to Latest", "Yesterday"], ["Jump to Latest", "Yesterday"]])
-        #expect(presented.map(\.y) == [layout.frame.maxY + 4, layout.frame.maxY + 4])
-        #expect(reached == ["latest", "offline", "latest", "offline"] && view.menuButton == nil)
+        #expect(presented.map(\.titles) == Array(repeating: ["Jump to Latest", "Yesterday"], count: 4))
+        #expect(presented.map(\.y) == Array(repeating: layout.frame.maxY + 4, count: 4))
+        #expect(reached == Array(repeating: ["latest", "offline"], count: 4).flatMap { $0 } && view.menuButton == nil)
     }
 
     /// A new divider must push the pill out of its old day. Hiding it must clear its label while a divider can keep its rule.
