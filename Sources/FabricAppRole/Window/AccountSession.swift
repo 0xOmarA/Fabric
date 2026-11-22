@@ -1360,6 +1360,7 @@ package final class AccountSession {
             return
         }
         let actions = actions
+        let declined = services.followDecline(room, self)
         standingTasks.spawn {
             let end: DepartureEnd
             do {
@@ -1369,8 +1370,10 @@ package final class AccountSession {
                 inform(RoomAdminCopy.failure(.storage))
                 return
             }
-            if case .refused(let refusal) = end {
-                inform(AppCopy.departureRefused(refusal, of: .decline))
+            switch end {
+            case .left: declined()
+            case .refused(let refusal): inform(AppCopy.departureRefused(refusal, of: .decline))
+            case .stoppedWaiting: break
             }
         }
     }
@@ -1952,6 +1955,8 @@ package struct SessionServices {
     package let rejoinHeldRoom: (RoomId, AccountSession) -> Void
     /// Withdraws the pending request through the sidebar's route.
     package let withdrawRoomRequest: (RoomId, AccountSession) -> Void
+    /// Called as a decline starts; the closure it returns runs once the server took it, and leaves the declined room.
+    package let followDecline: @MainActor (RoomId, AccountSession) -> @MainActor () -> Void
     /// Shows the same destination preview as a link from this account.
     package let previewSuccessor: (RoomId, [ServerName], AccountSession) -> Void
     /// The sidebar's confirm-before-removing routes.
@@ -1972,6 +1977,7 @@ package struct SessionServices {
         sidebarDisclosure: ((AccountKey) -> SidebarDisclosureMemory)? = nil,
         rejoinHeldRoom: @escaping (RoomId, AccountSession) -> Void,
         withdrawRoomRequest: @escaping (RoomId, AccountSession) -> Void,
+        followDecline: @escaping @MainActor (RoomId, AccountSession) -> @MainActor () -> Void = { _, _ in {} },
         previewSuccessor: @escaping (RoomId, [ServerName], AccountSession) -> Void,
         heldRoomListAction: @escaping (HeldRoomListAction, RoomId, AccountSession) -> Void
     ) {
@@ -2003,6 +2009,7 @@ package struct SessionServices {
         self.attention = attention
         self.rejoinHeldRoom = rejoinHeldRoom
         self.withdrawRoomRequest = withdrawRoomRequest
+        self.followDecline = followDecline
         self.previewSuccessor = previewSuccessor
         self.heldRoomListAction = heldRoomListAction
     }
