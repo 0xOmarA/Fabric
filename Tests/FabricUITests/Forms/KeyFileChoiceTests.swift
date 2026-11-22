@@ -4,6 +4,7 @@ import Testing
 @testable import FabricUI
 
 /// Cancelling the file chooser of Import or Export Keys keeps the file already chosen (C-237).
+@MainActor
 struct KeyFileChoiceTests {
     /// A new choice replaces the file, a cancelled chooser keeps it, and with nothing chosen yet a cancel leaves none.
     @Test func cancellingTheChooserKeepsTheChosenFile() {

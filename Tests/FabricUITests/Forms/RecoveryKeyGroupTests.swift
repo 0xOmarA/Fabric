@@ -3,6 +3,7 @@ import Testing
 @testable import FabricUI
 
 /// The recovery key confirmation says when a whole group typed is not the key's last one (C-236).
+@MainActor
 struct RecoveryKeyGroupTests {
     /// A wrong whole group is wrong; a group still being typed and the right group are not.
     @Test func aWrongWholeGroupIsSaid() {
