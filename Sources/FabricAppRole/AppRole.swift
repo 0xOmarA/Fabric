@@ -52,7 +52,7 @@ package enum AppRole {
         do {
             options = try AppLaunchOptions.read(
                 bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment,
-                searchPreference: SearchEngineChoice.preference(in: .standard))
+                searchPreference: SearchEngineChoice.launchChoice(clearing: .standard))
         } catch {
             SuiteIsolation.refuse(error)
         }
