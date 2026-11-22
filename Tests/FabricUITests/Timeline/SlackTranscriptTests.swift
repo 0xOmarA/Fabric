@@ -177,10 +177,10 @@ struct SlackTranscriptTests {
         let person = try UserId("@colleague:fabric.test")
         let room = try RoomId("!dm:fabric.test")
         let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
-        func state(_ person: UserId?, _ encryption: IntroEncryption = .encrypted, named: Bool = true) -> TranscriptIntroState {
+        func state(_ person: UserId?, _ encryption: IntroEncryption = .encrypted, named: Bool = true, title: String? = nil) -> TranscriptIntroState {
             .known(
                 TranscriptIntro(
-                    room: room, title: .plain(UserText(named ? "The colleague" : "@colleague:fabric.test")), direct: true, encryption: encryption,
+                    room: room, title: .plain(UserText(title ?? (named ? "The colleague" : "@colleague:fabric.test"))), direct: true, encryption: encryption,
                     person: person, personName: person != nil && named ? UserText("The colleague") : nil))
         }
         func context(_ intro: TranscriptIntroState) -> TimelineRowContext {
@@ -194,6 +194,7 @@ struct SlackTranscriptTests {
 
         // Act
         let known = drawing(state(person))
+        let titled = drawing(state(person, title: "Weekly plans"))
         let unknown = drawing(state(nil, .unknown))
         let nameless = drawing(state(person, .unknown, named: false))
         let narrow = drawing(state(person), width: 360)
@@ -206,12 +207,15 @@ struct SlackTranscriptTests {
         _ = button.accessibilityPerformPress()
 
         // Assert
-        let title = try #require(known.lines.first { $0.style == .introPersonTitle })
-        let subtitle = try #require(known.lines.first { $0.style == .notice })
+        let named = try #require(known.lines.first { $0.style == .introPersonTitle })
+        let title = try #require(titled.lines.first { $0.style == .introPersonTitle })
+        let subtitle = try #require(titled.lines.first { $0.style == .notice })
         let titleFont = RowLineStyle.introPersonTitle.font
         let bodyFont = RowLineStyle.notice.font
-        #expect(titleFont.pointSize == 18 && title.text == "The colleague" && title.frame.minX == 132)
-        #expect(subtitle.text == "The colleague" && subtitle.frame.minX == 132)
+        #expect(titleFont.pointSize == 18 && named.text == "The colleague" && named.frame.minX == 132)
+        #expect(!known.lines.contains { $0.style == .notice }, "A65: a title that is the person's name is not repeated under it")
+        #expect(abs(named.frame.minY + (titleFont.ascender - titleFont.descender) / 2 - 74) < 0.01)
+        #expect(title.text == "Weekly plans" && subtitle.text == "The colleague" && subtitle.frame.minX == 132)
         #expect(!known.lines.contains { $0.text.contains(person.rawValue) })
         let titleBaseline = title.frame.minY + titleFont.ascender
         let subtitleBaseline = subtitle.frame.minY + bodyFont.ascender
