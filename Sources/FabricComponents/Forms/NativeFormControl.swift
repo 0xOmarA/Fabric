@@ -3,15 +3,15 @@ package import SwiftUI
 
 /// Embeds a native Settings control with its own interaction and a measured SwiftUI footprint.
 package struct NativeFormControl<Control: NSView>: NSViewRepresentable {
-    /// The control's allocated space.
-    private let size: CGSize
+    /// A fixed measure when the placement supplies one.
+    private let size: CGSize?
     /// Supplies the AppKit control and its retained behavior.
     private let make: () -> Control
     /// Applies the current form data.
     private let update: (Control) -> Void
 
     /// Uses the control supplied by the form and keeps it across draft updates.
-    package init(size: CGSize, make: @escaping () -> Control, update: @escaping (Control) -> Void) {
+    package init(size: CGSize? = nil, make: @escaping () -> Control, update: @escaping (Control) -> Void) {
         self.size = size
         self.make = make
         self.update = update
@@ -23,7 +23,7 @@ package struct NativeFormControl<Control: NSView>: NSViewRepresentable {
     /// Updates the existing control when its form changes.
     package func updateNSView(_ view: Control, context: Context) { update(view) }
 
-    /// An AppKit control keeps its measured form size.
+    /// Uses the measured form size or SwiftUI’s default proposal.
     package func sizeThatFits(_ proposal: ProposedViewSize, nsView: Control, context: Context) -> CGSize? { size }
 }
 

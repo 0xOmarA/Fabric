@@ -358,6 +358,49 @@ struct RoomFormsCompositionTests {
         #expect(history.current?.room == active && !history.entries.contains { $0.room == pending })
     }
 
+    /// Decline on an invitation's bar leaves the declined room once the server took it: the window returns to the
+    /// conversation shown before, the invitation's visit leaves the history and a toast confirms it, so the room is
+    /// never left on screen under its ID (A79).
+    @Test func decliningAnInvitationReturnsToThePreviousConversation() async throws {
+        // Arrange
+        let invited = try RoomId("!declined:example.org")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: invited, name: "Paper exchange", in: account.key)
+        }
+        await open.waitUntilOwned()
+        let active = try #require(open.rooms.first)
+        let window = open.window
+        let path = "/_matrix/client/v3/rooms/\(invited.rawValue)/leave"
+        open.scene.transport.hold(.post, path)
+        open.session.open(active, origin: .keyboard)
+        await open.scene.settle { window.history.current?.room == active }
+        open.session.open(invited, origin: .keyboard)
+        await open.scene.settle {
+            open.session.shownRoom == invited
+                && window.history.current?.room == invited
+                && window.pane.standingBar?.shown.buttons.contains(.decline) == true
+        }
+
+        // Act
+        window.pane.standingBar?.decline(nil)
+        await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
+        let stayedWhileWaiting = open.session.shownRoom == invited && window.toasts.showing == nil
+        open.scene.transport.answerOnce(.post, path, status: 200, body: "{}")
+        try await open.scene.leave(invited, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
+        await open.scene.settle { open.session.shownRoom == active && window.header.content?.name == "Room 0" }
+        let room = open.session.shownRoom
+        let name = window.header.content?.name
+        let confirmation = window.toasts.showing?.label.stringValue
+        let history = window.history
+        await open.close()
+
+        // Assert
+        #expect(stayedWhileWaiting)
+        #expect(room == active && name == "Room 0")
+        #expect(confirmation == "Invitation declined")
+        #expect(history.current?.room == active && !history.entries.contains { $0.room == invited })
+    }
+
     /// A link to a room whose request to join someone refused opens that room with no join sheet, and the bar in the
     /// composer's place says so ([C60], DESIGN 3.15.3's link table): "Your request to join wasn't accepted" with Ask
     /// Again while the knock conditions hold (here the store knows no join rule, which is trusted), and the caption alone

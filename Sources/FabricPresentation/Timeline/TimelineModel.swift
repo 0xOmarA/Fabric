@@ -2187,7 +2187,7 @@ extension HistoryGap {
 
 /// The way a reader meets a gap: scrolling up toward older rows (the gap above what they read) or down toward newer ones
 /// (the gap below).
-package enum ReadingDirection: Sendable, Hashable {
+nonisolated package enum ReadingDirection: Sendable, Hashable {
     /// Toward older rows.
     case up
     /// Toward newer rows.

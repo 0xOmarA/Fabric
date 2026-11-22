@@ -300,10 +300,28 @@ struct MediaViewerGalleryTests {
         #expect(!viewer.picture.imageView.animates && viewer.playButton.toolTip == "Play")
     }
 
+    /// The visible title of each viewer command, as the app words it.
+    static func title(_ command: MediaViewerCommand) -> String {
+        switch command {
+        case .close: "Close"
+        case .previous: "Previous"
+        case .next: "Next"
+        case .zoomIn: "Zoom In"
+        case .zoomOut: "Zoom Out"
+        case .actualSize: "Actual Size"
+        case .zoomToFit: "Zoom to Fit"
+        case .tryAgain: "Try Again"
+        case .save: "Save"
+        case .copy: "Copy"
+        case .share: "Share"
+        case .more: "More"
+        }
+    }
+
     /// Installs the production view with neutral render inputs and the C71 failure veil token.
     static func makeViewer() -> MediaViewerPane {
         MediaViewerPane(
-            avatar: NSView(), controlTitle: { String(describing: $0) }, playTitle: "Play", stopTitle: "Stop Animation", loadingTitle: "Loading",
+            avatar: NSView(), controlTitle: Self.title, playTitle: "Play", stopTitle: "Stop Animation", loadingTitle: "Loading",
             waitingForDownload: "Available after download", makeButton: { ActionButtonView() },
             symbol: { name, size, weight in
                 NSImage(systemSymbolName: name, accessibilityDescription: nil)?

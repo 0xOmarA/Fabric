@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import SwiftUI
 
 /// Help › Export Logs… and Help › Report a Problem (ES 1.11, PN 1.14): a sheet on the main window holding FabricUI's
@@ -33,10 +33,10 @@ package final class ExportLogsSheet: FormSheetHostingController<AnyView> {
         } close: {
             EmptyView()
         } content: {
-            LogExportRows(model: model, chooser: chooser, purpose: purpose).frame(width: PreferencesRows.measure, alignment: .leading)
-                .padding(SheetShellMetrics.exportRowInset)
+            LogExportRows(model: model, chooser: chooser, purpose: purpose)
+                .padding(.vertical, SheetShellMetrics.exportRowInset)
         } footer: {
-            LogExportCloseButton(button: button)
+            NativeFormControl(size: SheetShellMetrics.exportCloseSize, make: { button }, update: { _ in })
                 .frame(width: SheetShellMetrics.exportCloseSize.width, height: SheetShellMetrics.exportCloseSize.height)
         }
         super.init(rootView: AnyView(shell), title: purpose.title)
@@ -54,16 +54,4 @@ package final class ExportLogsSheet: FormSheetHostingController<AnyView> {
     @objc package func closeSheet(_ sender: Any?) {
         close(self)
     }
-}
-
-/// Places the window controller's native button in the shell's footer.
-private struct LogExportCloseButton: NSViewRepresentable {
-    /// The native button supplying Escape, focus and the outlined style.
-    let button: ContentButton
-
-    /// The sheet hosts the configured button.
-    func makeNSView(context: Context) -> ContentButton { button }
-
-    /// The controller owns the Close action and title.
-    func updateNSView(_ view: ContentButton, context: Context) {}
 }

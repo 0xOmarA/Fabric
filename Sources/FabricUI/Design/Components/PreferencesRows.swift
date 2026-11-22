@@ -222,35 +222,35 @@ struct PopUpButton: NSViewRepresentable {
     }
 }
 
-/// A status line (C69): one sentence in `prefsDescription` ending with a period, with at most one push button, which
-/// sits on its own line 12 pt under the sentence as Slack's Preferences buttons do (`preferences/012`'s Set Email
-/// Notifications, `045`'s Get a Forwarding Address).
+/// A Settings status with one optional action, placed by the shared form row.
 package struct PrefsStatusLine: View {
-    /// The sentence.
+    /// The current status sentence.
     let sentence: String
-    /// The button's title and action.
+    /// The button's title and action, if the status offers one.
     let button: PrefsButton?
+    /// The caller's measured placement for the action.
+    let placement: FormStatusActionPlacement
 
-    /// A status line.
-    package init(_ sentence: String, button: PrefsButton? = nil) {
+    /// Supplies the status and optional action to the form row.
+    package init(_ sentence: String, button: PrefsButton? = nil, placement: FormStatusActionPlacement = .below) {
         self.sentence = sentence
         self.button = button
+        self.placement = placement
     }
 
-    /// The gap between the sentence and the button under it.
-    package static let buttonGap: CGFloat = 12
+    /// The gap shared by stacked actions.
+    package static var buttonGap: CGFloat { FormStatusAction<Text, EmptyView>.gap }
 
-    /// The line.
+    /// Supplies the selected semantic typography and the button's existing first-click policy.
     package var body: some View {
-        VStack(alignment: .leading, spacing: Self.buttonGap) { content }
+        FormStatusAction(placement: placement, action: button.map(action)) {
+            PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+        }
     }
 
-    /// The sentence and the button.
-    @ViewBuilder private var content: some View {
-        PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-        if let button {
-            Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).firstClick(button.reach).accessibilityLabel(button.title)
-        }
+    /// Builds the same native-style action used throughout Settings.
+    private func action(_ button: PrefsButton) -> some View {
+        Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).firstClick(button.reach).accessibilityLabel(button.title)
     }
 }
 

@@ -7,6 +7,7 @@ internal import FabricE2EE
 package import FabricPresentation
 package import FabricRuntime
 package import FabricUI
+internal import Foundation
 internal import os
 
 /// The one banner above the timeline for the shown account (ES 1.8.11): FabricUI's `HealthBannerModel` fed with the
@@ -74,6 +75,18 @@ package final class AccountHealthBanner {
     private var problems: [DeliveryProblem] = []
     /// The refused changes of the person's settings the footer says, oldest first: one per setting, the latest refusal's.
     private var refusals: [RefusedChange] = []
+    /// Failed forwards the sidebar owns after their source card closes, oldest first.
+    private var forwardFailures: [FailedForward] = []
+
+    /// One failed operation and the remedy that still belongs to it.
+    private struct FailedForward {
+        /// The identity shared by the display, dismissal and retry.
+        let id: UUID
+        /// The reason and confirmed destination as the sidebar says them.
+        let text: String
+        /// Repeats only the work of this operation, after another eligibility check.
+        let retry: (() -> Void)?
+    }
     /// The catch-up's progress as last read.
     private var catchingUp: CatchUpProgress?
     /// The network path as last reported.
@@ -185,6 +198,7 @@ package final class AccountHealthBanner {
     package func stop() {
         started = true
         stopped = true
+        forwardFailures.removeAll()
         tasks.cancelAll()
         holdWake.cancelAll()
         model.stop()
@@ -259,7 +273,30 @@ package final class AccountHealthBanner {
             refresh()
             return
         }
+        if case .forwardFailure(let notice) = banner {
+            forwardFailures.removeAll { $0.id == notice.id }
+            refresh()
+            return
+        }
         model.dismiss(banner)
+    }
+
+    /// Keeps a forward's result here until the person retries or dismisses it.
+    func rememberForwardFailure(id: UUID, text: String, retry: (() -> Void)?) {
+        guard !stopped else { return }
+        forwardFailures.removeAll { $0.id == id }
+        forwardFailures.append(FailedForward(id: id, text: text, retry: retry))
+        refresh()
+    }
+
+    /// Claims one failed forward before running its retry, so another press cannot submit the same copy.
+    func retryForward(_ id: UUID) {
+        guard sending == .maySend, let index = forwardFailures.firstIndex(where: { $0.id == id }),
+            let retry = forwardFailures[index].retry
+        else { return }
+        forwardFailures.remove(at: index)
+        refresh()
+        retry()
     }
 
     /// The server refused `change` while no pane followed it: the footer says it until the person closes it, in place of
@@ -463,10 +500,14 @@ package final class AccountHealthBanner {
         }
         let opening = openingHold.shown
         let due = openingHold.read(HealthBanner.waitsForOpening(sessionFact), at: inputs.time.continuousNow)
+        let mayRetry = sending == .maySend
         model.update(
             BannerFacts(
                 session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow, problems: problems,
-                catchingUp: catchingUp, encryption: encryption, opening: openingHold.shown, refusals: refusals))
+                catchingUp: catchingUp, encryption: encryption, opening: openingHold.shown, refusals: refusals,
+                forwardFailures: forwardFailures.map {
+                    ForwardFailureNotice(id: $0.id, text: $0.text, offersRetry: mayRetry && $0.retry != nil)
+                }))
         followSelection()
         tellRingStanding()
         if due != openingDue || openingHold.shown != opening {

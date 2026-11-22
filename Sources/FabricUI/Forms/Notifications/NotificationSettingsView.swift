@@ -112,6 +112,7 @@ struct NotificationSettingsView: View {
             PrefsCheckboxRow(
                 NotificationCopy.onThisMac, isOn: Binding(get: { snapshot.deviceDelivery == .on }, set: { model.apply(.deviceDelivery($0 ? .on : .off)) })).disabled(writing)
             errorLine(at: .deviceDelivery)
+            PrefsGroupGap()
             PrefsRadioGroup(
                 NotificationCopy.privacy,
                 options: NotificationPrivacy.allCases.map { PrefsRadioOption(NotificationCopy.privacy($0), help: NotificationCopy.privacyHelp($0)) },
@@ -232,16 +233,15 @@ private struct ExceptionRow: View {
 
     /// The row.
     var body: some View {
-        HStack(spacing: 8) {
-            Image(nsImage: FabricSymbol.image(SymbolUse(.number, 13)) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.metaText))).frame(width: 20, height: 20).accessibilityHidden(true)
-            PrefsText(entry.name?.revealForDisplay() ?? entry.room.rawValue, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
-            Spacer(minLength: 8)
+        let name = entry.name?.revealForDisplay() ?? entry.room.rawValue
+        return FormLabelAccessoryRow(symbol: FabricSymbol.image(SymbolUse(.number, 13)), ink: Color(nsColor: FabricColor.color(.metaText))) {
+            PrefsText(name, role: .prefsBody, colour: .fixed(.bodyText))
+        } accessory: {
             PopUpButton(
                 items: Self.levels.map(NotificationCopy.roomSetting),
                 selection: Binding(get: { Self.levels.firstIndex(of: entry.setting) ?? 0 }, set: { choose(Self.levels[$0]) })
             )
-            .fixedSize().accessibilityLabel(entry.name?.revealForDisplay() ?? entry.room.rawValue)
+            .accessibilityLabel(name)
         }
     }
 }
@@ -275,7 +275,7 @@ struct KeywordArea: View {
 
     /// The area.
     var body: some View {
-        PrefsTextArea(NotificationCopy.keywords, text: $text, lines: 1, maxLines: 4, commit: commit) { editing = $0 }
+        PrefsTextArea(NotificationCopy.keywords, text: $text, commit: commit) { editing = $0 }
             .onChange(of: KeywordReading(keywords: keywords, settled: settled, editing: editing)) { _, reading in
                 edits.follow(reading.keywords, editing: reading.editing, settled: reading.settled)
                 if !reading.editing {

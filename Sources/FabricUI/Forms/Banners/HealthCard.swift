@@ -106,7 +106,7 @@ nonisolated package struct HealthCard: Sendable, Equatable {
                 fact: .health(banner), kind: .warning, title: BannerCopy.text(of: banner), body: "Update Fabric to keep using it.",
                 buttons: [], dismissible: false)
         case .storage, .session, .delivery, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .thisMacUnverified,
-            .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou, .changeNotSaved:
+            .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou, .changeNotSaved, .forwardFailure:
             let (title, body) = split(BannerCopy.text(of: banner))
             return HealthCard(fact: .health(banner), kind: .warning, title: title, body: body, buttons: content.button.map { [$0] } ?? [], dismissible: false)
         }
@@ -262,6 +262,11 @@ nonisolated package struct HealthLine: Sendable, Equatable {
             return HealthLine(
                 glyph: .attention, text: L10n.bannerChangeNotSaved(setting: BannerCopy.name(of: change.setting)),
                 button: ("Details…", .details(BannerCopy.text(of: banner))), dismissal: banner)
+        case .forwardFailure(let notice):
+            let retry = BannerContent(banner).button
+            return HealthLine(
+                glyph: .weather, text: notice.text, button: retry.map { (BannerCopy.label(of: $0), .fix($0)) },
+                dismissal: banner, wrapsFullText: true)
         default:
             // Ranked cards that lose their slot keep their title and first available remedy in the sidebar.
             let card = HealthCard.of(banner, wording: wording, reason: reason)

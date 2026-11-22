@@ -228,11 +228,16 @@ extension MainWindowController {
         let echo = parts.echoClock
         let now: @Sendable () -> Date = { TimeFormatter.date(of: echo.now()) }
         let resolver = surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: now)
+        let server: ServerSearchSession? = if session.capabilities.availability(of: .serverSearch) == .offered {
+            ServerSearchSession(readers: surface.readers, source: surface.serverSearch, plaintext: DecryptedPayloadSearchSource())
+        } else {
+            nil
+        }
         return SeamResultsSource(
             search: surface.messageSearch, resolver: resolver, directory: surface.searches.directory, readers: surface.readers,
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), locale: locale,
             title: { RoomListText.title($0, locale: locale) },
-            dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) })
+            dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) }, server: server)
     }
 
     /// What the owner's order's suggestions panel reads for `session` (3.6.2): the directories behind the
