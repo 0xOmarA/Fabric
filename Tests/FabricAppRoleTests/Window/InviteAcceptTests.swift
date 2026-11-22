@@ -178,7 +178,11 @@ struct InviteAcceptTests {
         await open.scene.settle { joins.contains { transport.count(.post, $0) == 1 } }
         let join = joins.first { transport.count(.post, $0) == 1 } ?? joins[0]
         transport.answerOnce(.post, join, status: 200, body: #"{"room_id":"!sidebar-invite:example.org"}"#)
-        try await open.scene.join([SceneRoom(room: invited, name: "Members only")], in: open.session.surface.key)
+        // The join arrives as the server reports it: the app owns the store now, so the scene cannot write it directly.
+        let member = #"{"type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","content":{"membership":"join"},"event_id":"$joined-me:example.org","origin_server_ts":1700000300000}"#
+        transport.answerOnce(
+            .get, "/_matrix/client/v3/sync", status: 200,
+            body: #"{"next_batch":"s-joined","rooms":{"join":{"\#(invited.rawValue)":{"state":{"events":[\#(member)]},"timeline":{"events":[]}}}}}"#)
         await open.scene.settled { await open.session.standingActionsSettled() }
         await open.scene.settle { open.window.pane.standingBar?.isHidden == true }
         let composer = open.window.pane.composer?.textView
