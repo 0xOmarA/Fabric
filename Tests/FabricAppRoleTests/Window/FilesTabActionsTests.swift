@@ -199,6 +199,8 @@ struct FilesTabActionsTests {
         window.sendEvent(right)
         await open.scene.settle { tab.litItems == [ids[1]] }
         let afterArrow = (tab.grid.selectionIndexPaths.first?.item, tab.litItems)
+        // Each small photo's tile downloads the file itself, and Save… waits for it (C-260).
+        await open.scene.settle { Self.barButtons(in: tab.view).filter { $0.barAction == .save }.allSatisfy(\.isEnabled) }
         let barStates = Self.barButtons(in: tab.view).map { "\(String(describing: $0.barAction)) \($0.isEnabled) \($0.isHidden) \($0.toolTip ?? "")" }
         var walked: [FilesItemAction?] = []
         var shownWhileWalking: [[EventId]] = []

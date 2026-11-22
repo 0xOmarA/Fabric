@@ -172,6 +172,7 @@ struct InviteAcceptTests {
         open.session.open(invited, origin: .pointer)
         await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
         let pendingFocus = window.firstResponder === open.session.list.table
+        let pendingResponder = window.firstResponder.map { "\(type(of: $0))" } ?? "nil"
         let pendingSearch = open.window.searchField.focused || !open.window.searchField.driver.panel.isHidden
         let bar = try #require(open.window.pane.standingBar)
         try #require(window.makeFirstResponder(bar.acceptButton))
@@ -193,7 +194,7 @@ struct InviteAcceptTests {
         await open.close()
 
         // Assert
-        #expect(pendingFocus && waitingFocus)
+        #expect(pendingFocus && waitingFocus, "the keyboard was in \(pendingResponder)")
         #expect(acceptedFocus)
         #expect(!pendingSearch && !acceptedSearch)
     }
