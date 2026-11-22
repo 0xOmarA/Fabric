@@ -404,6 +404,12 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
         NSSize(width: NSView.noIntrinsicMetric, height: arrangement(for: max(bounds.width, 1)).height)
     }
 
+    /// Labels align to the first recipient line even when tokens wrap the editor to a later line.
+    override package var firstBaselineOffsetFromTop: CGFloat {
+        let frame = PeopleTokenLayout.arrange(chipWidths: [], editorTextWidth: 0, in: bounds.width).field
+        return input.alignmentRect(forFrame: frame).minY + input.firstBaselineOffsetFromTop
+    }
+
     /// The number of chip lines at the current width.
     package var lineCount: Int {
         PeopleTokenLayout.lines(for: arrangement(for: max(bounds.width, 1)).height)
