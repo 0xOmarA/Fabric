@@ -11426,9 +11426,14 @@ marks the conversation read as Conversation › Mark as Read does, and so does E
 chosen. The New line rests just under the bar, which never covers it, and the bar gives way while the list shows the
 top of its history, which it would cover with nothing to scroll out from under it. The line and the bar stay where they were while
 the messages under them are read, and go together, in one update, once nothing is counted unread or Mark as Read is
-pressed; the rows do not move for either. The unread-above pill gives way to the bar; the other pills sit under it.
+pressed; the rows do not move for either. They stay only while the person may be reading the window (it is key and
+visible with the session unlocked, and no other tab covers the transcript): while it is away they follow what the store
+counts unread at every read, the person's reading on another device included, and the first read once the person is
+back gives the line they read from, which then stays. Coming back after reading elsewhere and new messages puts the line
+over the first of those, never over a message already read (the lead's decision 2026-11-22). The unread-above pill
+gives way to the bar; the other pills sit under it.
 Opening a conversation, hovering and an inactive window mark nothing read, and Mark as Read refuses the click that only
-brings the window forward. Checks: `UnreadSinceBarTests`, `UnreadSinceBarSceneTests`.
+brings the window forward. Checks: `UnreadSinceBarTests`, `UnreadSinceBarSceneTests`, `NewLineFollowsReadsElsewhereTests`.
 
 Row tints ([C40]): the open thread root (3.9), the jump flash (3.8.6) and a pinned message each tint the row's full
 width with their own role and leading bar or line, one at a time in [C40]'s order; hover and

@@ -18,15 +18,16 @@ struct AppLaunchOptionsTests {
     }
 
     /// A production bundle (no `FabricTestSuite` key) ignores every suite setting, so a stray environment value or
-    /// argument can never move a user's app onto another data root, skip agent registration or replace the system browser
-    /// session of sign-in with the loopback browser.
+    /// argument can never move a user's app onto another data root, skip agent registration, replace the system browser
+    /// session of sign-in with the loopback browser, or turn the history sync off (on in every production build since
+    /// the owner's order of 2026-11-22).
     @Test func productionBundleIgnoresEverySuiteSetting() throws {
         // Arrange
         let environment = [
             "FABRIC_DATA_ROOT": "/Users/someone/elsewhere", "FABRIC_KEYCHAIN_RUN": "run", "FABRIC_APP_REPORT": "/Users/someone/report",
             "FABRIC_SIGN_IN_SERVER": "https://example.org", "FABRIC_SUITE_CALL": "!room:example.org", "FABRIC_WINDOW_SCREEN": "builtin",
             "FABRIC_SUITE_BROWSER": "loopback", "FABRIC_SUITE_BROWSER_ACCOUNT": "sub-ada",
-            "FABRIC_SUITE_FRAMES": "timer",
+            "FABRIC_SUITE_FRAMES": "timer", "FABRIC_SUITE_HISTORY_FETCH": "off",
         ]
         let arguments = ["/Applications/Fabric.app/Contents/MacOS/Fabric", "--no-agent-registration", "--self-test", "webrtc"]
 
@@ -36,6 +37,7 @@ struct AppLaunchOptionsTests {
         // Assert
         #expect(options == .production)
         #expect(options.browser == .system)
+        #expect(options.historyFetch == .on)
     }
 
     /// A suite bundle reads the data root, the Keychain run, the report file, the registration switch, the self-test,
@@ -63,6 +65,7 @@ struct AppLaunchOptionsTests {
         #expect(options.call == .voice(room: try RoomId("!call:127.0.0.1")))
         #expect(options.browser == .loopback(account: "sub-ada"))
         #expect(try AppLaunchOptions.suite(arguments: arguments, environment: Self.isolated([:]), benchmarks: .excluded).browser == .system)
+        #expect(options.historyFetch == .off)
     }
 
     /// A suite bundle on its own data root runs its agent as the launchd job `FABRIC_AGENT_LABEL` names, and its signals

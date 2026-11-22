@@ -4679,9 +4679,11 @@ has no main timeline. Four index seeks per room (the main sequence, its newest g
 key), whatever the room's history; the joins are `CROSS JOIN` because SQLite's own plan walked every item above the
 gap.
 
-The history fetch (FabricRuntime `HistoryFetch`, `HistoryFetchLoop`; `docs/research/search-coverage.md` 2.2) is off in
-every production build (`HistoryFetchChoice.shipped`, read once at launch into `RuntimeEnvironment.historyFetch`; a
-suite bundle reads `FABRIC_SUITE_HISTORY_FETCH`), and with it off the app's owner starts no fetch task and no timer. On,
+The history fetch (FabricRuntime `HistoryFetch`, `HistoryFetchLoop`; `docs/research/search-coverage.md` 2.2) is on in
+every production build (`HistoryFetchChoice.shipped`, the owner's order of 2026-11-22, read once at launch into
+`RuntimeEnvironment.historyFetch`); a suite bundle and a test's environment keep it off (`HistoryFetchChoice.suiteDefault`)
+unless they turn it on (a suite bundle reads `FABRIC_SUITE_HISTORY_FETCH`), and with it off the app's owner starts no
+fetch task and no timer. On,
 it pages every joined room's main timeline back to its start or visibility limit, in the app only, through the lease's own
 `PaginationController` (`PaginationDemand.historyFetch(room)`: one page of 250 events into the newest gap of main at
 request priority `maintenance`, purpose `searchBackfill`), so each page is placed, decrypted and indexed as a scroll's

@@ -142,8 +142,8 @@ package struct RuntimeEnvironment: Sendable {
     /// The message search engines of this process, from the switch its root read once at launch
     /// (`SearchEngineChoice`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): every account's message search comes from here.
     package let search: MessageSearchEngines
-    /// Whether each owned account's history is fetched for search: `HistoryFetchChoice.shipped` (off) unless a test, or
-    /// a test copy's launch, chose otherwise.
+    /// Whether each owned account's history is synced: the launch's choice (`HistoryFetchChoice.shipped`, on, in
+    /// production); off in an environment a test builds unless it chose otherwise.
     package let historyFetch: HistoryFetchChoice
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
@@ -171,7 +171,7 @@ package struct RuntimeEnvironment: Sendable {
         serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
         freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch,
         attendanceSession: AttendanceSession = .followed, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped),
-        historyFetch: HistoryFetchChoice = .shipped
+        historyFetch: HistoryFetchChoice = .suiteDefault
     ) {
         self.search = search
         self.historyFetch = historyFetch

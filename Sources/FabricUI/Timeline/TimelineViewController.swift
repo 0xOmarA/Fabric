@@ -343,6 +343,19 @@ package final class TimelineViewController: NSViewController, FrameClient {
         tasks = ModelTasks(census: environment.census)
         rowContext = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: environment.textLayout.mentionNames, locale: environment.locale)
         super.init(nibName: nil, bundle: nil)
+        environment.publisher.observeAttendance { [weak self] _ in
+            self?.readingChanged()
+        }
+    }
+
+    /// Whether the person may be reading the shown timeline: the window attended and no other tab over the transcript.
+    var mayBeRead: Bool {
+        environment.publisher.isAttended && attention == .reported
+    }
+
+    /// Tells the shown model whether the person may be reading it, so its New line holds only then (R10).
+    private func readingChanged() {
+        model?.windowReading(mayBeRead)
     }
 
     /// Controllers are built in code only.
@@ -536,6 +549,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             searchJump = nil
             adoptExpectedPlace(for: model)
             table.reloadData()
+            readingChanged()
         }
         requestFrame()
     }
@@ -550,6 +564,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.attention = attention
         visibility.reset()
         reportVisibility()
+        readingChanged()
     }
 
     /// Stops showing a timeline: every image interest and decoded image goes, inline images included (ES 1.8.5, C78; no
