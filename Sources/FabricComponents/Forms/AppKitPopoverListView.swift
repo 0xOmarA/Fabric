@@ -177,9 +177,10 @@ package final class AppKitPopoverListView: NSView {
     }
 
     /// Escape goes to the popover's owner, which closes it. The next responder is the superview chain AppKit keeps
-    /// alive while the list is shown.
+    /// alive while the list is shown; it is read through key-value coding, a strong reference, because the property
+    /// itself is `unowned(unsafe)`.
     override package func cancelOperation(_ sender: Any?) {
-        unsafe nextResponder?.cancelOperation(sender)
+        (value(forKey: "nextResponder") as? NSResponder)?.cancelOperation(sender)
     }
 
     /// Up arrow shows one more row above.
