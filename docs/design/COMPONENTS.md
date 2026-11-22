@@ -172,6 +172,8 @@ only while the preview is mounted. `NativeFormAction` hosts the same native butt
 The account departure warning uses the inset card placement of `FormFeedbackLine`. `FormActionMenu` preserves
 the native contact actions and the dialog's button role. `FormActivityTable` keeps fixed columns and a readable
 heading above its bounded scrolling rows. A reset note spans the columns and each activity is announced as one row.
+`FormActivityViewport` reserves the table's full height while the first page is read, so the attached sheet keeps
+its title, App filter and footer when the rows arrive.
 
 `NativeFormControl` mounts a measured AppKit control in SwiftUI, including the profile photo editor and the
 approval sheet's `CachedFormIconImageView`. `SettingsInlineIdentity` keeps the blocked person's picture, name,

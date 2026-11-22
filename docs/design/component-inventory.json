@@ -2952,5 +2952,13 @@
     ],
     "call": "\\bVoiceWaveformLayout\\.",
     "bypass": "\\benum\\s+VoiceWaveformLayout\\b"
+  },
+  {
+    "name": "FormActivityViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormActivityTable.swift"
+    ],
+    "call": "\\bFormActivityViewport\\s*\\{",
+    "bypass": "\\bstruct\\s+\\w*FormActivityViewport\\b"
   }
 ]

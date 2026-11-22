@@ -112,6 +112,13 @@ package enum AppKitChoiceRows {
         ])
     }
 
+    /// Loads the switch's own slot without drawing a falsely confirmed Off value.
+    package static func switchPlaceholder(label: String, ink: @escaping (NSAppearance) -> NSColor) -> SkeletonPlaceholderView {
+        let size = FormSwitchControl.size
+        let frame = CGRect(origin: .zero, size: size)
+        return SkeletonPlaceholderView(shapes: [.init(frame: frame, radius: size.height / 2)], fade: .none, label: label, frame: frame, ink: ink)
+    }
+
     /// Places the optional symbol beside the title and the native switch at the trailing edge.
     package static func installSwitch(in row: NSView, symbol: NSView?, title: NSView, help: NSView?, toggle: NSView) {
         toggle.translatesAutoresizingMaskIntoConstraints = false
@@ -132,9 +139,17 @@ package enum AppKitChoiceRows {
             text.leadingAnchor.constraint(equalTo: leading, constant: symbol == nil ? 0 : symbolGap),
             text.topAnchor.constraint(equalTo: row.topAnchor),
             text.bottomAnchor.constraint(equalTo: row.bottomAnchor),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -switchGap),
+            text.trailingAnchor.constraint(equalTo: toggle.leadingAnchor, constant: -switchGap),
             toggle.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            toggle.centerYAnchor.constraint(equalTo: row.centerYAnchor)
+            toggle.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            toggle.widthAnchor.constraint(equalToConstant: FormSwitchControl.size.width),
+            toggle.heightAnchor.constraint(equalToConstant: FormSwitchControl.size.height),
+            row.heightAnchor.constraint(greaterThanOrEqualTo: toggle.heightAnchor),
         ])
+        if let help {
+            let measure = help.widthAnchor.constraint(equalTo: text.widthAnchor)
+            measure.priority = .defaultHigh
+            measure.isActive = true
+        }
     }
 }
