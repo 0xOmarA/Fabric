@@ -1,6 +1,7 @@
 import FabricCore
 @testable import FabricNotify
 import FabricRichText
+import FabricStore
 import FabricStringsBase
 import FabricSync
 import FabricVoIP
@@ -196,5 +197,40 @@ struct NotificationRenderingTests {
         #expect(activity.body == "New activity")
         #expect(health.title == "Fabric")
         #expect(health.body == "Fabric can't deliver new messages for \u{2068}@me:example.org\u{2069}. Open Fabric to fix this.")
+    }
+
+    /// The system summary keeps the mention subtotal and incomplete history independent, and honours private previews.
+    @Test(arguments: NotificationPrivacy.allCases)
+    func catchUpShowsMentionsAndUnfilledHistoryAtVisiblePrivacy(_ privacy: NotificationPrivacy) throws {
+        // Arrange
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let roomNid = try RoomNid(7)
+        let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
+        let builder = NotificationContentBuilder(account: account, user: Self.me.user, storeTag: try StoreTag("a1b2c3d4"), privacy: privacy, vocabulary: words)
+        let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
+        let counts = [
+            SummaryCount(messages: 8, mentions: 3, more: .unfilledGap),
+            SummaryCount(messages: 8, mentions: 1, more: .none),
+            SummaryCount(messages: 8, mentions: 0, more: .unfilledGap),
+            SummaryCount(messages: 8, mentions: 0, more: .none),
+        ]
+
+        // Act
+        let requests = try counts.map { try builder.summary(room: Self.lounge, roomNid: roomNid, generation: 1, count: $0) }
+        let rendered = requests.map { renderer.render($0.text) }
+
+        // Assert
+        #expect(requests.allSatisfy { $0.sound == .none && $0.interruption == .passive })
+        switch privacy {
+        case .hidden:
+            #expect(rendered.allSatisfy { $0.title == "Fabric" && $0.subtitle == nil && $0.body == "New activity" })
+        case .full, .senderOnly:
+            let headline = "New messages in \u{2068}Lounge\u{2069}: 8"
+            #expect(rendered.allSatisfy { $0.title == "\u{2068}Lounge\u{2069}" && $0.subtitle == nil })
+            #expect(rendered.map(\.body) == [
+                headline + ", including 3 mentions\nMore messages", headline + ", including 1 mention",
+                headline + "\nMore messages", headline,
+            ])
+        }
     }
 }

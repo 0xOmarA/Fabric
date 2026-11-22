@@ -75,6 +75,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the summary notification of a room that has several unread messages.
     case roomSummary
 
+    /// Body of a catch-up summary when some of the new messages mentioned the user.
+    case roomSummaryWithMentions
+
+    /// Additional line of a catch-up summary when more messages may be in a gap.
+    case roomSummaryMoreMessages
+
     /// Body of the notification for a request to verify another of the account's own devices.
     case verificationRequestOwnDevice
 
@@ -1666,6 +1672,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The line under Lock Account.
     case serverAdminLockLine
 
+    /// Progress while the server settles a confirmed suspension change.
+    case serverAdminUpdatingSuspension
+
+    /// Progress while the server settles a confirmed lock change.
+    case serverAdminUpdatingLock
+
     /// The caption over a person's sessions in Server Administration.
     case serverAdminSessions
 
@@ -1683,6 +1695,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The button that closes Server Administration.
     case serverAdminDone
+
+    /// The footer when the selected account is offline.
+    case serverAdminOffline
 
     /// What is said when the server refuses an administration read or change.
     case serverAdminRefused
@@ -2502,6 +2517,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
     case composerForwardNoDestination
+
+    /// Forward retry when the selected conversation is no longer eligible.
+    case forwardDestinationUnavailable
+
+    /// The existing explanation and the confirmed destination of a failed forward in the sidebar.
+    case forwardFailureWithDestination
 
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
@@ -6861,6 +6882,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(": "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
+        case .roomSummaryWithMentions:
+            return L10nTemplate(segments: [
+                .literal("New messages in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(": "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(", including "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+                .literal(" mentions"),
+            ])
+        case .roomSummaryMoreMessages:
+            return L10nTemplate(segments: [
+                .literal("More messages"),
+            ])
         case .verificationRequestOwnDevice:
             return L10nTemplate(segments: [
                 .literal("Another of your devices wants to verify"),
@@ -9083,6 +9118,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("A locked account can't be used until it's unlocked."),
             ])
+        case .serverAdminUpdatingSuspension:
+            return L10nTemplate(segments: [
+                .literal("Updating suspension…"),
+            ])
+        case .serverAdminUpdatingLock:
+            return L10nTemplate(segments: [
+                .literal("Updating lock…"),
+            ])
         case .serverAdminSessions:
             return L10nTemplate(segments: [
                 .literal("Sessions"),
@@ -9109,6 +9152,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .serverAdminDone:
             return L10nTemplate(segments: [
                 .literal("Done"),
+            ])
+        case .serverAdminOffline:
+            return L10nTemplate(segments: [
+                .literal("You’re offline. Reconnect to administer this account."),
             ])
         case .serverAdminRefused:
             return L10nTemplate(segments: [
@@ -10288,6 +10335,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerForwardNoDestination:
             return L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because none of your conversations can take it right now."),
+            ])
+        case .forwardDestinationUnavailable:
+            return L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because the selected conversation can't take it right now."),
+            ])
+        case .forwardFailureWithDestination:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" The destination was "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .composerSendAsText:
             return L10nTemplate(segments: [
@@ -16610,6 +16668,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// the same for every count.
     package var pluralForms: L10nPluralForms? {
         switch self {
+        case .roomSummaryWithMentions:
+            L10nPluralForms(
+                selector: .p3,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("New messages in "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(": "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(", including "),
+                        .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+                        .literal(" mention"),
+                    ]))
         case .agentsResultTimes:
             L10nPluralForms(
                 selector: .p1,
@@ -17310,6 +17382,25 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomSummary(room: UserText, count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomSummary, arguments: [.user(room), .integer(count)])
+    }
+
+    /// Body of a catch-up summary when some of the new messages mentioned the user.
+    ///
+    /// - Parameters:
+    ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - mentions: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomSummaryWithMentions(room: UserText, count: Int, mentions: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomSummaryWithMentions, arguments: [.user(room), .integer(count), .integer(mentions)])
+    }
+
+    /// Additional line of a catch-up summary when more messages may be in a gap.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomSummaryMoreMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomSummaryMoreMessages, arguments: [])
     }
 
     /// Body of the notification for a request to verify another of the account's own devices.
@@ -21627,6 +21718,22 @@ package enum L10n {
         resolver.render(.serverAdminLockLine, arguments: [])
     }
 
+    /// Progress while the server settles a confirmed suspension change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUpdatingSuspension(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUpdatingSuspension, arguments: [])
+    }
+
+    /// Progress while the server settles a confirmed lock change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUpdatingLock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUpdatingLock, arguments: [])
+    }
+
     /// The caption over a person's sessions in Server Administration.
     ///
     /// - Parameters:
@@ -21675,6 +21782,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func serverAdminDone(resolver: L10nResolver = .main) -> String {
         resolver.render(.serverAdminDone, arguments: [])
+    }
+
+    /// The footer when the selected account is offline.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminOffline, arguments: [])
     }
 
     /// What is said when the server refuses an administration read or change.
@@ -23917,6 +24032,24 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerForwardNoDestination(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerForwardNoDestination, arguments: [])
+    }
+
+    /// Forward retry when the selected conversation is no longer eligible.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardDestinationUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardDestinationUnavailable, arguments: [])
+    }
+
+    /// The existing explanation and the confirmed destination of a failed forward in the sidebar.
+    ///
+    /// - Parameters:
+    ///   - reason: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - destination: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardFailureWithDestination(reason: String, destination: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardFailureWithDestination, arguments: [.plain(reason), .plain(destination)])
     }
 
     /// Button that sends an unknown slash command as ordinary text.

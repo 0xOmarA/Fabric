@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// Ask to Join's popover on a directory or space browser row (DESIGN.md 3.16.2, [C66]): 300 pt wide, [C60]'s request
 /// field (placeholder "Add a message (optional)", two lines) and Send Request, the dialog's 36 pt button with 15 pt Bold
@@ -34,25 +35,13 @@ package final class AskToJoinPopoverController: NSViewController {
     /// The field over Send Request, 16 pt in from the card's edges.
     override package func loadView() {
         let root = NSView()
-        root.translatesAutoresizingMaskIntoConstraints = false
         let button = FormKit.dialogButton(FormsCopy.sendRequest, style: .green)
         sendButton = button
         button.target = self
         button.action = #selector(sendPressed)
         button.keyEquivalent = "\r"
         messageBox.onReturn = { [weak self] in self?.sendRequest() }
-        for view in [messageBox, button] as [NSView] {
-            root.addSubview(view)
-        }
-        NSLayoutConstraint.activate([
-            root.widthAnchor.constraint(equalToConstant: 300),
-            messageBox.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
-            messageBox.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            messageBox.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-            button.topAnchor.constraint(equalTo: messageBox.bottomAnchor, constant: 12),
-            button.trailingAnchor.constraint(equalTo: messageBox.trailingAnchor),
-            button.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
-        ])
+        AppKitFormAccessoryRows.installRequest(in: root, field: messageBox, action: button)
         view = root
     }
 

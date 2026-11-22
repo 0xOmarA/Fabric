@@ -187,6 +187,14 @@ nonisolated package enum TextColour: Sendable, Hashable {
 /// text.font = FabricFont.font(.messageBody, scale: settings.transcriptScale)
 /// ```
 nonisolated package enum FabricFont {
+    /// The compact native About window uses Fabric's same text family as the rest of the app.
+    @MainActor enum AboutWindow {
+        /// The application name under the icon.
+        static let name = FabricFont.font(size: 13, weight: .bold, design: .standard)
+        /// The version, build and optional copyright.
+        static let detail = FabricFont.font(size: 11, weight: .regular, design: .standard)
+    }
+
     /// The measured text styles in the toolbar search results popover.
     @MainActor enum SearchPopover {
         /// The regular suggestion title.
