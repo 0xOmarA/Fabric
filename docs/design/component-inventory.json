@@ -2968,5 +2968,13 @@
     ],
     "call": "\\bSearchFileLeadView\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*SearchFileLeadView\\w*\\s*[:{]"
+  },
+  {
+    "name": "ReactionsPopoverPlacement",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionsPopoverPlacement.swift"
+    ],
+    "call": "\\bReactionsPopoverPlacement\\s*\\.(?:fit|edge)\\s*\\(",
+    "bypass": "\\b(?:struct|enum)\\s+\\w*ReactionsPopoverPlacement\\b"
   }
 ]
