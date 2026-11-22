@@ -292,12 +292,12 @@ struct SetupPagesTests {
         let box = try #require(view.box(of: .password)).boxFrame
         let sentence = try #require(refused.notice?.sentence)
         let (label, triangle) = try Self.warning(in: view.column, sentence: sentence)
-        let labelFrame = label.frame
+        let labelFrame = view.column.convert(label.frame, from: unsafe label.superview)
         let font = try #require(Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
         let ink = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]
         var lightInk: CGColor?
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { lightInk = ink?.cgColor }
-        let glyph = triangle.frame
+        let glyph = view.column.convert(triangle.frame, from: unsafe triangle.superview)
 
         // Assert
         #expect(font.pointSize == 13 && font.familyName == "Lato", "\(font)")
@@ -692,13 +692,11 @@ struct SetupPagesTests {
         view.subviews.flatMap { child in [child] + (child is NSControl ? [] : descendants(of: child)) }
     }
 
-    /// The warning sentence and its preceding triangle in the shared setup column.
+    /// The warning sentence and its triangle in the setup column: the shared inline notice (`InlineNoticeView`) that
+    /// carries `sentence`. Both lie in the notice's coordinates.
     static func warning(in column: NSView, sentence: String) throws -> (SetupLabel, NSImageView) {
-        let children = column.subviews
-        let pair = try #require(zip(children, children.dropFirst()).first { previous, current in
-            previous is NSImageView && (current as? SetupLabel)?.stringValue == sentence
-        })
-        return (try #require(pair.1 as? SetupLabel), try #require(pair.0 as? NSImageView))
+        let notice = try #require(column.subviews.compactMap { $0 as? InlineNoticeView }.first { $0.sentence.stringValue == sentence })
+        return (try #require(notice.sentence as? SetupLabel), notice.glyph)
     }
 
     /// VoiceOver reads each field's placeholder and the region pop-up's "Country or Region" (3.22.2): no field or pop-up
