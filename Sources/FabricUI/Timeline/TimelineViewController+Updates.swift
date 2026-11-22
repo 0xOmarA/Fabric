@@ -674,9 +674,24 @@ extension TimelineViewController {
                 }
             }
         }
+        prepareVisibleRows()
         if restoringFocus {
             repostFocus(previousView: before.focusedView)
         }
+    }
+
+    /// Gives the rows the reader sees their views in the same turn as the restore that put them back on screen. While an
+    /// update grows the rows above the reader (the conversation narrowing as a thread opens rewraps them), the clip
+    /// still stands at its old offset and shows those older rows; if the table prepares its content then, it keeps
+    /// views for them alone, and the restore scrolls back to rows that have none until a later pass prepares them again.
+    /// A frame in between showed the thread's message missing with the rows under it (row B45, 2026-11-22).
+    private func prepareVisibleRows() {
+        let visible = scrollView.contentView.documentVisibleRect
+        guard !visible.isEmpty else {
+            return
+        }
+        table.prepareContent(in: visible)
+        table.layoutSubtreeIfNeeded()
     }
 
     /// The position of the folded line that `anchor`, a folded line the update renamed, became: a folded line is named by
