@@ -40,12 +40,15 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
     }
 
     /// Permissions' Edit, Roles' Add, the published address's Edit and an alternative's Remove each ask on the details
-    /// sheet while it is open.
+    /// sheet while it is open. Each card loads on its own, so the test waits for all three.
     @Test func thePermissionsRolesAndAddressesQuestionsAskOnTheDetails() async throws {
         // Arrange
         let alias = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#main:fabric.test","alt_aliases":["#other:fabric.test"]}"##)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), alias]])
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminAddressesTitle())
+        await open.scene.settle {
+            [L10n.roomAdminPermissionsTitle(), L10n.roomAdminRolesTitle()].allSatisfy { ServerACLCardsCompositionTests.card($0, in: tab) != nil }
+        }
         open.scene.prompts.confirmation = .cancelled
 
         // Act
@@ -139,6 +142,7 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
             try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
         }
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
+        await open.scene.settle { ServerACLCardsCompositionTests.card(L10n.roomAdminBlockedServersTitle(), in: tab) != nil }
         open.scene.prompts.confirmation = .cancelled
         open.scene.prompts.textAnswer = "evil.example"
 
