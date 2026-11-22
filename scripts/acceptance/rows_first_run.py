@@ -436,6 +436,10 @@ def s1(t: Row) -> None:
         t.note(f"slow server held {len(slow.held)} requests: {sum(1 for p, _ in slow.held if p.endswith('/sync'))} "
                f"snapshots, {sum(1 for p, _ in slow.held if p.endswith('/messages'))} history pages")
         slow.close()
+    gone = [line for line in report.lines() if line.get("event") == "transcriptRows" and int(line["messages"]) == 0]
+    titles = {c["room_id"]: c["index"] for c in manifest["conversations"]}
+    t.note(f"message rows that vanished inside an open conversation over the whole run (the copy's report): "
+           f"{[titles.get(line['room'], line['room']) for line in gone] or 'none'}")
     shown = [r.shown_after for r in readings if r.shown_after is not None]
     empty = [r for r in readings if r.shown_after is None]
     vanished = [r for r in readings if r.vanished]
@@ -448,6 +452,7 @@ def s1(t: Row) -> None:
            f"the copy's own, from the open to its transcript's first message rows)")
     t.check(not empty, f"every conversation showed its messages within {EMPTY_BOUND:g} s of its select "
             f"(empty: {[r.c['index'] for r in empty]})")
-    t.check(not vanished, f"no conversation's shown messages vanished (vanished: {[r.c['index'] for r in vanished]})")
+    t.check(not vanished and not gone, f"no conversation's shown messages vanished (vanished while watched: "
+            f"{[r.c['index'] for r in vanished]}, over the run: {len(gone)})")
     t.check(median <= SHOWN_BOUND, f"the median conversation shows its messages within {SHOWN_BOUND:g} s "
             f"(median {median:.2f} s)")
