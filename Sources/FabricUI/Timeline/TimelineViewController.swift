@@ -861,6 +861,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
             break
         }
         showsFirstRows = true
+        // A conversation with nothing to show applies no rows, so the intro would never start reading there; an
+        // invitation's intro is all such a pane shows (A80). Starting it again is a no-op.
+        model.rowsShown()
         firstRowsShown()
     }
 

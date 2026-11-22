@@ -71,6 +71,36 @@ struct InviteAcceptTests {
         #expect(refusedJoin == ["followed", "ended"])
     }
 
+    /// A selected invitation the store holds no history of opens on its intro (DESIGN 3.15.2, A80): the intro row alone,
+    /// naming the room and Alice as the inviter, with no "Older messages" or "Newer messages" row, where the pane was
+    /// empty but for a Show Newer Messages pill.
+    @Test func aSelectedInvitationShowsItsIntroInsteadOfAnEmptyPane() async throws {
+        // Arrange
+        let invited = try RoomId("!paper:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: invited, name: "Paper exchange", in: account.key)
+        }
+        await open.waitUntilOwned()
+        let timeline = open.window.timeline
+
+        // Act
+        open.session.show(invited, anchor: .liveEnd, thread: .main)
+        await open.scene.settle { timeline.displayed.contains { $0.id == .invitationStart } }
+        let rows = timeline.displayed
+        let intro = timeline.model?.intro?.state
+        await open.close()
+
+        // Assert
+        #expect(rows.first?.id == .invitationStart && rows.first?.content == .boundary(.roomStart))
+        #expect(!rows.contains { if case .windowEdge = $0.content { true } else { false } })
+        guard case .known(let facts)? = intro else {
+            Issue.record("the intro was not read: \(String(describing: intro))")
+            return
+        }
+        #expect(facts.invitation?.user == AppScene.alice)
+        #expect(facts.title == .plain(UserText("Paper exchange")))
+    }
+
     /// The bar: pressing Accept says "Joining…" at once, disables Accept (Decline stays) and starts the action once,
     /// however often it is pressed; the standing shown again while the join runs keeps "Joining…"; a standing that no
     /// longer offers Accept, or the action's end, shows the standing's own line again.
