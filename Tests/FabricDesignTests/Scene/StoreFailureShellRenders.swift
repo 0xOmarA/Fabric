@@ -29,7 +29,7 @@ struct StoreFailureShellRenders {
             }
             await scene.show(room, in: session)
             let accounts = window.accountMenu().items.filter { $0.representedObject is String }.count
-            await scene.operate("store.openRightCard") { window.perform(.roomInfo) }
+            await scene.operate("store.openRightCard") { window.split.showRightCard(true) }
             let rightCardWasOpen = window.split.isRightCardShown
             await scene.operate("store.replaceShell") {
                 if newerVersion {

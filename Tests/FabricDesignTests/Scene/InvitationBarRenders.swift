@@ -48,15 +48,15 @@ struct InvitationBarRenders {
             await scene.show(try #require(corpus.manifest.rooms[.bookClub]), in: corpus.session)
             try await scene.settle("the invite bar") { window.pane.composerSurface.replacement != nil }
             var outputs: [(RenderOutput, [String], CGFloat)] = []
-            // Each caption is shown after the appearance change, so nothing the change starts can replace it before its render.
+            // The session puts the room's own invitation back on a later turn whenever what it observes changes, so each
+            // caption is shown and rendered in one turn after the scene rests.
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
                 for (state, caption, words) in states {
-                    await scene.operate("scene.invitationBar") {
-                        window.pane.showStanding(.bar(StandingBarContent(invitation: caption, buttons: [.accept, .decline])))
-                    }
+                    await scene.rest()
+                    window.pane.showStanding(.bar(StandingBarContent(invitation: caption, buttons: [.accept, .decline])))
                     let key = try RenderKey(surface: "s15", state: state, appearance: appearance)
-                    let output = try await ComposerRenders.renderWithoutRows(RenderRequest(key: key), of: try #require(window.window), in: scene, into: folder)
+                    let output = try WindowRenderer.render(try #require(window.window), RenderRequest(key: key), into: folder)
                     outputs.append((output, words, window.pane.standingBar?.frame.height ?? 0))
                 }
             }
