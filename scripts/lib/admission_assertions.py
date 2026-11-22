@@ -32,19 +32,21 @@ def assertion(line):
 
 
 class FirstAssertion:
-    def __init__(self, repo, checkout, candidate, out):
+    def __init__(self, repo, checkout, candidate, out, *, each_job=False):
         self.jobs = repo / ".tools/testq/state/jobs"
         self.runs = checkout / ".tools/run"
         self.checkout = str(checkout)
         self.candidate = candidate
         self.output = out / "first-assertion.json"
+        self.each_job = each_job
+        self.reported_jobs = set()
         self.started = time.time()
         self.offsets = {}
         self.stop = Event()
         self.thread = Thread(target=self.watch)
 
     def __enter__(self):
-        if not self.output.exists():
+        if self.each_job or not self.output.exists():
             self.thread.start()
 
     def __exit__(self, *_):
@@ -55,7 +57,7 @@ class FirstAssertion:
     def watch(self):
         while True:
             try:
-                if self.scan():
+                if self.scan() and not self.each_job:
                     return
             except OSError:
                 pass
@@ -68,8 +70,10 @@ class FirstAssertion:
                 return
 
     def scan(self):
-        earliest = None
+        findings = []
         for path in self.jobs.glob("*.json"):
+            if path.stem in self.reported_jobs:
+                continue
             try:
                 job = json.loads(path.read_text())
             except (OSError, ValueError):
@@ -79,6 +83,7 @@ class FirstAssertion:
                 continue
             if not self.matches(job.get("label", "")):
                 continue
+            earliest = None
             for run in self.runs.glob(f"*-{pid}"):
                 for stream in run.rglob("events-*.jsonl"):
                     try:
@@ -87,12 +92,23 @@ class FirstAssertion:
                         continue
                     if found and (earliest is None or found["at"] < earliest["at"]):
                         earliest = {**found, "job": path.stem, "candidate": self.candidate}
-        if not earliest:
+            if earliest:
+                findings.append(earliest)
+        if not findings:
             return False
-        temporary = self.output.with_suffix(".new")
-        temporary.write_text(json.dumps(earliest) + "\n")
-        temporary.replace(self.output)
+        if not self.output.exists():
+            self.write(self.output, min(findings, key=lambda finding: finding["at"]))
+        if self.each_job:
+            for finding in findings:
+                self.write(self.output.with_name(f"first-assertion-{finding['job']}.json"), finding)
+                self.reported_jobs.add(finding["job"])
         return True
+
+    @staticmethod
+    def write(output, finding):
+        temporary = output.with_suffix(".new")
+        temporary.write_text(json.dumps(finding) + "\n")
+        temporary.replace(output)
 
     def matches(self, label):
         owner = label.partition(":")[0]

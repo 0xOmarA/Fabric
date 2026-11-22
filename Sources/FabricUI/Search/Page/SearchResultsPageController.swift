@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
+internal import FabricPlatform
 package import FabricPresentation
 package import FabricRuntime
 package import FabricTextLayout
@@ -35,6 +36,14 @@ package final class SearchResultsPageController: NSViewController {
     package var committed: (SearchMessageResult) -> Void = { _ in }
     /// Escape on the page.
     package var escaped: () -> Void = {}
+    /// Opens a conversation chosen in the menu of Show Conversations.
+    package var openedConversation: (RoomId) -> Void = { _ in }
+    /// Pops a menu up under a view: AppKit's pop-up by default, replaced by tests, which cannot run its loop.
+    package var popsMenu: (NSMenu, NSView) -> Void = { menu, view in
+        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: view.bounds.height + 4), in: view)
+    }
+    /// Told each time a pass of the cards' text layout ended and the page was laid out again (tests count them).
+    package var textLaidOut: () -> Void = {}
     /// What the cards draw each message with, as its conversation does (the window's text layout, media and the
     /// people's pictures); none draws each card from its record alone.
     package var messageRows: SearchPageRows? {
@@ -796,9 +805,10 @@ package final class SearchResultsPageController: NSViewController {
         return try? LayoutWidth(points: Double(SearchPageCardView.rowTextWidth(cardWidth)))
     }
 
-    /// Measures and prepares the shown messages' text off the main actor, conversation by conversation, then lays the
-    /// page out again.
-    private func startTextLayout() {
+    /// Measures and prepares the shown messages' text off the main actor, then lays the page out again, and once more
+    /// for what changed meanwhile; a pass never repeats the rows of the passes before it (`done`), so text the caches
+    /// let go of again is not typeset again and again, redrawing the page without end.
+    private func startTextLayout(skipping done: Set<LayoutKey> = []) {
         guard let messageRows, !textLayoutRunning, let width = rowLayoutWidth else {
             return
         }
@@ -807,20 +817,21 @@ package final class SearchResultsPageController: NSViewController {
         var wordsByRow: [TimelineRowID: [String]] = [:]
         for card in cards {
             if let item = items[card.result.record.event] {
-                byTimeline[messageRows.timeline(of: card.result.record.room), default: []].append(item)
+                byTimeline[messageRows.layoutTimeline(of: card.result.record.room), default: []].append(item)
                 wordsByRow[item.id] = Self.markedWords(of: card.result)
             }
         }
         let layout = messageRows.textLayout
         let highlighting: (TimelineItem) -> [String] = { wordsByRow[$0.id] ?? [] }
         let work = byTimeline.map { key, items in
-            (key, layout.unmeasured(items, in: key, width: width, highlighting: highlighting),
-             layout.unprepared(items, in: key, width: width, highlighting: highlighting))
+            (key, layout.unmeasured(items, in: key, width: width, highlighting: highlighting).filter { !done.contains($0.key) },
+             layout.unprepared(items, in: key, width: width, highlighting: highlighting).filter { !done.contains($0.key) })
         }.filter { !$0.1.isEmpty || !$0.2.isEmpty }
         guard !work.isEmpty else {
             return
         }
         textLayoutRunning = true
+        let passed = done.union(work.flatMap { $0.1.map(\.key) + $0.2.map(\.key) })
         tasks.spawn { [weak self] in
             for (key, unmeasured, unprepared) in work {
                 await layout.measure(unmeasured, in: key)
@@ -831,6 +842,8 @@ package final class SearchResultsPageController: NSViewController {
             }
             self.textLayoutRunning = false
             self.relayout()
+            self.textLaidOut()
+            self.startTextLayout(skipping: passed)
         }
     }
 
@@ -842,7 +855,7 @@ package final class SearchResultsPageController: NSViewController {
             card.showRow(nil, height: 0, cut: false, marks: [])
             return card.height(forWidth: width)
         }
-        let key = messageRows.timeline(of: card.result.record.room)
+        let key = messageRows.layoutTimeline(of: card.result.record.room)
         let layout = messageRows.textLayout
         let words = Self.markedWords(of: card.result)
         var full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
@@ -860,7 +873,7 @@ package final class SearchResultsPageController: NSViewController {
         let textHeight = shown?.size.height ?? measured
         let cut = (full?.size.height ?? 0) > textHeight + 0.5
         let handler = rowHandlers[event] ?? SearchPageRowHandler(
-            timeline: key, opens: { [weak self] target, timeline in self?.opensRegion(target, timeline) },
+            timeline: messageRows.timeline(of: card.result.record.room), opens: { [weak self] target, timeline in self?.opensRegion(target, timeline) },
             retry: { item in messageRows.media.retry(item.id) })
         rowHandlers[event] = handler
         let rowHeight = TimelineRowMetrics.height(of: item, textHeight: textHeight, textWidth: CGFloat(layoutWidth.points), locale: messageRows.locale)
@@ -1185,7 +1198,7 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Pops `menu` up under `chip`.
     private func pop(_ menu: NSMenu, under view: NSView) {
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: view.bounds.height + 4), in: view)
+        popsMenu(menu, view)
     }
 
     /// Opens the people or conversations popover under `chip` (S13), writing `modifier` (From's `from:` and In's `in:`
@@ -1343,7 +1356,23 @@ package final class SearchResultsPageController: NSViewController {
     private func followNote(_ link: String) {
         if link == Self.noteLink(.tryAgain) {
             model.retry()
+        } else if link == Self.noteLink(.showConversations) {
+            pop(incompleteMenu(), under: note)
         }
+    }
+
+    /// The menu Show Conversations opens: every incomplete conversation of the coverage note, each opening it (C4).
+    package func incompleteMenu() -> NSMenu {
+        SearchCoverageMenu.make(
+            model.coverage.incomplete, now: model.now, calendar: model.calendar, locale: locale, target: self, action: #selector(incompleteChosen(_:)))
+    }
+
+    /// A conversation of Show Conversations' menu was chosen.
+    @objc package func incompleteChosen(_ sender: NSMenuItem) {
+        guard let room = sender.representedObject as? RoomId else {
+            return
+        }
+        openedConversation(room)
     }
 
     /// Runs the current correction's action while it still belongs to the page being shown.
@@ -1411,6 +1440,15 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         didSet { bindCommands(to: page) }
     }
 
+    /// The number of page layouts, so the idle proof can check that the contents stay still.
+    package private(set) var layoutPasses = 0
+
+    /// Records a draw of the shared document during a frame measurement.
+    override package func viewWillDraw() {
+        super.viewWillDraw()
+        SuiteRows.noteDraw("search-results")
+    }
+
     /// Sends the document's native commands to `page`, held weakly.
     private func bindCommands(to page: SearchResultsPageController?) {
         command = { [weak page] command in
@@ -1431,6 +1469,8 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         guard let page, width > 0 else {
             return
         }
+        layoutPasses += 1
+        SuiteRows.noteLayout("search-results")
         // One centred column at most 1,180 wide with at least 24 each side; everything shares its edges (`search/022`).
         let column = max(min(width - 2 * SearchPageMetrics.wideMargin, SearchPageMetrics.widest), 1)
         let left = ((width - column) / 2).rounded()

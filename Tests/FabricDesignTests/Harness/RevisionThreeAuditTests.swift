@@ -164,7 +164,7 @@ struct RevisionThreeAuditTests {
     /// examples as `settingsCarriesNoThemeColourOutsideExamples`.
     @Test func colourAuditKeepsThemeRolesInTheFrameAndOutOfSettings() throws {
         // Arrange
-        let wash = ColourPalettes.srgb(FabricColor.resolved(.listWashOpaque, in: .light))
+        let wash = ColourPalettes.srgb(FabricColor.resolved(.listWashOpaque, in: .light, theme: .aubergine))
         let frame = DesignRect(x: 0, y: 0, width: 100, height: 100)
         let views = [
             ColourFixture.view(0, parent: nil, region: nil, frame: DesignRect(x: 0, y: 0, width: 1440, height: 900)),

@@ -52,7 +52,7 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
 
     /// Values of their parts, with optional settings at their shipped choices.
     package init(
-        textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = true,
+        textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = ComposerSpellingChoices.standard.correctsAutomatically,
         searchEngine: SearchEngineChoice = .shipped, animatedImagePreference: AnimatedImagePreference = .system
     ) {
         self.textScale = textScale

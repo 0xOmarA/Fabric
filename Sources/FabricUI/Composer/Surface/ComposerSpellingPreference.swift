@@ -4,7 +4,8 @@
 ///
 /// - `correctsAutomatically` (Settings › Messages & Media › Correct spelling automatically, and Edit › Spelling and
 ///   Grammar › Correct Spelling Automatically): the text system's automatic correction and its text replacement, the two
-///   features that change what was typed without being asked; off, neither ever replaces a word.
+///   features that change what was typed without being asked; off, neither ever replaces a word. Off until the person
+///   turns it on (the owner's report 8 of 2026-11-22): a message box never changes a word unasked by default.
 /// - `underlinesMisspellings` (Edit › Spelling and Grammar › Check Spelling While Typing): the red underline, which marks
 ///   a word and changes nothing; on by default whatever the correction choice.
 /// - `checksGrammar` (Edit › Spelling and Grammar › Check Grammar With Spelling): the grammar marks, likewise.
@@ -26,8 +27,9 @@ nonisolated package struct ComposerSpellingChoices: Sendable, Equatable {
         self.checksGrammar = checksGrammar
     }
 
-    /// Every feature on, as the system's own text views start.
-    package static let standard = ComposerSpellingChoices(correctsAutomatically: true, underlinesMisspellings: true, checksGrammar: true)
+    /// The choices of a person who made none: automatic correction off (the owner's report 8 of 2026-11-22), the underline
+    /// and grammar marks on, since they change nothing.
+    package static let standard = ComposerSpellingChoices(correctsAutomatically: false, underlinesMisspellings: true, checksGrammar: true)
 }
 
 /// The app's spelling choices, which every message box follows the moment they change.

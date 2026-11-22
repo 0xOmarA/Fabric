@@ -213,11 +213,12 @@ struct SettingsCompositionTests {
         #expect(notCleared)
     }
 
-    /// Settings › Messages & Media › Typing › Correct spelling automatically (the owner's report of 2026-11-18): on at
-    /// first; turned off, the conversation's box stops correcting and replacing text at once and keeps its underline,
-    /// the thread's box shares the one choice, the choice is kept in the window's preferences and a window built again
-    /// over them (a relaunch) starts with it off; Edit › Spelling and Grammar › Correct Spelling Automatically in a box
-    /// turns it back on and the Settings row follows. The app's user defaults keep it across a new reading of them.
+    /// Settings › Messages & Media › Typing › Correct spelling automatically (the owner's reports of 2026-11-18 and
+    /// report 8 of 2026-11-22): off at first; turned on, the conversation's box corrects and replaces text at once, the
+    /// thread's box shares the one choice, the choice is kept in the window's preferences and a window built again over
+    /// them (a relaunch) starts with it on; Edit › Spelling and Grammar › Correct Spelling Automatically in a box turns
+    /// it back off and the Settings row follows. The app's user defaults read it off when nothing is stored and keep an
+    /// existing person's stored choice, on or off.
     @Test func spellingCorrectionAppliesToEveryBoxAndIsKept() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -225,11 +226,11 @@ struct SettingsCompositionTests {
         open.window.openSettings(.messagesAndMedia)
         let local = try #require(open.window.settings?.panes.local)
         let box = try #require(open.window.pane.composerSurface.composer?.textView)
-        let shownFirst = local.values.correctsSpelling
+        let shownFirst = (local.values.correctsSpelling, box.isAutomaticSpellingCorrectionEnabled, box.isAutomaticTextReplacementEnabled)
         let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "spelling")))
 
         // Act
-        local.change { $0.correctsSpelling = false }
+        local.change { $0.correctsSpelling = true }
         let applied = (box.isAutomaticSpellingCorrectionEnabled, box.isAutomaticTextReplacementEnabled, box.isContinuousSpellCheckingEnabled)
         let kept = open.scene.preferences.composerSpelling.correctsAutomatically
         let shared = open.window.threadCard.composerSurface.formatting.spelling === open.window.pane.composerSurface.formatting.spelling
@@ -237,21 +238,24 @@ struct SettingsCompositionTests {
         let afterRelaunch = relaunched.parts.formatting.spelling.choices.correctsAutomatically
         relaunched.close()
         box.toggleAutomaticSpellingCorrection(nil)
-        let backOn = (box.isAutomaticSpellingCorrectionEnabled, local.values.correctsSpelling)
+        let backOff = (box.isAutomaticSpellingCorrectionEnabled, local.values.correctsSpelling)
         let stored = DefaultsWindowPreferences(defaults: defaults)
         let fresh = stored.composerSpelling
+        defaults.set(true, forKey: "FabricComposerCorrectsSpelling")
+        let existingOn = DefaultsWindowPreferences(defaults: defaults).composerSpelling.correctsAutomatically
         stored.composerSpelling.correctsAutomatically = false
         let reread = DefaultsWindowPreferences(defaults: defaults).composerSpelling
         await open.close()
 
         // Assert
-        #expect(shownFirst)
-        #expect(applied == (false, false, true))
-        #expect(!kept)
+        #expect(shownFirst == (false, false, false))
+        #expect(applied == (true, true, true))
+        #expect(kept)
         #expect(shared)
-        #expect(!afterRelaunch)
-        #expect(backOn == (true, true))
-        #expect(fresh == .standard)
+        #expect(afterRelaunch)
+        #expect(backOff == (false, false))
+        #expect(fresh == ComposerSpellingChoices(correctsAutomatically: false, underlinesMisspellings: true, checksGrammar: true))
+        #expect(existingOn)
         #expect(reread == ComposerSpellingChoices(correctsAutomatically: false, underlinesMisspellings: true, checksGrammar: true))
     }
 

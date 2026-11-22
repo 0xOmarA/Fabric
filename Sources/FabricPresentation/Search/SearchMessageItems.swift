@@ -9,6 +9,12 @@ nonisolated package struct SearchMessageItem: Sendable {
     package let row: TimelineItem
     /// The people its pills name, read in the same snapshot.
     package let mentionedNames: [UserId: UserText]
+
+    /// A message of these parts.
+    package init(row: TimelineItem, mentionedNames: [UserId: UserText]) {
+        self.row = row
+        self.mentionedNames = mentionedNames
+    }
 }
 
 /// The messages of a page's hits as their conversations show them (the owner's report of 2026-11-18: a result's text is

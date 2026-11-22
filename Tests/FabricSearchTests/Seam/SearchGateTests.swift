@@ -198,6 +198,81 @@ struct SearchGateTests {
         #expect(fileCorrections == [StandInFileSearch.correction])
     }
 
+    /// The owner's report 11 of 2026-11-22 (the results page offered no filter but In): once the file answers at all,
+    /// the window and the tool may offer everything it honours, before it covers the scope; a first page that asks for
+    /// an order or a filter today's engine cannot honour goes to the file, with the file's coverage and counts; a plain
+    /// newest-first page stays with today's engine until the file covers the scope.
+    @Test func whatTodaysEngineCannotHonourGoesToTheFileOnceItAnswers() async throws {
+        // Arrange
+        let store = try await SearchSeamTests.storeOfSeventyHits()
+        let maker = StandInFileEngine(covering: false, answering: true)
+        let search = MessageSearchEngines(choice: .searchFile, searchFile: maker).account(SearchSeamTests.parts(of: store))
+        let pager = search.pager()
+        let plain = StructuredQuery(requirements: [QueryRequirement(anyOf: [QueryCondition(excluded: false, test: .term("pricing", beginning: false))])])
+        let filtered = plain.adding([QueryRequirement(anyOf: [QueryCondition(excluded: false, test: .sender(SearchStore.alice))])])
+        let newest = MessagePageRequest(typed: UserText("pricing"), query: plain, sort: .newest, scope: .account, visible: .everything, after: nil, sequence: 1)
+        let relevant = MessagePageRequest(typed: UserText("pricing"), query: plain, sort: .relevance, scope: .account, visible: .everything, after: nil, sequence: 2)
+        let fromAlice = MessagePageRequest(
+            typed: UserText("pricing from:\(SearchStore.alice.rawValue)"), query: filtered, sort: .newest, scope: .account, visible: .everything, after: nil,
+            sequence: 3)
+
+        // Act
+        let abilities = await search.abilities(.account, visible: .everything)
+        let plainPage = try await pager.page(newest)
+        let relevantPage = try await pager.page(relevant)
+        let filteredPage = try await pager.page(fromAlice)
+        let filteredCounts = try await pager.counts(fromAlice)
+        let plainCounts = try await pager.counts(newest)
+        await store.close()
+
+        // Assert
+        #expect(abilities == .searchFile)
+        guard case .page(let fromToday) = plainPage, case .page(let byRelevance) = relevantPage, case .page(let bySender) = filteredPage else {
+            Issue.record("a page was superseded")
+            return
+        }
+        #expect(fromToday.answeredBy == .blindIndex)
+        #expect(byRelevance.answeredBy == .searchFile)
+        #expect(bySender.answeredBy == .searchFile)
+        #expect(bySender.coverage == StandInFileSearch.coverage)
+        #expect(filteredCounts == StandInFileSearch.counts)
+        #expect(plainCounts == nil)
+    }
+
+    /// Mistake: a request routed to an engine that ignores part of it. Today's engine honours words, phrases and newest
+    /// first only; the search file honours every order, filter, exclusion, beginning and `OR`.
+    @Test func anEngineHonoursARequestOnlyWhenItHonoursEveryPartOfIt() throws {
+        // Arrange
+        let word = QueryCondition(excluded: false, test: .term("pricing", beginning: false))
+        let request = { (sort: SearchSort, conditions: [[QueryCondition]]) in
+            MessagePageRequest(
+                typed: UserText("pricing"), query: StructuredQuery(requirements: conditions.map { QueryRequirement(anyOf: $0) }), sort: sort, scope: .account,
+                visible: .everything, after: nil, sequence: 1)
+        }
+        let plain = request(.newest, [[word], [QueryCondition(excluded: false, test: .phrase("launch plan"))]])
+        let asked = [
+            request(.relevance, [[word]]), request(.oldest, [[word]]), request(.newest, [[word, QueryCondition(excluded: false, test: .term("cost", beginning: false))]]),
+            request(.newest, [[QueryCondition(excluded: true, test: .term("draft", beginning: false))]]),
+            request(.newest, [[QueryCondition(excluded: false, test: .term("pric", beginning: true))]]),
+            request(.newest, [[word], [QueryCondition(excluded: false, test: .sender(SearchStore.alice))]]),
+            request(.newest, [[word], [QueryCondition(excluded: false, test: .has(.link))]]),
+            request(.newest, [[word], [QueryCondition(excluded: false, test: .has(.file))]]),
+            request(.newest, [[word], [QueryCondition(excluded: false, test: .time(notBefore: 0, before: nil))]]),
+            request(.newest, [[word], [QueryCondition(excluded: false, test: .inThread)]]),
+            request(.newest, [[word], [QueryCondition(excluded: false, test: .mentions(SearchStore.alice))]]),
+        ]
+
+        // Act
+        let todaysPlain = SearchAbilities.todaysIndex.honours(plain)
+        let todaysAsked = asked.map { SearchAbilities.todaysIndex.honours($0) }
+        let filesAsked = asked.map { SearchAbilities.searchFile.honours($0) }
+
+        // Assert
+        #expect(todaysPlain)
+        #expect(todaysAsked == Array(repeating: false, count: asked.count))
+        #expect(filesAsked == Array(repeating: true, count: asked.count))
+    }
+
     /// Today's engine through the seam keeps a program's visibility inside its query: a page lists only the
     /// conversations the asker may see, a scope with none of them lists nothing, and a cursor of the search file is
     /// refused rather than continued by today's engine, even one whose token today's engine could read.

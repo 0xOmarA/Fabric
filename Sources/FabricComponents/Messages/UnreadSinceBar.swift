@@ -114,6 +114,7 @@ package final class UnreadBarMarkReadButton: NSButton {
 
     /// The face reaches past the words by its padding on each side; the words keep their place.
     override package var fittingSize: NSSize {
+        /// The words' own fitting size.
         let words = super.fittingSize
         return NSSize(width: words.width + 2 * TranscriptOverlayMetrics.unreadActionFacePadding, height: words.height)
     }

@@ -73,6 +73,28 @@ struct WrongListingTests {
         #expect(after.devices == ["LAPTOP"])
     }
 
+    /// A refused listing is named in the log as the unified log keeps it (private values hidden): which user's which
+    /// device gets no keys, and which check refused it, so the account's own exported log tells why a person cannot read.
+    @Test func aRefusedListingNamesTheUserTheDeviceAndTheCheckInTheLog() async throws {
+        // Arrange
+        let unit = try await CoreUnitStore.make()
+        let tracker = DeviceTracker(creator: unit.creator)
+        let bareObject = try Self.unsigned(Self.object(for: Self.bare))
+        let broken: JSONValue = ["user_id": .string(Self.bob.rawValue), "device_id": "BROKEN"]
+        try await unit.write { txn throws(StoreFailure) in _ = try tracker.track([Self.bob], in: &txn) }
+
+        // Act
+        let lines = try await LogTap.listen { tap in
+            _ = try await Self.answer([Self.bare: bareObject, try DeviceId("BROKEN"): broken], unit: unit)
+            return tap.records.filter { $0.category == .crypto && $0.publicText.contains("of \(Self.bob.rawValue) gets no room keys") }
+                .map(\.publicText)
+        }
+
+        // Assert
+        #expect(lines.contains("device BARE of @bob:fabric.test gets no room keys: its listing failed the check unsigned"))
+        #expect(lines.contains("device BROKEN of @bob:fabric.test gets no room keys: its listing does not decode (at /algorithms: missing)"))
+    }
+
     /// Applies an answer listing `listed` for bob to his pending query; bob's wrongly listed and stored devices after it.
     private static func answer(_ listed: [DeviceId: JSONValue], unit: CoreUnitStore) async throws -> (listings: [WrongListing], devices: [String]) {
         var devices: [DeviceId: Decoded<DeviceKeysObject>] = [:]

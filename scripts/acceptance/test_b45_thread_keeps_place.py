@@ -9,10 +9,13 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from subprocess import CompletedProcess
+from unittest.mock import Mock, call
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import rows_b45 as b45  # noqa: E402
+from kit import Fail, Row  # noqa: E402
 
 TAG = "ab12"
 WORDS = f"the message with a thread {TAG}"
@@ -51,12 +54,23 @@ class CloseTests(unittest.TestCase):
     """The card's close as the window read it on develop c352f0dd71: "Close Thread" beside Thread Actions, in the
     card's own group; the composer's buttons inside the card are not it."""
 
+    def test_the_card_and_close_are_read_from_one_tree(self) -> None:
+        """A sibling disappears between reads and shifts the whole card, with Close present throughout."""
+        before = [{"role": "AXGroup", "path": "w0/1/26/0", "description": "Thread, 1 reply"},
+                  {"role": "AXButton", "path": "w0/1/26/4", "description": "Close Thread", "enabled": True}]
+        after = [{**node, "path": node["path"].replace("/26/", "/25/")} for node in before]
+        app = Mock()
+        app.tree.side_effect = [before, after]
+
+        self.assertEqual(b45.card_close(app), before[1])
+        app.tree.assert_called_once_with()
+
     def test_the_cards_close_thread_is_found_and_nothing_else(self) -> None:
         nodes = [{"role": "AXGroup", "path": "w0/1/26/0", "title": "", "description": "Thread, \u20681 reply\u2069"},
                  {"role": "AXButton", "path": "w0/1/26/0/17", "title": "", "description": "Send"},
                  {"role": "AXButton", "path": "w0/1/26/3", "title": "", "description": "Thread Actions"},
-                 {"role": "AXButton", "path": "w0/1/26/4", "title": "", "description": "Close Thread"},
-                 {"role": "AXButton", "path": "w0/2/0", "title": "", "description": "Close Thread"}]
+                 {"role": "AXButton", "path": "w0/1/26/4", "title": "", "description": "Close Thread", "enabled": True},
+                 {"role": "AXButton", "path": "w0/2/0", "title": "", "description": "Close Thread", "enabled": True}]
 
         class Copy:
             def tree(self) -> list:
@@ -64,6 +78,61 @@ class CloseTests(unittest.TestCase):
 
         self.assertEqual(b45.card_close(Copy())["path"], "w0/1/26/4")  # type: ignore[arg-type,index]
         self.assertIsNone(b45.card_close(type("Bare", (), {"tree": lambda self: nodes[:3]})()))  # type: ignore[arg-type]
+
+
+def open_card(index: int) -> list:
+    """A tree with a thread card that has an enabled close button."""
+    parent = f"w0/1/{index}"
+    return [{"role": "AXGroup", "path": f"{parent}/0", "description": "Thread"},
+            {"role": "AXButton", "path": f"{parent}/4", "description": b45.CLOSE, "enabled": True}]
+
+
+def waiting_row() -> Mock:
+    """Uses the runner's wait with no delay between the immediate test responses."""
+    row = Mock()
+    row.wait.side_effect = lambda what, until, timeout: Row.wait(row, what, until, timeout, interval=0)
+    return row
+
+
+class PressCloseTests(unittest.TestCase):
+    """The app can repair the target between attempts or receive an action whose reply was lost."""
+
+    def test_transient_press_error_reads_and_presses_the_new_card(self) -> None:
+        selector = f"role=AXButton;exact={b45.CLOSE}"
+        for code in (-25204, -25205):
+            with self.subTest(code=code):
+                app = Mock()
+                app.tree.side_effect = [open_card(24), open_card(25)]
+                app.ax.side_effect = [CompletedProcess([], 4, stderr=f"press failed: AXError {code}"),
+                                      CompletedProcess([], 0)]
+
+                b45.press_close(waiting_row(), app)
+
+                self.assertEqual(app.mock_calls, [
+                    call.tree(), call.compare_query("press", selector), call.ax("press", selector, check=False, quick=True),
+                    call.tree(), call.compare_query("press", selector), call.ax("press", selector, check=False, quick=True),
+                ])
+
+    def test_a_press_with_no_reply_is_not_repeated_after_the_card_closes(self) -> None:
+        app = Mock()
+        app.tree.side_effect = [open_card(24), []]
+        app.ax.return_value = CompletedProcess([], 4, stderr="press failed: AXError -25204")
+
+        b45.press_close(waiting_row(), app)
+
+        self.assertEqual(app.tree.call_count, 2)
+        self.assertEqual(app.ax.call_count, 1)
+
+    def test_an_unsupported_action_fails_at_once(self) -> None:
+        app = Mock()
+        app.tree.return_value = open_card(24)
+        app.ax.return_value = CompletedProcess([], 4, stderr="press failed: AXError -25206")
+
+        with self.assertRaisesRegex(Fail, "AXError -25206"):
+            b45.press_close(waiting_row(), app)
+
+        self.assertEqual(app.ax.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

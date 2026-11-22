@@ -122,6 +122,17 @@ enum TextClipCheck {
     /// The tolerance of every comparison, in points.
     static let slack: Double = 1
 
+    /// Where a view's words are: a message's text view reaches `TimelineRowMetrics.runBottom` above its first line and
+    /// below its last (`TimelineRowView`), so a code box that starts or ends the message keeps its edge in the row's
+    /// space; the run frame the sidecar records is that whole view.
+    static func textFrame(of view: SidecarView, run: DesignRect) -> DesignRect {
+        guard view.className.hasSuffix(".MessageTextView") else {
+            return run
+        }
+        let overhang = Double(TimelineRowMetrics.runBottom)
+        return DesignRect(x: run.x, y: run.y + overhang, width: run.width, height: max(0, run.height - 2 * overhang))
+    }
+
     /// What `sidecar` clips. The step scales the message rows and the composer (2.1's "× s" roles), so the checks read
     /// those: a card header, which keeps its size and truncates a long topic by design, and a pill floating over the
     /// transcript are not judged.
@@ -136,7 +147,7 @@ enum TextClipCheck {
             guard let first = view.textRuns.first, !texts.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 continue
             }
-            placed.append((view, first.frame, texts, row(of: view, in: sidecar) ?? -1))
+            placed.append((view, textFrame(of: view, run: first.frame), texts, row(of: view, in: sidecar) ?? -1))
             guard ["NSTextField", "NSButton"].contains(where: { view.className.hasSuffix($0) }) || view.className.hasSuffix("Label") else {
                 continue
             }
