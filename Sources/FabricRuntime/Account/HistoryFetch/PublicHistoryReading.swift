@@ -13,7 +13,7 @@ internal import os
 ///
 /// | Step | How |
 /// |------|-----|
-/// | Waits for the joined conversations | It pages nothing while a joined conversation's history is still being fetched (`HistoryFetchCandidates`), so the conversations the person is in always come first. |
+/// | Waits for the joined conversations | It pages nothing until the history sync of the joined conversations is complete (`HistorySyncState.complete`: each one done or failed), so the conversations the person is in always come first. |
 /// | Lists | The whole directory of the account's own server, keeping the rooms whose history anyone may read, spaces left out, at most `roomLimit`. |
 /// | Opens | A listed room the store does not know: its state and the token above its newest event are read, and it is stored as `outsider` (`OutsiderRooms.open`); an encrypted one is left out. A room the account joined, left or was invited to is never touched. |
 /// | Refreshes | A stored outsider room gets a gap above its newest stored event, once per pass, so new messages come down with the next page. |
@@ -85,13 +85,9 @@ package final class PublicHistoryReading: Sendable {
         return .done
     }
 
-    /// Whether no joined conversation still has history the fetch may page.
+    /// Whether the history sync of the joined conversations is complete (each one done or failed).
     private func joinedHistoryDone() async -> Bool {
-        do {
-            return try await parts.readers.read { snapshot throws(StoreFailure) in try HistoryFetchCandidates.read(in: snapshot).isEmpty }.value
-        } catch {
-            return false
-        }
+        await parts.joinedDone()
     }
 
     /// Reads `room`'s state and newest token and stores it as read without joining.
@@ -180,6 +176,8 @@ package struct PublicHistoryParts: Sendable {
     let paging: @Sendable (PaginationDemand) async -> PaginationResult?
     /// Returns once none of the app's own requests is waiting or on the wire; `false` when cancelled.
     let quiet: @Sendable () async -> Bool
+    /// Whether the history sync of the joined conversations is complete.
+    let joinedDone: @Sendable () async -> Bool
 
     /// Parts from their pieces.
     package init(
@@ -187,7 +185,7 @@ package struct PublicHistoryParts: Sendable {
         write: @escaping @Sendable (CommitOrigin, @escaping @Sendable (inout WriteTransaction) throws(StoreFailure) -> OutsiderRooms.Opening?) async throws(StoreFailure)
             -> OutsiderRooms.Opening?,
         list: @escaping @Sendable () async throws(NetworkFailure) -> [RoomId], directory: DirectoryReader, account: UserId, paging: @escaping @Sendable (PaginationDemand) async -> PaginationResult?,
-        quiet: @escaping @Sendable () async -> Bool
+        quiet: @escaping @Sendable () async -> Bool, joinedDone: @escaping @Sendable () async -> Bool
     ) {
         self.readers = readers
         self.write = write
@@ -196,6 +194,7 @@ package struct PublicHistoryParts: Sendable {
         self.account = account
         self.paging = paging
         self.quiet = quiet
+        self.joinedDone = joinedDone
     }
 }
 

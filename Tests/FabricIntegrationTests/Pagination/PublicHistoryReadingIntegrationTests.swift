@@ -64,6 +64,28 @@ struct PublicHistoryReadingIntegrationTests {
         }
     }
 
+    /// While the history sync of the joined conversations is not complete, a pass reads and stores nothing and says it
+    /// waited. Fails if public rooms were read before the conversations the person is in.
+    @Test func nothingIsReadBeforeTheJoinedConversationsAreDone() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            let open = try await Self.bobRoom(name: "Open Later", worldReadable: true, fixture)
+            try await fixture.bobSends(5, prefix: "later", in: open)
+            try await fixture.net.proxy.resetCounters()
+            let reading = PublicHistoryReading(parts: Self.parts(fixture, listing: [open], joinedDone: false))
+
+            // Act
+            let pass = try await Self.passToEnd(reading, fixture)
+            let membership = try await Self.membership(of: open, fixture)
+            let requests = try await fixture.net.proxy.counters().requests.keys.filter { $0.contains(open.rawValue) }
+
+            // Assert
+            #expect(pass == .deferred)
+            #expect(membership == nil)
+            #expect(requests.isEmpty, "\(requests)")
+        }
+    }
+
     /// A room Bob creates in the public directory, readable by anyone when `worldReadable`.
     static func bobRoom(name: String, worldReadable: Bool, _ fixture: HistoryFixture) async throws -> RoomId {
         let visibility: JSONValue = worldReadable ? "world_readable" : "shared"
@@ -79,7 +101,7 @@ struct PublicHistoryReadingIntegrationTests {
 
     /// The reading's parts over the fixture, listing exactly `listing` (the shared server's directory holds other tests'
     /// rooms; the directory's own filter is `PublicHistoryIntegrationTests`').
-    static func parts(_ fixture: HistoryFixture, listing: [RoomId]) -> PublicHistoryParts {
+    static func parts(_ fixture: HistoryFixture, listing: [RoomId], joinedDone: Bool = true) -> PublicHistoryParts {
         let controller = fixture.controller
         let coordinator = fixture.net.coordinator
         let scope = fixture.net.scope
@@ -94,7 +116,8 @@ struct PublicHistoryReadingIntegrationTests {
             },
             list: { () async throws(NetworkFailure) in listing },
             directory: DirectoryReader(device: OwnDevice(user: alice.userID, device: alice.deviceID, account: fixture.net.account), sender: coordinator),
-            account: alice.userID, paging: { await controller.paginate($0) }, quiet: { await coordinator.untilForegroundQuiet(scope) })
+            account: alice.userID, paging: { await controller.paginate($0) }, quiet: { await coordinator.untilForegroundQuiet(scope) },
+            joinedDone: { joinedDone })
     }
 
     /// Runs one pass as a tracked root, moving the clocks 250 ms at a time until it returns.

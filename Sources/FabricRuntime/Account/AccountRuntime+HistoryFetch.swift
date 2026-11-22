@@ -50,7 +50,8 @@ extension AccountRuntime {
                 }
                 return await controller.paginate(demand)
             },
-            quiet: { await control.untilForegroundQuiet(of: account) })
+            quiet: { await control.untilForegroundQuiet(of: account) },
+            joinedDone: { [historySync] in (try? await historySync.progress().state) == .complete })
         return PublicHistoryLoop(reading: PublicHistoryReading(parts: parts), time: time)
     }
 }
