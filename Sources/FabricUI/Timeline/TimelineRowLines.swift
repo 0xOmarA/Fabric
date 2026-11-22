@@ -47,6 +47,9 @@ nonisolated package struct RowDrawing: Equatable {
     package var pollEnd: NSRect?
     /// The faces of a poll's voters, before each answer's count (DESIGN C44).
     package var pollFaces: [PollFace] = []
+    /// Each shown answer's tally, its voters' faces and its count together: one target that opens Poll Details and
+    /// never votes (B-104).
+    package var pollTallies: [NSRect] = []
 }
 
 /// The "Not encrypted" mark in the name row's badge slot (`AuthenticityMark.sentInClear`): its frame, which a tooltip

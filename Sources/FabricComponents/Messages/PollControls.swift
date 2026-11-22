@@ -151,6 +151,11 @@ package final class PollFacesTarget: NSButton {
     override package var acceptsFirstResponder: Bool {
         false
     }
+
+    /// The pointing hand over the whole tally says it opens something, unlike the answer beside it.
+    override package func resetCursorRects() {
+        addCursorRect(bounds, cursor: .pointingHand)
+    }
 }
 
 /// One poll answer's button: transparent over the row the card draws, which shows the answer.
