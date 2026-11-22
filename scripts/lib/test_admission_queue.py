@@ -1150,23 +1150,28 @@ done
         self.selector_setup()
         manifest = self.repo / "Package.swift"
         package = json.loads(manifest.read_text())
-        package["targets"].append({"name": "DesignFixtureTests", "type": "test"})
+        package["targets"].extend((
+            {"name": "Surface", "type": "regular"},
+            {"name": "DesignFixtureTests", "type": "test"},
+        ))
         for target in package["targets"]:
             if target["name"] in ("DesignFixtureTests", "SystemFixtureTests"):
-                target["dependencies"] = [{"target": ["Math", None]}]
+                target["dependencies"] = [{"target": ["Surface", None]}]
         manifest.write_text(json.dumps(package))
         classes = self.repo / "scripts/test-classes.txt"
         classes.write_text(classes.read_text() + "DesignFixtureTests design\n")
         for suite in ("design", "system"):
             self.write(f"Tests/{suite.title()}FixtureTests/Gate.swift", f"@Test func {suite}() {{}}\n")
+        self.write("Sources/Math/Answer.swift", "// parallel assertions\n")
+        self.write("Sources/Surface/Change.swift", "// current\n")
         self.base = self.commit("Allow both selected fixtures to reach the change")
         self.git("push", "-q", "origin", "develop")
-        head = self.submit("parallel-red", "Sources/Math/Answer.swift", "// parallel assertions\n")
+        head = self.submit("parallel-red", "Sources/Surface/Change.swift", "// changed\n")
 
-        self.queue("--fast-selector")
+        result = self.queue("--fast-selector")
 
         state = json.loads((self.state / "state.json").read_text())
-        self.assertEqual(state["resolved"][head], "refused")
+        self.assertEqual(state["resolved"][head], "refused", result.stdout)
         events = (self.state / "events.log").read_text()
         self.assertEqual(events.count(" | first assertion | "), 1, events)
         self.assertEqual(events.count(" | selected assertion | "), 1, events)
