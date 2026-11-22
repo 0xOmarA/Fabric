@@ -170,6 +170,7 @@ extension TimelineViewController {
         }
         requestFrame()
         askForHistory()
+        onHistoryRequestEnded()
     }
 
     /// Whether a request leaves its gap worth asking again at once: it placed events, stopped with the gap still open after

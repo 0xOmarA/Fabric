@@ -297,6 +297,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Told after every update the list applied, once its rows and scroll position are final for the frame: tests judge
     /// each update a person would see, not only the one standing when they look.
     package var onApplied: () -> Void = {}
+    /// Told after the list took the end of one of its own history requests and asked for history again from where it
+    /// stands: tests order what follows a request's end, as `onApplied` lets them follow each update.
+    package var onHistoryRequestEnded: () -> Void = {}
     /// Where gaps inside the window are filled from: the account's pagination controller.
     var history: (any PaginationRequesting)?
     /// The timeline's own requests for the gaps of the window, by gap.
