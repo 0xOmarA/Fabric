@@ -424,18 +424,27 @@ package final class MediaViewer {
     /// Takes the viewer's current keys before the content beneath it can act on them.
     package func key(_ event: NSEvent) -> Bool {
         guard event.type == .keyDown else { return false }
-        if let direction = ShellWindow.tabDirection(of: event) ?? ShellWindow.regionDirection(of: event) {
+        let editing = ShortcutBindings.shared
+        let region: FocusDirection? = if editing.keys(for: NavigationShortcuts.nextSection).contains(where: { $0.matches(event) }) {
+            .forward
+        } else if editing.keys(for: NavigationShortcuts.previousSection).contains(where: { $0.matches(event) }) {
+            .backward
+        } else {
+            nil
+        }
+        if let direction = ShellWindow.tabDirection(of: event) ?? region {
             moveFocus(direction)
             return true
         }
-        if event.charactersIgnoringModifiers == " ", MenuModifiers(event.modifierFlags).isEmpty,
-            let button = view.window?.firstResponder as? NSButton, button.isDescendant(of: view) {
-            return false
+        if MenuModifiers(event.modifierFlags).isEmpty, event.charactersIgnoringModifiers == " ",
+            let button = window?.firstResponder as? NSButton, button.isDescendant(of: view)
+        {
+            button.keyDown(with: event)
+            return true
         }
         if shortcuts.handle(event, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false) == .handled {
             return true
         }
-        let editing = ShortcutBindings.shared
         let windowCommands: [(ShortcutCommand, MediaViewerCommand)] = [
             (WindowShortcuts.closeWindow, .close), (WindowShortcuts.bigger, .zoomIn),
             (WindowShortcuts.smaller, .zoomOut), (WindowShortcuts.actualSize, .actualSize),

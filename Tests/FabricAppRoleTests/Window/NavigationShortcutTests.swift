@@ -59,22 +59,22 @@ struct NavigationShortcutTests {
         #expect(focus == .list)
     }
 
-    /// All Unreads turns the unread filter on and leaves it on when pressed again.
+    /// All Unreads opens the grouped unread view and keeps it open when pressed again.
     @Test func allUnreadsIsAnOpenAction() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let window = try #require(open.window.window)
-        let filter = open.session.list.filter.unread
+        let startedClosed = open.window.unreadsList == nil
 
         // Act
         let first = try Self.press("a", [.command, .shift], in: window, controller: open.window)
-        let shown = open.session.list.filter.unread
+        let shown = open.window.unreadsList != nil
         let second = try Self.press("a", [.command, .shift], in: window, controller: open.window)
-        let stillShown = open.session.list.filter.unread
+        let stillShown = open.window.unreadsList != nil
         await open.close()
 
         // Assert
-        #expect(!filter)
+        #expect(startedClosed)
         #expect(first && second)
         #expect(shown && stillShown)
     }
