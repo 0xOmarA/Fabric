@@ -44,16 +44,16 @@ struct ComposerFocusRealWindowTests {
         }
     }
 
-    /// Launches over two rooms ("!one:fabric.test" with three messages, "!two:fabric.test" with one), opens the first,
+    /// Launches over two rooms ("!one:fabric.test" with `messages`, "!two:fabric.test" with one), opens the first,
     /// and puts the focus in the timeline.
-    static func launch() async throws -> Open {
+    static func launch(messages: [String] = ["hello", "second", "third"]) async throws -> Open {
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.settle { scene.syncParked(from: nil) }
-        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s0", room: "!one:fabric.test", messages: ["hello", "second", "third"], joining: true)))
+        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s0", room: "!one:fabric.test", messages: messages, joining: true)))
         await scene.settle { scene.syncParked(from: "s0") }
         #expect(scene.answerSync(from: "s0", with: try AppScene.syncResponse(next: "s1", room: "!two:fabric.test", messages: ["other"], joining: true)))
         await scene.settle { scene.syncParked(from: "s1") }
@@ -327,10 +327,45 @@ struct ComposerFocusRealWindowTests {
     }
 
     /// A key-down of `character`, as the keyboard sends it.
-    static func key(_ character: String, _ window: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
+    static func key(_ character: String, _ window: NSWindow, modifiers: NSEvent.ModifierFlags = [], code: UInt16 = 4) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
-            context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: 4))
+            context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code))
+    }
+
+    /// C-412: paging through messages leaves the draft, its caret and keyboard focus in the message field.
+    @Test func pageKeysInTheComposerScrollMessagesAndKeepTheCaret() async throws {
+        // Arrange
+        let open = try await Self.launch(messages: (1...80).map { "Message \($0)" })
+        let text = try #require(open.controller.pane.composer?.textView)
+        let timeline = open.controller.timeline
+        let clip = timeline.scrollView.contentView
+        let pageUp = try Self.key("\u{F72C}", open.window, modifiers: .function, code: 116)
+        let pageDown = try Self.key("\u{F72D}", open.window, modifiers: .function, code: 121)
+        let caret = NSRange(location: 3, length: 0)
+        open.window.becomeKey()
+        open.window.makeFirstResponder(text)
+        text.insertText("kept draft", replacementRange: NSRange(location: NSNotFound, length: 0))
+        text.setSelectedRange(caret)
+        open.window.layoutIfNeeded()
+        let height = clip.bounds.height
+        clip.scroll(to: NSPoint(x: 0, y: max(timeline.table.bounds.height - height, 0)))
+        let bottom = clip.bounds.minY
+
+        // Act
+        open.window.sendEvent(pageUp)
+        let up = clip.bounds.minY
+        let keptCaretOnPageUp = open.window.firstResponder === text && text.selectedRange() == caret
+        open.window.sendEvent(pageDown)
+        let down = clip.bounds.minY
+        let keptDraftAndCaret = open.window.firstResponder === text && text.selectedRange() == caret && text.string == "kept draft"
+        await open.close()
+
+        // Assert
+        #expect(height > 0 && bottom >= height)
+        #expect(abs(bottom - up - height) <= 1)
+        #expect(abs(down - bottom) <= 1)
+        #expect(keptCaretOnPageUp && keptDraftAndCaret)
     }
 
     /// Typing with nothing or the room list holding the keyboard goes into the box, which takes the keyboard; the

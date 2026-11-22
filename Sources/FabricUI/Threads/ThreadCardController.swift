@@ -230,6 +230,9 @@ package final class ThreadCardController: NSViewController {
         composer.host = relay
         composer.prompts = composerPrompts
         composer.window = hostWindow
+        composer.textView.scrollTranscriptPage = { [weak timeline] direction in
+            timeline?.scrollPage(direction) ?? false
+        }
         composerSurface.bind(composer)
         composerSurface.show(subject: content.composerSubject)
         uploads.follow(model)

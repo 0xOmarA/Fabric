@@ -289,6 +289,9 @@ package final class RoomPaneController: NSViewController {
         composer.host = self
         composer.prompts = self
         composer.window = hostWindow
+        composer.textView.scrollTranscriptPage = { [weak timeline] direction in
+            timeline?.scrollPage(direction) ?? false
+        }
         standingBar?.removeFromSuperview()
         standingBar = bar
         standing = .composer
