@@ -50,24 +50,42 @@ class Limiter:
             if status != 3:
                 break
         if status:
-            subprocess.run((*self.command, "log", job, "--tail", "100"))
+            transcript = run(*self.command, "log", job, "--tail", "100", capture=True)
+            print(transcript, end="")
             final = run(*self.command, "status", job, capture=True)
             if re.search(r"\bdone exit=[1-9]\d*\b", final):
-                raise CheckFailed(f"{name} failed (job {job})")
+                raise CheckFailed(f"{name} failed (job {job})", transcript)
             raise RuntimeError(f"limiter did not finish {name} (job {job}): {final.strip()}")
 
 
 class CheckFailed(RuntimeError):
-    pass
+    def __init__(self, message, transcript=""):
+        super().__init__(message)
+        self.transcript = transcript
+
+    def missing_products(self):
+        return re.search(r"^test\.sh: (.*test targets without a bundle in |--prebuilt-only: the record does not hold )",
+                         self.transcript, re.MULTILINE) is not None
+
+
+def retry_suite(limiter, suite):
+    limiter.job("test", suite, "scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b")
 
 
 def retry_suites(limiter, suites):
     red = False
     for suite in suites:
         try:
-            limiter.job("test", suite, "scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b")
-        except CheckFailed:
-            red = True
+            retry_suite(limiter, suite)
+        except CheckFailed as error:
+            if not error.missing_products():
+                red = True
+                continue
+            limiter.job("build", "retry-build", "scripts/prebuild.sh", "--scratch-path", ".build/b")
+            try:
+                retry_suite(limiter, suite)
+            except CheckFailed:
+                red = True
     if red:
         raise CheckFailed("one or more retry suites failed")
 

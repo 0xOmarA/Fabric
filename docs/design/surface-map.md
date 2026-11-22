@@ -408,7 +408,7 @@ Each is built from Slack parts (cards, pills, bands, banners, modal anatomy) so 
 - **Agents pane, approval, step and activity sheets.** A Preferences pane in Slack's layout (no Slack app directory); approval and step sheets in the confirmation template with a labelled-rows card and 'Requested by' block; activity as a bordered table. Nearest refs: `preferences/056`, `states/046`.
 - **Server Administration (suspend, lock, sessions) and reports.** Profile panel section with switch rows and session cards; report sheets in the confirmation template with a reason field. Nearest refs: `preferences/071`, `states/020`.
 - **View Source.** Snippet frame: monospaced JSON with line numbers and a header holding the event type and Copy. Nearest refs: `rich-content/009`.
-- **Gap rows (Load missing messages, Offline).** Slack's grey 'Load new messages' pill centred on a hairline, small spinner while loading. Nearest refs: `states/024`, `messages/064`.
+- **Gap rows (Loading messages…, Offline, Try again; no load button: the app fills gaps itself).** Slack's grey 'Load new messages' pill centred on a hairline, small spinner while loading. Nearest refs: `states/024`, `messages/064`.
 - **Jump to the next mention ('@' button).** Glass capsule '@ 2' beside the new-messages pill, Slack's 'Unread mentions' capsule moved into the transcript. Nearest refs: `messages/008`, `sidebar/041`.
 - **Typing in sidebar rows.** Standard rows say 'typing…' in the preview; compact rows show a three-dot glyph before the badge. Nearest refs: `sidebar/005`.
 - **Unencrypted-room marking of own messages.** No bubble colour exists any more; the header badge, intro line and composer placeholder carry it (open question 2). Nearest refs: `composer/042`.

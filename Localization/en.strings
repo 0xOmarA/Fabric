@@ -3871,7 +3871,7 @@
 /* Sender shown on the user's own message on its way. */
 "timelineYou" = "You";
 
-/* Gap row while its missing history is loading. */
+/* Gap row while its missing history is loading, or before the app starts loading it by itself (no one is asked to load it). */
 "timelineGapLoading" = "Loading messages…";
 
 /* Gap row whose history the server cannot provide. */
@@ -3882,9 +3882,6 @@
 
 /* Gap row after loading its history failed; pressing it tries again. */
 "timelineGapFailed" = "Couldn't load messages. Try again";
-
-/* Gap row button that loads the missing history. */
-"timelineGapLoad" = "Load missing messages";
 
 /* Row at the top of a conversation whose window holds as many stored events as it may, none of them drawn above it, while older messages are stored (DESIGN 3.8.1). */
 "timelineOlderMessages" = "Older messages";

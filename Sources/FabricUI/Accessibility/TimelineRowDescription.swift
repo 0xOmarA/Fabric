@@ -3,6 +3,7 @@ package import FabricMedia
 package import FabricPresentation
 package import FabricRichText
 internal import FabricE2EE
+internal import FabricStore
 internal import FabricStrings
 internal import FabricTextLayout
 internal import FabricWork
@@ -493,7 +494,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: .actionDelete
         case .viewSource: .actionViewSource
         case .report: .messageMenuReport
-        case .loadMissing: .timelineGapLoad
+        case .loadMissing: .timelineFixTryAgain
         case .tryAgain: .timelineFixTryAgain
         case .sendNow: .timelineFixSendNow
         case .sendUnencrypted: .timelineFixSendUnencrypted
@@ -522,6 +523,10 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
 
     /// `available(for:capabilities:room:forwarding:thread:)` with the parts of `context`.
     package static func available(for item: TimelineItem, in context: TimelineRowContext) -> [TimelineRowAction] {
+        if case .gap(let gap) = item.content {
+            // The gap's button, as the row shows it: Try Again after its own request failed in this process too.
+            return TimelineRowLines.gapOffersLoading(gap, context: context) ? [.loadMissing] : []
+        }
         let actions = available(
             for: item, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread,
             linkedRoom: context.linkedRoom)
@@ -656,8 +661,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .fromUnverifiedDevice:
             // Nothing that would read, answer, copy or show the hidden content: its source is its content.
             return [.showMessage, .copyLink]
-        case .gap:
-            return [.loadMissing]
+        case .gap(let gap):
+            // Try Again, only for a gap whose history failed to load; any other gap the app fills by itself.
+            return gap.fill == .retrying ? [.loadMissing] : []
         case .outgoing(let echo):
             // The echo's own fixes; a held reaction, edit or deletion of it offers its fixes on its line, not here.
             if let fixes = SendingFixes(echo, server: item.placement.ownSender?.user.server.rawValue ?? "") {

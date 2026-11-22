@@ -1226,17 +1226,30 @@ nonisolated package enum TimelineRowLines {
     /// The side of a loading gap's spinner (DESIGN 3.8.1: 12 pt).
     package static let gapSpinnerSide: CGFloat = 12
 
-    /// Whether the gap's own history request is loading, which shows the spinner and "Loading…".
+    /// Whether the gap shows the spinner and "Loading messages…": its own request is loading, or nothing has failed and
+    /// the app fills it by itself (the window pages a gap near what is shown, and the history sync pages every
+    /// conversation's gaps; owner 2026-11-22: a person is never asked to load missing messages). Offline, failed and
+    /// unavailable gaps say so instead.
     package static func gapIsLoading(_ gap: GapItem, context: TimelineRowContext) -> Bool {
-        if case .loading(let loading) = context.activity(of: gap.gap), loading == gap.gap { true } else { false }
+        switch (context.activity(of: gap.gap), context.freshness, gap.fill) {
+        case (.loading(let loading), _, _) where loading == gap.gap: true
+        case (.failing(let failing, _), _, _) where failing == gap.gap: false
+        case (.unavailable(let unavailable), _, _) where unavailable == gap.gap: false
+        case (_, .offline, _), (_, _, .unavailable), (_, _, .retrying): false
+        case (_, _, .idle): true
+        }
     }
 
-    /// Whether the gap offers to load its history: neither loading, nor offline, nor unavailable.
+    /// Whether the gap offers its button, Try Again: only after its history failed to load, and not while offline or
+    /// where the server cannot fill it.
     package static func gapOffersLoading(_ gap: GapItem, context: TimelineRowContext) -> Bool {
         switch (context.activity(of: gap.gap), context.freshness, gap.fill) {
         case (.loading(let loading), _, _) where loading == gap.gap: false
+        case (.unavailable(let unavailable), _, _) where unavailable == gap.gap: false
         case (_, .offline, _), (_, _, .unavailable): false
-        default: true
+        case (.failing(let failing, _), _, _) where failing == gap.gap: true
+        case (_, _, .retrying): true
+        case (_, _, .idle): false
         }
     }
 

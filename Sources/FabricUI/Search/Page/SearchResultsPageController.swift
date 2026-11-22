@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
+internal import FabricPlatform
 package import FabricPresentation
 package import FabricRuntime
 package import FabricTextLayout
@@ -1320,6 +1321,12 @@ package final class SearchPageDocumentView: NSView {
         true
     }
 
+    /// Records the document's AppKit draw pass during a suite frame recording.
+    override package func viewWillDraw() {
+        super.viewWillDraw()
+        SuiteRows.noteDraw("search-results")
+    }
+
     /// The list takes the keyboard: arrows, Return, Escape (S20).
     override package var acceptsFirstResponder: Bool {
         true
@@ -1370,6 +1377,7 @@ package final class SearchPageDocumentView: NSView {
             return
         }
         layoutPasses += 1
+        SuiteRows.noteLayout("search-results")
         // One centred column at most 1,180 wide with at least 24 each side; everything shares its edges (`search/022`).
         let column = max(min(width - 2 * SearchPageMetrics.wideMargin, SearchPageMetrics.widest), 1)
         let left = ((width - column) / 2).rounded()
