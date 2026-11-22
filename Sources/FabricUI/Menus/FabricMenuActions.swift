@@ -148,6 +148,8 @@ package import AppKit
     @objc optional func declineCall(_ sender: Any?)
     /// Help › Fabric Help.
     @objc optional func showFabricHelp(_ sender: Any?)
+    /// Opens the existing shortcut reference from Help.
+    @objc optional func showKeyboardShortcuts(_ sender: Any?)
     /// Help › Export Logs….
     @objc optional func exportLogs(_ sender: Any?)
     /// Help › Report a Problem….
@@ -291,6 +293,8 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     case declineCall
     /// `showFabricHelp(_:)`.
     case showFabricHelp
+    /// `showKeyboardShortcuts(_:)`.
+    case showKeyboardShortcuts
     /// `exportLogs(_:)`.
     case exportLogs
     /// `reportProblem(_:)`.
@@ -316,7 +320,7 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     /// working under a sheet on the window and after Close Window (DESIGN.md 3.29.2), while every other item is
     /// disabled under a sheet.
     package static let appWide: Set<FabricMenuAction> = [
-        .openSettings, .showMainWindow, .showCallWindow, .answerCall, .declineCall, .showFabricHelp, .exportLogs, .reportProblem,
+        .openSettings, .showMainWindow, .showCallWindow, .answerCall, .declineCall, .showFabricHelp, .showKeyboardShortcuts, .exportLogs, .reportProblem,
         .contactServerSupport,
     ]
 

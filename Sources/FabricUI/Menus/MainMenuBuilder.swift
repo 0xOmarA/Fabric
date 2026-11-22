@@ -46,6 +46,11 @@ package enum MainMenuBuilder {
                 holder.identifier = FabricMenuBar.tagsIdentifier
                 holder.submenu = bar.tagsMenu
                 menu.addItem(holder)
+            case .accounts:
+                let holder = NSMenuItem(title: resolver.render(.menuAccount, arguments: []), action: nil, keyEquivalent: "")
+                holder.identifier = FabricMenuBar.accountsIdentifier
+                holder.isHidden = true
+                menu.addItem(holder)
             case .separator:
                 menu.addItem(.separator())
             }
@@ -90,6 +95,9 @@ package enum MainMenuBuilder {
 package final class FabricMenuBar: NSObject, NSMenuDelegate {
     /// The identifier of Conversation › Tags ›.
     nonisolated package static let tagsIdentifier = NSUserInterfaceItemIdentifier("fabric.menu.tags")
+
+    /// The identifier of View › Account ›.
+    nonisolated package static let accountsIdentifier = NSUserInterfaceItemIdentifier("fabric.menu.accounts")
 
     /// The menu bar.
     package let menu = NSMenu(title: "")
@@ -156,6 +164,11 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate {
         }
         updates += 1
         for item in menu.items {
+            if item.identifier == Self.accountsIdentifier {
+                item.submenu = facts?.menuBarAccounts()
+                item.isHidden = item.submenu == nil
+                continue
+            }
             let subject: MenuBarItem
             if item.identifier == Self.tagsIdentifier {
                 subject = .tags
@@ -233,4 +246,11 @@ nonisolated package enum MenuItemAppearance: Sendable, Equatable {
 @MainActor package protocol MenuBarFacts: AnyObject {
     /// How `item` appears now.
     func appearance(of item: MenuBarItem) -> MenuItemAppearance
+    /// The switchable accounts, where the tile would offer an account switch.
+    func menuBarAccounts() -> NSMenu?
+}
+
+extension MenuBarFacts {
+    /// A menu host without account state has no account switch.
+    package func menuBarAccounts() -> NSMenu? { nil }
 }

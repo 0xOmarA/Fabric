@@ -1330,6 +1330,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help menu item that opens Fabric's help.
     case menuFabricHelp
 
+    /// View menu submenu that switches between signed-in accounts.
+    case menuAccount
+
+    /// Help menu item that opens the keyboard shortcut reference.
+    case menuKeyboardShortcuts
+
     /// Help menu item that exports Fabric's logs.
     case menuExportLogs
 
@@ -8656,6 +8662,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuFabricHelp:
             return L10nTemplate(segments: [
                 .literal("Fabric Help"),
+            ])
+        case .menuAccount:
+            return L10nTemplate(segments: [
+                .literal("Account"),
+            ])
+        case .menuKeyboardShortcuts:
+            return L10nTemplate(segments: [
+                .literal("Keyboard Shortcuts"),
             ])
         case .menuExportLogs:
             return L10nTemplate(segments: [
@@ -20836,6 +20850,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuFabricHelp(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuFabricHelp, arguments: [])
+    }
+
+    /// View menu submenu that switches between signed-in accounts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuAccount, arguments: [])
+    }
+
+    /// Help menu item that opens the keyboard shortcut reference.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuKeyboardShortcuts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuKeyboardShortcuts, arguments: [])
     }
 
     /// Help menu item that exports Fabric's logs.
