@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricStrings
 
 /// What one switch of the Server Administration sheet shows.
@@ -15,13 +16,16 @@ nonisolated package enum ServerAdministrationSwitch: Sendable, Equatable {
 nonisolated package struct ServerAdministrationConnection: Sendable, Equatable {
     /// The IP address, the row's title.
     package let address: String
-    /// The lines under it: when it was last seen, then the user agent.
-    package let lines: [String]
+    /// The reading of this connection's last activity, when known.
+    package let lastSeen: String?
+    /// The reported client identification, when supplied.
+    package let agent: String?
 
-    /// A connection of its parts.
-    package init(address: String, lines: [String]) {
+    /// Keeps optional metadata in its original role even when one value is missing.
+    package init(address: String, lastSeen: String?, agent: String?) {
         self.address = address
-        self.lines = lines
+        self.lastSeen = lastSeen
+        self.agent = agent
     }
 }
 
@@ -102,10 +106,29 @@ package final class ServerAdministrationSheet: FormSheetController {
     /// Reads the capability and state again for the same person.
     package var onRetry: (() -> Void)?
 
-    /// A sheet showing `content`.
-    package init(content: ServerAdministrationContent) {
+    /// The parent's content height measured before the sheet attaches.
+    private let initialParentHeight: CGFloat
+    /// Keeps the sessions at the same position when the moderation controls refresh.
+    private let sessions = AppKitFormViewport(spacing: 8)
+    /// The device content already mounted in the viewport.
+    private var mountedDevices: [ServerAdministrationDevice] = []
+
+    /// A sheet showing `content`, fitted to the measured parent.
+    package init(content: ServerAdministrationContent, parentHeight: CGFloat = AppKitFormViewport.defaultParentHeight) {
         self.content = content
+        initialParentHeight = parentHeight
         super.init()
+    }
+
+    /// Refits the device viewport when the containing window resizes.
+    override package func viewDidLayout() {
+        if let sheet, sessions.isDescendant(of: sheet) { sessions.fit(in: sheet, parentHeight: parentHeight) }
+        super.viewDidLayout()
+    }
+
+    /// Uses the current host height once the sheet attaches.
+    private var parentHeight: CGFloat {
+        hostWindow?.sheetParent?.contentLayoutRect.height ?? initialParentHeight
     }
 
     /// Controllers are built in code only.
@@ -154,26 +177,41 @@ package final class ServerAdministrationSheet: FormSheetController {
         if let problem = content.problem {
             body.append(FormWeatherLine(problem, buttonTitle: content.retryRead ? FormsCopy.tryAgain : nil, target: self, action: #selector(retryPressed)))
         }
-        if let devices = content.devices, !devices.isEmpty {
+        let devices = content.devices ?? []
+        if !devices.isEmpty {
             body.append(FormKit.label(L10n.serverAdminSessions(), font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .metaText))
-            for device in devices {
-                let rows: [SettingsRow] = device.connections.map { connection in
-                    .label(
-                        label: connection.address, value: connection.lines.first ?? "", placeholder: true, line: connection.lines.dropFirst().first, glyph: nil,
-                        link: nil, monospaced: false)
-                }
-                let card = SettingsCardView(rows: rows, target: nil, readOnly: false)
-                card.setAccessibilityLabel(device.caption)
-                body.append(FormKit.label(device.caption, font: FabricFont.font(size: 12.5, weight: .regular, design: .monospaced), ink: .metaText))
-                body.append(card)
-            }
+            body.append(sessions)
         }
         body.append(FormKit.label(L10n.serverAdminFooter(server: content.server), font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2))
         let done = FormKit.dialogButton(L10n.serverAdminDone(), style: .green)
         done.target = self
         done.action = #selector(donePressed)
         done.keyEquivalent = "\r"
-        show(FormSheetView(width: 480, title: L10n.serverAdminTitle(), body: body, buttons: [done]))
+        let sheet = FormSheetView(width: 480, title: L10n.serverAdminTitle(), body: body, buttons: [done])
+        if !devices.isEmpty {
+            sessions.fit(in: sheet, parentHeight: parentHeight)
+        }
+        if mountedDevices != devices {
+            mountedDevices = devices
+            sessions.show(devices.flatMap(Self.deviceViews), parentHeight: parentHeight)
+        } else if !devices.isEmpty {
+            sessions.fit(inParent: parentHeight)
+        }
+        show(sheet)
+    }
+
+    /// Keeps a device's caption next to its existing connection card.
+    private static func deviceViews(_ device: ServerAdministrationDevice) -> [NSView] {
+        let rows: [SettingsRow] = device.connections.map { connection in
+            .status(AppKitFormMetadataView(
+                title: connection.address, date: connection.lastSeen, detail: connection.agent,
+                titleFont: DetailsType.label, detailFont: DetailsType.meta,
+                ink: FabricColor.color(.bodyText), detailInk: FabricColor.color(.metaText)))
+        }
+        let card = SettingsCardView(rows: rows, target: nil, readOnly: false)
+        card.setAccessibilityLabel(device.caption)
+        let caption = FormKit.label(device.caption, font: FabricFont.font(size: 12.5, weight: .regular, design: .monospaced), ink: .metaText)
+        return [caption, card]
     }
 
     /// Suspend Account was turned.
