@@ -10629,9 +10629,11 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
   | Ranking bounded (R11, O9) | "Ranked among the newest 5,000 matches." |
   | Messages the analyser cut (C11) | "1 message is too long to search to its end." ("3 messages are too long to search to their end.") |
 
-  Several states join in this order, one sentence each. "Show Conversations" opens a popover listing every incomplete
-  conversation of the scope with its limit ("Searched back to 12 March 2024", "History not downloaded", "12 messages
-  can't be read yet"), complete, never a sample (C4). The note never says "all" or "everything" while any part is
+  Several states join in this order, one sentence each. "Show Conversations" opens a native menu under the note listing
+  every incomplete conversation of the scope with its limit ("Searched back to 12 March 2024", "History not
+  downloaded", "12 messages can't be read yet") as each item's subtitle, complete, never a sample (C4): "Still
+  Downloading" ("Older messages are searched as they arrive.") then "Can't Be Read Yet" ("Verify this Mac or enter your
+  recovery key to read them."), and choosing a conversation opens it. The note never says "all" or "everything" while any part is
   incomplete (C5). Its date is the oldest message held in the least-covered conversation, month and year before this
   year, day and month this year (C6). Slack has no such note (not seen); it is Fabric's, for end-to-end encryption.
 - **Corrections (T4, T5)** sit under the note (or the count line), 8 pt above the first result, in 13.5 pt

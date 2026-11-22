@@ -31,6 +31,12 @@ package final class SearchResultsPageController: NSViewController {
     package var committed: (SearchMessageResult) -> Void = { _ in }
     /// Escape on the page.
     package var escaped: () -> Void = {}
+    /// Opens a conversation chosen in the menu of Show Conversations.
+    package var openedConversation: (RoomId) -> Void = { _ in }
+    /// Pops a menu up under a view: AppKit's pop-up by default, replaced by tests, which cannot run its loop.
+    package var popsMenu: (NSMenu, NSView) -> Void = { menu, view in
+        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: view.bounds.height + 4), in: view)
+    }
     /// What the cards draw each message with, as its conversation does (the window's text layout, media and the
     /// people's pictures); none draws each card from its record alone.
     package var messageRows: SearchPageRows? {
@@ -1026,7 +1032,7 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Pops `menu` up under `chip`.
     private func pop(_ menu: NSMenu, under view: NSView) {
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: view.bounds.height + 4), in: view)
+        popsMenu(menu, view)
     }
 
     /// Opens the people or conversations popover under `chip` (S13), writing `modifier` (From's `from:` and In's `in:`
@@ -1119,7 +1125,23 @@ package final class SearchResultsPageController: NSViewController {
     private func followNote(_ link: String) {
         if link == Self.noteLink(.tryAgain) {
             model.retry()
+        } else if link == Self.noteLink(.showConversations) {
+            pop(incompleteMenu(), under: note)
         }
+    }
+
+    /// The menu Show Conversations opens: every incomplete conversation of the coverage note, each opening it (C4).
+    package func incompleteMenu() -> NSMenu {
+        SearchCoverageMenu.make(
+            model.coverage.incomplete, now: model.now, calendar: model.calendar, locale: locale, target: self, action: #selector(incompleteChosen(_:)))
+    }
+
+    /// A conversation of Show Conversations' menu was chosen.
+    @objc package func incompleteChosen(_ sender: NSMenuItem) {
+        guard let room = sender.representedObject as? RoomId else {
+            return
+        }
+        openedConversation(room)
     }
 
     /// Runs the current correction's action while it still belongs to the page being shown.

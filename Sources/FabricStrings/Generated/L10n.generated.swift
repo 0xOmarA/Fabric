@@ -4755,6 +4755,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Link of the coverage note listing every incomplete conversation.
     case searchPageShowConversations
 
+    /// Section header in the menu Show Conversations opens: conversations whose older messages are still downloading.
+    case searchPageIncompleteDownloadingHeader
+
+    /// Line under that header saying what happens to those conversations.
+    case searchPageIncompleteDownloadingHelp
+
+    /// Section header in the menu Show Conversations opens: conversations with messages waiting for their keys.
+    case searchPageIncompleteWaitingHeader
+
+    /// Line under that header saying what the person can do so those messages can be read and searched.
+    case searchPageIncompleteWaitingHelp
+
+    /// A conversation's limit in that menu: searched back to a date ("12 March 2024").
+    case searchPageIncompleteSearchedBack
+
+    /// A conversation's limit in that menu: none of its history is on this Mac yet.
+    case searchPageIncompleteNotDownloaded
+
+    /// A conversation's limit in that menu: messages waiting for their keys ("12 messages").
+    case searchPageIncompleteWaiting
+
     /// Correction line when nothing matched as typed: the corrected words, then the words typed.
     case searchPageShowingInstead
 
@@ -13511,6 +13532,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchPageShowConversations:
             return L10nTemplate(segments: [
                 .literal("Show Conversations"),
+            ])
+        case .searchPageIncompleteDownloadingHeader:
+            return L10nTemplate(segments: [
+                .literal("Still Downloading"),
+            ])
+        case .searchPageIncompleteDownloadingHelp:
+            return L10nTemplate(segments: [
+                .literal("Older messages are searched as they arrive."),
+            ])
+        case .searchPageIncompleteWaitingHeader:
+            return L10nTemplate(segments: [
+                .literal("Can't Be Read Yet"),
+            ])
+        case .searchPageIncompleteWaitingHelp:
+            return L10nTemplate(segments: [
+                .literal("Verify this Mac or enter your recovery key to read them."),
+            ])
+        case .searchPageIncompleteSearchedBack:
+            return L10nTemplate(segments: [
+                .literal("Searched back to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchPageIncompleteNotDownloaded:
+            return L10nTemplate(segments: [
+                .literal("History not downloaded"),
+            ])
+        case .searchPageIncompleteWaiting:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't be read yet"),
             ])
         case .searchPageShowingInstead:
             return L10nTemplate(segments: [
@@ -29813,6 +29864,64 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageShowConversations(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageShowConversations, arguments: [])
+    }
+
+    /// Section header in the menu Show Conversations opens: conversations whose older messages are still downloading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageIncompleteDownloadingHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageIncompleteDownloadingHeader, arguments: [])
+    }
+
+    /// Line under that header saying what happens to those conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageIncompleteDownloadingHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageIncompleteDownloadingHelp, arguments: [])
+    }
+
+    /// Section header in the menu Show Conversations opens: conversations with messages waiting for their keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageIncompleteWaitingHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageIncompleteWaitingHeader, arguments: [])
+    }
+
+    /// Line under that header saying what the person can do so those messages can be read and searched.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageIncompleteWaitingHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageIncompleteWaitingHelp, arguments: [])
+    }
+
+    /// A conversation's limit in that menu: searched back to a date ("12 March 2024").
+    ///
+    /// - Parameters:
+    ///   - date: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageIncompleteSearchedBack(date: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageIncompleteSearchedBack, arguments: [.plain(date)])
+    }
+
+    /// A conversation's limit in that menu: none of its history is on this Mac yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageIncompleteNotDownloaded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageIncompleteNotDownloaded, arguments: [])
+    }
+
+    /// A conversation's limit in that menu: messages waiting for their keys ("12 messages").
+    ///
+    /// - Parameters:
+    ///   - messages: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageIncompleteWaiting(messages: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageIncompleteWaiting, arguments: [.plain(messages)])
     }
 
     /// Correction line when nothing matched as typed: the corrected words, then the words typed.
