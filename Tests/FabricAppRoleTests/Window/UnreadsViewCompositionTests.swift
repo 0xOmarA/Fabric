@@ -1,3 +1,4 @@
+import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -65,7 +66,8 @@ struct UnreadsViewCompositionTests {
 
     /// The conversation's stored main unread count.
     static func mainUnread(_ open: OpenWindow) async throws -> UnreadCount? {
-        try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> UnreadCount? in
+        let room = Self.room
+        return try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> UnreadCount? in
             guard case .counted(let counts) = try UnreadRead.counts(of: room, account: AppScene.me, in: snapshot) else {
                 return nil
             }
