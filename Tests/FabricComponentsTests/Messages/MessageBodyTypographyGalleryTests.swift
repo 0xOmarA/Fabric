@@ -78,6 +78,34 @@ struct MessageBodyTypographyGalleryTests {
         #expect(spaces > 0 && spaces < 2 * 28 * 0.4, "two spaces between jumbo emoji are text spaces, not emoji-face ems")
     }
 
+    /// C-405: "(edited)" follows the last word in the quiet ink at its own size, on a line of its own after a code block,
+    /// and after large emoji without making them small.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func anEditedMessageEndsWithAQuietMark(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let mark = TrailingTextMark(text: "(edited)", pointSize: 12)
+        let sentence = try Self.prepare(RichContent.document(plainBody: "Frozen on Friday."), mark: mark)
+        let code = try Self.prepare(RichContent.document(html: "<pre><code>let gap = 8</code></pre>"), mark: mark)
+        let emoji = try Self.prepare(RichContent.document(plainBody: "🎉"), mark: mark)
+        let plain = try Self.prepare("Frozen on Friday.")
+        let view = Sample(rows: [sentence, code, emoji])
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 320, height: 150), appearance: appearance) { _ in view })
+        let last = try #require(sentence.lines.last)
+        let runs = try #require(CTLineGetGlyphRuns(last.line) as? [CTRun])
+        let markFont = try #require(runs.last.flatMap { (CTRunGetAttributes($0) as NSDictionary)[kCTFontAttributeName] as? NSFont })
+
+        // Assert
+        try MessageGalleryPictures.save(bitmap, as: "message-edited-\(appearance)")
+        #expect(sentence.text(in: sentence.fullRange) == "Frozen on Friday. (edited)")
+        #expect(sentence.lines.count == plain.lines.count && sentence.size.height == plain.size.height)
+        #expect(markFont.pointSize == 12)
+        #expect(last.inkSegments.last?.role == .meta)
+        #expect(code.text(in: code.fullRange).hasSuffix("\n(edited)") || code.lines.last.map { code.text(in: $0.range) } == "(edited)")
+        #expect(emoji.lines.count == 1 && emoji.lines.first.flatMap(Self.firstFont)?.pointSize == 28)
+    }
+
     /// The typographic width of a measured line.
     private static func width(_ line: PreparedLine) -> Double {
         CTLineGetBoundsWithOptions(line.line, []).width
@@ -95,10 +123,10 @@ struct MessageBodyTypographyGalleryTests {
     }
 
     /// Sends the rich source through the same prepared layout at the standard transcript size.
-    private static func prepare(_ document: RichDocument, style: StyleSheet = .standard) throws -> PreparedText {
+    private static func prepare(_ document: RichDocument, style: StyleSheet = .standard, mark: TrailingTextMark? = nil) throws -> PreparedText {
         TextLayoutEngine.preparedText(for: LayoutRequest(
             document: document, width: try LayoutWidth(points: 296), style: style,
-            names: NoMentionNames(), details: .allCollapsed))
+            names: NoMentionNames(), details: .allCollapsed, trailingMark: mark))
     }
 
     /// Paints the laid-out rows in a transcript-colored canvas.
@@ -156,8 +184,13 @@ struct MessageBodyTypographyGalleryTests {
             var top: CGFloat = 0
             for row in rows {
                 for line in row.lines {
+                    let segments = line.inkSegments.map { segment in
+                        MessageBodyInk.Segment(
+                            start: segment.start,
+                            colour: segment.role == .meta ? NSColor.secondaryLabelColor.cgColor : NSColor.labelColor.cgColor)
+                    }
                     MessageBodyInk.draw(
-                        line.line, baseline: CGPoint(x: 12 + line.origin.x, y: top + line.origin.y), segments: [],
+                        line.line, baseline: CGPoint(x: 12 + line.origin.x, y: top + line.origin.y), segments: segments,
                         fallback: NSColor.labelColor.cgColor, bounds: bounds, in: context)
                 }
                 top += row.size.height

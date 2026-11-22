@@ -26,11 +26,13 @@ package struct LayoutRequest: Sendable {
     package let details: DetailsDisclosure
     /// Locates emphasized search words in the rendered string by UTF-16 offsets.
     let searchHighlights: (@Sendable (String) -> [Range<Int>])?
+    /// A quiet mark after the last word, such as "(edited)" (C-405); nil for none.
+    package let trailingMark: TrailingTextMark?
 
     /// A request.
     package init(
         document: RichDocument, width: LayoutWidth, style: StyleSheet, names: any MentionNameLookup,
-        details: DetailsDisclosure, searchHighlights: (@Sendable (String) -> [Range<Int>])? = nil
+        details: DetailsDisclosure, searchHighlights: (@Sendable (String) -> [Range<Int>])? = nil, trailingMark: TrailingTextMark? = nil
     ) {
         self.document = document
         self.width = width
@@ -38,6 +40,22 @@ package struct LayoutRequest: Sendable {
         self.names = names
         self.details = details
         self.searchHighlights = searchHighlights
+        self.trailingMark = trailingMark
+    }
+}
+
+/// A quiet word after a message's last word (DESIGN C61's "(edited)"): its own size, the meta ink, after the last
+/// paragraph's last word, or on a line of its own after any other last block.
+package struct TrailingTextMark: Sendable, Hashable {
+    /// The words, already localized.
+    package let text: String
+    /// The type size.
+    package let pointSize: Double
+
+    /// A mark of `text` at `pointSize`.
+    package init(text: String, pointSize: Double) {
+        self.text = text
+        self.pointSize = pointSize
     }
 }
 
