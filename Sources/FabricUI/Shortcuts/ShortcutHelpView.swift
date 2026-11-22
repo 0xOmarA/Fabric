@@ -27,19 +27,19 @@ package struct ShortcutHelpView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: FormSectionMetrics.breakGap) {
                 ForEach(sections, id: \.self) { section in
-                    FormSection(hasRows: true, description: nil as Text?) {
-                        Text(section).font(.headline).accessibilityAddTraits(.isHeader)
+                    FormSection(hasRows: true, description: nil as PrefsText?) {
+                        PrefsText(section, role: .prefsLabel, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
                     } content: {
                         ForEach(rows.filter { $0.section == section }) { row in
                             HStack {
                                 VStack(alignment: .leading) {
-                                    Text(row.title)
+                                    PrefsText(row.title, role: .prefsBody, colour: .fixed(.bodyText))
                                     if !row.available {
-                                        Text(L10n.shortcutsUnsupported()).font(.caption).foregroundStyle(.secondary)
+                                        PrefsText(L10n.shortcutsUnsupported(), role: .prefsHelp, colour: .fixed(.metaText))
                                     }
                                 }
                                 Spacer()
-                                Text(row.keys).monospaced().foregroundStyle(.secondary)
+                                PrefsText(row.keys, role: .prefsBody, colour: .fixed(.metaText))
                             }
                             .padding(.vertical, 4)
                             .accessibilityElement(children: .combine)

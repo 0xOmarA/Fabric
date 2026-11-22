@@ -1,34 +1,6 @@
 package import AppKit
 package import FabricComponents
 internal import FabricStrings
-internal import SwiftUI
-
-/// An AppKit button in the form that records the next combination once activated.
-struct ShortcutRecorder: NSViewRepresentable {
-    /// The current keys.
-    let label: String
-    /// Stable identity for the command's accessibility control.
-    let commandID: String
-    /// The name used to distinguish record controls in VoiceOver.
-    let commandName: String
-    /// Applies the recorded candidate through Settings validation.
-    let record: (MenuKeyEquivalent) -> Void
-
-    /// Creates an accessible native button.
-    func makeNSView(context: Context) -> ShortcutRecorderButton {
-        let button = ShortcutRecorderButton(frame: .zero)
-        let identifier = "fabric.shortcut." + commandID
-        button.identifier = NSUserInterfaceItemIdentifier(identifier)
-        button.setAccessibilityElement(true)
-        button.setAccessibilityIdentifier(identifier)
-        return button
-    }
-
-    /// Refreshes the visible label and handler.
-    func updateNSView(_ view: ShortcutRecorderButton, context: Context) {
-        view.setAssignment(label, commandName: commandName, record: record)
-    }
-}
 
 /// Captures a key in the Settings window's normal event path.
 package final class ShortcutRecorderButton: ActionButtonView {
@@ -86,6 +58,22 @@ package final class ShortcutRecorderButton: ActionButtonView {
               !raw.isEmpty, raw != "\u{1b}" || !modifiers.isEmpty else { return true }
         record(MenuKeyEquivalent(raw.lowercased(), modifiers))
         return true
+    }
+
+    /// Embeds the recorder in a Settings form and refreshes its assignment in place.
+    static func control(
+        label: String, commandID: String, commandName: String, record: @escaping (MenuKeyEquivalent) -> Void
+    ) -> NativeFormControl<ShortcutRecorderButton> {
+        NativeFormControl {
+            let button = ShortcutRecorderButton(frame: .zero)
+            let identifier = "fabric.shortcut." + commandID
+            button.identifier = NSUserInterfaceItemIdentifier(identifier)
+            button.setAccessibilityElement(true)
+            button.setAccessibilityIdentifier(identifier)
+            return button
+        } update: { view in
+            view.setAssignment(label, commandName: commandName, record: record)
+        }
     }
 
     /// Records an unmodified key through the button's ordinary key event.
