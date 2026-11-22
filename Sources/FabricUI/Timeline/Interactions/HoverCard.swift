@@ -7,6 +7,7 @@ package import Foundation
 /// The policy supplies localized copy to the shared reaction and tip card.
 package typealias HoverCardContent = MessageHoverCardContent
 
+/// The hover card of a reaction pill.
 extension MessageHoverCardContent {
     /// The card of `reaction` under `gating`, its names joined as `locale` joins a list: the sentence the pill's
     /// tooltip and VoiceOver say (`ReactionWords`), so the three never disagree.

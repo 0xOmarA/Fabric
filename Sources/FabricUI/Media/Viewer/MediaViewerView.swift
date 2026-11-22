@@ -9,13 +9,16 @@ internal import FabricStrings
 package final class MediaViewerView: MediaViewerPane {
     /// The shared avatar binds the currently displayed sender.
     private let senderPicture = AvatarView(side: MediaViewerMetrics.avatarSide, surface: .card)
+    /// The pointing hand over Play and Stop, as every other button of the window shows.
+    private let playHand = PointerHand()
     /// The request's current phase, including the finishing step.
     package private(set) var phase: MediaViewerPhase = .loading(.waiting)
 
     /// An empty viewer with the main window's keyboard and accessibility policies.
     package init() {
         super.init(
-            avatar: senderPicture, controlTitle: Self.controlTitle, playTitle: MediaStrings.viewerPlay, loadingTitle: MediaStrings.viewerLoading,
+            avatar: senderPicture, controlTitle: Self.controlTitle, playTitle: MediaStrings.viewerPlay, stopTitle: L10n.mediaTileStopAnimation(),
+            loadingTitle: MediaStrings.viewerLoading,
             waitingForDownload: MediaStrings.viewerAvailableAfterDownload, makeButton: { KeyStopButton() },
             symbol: { name, size, weight in
                 guard let name = SymbolName(rawValue: name) else { return nil }
@@ -26,6 +29,7 @@ package final class MediaViewerView: MediaViewerPane {
                 secondary: FabricFont.font(size: MediaViewerMetrics.secondaryType, weight: .regular, design: .standard),
                 failure: FabricFont.font(size: MediaViewerMetrics.primaryType, weight: .semibold, design: .standard)),
             palette: Self.palette, placeEdge: Self.placeEdge, afterAnswering: TimelineMessageElement.afterAnswering)
+        KeyStopButton.installShellInput(on: playButton, pointerHand: playHand)
     }
 
     /// The adapter requires the live picture and design dependencies.
@@ -54,8 +58,8 @@ package final class MediaViewerView: MediaViewerPane {
     }
 
     /// Delivers an original and updates the public request phase.
-    package func showDecodedOriginal(_ image: NSImage, reducesMotion: Bool) {
-        showOriginal(image, reducesMotion: reducesMotion)
+    package func showDecodedOriginal(_ image: NSImage, reducesMotion: Bool, autoplay: Bool) {
+        showOriginal(image, reducesMotion: reducesMotion, autoplay: autoplay)
         phase = .shown
     }
 

@@ -787,6 +787,7 @@ package final class ListHeaderButton: KeyStopButton, PointerHoverable {
 
 }
 
+/// The sidebar's header rule with the app's inset and ink.
 extension ListHeaderRule {
     /// Uses the shared divider with the sidebar's measured inset and current ink.
     package convenience init() {

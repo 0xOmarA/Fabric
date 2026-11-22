@@ -129,6 +129,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     package private(set) var spaceFace = SpaceTileFace.none
     /// The kit paints the current C31 state around the native control.
     private lazy var decoration: ActionButtonView.RailTileDecoration = {
+        /// The decoration kind of this tile's kind.
         let appearance: ActionButtonView.RailTileDecoration.Kind = switch kind {
         case .tab: .tab
         case .account: .account

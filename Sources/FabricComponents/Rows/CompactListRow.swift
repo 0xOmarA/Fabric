@@ -254,7 +254,7 @@ package final class CompactListRowView: NSView {
         let titleWidth = recipient ? nativeLabelWidth(of: title) : variant.titleWidth(for: title)
         let detailWidth = switch variant {
         case .completion: bounds.width
-        case .recipient, .receipt: nativeLabelWidth(of: detail)
+        case .poll, .recipient, .receipt: nativeLabelWidth(of: detail)
         default: detail.intrinsicContentSize.width
         }
         let sizes = variant.frames(

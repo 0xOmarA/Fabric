@@ -39,8 +39,10 @@ nonisolated package enum SetupReauthPages {
         case .resumed:
             return SetupPage(header: .success, title: AuthCopy.reauthTitle, body: .plain(AuthCopy.reauthResumed), footer: .empty)
         case .deviceReplaced:
+            let reason = account.map { AuthCopy.reauthReplaced(for: $0) } ?? AuthCopy.reauthReplaced
             return SetupPage(
-                header: .serverTile(server), title: AuthCopy.reauthTitle, parts: [.notice(.weather(AuthCopy.reauthReplaced, []))], footer: .empty)
+                header: .serverTile(server), title: AuthCopy.reauthTitle, parts: [.notice(.weather(reason, []))],
+                footer: SetupFooter(trailing: closes ? SetupFooterButton(SetupCopy.done, action: .finish) : nil))
         case .notNeeded:
             return SetupPage(header: .success, title: AuthCopy.reauthTitle, body: .plain(AuthCopy.reauthNotNeeded), footer: .empty)
         }
@@ -191,7 +193,11 @@ package final class SetupReauthenticationController: NSViewController {
     private func show() {
         switch model.state {
         case .working, .checking: break
-        case .choosing, .resumed, .deviceReplaced, .notNeeded: attempt = nil
+        case .deviceReplaced:
+            attempt = nil
+            context.values[.password] = nil
+            pageView.apply([.password: ""])
+        case .choosing, .resumed, .notNeeded: attempt = nil
         }
         pageView.show(SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: attempt, closes: close != nil, account: account))
         title = pageView.page.title
@@ -215,6 +221,11 @@ package final class SetupReauthenticationController: NSViewController {
     /// stops the attempt that runs, or closes the sheet when none runs.
     package func perform(_ action: SetupAction) {
         switch action {
+        case .finish:
+            if case .deviceReplaced = model.state {
+                close?()
+            }
+            return
         case .signInWithPassword:
             guard context.holdsText(.password) else {
                 context.unfilled = .password
