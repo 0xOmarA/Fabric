@@ -72,7 +72,7 @@ struct ComposerFieldGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func sendUsesTheSameFaceForNativeAndAccessibleActivation(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let send = ComposerSendAction(image: nil, label: "Send") { _, ready in
+        let send = ComposerSendAction(image: nil, label: "Send") { _, ready, _ in
             ContentButtonColours(fill: ready ? .green : nil, ink: .white)
         }
         let size = send.intrinsicContentSize

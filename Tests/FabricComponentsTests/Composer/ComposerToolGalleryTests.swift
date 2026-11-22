@@ -26,8 +26,8 @@ struct ComposerToolGalleryTests {
         selected.isUnderlined = true
         hovered.setHovered(true)
         let plane = NSImage(systemSymbolName: "paperplane.fill", accessibilityDescription: nil).map { ComposerSendAction.rightPointingPlane($0) }
-        let idle = ComposerSendAction(image: plane, label: "Send") { _, _ in ContentButtonColours(fill: nil, ink: .secondaryLabelColor) }
-        let ready = ComposerSendAction(image: plane, label: "Send") { _, ready in
+        let idle = ComposerSendAction(image: plane, label: "Send") { _, _, _ in ContentButtonColours(fill: nil, ink: .secondaryLabelColor) }
+        let ready = ComposerSendAction(image: plane, label: "Send") { _, ready, _ in
             ContentButtonColours(fill: ready ? .systemGreen : nil, ink: .white)
         }
         for (index, send) in [idle, ready].enumerated() {
