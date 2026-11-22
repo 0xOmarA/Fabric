@@ -295,6 +295,13 @@ struct RunnerSuiteSelectionTests {
     @Test func filteredDesignSplitsTheSameTestsAcrossProcesses() async throws {
         // Arrange
         let filter = #"^FabricDesignTests\."#
+        let theme = TestID(
+            module: "FabricDesignTests", suites: ["ThemeWindowRenders"],
+            function: "twoMadeUpThemesDrawTheWholeWindow()", file: "ThemeWindowRenders.swift")
+        let audit = TestID(
+            module: "FabricDesignTests", suites: ["RevisionThreeAuditTests"],
+            function: "colourAuditFlagsColoursWithoutARoleAndRedOutsideFailure()", file: "RevisionThreeAuditTests.swift")
+        let design = SampleTests.design + [theme, audit]
 
         // Act
         let calls = try await RunnerCalls.printed("design", extra: ["--filter", filter])
@@ -302,7 +309,9 @@ struct RunnerSuiteSelectionTests {
 
         // Assert
         #expect(calls.count == 8)
-        #expect(SampleTests.design.allSatisfy { test in selections.filter { $0.selects(test) }.count == 1 })
+        #expect(design.allSatisfy { test in selections.filter { $0.selects(test) }.count == 1 })
+        let themeShard = try #require(selections.first { $0.selects(theme) })
+        #expect(design.filter(themeShard.selects) == [theme])
         #expect(SampleTests.library.allSatisfy { test in !selections.contains { $0.selects(test) } })
     }
 

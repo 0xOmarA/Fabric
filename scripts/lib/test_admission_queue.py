@@ -1,6 +1,7 @@
 """Integration tests for the admission queue using the lead scripts and an isolated origin."""
 
 import argparse
+from contextlib import contextmanager
 import fcntl
 from datetime import datetime, timedelta
 import json
@@ -13,6 +14,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 import shadow_selector as selector
 
@@ -77,6 +79,7 @@ if verb == 'submit':
                                  start_new_session=independent,
                                  env={**os.environ, 'TOY_LIMITER_LABEL': f'admission rehearsal: {step}' if rehearsal else label})
         fields = dict(child_pid=child.pid, cwd=cwd, started=start, status='running', cmd=call, label=label,
+                      group=opts.get('--group'),
                       independent=independent, stage_group=os.getpgrp())
         metadata = jobs / (id + '.json')
         save(metadata, fields)
@@ -185,7 +188,7 @@ if patterns and not narrow and not focused:
         for name in pattern.split('|'):
             print(f'Suite {name} passed')
     sys.exit(0)
-if 'FABRIC_TEST_REPORT_DIR' in os.environ:
+if not narrow and 'FABRIC_TEST_REPORT_DIR' in os.environ:
     sys.exit('outer report directory leaked into the suite')
 
 def git(*arguments):
@@ -223,7 +226,9 @@ failures = {
     '// watchdog stopped': suite == 'integration',
     '// also fails on green': suite == 'integration' and Path.cwd().name == 'audit',
 }
-selected_failure = mode in ('// selected assertion', '// live selected assertion') and narrow and suite == 'unit'
+parallel_failure = narrow and mode == '// parallel assertions' and suite in ('design', 'system')
+selected_failure = parallel_failure or (mode in ('// selected assertion', '// live selected assertion')
+                                        and narrow and suite == 'unit')
 failed = selected_failure or (not narrow and failures.get(mode, False))
 identities = [identity]
 if (mode in ('// outside several', '// outside stays red', '// mixed reach', '// sibling tests')
@@ -238,11 +243,20 @@ tests = [dict(id=name, fullID=f'{name}/{location}:3:5', file=location, suite=str
          for name in identities] if chosen else []
 run = Path('.tools/run') / f'run-{os.getpid()}'
 run.mkdir(parents=True)
-if selected_failure and mode == '// live selected assertion':
+if parallel_failure:
+    other = 'system' if suite == 'design' else 'design'
+    Path('.build').mkdir(exist_ok=True)
+    Path(f'.build/selected-{suite}-started').touch()
+    deadline = time.monotonic() + 5
+    while not Path(f'.build/selected-{other}-started').exists():
+        if time.monotonic() >= deadline:
+            sys.exit('the other selected suite did not start')
+        time.sleep(0.01)
+if parallel_failure or (selected_failure and mode == '// live selected assertion'):
     event = dict(kind='issueRecorded', testID=full_id, issue=dict(
         isFailure=True, sourceLocation=dict(fileID=location, line=3)),
         instant=dict(since1970=time.time()), messages=[dict(symbol='fail', text='Selected assertion failed')])
-    (run / 'events-unit.jsonl').write_text(json.dumps(dict(kind='event', payload=event)) + '\n')
+    (run / f'events-{suite}.jsonl').write_text(json.dumps(dict(kind='event', payload=event)) + '\n')
     time.sleep(8)
 replay = root / '.tools/testq/state/noon-first-assertion.jsonl'
 if failed and suite == 'integration' and mode == '// first run only' and replay.exists():
@@ -365,6 +379,17 @@ done
     def queue(self, *options, check=True):
         return self.run_checked(PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
                                 "--once", *options, check=check)
+
+    @contextmanager
+    def open_worker(self, *, fast_selector=False, max_batch=1):
+        self.state.mkdir()
+        module = runpy.run_path(str(QUEUE))
+        args = argparse.Namespace(repo=self.repo, scratch=self.scratch, state=self.state, ready=self.ready,
+                                  allowed_signers=self.signers, from_now=False, hold_tag=[], requeue_refused=[],
+                                  quiet_seconds=0, helper_break_seconds=0.05, poll=0.05,
+                                  check_only=None, once=True, max_batch=max_batch, fast_selector=fast_selector)
+        with (self.state / "fixture.lock").open("w") as lock:
+            yield module["Queue"](args, lock.fileno())
 
     def gate_logs(self):
         logs = sorted(self.state.glob("run-*/check.log"))
@@ -805,6 +830,90 @@ done
         self.assertTrue(all(row["candidate"] == landing and row["failed_job"] != row["retry_job"]
                             for row in report))
 
+    def test_red_full_check_retries_each_plan_shape(self):
+        self.selector_setup()
+        self.write("Sources/Math/Answer.swift", "// first run only\n")
+        self.base = self.commit("Make the first integration run red")
+        self.git("push", "-q", "origin", "develop")
+        heads = [
+            self.submit("bare", "Packaging/First.txt", "first\n"),
+            self.submit("everything", "Packaging/Second.txt", "second\n"),
+            self.submit("targets", "Sources/Math/More.swift", "let more = 5\n"),
+            self.submit("files", "Tests/MathTests/Four.swift", "@Test func four() { }\n"),
+        ]
+        expected_plans = [
+            {"scope": "everything"},
+            {"scope": "everything", "targets": [], "files": {}},
+            {"scope": "affected", "targets": ["MathTests"]},
+            {"scope": "affected", "files": {"MathTests": ["Four.swift"]}},
+        ]
+        retried, selected = [], []
+        with self.open_worker(fast_selector=True) as worker:
+            prepare, retry, verify = worker.prepare_selection, worker.retry, worker.verify_selected
+
+            def prepare_with_legacy_reach(base, candidate, requests, folder):
+                plan = prepare(base, candidate, requests, folder)
+                (request,) = requests
+                # Exercise the legacy forms at the retry boundary. The real plan still
+                # drives the selected stage and is recorded and measured in the ledger.
+                if request.branch == "bare":
+                    plan["retry"] = {"scope": "everything"}
+                elif request.branch == "targets":
+                    plan["retry"] = {"scope": "affected", "targets": plan["retry"]["targets"]}
+                elif request.branch == "files":
+                    plan["retry"] = {"scope": "affected", "files": plan["files"]}
+                return plan
+
+            def verify_before_full_check(plan, log):
+                self.assertTrue(verify(plan, log), log)
+                selected.append(plan["filters"])
+                return False  # Require the full check and its retry for this fixture.
+
+            def capture_retry(log, candidate, folder, plan):
+                retried.append(plan)
+                return retry(log, candidate, folder, plan)
+
+            with patch.object(worker, "prepare_selection", prepare_with_legacy_reach), \
+                    patch.object(worker, "verify_selected", verify_before_full_check), \
+                    patch.object(worker, "retry", capture_retry):
+                worker.serve()
+
+        self.assertEqual(worker.history["resolved"], dict.fromkeys(heads, "landed"), worker.events.read_text())
+        self.assertEqual(retried, expected_plans)
+        self.assertEqual(selected, [{"unit": {"MathTests": None}}, {"unit": {"MathTests": ["Four.swift"]}}])
+        rows = self.shadow_rows()
+        self.assertEqual([row["disposition"] for row in rows], ["quiet-retry-green"] * 4)
+        self.assertEqual([row["scope"] for row in rows], ["everything"] * 2 + ["affected"] * 2)
+        self.assertEqual([len(row["misses"]) for row in rows], [0, 0, 1, 1])
+        for row in rows:
+            self.assertEqual(set(row["retry"]), {"scope", "targets", "files"})
+
+    def test_candidate_exception_refuses_the_batch_and_next_candidate_lands(self):
+        self.selector_setup()
+        broken = self.submit("broken", "Sources/Math/Answer.swift", "// first run only\n")
+        partner = self.submit("partner", "Packaging/Partner.txt", "same batch\n")
+        ready = self.submit("healthy", "Packaging/Ready.txt", "ready\n")
+        with self.open_worker(max_batch=2) as worker:
+            def broken_retry(*args):
+                raise RuntimeError("Internal detail\nPlanted retry fault")
+
+            with patch.object(worker, "retry", broken_retry):
+                worker.serve()
+
+        history = json.loads(worker.progress.read_text())
+        self.assertEqual(history["resolved"], {broken: "refused", partner: "refused", ready: "landed"})
+        self.assertEqual(history["gate_waiting"], {})
+        self.assertIn("RuntimeError: Planted retry fault", history["last"]["refused"])
+        self.assertIn(history["last"]["refused"], worker.status.read_text())
+        events = worker.events.read_text()
+        self.assertNotIn("Internal detail", events)
+        self.assertLess(events.index(" | refused | "), events.index(" | landed | "))
+        self.assertIn(f"broken {broken}", events)
+        self.assertIn(f"partner {partner}", events)
+        self.assertEqual(self.git("rev-parse", "develop^2"), ready)
+        self.assertEqual(self.remote_ref("develop"), self.git("rev-parse", "develop"))
+        self.assertEqual(self.shadow_rows()[0]["disposition"], "full-red")
+
     def test_outside_retry_red_stays_waiting_and_status_survives_idle(self):
         self.selector_setup()
         head = self.submit("narrow", "Sources/Math/Answer.swift", "// outside stays red\n")
@@ -1023,6 +1132,61 @@ done
         self.assertEqual(state["resolved"][head], "refused")
         self.assertIn("Selected assertion failed", state["last"]["refused"])
         self.assertEqual(self.gate_logs(), "")
+
+    def test_selected_suites_share_the_processor_budget(self):
+        stage = runpy.run_path(str(SCRIPTS / "lib/admission-queue-stage.py"))
+        suites = ("calls", "design", "integration", "interop", "system", "ui", "unit")
+        for capacity in (1, 3, 8, 16, 32):
+            with self.subTest(capacity=capacity):
+                waves = list(stage["selected_waves"](suites, capacity))
+                self.assertEqual([suite for wave in waves for suite in wave], list(suites))
+                self.assertTrue(all(sum(wave.values()) <= capacity for wave in waves), waves)
+                self.assertTrue(all(width >= 1 for wave in waves for width in wave.values()), waves)
+        (wide,) = stage["selected_waves"](suites, 16)
+        self.assertGreater(wide["design"], 1)
+        self.assertGreater(wide["ui"], 1)
+
+    def test_parallel_selected_assertions_are_both_reported_without_fallback(self):
+        self.selector_setup()
+        manifest = self.repo / "Package.swift"
+        package = json.loads(manifest.read_text())
+        package["targets"].extend((
+            {"name": "Surface", "type": "regular"},
+            {"name": "DesignFixtureTests", "type": "test"},
+        ))
+        for target in package["targets"]:
+            if target["name"] in ("DesignFixtureTests", "SystemFixtureTests"):
+                target["dependencies"] = [{"target": ["Surface", None]}]
+        manifest.write_text(json.dumps(package))
+        classes = self.repo / "scripts/test-classes.txt"
+        classes.write_text(classes.read_text() + "DesignFixtureTests design\n")
+        for suite in ("design", "system"):
+            self.write(f"Tests/{suite.title()}FixtureTests/Gate.swift", f"@Test func {suite}() {{}}\n")
+        self.write("Sources/Math/Answer.swift", "// parallel assertions\n")
+        self.write("Sources/Surface/Change.swift", "// current\n")
+        self.base = self.commit("Allow both selected fixtures to reach the change")
+        self.git("push", "-q", "origin", "develop")
+        head = self.submit("parallel-red", "Sources/Surface/Change.swift", "// changed\n")
+
+        result = self.queue("--fast-selector")
+
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(state["resolved"][head], "refused", result.stdout)
+        events = (self.state / "events.log").read_text()
+        self.assertEqual(events.count(" | first assertion | "), 1, events)
+        self.assertEqual(events.count(" | selected assertion | "), 1, events)
+        for suite in ("design", "system"):
+            self.assertIn(f"{suite.title()}FixtureTests.Contract/{suite}()", state["last"]["refused"])
+        folder, = self.state.glob("run-*")
+        findings = [json.loads(path.read_text()) for path in folder.glob("first-assertion-*.json")]
+        jobs = self.repo / ".tools/testq/state/jobs"
+        records = [json.loads((jobs / f"{finding['job']}.json").read_text()) for finding in findings]
+        self.assertEqual(len({record["group"] for record in records}), 2)
+        self.assertEqual(
+            set((jobs.parent / "cancelled").read_text().splitlines()), {finding["job"] for finding in findings}
+        )
+        self.assertEqual(self.gate_logs(), "")
+        self.assertNotIn("selected fallback", events)
 
     def test_history_rewrite_guard_refuses_a_range_before_candidate_preflight(self):
         head = self.submit("stale-history", "Sources/math.txt", "4 and a removed path\n")
