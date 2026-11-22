@@ -54,12 +54,13 @@ struct RowPointerTests {
         ]
     }
 
-    /// A window over the room in `direction`, its timeline in the main window's flipped field, every row laid out.
-    static func scene(direction: LayoutDirection = .leftToRight) async throws -> (store: ListsStore, window: TimelineWindow) {
+    /// A window over the room in `direction`, its timeline in the main window's flipped field, every row laid out;
+    /// `lingersOnTheWindowClock` as the window has it.
+    static func scene(direction: LayoutDirection = .leftToRight, lingersOnTheWindowClock: Bool = false) async throws -> (store: ListsStore, window: TimelineWindow) {
         let store = try await ListsStore.make()
         try await store.join(room, name: "Pointer", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(events())
-        let window = TimelineWindow(store: store)
+        let window = TimelineWindow(store: store, lingersOnTheWindowClock: lingersOnTheWindowClock)
         window.timeline.view.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         let model = await window.show(room)
         await window.run { model.backward == .idle && window.scheduler.state == .paused && HoverBarCells.sendPermission(window.timeline.rowContext) == .allowed }
@@ -128,7 +129,7 @@ struct RowPointerTests {
     @Test(arguments: PointerPath.Order.allCases)
     func onlyTheRowUnderThePointerIsLitAndAMoveLaysNothingOut(order: PointerPath.Order) async throws {
         // Arrange
-        let scene = try await Self.scene()
+        let scene = try await Self.scene(lingersOnTheWindowClock: true)
         let window = scene.window
         let first = try Self.rowView("$first", in: window)
         let more = try Self.rowView("$more", in: window)
@@ -147,7 +148,7 @@ struct RowPointerTests {
             HoverWork.reset()
             pointer.move(to: point)
             if name == "outside" {
-                await window.wait { Self.lit(in: window).isEmpty }
+                await window.endLinger { Self.lit(in: window).isEmpty }
             }
             looks.append(HoverWork.lookChanges)
             seen.append("\(name): \(Self.lit(in: window)), gutter \(gutter())")

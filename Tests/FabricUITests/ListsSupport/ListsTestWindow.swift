@@ -65,11 +65,13 @@ final class TimelineWindow {
     /// `reader` when given and the store's readers otherwise, whose text layout counts its work on `meter`, and whose
     /// timeline counts its tasks in `census`. With `holding: .threadCard` the window's content is a thread card
     /// (`ThreadCardController`, as the main window's right card holds it) whose timeline is built over the same services.
+    /// With `lingersOnTheWindowClock` the timeline's animations and the hover bar's linger run on `time`, which
+    /// `endLinger(until:)` moves past the linger.
     init(
         store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
         inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout(),
         today: any TranscriptDayReading = UnknownTranscriptDay(), census: ResourceCensus = .standalone(), holding: TimelineWindowContent = .timeline,
-        previews: TimelineLinkPreviews? = nil
+        previews: TimelineLinkPreviews? = nil, lingersOnTheWindowClock: Bool = false
     ) {
         _ = NSApplication.shared
         self.store = store
@@ -92,7 +94,7 @@ final class TimelineWindow {
             TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
                 actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: typing,
-                census: census, today: today, previews: previews)
+                census: census, today: today, previews: previews, animationTime: lingersOnTheWindowClock ? time.timeSource : nil)
         }
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -145,13 +147,11 @@ final class TimelineWindow {
         layout()
     }
 
-    /// Waits on the real clock until `done` holds, at most 10 s, then lays the window out: for work that runs on the system
-    /// clock and asks for no frame, such as the hover bar's linger (`hoverBarLinger`), which `run(until:)` never wakes for.
-    func wait(until done: () -> Bool) async {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while !done(), ContinuousClock.now < deadline, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+    /// Moves the window's manual clock past the hover bar's linger (`hoverBarLinger`) and runs frames until `done` holds,
+    /// then lays the window out: for a window made with `lingersOnTheWindowClock`, whose linger runs on that clock.
+    func endLinger(until done: () -> Bool) async {
+        await time.advance(by: MotionToken.hoverBarLinger.duration)
+        await frames.run(until: done)
         layout()
     }
 
