@@ -38,7 +38,8 @@ struct AnimatedMediaCompositionTests {
             time: open.scene.time.timeSource, options: .fixed(.standard), surroundings: .fixed(window: .visible))
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let row = try #require(Self.mediaRow(in: open))
-        await open.scene.settle { row.mediaBox.drawnImage != nil }
+        // The flattened thumbnail has the same pixels as the animation's first frame.
+        await open.scene.settle { row.mediaBox.player != nil }
         await open.scene.time.settle()
         let initial = row.mediaBox.drawnImage
         await open.scene.time.advance(by: .milliseconds(110))
