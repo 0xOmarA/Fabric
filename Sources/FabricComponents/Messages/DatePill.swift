@@ -559,6 +559,10 @@ private final class DatePillMenuButton: ActionButtonView {
         return true
     }
 
+    /// The pill floats over the transcript, which is the key loop's one stop there; View › Jump to Date and Jump to
+    /// Latest are the keyboard's way to the same actions, and VoiceOver presses the pill directly.
+    override var acceptsFirstResponder: Bool { false }
+
     /// Draws the focus mask exactly around the measured target.
     override func drawFocusRingMask() {
         NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()

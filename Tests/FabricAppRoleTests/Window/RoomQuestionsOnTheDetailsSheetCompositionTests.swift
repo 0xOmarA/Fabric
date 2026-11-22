@@ -119,7 +119,7 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
 
         // Assert
         #expect(Set(names?.map(\.user) ?? []) == [alex, other])
-        #expect(names?.allSatisfy { $0.name == "Sam" && $0.showsUserID } == true)
+        #expect(names?.allSatisfy { $0.name == "Sam" && $0.showsUserID } == true, "\(names?.map { "\($0.name ?? "nil") \($0.showsUserID)" } ?? [])")
         #expect(exact?.map(\.user) == [other])
     }
 
