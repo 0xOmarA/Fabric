@@ -40,10 +40,13 @@ package final class SearchResultsPageController: NSViewController {
     package var messageRows: SearchPageRows? {
         didSet {
             followPhotos()
-            if let media = messageRows?.media {
-                // A picture that arrives grows its card's row from the waiting tile, as a person's photo does.
-                media.onTile = { [weak self] _, _ in self?.relayout() }
-            }
+            followFileTiles()
+        }
+    }
+    /// A picture that arrives grows its card's row from the waiting tile, as a person's photo does.
+    private func followFileTiles() {
+        if let media = messageRows?.media {
+            media.onTile = { [weak self] _, _ in self?.relayout() }
         }
     }
     /// Opens a link or pill of a result's message, in its conversation, as the transcript does.
@@ -1645,13 +1648,6 @@ package final class SearchArcSpinner: ProgressArcView {
 /// The rows of the Files, Conversations and People kinds. A file is DESIGN 3.6.3's 52 pt row: its 36 pt lead, its name
 /// and "sender · conversation · date"; the next piece of the page draws the others as 3.6.3 says.
 enum SearchPageRow {
-    /// A file row's height.
-    static let fileHeight: CGFloat = 52
-    /// The space under a file row.
-    static let fileGap: CGFloat = 6
-    /// Another kind's row height.
-    static let otherHeight: CGFloat = 46
-
     /// A row for `item`, when it is not a message; a file's date is written for `now` in `style`.
     @MainActor
     static func make(_ item: SearchResultItem, now: Date, style: RelativeTimeStyle) -> NSView? {
@@ -1671,12 +1667,12 @@ enum SearchPageRow {
     /// The height `row` is laid out at.
     @MainActor
     static func height(of row: NSView) -> CGFloat {
-        row is SearchPageFileCard ? fileHeight : otherHeight
+        row is SearchPageFileCard ? SearchPageMetrics.fileRowHeight : SearchPageMetrics.otherRowHeight
     }
 
     /// The space laid out under `row`.
     @MainActor
     static func gap(after row: NSView) -> CGFloat {
-        row is SearchPageFileCard ? fileGap : 0
+        row is SearchPageFileCard ? SearchPageMetrics.fileRowGap : 0
     }
 }

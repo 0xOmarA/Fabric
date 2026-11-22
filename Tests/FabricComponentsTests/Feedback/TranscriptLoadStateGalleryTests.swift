@@ -7,7 +7,8 @@ import Testing
 @MainActor
 struct TranscriptLoadStateGalleryTests {
     /// Fails if the waiting line loses its arc or sentence, leaves the middle, or the failure loses its Retry, leaves the
-    /// middle or spreads its sentence and Retry across the measure, at a narrow and a wide transcript.
+    /// middle or spreads its sentence and Retry across the measure, at a narrow and a wide transcript. Its hit probe asks
+    /// the state, placed in its host, for the view under a point of the host, as AppKit asks it.
     @Test(arguments: [300.0, 720.0], ComponentGalleryAppearance.allCases)
     func waitingAndFailureSayWhatHappensInTheMiddle(width: Double, appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -25,7 +26,6 @@ struct TranscriptLoadStateGalleryTests {
             sentence: reason, tint: .secondaryLabelColor, placement: .retry, actions: [retry], showsMarker: true, retryAction: { retries += 1 })
         let hiddenAtFirst = state.isHidden
         let host = NSView(frame: CGRect(origin: .zero, size: size))
-        /// Asks the state, placed in `host`, for the view under `point` given in its own coordinates, as AppKit asks it.
         func hit(_ point: CGPoint) -> NSView? {
             host.addSubview(state)
             state.frame = host.bounds

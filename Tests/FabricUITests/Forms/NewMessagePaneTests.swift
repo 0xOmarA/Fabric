@@ -54,6 +54,38 @@ struct NewMessagePaneTests {
         return root.subviews.lazy.compactMap { parent(of: child, under: $0) }.first
     }
 
+    /// Owner report 16: with the To field focused and empty, its placeholder draws on the line the same words take once
+    /// typed, not on the 5 pt higher line AppKit's cell lays this font out on.
+    @Test func recipientPlaceholderSitsOnTheLineTypedTextTakes() async throws {
+        // Arrange
+        let scene = try await Self.typed("")
+        let input = scene.pane.field.input
+        try #require(scene.window.makeFirstResponder(input))
+        let editor = try #require(input.currentEditor() as? NSTextView)
+        editor.insertionPointColor = .clear
+        scene.draw()
+        let placeholder = try #require(Self.inkRows(of: input))
+
+        // Act
+        editor.insertText(L10n.newMessageToPlaceholder(), replacementRange: editor.selectedRange())
+        scene.draw()
+        let typed = try #require(Self.inkRows(of: input))
+
+        // Assert
+        #expect(abs(placeholder.top - typed.top) <= 0.5 && abs(placeholder.bottom - typed.bottom) <= 0.5,
+                "placeholder \(placeholder), typed \(typed) in a \(input.bounds.height) pt field")
+    }
+
+    /// The top and bottom, in points from the top, of everything `view` and its subviews draw.
+    private static func inkRows(of view: NSView) -> (top: CGFloat, bottom: CGFloat)? {
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsHigh) / view.bounds.height
+        let rows = (0..<rep.pixelsHigh).filter { y in (0..<rep.pixelsWide).contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.1 } }
+        guard let first = rows.first, let last = rows.last else { return nil }
+        return (CGFloat(first) / scale, CGFloat(last + 1) / scale)
+    }
+
     /// A native control's first baseline in its parent's coordinates.
     private static func baseline(_ label: NSTextField, in parent: NSView) -> CGFloat {
         let face = label.alignmentRect(forFrame: label.frame)
