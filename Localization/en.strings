@@ -4856,6 +4856,9 @@
 /* Accessibility label of the spaces rail. */
 "spacesRailLabel" = "Spaces";
 
+/* What VoiceOver reads for the placeholder tiles of the spaces rail while its first read has not answered. */
+"spacesRailLoading" = "Loading spaces…";
+
 /* Accessibility label of a room's member list. */
 "memberListLabel" = "Members";
 
