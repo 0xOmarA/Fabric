@@ -121,8 +121,8 @@
 #                surface (scripts/design-shards.txt): one call per shard, labelled design-<shard>, the shards' test
 #                processes side by side when `direct_apply` holds (one `swift test` call after another otherwise),
 #                or the one shard `--shard NAME` names, so the machine queue runs each shard as a job
-#                of its own; a caller's --filter without --shard runs one call over the whole target instead, since
-#                the filter already narrows it. Not part of `all`, since the whole matrix renders for minutes
+#                of its own; a caller's --filter without --shard splits the target across processes by test file
+#                when direct launches are available. Not part of `all`, since the whole matrix renders for minutes
 #                (DESIGN.md 5.1)
 #   all          every suite above except design, after `scripts/lint.sh` over the whole tree (every rule but L6
 #                and L49 before the build; L6 and L49 on the symbol graphs and modules of the build right after it). `report` is not part of it
@@ -627,8 +627,8 @@ design_shard_chosen() {
     [[ -z "$DESIGN_SHARD" || " $DESIGN_SHARD " == *" $1 "* ]]
 }
 
-# design_suite: the design suite as the caller asked for it: every shard (or the --shard one) in calls of their own,
-# or, for a caller's --filter without --shard, one call over the target that the filter narrows.
+# design_suite: an explicit shard or the named design shards, or a file-based process split of the target when
+# the caller passes a filter without a shard.
 design_suite() {
     if [[ ${#USER_FILTERS[@]} -gt 0 && -z "$DESIGN_SHARD" ]]; then
         run_suite design
@@ -1219,9 +1219,9 @@ fi
 # tests are nearly all @MainActor (FabricUITests 174 of 204 files, FabricAppRoleTests 170 of 197, FabricCapabilityTests
 # 55 of 65). FabricAppRoleTests gets more processes than FabricUITests for fewer tests: its composition tests take
 # longer each (in a full run its six processes of about 165 tests all took about 290 s, the UI ones 15 to 284 s).
-# FabricDesignTests has its shards (scripts/design-shards.txt); FabricPresentationTests runs in `unit` in seconds,
-# beside the other unit bundles.
-SPLIT_BUNDLES=(FabricUITests:8 FabricAppRoleTests:10 FabricCapabilityTests:3)
+# The unfiltered design suite uses the named shards in scripts/design-shards.txt. Filtered design uses this
+# split by file, including the last process that carries any test the file patterns missed.
+SPLIT_BUNDLES=(FabricUITests:8 FabricAppRoleTests:10 FabricCapabilityTests:3 FabricDesignTests:8)
 
 # report_suite_filters: sets REPORT_FILTERS to one --filter per report suite (see `report` in the header): every
 # `<Name>ReportTests.swift` under Tests/ (fixtures aside) that carries the `.reportRun` trait in code (a comment that

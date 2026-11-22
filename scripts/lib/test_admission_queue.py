@@ -22,13 +22,19 @@ QUEUE = Path(os.environ.get("FABRIC_ADMISSION_TEST_QUEUE", SCRIPTS / "admission-
 LEAD = Path(os.environ.get("FABRIC_ADMISSION_TEST_TOOLS", SCRIPTS.parent / ".build"))
 PYTHON = "/usr/bin/python3"
 
-LIMITER = r"""import fcntl, json, os, subprocess, sys, time
+LIMITER = r"""import fcntl, json, os, signal, subprocess, sys, time
 from pathlib import Path
 
 root = Path(__file__).parent / 'state'
 jobs, logs = root / 'jobs', root / 'logs'
 jobs.mkdir(parents=True, exist_ok=True)
 logs.mkdir(exist_ok=True)
+
+def save(path, record):
+    temporary = path.with_suffix(f'.{os.getpid()}.new')
+    temporary.write_text(json.dumps(record))
+    temporary.replace(path)
+
 verb, *args = sys.argv[1:]
 if verb == 'submit':
     boundary = args.index('--')
@@ -62,15 +68,31 @@ if verb == 'submit':
         deadline = time.monotonic() + 30
         while (root / 'pause-source').exists() and time.monotonic() < deadline:
             time.sleep(0.05)
+    pause = root / 'pause-job'
+    independent = pause.exists() and pause.read_text().strip() == step
+    if independent:
+        call = [sys.executable, '-c', 'import time; time.sleep(40)']
     with (logs / (id + '.log')).open('wb') as log:
         child = subprocess.Popen(call, cwd=cwd, stdout=log, stderr=subprocess.STDOUT,
+                                 start_new_session=independent,
                                  env={**os.environ, 'TOY_LIMITER_LABEL': f'admission rehearsal: {step}' if rehearsal else label})
-        fields = dict(child_pid=child.pid, cwd=cwd, started=start, status='running', cmd=call, label=label)
+        fields = dict(child_pid=child.pid, cwd=cwd, started=start, status='running', cmd=call, label=label,
+                      independent=independent, stage_group=os.getpgrp())
         metadata = jobs / (id + '.json')
-        metadata.write_text(json.dumps(fields))
+        save(metadata, fields)
         status = child.wait()
-    metadata.write_text(json.dumps({**fields, 'status': 'done', 'ended': time.time(), 'exit': status}))
+    final = 'cancelled' if independent and status == -signal.SIGTERM else 'done'
+    save(metadata, {**fields, 'status': final, 'ended': time.time(), 'exit': status})
     print(id)
+elif verb == 'cancel':
+    for id in args:
+        record = json.loads((jobs / (id + '.json')).read_text())
+        if record['status'] == 'running':
+            with (root / 'cancelled').open('a') as output:
+                print(id, file=output)
+            os.kill(record['child_pid'], signal.SIGTERM)
+            if record['independent']:
+                save(jobs / (id + '.json'), {**record, 'status': 'cancelled', 'exit': -15, 'ended': time.time()})
 elif verb in ('wait', 'status', 'log'):
     id = args[-1] if verb == 'wait' else args[0]
     record = json.loads((jobs / (id + '.json')).read_text())
@@ -201,7 +223,8 @@ failures = {
     '// watchdog stopped': suite == 'integration',
     '// also fails on green': suite == 'integration' and Path.cwd().name == 'audit',
 }
-failed = not narrow and failures.get(mode, False)
+selected_failure = mode in ('// selected assertion', '// live selected assertion') and narrow and suite == 'unit'
+failed = selected_failure or (not narrow and failures.get(mode, False))
 identities = [identity]
 if (mode in ('// outside several', '// outside stays red', '// mixed reach', '// sibling tests')
         and suite in ('unit', 'integration', 'system')):
@@ -215,6 +238,12 @@ tests = [dict(id=name, fullID=f'{name}/{location}:3:5', file=location, suite=str
          for name in identities] if chosen else []
 run = Path('.tools/run') / f'run-{os.getpid()}'
 run.mkdir(parents=True)
+if selected_failure and mode == '// live selected assertion':
+    event = dict(kind='issueRecorded', testID=full_id, issue=dict(
+        isFailure=True, sourceLocation=dict(fileID=location, line=3)),
+        instant=dict(since1970=time.time()), messages=[dict(symbol='fail', text='Selected assertion failed')])
+    (run / 'events-unit.jsonl').write_text(json.dumps(dict(kind='event', payload=event)) + '\n')
+    time.sleep(8)
 replay = root / '.tools/testq/state/noon-first-assertion.jsonl'
 if failed and suite == 'integration' and mode == '// first run only' and replay.exists():
     stream_path = run / 'events-integration.jsonl'
@@ -970,6 +999,127 @@ done
         row, = self.shadow_rows()
         self.assertEqual(row["disposition"], "full-green", self.gate_logs())
         self.assertFalse(row["published_before_full_check"])
+
+    def test_fast_proof_refuses_a_completed_assertion_without_the_whole_check(self):
+        self.selector_setup()
+        head = self.submit("red-selected", "Sources/Math/Answer.swift", "// selected assertion\n")
+        self.queue("--fast-selector")
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(state["resolved"][head], "refused")
+        self.assertIn("selected proof failed MathTests.Contract/four()", state["last"]["refused"])
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+        self.assertEqual(self.gate_logs(), "")
+        self.assertNotIn("selected fallback", (self.state / "events.log").read_text())
+
+    def test_fast_proof_cancels_the_active_test_on_a_live_assertion(self):
+        self.selector_setup()
+        head = self.submit("red-live", "Sources/Math/Answer.swift", "// live selected assertion\n")
+        self.queue("--fast-selector")
+        folder, = self.state.glob("run-*")
+        finding = json.loads((folder / "first-assertion.json").read_text())
+        cancelled = self.repo / ".tools/testq/state/cancelled"
+        self.assertEqual(cancelled.read_text().splitlines(), [finding["job"]])
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(state["resolved"][head], "refused")
+        self.assertIn("Selected assertion failed", state["last"]["refused"])
+        self.assertEqual(self.gate_logs(), "")
+
+    def test_history_rewrite_guard_refuses_a_range_before_candidate_preflight(self):
+        head = self.submit("stale-history", "Sources/math.txt", "4 and a removed path\n")
+        self.write(".git/history-rewrite/guard.sh", """#!/bin/sh
+printf '%s\\n' "$@" > .git/history-rewrite/checked-range
+printf '%s\\n' 'history-guard: the range holds a replaced commit' >&2
+exit 1
+""", executable=True)
+        self.queue()
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertEqual(state["resolved"][head], "refused")
+        self.assertIn("history-guard: the range holds a replaced commit", state["last"]["refused"])
+        checked = self.repo / ".git/history-rewrite/checked-range"
+        self.assertEqual(checked.read_text().splitlines(), ["check-range", f"{self.base}..{head}"])
+        self.assertFalse(list(self.state.glob("run-*")))
+
+    def assert_term_stops_stage(self, label, *options, checkout=None):
+        limiter = self.repo / ".tools/testq/state"
+        limiter.mkdir(exist_ok=True)
+        pause = limiter / "pause-job"
+        pause.write_text(label)
+        checkout = str(checkout or self.scratch)
+        command = (PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
+                   "--once", "--poll", "0.05", *options)
+        running = {}
+
+        def active_job():
+            for path in (limiter / "jobs").glob("*.json"):
+                try:
+                    row = json.loads(path.read_text())
+                except ValueError:
+                    continue
+                if row["cwd"] == checkout and row["independent"] and row["status"] == "running":
+                    running["path"] = path
+                    return True
+            return False
+
+        with subprocess.Popen(command, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT) as worker:
+            try:
+                self.wait_for_fixture(active_job, f"{label} never got a running job")
+                submitted = time.monotonic()
+                worker.terminate()
+                output, _ = worker.communicate(timeout=8)
+                self.assertLess(time.monotonic() - submitted, 6, output)
+            finally:
+                if worker.poll() is None:
+                    worker.kill()
+                    if "path" in running:
+                        job = json.loads(running["path"].read_text())
+                        for group in (job["stage_group"], job["child_pid"]):
+                            try:
+                                os.killpg(group, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+        self.assertEqual(worker.returncode, 0, output)
+        self.assertIn("stopped: queue stopped", output)
+        receipt = json.loads(running["path"].read_text())
+        self.assertEqual(receipt["status"], "cancelled", f"{output}\n{receipt}")
+        self.assertEqual((limiter / "cancelled").read_text().splitlines(), [running["path"].stem])
+        with (self.repo / ".build/admission-queue.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        pause.unlink()
+
+    def test_sigterm_stops_preflight_jobs_and_releases_the_lock(self):
+        head = self.submit("ready", "Sources/guide.txt", "first\n")
+        self.assert_term_stops_stage("source")
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertNotIn(head, state["resolved"])
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+
+    def test_sigterm_stops_a_selected_test_and_releases_the_lock(self):
+        self.selector_setup()
+        head = self.submit("ready", "Sources/Math/Answer.swift", "// changed\n")
+        self.assert_term_stops_stage("selected-unit", "--fast-selector")
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertNotIn(head, state["resolved"])
+        self.assertEqual(self.gate_logs(), "")
+
+    def test_sigterm_stops_whole_check_jobs_and_releases_the_lock(self):
+        head = self.submit("ready", "Sources/guide.txt", "first\n")
+        self.assert_term_stops_stage("unit")
+        state = json.loads((self.state / "state.json").read_text())
+        self.assertNotIn(head, state["resolved"])
+        self.assertEqual(self.git("rev-parse", "develop"), self.base)
+
+    def test_sigterm_stops_a_whole_audit_and_allows_a_restart(self):
+        self.follower_setup()
+        head = self.submit("ready", "Sources/Math/Answer.swift", "// changed\n")
+        self.assert_term_stops_stage("unit", "--fast-selector", "--follow-develop",
+                                     "--audit-scratch", self.audit_scratch, checkout=self.audit_scratch)
+        landed = self.remote_ref("develop")
+        self.assertEqual(self.git("merge-base", head, landed), head)
+        self.assertEqual(self.remote_ref("green"), self.base)
+        self.assertIsNone(self.audit_state()["active"])
+        self.follow()
+        self.assertEqual(self.remote_ref("green"), landed)
 
     def test_console_only_failure_is_located_in_the_exact_candidate(self):
         self.selector_setup()
