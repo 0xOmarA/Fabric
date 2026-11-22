@@ -8,8 +8,9 @@ internal import os
 
 /// The effects of a transition as intents and writes in the applying transaction (EI 1.24).
 extension VerificationService {
-    /// Executes `effects` for `flow`, in order. The flow's to-device messages reach the server in that order: each
-    /// waits for the previous one's attempt (`mustAttemptFirst`), and so do the secret requests, so the other device
+    /// Executes `effects` for `flow`, in order. The flow's to-device messages reach the server in that order, across
+    /// transitions too: each waits for the attempts of the flow's messages still to leave (`mustAttemptFirst`, found by
+    /// their ordering key), and so do the secret requests, so the other device
     /// never reads `done` before the `mac` it follows, nor a secret request before the `done` that verified this
     /// device (a matrix-rust-sdk client drops both and then times the flow out).
     func execute(_ effects: [VerificationEffect], flow: StoredFlow, in txn: inout WriteTransaction) throws(StoreFailure) {
@@ -70,10 +71,17 @@ extension VerificationService {
                 devices = list
             }
             let content = VerificationContent(route: .toDevice(transactionId: flow.id.rawValue), body: body).jsonValue()
+            // Every message of the flow waits for the attempts of the flow's earlier messages still to leave, whichever
+            // transition sent them, so the peer reads them in the order the flow made them. Before, only one transition's
+            // messages were ordered: a lost start collision's `accept` left before this device's own earlier `start` on a
+            // busy Mac, and the peer, which had accepted, met a start and gave up (a landing check of 2026-11-22).
+            let ordering = Array("verification|\(flow.id.rawValue)|".utf8)
+            let earlier = try ToDeviceOutbox.liveSends(ordering: ordering, in: txn)
+            let waits = earlier + previous.filter { !earlier.contains($0) }
             return try ToDeviceOutbox(creator: creator).sendPlaintext(
                 type: try SecretRequests.eventType(body.type.wireValue),
                 messages: devices.map { PlaintextToDevice(user: flow.peerUser, target: .device($0), content: content) },
-                dependencies: previous.map { IntentDependency(target: $0, kind: .mustAttemptFirst) }, in: &txn)
+                dependencies: waits.map { IntentDependency(target: $0, kind: .mustAttemptFirst) }, ordering: ordering, in: &txn)
         case .inRoom(let roomId):
             guard let event = try? EventId(flow.id.rawValue) else {
                 return []
