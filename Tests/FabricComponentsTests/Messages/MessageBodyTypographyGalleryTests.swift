@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import FabricComponents
 import FabricRichText
 import FabricTextLayout
@@ -25,10 +26,47 @@ struct MessageBodyTypographyGalleryTests {
         #expect(emote.text(in: emote.fullRange).hasPrefix("Tern "))
     }
 
+    /// Headings and jumbo emoji take their C41 sizes in the lines the component paints.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func formattedMessagesUseTheAuthoredHeadingAndEmojiSizes(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let headings = try Self.prepare(RichContent.document(html: "<h1>Heading one</h1><h2>Heading two</h2><h3>Heading three</h3>"))
+        let one = try Self.prepare("🎉")
+        let three = try Self.prepare("🎉 🪁 🌿")
+        let four = try Self.prepare("🎉 🪁 🌿 🌙")
+        let mixed = try Self.prepare(RichContent.document(html: "<p>🎉 <img data-mx-emoticon src='mxc://example.org/tern' alt=':tern:'></p>"))
+        let view = Sample(rows: [headings, one, three, four])
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 320, height: 196), appearance: appearance) { _ in view })
+        let headingFonts = headings.lines.compactMap(Self.firstFont)
+        let emotes = mixed.decorations.filter { if case .inlineImage = $0.kind { true } else { false } }
+
+        // Assert
+        try MessageGalleryPictures.save(bitmap, as: "message-typography-\(appearance)")
+        #expect(headingFonts.map(\.pointSize) == [18, 16, 15])
+        #expect(headingFonts.allSatisfy { $0.fontName.hasSuffix("-Bold") })
+        #expect(one.lines.first.flatMap(Self.firstFont)?.pointSize == 28 && one.size.height == 34)
+        #expect(three.lines.first.flatMap(Self.firstFont)?.pointSize == 28 && three.size.height == 34)
+        #expect(four.size.height < three.size.height)
+        #expect(emotes.flatMap(\.rects).map(\.height) == [28] && mixed.size.height == 34)
+    }
+
+    /// The first font Core Text uses in a measured line.
+    private static func firstFont(_ line: PreparedLine) -> NSFont? {
+        guard let run = (CTLineGetGlyphRuns(line.line) as? [CTRun])?.first else { return nil }
+        return (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as? NSFont
+    }
+
     /// Shapes the sample at the gallery's column width through the production layout engine.
     private static func prepare(_ plain: String, style: StyleSheet = .standard) throws -> PreparedText {
+        try prepare(RichContent.document(plainBody: plain), style: style)
+    }
+
+    /// Sends the rich source through the same prepared layout at the standard transcript size.
+    private static func prepare(_ document: RichDocument, style: StyleSheet = .standard) throws -> PreparedText {
         TextLayoutEngine.preparedText(for: LayoutRequest(
-            document: RichContent.document(plainBody: plain), width: try LayoutWidth(points: 296), style: style,
+            document: document, width: try LayoutWidth(points: 296), style: style,
             names: NoMentionNames(), details: .allCollapsed))
     }
 

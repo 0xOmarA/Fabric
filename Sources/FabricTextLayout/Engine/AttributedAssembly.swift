@@ -71,7 +71,7 @@ extension ParagraphFormat {
         case .tableRow(let columns) where columns > 1:
             let column = max((width - indents.following) / Double(columns), 1)
             return (1..<columns).map { indents.following + Double($0) * column }
-        case .tableRow, .text, .code, .rule:
+        case .tableRow, .text, .emojiOnly, .code, .rule:
             return []
         }
     }

@@ -1163,7 +1163,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 |------|-----------------|-----|-------------|--------|
 | `senderName` | 15 black, one line, line height 22 | yes | `nameText` | [C40]; [SM29] |
 | `messageBody` | 15 regular, line height 22 | yes | `bodyText` | [C41]; [SM30] |
-| `messageEmojiOnly` | 32 regular, line height 40; one to three emoji or emotes and nothing else | yes | | [C41]; rich-content/024 |
+| `messageEmojiOnly` | 28 regular, line height 34; one to three emoji or emotes and nothing else | yes | | [C41]; rich-content/024 |
 | `messageEmote` (`m.emote`) | 15 regular italic, line height 22; the sender's display name is its first word | yes | `bodyText` | [C41] |
 | `messageNotice` (`m.notice`) | 15 regular, line height 22 | yes | `metaText` | [C41] |
 | `messageTime` | 12 regular, monospaced digits, one line | yes | `metaText` | [C40]; [SM31] |
