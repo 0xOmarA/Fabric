@@ -798,28 +798,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return ComposerMeasure(glassHeight: height.glass, textHeight: ComposerLayout.lineHeight, chipRows: chipRows)
         }
         statistics.textMeasures &+= 1
-        if !ComposerInlineCode.ranges(in: text, paragraph: NSRange(location: 0, length: text.length)).isEmpty {
-            let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
-            let minimum = ComposerLayout.lineHeight
-            let laidOut = max(view.laidOutHeight(width: textWidth).rounded(.up), minimum)
-            let floor = min(laidOut, CGFloat(ComposerLayout.minimumVisibleLines) * ComposerLayout.lineHeight)
-            let available = max(cardHeight * ComposerLayout.capShare - fixed, floor)
-            let textHeight = min(laidOut, available)
-            return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, chipRows: chipRows)
-        }
-        let lines = Self.lines(of: text, width: textWidth)
-        let height = ComposerLayout.glassHeight(lines: lines, fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
-        return ComposerMeasure(glassHeight: height.glass, textHeight: CGFloat(height.visibleLines) * ComposerLayout.lineHeight, chipRows: chipRows)
-    }
-
-    /// The 22 pt lines `text` takes at `width`.
-    private static func lines(of text: NSAttributedString, width: CGFloat) -> Int {
-        guard text.length > 0, width > 0 else {
-            return 1
-        }
-        let height = text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
-        let trailingBreak = text.string.last?.isNewline == true ? 1 : 0
-        return max(Int((height / ComposerLayout.lineHeight - 0.01).rounded(.up)) + trailingBreak, 1)
+        let height = ComposerLayout.glassHeight(
+            lineBottoms: view.lineBottoms(width: textWidth), fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
+        let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
+        return ComposerMeasure(glassHeight: height.glass, textHeight: height.glass - fixed, chipRows: chipRows)
     }
 
     /// Places the glass, its content and the strip.

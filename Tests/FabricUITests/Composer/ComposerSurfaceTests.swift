@@ -88,6 +88,24 @@ struct ComposerLayoutTests {
         #expect(short == ComposerHeight(glass: 118 + 22, visibleLines: 2))
     }
 
+    /// A118: fourteen lines laid out at the editor's 20.5 pt pitch show as many whole lines as the cap allows, and the
+    /// text area ends at the last shown line's bottom, never inside the next line; at the minimum window three show.
+    @Test func longDraftShowsWholeLinesOnly() {
+        // Arrange
+        let bottoms = (1...14).map { CGFloat($0) * 20.5 }
+        let fixed = ComposerLayout.glassHeight(lines: 1, fillRows: [.formatting], chipRows: 0, cardHeight: 900).glass - 22
+
+        // Act
+        let tall = ComposerLayout.glassHeight(lineBottoms: bottoms, fillRows: [.formatting], chipRows: 0, cardHeight: 600)
+        let minimum = ComposerLayout.glassHeight(lineBottoms: bottoms, fillRows: [.formatting], chipRows: 0, cardHeight: 300)
+        let one = ComposerLayout.glassHeight(lineBottoms: [20.5], fillRows: [.formatting], chipRows: 0, cardHeight: 600)
+
+        // Assert
+        #expect(tall.visibleLines == 6 && tall.glass - fixed == 6 * 20.5)
+        #expect(minimum.visibleLines == 3 && minimum.glass - fixed == 3 * 20.5)
+        #expect(one == ComposerHeight(glass: 118, visibleLines: 1))
+    }
+
     /// Three chips wrap into the band's rows by width; ten chips need more rows than the band shows, so the band
     /// shows two rows and scrolls.
     @Test func attachmentChipsWrapThenScroll() {
@@ -363,6 +381,7 @@ struct ComposerSurfaceTests {
         fixture.controller.textView.insertText("first line\nsecond line", replacementRange: NSRange(location: 0, length: 0))
         Self.lay(surface)
         let twoLines = (glass: surface.glassContainer.frame, send: surface.sendButton.frame)
+        let secondLineBottom = try checked(1, of: fixture.controller.textView.lineBottoms(width: 834), "the laid-out lines")
         surface.setFormattingShown(false)
         Self.lay(surface)
 
@@ -378,8 +397,9 @@ struct ComposerSurfaceTests {
         #expect(shown.commands == CGRect(x: 150, y: 84, width: 28, height: 28))
         #expect(shown.send == CGRect(x: 822, y: 84, width: 32, height: 28))
         #expect(shown.strip == CGRect(x: 0, y: 122, width: 900, height: 16))
-        #expect(twoLines.glass.height == 118 + 22 as CGFloat)
-        #expect(twoLines.send.minY == 84 + 22 as CGFloat)
+        #expect((40...44).contains(secondLineBottom))
+        #expect(twoLines.glass.height == 118 - 22 + secondLineBottom)
+        #expect(twoLines.send.minY == 84 - 22 + secondLineBottom)
         #expect(surface.glassContainer.frame.height == 80 + 22 as CGFloat)
         #expect(surface.formattingRow.isHidden)
     }
