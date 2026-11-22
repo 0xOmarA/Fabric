@@ -519,30 +519,6 @@
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
   },
   {
-    "name": "CardPopoverFrame",
-    "owners": [
-      "Sources/FabricComponents/Forms/CardPopoverFrame.swift"
-    ],
-    "call": "\\bCardPopoverFrame\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*CardPopoverFrame\\s*[:{]"
-  },
-  {
-    "name": "AppKitPopoverListView",
-    "owners": [
-      "Sources/FabricComponents/Forms/AppKitPopoverListView.swift"
-    ],
-    "call": "\\bAppKitPopoverListView\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*AppKitPopoverListView\\s*[:{]"
-  },
-  {
-    "name": "AppKitMenuCardSurface",
-    "owners": [
-      "Sources/FabricComponents/Forms/AppKitMenuCardSurface.swift"
-    ],
-    "call": "\\bAppKitMenuCardSurface\\.(?:install|draw)\\s*\\(",
-    "bypass": "\\b(?:enum|struct|class)\\s+\\w*AppKitMenuCardSurface\\s*[:{]"
-  },
-  {
     "name": "RoomStatusStrip",
     "owners": [
       "Sources/FabricComponents/Feedback/RoomStatusStrip.swift"
@@ -789,7 +765,8 @@
       "Sources/FabricComponents/Media/MediaViewerPane.swift",
       "Sources/FabricComponents/Media/MediaViewerContent.swift",
       "Sources/FabricComponents/Media/MediaViewerPictureView.swift",
-      "Sources/FabricComponents/Media/MediaViewerZoom.swift"
+      "Sources/FabricComponents/Media/MediaViewerZoom.swift",
+      "Sources/FabricComponents/Media/MediaViewerPlayButton.swift"
     ],
     "call": "\\b(?:class\\s+MediaViewerView:\\s*MediaViewerPane|MediaViewerView\\s*\\()",
     "bypass": "\\bclass\\s+\\w*MediaViewer(?:ImageView|PictureView|ProgressBar|Pane)\\s*:"
@@ -2832,5 +2809,61 @@
     ],
     "call": "\\b(?:TimelineTableSurface|TimelineTableView|TimelineResizeHost)\\s*\\(",
     "bypass": "\\bclass\\s+(?:TimelineTableSurface|TimelineTableView|TimelineResizeHost|TimelineContainerView)\\s*[:{]"
+  },
+  {
+    "name": "SkeletonPlaceholderRow",
+    "owners": [
+      "Sources/FabricComponents/Feedback/SkeletonPlaceholderRow.swift"
+    ],
+    "call": "\\b(?:SkeletonPlaceholderRow|makeDirectoryLoadingRow)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:SkeletonRowView|SearchPageSkeletonCard)\\s*[:{]"
+  },
+  {
+    "name": "MemberPressTable",
+    "owners": [
+      "Sources/FabricComponents/Details/MemberPressTable.swift"
+    ],
+    "call": "\\bMemberPressTable\\s*\\(",
+    "bypass": "\\bclass\\s+MemberPressTable\\s*:"
+  },
+  {
+    "name": "DatePill",
+    "owners": [
+      "Sources/FabricComponents/Messages/DatePill.swift"
+    ],
+    "call": "\\b(?:DatePillView\\s*\\(|TimelineDatePill\\s*\\.\\s*makeView\\s*\\()",
+    "bypass": "\\b(?:struct|class)\\s+\\w*DatePill\\w*\\s*[:<{]"
+  },
+  {
+    "name": "CardPopoverFrame",
+    "owners": [
+      "Sources/FabricComponents/Forms/CardPopoverFrame.swift"
+    ],
+    "call": "\\bCardPopoverFrame\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*CardPopoverFrame\\s*[:{]"
+  },
+  {
+    "name": "AppKitPopoverListView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitPopoverListView.swift"
+    ],
+    "call": "\\bAppKitPopoverListView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitPopoverListView\\s*[:{]"
+  },
+  {
+    "name": "AppKitMenuCardSurface",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitMenuCardSurface.swift"
+    ],
+    "call": "\\bAppKitMenuCardSurface\\.(?:install|draw)\\s*\\(",
+    "bypass": "\\b(?:enum|struct|class)\\s+\\w*AppKitMenuCardSurface\\s*[:{]"
+  },
+  {
+    "name": "CallMenuStatusRow",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallMenuStatusRow.swift"
+    ],
+    "call": "\\bCallMenuStatusRow\\s*\\.\\s*item\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*CallMenuStatusRow\\s*:"
   }
 ]

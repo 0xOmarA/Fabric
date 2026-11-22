@@ -628,6 +628,22 @@
 /* The microphone menu's one entry: calls use the Mac's default microphone. */
 "callDefaultMicrophone" = "System default microphone";
 
+/* The audio output heading in the call's native More menu. */
+"callSpeakerSection" = "Speaker";
+
+/* The call's audio output follows the system's current choice. */
+"callDefaultSpeaker" = "System default speaker";
+
+/* Where the microphone and speaker used by calls can be changed. */
+"callAudioSettings" = "Change audio devices in System Settings → Sound";
+
+/* The saved camera is absent, so System Default is in use for the next call. */
+"callSavedCameraDisconnected" = "Saved camera is disconnected";
+
+/* A qualifier for cameras with the same display name. */
+/* @args name:user, number:int */
+"callNumberedCamera" = "%1$@ (%2$d)";
+
 /* Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu. */
 "callChooseMicrophone" = "Choose Microphone";
 
@@ -944,6 +960,9 @@
 
 /* The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once. */
 "mediaTilePlay" = "Play";
+
+/* VoiceOver action and tooltip for the inline animation control. */
+"mediaTileStopAnimation" = "Stop Animation";
 
 /* The Try Again button of a picture row's tile whose picture could not be loaded. */
 "mediaTileTryAgain" = "Try Again";
@@ -3355,6 +3374,18 @@
 /* Date divider label for the day before the current day (DESIGN C45). */
 "timelineYesterday" = "Yesterday";
 
+/* D51 date divider menu. Jump back one week. */
+"timelineDateLastWeek" = "Last Week";
+
+/* D51 date divider menu. Jump back one month. */
+"timelineDateLastMonth" = "Last Month";
+
+/* D51 date divider menu. Jump to the start of the conversation. */
+"timelineDateBeginning" = "The Very Beginning";
+
+/* D51 date divider menu. Choose the date with the calendar. */
+"timelineDateSpecificDay" = "Jump to a Specific Date…";
+
 /* Failure line under a message the server refused or never answered (DESIGN 3.12). */
 "timelineNotDelivered" = "Not delivered";
 
@@ -4583,6 +4614,9 @@
 
 /* The More actions menu's last row while it reads who has seen the message, before the count is known (owner 2026-11-08). */
 "actionsMenuSeenByReading" = "Seen by";
+
+/* The same disabled Seen by row after reading the message's receipts fails (DESIGN 3.10, C-114). */
+"actionsMenuSeenByUnavailable" = "Read receipts unavailable";
 
 /* The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08). */
 "actionsMenuNotSeenYet" = "Not seen yet";
@@ -6420,6 +6454,20 @@
 
 /* The Settings pane list's row and pane title for the appearance of messages. */
 "settingsPaneAppearance" = "Appearance";
+
+/* Settings sidebar and title. */
+"settingsPaneAccessibility" = "Accessibility";
+
+/* Accessibility preferences. */
+"settingsAccessibilityDisplayOptions" = "Other display options";
+/* Label of the animation choice in Accessibility settings. */
+"settingsAllowAnimatedImages" = "Allow animated images and emoji";
+/* Animation choice that follows the Mac accessibility setting. */
+"settingsAnimatedImagesFollowSystem" = "Use System Setting";
+/* Animation choice that enables automatic playback. */
+"settingsAnimatedImagesOn" = "On";
+/* Animation choice that keeps images still until played. */
+"settingsAnimatedImagesOff" = "Off";
 
 /* The Settings pane list's row and pane title for messages and media. */
 "settingsPaneMessagesAndMedia" = "Messages & media";

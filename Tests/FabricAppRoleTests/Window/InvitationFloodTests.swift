@@ -39,6 +39,8 @@ struct InvitationFloodTests {
         }
         let transport = open.scene.transport
         transport.answer(.get, Self.ignoreList, status: 200, body: #"{"ignored_users":{}}"#)
+        transport.answer(.get, Self.ignoreList, status: 200, body: #"{"ignored_users":{"@mallory:evil.test":{}}}"#,
+                         onceStarted: .put, Self.ignoreList)
         transport.answer(.put, Self.ignoreList, status: 200, body: "{}")
         transport.answer(.post, "/_matrix/client/v3/rooms/!flood:evil.test/leave", status: 200, body: "{}")
         await open.waitUntilOwned()
@@ -62,6 +64,69 @@ struct InvitationFloodTests {
         #expect(question?.message.contains("@mallory:evil.test") == true, "\(String(describing: question))")
         #expect(ignored?.contains("@mallory:evil.test") == true, "\(ignored ?? "")")
         #expect(transport.count(.post, "/_matrix/client/v3/rooms/!flood:evil.test/leave") == 1)
+    }
+
+    /// A refused block keeps the invitation, and the actions after each stage issue only the chosen command.
+    @Test(arguments: [false, true])
+    func refusedBlockDoesNotDeclineTheInvitation(retryBlock: Bool) async throws {
+        // Arrange
+        let inviter = "@river:example.org"
+        let room = try RoomId("!blocked-invite:example.org")
+        let declinePath = "/_matrix/client/v3/rooms/\(room.rawValue)/leave"
+        let refusal = #"{"errcode":"M_FORBIDDEN","error":"No permission"}"#
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: room, stripped: Self.stripped(from: inviter, name: "Garden Club"), in: account.key)
+        }
+        let transport = open.scene.transport
+        transport.answer(.get, Self.ignoreList, status: 200, body: #"{"ignored_users":{}}"#)
+        transport.answer(.put, Self.ignoreList, status: 403, body: refusal)
+        transport.answer(.post, declinePath, status: retryBlock ? 403 : 200, body: retryBlock ? refusal : "{}")
+        await open.waitUntilOwned()
+        await open.openRoom(room)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.block) == true }
+        let bar = try #require(open.window.pane.standingBar)
+
+        // Act
+        bar.block(nil)
+        await open.scene.settle { bar.shown.buttons.contains(.declineWithoutBlocking) }
+        let beforeChoice = (transport.count(.put, Self.ignoreList), transport.count(.post, declinePath))
+        let blockRefusal = bar.shown
+        let keepsInvitation = open.session.list.displayed.contains { $0.id == room && $0.section == .invites }
+        let footerRepeatedTheRefusal = open.session.health.tiers.lines.contains {
+            if case .changeNotSaved(let change) = $0 { return change.setting == .blockedPeople }
+            return false
+        }
+        let title = retryBlock ? "Try Again" : "Decline Without Blocking"
+        let action = try #require(bar.subviews.compactMap { $0 as? NSButton }.first { !$0.isHidden && $0.title == title })
+        var declineRefusal: StandingBarContent?
+        if retryBlock {
+            transport.answer(.get, Self.ignoreList, status: 200, body: #"{"ignored_users":{"\#(inviter)":{}}}"#,
+                             onceStarted: .put, Self.ignoreList)
+            transport.answer(.put, Self.ignoreList, status: 200, body: "{}")
+        }
+        action.performClick(nil)
+        await open.scene.settle { transport.count(.post, declinePath) == 1 }
+        if retryBlock {
+            await open.scene.settle { bar.shown.buttons == [.retryDecline] }
+            declineRefusal = bar.shown
+            transport.answer(.post, declinePath, status: 200, body: "{}")
+            let retry = try #require(bar.subviews.compactMap { $0 as? NSButton }.first { !$0.isHidden && $0.title == "Retry Decline" })
+            retry.performClick(nil)
+            await open.scene.settle { transport.count(.post, declinePath) == 2 }
+        }
+        let afterChoice = (transport.count(.put, Self.ignoreList), transport.count(.post, declinePath))
+        await open.close()
+
+        // Assert
+        #expect(beforeChoice == (1, 0) && keepsInvitation)
+        #expect(blockRefusal.buttons == [.retryBlock, .declineWithoutBlocking] && blockRefusal.line.contains(inviter))
+        #expect(!footerRepeatedTheRefusal)
+        if retryBlock {
+            #expect(declineRefusal?.buttons == [.retryDecline] && declineRefusal?.line.contains("Blocked \(inviter)") == true)
+            #expect(afterChoice == (2, 2))
+        } else {
+            #expect(afterChoice == (1, 1))
+        }
     }
 
     /// Block… answered Cancel writes nothing and declines nothing.
@@ -162,6 +227,38 @@ struct InvitationFloodTests {
         #expect(question?.message == L10n.invitationsDeclineAllQuestion(count: 3))
         #expect(question?.defaultButton == .cancel)
         #expect(afterConfirm == [1, 1, 1, 0, 0])
+    }
+
+    /// A command left in a previously valid menu explains why the smaller current list can no longer use it.
+    @Test func declineAllExplainsWhenTheInvitationListShrinksBeforeThePress() async throws {
+        // Arrange
+        let first = try RoomId("!first-invite:example.org")
+        let second = try RoomId("!second-invite:example.org")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            for room in [first, second] {
+                try await scene.invite(to: room, stripped: Self.stripped(from: "@river:example.org", name: "Garden Club"), in: account.key)
+            }
+        }
+        await open.waitUntilOwned()
+        await open.scene.settle { open.session.list.displayed.filter { $0.section == .invites }.count == 2 }
+        let item = try #require(open.session.list.displayed.first { $0.id == first })
+        let menu = try #require(open.window.sidebarMenu(for: .room(item, in: .invitations)))
+        let bulk = try #require(menu.items.first { $0.title == L10n.invitationsDeclineAll() })
+        let action = try #require(bulk.action)
+
+        // Act
+        try await open.scene.leave(second, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
+        await open.scene.settle { open.session.list.displayed.filter { $0.section == .invites }.count == 1 }
+        NSApp.sendAction(action, to: bulk.target, from: bulk)
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        let messages = open.scene.prompts.informations
+        let confirmations = open.scene.prompts.confirmations
+        let declines = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/\(first.rawValue)/leave")
+        await open.close()
+
+        // Assert
+        #expect(messages == ["Your invitations changed. Fewer than two remain."])
+        #expect(confirmations.isEmpty && declines == 0)
     }
 
     /// An invitation whose stripped state names no inviter offers nothing to block: its bar has Decline and Accept, and

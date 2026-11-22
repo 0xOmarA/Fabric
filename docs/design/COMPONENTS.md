@@ -263,6 +263,8 @@ clear action and is also the layout for C69's weather line.
 `DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
 `DetailsMembersSurface` keeps Find members and its inline state above the table on one clear field.
 `DetailsMemberActionRow` aligns the invitation tile with the member portraits.
+`MemberPressTable` holds the Members row and its More slot until release. The shared row plate
+shows its pressed fill while held. Moving the pointer out cancels the press.
 `DetailsMemberRowFace` fits the same portrait, name, secondary text and optional role for
 members, join requests and pending invitations. Its 26 pt More slot stays in layout at rest.
 `MemberRequestActions` keeps the available decisions 8 pt apart and passes their native actions
@@ -389,7 +391,10 @@ picture, resolved design roles, the localized item and the available commands. I
 on the same zoom policy, shows a spinner until a preview arrives, and centers the complete failure explanation with
 Retry only when useful. The narrow failure gallery uses a white preview in all four appearance modes. The host binds
 account media, supplies native video playback and connects the commands to the window. Video keeps the preview and
-spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized.
+spinner until its player opens the file. The progress sweep retains its phase when the viewer is resized and stays
+clipped to its track. Opening places an opaque matte under the viewer and reveals the viewer alone, so one picture and
+one header show at every frame. `MediaViewerPlayButton` is the 24 pt Play and Stop circle over an animated picture
+with autoplay off: one native button whose symbol and name change for one run, with denser rest, hover and held fills.
 
 ## Incoming call card
 
@@ -398,6 +403,11 @@ card from §3.25.3. When long identities compete for space, it measures the loca
 shortens the display names before drawing. VoiceOver gets both the full caller name and the called account when it is
 shown. A room without permission to answer gets a single response in the trailing position. The panel enters with a
 12 pt rise and fades out on dismissal. Reduce Motion uses opacity alone.
+
+## Call device menus
+
+`CallMenuStatusRow` supplies legible, noninteractive facts about the microphone and speaker defaults and camera availability.
+The native menu retains its choice actions and puts its top below the painted call stage.
 
 ## Call keypad
 
@@ -516,7 +526,7 @@ draws the native play action for a still animation.
 
 ## How far the kit reaches
 
-On 21 November 2026, at develop `d572ae0143`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
+On 21 November 2026, at develop `671f188567`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
 
 | Family | Catalogued component | Tokens only | By itself | Outside the catalogue |
 | --- | ---: | ---: | ---: | ---: |

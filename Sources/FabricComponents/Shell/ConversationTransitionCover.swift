@@ -15,8 +15,12 @@ open class ConversationTransitionCover: NSImageView {
     /// The pane's accessibility visibility before the cover.
     private var wasHiddenFromAccessibility = false
 
+    /// The card's backing covers any transparency in the outgoing picture.
+    private let backing: NSColor
+
     /// A picture of the preceding conversation, with no semantic content of its own.
-    package override init(frame: CGRect) {
+    package init(frame: CGRect, backing: NSColor = .windowBackgroundColor) {
+        self.backing = backing.withAlphaComponent(1)
         super.init(frame: frame)
         imageScaling = .scaleAxesIndependently
         autoresizingMask = [.width, .height]
@@ -26,6 +30,16 @@ open class ConversationTransitionCover: NSImageView {
 
     /// Covers are assembled from a conversation's last frame.
     public required init?(coder: NSCoder) { nil }
+
+    /// The picture and its backing cover the entire incoming conversation.
+    override public var isOpaque: Bool { true }
+
+    /// The outgoing picture's transparent pixels must not show the new title underneath.
+    override public func draw(_ dirtyRect: NSRect) {
+        backing.setFill()
+        dirtyRect.fill()
+        super.draw(dirtyRect)
+    }
 
     /// Takes pointer, text and accessibility actions away from the hidden controls.
     package func cover(_ pane: NSView, in window: NSWindow?) {

@@ -22,7 +22,8 @@ struct MessageLinkPreviewGalleryTests {
                 CGRect(x: size.width / 3, y: 0, width: size.width / 3, height: size.height), fill: .systemIndigo))
             return panel
         }?.cgImage)
-        let card = MessageLinkPreview(frame: .zero, radius: 8, hideControl: NSButton(), hideSymbol: { nil })
+        let hide = NSButton()
+        let card = MessageLinkPreview(frame: .zero, radius: 8, hideControl: hide, hideSymbol: { nil })
 
         // Act
         let layout = LinkPreviewLayout(
@@ -37,7 +38,9 @@ struct MessageLinkPreviewGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: layout.size, appearance: appearance) { _ in card })
 
         try writeComponentGallery(bitmap, named: "link-wide-\(appearance)-\(banner ? "banner" : "square")")
+
         // Assert
+        #expect(GalleryInk.bands(of: hide) == 0)
         #expect(picture == CGRect(x: 10, y: 52, width: 400, height: 209.5))
         #expect(layout.size.height == picture.maxY + 10)
     }

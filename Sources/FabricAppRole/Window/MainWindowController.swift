@@ -482,6 +482,9 @@ package final class MainWindowController: NSWindowController {
             self?.bringForward()
         }
         pane.hostWindow = window
+        timeline.onDatePillJump = { [weak self] jump, model in
+            self?.handleDatePillJump(jump, in: model)
+        }
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
@@ -783,6 +786,7 @@ package final class MainWindowController: NSWindowController {
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
             typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.conversationActivityOffered,
             storedRowCap: parts.storedRowCap,
+            sidebarDisclosure: { [preferences = parts.preferences] in preferences.sidebarDisclosure(for: $0) },
             rejoinHeldRoom: { [weak self] room, session in self?.joinPreviewed(room, via: [], guests: false, in: session) },
             withdrawRoomRequest: { [weak self] room, session in self?.cancelRequest(room, in: session) },
             previewSuccessor: { [weak self] room, via, session in self?.presentRoomPreview(.room(room), via: via, in: session) },

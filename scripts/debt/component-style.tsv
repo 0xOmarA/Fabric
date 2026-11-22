@@ -1,4 +1,4 @@
-# Visual literals present at 784aff5f82 before the component migration.
+# Visual literals present at fa684ca272 before the component migration.
 # Source path, maximum count, matched expression. Remove entries as a family adopts tokens.
 Sources/FabricAppRole/Settings/ProfileSettings.swift	1	letpreviewSide=1_024
 Sources/FabricAppRole/Settings/SettingsAgentActivity.swift	1	letpageSize=50
@@ -63,9 +63,7 @@ Sources/FabricUI/Forms/Rooms/CreateRoomSheet.swift	1	spacing:6
 Sources/FabricUI/Forms/Rooms/CreateRoomSheet.swift	1	spacing:8
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	2	height:28
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	radius:10
-Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	2	radius:4
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	3	radius:6
-Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	radius:8
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	size:13
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	size:14
 Sources/FabricUI/Forms/Rooms/DirectoryPage.swift	1	size:9

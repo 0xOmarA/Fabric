@@ -1,8 +1,9 @@
 import AppKit
 import FabricCore
-import FabricUI
-import Testing
 import FabricTestScratchTesting
+import Testing
+
+@testable import FabricUI
 
 /// The Members tab's table (DESIGN.md 3.13.5) as the pointer and the scroll drive it: the hover follows the pointer over
 /// member rows, and a paged list asks for its next page once a row near its end appears.

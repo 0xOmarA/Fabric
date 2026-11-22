@@ -571,6 +571,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The microphone menu's one entry: calls use the Mac's default microphone.
     case callDefaultMicrophone
 
+    /// The audio output heading in the call's native More menu.
+    case callSpeakerSection
+
+    /// The call's audio output follows the system's current choice.
+    case callDefaultSpeaker
+
+    /// Where the microphone and speaker used by calls can be changed.
+    case callAudioSettings
+
+    /// The saved camera is absent, so System Default is in use for the next call.
+    case callSavedCameraDisconnected
+
+    /// A qualifier for cameras with the same display name.
+    case callNumberedCamera
+
     /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
     case callChooseMicrophone
 
@@ -873,6 +888,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once.
     case mediaTilePlay
+
+    /// VoiceOver action and tooltip for the inline animation control.
+    case mediaTileStopAnimation
 
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
     case mediaTileTryAgain
@@ -3184,6 +3202,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Date divider label for the day before the current day (DESIGN C45).
     case timelineYesterday
 
+    /// D51 date divider menu. Jump back one week.
+    case timelineDateLastWeek
+
+    /// D51 date divider menu. Jump back one month.
+    case timelineDateLastMonth
+
+    /// D51 date divider menu. Jump to the start of the conversation.
+    case timelineDateBeginning
+
+    /// D51 date divider menu. Choose the date with the calendar.
+    case timelineDateSpecificDay
+
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
     case timelineNotDelivered
 
@@ -4265,6 +4295,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The More actions menu's last row while it reads who has seen the message, before the count is known (owner 2026-11-08).
     case actionsMenuSeenByReading
+
+    /// The same disabled Seen by row after reading the message's receipts fails (DESIGN 3.10, C-114).
+    case actionsMenuSeenByUnavailable
 
     /// The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08).
     case actionsMenuNotSeenYet
@@ -5958,6 +5991,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Settings pane list's row and pane title for the appearance of messages.
     case settingsPaneAppearance
 
+    /// Settings sidebar and title.
+    case settingsPaneAccessibility
+
+    /// Accessibility preferences.
+    case settingsAccessibilityDisplayOptions
+
+    /// Label of the animation choice in Accessibility settings.
+    case settingsAllowAnimatedImages
+
+    /// Animation choice that follows the Mac accessibility setting.
+    case settingsAnimatedImagesFollowSystem
+
+    /// Animation choice that enables automatic playback.
+    case settingsAnimatedImagesOn
+
+    /// Animation choice that keeps images still until played.
+    case settingsAnimatedImagesOff
+
     /// The Settings pane list's row and pane title for messages and media.
     case settingsPaneMessagesAndMedia
 
@@ -7509,6 +7560,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("System default microphone"),
             ])
+        case .callSpeakerSection:
+            return L10nTemplate(segments: [
+                .literal("Speaker"),
+            ])
+        case .callDefaultSpeaker:
+            return L10nTemplate(segments: [
+                .literal("System default speaker"),
+            ])
+        case .callAudioSettings:
+            return L10nTemplate(segments: [
+                .literal("Change audio devices in System Settings → Sound"),
+            ])
+        case .callSavedCameraDisconnected:
+            return L10nTemplate(segments: [
+                .literal("Saved camera is disconnected"),
+            ])
+        case .callNumberedCamera:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(")"),
+            ])
         case .callChooseMicrophone:
             return L10nTemplate(segments: [
                 .literal("Choose Microphone"),
@@ -7926,6 +8000,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaTilePlay:
             return L10nTemplate(segments: [
                 .literal("Play"),
+            ])
+        case .mediaTileStopAnimation:
+            return L10nTemplate(segments: [
+                .literal("Stop Animation"),
             ])
         case .mediaTileTryAgain:
             return L10nTemplate(segments: [
@@ -11200,6 +11278,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Yesterday"),
             ])
+        case .timelineDateLastWeek:
+            return L10nTemplate(segments: [
+                .literal("Last Week"),
+            ])
+        case .timelineDateLastMonth:
+            return L10nTemplate(segments: [
+                .literal("Last Month"),
+            ])
+        case .timelineDateBeginning:
+            return L10nTemplate(segments: [
+                .literal("The Very Beginning"),
+            ])
+        case .timelineDateSpecificDay:
+            return L10nTemplate(segments: [
+                .literal("Jump to a Specific Date…"),
+            ])
         case .timelineNotDelivered:
             return L10nTemplate(segments: [
                 .literal("Not delivered"),
@@ -12883,6 +12977,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsMenuSeenByReading:
             return L10nTemplate(segments: [
                 .literal("Seen by"),
+            ])
+        case .actionsMenuSeenByUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Read receipts unavailable"),
             ])
         case .actionsMenuNotSeenYet:
             return L10nTemplate(segments: [
@@ -15390,6 +15488,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .settingsPaneAppearance:
             return L10nTemplate(segments: [
                 .literal("Appearance"),
+            ])
+        case .settingsPaneAccessibility:
+            return L10nTemplate(segments: [
+                .literal("Accessibility"),
+            ])
+        case .settingsAccessibilityDisplayOptions:
+            return L10nTemplate(segments: [
+                .literal("Other display options"),
+            ])
+        case .settingsAllowAnimatedImages:
+            return L10nTemplate(segments: [
+                .literal("Allow animated images and emoji"),
+            ])
+        case .settingsAnimatedImagesFollowSystem:
+            return L10nTemplate(segments: [
+                .literal("Use System Setting"),
+            ])
+        case .settingsAnimatedImagesOn:
+            return L10nTemplate(segments: [
+                .literal("On"),
+            ])
+        case .settingsAnimatedImagesOff:
+            return L10nTemplate(segments: [
+                .literal("Off"),
             ])
         case .settingsPaneMessagesAndMedia:
             return L10nTemplate(segments: [
@@ -18514,6 +18636,48 @@ package enum L10n {
         resolver.render(.callDefaultMicrophone, arguments: [])
     }
 
+    /// The audio output heading in the call's native More menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callSpeakerSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callSpeakerSection, arguments: [])
+    }
+
+    /// The call's audio output follows the system's current choice.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callDefaultSpeaker(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callDefaultSpeaker, arguments: [])
+    }
+
+    /// Where the microphone and speaker used by calls can be changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callAudioSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callAudioSettings, arguments: [])
+    }
+
+    /// The saved camera is absent, so System Default is in use for the next call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callSavedCameraDisconnected(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callSavedCameraDisconnected, arguments: [])
+    }
+
+    /// A qualifier for cameras with the same display name.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - number: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callNumberedCamera(name: UserText, number: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.callNumberedCamera, arguments: [.user(name), .integer(number)])
+    }
+
     /// Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu.
     ///
     /// - Parameters:
@@ -19334,6 +19498,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaTilePlay(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaTilePlay, arguments: [])
+    }
+
+    /// VoiceOver action and tooltip for the inline animation control.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileStopAnimation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileStopAnimation, arguments: [])
     }
 
     /// The Try Again button of a picture row's tile whose picture could not be loaded.
@@ -25626,6 +25798,38 @@ package enum L10n {
         resolver.render(.timelineYesterday, arguments: [])
     }
 
+    /// D51 date divider menu. Jump back one week.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateLastWeek(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateLastWeek, arguments: [])
+    }
+
+    /// D51 date divider menu. Jump back one month.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateLastMonth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateLastMonth, arguments: [])
+    }
+
+    /// D51 date divider menu. Jump to the start of the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateBeginning(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateBeginning, arguments: [])
+    }
+
+    /// D51 date divider menu. Choose the date with the calendar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateSpecificDay(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateSpecificDay, arguments: [])
+    }
+
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
     ///
     /// - Parameters:
@@ -28699,6 +28903,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsMenuSeenByReading(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsMenuSeenByReading, arguments: [])
+    }
+
+    /// The same disabled Seen by row after reading the message's receipts fails (DESIGN 3.10, C-114).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuSeenByUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuSeenByUnavailable, arguments: [])
     }
 
     /// The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08).
@@ -33386,6 +33598,54 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsPaneAppearance(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsPaneAppearance, arguments: [])
+    }
+
+    /// Settings sidebar and title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneAccessibility(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneAccessibility, arguments: [])
+    }
+
+    /// Accessibility preferences.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAccessibilityDisplayOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAccessibilityDisplayOptions, arguments: [])
+    }
+
+    /// Label of the animation choice in Accessibility settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAllowAnimatedImages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAllowAnimatedImages, arguments: [])
+    }
+
+    /// Animation choice that follows the Mac accessibility setting.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesFollowSystem(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesFollowSystem, arguments: [])
+    }
+
+    /// Animation choice that enables automatic playback.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesOn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesOn, arguments: [])
+    }
+
+    /// Animation choice that keeps images still until played.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAnimatedImagesOff(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAnimatedImagesOff, arguments: [])
     }
 
     /// The Settings pane list's row and pane title for messages and media.

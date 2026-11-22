@@ -50,7 +50,16 @@ final class MemberRowView: NSTableRowView {
                 return
             }
             needsDisplay = true
-            memberCell?.isHovered = isHovered
+            memberCell?.isHovered = isHovered || isPressed
+        }
+    }
+
+    /// The table owns the active member press. Its plate has precedence over hover.
+    var isPressed = false {
+        didSet {
+            guard isPressed != oldValue else { return }
+            needsDisplay = true
+            memberCell?.isHovered = isHovered || isPressed
         }
     }
 
@@ -131,13 +140,14 @@ final class MemberRowView: NSTableRowView {
             super.drawBackground(in: dirtyRect)
             return
         }
-        guard isHovered || isFocused else {
+        guard isPressed || isHovered || isFocused else {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        let colour = FabricColor.resolved(isPressed ? .rowPressed : .rowHover, in: appearance).color
         MemberRowLayout.drawRosterPlate(
             in: bounds, inset: MemberRowMetrics.detailsInset, verticalInset: MemberRowMetrics.detailsVerticalInset,
-            radius: MemberRowMetrics.detailsRadius, colour: FabricColor.resolved(.rowHover, in: appearance).color)
+            radius: MemberRowMetrics.detailsRadius, colour: colour)
     }
 
     /// The summary table keeps AppKit selection. The Details roster expresses selection through its focus plate.
@@ -175,6 +185,7 @@ final class MemberRowView: NSTableRowView {
         super.prepareForReuse()
         summary = nil
         isHovered = false
+        isPressed = false
         needsLayout = true
     }
 }

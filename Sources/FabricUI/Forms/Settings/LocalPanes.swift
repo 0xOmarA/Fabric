@@ -141,6 +141,38 @@ struct AppearancePane: View {
     }
 }
 
+/// Settings › Accessibility, with a local animation choice or the Mac's setting.
+struct AccessibilityPane: View {
+    /// The app-wide rows.
+    let model: SettingsLocalModel
+
+    /// The animation choice in the display section.
+    var body: some View {
+        let choices = AnimatedImagePreference.allCases
+        PrefsSection(L10n.settingsAccessibilityDisplayOptions()) {
+            PrefsPopUpRow(
+                L10n.settingsAllowAnimatedImages(), items: choices.map(Self.title),
+                selection: Binding(
+                    get: { choices.firstIndex(of: model.values.animatedImagePreference) ?? choices.startIndex },
+                    set: { index in
+                        guard choices.indices.contains(index) else {
+                            return
+                        }
+                        model.change { $0.animatedImagePreference = choices[index] }
+                    }))
+        }
+    }
+
+    /// The name of the local choice in the menu.
+    private static func title(_ preference: AnimatedImagePreference) -> String {
+        switch preference {
+        case .system: L10n.settingsAnimatedImagesFollowSystem()
+        case .on: L10n.settingsAnimatedImagesOn()
+        case .off: L10n.settingsAnimatedImagesOff()
+        }
+    }
+}
+
 /// Settings › Messages & Media (3.24.7): link previews and media, where Slack keeps its preview settings (Messages &
 /// media › Inline media & links). "Show link previews" is on by default; its dependent "Also in encrypted conversations"
 /// is off by default and says what turning it on shares. Typing's "Correct spelling automatically" is on by default, as
@@ -232,7 +264,7 @@ struct CallsPane: View {
             }
             PrefsSection(LocalPaneCopy.camera) {
                 PrefsPopUpRow(
-                    label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + facts.cameras.map(\.name),
+                    label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + CallCameraLabels.names(for: facts.cameras),
                     selection: Binding(
                         get: { CameraRow.index(of: model.values.camera, in: facts.cameras) },
                         set: { index in model.change { $0.camera = CameraRow.camera(at: index, in: facts.cameras) } }),

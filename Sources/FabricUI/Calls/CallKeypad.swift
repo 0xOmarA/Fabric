@@ -7,9 +7,12 @@ package import FabricVoIP
 package final class CallKeypadController: NSViewController {
     /// The window hands off each tone to the active call.
     private let send: (DialTone) -> Void
+    /// Returns to the call's More button.
+    private let cancel: () -> Void
 
     /// Constructs the keypad for the current call.
-    package init(send: @escaping (DialTone) -> Void) {
+    package init(cancel: @escaping () -> Void = {}, send: @escaping (DialTone) -> Void) {
+        self.cancel = cancel
         self.send = send
         super.init(nibName: nil, bundle: nil)
     }
@@ -31,15 +34,16 @@ package final class CallKeypadController: NSViewController {
         }
         view = CallKeypadView(
             keys: keys, title: CallStrings.keypad, font: CallType.keypadKey,
-            background: { FabricColor.resolved(.menuCardFill, in: DesignAppearance($0)).color }
+            background: { FabricColor.resolved(.menuCardFill, in: DesignAppearance($0)).color }, cancel: cancel
         ) {
             CallPressableButton(frame: .zero)
         }
     }
 
-    /// Typed digits go to the visible keypad while its popover is open.
+    /// The visible keypad owns typed digits and Tab remains on its buttons.
     override package func viewDidAppear() {
         super.viewDidAppear()
+        KeyViewLoop.link(DialTone.keypad.compactMap { key(for: $0) }, replacing: [])
         FormKit.window(of: view)?.makeFirstResponder(view)
     }
 

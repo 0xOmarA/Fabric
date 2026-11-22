@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricMedia
 import FabricNet
 import FabricNotify
 import FabricPresentation
@@ -78,7 +79,8 @@ final class DesignScene {
     /// The display options Fabric's drawing follows, injected as DESIGN.md 5.3 says: each render sets them from its
     /// request (set C's Increase Contrast, set D's Reduce Transparency), so no render reads the Mac's own settings and an
     /// increased-contrast render draws Fabric's increased-contrast values, which no offscreen appearance reports (5.4).
-    let displayOptions = DisplayOptionsSource.fixed(.standard)
+    /// Animated pictures default to their first frame so renders have no playback deadlines.
+    let displayOptions = DisplayOptionsSource.fixed(DisplayOptions(autoplay: .off))
     /// The composed app role.
     let composition: AppComposition
     /// Noor's account on `example.org` as registration left it: the corpus writes her room profile with its device,
@@ -122,10 +124,11 @@ final class DesignScene {
     /// template's on `time`, which the caller already moved to where the template's clock stopped; its data root is a
     /// copy of the template's, or of `clonedRoot` (an image of it), copy-on-write clones on APFS, its media caches
     /// included, so the window draws the photos the template's window read; its Keychain holds the template's items under
-    /// the template's namespace; and Noor is the template's account, registered there.
+    /// the template's namespace; and Noor is the template's account, registered there. The scene's theme store is
+    /// isolated unless a test explicitly exercises live drawing through the process-wide theme.
     init(
         presenter: DesignScenePresenter, storage kind: DesignSceneStorage, handOff: DesignHandOff, time: ManualTimeSource, template: DesignTemplate?,
-        root clonedRoot: URL? = nil, keptAs name: String? = nil
+        root clonedRoot: URL? = nil, keptAs name: String? = nil, runningTheme: RunningTheme = RunningTheme()
     ) throws {
         RenderProcess.prepare()
         self.time = time
@@ -166,6 +169,7 @@ final class DesignScene {
             switch presenter {
             case .quiet: QuietPresenter()
             case .denied: DeniedPresenter()
+            case .held(let presenter): presenter
             }
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(wire), presenter: notifications,
@@ -173,7 +177,7 @@ final class DesignScene {
             build: BuildStamp(bytes: [1, 4, 17]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time.timeSource,
             syncJitter: .none)
         inFlight = system.census.counter(CensusName("net.inFlight"))
-        parts = InterfaceParts(
+        var interface = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile),
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Self.interfaceLocale, webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
@@ -181,6 +185,8 @@ final class DesignScene {
             appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time),
             displayOptions: displayOptions, sounds: SilentAlertSounds(), capture: .silent(),
             links: RecordedLinkOpener(file: root.appending(path: AppLinkOpening.recordFileName, directoryHint: .notDirectory)))
+        interface.runningTheme = runningTheme
+        parts = interface
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         if let template {
             noorAccount = template.noorAccount
@@ -827,13 +833,14 @@ final class DesignScene {
     }
 
     /// The display options Fabric's drawing takes for `request` (DESIGN.md 5.3): its flags, which an increased-contrast
-    /// key's request always sets for Increase Contrast.
+    /// key's request always sets for Increase Contrast, with autoplay off for still renders.
     static func displayOptions(of request: RenderRequest) -> DisplayOptions {
         let flags = request.displayOptions
         return DisplayOptions(
             transparency: flags.reduceTransparency == .on ? .reduced : .standard,
             contrast: flags.increaseContrast == .on || request.key.contrast == .high ? .increased : .standard,
-            motion: flags.reduceMotion == .on ? .reduced : .standard, differentiation: flags.differentiateWithoutColour == .on ? .withoutColour : .colour)
+            motion: flags.reduceMotion == .on ? .reduced : .standard,
+            differentiation: flags.differentiateWithoutColour == .on ? .withoutColour : .colour, autoplay: .off)
     }
 
     /// The media reads the worlds received (downloads and thumbnails on the authenticated media routes), each with the
@@ -1076,6 +1083,8 @@ enum DesignScenePresenter {
     case quiet
     /// Denied in System Settings: the health tier "notifications not authorized".
     case denied
+    /// Waits for an explicit fixture answer, without asking macOS.
+    case held(HeldFirstRunPermission)
 }
 
 /// Where a scene's account stores live.

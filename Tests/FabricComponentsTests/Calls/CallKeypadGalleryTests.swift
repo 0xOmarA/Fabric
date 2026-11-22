@@ -59,4 +59,35 @@ struct CallKeypadGalleryTests {
             #expect(abs(pixel.greenComponent - field.greenComponent) < 0.015 && pixel.alphaComponent == 1)
         }
     }
+    /// Tab enters the native key loop and Cancel dismisses from a focused key without emitting a tone.
+    @Test func tabAndCancelStayInsideTheKeypad() throws {
+        // Arrange
+        var tones = 0
+        var cancellations = 0
+        let keys = "123456789*0#".map { glyph in CallKeypadKey(glyph) { tones += 1 } }
+        let keypad = CallKeypadView(keys: keys, title: "Keypad", font: .monospacedDigitSystemFont(ofSize: 22, weight: .regular),
+                                   background: { _ in .windowBackgroundColor }, cancel: { cancellations += 1 }) {
+            ActionButtonView()
+        }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 206, height: 268), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = keypad
+        let first = try #require(keypad.key("1"))
+        let second = try #require(keypad.key("2"))
+        try #require(window.makeFirstResponder(keypad))
+
+        // Act
+        keypad.insertTab(nil)
+        let afterTab = window.firstResponder
+        keypad.insertTab(nil)
+        let afterSecondTab = window.firstResponder
+        let routed = window.firstResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
+
+        // Assert
+        #expect(afterTab === first && afterSecondTab === second)
+        #expect(second.focusRingType == .exterior)
+        #expect(routed == true && cancellations == 1 && tones == 0)
+    }
+
 }
