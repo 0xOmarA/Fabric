@@ -13100,7 +13100,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .deleteModalTitle:
             return L10nTemplate(segments: [
-                .literal("Delete message"),
+                .literal("Delete message?"),
             ])
         case .deleteModalSentence:
             return L10nTemplate(segments: [
