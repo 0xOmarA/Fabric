@@ -705,7 +705,7 @@ nonisolated private enum SpecimenFill {
         // Until a sheet hosts it, the holder reads in the requested appearance, as the specimen it stands for; once hosted,
         // in the appearance it draws in, so an appearance switch reaches it.
         holder.colours = { [weak holder] native in
-            let shown = holder?.superview == nil ? appearance : DesignAppearance(native, contrast: contrast)
+            let shown = unsafe holder?.superview == nil ? appearance : DesignAppearance(native, contrast: contrast)
             return (fills.value(in: shown).color, nil, nil)
         }
         holder.frame.size = CGSize(width: width, height: max(height, label.frame.height))
