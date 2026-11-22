@@ -801,6 +801,8 @@ nonisolated package struct MediaItem: Sendable, Equatable {
     /// Whether the push rules highlighted the event. The row draws no caption, so no pill or marked word of it says so,
     /// and a highlighted media row always draws the badge.
     package let mentionsOfYou: MentionsOfYou
+    /// The recording's facts when an `m.audio` event is a voice message; `nil` for an audio file and other kinds (C-417).
+    package var voice: VoiceClip? = nil
 }
 
 /// A media caption as the bubble shows it.
