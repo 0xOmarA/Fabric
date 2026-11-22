@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricCore
+internal import FabricPlatform
 package import FabricPresentation
 package import Foundation
 internal import FabricStrings
@@ -174,7 +175,7 @@ nonisolated private struct ExcerptTypography {
 /// name, the context and the time; the body with its marks and Show More; the files; the replies line.
 package final class SearchPageCardView: NSView {
     /// The surface shared with attachments and loading results.
-    private let plate = searchResultPlate()
+    private let plate = searchResultPlate(onDraw: { SuiteRows.noteDraw("search-result-card") })
     /// The hit.
     package let result: SearchMessageResult
     /// The sender's avatar.

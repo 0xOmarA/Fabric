@@ -125,7 +125,8 @@ package final class ShellWindow: NSWindow {
     /// view at that size (B-63: the title bar laid out 724 pt wide in a 472 pt window, Help outside it). They return to
     /// the window's own size, and the window's views are laid out for it at once, so the shell fits its panes to it.
     func keepContentAtFrameSize() {
-        guard let content = contentView, let frameView = unsafe content.superview else { return }
+        guard let content = contentView, let close = standardWindowButton(.closeButton),
+            let frameView = content.ancestorShared(with: close) else { return }
         for constraint in frameView.constraints {
             switch constraint.identifier {
             case "NSWindow-current-width" where constraint.constant != frame.width: constraint.constant = frame.width

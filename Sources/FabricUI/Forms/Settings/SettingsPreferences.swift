@@ -52,7 +52,7 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
 
     /// Values of their parts, with optional settings at their shipped choices.
     package init(
-        textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = true,
+        textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = ComposerSpellingChoices.standard.correctsAutomatically,
         searchEngine: SearchEngineChoice = .shipped, animatedImagePreference: AnimatedImagePreference = .system
     ) {
         self.textScale = textScale
@@ -62,6 +62,16 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
         self.correctsSpelling = correctsSpelling
         self.searchEngine = searchEngine
         self.animatedImagePreference = animatedImagePreference
+    }
+
+    /// The place of the chosen message search in Advanced's radio group: the new search first, then the earlier one.
+    package var searchEngineOption: Int {
+        searchEngine == .searchFile ? 0 : 1
+    }
+
+    /// Chooses the message search at `option` of Advanced's radio group.
+    package mutating func chooseSearchEngine(option: Int) {
+        searchEngine = option == 0 ? .searchFile : .blindIndex
     }
 }
 

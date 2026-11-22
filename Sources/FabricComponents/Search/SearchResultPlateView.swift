@@ -36,6 +36,8 @@ package final class SearchResultPlateView: NSView {
     private let stroke: CGFloat
     /// The selected border's width.
     private let selectedStroke: CGFloat
+    /// Records a paint when the host is measuring frames.
+    private let onDraw: () -> Void
     /// The appearance and state palette.
     private let looks: (NSAppearance, State) -> Look
     /// The state displayed by the plate's mounted content.
@@ -48,10 +50,12 @@ package final class SearchResultPlateView: NSView {
     }
 
     /// A surface sized by its content's host and styled with the host's resolved roles.
-    package init(radius: CGFloat, stroke: CGFloat, selectedStroke: CGFloat, looks: @escaping (NSAppearance, State) -> Look) {
+    package init(radius: CGFloat, stroke: CGFloat, selectedStroke: CGFloat, onDraw: @escaping () -> Void = {},
+                 looks: @escaping (NSAppearance, State) -> Look) {
         self.radius = radius
         self.stroke = stroke
         self.selectedStroke = selectedStroke
+        self.onDraw = onDraw
         self.looks = looks
         super.init(frame: .zero)
         autoresizingMask = [.width, .height]
@@ -63,6 +67,7 @@ package final class SearchResultPlateView: NSView {
 
     /// The result border stays inside its own bounds in every state.
     override package func draw(_ dirtyRect: NSRect) {
+        onDraw()
         let width = state == .selected ? selectedStroke : stroke
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2), xRadius: radius, yRadius: radius)
         let look = looks(effectiveAppearance, state)

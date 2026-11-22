@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricAPI
 package import Foundation
 internal import FabricCore
 internal import FabricE2EE
@@ -65,6 +66,9 @@ extension MainWindowController {
         }
         page.committed = { [weak self] result in
             self?.commitSearchResult(Self.destination(of: result, account: account))
+        }
+        page.openedConversation = { [weak self] room in
+            self?.commitSearchResult(.room(account, .room(room), via: []))
         }
         page.escaped = { [weak self] in
             self?.searchField.escape()

@@ -10,12 +10,18 @@ package struct HistoryFetchCandidate: Sendable, Equatable {
     package let searched: SearchedHistory
     /// When the person last opened it (homeserver time), if ever.
     package let opened: ServerInstant?
+    /// Whether it is a direct conversation.
+    package let direct: Bool
+    /// Its latest activity (the room list's clamped `bump_ts`), if known.
+    package let latest: ServerInstant?
 
     /// A candidate from its parts.
-    package init(room: RoomId, searched: SearchedHistory, opened: ServerInstant?) {
+    package init(room: RoomId, searched: SearchedHistory, opened: ServerInstant?, direct: Bool = false, latest: ServerInstant? = nil) {
         self.room = room
         self.searched = searched
         self.opened = opened
+        self.direct = direct
+        self.latest = latest
     }
 
     /// The origin time of the oldest event with nothing missing above it; nil when nothing lies above the newest gap.
@@ -23,6 +29,15 @@ package struct HistoryFetchCandidate: Sendable, Equatable {
         switch searched {
         case .back(let instant), .notDownloaded(let instant): instant
         case .all, .nothing: nil
+        }
+    }
+
+    /// Whether only what `/sync` brought is stored above its newest gap (or nothing is): its recent messages have not
+    /// been fetched yet, so it belongs to the fetch's first tier.
+    var needsRecent: Bool {
+        switch searched {
+        case .notDownloaded, .nothing: true
+        case .back, .all: false
         }
     }
 }
@@ -37,12 +52,12 @@ package struct HistoryFetchCandidate: Sendable, Equatable {
 package enum HistoryFetchCandidates {
     /// The candidates, in room ID order.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [HistoryFetchCandidate] {
-        var newest: [String: (key: [UInt8], fill: Int64, cause: Int64, opened: Int64?)] = [:]
+        var newest: [String: MainGapRow] = [:]
         for row in try snapshot.query(MainGapsQuery.joined, NoBindings()) {
             if let known = newest[row.room], known.key.lexicographicallyPrecedes(row.key) == false {
                 continue
             }
-            newest[row.room] = (row.key, row.fill, row.cause, row.opened)
+            newest[row.room] = row
         }
         let open = newest.filter { $0.value.fill != GapFillCode.unavailable && $0.value.cause != GapCauseCode.eviction }.keys.sorted()
         var rooms: [RoomId] = []
@@ -60,7 +75,9 @@ package enum HistoryFetchCandidates {
             if case .all = reach {
                 return nil
             }
-            return HistoryFetchCandidate(room: room, searched: reach, opened: entry.opened.map { ServerInstant(milliseconds: $0) })
+            return HistoryFetchCandidate(
+                room: room, searched: reach, opened: entry.opened.map { ServerInstant(milliseconds: $0) }, direct: entry.direct,
+                latest: entry.latest.map { ServerInstant(milliseconds: $0) })
         }
     }
 }
@@ -89,18 +106,25 @@ struct MainGapRow: SQLRowDecodable, Sendable {
     let cause: Int64
     /// `room_opened.opened_ms`, if the room was ever opened.
     let opened: Int64?
+    /// `room_summary.directness` is direct (2).
+    let direct: Bool
+    /// `room_summary.bump_ts`, when the room has a summary.
+    let latest: Int64?
 
-    /// Decodes `room_id, order_key, fill, cause, opened_ms`.
+    /// Decodes `room_id, order_key, fill, cause, opened_ms, directness, bump_ts`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         room = try row.text(0)
         key = try row.blob(1)
         fill = try row.int64(2)
         cause = try row.int64(3)
         opened = try row.optionalInt64(4)
+        direct = try row.optionalInt64(5) == 2
+        latest = try row.optionalInt64(6)
     }
 }
 
-/// Every gap of every joined room's main sequence, from the gap table (small: one row per gap), never from the items.
+/// Every gap of every joined room's main sequence, from the gap table (small: one row per gap), never from the items;
+/// spaces are left out (a space's timeline holds its structure, not a conversation).
 enum MainGapsQuery: StoreQuery {
     /// Joined rooms (`own_membership` 1).
     case joined
@@ -113,76 +137,68 @@ enum MainGapsQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT r.room_id, ti.order_key, g.fill, g.cause, o.opened_ms
+        SELECT r.room_id, ti.order_key, g.fill, g.cause, o.opened_ms, y.directness, y.bump_ts
         FROM timeline_gap AS g
         CROSS JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
         CROSS JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id
         JOIN room_meta AS m ON m.room_nid = s.room_nid
         JOIN room_ref AS r ON r.room_nid = s.room_nid
         LEFT JOIN room_opened AS o ON o.room_nid = s.room_nid
-        WHERE s.role = 1 AND m.own_membership = 1
+        LEFT JOIN room_summary AS y ON y.room_nid = s.room_nid
+        WHERE s.role = 1 AND m.own_membership = 1 AND COALESCE(y.kind, 1) != 2
         """
     }
     /// The sync module's tables.
     var module: SchemaModuleID { .sync }
 }
 
-/// The order of the history fetch (`docs/research/search-coverage.md` 2.2): what the person is likeliest to search
-/// first.
+/// The order of the history sync (owner 2026-11-22: "the newest messages sync first and then the older ones").
 ///
-/// - A conversation the person asked for ("Download Older Messages", a search's scope) goes first.
-/// - Then age bands, newest first: every conversation is covered back 30 days before any goes further than that, then
-///   180 days, then two years. Within a band, the conversation opened most recently first, never-opened ones last, then
-///   room ID.
-/// - Beyond the last band, the conversation covered least far back goes first: each page moves the one it fetched behind
-///   the others, so one conversation with a huge history never starves the rest.
-/// - A conversation with no event above its newest gap counts as covered back to now: it goes first in the first band.
+/// - A conversation the person asked for (opened with a gap on screen, Retry, a search's scope) goes first.
+/// - Then the **recent tier**: every conversation of which only what `/sync` brought is stored gets its newest page
+///   before any conversation gets an older one. Among them: opened most recently first (never opened last), then direct
+///   conversations, then the latest activity, then room ID.
+/// - Then the **older tier**, newest first across conversations: the conversation whose history with nothing missing
+///   reaches the newest point in time goes next, so the sync walks back through all conversations together and one with
+///   a huge history never starves the rest. Ties: opened most recently, then room ID. A gap a limited sync left after
+///   the Mac was away is a conversation's newest gap, so it lies near the present and is filled before older history.
 package struct HistoryFetchOrder: Sendable {
-    /// The band horizons, newest first.
-    package static let bands: [Duration] = [.seconds(30 * 86_400), .seconds(180 * 86_400), .seconds(730 * 86_400)]
-
-    /// The next room to page, among `candidates` that `eligible` admits, at `now`; nil when none.
-    package static func next(
-        _ candidates: [HistoryFetchCandidate], now: ServerInstant, asked: [RoomId], eligible: (RoomId) -> Bool
-    ) -> RoomId? {
+    /// The next room to page, among `candidates` that `eligible` admits; nil when none.
+    package static func next(_ candidates: [HistoryFetchCandidate], asked: [RoomId], eligible: (RoomId) -> Bool) -> RoomId? {
         let open = candidates.filter { eligible($0.room) }
         for room in asked where open.contains(where: { $0.room == room }) {
             return room
         }
-        let ranked = open.map { candidate in
-            (candidate: candidate, band: band(of: candidate, now: now))
+        return open.min(by: precedes)?.room
+    }
+
+    /// Whether `lhs` is paged before `rhs`.
+    static func precedes(_ lhs: HistoryFetchCandidate, _ rhs: HistoryFetchCandidate) -> Bool {
+        if lhs.needsRecent != rhs.needsRecent {
+            return lhs.needsRecent
         }
-        return ranked.min { lhs, rhs in
-            if lhs.band != rhs.band {
-                return lhs.band < rhs.band
-            }
-            if lhs.band == bands.count {
-                let left = lhs.candidate.coveredBack?.milliseconds ?? Int64.max
-                let right = rhs.candidate.coveredBack?.milliseconds ?? Int64.max
-                if left != right {
-                    return left > right
-                }
-            }
-            let left = lhs.candidate.opened?.milliseconds ?? Int64.min
-            let right = rhs.candidate.opened?.milliseconds ?? Int64.min
+        if !lhs.needsRecent {
+            let left = lhs.coveredBack?.milliseconds ?? Int64.max
+            let right = rhs.coveredBack?.milliseconds ?? Int64.max
             if left != right {
                 return left > right
             }
-            return lhs.candidate.room.rawValue < rhs.candidate.room.rawValue
-        }?.candidate.room
-    }
-
-    /// The first band whose horizon the candidate is not yet covered back to; `bands.count` beyond the last.
-    static func band(of candidate: HistoryFetchCandidate, now: ServerInstant) -> Int {
-        guard let covered = candidate.coveredBack else {
-            return 0
         }
-        for (index, horizon) in bands.enumerated() {
-            let limit = now.milliseconds - Int64(horizon.components.seconds) * 1_000
-            if covered.milliseconds > limit {
-                return index
+        let leftOpened = lhs.opened?.milliseconds ?? Int64.min
+        let rightOpened = rhs.opened?.milliseconds ?? Int64.min
+        if leftOpened != rightOpened {
+            return leftOpened > rightOpened
+        }
+        if lhs.needsRecent {
+            if lhs.direct != rhs.direct {
+                return lhs.direct
+            }
+            let left = lhs.latest?.milliseconds ?? Int64.min
+            let right = rhs.latest?.milliseconds ?? Int64.min
+            if left != right {
+                return left > right
             }
         }
-        return bands.count
+        return lhs.room.rawValue < rhs.room.rawValue
     }
 }

@@ -34,6 +34,7 @@ package final class MentionsListPane: NSView {
         self.heading.textColor = ink
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
+        table.autoresizingMask = [.width]
         scrollView.documentView = table
         addSubview(field)
         addSubview(self.heading)

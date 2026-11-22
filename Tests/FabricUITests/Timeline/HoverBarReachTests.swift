@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -264,7 +265,7 @@ struct HoverScene {
                             at: 1_699_950_000_000 + Int64(messages) * 400_000 + 1000)
                     ]
                 } ?? []))
-        let window = TimelineWindow(store: store)
+        let window = TimelineWindow(store: store, manualMotion: true)
         if width != TimelineWindow.size.width {
             window.window.setContentSize(NSSize(width: width, height: TimelineWindow.size.height))
         }

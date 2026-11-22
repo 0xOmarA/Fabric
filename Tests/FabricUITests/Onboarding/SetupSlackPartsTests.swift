@@ -34,8 +34,8 @@ struct SetupSlackPartsTests {
             let window = SetupFlowHarness.window(showing: view)
             window.appearance = NSAppearance(named: .aqua)
             view.layoutSubtreeIfNeeded()
-            let notices = view.column.subviews.compactMap { $0 as? InlineNoticeView }
-            let button = try #require(notices.flatMap(\.actionControls).first { $0.title == SetupCopy.tryAgain })
+            let buttons = SetupPagesTests.descendants(of: view.column).compactMap { $0 as? NSButton }
+            let button = try #require(buttons.first { $0.title == SetupCopy.tryAgain })
             let run = SetupPagesTests.firstRun(of: button.attributedTitle)
             var ink: CGColor?
             NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { ink = run?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]?.cgColor }
@@ -170,8 +170,7 @@ struct SetupSlackPartsTests {
         let view = SetupPageView(page: SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed), appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         view.layoutSubtreeIfNeeded()
-        let notice = try #require(view.column.subviews.compactMap { $0 as? InlineNoticeView }.first)
-        let glyph = notice.glyph
+        let (sentence, glyph) = try SetupPagesTests.warning(in: view.column, sentence: SetupCopy.wrongAccountOrPassword)
 
         // Act
         let bitmap = try #require(glyph.bitmapImageRepForCachingDisplay(in: glyph.bounds))
@@ -184,7 +183,6 @@ struct SetupSlackPartsTests {
         let rows = inked.map(\.1)
         let width = CGFloat((columns.max() ?? 0) - (columns.min() ?? 0) + 1) / scale
         let height = CGFloat((rows.max() ?? 0) - (rows.min() ?? 0) + 1) / scale
-        let sentence = notice.sentence
         let baseline = sentence.frame.minY + 18 + SetupText.fieldLineFont.descender
         let inkBottom = glyph.frame.minY + CGFloat((rows.max() ?? 0) + 1) / scale
         window.close()

@@ -306,7 +306,8 @@ struct SheetPointerTests {
         content.layoutSubtreeIfNeeded()
         let pointer = PointerPath(window: window, order: order)
         let outside = Self.middle(of: behind)
-        let ringAtOpen = (card.deleteButton.showsSlackFocus, window.firstResponder === card.deleteButton)
+        // The card holds the keyboard at open and no button wears a ring until Tab (C-407).
+        let ringAtOpen = (card.deleteButton.showsSlackFocus, window.firstResponder === card)
 
         // Act
         let rest = try [card.cancelButton, card.deleteButton].map(Self.face)
@@ -332,7 +333,7 @@ struct SheetPointerTests {
         window.close()
 
         // Assert
-        #expect(ringAtOpen.0 && ringAtOpen.1)
+        #expect(!ringAtOpen.0 && ringAtOpen.1)
         #expect(
             states == [
                 [true, false, false, false], [false, true, false, false], [false, false, true, false], [false, false, false, false],

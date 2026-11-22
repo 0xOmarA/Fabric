@@ -69,6 +69,8 @@ package final class AttentionPublisher: FrameClient {
             changed()
         }
     }
+    /// What hears `isAttended` change, in the order they asked.
+    private var attendanceObservers: [@MainActor (Bool) -> Void] = []
     /// What was published last.
     private var published = Publication.nothing
     /// Whether a frame is asked for.
@@ -95,6 +97,18 @@ package final class AttentionPublisher: FrameClient {
     /// is attended).
     package var windowState: WindowAttention {
         reading.window(observed: window)
+    }
+
+    /// Whether the person may be reading the window now: it is key and visible (the app active, not occluded, not
+    /// miniaturised) and the session active (unlocked, a display awake), through the reading.
+    package var isAttended: Bool {
+        if case .since = attentive { true } else { false }
+    }
+
+    /// Calls `observer` with `isAttended` each time it changes (the timelines' New line holds only while the person
+    /// may be reading, R10), for the publisher's lifetime.
+    package func observeAttendance(_ observer: @escaping @MainActor (Bool) -> Void) {
+        attendanceObservers.append(observer)
     }
 
     /// The session's state through the reading.
@@ -204,8 +218,18 @@ package final class AttentionPublisher: FrameClient {
         sink.publish(current)
     }
 
-    /// Starts or ends the attentive period after a window or session change.
+    /// Starts or ends the attentive period after a window or session change, telling the attendance observers when
+    /// `isAttended` changed.
     private func attentionMayHaveReturned() {
+        let before = isAttended
+        defer {
+            if isAttended != before {
+                let attended = isAttended
+                for observer in attendanceObservers {
+                    observer(attended)
+                }
+            }
+        }
         switch (windowState, sessionState, attentive) {
         case (.keyAndVisible, .active, .notAttentive): attentive = .since(clock.now())
         case (.keyAndVisible, .active, .since): return

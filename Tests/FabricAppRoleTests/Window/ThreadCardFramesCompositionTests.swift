@@ -2,7 +2,9 @@ import AppKit
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricPlatform
 import FabricPresentation
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
@@ -17,6 +19,40 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadCardFramesCompositionTests {
+    /// The first frame of a thread card has a visible Close control that accessibility can press.
+    @Test func closeWorksOnTheFirstThreadCardFrame() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        await open.waitUntilOwned()
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        let window = open.window
+        let shell = try #require(window.window)
+        let key = TimelineKey(account: open.account.key, room: room, thread: .main)
+
+        // Act
+        window.openThread(ThreadCardCompositionTests.root, in: key)
+        shell.contentView?.layoutSubtreeIfNeeded()
+        shell.contentView?.displayIfNeeded()
+        let shown = window.split.isRightCardShown && window.threadCard.timeline.table.numberOfRows > 0
+        let button = window.threadCard.header.close
+        let drawn = !button.isHiddenOrHasHiddenAncestor && !button.frame.isEmpty
+        let close = FilesTabAccessibilityTests.find(in: shell) { element in
+            element.role == "AXButton" && element.labels.contains(L10n.threadCardClose())
+        }
+        let enabled = close?.enabled == true
+        let pressed = close?.perform("AXPress") == true
+        if pressed {
+            await open.scene.settle { ThreadCardCompositionTests.cardIsGone(open) }
+        }
+        let closed = ThreadCardCompositionTests.cardIsGone(open)
+        await open.close()
+
+        // Assert
+        #expect(shown && drawn)
+        #expect(enabled && pressed && closed)
+    }
+
     /// What the window shows now: the card, with its header and rows, and the conversation's rows.
     static func frame(of window: MainWindowController) -> String {
         window.window?.contentView?.layoutSubtreeIfNeeded()

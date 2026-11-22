@@ -108,12 +108,12 @@ struct LinkButtonTests {
         let size = indicated.intrinsicContentSize
         let bitmap = ComponentGallery.bitmap(size: size, appearance: appearance) { _ in indicated }
         let title = try AttributedString(indicated.attributedTitle, including: \.appKit)
-        let attachment = try #require(title.runs.last?.appKit.attachment)
+        let bounds = try #require(title.runs.last?.appKit.attachment?.bounds)
 
         // Assert
         #expect(size.width >= plain.intrinsicContentSize.width + 8 && size.height == plain.intrinsicContentSize.height)
-        #expect(bitmap != nil && attachment.bounds.size == image.size)
-        #expect(abs(attachment.bounds.midY - font.capHeight / 2) <= 0.5)
+        #expect(bitmap != nil && bounds.size == image.size)
+        #expect(abs(bounds.midY - font.capHeight / 2) <= 0.5)
     }
 
     /// Captures the actual native link face without the desktop or the window server pointer.

@@ -144,12 +144,14 @@ struct UnreadSinceBarTests {
         #expect(!covered.isEmpty && drawn.isEmpty)
     }
 
-    /// Reading some of the unread messages (the receipt moves to `$m20`) moves neither the New line nor the bar's words;
-    /// reading them all (the receipt at `$m300`) takes the line and the bar away in the same update.
+    /// While the person reads the window (key and visible), reading some of the unread messages (the receipt moves to
+    /// `$m20`) moves neither the New line nor the bar's words; reading them all (the receipt at `$m300`) takes the line
+    /// and the bar away in the same update.
     @Test func theLineAndTheBarStayWhileSomeAreReadAndGoTogetherWhenAllAre() async throws {
         // Arrange
         let store = try await Self.storeReadUpTo("$m10")
         let window = TimelineWindow(store: store)
+        window.publisher.windowChanged(.keyAndVisible)
         let model = window.model(of: Self.room, anchor: .readPosition)
         window.timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
@@ -191,13 +193,14 @@ struct UnreadSinceBarTests {
         #expect(firstAfter.map { after in firstBefore.map { abs(after - $0) <= Self.lineHeight } ?? false } == true, "the window moved: \(String(describing: firstBefore)) to \(String(describing: firstAfter))")
     }
 
-    /// Mark as Read on the bar asks the app to mark the conversation read once, and the bar and the New line go in the
-    /// next update, before any receipt reaches the store; the first unread message keeps its place on screen, but for
-    /// the New line's own height, which it takes.
+    /// Mark as Read on the bar of the window the person reads asks the app to mark the conversation read once, and the
+    /// bar and the New line go in the next update, before any receipt reaches the store; the first unread message keeps
+    /// its place on screen, but for the New line's own height, which it takes.
     @Test func markAsReadTakesTheBarAndTheLineAwayAtOnce() async throws {
         // Arrange
         let store = try await Self.storeReadUpTo("$m10")
         let window = TimelineWindow(store: store)
+        window.publisher.windowChanged(.keyAndVisible)
         let model = window.model(of: Self.room, anchor: .readPosition)
         window.timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
@@ -316,6 +319,35 @@ struct UnreadSinceBarTests {
         // Assert
         #expect(starts == [moved, first, .nothingUnread, .nothingUnread])
         #expect(nexts == [held, nil, .live, nil, .live, nil])
+    }
+
+    /// While the window is away every read shows the store's answer and holds it, so a message read elsewhere never stays
+    /// under the line; the first read once the person may read the window again does too, and from then on the hold keeps
+    /// that answer while more is read. A window the person kept reading keeps its first answer throughout.
+    @Test func theHoldFollowsTheStoreWhileTheWindowIsAway() {
+        // Arrange
+        let early = UnreadSince(count: 20, atLeast: false, firstSent: ServerInstant(milliseconds: 1))
+        let late = UnreadSince(count: 5, atLeast: false, firstSent: ServerInstant(milliseconds: 2))
+        let later = UnreadSince(count: 2, atLeast: false, firstSent: ServerInstant(milliseconds: 3))
+        let first = UnreadStartPosition.event(OrderKey(major: 10), early)
+        let moved = UnreadStartPosition.event(OrderKey(major: 25), late)
+        let movedAgain = UnreadStartPosition.event(OrderKey(major: 28), later)
+        let away = UnreadHoldBox()
+        let reading = UnreadHoldBox()
+
+        // Act
+        let beforeAway = away.take(live: first, opensAtReadPosition: false).shown
+        away.away()
+        let shownAway = [beforeAway, away.take(live: moved, opensAtReadPosition: false).shown]
+        let askedOnReturn = [away.returned(), reading.returned()]
+        let shownBack = [away.take(live: movedAgain, opensAtReadPosition: false).shown, away.take(live: first, opensAtReadPosition: false).shown]
+        let shownReading = [first, moved, movedAgain].map { reading.take(live: $0, opensAtReadPosition: false).shown }
+
+        // Assert
+        #expect(shownAway == [first, moved])
+        #expect(askedOnReturn == [true, false])
+        #expect(shownBack == [movedAgain, movedAgain])
+        #expect(shownReading == [first, first, first])
     }
 
     /// The main count the sidebar shows for the conversation.

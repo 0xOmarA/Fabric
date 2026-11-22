@@ -1,4 +1,4 @@
-internal import Foundation
+package import Foundation
 
 /// What the history fetch needs to know about power (`docs/research/search-coverage.md` 2.5, decided 2026-11-16).
 package protocol HistoryFetchPower: Sendable {
@@ -46,10 +46,36 @@ package enum HistoryFetchPauseReason: Sendable, Equatable {
     case lowPowerMode
     /// On battery below half.
     case lowBattery
+    /// Less free space on the account's volume than `HistoryFetch.diskFloor`.
+    case diskAlmostFull
 }
 
-/// The fetch's pace for a power reading: four page starts a second on mains, two on battery at or above half; paused
-/// below half and in Low Power Mode (the lead's decision of 2026-11-16).
+/// Free space where the account's store lives, as the history sync's disk floor reads it.
+package protocol HistoryFetchDisk: Sendable {
+    /// Bytes free for important use on the volume; nil when it cannot be read (the sync then runs).
+    func freeBytes() -> Int64?
+}
+
+/// The volume of a folder, read through `URLResourceValues.volumeAvailableCapacityForImportantUsage` (what the system
+/// would free for an app the person is using, purgeable space included).
+package struct SystemHistoryFetchDisk: HistoryFetchDisk {
+    /// A folder on the volume.
+    private let folder: URL
+
+    /// The volume of `folder`.
+    package init(folder: URL) {
+        self.folder = folder
+    }
+
+    /// The free bytes now.
+    package func freeBytes() -> Int64? {
+        try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
+    }
+}
+
+/// The fetch's pace for a power reading: at most ten page starts a second on mains, five on battery at or above half
+/// (with three pages in flight the store's writer, not this cap, sets the pace); paused below half and in Low Power Mode
+/// (the lead's decision of 2026-11-16).
 package enum HistoryFetchPace: Sendable, Equatable {
     /// At most one page start per this long.
     case every(Duration)
@@ -57,9 +83,9 @@ package enum HistoryFetchPace: Sendable, Equatable {
     case paused(HistoryFetchPauseReason)
 
     /// The interval between page starts on mains.
-    package static let mainsInterval = Duration.milliseconds(250)
+    package static let mainsInterval = Duration.milliseconds(100)
     /// The interval between page starts on battery (half pace).
-    package static let batteryInterval = Duration.milliseconds(500)
+    package static let batteryInterval = Duration.milliseconds(200)
 
     /// The pace of `reading`.
     package static func of(_ reading: PowerReading) -> HistoryFetchPace {

@@ -67,6 +67,24 @@ struct WiredFileSearch: SearchFileSearch {
         }
     }
 
+    /// Whether this process holds the owner's file and its move has begun: from then on a page of the file carries the
+    /// file's coverage, which says what it does not hold yet.
+    var answers: Bool {
+        get async {
+            guard let handle = await parts.searchFile() else {
+                return false
+            }
+            let file = handle.file
+            do {
+                return try await file.readers.read { snapshot throws(StoreFailure) in
+                    try WiredMoveState.read(salt: file.identity.salt, in: snapshot).begun
+                }.value
+            } catch {
+                return false
+            }
+        }
+    }
+
     /// One view's pages of the file.
     func pager() -> any MessageSearchPaging {
         WiredFilePager(parts: parts, engines: engines)
