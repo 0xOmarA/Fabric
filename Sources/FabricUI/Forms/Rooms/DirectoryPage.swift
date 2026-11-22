@@ -66,6 +66,8 @@ package final class DirectoryPageController: NSViewController {
     private var linkedStops: [NSView] = []
     /// The scrolling documents watched so the key-view loop follows their rows (`PageKeyViews.watchDocuments`).
     private var documentWatches: [NotificationObservation] = []
+    /// Extra layout passes asked for because the loop was linked over a stop not laid out yet (at most two in a row).
+    private var unsizedRelinks = 0
     /// The rows' column.
     private let column = FormKit.column([], spacing: 12)
     /// The rows' one hover (3.16.1: `rowHover` on the row under the pointer, and its Join or Ask to Join green).
@@ -182,6 +184,13 @@ package final class DirectoryPageController: NSViewController {
                 documentWatches = PageKeyViews.watchDocuments(in: view) { [weak self] in self?.view.needsLayout = true }
             }
             linkedStops = PageKeyViews.link(view, replacing: linkedStops)
+            // A row built in this pass may not have its frame yet; its place in reading order comes from the next pass.
+            if linkedStops.contains(where: { $0.frame.isEmpty }), unsizedRelinks < 2 {
+                unsizedRelinks += 1
+                view.needsLayout = true
+            } else {
+                unsizedRelinks = 0
+            }
         }
     }
 
