@@ -1258,7 +1258,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let visible = scrollView.contentView.documentVisibleRect
         footEdge.isHidden = table.bounds.height - visible.maxY <= 0.5
         footEdge.fill = sidebarPalette.color(.listRule, in: sidebarPalette.appearance(view.effectiveAppearance))
-        footEdge.frame = NSRect(x: scrollView.frame.minX, y: scrollView.frame.minY, width: scrollView.frame.width, height: 1)
+        footEdge.frame = NSRect(x: scrollView.frame.minX, y: scrollView.frame.minY, width: scrollView.frame.width, height: SidebarFooterEdge.ruleHeight)
     }
 
     /// The table rows in view.
