@@ -402,6 +402,11 @@ shortens the display names before drawing. VoiceOver gets both the full caller n
 shown. A room without permission to answer gets a single response in the trailing position. The panel enters with a
 12 pt rise and fades out on dismissal. Reduce Motion uses opacity alone.
 
+## Call device menus
+
+`CallMenuStatusRow` supplies legible, noninteractive facts about the microphone and speaker defaults and camera availability.
+The native menu retains its choice actions and puts its top below the painted call stage.
+
 ## Call keypad
 
 `CallKeypadView` places the twelve native telephone keys on an opaque popover field. Each key keeps its 52 pt hit area

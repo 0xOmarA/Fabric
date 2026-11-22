@@ -628,6 +628,22 @@
 /* The microphone menu's one entry: calls use the Mac's default microphone. */
 "callDefaultMicrophone" = "System default microphone";
 
+/* The audio output heading in the call's native More menu. */
+"callSpeakerSection" = "Speaker";
+
+/* The call's audio output follows the system's current choice. */
+"callDefaultSpeaker" = "System default speaker";
+
+/* Where the microphone and speaker used by calls can be changed. */
+"callAudioSettings" = "Change audio devices in System Settings → Sound";
+
+/* The saved camera is absent, so System Default is in use for the next call. */
+"callSavedCameraDisconnected" = "Saved camera is disconnected";
+
+/* A qualifier for cameras with the same display name. */
+/* @args name:user, number:int */
+"callNumberedCamera" = "%1$@ (%2$d)";
+
 /* Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu. */
 "callChooseMicrophone" = "Choose Microphone";
 

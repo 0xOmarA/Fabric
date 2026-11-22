@@ -339,6 +339,14 @@
     "bypass": "\\bclass\\s+\\w*RingInvitationCard\\s*:"
   },
   {
+    "name": "CallMenuStatusRow",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallMenuStatusRow.swift"
+    ],
+    "call": "\\bCallMenuStatusRow\\s*\\.\\s*item\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*CallMenuStatusRow\\s*:"
+  },
+  {
     "name": "CallKeypad",
     "owners": [
       "Sources/FabricComponents/Calls/CallKeypadView.swift"

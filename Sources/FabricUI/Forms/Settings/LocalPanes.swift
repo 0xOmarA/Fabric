@@ -232,7 +232,7 @@ struct CallsPane: View {
             }
             PrefsSection(LocalPaneCopy.camera) {
                 PrefsPopUpRow(
-                    label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + facts.cameras.map(\.name),
+                    label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + CallCameraLabels.names(for: facts.cameras),
                     selection: Binding(
                         get: { CameraRow.index(of: model.values.camera, in: facts.cameras) },
                         set: { index in model.change { $0.camera = CameraRow.camera(at: index, in: facts.cameras) } }),
