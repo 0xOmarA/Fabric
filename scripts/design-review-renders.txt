@@ -11,6 +11,7 @@
 # A screen added here needs a render that writes it; a suite added here needs a shard.
 
 suite ShellRenders
+suite StoreFailureShellRenders
 suite AssembledWindowRenders
 suite SlackReplicaRenders
 suite SidebarRenders
