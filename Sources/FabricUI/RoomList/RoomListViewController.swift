@@ -1358,7 +1358,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
         view.configure(
             item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars,
             presence: item.directPeer.flatMap(presence),
-            invitationDecline: item.section == .invites && item.standing != .knocked ? invitationDeclines[item.id] : nil)
+            invitationDecline: item.section == .invites && item.standing != .knocked ? invitationDeclines[item.id] : nil,
+            draft: draftRooms.contains(item.id))
+    }
+
+    /// The rooms holding an unsent draft in the room or one of its threads; their rows draw the pencil (C-241). The
+    /// session sets it after reading the drafts file.
+    package var draftRooms: Set<RoomId> = [] {
+        didSet {
+            guard draftRooms != oldValue, isViewLoaded else { return }
+            let changed = draftRooms.symmetricDifference(oldValue)
+            table.enumerateAvailableRowViews { view, index in
+                guard let row = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index], changed.contains(item.id) else {
+                    return
+                }
+                configure(row, with: item)
+            }
+        }
     }
 
     /// The presence the account holds for a person, which one-to-one direct conversation rows show on their avatar

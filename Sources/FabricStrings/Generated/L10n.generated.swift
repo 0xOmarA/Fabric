@@ -4506,6 +4506,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of the list's capsule while the unread mentions lie above the visible rows.
     case a11yUnreadMentionsAbove
 
+    /// Part of a conversation row's VoiceOver label while it holds an unsent draft (C-241).
+    case a11yRoomDraft
+
     /// The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages").
     case listUnreadMessages
 
@@ -13384,6 +13387,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11yUnreadMentionsAbove:
             return L10nTemplate(segments: [
                 .literal("Unread mentions above"),
+            ])
+        case .a11yRoomDraft:
+            return L10nTemplate(segments: [
+                .literal("draft"),
             ])
         case .listUnreadMessages:
             return L10nTemplate(segments: [
@@ -29730,6 +29737,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yUnreadMentionsAbove(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yUnreadMentionsAbove, arguments: [])
+    }
+
+    /// Part of a conversation row's VoiceOver label while it holds an unsent draft (C-241).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRoomDraft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRoomDraft, arguments: [])
     }
 
     /// The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages").

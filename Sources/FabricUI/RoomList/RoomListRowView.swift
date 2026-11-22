@@ -5,6 +5,7 @@ internal import FabricPlatform
 package import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 
 /// One navigation row of the list pane ([C34 Sidebar row], DESIGN.md 3.4.4): reused, manually framed, one
@@ -35,6 +36,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// A standard row's two-member stack for a group conversation without a photo (C28 rule 2, C-142); compact rows keep
     /// the count tile.
     private var memberStack: MemberStackView?
+    /// Whether the conversation holds an unsent draft, in the room or one of its threads (C-241).
+    private var hasDraft = false
     /// The name.
     private let name = RowLabel()
     /// The grey suffix after the name ("removed", "banned").
@@ -377,9 +380,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// row's formatted time.
     package func configure(
         _ item: RoomListItem, density: RoomListDensity, listSize: ListSize = .medium, locale: Locale, time: String = "", avatars: any RoomAvatarImages,
-        presence: PresenceSource? = nil, invitationDecline: InvitationDeclineStatus? = nil
+        presence: PresenceSource? = nil, invitationDecline: InvitationDeclineStatus? = nil, draft: Bool = false
     ) {
         invitationDeclineStatus = invitationDecline
+        hasDraft = draft
         configurationCount &+= 1
         let previous = self.item
         name.isHidden = false
@@ -719,7 +723,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         avatar.surface = GroupGlyphView.surface(on: row)
         countTile?.sidebarPalette = sidebarPalette
         countTile?.row = row
-        trailing = TrailingMark.marks(of: item, invitationDecline: invitationDeclineStatus)
+        // The open conversation shows its draft in its composer; its row draws no pencil (C-241).
+        trailing = TrailingMark.marks(of: item, invitationDecline: invitationDeclineStatus, draft: hasDraft && row == .unselected)
         trailingViews.forEach { $0.removeFromSuperview() }
         trailingViews = trailing.map { mark in
             let view = DecorativeImageView()
@@ -943,7 +948,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             place(glyph, NSRect(x: column[0] + (columnWidth - size.width) / 2, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height))
         }
         let nameX = Self.compactNameX
-        let trailingEnd = layoutTrailing(centreY: height / 2)
+        let trailingEnd = layoutTrailing(centreY: height / 2, nameStart: nameX)
         name.sizeToFit()
         suffix.sizeToFit()
         let lineHeight = name.frame.height
@@ -1011,7 +1016,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let lineHeight = name.frame.height
         let nameCentre = lines.first.isEmpty ? StandardRowGeometry.avatarTop + side / 2 : StandardRowGeometry.nameCentre
         let nameTop = (nameCentre - lineHeight / 2).rounded()
-        let slotStart = layoutTrailing(centreY: nameCentre)
+        let slotStart = layoutTrailing(centreY: nameCentre, nameStart: labelX)
         let timeEnd = slotStart < edge ? slotStart - FabricMetric[.space2] : edge + SidebarRowMetrics.labelPadding
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
         let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + SidebarRowMetrics.muteGap
@@ -1059,7 +1064,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
     /// it in slot order, 4 pt apart; not delivered and degraded never drop); returns the slot's leading edge.
-    private func layoutTrailing(centreY: CGFloat) -> CGFloat {
+    private func layoutTrailing(centreY: CGFloat, nameStart: CGFloat) -> CGFloat {
         var x = bounds.width - FabricMetric[.listTrailingInset]
         if let pill, !pill.isHidden {
             let size = pill.fittingSize
@@ -1070,8 +1075,14 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             place(dot, NSRect(x: x - side, y: (centreY - side / 2).rounded(), width: side, height: side))
             x = dot.frame.minX - FabricMetric[.listTrailingGap]
         }
-        for view in trailingViews.reversed() {
+        for (index, view) in trailingViews.enumerated().reversed() {
             guard let image = view.image else {
+                view.isHidden = true
+                continue
+            }
+            // The draft pencil leads the slot and goes first: never at the cost of the name's 80 pt (C-241).
+            if trailing.indices.contains(index), trailing[index] == .draft,
+                x - image.size.width - FabricMetric[.listTrailingGap] - nameStart < SidebarRowMetrics.draftNameFloor {
                 view.isHidden = true
                 continue
             }
@@ -1094,7 +1105,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             case .none, .badge: nil
             }
         return item.map {
-            let label = RoomListText.accessibilityLabel(of: $0, presence: presence, locale: locale)
+            var label = RoomListText.accessibilityLabel(of: $0, presence: presence, locale: locale)
+            if trailing.contains(.draft) {
+                label += ", " + L10n.a11yRoomDraft()
+            }
             switch invitationDeclineStatus {
             case .pending: return label + ", Declining invitation"
             case .refused: return label + ", Couldn’t decline invitation"
@@ -1212,10 +1226,13 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
     case notDelivered
     /// An invitation awaiting the server's answer shows the same clock as its standing strip.
     case awaitingDecline
+    /// An unsent draft in the conversation or one of its threads: `pencil` in `listMeta`, leading the slot and the
+    /// first mark to go when the name would get less than 80 pt (C-241).
+    case draft
 
     /// The marks `item` carries, in slot order.
-    static func marks(of item: RoomListItem, invitationDecline: InvitationDeclineStatus? = nil) -> [TrailingMark] {
-        var marks: [TrailingMark] = []
+    static func marks(of item: RoomListItem, invitationDecline: InvitationDeclineStatus? = nil, draft: Bool = false) -> [TrailingMark] {
+        var marks: [TrailingMark] = draft && item.standing == .member ? [.draft] : []
         if case .degraded = item.health {
             marks.append(.degraded)
         }
@@ -1242,6 +1259,7 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
         switch self {
         case .degraded: .exclamationmarkTriangle
         case .awaitingDecline: .clock
+        case .draft: .pencil
         case .notDelivered: .exclamationmarkCircleFill
         }
     }
@@ -1249,7 +1267,7 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
     /// The role on an unselected row.
     var role: ThemeColourRole {
         switch self {
-        case .degraded, .awaitingDecline: .listMeta
+        case .degraded, .awaitingDecline, .draft: .listMeta
         case .notDelivered: .listFailure
         }
     }

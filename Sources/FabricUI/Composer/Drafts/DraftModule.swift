@@ -289,6 +289,40 @@ nonisolated enum DraftAccountsQuery: StoreQuery {
     var module: SchemaModuleID { .uiDraft }
 }
 
+/// The rooms of one account with a draft in the room or any of its threads, leaving out a draft whose text a send
+/// already took (`draft_sent` holds the same sealed bytes), so the sidebar marks only unsent words (C-241).
+nonisolated enum DraftRoomsQuery: StoreQuery {
+    /// Each room once.
+    case ofAccount
+
+    /// The account's key bytes.
+    typealias Bindings = DraftAccountBinding
+    /// One room.
+    typealias Row = DraftRoomRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT DISTINCT d.room_id FROM draft AS d
+        LEFT JOIN draft_sent AS s ON s.account = d.account AND s.room_id = d.room_id AND s.thread = d.thread AND s.document = d.document
+        WHERE d.account = ?1 AND s.txn_id IS NULL
+        """
+    }
+    /// `uiDraft`.
+    var module: SchemaModuleID { .uiDraft }
+}
+
+/// One room with a draft.
+nonisolated struct DraftRoomRow: SQLRowDecodable, Sendable {
+    /// The room ID as stored.
+    let room: String
+
+    /// The text of column 0.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        room = try row.text(0)
+    }
+}
+
 /// An account key's bytes as the `account` column stores them.
 nonisolated struct DraftAccountBinding: SQLBindable {
     /// The bytes.
