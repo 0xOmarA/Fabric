@@ -169,6 +169,7 @@ final class DesignScene {
             switch presenter {
             case .quiet: QuietPresenter()
             case .denied: DeniedPresenter()
+            case .held(let presenter): presenter
             }
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(wire), presenter: notifications,
@@ -1082,6 +1083,8 @@ enum DesignScenePresenter {
     case quiet
     /// Denied in System Settings: the health tier "notifications not authorized".
     case denied
+    /// Waits for an explicit fixture answer, without asking macOS.
+    case held(HeldFirstRunPermission)
 }
 
 /// Where a scene's account stores live.

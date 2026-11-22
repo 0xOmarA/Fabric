@@ -1,10 +1,4 @@
-public import AppKit
-
-/// A top-origin document for the space browser and its Join All list.
-package final class FlippedFormDocument: NSView {
-    /// Coordinates start at the top of the scrolling content.
-    override package var isFlipped: Bool { true }
-}
+package import AppKit
 
 /// AppKit geometry shared by the space browser and its confirmation card.
 @MainActor
@@ -51,7 +45,7 @@ package enum SpaceBrowserLayout {
         in root: NSView, header: NSView, column: NSStackView, band: NSView, rule: NSView, action: NSView, windowSize: CGSize?
     ) -> NSScrollView {
         let scroll = scroller()
-        let document = FlippedFormDocument()
+        let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(column)
@@ -224,7 +218,7 @@ package enum SpaceJoinAllLayout {
         for row in rows.arrangedSubviews {
             row.heightAnchor.constraint(equalToConstant: rowHeight).isActive = true
         }
-        let document = FlippedFormDocument()
+        let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(rows)
         let scroll = SpaceBrowserLayout.scroller()

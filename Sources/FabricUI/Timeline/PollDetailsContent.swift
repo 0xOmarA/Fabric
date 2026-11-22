@@ -37,20 +37,20 @@ nonisolated package enum PollDetailsContent {
         spinner.contrast = ContrastSetting(appearance)
         let label = stateLabel(words, role: .popoverRow, colour: .fixed(.metaText), appearance: appearance)
         let body = ContentStateView(placement: .card, spokenText: words, illustration: spinner, details: [label])
-        return (body, PopoverListController.rowHeight * 2)
+        return (body, AppKitPopoverListView.rowHeight * 2)
     }
 
     /// An unavailable tally leaves an explanation in the open popover.
     @MainActor package static func empty(in appearance: DesignAppearance) -> (view: NSView, height: CGFloat) {
         let body = TextStateView(title: nil, body: L10n.pollDetailsEmpty(), appearance: appearance)
-        return (body, PopoverListController.rowHeight * 2)
+        return (body, AppKitPopoverListView.rowHeight * 2)
     }
 
     /// A failed read uses the same native retry as other content states.
     @MainActor package static func failed(in appearance: DesignAppearance, retry: @escaping () -> Void) -> (view: NSView, height: CGFloat) {
         let body = TextStateView(
             title: nil, body: L10n.pollDetailsFailed(), actions: [.tryAgain(perform: retry)], appearance: appearance)
-        return (body, PopoverListController.rowHeight * 3)
+        return (body, AppKitPopoverListView.rowHeight * 3)
     }
 
     /// `person`'s row: their name in the room, else their user ID.

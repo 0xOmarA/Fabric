@@ -3,6 +3,7 @@ package import FabricPresentation
 package import FabricRichText
 internal import FabricSync
 package import FabricTextLayout
+internal import Foundation
 internal import SwiftUI
 
 /// The text of timeline rows, measured and typeset off the main actor and cached on it (ES 1.7.8, 1.8.5).
@@ -10,7 +11,7 @@ internal import SwiftUI
 /// Message rows and echo rows carry text; every other row has a fixed height. A row's height is measured before the
 /// row is inserted, so `heightOfRow` is a cache lookup; its Core Text lines are typeset when the row is about to be
 /// drawn and kept in the prepared-text cache of the five most recent rooms. Both caches are keyed by
-/// `LayoutKey` (identity, content revision, width, style, open `details`), so an edit, a late decryption or a width
+/// `LayoutKey` (identity, content revision, width, style, open `details`, search words), so an edit, a late decryption or a width
 /// change can never reuse a stale layout.
 ///
 /// Its work is counted on `meter` (ES 1.10, ES-B2 to B4): the rows it measures and typesets, and the Core Text work the
@@ -81,7 +82,7 @@ package final class TimelineTextLayout {
 
     /// The text of a row that carries any: a message's document, an echo's body or a room change's sentence; nil for
     /// every other row, and for a file's echo, whose chip names the file as the placed row's card will.
-    package func textRow(for item: TimelineItem, width: LayoutWidth) -> TextRow? {
+    package func textRow(for item: TimelineItem, width: LayoutWidth, highlighting words: [String] = []) -> TextRow? {
         let document: RichDocument
         let identity: TimelineItemID
         switch (item.id, item.content) {
@@ -110,7 +111,7 @@ package final class TimelineTextLayout {
         let rowStyle = item.transcriptBodyRole == .messageNotice ? style.forNotice() : style
         let key = LayoutKey(
             item: identity, revision: ContentRevision(document, pills: pillTexts(of: item)), width: width, style: rowStyle.revision,
-            details: details(of: identity))
+            details: details(of: identity), highlightedWords: words)
         return TextRow(row: item.id, key: key, document: document, style: rowStyle)
     }
 
@@ -130,17 +131,19 @@ package final class TimelineTextLayout {
     }
 
     /// The text height of `item` at `width` when it is measured; nil when it carries no text or is not measured yet.
-    package func textHeight(of item: TimelineItem, in timeline: TimelineKey, width: LayoutWidth) -> Double? {
-        guard let row = textRow(for: item, width: width) else {
+    package func textHeight(of item: TimelineItem, in timeline: TimelineKey, width: LayoutWidth, highlighting words: [String] = []) -> Double? {
+        guard let row = textRow(for: item, width: width, highlighting: words) else {
             return nil
         }
         return heights.measurement(for: row.key, in: timeline)?.height
     }
 
     /// The text rows of `items` whose height is not cached at `width`.
-    package func unmeasured(_ items: [TimelineItem], in timeline: TimelineKey, width: LayoutWidth) -> [TextRow] {
+    package func unmeasured(
+        _ items: [TimelineItem], in timeline: TimelineKey, width: LayoutWidth, highlighting words: (TimelineItem) -> [String] = { _ in [] }
+    ) -> [TextRow] {
         items.compactMap { item in
-            guard let row = textRow(for: item, width: width), heights.measurement(for: row.key, in: timeline) == nil else {
+            guard let row = textRow(for: item, width: width, highlighting: words(item)), heights.measurement(for: row.key, in: timeline) == nil else {
                 return nil
             }
             return row
@@ -186,17 +189,21 @@ package final class TimelineTextLayout {
     }
 
     /// The typeset lines of `item` at `width`, when prepared.
-    package func preparedText(of item: TimelineItem, in timeline: TimelineKey, width: LayoutWidth) -> PreparedText? {
-        guard let row = textRow(for: item, width: width) else {
+    package func preparedText(
+        of item: TimelineItem, in timeline: TimelineKey, width: LayoutWidth, highlighting words: [String] = []
+    ) -> PreparedText? {
+        guard let row = textRow(for: item, width: width, highlighting: words) else {
             return nil
         }
         return prepared.text(for: row.key, in: timeline)
     }
 
     /// The text rows of `items` whose lines are not prepared at `width`.
-    package func unprepared(_ items: [TimelineItem], in timeline: TimelineKey, width: LayoutWidth) -> [TextRow] {
+    package func unprepared(
+        _ items: [TimelineItem], in timeline: TimelineKey, width: LayoutWidth, highlighting words: (TimelineItem) -> [String] = { _ in [] }
+    ) -> [TextRow] {
         items.compactMap { item in
-            guard let row = textRow(for: item, width: width), prepared.text(for: row.key, in: timeline) == nil else {
+            guard let row = textRow(for: item, width: width, highlighting: words(item)), prepared.text(for: row.key, in: timeline) == nil else {
                 return nil
             }
             return row
@@ -219,7 +226,20 @@ package final class TimelineTextLayout {
 
     /// The layout request of a row.
     private func request(for row: TextRow) -> LayoutRequest {
-        LayoutRequest(document: row.document, width: row.key.width, style: row.style, names: names, details: row.key.details)
+        let query = row.key.highlightedWords.joined(separator: " ")
+        let highlights: (@Sendable (String) -> [Range<Int>])?
+        if query.isEmpty {
+            highlights = nil
+        } else {
+            highlights = { text in
+                SearchSuggestionRules.matchedRanges(in: text, query: query).map { range in
+                    let span = NSRange(range, in: text)
+                    return span.location..<(span.location + span.length)
+                }
+            }
+        }
+        return LayoutRequest(
+            document: row.document, width: row.key.width, style: row.style, names: names, details: row.key.details, searchHighlights: highlights)
     }
 }
 

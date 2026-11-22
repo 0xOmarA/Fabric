@@ -97,7 +97,7 @@ struct SpaceBrowserGalleryTests {
     @MainActor
     private struct Sample {
         /// The illustrated browser document.
-        let page: FlippedFormDocument
+        let page: FlippedFormDocumentView
         /// The disclosure, which the list's hover chooses.
         let group: SpaceGroupDisclosure
         /// The room names when the confirmation is displayed.
@@ -105,7 +105,7 @@ struct SpaceBrowserGalleryTests {
 
         /// Wires the selected layout with fictional titles.
         init(state: State, appearance: NSAppearance) {
-            let page = FlippedFormDocument()
+            let page = FlippedFormDocumentView()
             self.page = page
             page.wantsLayer = true
             appearance.performAsCurrentDrawingAppearance {
@@ -114,7 +114,7 @@ struct SpaceBrowserGalleryTests {
             let title = Self.label("Conversations in Design")
             title.font = .boldSystemFont(ofSize: 18)
             let subtitle = Self.label("Example space on example.org")
-            let heading = FlippedFormDocument()
+            let heading = FlippedFormDocumentView()
             heading.translatesAutoresizingMaskIntoConstraints = false
             let close = Self.button("×")
             SpaceBrowserLayout.installHeader(in: heading, title: title, subtitle: subtitle, close: close, rule: Self.rule())
