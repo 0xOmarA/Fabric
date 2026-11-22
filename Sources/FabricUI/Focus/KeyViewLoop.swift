@@ -89,10 +89,6 @@ package enum KeyViewLoop {
         if let field = view as? NSTextField {
             return field.isEditable || field.isSelectable
         }
-        // A picture is a control only to AppKit's class tree: one that cannot be edited takes no keyboard focus.
-        if let image = view as? NSImageView {
-            return image.isEditable
-        }
         if view is NSControl {
             return true
         }
