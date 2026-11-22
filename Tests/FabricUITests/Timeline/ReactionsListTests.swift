@@ -198,6 +198,31 @@ struct ReactionsListTests {
         #expect(views.last?.accessibilityLabel()?.hasPrefix(L10n.actionsReactorYou()) == true)
     }
 
+    /// C-416: a person's row says when they reacted in the short form that fits: the time today, "Yesterday" the day
+    /// before, never the year and date that cut the time off.
+    @Test func reactionTimesAreShortAndRelative() throws {
+        // Arrange
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let times = TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US"))
+        let now = Date(timeIntervalSince1970: 1_700_049_600)
+        let reaction = ReactionItem(key: "🎉", count: 2, own: .none)
+        let list = ReactionsListController(reactions: [reaction], times: times, now: { now })
+        let today = ReactionListPerson(
+            user: try UserId("@tern:example.org"), label: .named(UserText("Tern")), isAccount: false, time: ServerInstant(milliseconds: 1_700_040_000_000))
+        let yesterday = ReactionListPerson(
+            user: try UserId("@wren:example.org"), label: .named(UserText("Wren")), isAccount: false, time: ServerInstant(milliseconds: 1_699_960_000_000))
+
+        // Act
+        list.show(.groups([ReactionListGroup(key: "🎉", people: [today, yesterday])]))
+        let shown = list.rows.compactMap { row -> String? in if case .person(_, _, let time) = row { time } else { nil } }
+
+        // Assert
+        #expect(shown.count == 2)
+        #expect(shown.first?.replacingOccurrences(of: "\u{202F}", with: " ") == "9:20 AM")
+        #expect(shown.last == "Yesterday")
+    }
+
     /// A pill names three people and then how many more: "and 2 others", in its card and its VoiceOver help.
     @Test func aPillNamesThreeAndThenHowManyOthers() {
         // Arrange
