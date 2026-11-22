@@ -47,13 +47,13 @@ struct DocumentWriter {
     /// Writes the whole document: an emoji-only message as one large paragraph in the emoji font, anything else
     /// block by block.
     mutating func write(_ document: RichDocument) {
-        switch EmojiClassifier.classify(document) {
-        case .emojiOnly:
+        if case .emojiOnly(let count) = EmojiClassifier.classify(document), count <= RichMessageTypography.largeEmojiLimit,
+            case .paragraph(let inlines)? = document.blocks.first {
             let font = FontKey(family: .emoji, weight: .regular, slant: .upright, size: metrics.largeEmojiSize)
             let attributes = TextAttributes.plain(font)
-            output.append(VisibleText.of(document), attributes)
-            output.closeParagraph(BlockContext.root(metrics).format(.text), separatorAttributes: attributes)
-        case .mixed:
+            self.inlines(inlines, attributes)
+            output.closeParagraph(BlockContext.root(metrics).format(.emojiOnly), separatorAttributes: attributes)
+        } else {
             blocks(document.blocks, in: .root(metrics))
         }
     }

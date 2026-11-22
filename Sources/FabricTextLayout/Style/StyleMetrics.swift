@@ -1,6 +1,16 @@
 internal import CoreGraphics
 internal import FabricRichText
 
+/// The default rich-message sizes shared by the layout engine and the app's text roles (DESIGN C41).
+package enum RichMessageTypography {
+    /// Large emoji sit on a dedicated text line when there are at most three.
+    package static let largeEmojiLimit = 3
+    /// The glyph point size and custom emote height at the standard transcript size.
+    package static let largeEmojiPointSize = 28.0
+    /// The exact line height at the standard transcript size.
+    package static let largeEmojiLineHeight = 34.0
+}
+
 /// Every size, indent, spacing and baked colour a layout uses, derived from one `StyleSheet`.
 ///
 /// Keeping the derivation in one place is what makes `StyleSheet.revision` a complete cache key: nothing else
@@ -16,22 +26,26 @@ struct StyleMetrics {
     /// size, rounded to the nearest half point. Code keeps Monaco's own line height.
     var lineHeight: Double { sheet.body?.lineHeight ?? (base * 22 / 15 * 2).rounded() / 2 }
 
-    /// The size of a heading: larger for higher levels, `h5` at body size and `h6` slightly smaller.
+    /// The C41 heading sizes in proportion to the chosen transcript scale.
     func headingSize(_ level: HeadingLevel) -> Double {
-        let scale: Double =
+        let standard: Double =
             switch level {
-            case .one: 1.6
-            case .two: 1.4
-            case .three: 1.25
-            case .four: 1.1
-            case .five: 1.0
-            case .six: 0.9
+            case .one: 18
+            case .two: 16
+            case .three: 15
+            case .four, .five, .six: 14
             }
-        return base * scale
+        return scaled(standard)
     }
 
     /// The size of an emoji-only message, which renders large with the system emoji font (ES 1.7.5).
-    var largeEmojiSize: Double { base * 2.5 }
+    var largeEmojiSize: Double { scaled(RichMessageTypography.largeEmojiPointSize) }
+
+    /// The line shared by oversized Unicode emoji and custom emotes.
+    var largeEmojiLineHeight: Double { scaled(RichMessageTypography.largeEmojiLineHeight) }
+
+    /// A design value at the chosen size, rounded to the same half point as a transcript role.
+    private func scaled(_ standard: Double) -> Double { (2 * standard * base / TextSize.standard.points).rounded() / 2 }
 
     /// The size of superscript and subscript text relative to the text around it.
     var scriptScale: Double { 0.75 }

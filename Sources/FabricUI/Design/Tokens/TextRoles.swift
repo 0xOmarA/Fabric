@@ -1,3 +1,4 @@
+internal import FabricTextLayout
 internal import QuartzCore
 
 // Generated from DESIGN.md 2.2 by the W14.16 token generator, then reviewed; `designTokensMatchTheSpecTables` reads
@@ -10,7 +11,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case senderName
     /// messageBody: 15 regular, line height 22 ([C41]; [SM30]).
     case messageBody
-    /// messageEmojiOnly: 32 regular, line height 40; one to three emoji or emotes and nothing else ([C41]; rich-content/024).
+    /// messageEmojiOnly: 28 regular, line height 34; one to three emoji or emotes and nothing else ([C41]; rich-content/024).
     case messageEmojiOnly
     /// messageEmote (m.emote): 15 regular italic, line height 22; the sender's display name is its first word ([C41]).
     case messageEmote
@@ -316,7 +317,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         switch self {
         case .senderName: TextStyle(15, .black, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(22))
         case .messageBody: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
-        case .messageEmojiOnly: TextStyle(32, .regular, scaling: .transcript, lineHeight: .exact(40))
+        case .messageEmojiOnly:
+            TextStyle(CGFloat(RichMessageTypography.largeEmojiPointSize), .regular, scaling: .transcript, lineHeight: .exact(CGFloat(RichMessageTypography.largeEmojiLineHeight)))
         case .messageEmote: TextStyle(15, .regular, slant: .italic, scaling: .transcript, lineHeight: .exact(22))
         case .messageNotice: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
         case .messageTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
