@@ -88,9 +88,9 @@ package enum FormHosting {
     /// step, and closed by `close`.
     package static func createRoom(
         _ model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil,
-        photos: (any SuggestionPhotos)? = nil, close: (() -> Void)? = nil
-    ) -> NSViewController {
-        CreateRoomSheetController(model: model, context: context, people: people, photos: photos, close: close)
+        photos: (any SuggestionPhotos)? = nil, spacePhotos: (any RoomAvatarImages)? = nil, close: (() -> Void)? = nil
+    ) -> CreateRoomSheetController {
+        CreateRoomSheetController(model: model, context: context, people: people, photos: photos, spacePhotos: spacePhotos, close: close)
     }
 
     /// Add People to the room or space `title` names, naming `server` while its user directory is read.

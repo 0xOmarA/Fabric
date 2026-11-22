@@ -19,7 +19,8 @@ struct SearchFacetPressTests {
 
         // Act
         let hit = try #require(row.hitTest(besideCheckbox) as? NSButton)
-        let actionEvents = hit.sendAction(on: .leftMouseUp)
+        let priorMask = hit.sendAction(on: .leftMouseUp)
+        let actionEvents = NSEvent.EventTypeMask(rawValue: .init(truncatingIfNeeded: priorMask))
         let beforeRelease = row.checkbox.state
         hit.performClick(nil)
 

@@ -72,7 +72,9 @@ package final class AppKitFormViewport: NSScrollView {
     /// The form never takes more than this fraction of the parent window's content height.
     private static let parentFraction: CGFloat = 0.8
     /// The scrolling column is measured independently from the title and actions.
-    private let column: NSStackView
+    private let column: NSStackView?
+    /// The natural height of a table placement, where AppKit lays out the document itself.
+    private let preferredTableHeight: CGFloat?
     /// The constraint recording the current viewport height.
     private var heightRule: NSLayoutConstraint?
     /// C67's non-scrolling height, measured from the containing sheet before it is shown.
@@ -80,17 +82,16 @@ package final class AppKitFormViewport: NSScrollView {
 
     /// An empty scrolling column with the spacing and sizing of its placement.
     package init(spacing: CGFloat = 0, sizing: Sizing = .fitParent, contents: Contents = .rows) {
-        column = AppKitFormLayout.column([], spacing: spacing)
+        let column = AppKitFormLayout.column([], spacing: spacing)
+        self.column = column
+        preferredTableHeight = nil
         fieldOverhang = contents == .fields ? RecipientSuggestionsSurface.overhang : 0
         fieldHalo = contents == .fields ? ComponentSlackFocus.halo : 0
         super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        drawsBackground = false
+        configureScroll()
         if contents == .fields {
             scrollerStyle = .overlay
         }
-        hasVerticalScroller = true
-        autohidesScrollers = true
         let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         documentView = document
@@ -105,10 +106,35 @@ package final class AppKitFormViewport: NSScrollView {
             column.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -fieldHalo)
         ])
         if case .fitParent = sizing {
-            let heightRule = heightAnchor.constraint(equalToConstant: 0)
-            heightRule.isActive = true
-            self.heightRule = heightRule
+            constrainHeight(0)
         }
+    }
+
+    /// A sheet viewport whose native table owns the full list of scrollable rows.
+    package init(table: NSTableView, preferredHeight: CGFloat) {
+        column = nil
+        preferredTableHeight = preferredHeight
+        fieldHalo = 0
+        fieldOverhang = 0
+        super.init(frame: .zero)
+        configureScroll()
+        documentView = table
+        constrainHeight(preferredHeight)
+    }
+
+    /// Uses the native scrolling affordances for the dialog's current content.
+    private func configureScroll() {
+        translatesAutoresizingMaskIntoConstraints = false
+        drawsBackground = false
+        hasVerticalScroller = true
+        autohidesScrollers = true
+    }
+
+    /// Installs the height that can shrink while the sheet keeps its title and actions.
+    private func constrainHeight(_ height: CGFloat) {
+        let rule = heightAnchor.constraint(equalToConstant: height)
+        rule.isActive = true
+        heightRule = rule
     }
 
     /// Result bodies are built from the current form's rows.
@@ -123,10 +149,11 @@ package final class AppKitFormViewport: NSScrollView {
     package var visibleHeight: CGFloat { heightRule?.constant ?? 0 }
 
     /// The mounted rows in the submitted order.
-    package var rows: [NSView] { column.arrangedSubviews }
+    package var rows: [NSView] { column?.arrangedSubviews ?? [] }
 
     /// Changes result views while keeping the current scroll position when it still exists.
     package func show(_ rows: [NSView], parentHeight: CGFloat) {
+        guard let column else { return }
         let origin = contentView.bounds.origin
         let old = column.arrangedSubviews
         for row in old where !rows.contains(where: { $0 === row }) {
@@ -142,11 +169,18 @@ package final class AppKitFormViewport: NSScrollView {
         reflectScrolledClipView(contentView)
     }
 
+    /// Measures the current visible chrome so a new wrapping notice takes room only from the viewport.
+    package func fit(in sheet: NSView, parentHeight: CGFloat) {
+        sheetChromeHeight = max(0, sheet.fittingSize.height - visibleHeight)
+        fit(inParent: parentHeight)
+    }
+
     /// Fits short results naturally and keeps the final row reachable when the body exceeds the available height.
     package func fit(inParent height: CGFloat) {
         guard let heightRule else { return }
         let available = max(0, floor(height * Self.parentFraction) - sheetChromeHeight)
-        let nextHeight = min(available, column.fittingSize.height + 2 * fieldHalo)
+        let naturalHeight = preferredTableHeight ?? ((column?.fittingSize.height ?? 0) + 2 * fieldHalo)
+        let nextHeight = min(available, naturalHeight)
         if nextHeight != heightRule.constant {
             heightRule.constant = nextHeight
         }

@@ -1,9 +1,13 @@
 import AppKit
 import FabricAPI
+import FabricAppRole
+import FabricNotify
 @testable import FabricAccount
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricPresentation
+import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestTime
@@ -135,6 +139,98 @@ struct SetupWindowRenders {
             #expect(InkMeasure.colours(in: centre, of: retried.pixels) > 2)
             #expect(Self.drawsInputError(retried.sidecar))
         }
+    }
+
+    /// The actual first-run host stays mounted during the simulated system question and reveals the account on Done.
+    @Test func firstRunNotificationAndWindowHandoffRender() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "setup")
+        let presenter = HeldFirstRunPermission()
+        let keyResult = HeldFirstRunRecovery()
+        let size = DesignSize(width: 760, height: 480)
+
+        // Act
+        let run = try await DesignScene.run(presenter: .held(presenter)) { scene in
+            let session = try await scene.signIn(keepingFirstRun: true)
+            let window = try #require(scene.composition.window)
+            let original = try #require(window.window)
+            let container = SignInContainer()
+            let account = session.surface.account
+            let reader = FirstRunReviewReader(pool: session.surface.readers)
+            await scene.operate("scene.presentFirstRunReview") {
+                window.firstRun?.finished()
+                let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
+                let security = SecurityModel(
+                    device: device, reader: reader, feed: session.surface.feed, scheduler: window.scheduler, time: scene.time.timeSource)
+                let actions = SecurityActionModel(
+                    account: account.key, gateway: keyResult, stages: UIAStageModel(time: scene.time.timeSource), time: scene.time.timeSource)
+                window.showForm(container)
+                _ = window.show(session: session, keepingSignIn: container)
+                let coordinator = FirstRunCoordinator(
+                    window: window, session: session, inline: container, securityModel: security, actionModel: actions)
+                window.firstRun = coordinator
+                coordinator.start()
+            }
+            try await scene.settle("the independent first run") { window.firstRun?.controller != nil }
+            let firstRun = try #require(window.firstRun?.controller)
+            let readFailure = try RenderKey(surface: "s23", state: "security-overview-failed-short", appearance: .light, size: size)
+            let securityError = try await scene.render(RenderRequest(key: readFailure), into: folder)
+            await reader.permitReads()
+            await scene.operate("scene.retryFirstRunSecurity") {
+                firstRun.perform(.tryAgain)
+            }
+            try await scene.settle("the supported recovery setup") { firstRun.step == .keepSafe }
+            await scene.operate("scene.makeFixtureRecoveryKey") {
+                firstRun.perform(.makeRecoveryKey)
+            }
+            try await scene.settle("the shown recovery key") { firstRun.holdsRecoveryKey }
+            await scene.operate("scene.confirmFixtureRecoveryKey") {
+                firstRun.pageView.field(.lastGroup)?.stringValue = HeldFirstRunRecovery.lastGroup
+                firstRun.pageView.onEdit(.lastGroup, HeldFirstRunRecovery.lastGroup)
+                firstRun.perform(.keyWasSaved)
+            }
+            let confirming = try RenderKey(surface: "s23", state: "saved-key-confirming", appearance: .light, size: Self.size)
+            let keyPending = try await scene.render(RenderRequest(key: confirming), into: folder)
+            await keyResult.refuse()
+            try await scene.settle("the refused saved-key confirmation") { firstRun.stage == .page && firstRun.page.notice != nil }
+            let failed = try RenderKey(surface: "s23", state: "saved-key-refused", appearance: .dark, size: Self.size)
+            let keyError = try await scene.render(RenderRequest(key: failed), into: folder)
+            await scene.operate("scene.continueFirstRunWithoutRecovery") {
+                firstRun.perform(.skipStep)
+                firstRun.perform(.turnOnNotifications)
+            }
+            let waitingKey = try RenderKey(surface: "s23", state: "notification-prompt-short", appearance: .light, size: size)
+            let waiting = try await scene.render(RenderRequest(key: waitingKey), into: folder)
+            await presenter.decline()
+            try await scene.settle("the separate background step") { firstRun.step == .loginItems }
+            let nextKey = try RenderKey(surface: "s23", state: "notification-answered-short", appearance: .dark, size: size)
+            let answer = try await scene.render(RenderRequest(key: nextKey), into: folder)
+            let corpus = DesignCorpus(scene: scene, session: session)
+            let room = try await corpus.createRoom(by: .ava, ["name": "First Run Review", "invite": [.string(CorpusPerson.noor.userID)]])
+            try await corpus.noorAccepts(room, named: false)
+            await scene.operate("scene.finishFirstRunReview") {
+                firstRun.perform(.skipStep)
+                firstRun.perform(.finish)
+            }
+            let sameWindow = window.window === original && window.session === session && window.signInPage == nil
+            let finalKey = try RenderKey(surface: "s23", state: "account-after-first-run-short", appearance: .light, size: size)
+            let final = try await scene.render(RenderRequest(key: finalKey), into: folder)
+            return (securityError, keyPending, keyError, waiting, answer, final, sameWindow)
+        }
+
+        // Assert
+        let (securityError, keyPending, keyError, waiting, answer, final, sameWindow) = run.value
+        #expect(sameWindow)
+        #expect(RenderedText.contains(SetupCopy.firstRunSecurityReadFailed, in: securityError.sidecar))
+        #expect(RenderedText.buttons(titled: SetupCopy.tryAgain, in: securityError.sidecar).count == 1)
+        #expect(RenderedText.contains(SetupCopy.recordingSavedKey, in: keyPending.sidecar))
+        #expect(RenderedText.contains(SecurityCopy.result(.failed(.internalFault)), in: keyError.sidecar))
+        #expect(RenderedText.buttons(titled: SetupCopy.continueButton, in: keyError.sidecar).count == 1)
+        #expect(RenderedText.contains(SetupCopy.awaitingNotificationPermission, in: waiting.sidecar))
+        #expect(RenderedText.contains(SetupCopy.loginItemsTitle, in: answer.sidecar))
+        #expect(RenderedText.contains(SetupCopy.notificationPermissionDeclined, in: answer.sidecar))
+        #expect(RenderedText.contains("First Run Review", in: final.sidecar))
+        #expect(!RenderedText.contains(SetupCopy.doneTitle, in: final.sidecar))
     }
 
     /// Every first-run page renders light and dark as Slack's onboarding step: the kicker over the numbered pages.
@@ -643,5 +739,93 @@ struct RefusingReauthentication: ReauthenticationBackend {
     /// Refuses.
     func reauthenticate(with method: ReauthMethod, observer: any SignInFinishObserver) async throws(ReauthFailure) -> ReauthOutcome {
         throw .signIn(.wrongCredentials)
+    }
+}
+
+
+/// A scene's permission request remains in an app-owned wait until the fixture answers it.
+actor HeldFirstRunPermission: NotificationPresenter {
+    /// The diagnosed permission before and after the fixture's answer.
+    private var reading = PresenterAuthorization.notDetermined
+    /// The one answer the fixture sends, including when the answer arrives before the consumer starts.
+    private let answer = TrackedStream<AuthorizationRequestOutcome>.makeStream(bufferingPolicy: .bufferingNewest(1))
+
+    /// The current fixture permission.
+    func authorization() async -> PresenterAuthorization { reading }
+
+    /// A tracked wait, without opening an operating-system prompt.
+    func requestAuthorization() async -> AuthorizationRequestOutcome {
+        for await value in answer.stream {
+            return value
+        }
+        return .abandoned
+    }
+
+    /// Declines the fixture request explicitly.
+    func decline() {
+        reading = .denied
+        answer.continuation.yield(.notGranted)
+    }
+
+    /// Nothing delivered.
+    func delivered() async throws(PresenterFailure) -> [DeliveredNotification] { [] }
+
+    /// No notification is posted.
+    func add(_ request: PresenterRequest) async throws(PresenterFailure) {}
+
+    /// Nothing to remove.
+    func remove(_ identifiers: [NotificationIdentifier]) async {}
+}
+
+
+/// Fails the first-run overview read until the fixture gives the real reader back.
+private actor FirstRunReviewReader: SnapshotReading {
+    /// The actual signed-in account's in-memory fixture readers.
+    private let pool: ReaderPool
+    /// Whether a read can reach those readers.
+    private var allowsReads = false
+
+    /// Starts with a busy local overview.
+    init(pool: ReaderPool) { self.pool = pool }
+
+    /// Allows the next Retry to run the production query.
+    func permitReads() { allowsReads = true }
+
+    /// Reads one snapshot or fails as a busy store would.
+    func read<Value: Sendable>(
+        _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
+    ) async throws(StoreFailure) -> Versioned<Value> {
+        guard allowsReads else { throw .busy }
+        return try await pool.read(body)
+    }
+}
+
+/// Creates the display fixture and holds the write that would record its confirmation.
+private actor HeldFirstRunRecovery: SecurityOperating {
+    /// The last group used by the confirmation field.
+    nonisolated static let lastGroup = "yzab"
+    /// The sample text the fake action returns.
+    nonisolated private static let displayed = "abcd efgh jkmn pqrs tuvw xyza bcde fghj kmnp qrst uvwx yzab"
+    /// The injected local result, delivered once the pending state has been photographed.
+    private let answer = TrackedStream<SecurityResult>.makeStream(bufferingPolicy: .bufferingNewest(1))
+
+    /// Returns the synthetic key and awaits the explicit result of its confirmation.
+    func perform(_ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder) async -> SecurityResult {
+        switch action {
+        case .setUpRecovery:
+            return .completed(.recoveryKeyCreated(RecoveryKeyText(Self.displayed)))
+        case .confirmRecoveryKeySaved:
+            for await result in answer.stream {
+                return result
+            }
+            return .failed(.internalFault)
+        default:
+            return .failed(.internalFault)
+        }
+    }
+
+    /// Refuses the fixture write after the pending frame.
+    func refuse() {
+        answer.continuation.yield(.failed(.internalFault))
     }
 }

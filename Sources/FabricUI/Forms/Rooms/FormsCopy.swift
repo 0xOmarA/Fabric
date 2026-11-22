@@ -202,15 +202,37 @@ nonisolated package enum FormsCopy {
     }
 
     /// The line under a join rule (3.17.2's table).
-    package static func joinRuleLine(_ rule: FormJoinRule, space: String?) -> String {
+    package static func joinRuleLine(_ rule: FormJoinRule, space: String?, moreSpaces: Bool = false) -> String {
         switch rule {
         case .invite: "People join when someone invites them."
-        case .restricted: space.map { "Members of \($0) can join without an invitation." } ?? "Members of the space can join without an invitation."
+        case .restricted:
+            moreSpaces ? "Members of the selected spaces can join without an invitation." :
+                space.map { "Members of \($0) can join without an invitation." } ?? "Members of the space can join without an invitation."
         case .knock: "Anyone can ask to join."
-        case .knockRestricted: space.map { "Members of \($0) can join. Anyone else can ask." } ?? "Members of the space can join. Anyone else can ask."
+        case .knockRestricted:
+            moreSpaces ? "Members of the selected spaces can join. Anyone else can ask." :
+                space.map { "Members of \($0) can join. Anyone else can ask." } ?? "Members of the space can join. Anyone else can ask."
         case .public: "Anyone who finds it can join."
         }
     }
+
+    /// The first allowed space and, when more were chosen, the remaining count.
+    package static func allowedSpaces(_ names: [String]) -> String? {
+        guard let first = names.first else { return nil }
+        return names.count == 1 ? first : "\(first) and \(names.count - 1) More"
+    }
+
+    /// The scoped fallback on a server that cannot create a room with a space rule.
+    package static func spaceRuleUnavailable(_ server: String, space: String) -> String {
+        let server = server.isEmpty ? "This server" : server
+        return "\(server) can't create conversations that only members of \(space) can join."
+    }
+
+    /// The action beside the allow list.
+    package static let addAllowedSpace = "Add a space"
+
+    /// The action on one selected space.
+    package static func removeAllowedSpace(_ name: String) -> String { "Remove \(name)" }
 
     // MARK: Add People (3.17.3)
 
@@ -330,6 +352,11 @@ nonisolated package enum FormsCopy {
         return space.isEmpty ? "Join \(rooms)?" : "Join \(rooms) in \(space)?"
     }
 
+    /// The footer's live count after the person confirms Join All.
+    package static func joiningRooms(remaining: Int) -> String {
+        remaining == 1 ? "Joining 1 more room…" : "Joining \(remaining) more rooms…"
+    }
+
     /// Join All's card while the space's remaining pages load.
     package static func findingEveryRoom(_ space: String) -> String {
         space.isEmpty ? "Finding every room in this space…" : "Finding every room in \(space)…"
@@ -339,6 +366,9 @@ nonisolated package enum FormsCopy {
     package static func joinAllLeavesAsking(_ names: [String]) -> String {
         "Not joined, as \(names.count == 1 ? "it takes" : "they take") a request to join: \(names.joined(separator: ", "))."
     }
+    /// Shown after a join is queued while membership is still pending.
+    package static let joinQueued = "Join queued"
+
     /// The space browser's title while the space's name is not known.
     package static let conversationsTitle = "Conversations"
     /// The empty space's title.

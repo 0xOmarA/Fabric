@@ -321,6 +321,10 @@ nonisolated package enum AuthCopy {
     package static let reauthResumed = "You are signed in again."
     /// Result when the device was replaced.
     package static let reauthReplaced = "The server no longer knows this device. Your old messages stay readable; sign in with a new device."
+    /// Names the account whose retired device the sign-in has just explained.
+    package static func reauthReplaced(for account: String) -> String {
+        "The server no longer knows this device for \(account). Your old messages stay readable. Sign in with a new device."
+    }
     /// Result when nothing is needed.
     package static let reauthNotNeeded = "This account does not need to sign in again."
 

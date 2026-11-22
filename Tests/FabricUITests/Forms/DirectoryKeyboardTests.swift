@@ -134,14 +134,14 @@ struct DirectoryKeyboardTests {
         // Act
         let loop = Self.loop(from: close, names: Self.names(rows: rows, search: nil, address: nil, chip: nil, header: header))
         window.makeFirstResponder(header)
-        let headerRing = !header.focusRing.isHidden
+        let headerRing = header.showsKeyboardFocus
         header.keyDown(with: Self.key(.downArrow, in: window))
         let firstRow = try checked(0, of: rows, "the directory's rows")
-        let onRow = (window.firstResponder === firstRow, Self.ring(of: firstRow), header.focusRing.isHidden)
+        let onRow = (window.firstResponder === firstRow, Self.ring(of: firstRow), !header.showsKeyboardFocus)
         firstRow.keyDown(with: Self.key(.upArrow, in: window))
         let backOnHeader = window.firstResponder === header
         header.keyDown(with: Self.key(.carriageReturn, in: window))
-        let collapsed = (page.roomRows.isEmpty, window.firstResponder === page.groupHeaderView, page.groupHeaderView.map { !$0.focusRing.isHidden })
+        let collapsed = (page.roomRows.isEmpty, window.firstResponder === page.groupHeaderView, page.groupHeaderView.map(\.showsKeyboardFocus))
         page.groupHeaderView?.keyDown(with: Self.key(.rightArrow, in: window))
         DirectoryPointerTests.apply(page, in: window)
         let expanded = page.roomRows.count

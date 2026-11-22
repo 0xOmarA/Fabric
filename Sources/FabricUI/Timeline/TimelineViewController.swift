@@ -126,6 +126,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
         }
     }
+    /// The account whose server publishes a usable support contact for resource-limited sends.
+    package var accountWithServerSupport: AccountKey? {
+        didSet {
+            if accountWithServerSupport != oldValue, isViewLoaded {
+                requestFrame()
+            }
+        }
+    }
+    /// Checks for published support when a shown message has a resource limit without an administrator link.
+    package var requestServerSupport: (TimelineKey) -> Void = { _ in }
     /// The presence of the one-to-one conversation's person, which the intro marks after their name (C29); the window
     /// sets it from the header's presence as each report arrives.
     package var introPresence: PresenceMark? {
@@ -141,7 +151,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// pointer first crossed into the transcript.
     var pointerOver: PointerPlace?
     /// Pending removal after the pointer leaves the row and action strip.
-    var hoverExit: Task<Void, Never>?
+    var hoverExit: ModelTask?
     /// Where the pointer was last reported, which the hover is decided again from when the message menu card goes.
     var pointerReport: PointerReport?
     /// The row views that took a hover look, weakly: the ones the hover takes it from again, never every loaded row.
@@ -422,7 +432,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.onKeyboardFocus = { [weak self] focus in
             self?.keyboardFocusChanged(focus)
         }
-        let container = TimelineContainerView()
+        let container = TimelineResizeHost()
         container.onEndLiveResize = { [weak self] in
             self?.requestFrame()
         }
@@ -704,13 +714,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 requestFrame()
             }
         }
+        let serverSupportAvailable = accountWithServerSupport == model.key.account
+        if !serverSupportAvailable, displayed != target, target.contains(where: { item in
+            guard case .outgoing(let echo) = item.content else { return false }
+            return SendingFixes.canUseServerSupport(echo)
+        }) {
+            requestServerSupport(model.key)
+        }
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
             introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies),
-            linkedRoom: model.key.room)
+            linkedRoom: model.key.room, serverSupportAvailable: serverSupportAvailable)
         guard let width = layoutWidth else {
             return
         }
@@ -1804,28 +1821,6 @@ nonisolated enum OriginalSeek: Sendable, Equatable {
     case byTheUser
     /// An update looks again.
     case again
-}
-
-/// The timeline's root view: it re-measures every row at the final width when a live resize ends (ES 1.8.5).
-final class TimelineContainerView: NSView {
-    /// Called when a live resize ends.
-    var onEndLiveResize: () -> Void = {}
-    /// Whether a live resize reached the view: from `viewWillStartLiveResize` until `viewDidEndLiveResize`, which AppKit
-    /// sends every view of a window resized by its edge. `inLiveResize` also answers for a split view's divider drag.
-    private(set) var liveResizing = false
-
-    /// Notes that a live resize started.
-    override func viewWillStartLiveResize() {
-        super.viewWillStartLiveResize()
-        liveResizing = true
-    }
-
-    /// Notes the end of a live resize and hands it to the controller.
-    override func viewDidEndLiveResize() {
-        super.viewDidEndLiveResize()
-        liveResizing = false
-        onEndLiveResize()
-    }
 }
 
 /// Counts of one timeline view, so tests check the update rules with numbers.

@@ -51,7 +51,7 @@ nonisolated package enum TimelineRowMetrics {
     /// Space above a failed message's line.
     package static let failureAbove: CGFloat = 4
     /// A failed message's line.
-    package static let failureHeight: CGFloat = 16
+    package static let failureHeight = DeliveryFeedbackLayout.lineHeight
     /// A quiet system row: removals, calls, collapsed runs of membership changes: 8 pt above and below a 20 pt line
     /// (`messages/013`, `008`). A single room change is a sender row (`TimelineRowKind.roomChange`).
     package static let compactHeight: CGFloat = 36
@@ -313,8 +313,8 @@ nonisolated package enum TimelineRowMetrics {
         if case .outgoing(let echo) = item.content, case .failure(let words) = SendingState(echo) {
             failure = words
         }
-        let extra = failure.map { TimelineRowLines.failureActionLines($0, fixes: SendingFixes.of(item), width: textWidth) } ?? 0
-        return failureAbove + CGFloat(extra + 1) * failureHeight
+        let height = failure.map { TimelineRowLines.deliveryLayout($0, fixes: SendingFixes.of(item), width: textWidth).height } ?? failureHeight
+        return failureAbove + height
     }
 
     /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's under its 36 pt

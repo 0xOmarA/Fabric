@@ -150,9 +150,7 @@ struct ScrollableFormGalleryTests {
     /// Saves the just-laid-out component for an offscreen review.
     private static func picture(_ view: NSView, size: CGSize, appearance: ComponentGalleryAppearance, name: String) throws -> NSBitmapImageRep {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
-        let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        let path = FileManager.default.temporaryDirectory.appending(path: "fabric-forms-2-scroll-\(name)-\(appearance).png")
-        try png.write(to: path)
+        try FrameGalleryPicture.write(bitmap, named: "fabric-forms-2-scroll-\(name)-\(appearance)")
         return bitmap
     }
 }

@@ -13,15 +13,17 @@ package enum MessageMediaTile {
     private static let wordsSize = CGSize(width: 120, height: 80)
     /// The vertical space allotted to a glyph or action.
     private static let glyphRow: CGFloat = 22
-    /// The two-line title's visible height and its native measurement proposal.
+    /// The two-line title's visible height.
     private static let titleHeight: CGFloat = 34
+    /// The two-line title's native measurement proposal.
     private static let titleProposal: CGFloat = 40
     /// The detail's native measurement proposal.
     private static let detailProposal: CGFloat = 20
     /// The gap between successive tile parts.
     private static let rowGap: CGFloat = 6
-    /// The video badge margin and height.
+    /// The video badge margin.
     private static let videoInset: CGFloat = 6
+    /// The video badge height.
     private static let videoBadgeHeight: CGFloat = 18
     /// The horizontal padding in a video badge.
     private static let videoBadgePadding: CGFloat = 12
@@ -135,9 +137,13 @@ package enum MessageMediaTile {
     }
 
     /// Places the animated-picture control at the lower corner of an unflipped tile.
-    package static func placeAnimationControl(_ control: NSButton, in bounds: CGRect) {
+    package static func placeAnimationControl(_ control: NSButton, in bounds: CGRect, picture: CGRect? = nil, rightToLeft: Bool = false) {
         let side = MessagePicturePlayButton.side
-        control.frame = CGRect(x: bounds.maxX - animationInset - side, y: animationInset, width: side, height: side)
+        let needed = side + 2 * animationInset
+        let edge = picture.flatMap { $0.width >= needed && $0.height >= needed ? $0 : nil } ?? bounds
+        let x = rightToLeft ? edge.minX + animationInset : edge.maxX - animationInset - side
+        control.frame = CGRect(x: min(max(bounds.minX, x), max(bounds.maxX - side, bounds.minX)),
+                               y: edge.minY + animationInset, width: side, height: side)
     }
 
     /// Centres the readable placeholder parts and keeps a compact action within narrow tiles.

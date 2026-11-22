@@ -25,9 +25,7 @@ struct AppKitFormSurfaceGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in surface })
-        let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        let name = "fabric-forms-2-field-\(appearance)-\(focused).png"
-        try png.write(to: FileManager.default.temporaryDirectory.appending(path: name))
+        try FrameGalleryPicture.write(bitmap, named: "fabric-forms-2-field-\(appearance)-\(focused)")
 
         // Assert
         #expect(surface.alignmentRect(forFrame: surface.frame).height == 92)

@@ -10,7 +10,7 @@ internal import FabricUI
 /// encrypted event shows its encrypted envelope; a redacted one its redacted form).
 ///
 /// ```swift
-/// let source = SourceWindowController(event: event, text: json)
+/// let source = SourceWindowController(event: event, account: account)
 /// source.showWindow(nil)
 /// ```
 package final class SourceWindowController: NSWindowController, NSWindowDelegate {
@@ -20,25 +20,66 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
     /// The event shown.
     package let event: String
     /// The text shown.
-    package let text: String
+    package var text: String {
+        switch result {
+        case .none: AppCopy.sourceReading
+        case .source(let document): document
+        case .notStored: AppCopy.sourceUnavailable
+        case .unreadable: AppCopy.sourceReadFailed
+        }
+    }
+    /// The last completed source read, nil while it is pending.
+    package private(set) var result: EventSourceReading?
+    /// The local read, supplied by the account's originating conversation.
+    var retry: (() -> Void)?
+    /// Whether this source window was dismissed before its read returned.
+    private(set) var ended = false
     /// The account whose store the event is in: the window closes when that account leaves.
     package let account: AccountKey
 
-    /// A window showing `text`, the source of `event` of `account`.
-    package init(event: String, text: String, account: AccountKey) {
+    /// A window for `event` of `account`, while the local source is read.
+    package init(event: String, account: AccountKey) {
         self.event = event
-        self.text = text
         self.account = account
         let title = AppCopy.sourceTitle(event)
-        let size = ReferenceWindow.sourceSize
-        let body = ReferenceTextView(text: text, title: title, font: FabricFont.font(.viewSource), size: size)
-        let window = ReferenceWindow.make(title: title, content: body, size: size)
+        let window = ReferenceWindow.make(title: title, content: Self.readingView(), size: ReferenceWindow.sourceSize)
         super.init(window: window)
         window.delegate = self
     }
 
+    /// Starts another local read of the same event, with an app-owned progress indication.
+    func beginReading() {
+        guard result != nil else { return }
+        result = nil
+        window?.contentView = Self.readingView()
+    }
+
+    /// The same progress view on the first read and every explicit retry.
+    private static func readingView() -> ReferenceSourceStatusView {
+        ReferenceSourceStatusView(text: AppCopy.sourceReading, font: FabricFont.font(.prefsDescription), waiting: true)
+    }
+
+    /// Installs the original JSON, a terminal missing explanation, or the retry offered for an unreadable store.
+    func show(_ result: EventSourceReading) {
+        guard !ended else { return }
+        self.result = result
+        switch result {
+        case .source(let source):
+            let size = window?.contentView?.bounds.size ?? ReferenceWindow.sourceSize
+            window?.contentView = ReferenceTextView(text: source, title: AppCopy.sourceTitle(event), font: FabricFont.font(.viewSource), size: size)
+        case .notStored:
+            window?.contentView = ReferenceSourceStatusView(text: text, font: FabricFont.font(.prefsDescription), waiting: false)
+        case .unreadable:
+            window?.contentView = ReferenceSourceStatusView(
+                text: text, font: FabricFont.font(.prefsDescription), waiting: false,
+                retry: (SetupCopy.tryAgain, { [weak self] in self?.retry?() }))
+        }
+    }
+
     /// The window closes: `closed` runs once.
     package func windowWillClose(_ notification: Notification) {
+        ended = true
+        retry = nil
         let closing = closed
         closed = {}
         closing()
@@ -50,11 +91,10 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
     }
 }
 
-
 /// Keeps the utility window next to its invoking conversation on the same physical display.
 nonisolated enum SourceWindowPlacement {
     /// An inset from the conversation's trailing edge for a newly opened reader.
-    private static let conversationInset: CGFloat = 24
+    private static let conversationInset = FabricMetric[.space24]
 
     /// Clamps a prior origin or the new conversation-relative origin into the display's visible frame.
     static func frame(size: CGSize, near conversation: CGRect, display: CGRect, previous: CGPoint?) -> CGRect {

@@ -1,34 +1,17 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 
-/// C66's popover list (owner W14.6), which Poll Details uses [C44]: 300 pt wide and at most 420 pt tall, scrolling past
-/// that; a 36 pt title row with the title in 13.5 pt Semibold; then groups 8 pt apart, each a 28 pt header (the group's
-/// name in 12.5 pt Semibold, its count trailing in `metaText`) over 28 pt rows of a 20 pt avatar, the name in 13 pt and a
-/// trailing detail in 12 pt `metaText`. It is content layer: the system's popover draws the glass. Escape closes it.
-///
-/// ```swift
-/// let list = PopoverListController(content: content, avatars: accountAvatars)
-/// presentation.showPollDetails(list, from: anchor)
-/// ```
+/// Supplies Poll Details with account portraits and the system popover's dismissal. The kit owns its list and title.
 package final class PopoverListController: NSViewController {
-    /// The list's width.
-    package static let width: CGFloat = 300
-    /// The tallest it grows before it scrolls.
-    package static let tallest: CGFloat = 420
-    /// The title row.
-    package static let titleRow: CGFloat = 36
-    /// A group's header and a person's row.
-    package static let rowHeight = CompactListRowVariant.poll.height
-    /// A person's avatar.
-    package static let avatarSide = CompactListRowVariant.pictureSide
-    /// Between two groups, and under the last.
-    package static let groupGap: CGFloat = 8
-    /// The leading and trailing inset.
-    static let inset: CGFloat = 12
-
     /// What the list shows.
-    package let content: PopoverListContent
+    package private(set) var content: PopoverListContent
+    /// The status that stands in for the groups.
+    private var feedback: AppKitPopoverListView.Feedback?
+    /// The shared list or status mounted inside the retained popover.
+    private var presented: AppKitPopoverListView?
+    /// The popover grows in place as its content changes.
+    package var resize: ((NSSize) -> Void)?
     /// The account's media source for the people listed here.
     private weak var avatars: (any RoomAvatarImages)?
     /// The picture views in row order, kept so closing the list ends their subscriptions.
@@ -38,7 +21,7 @@ package final class PopoverListController: NSViewController {
     /// Hears once that the popover closed, however it closed.
     package var onClose: (() -> Void)?
     /// Each line as laid out in the list's scrolling part, top first (tests read them).
-    package private(set) var lines: [PopoverListLine] = []
+    package var lines: [PopoverListLine] { presented?.lines ?? [] }
 
     /// A list of `content`, requesting each person's picture from `avatars`.
     package init(content: PopoverListContent, avatars: (any RoomAvatarImages)? = nil) {
@@ -52,66 +35,55 @@ package final class PopoverListController: NSViewController {
         nil
     }
 
-    /// The height of the groups, with the gap under the last.
-    package static func listHeight(of content: PopoverListContent) -> CGFloat {
-        content.groups.reduce(0) { height, group in height + rowHeight * CGFloat(1 + group.rows.count) + groupGap }
-    }
-
-    /// The popover's size: the title row over the groups, at most `tallest`.
+    /// The system popover asks for the size before loading its content view.
     package static func size(of content: PopoverListContent) -> NSSize {
-        NSSize(width: width, height: min(titleRow + listHeight(of: content), tallest))
+        AppKitPopoverListView.size(rowCounts: content.groups.map { $0.rows.count })
     }
 
-    /// The title over the scrolling groups.
+    /// The current size includes the status when it replaces the groups.
+    package var presentationSize: NSSize {
+        AppKitPopoverListView.size(rowCounts: content.groups.map { $0.rows.count }, feedbackHeight: feedback?.height)
+    }
+
+    /// Replaces the displayed state while the same popover stays mounted.
+    package func show(_ content: PopoverListContent, feedback: (view: NSView, height: CGFloat)? = nil) {
+        self.content = content
+        self.feedback = feedback.map { AppKitPopoverListView.Feedback(view: $0.view, height: $0.height) }
+        guard isViewLoaded else { return }
+        releaseAvatars()
+        avatarViews.removeAll()
+        presented?.removeFromSuperview()
+        render(in: view)
+        resize?(presentationSize)
+    }
+
+    /// Places the current state in the retained popover root.
     override package func loadView() {
-        let size = Self.size(of: content)
-        let root = NSView(frame: NSRect(origin: .zero, size: size))
-        let title = Self.label(content.title, role: .popoverTitle, colour: .bodyText)
-        title.frame = NSRect(x: Self.inset, y: size.height - Self.titleRow, width: Self.width - 2 * Self.inset, height: Self.titleRow)
-        Self.centre(title, in: title.frame)
-        title.setVoiceOverRole(.staticText)
-        root.addSubview(title)
-        let document = PopoverListDocument(frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.listHeight(of: content)))
-        var y: CGFloat = 0
-        for group in content.groups {
-            let header = NSRect(x: 0, y: y, width: Self.width, height: Self.rowHeight)
-            let count = String(group.count)
-            let heading = CompactListRowView(variant: .poll, role: .group, spoken: "\(group.title), \(group.count)")
-            Self.show(group.title, role: .popoverGroup, ink: .bodyText, in: heading.title)
-            Self.show(count, role: .popoverGroup, ink: .metaText, in: heading.detail)
-            heading.frame = header
-            document.addSubview(heading)
-            lines.append(PopoverListLine(kind: .group(group.title, group.count), frame: header))
-            y += Self.rowHeight
-            for person in group.rows {
-                let row = NSRect(x: 0, y: y, width: Self.width, height: Self.rowHeight)
-                let avatar = AvatarView(side: Self.avatarSide, surface: .card)
+        let root = NSView(frame: NSRect(origin: .zero, size: presentationSize))
+        render(in: root)
+        view = root
+    }
+
+    /// Binds the account portraits and semantic type to the shared list.
+    private func render(in root: NSView) {
+        let groups = (feedback == nil ? content.groups : []).map { group in
+            AppKitPopoverListView.Group(title: group.title, count: group.count, rows: group.rows.map { person in
+                let avatar = AvatarView(side: AppKitPopoverListView.avatarSide, surface: .card)
                 let fallback: AvatarContent = (try? UserId(person.user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown
                 avatar.show(fallback, photo: person.photo, from: avatars)
                 avatarViews.append(avatar)
-                let spoken = [person.name, person.detail].compactMap(\.self).joined(separator: ", ")
-                let entry = CompactListRowView(variant: .poll, leading: avatar, spoken: spoken)
-                Self.show(person.name, role: .popoverRow, ink: .bodyText, in: entry.title)
-                if let detail = person.detail {
-                    Self.show(detail, role: .popoverDetail, ink: .metaText, in: entry.detail)
-                } else {
-                    entry.detail.isHidden = true
-                }
-                entry.frame = row
-                document.addSubview(entry)
-                lines.append(PopoverListLine(kind: .person(person.name), frame: row))
-                y += Self.rowHeight
-            }
-            y += Self.groupGap
+                return AppKitPopoverListView.Person(name: person.name, detail: person.detail, avatar: avatar)
+            })
         }
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: Self.width, height: size.height - Self.titleRow))
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.documentView = document
-        root.addSubview(scroll)
-        preferredContentSize = size
-        view = root
+        let look = AppKitPopoverListView.Look(
+            fonts: (FabricFont.font(.popoverTitle), FabricFont.font(.popoverGroup),
+                    FabricFont.font(.popoverRow), FabricFont.font(.popoverDetail)),
+            body: FabricColor.color(.bodyText), metadata: FabricColor.color(.metaText))
+        let list = AppKitPopoverListView(title: content.title, groups: groups, look: look, feedback: feedback)
+        root.setFrameSize(list.frame.size)
+        preferredContentSize = list.frame.size
+        root.addSubview(list)
+        presented = list
     }
 
     /// Escape closes the popover.
@@ -127,42 +99,18 @@ package final class PopoverListController: NSViewController {
 
     /// Tells the owner once that the list closed.
     package func closed() {
-        for avatar in avatarViews {
-            avatar.show(.personNotKnown)
-        }
+        releaseAvatars()
+        resize = nil
         let close = onClose
         onClose = nil
         close?()
     }
 
-    /// A one-line label of `role` in `colour`.
-    private static func label(_ text: String, role: TextRole, colour: ColourRole) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = FabricFont.font(role)
-        label.textColor = FabricColor.color(colour)
-        label.lineBreakMode = .byTruncatingTail
-        label.maximumNumberOfLines = 1
-        return label
-    }
-
-    /// Uses the existing fonts and ink for a label in the compact kit row.
-    private static func show(_ text: String, role: TextRole, ink: ColourRole, in label: NSTextField) {
-        label.stringValue = text
-        label.font = FabricFont.font(role)
-        label.textColor = FabricColor.color(ink)
-    }
-
-    /// Centres `label`'s one line in `box`.
-    private static func centre(_ label: NSTextField, in box: NSRect) {
-        label.frame = NSRect(x: box.minX, y: box.midY - 9, width: box.width, height: 18)
-    }
-}
-
-/// The list's scrolling part, drawn from the top.
-private final class PopoverListDocument: NSView {
-    /// Drawn from the top.
-    override var isFlipped: Bool {
-        true
+    /// Ends media interest before replacing or dismissing the rows.
+    private func releaseAvatars() {
+        for avatar in avatarViews {
+            avatar.show(.personNotKnown)
+        }
     }
 }
 
@@ -215,20 +163,4 @@ nonisolated package struct PopoverListRow: Equatable {
         self.photo = photo
         self.detail = detail
     }
-}
-
-/// One line of a laid-out popover list.
-nonisolated package struct PopoverListLine: Equatable {
-    /// What the line is.
-    package enum Kind: Equatable {
-        /// A group's header, with its name and count.
-        case group(String, Int)
-        /// A person's row, with their name.
-        case person(String)
-    }
-
-    /// What the line is.
-    package let kind: Kind
-    /// Its frame in the scrolling part.
-    package let frame: NSRect
 }

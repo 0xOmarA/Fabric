@@ -25,6 +25,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ContactFindMeCompositionTests {
+    /// A started challenge whose code returns to the test transport.
+    private static let contactChallenge = #"{"sid":"mail","submit_url":"https://offline.invalid/_matrix/client/unstable/add_threepid/email/submit_token"}"#
+
     /// A held resend refuses duplicate writes and a refusal returns to the same code.
     @Test func refusedResendKeepsItsCodeAndDisablesBothCompetingActions() async throws {
         // Arrange
@@ -34,7 +37,7 @@ struct ContactFindMeCompositionTests {
         let tokens = "/_matrix/client/v3/account/3pid/email/requestToken"
         let verify = "/_matrix/client/unstable/add_threepid/email/submit_token"
         let key = open.account.key
-        transport.answer(.post, tokens, status: 200, body: #"{"sid":"mail","submit_url":"https://offline.invalid/_matrix/client/unstable/add_threepid/email/submit_token"}"#)
+        transport.answer(.post, tokens, status: 200, body: Self.contactChallenge)
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
         _ = panes.view(for: .account(key, tab: .accountInformation))

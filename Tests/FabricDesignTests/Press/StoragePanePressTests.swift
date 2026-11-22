@@ -2,6 +2,8 @@ import AppKit
 import FabricCore
 import FabricPresentation
 import FabricRuntime
+import FabricStore
+import FabricTestHarness
 import FabricTestTime
 import FabricUI
 import Foundation
@@ -44,7 +46,7 @@ struct StoragePanePressTests {
     }
 
     /// Each active main-window storage problem leads to the same C37 text and action above the first section.
-    @Test(arguments: [StorageProblem.full, .corrupt, .readOnly], [NSAppearance.Name.aqua, .darkAqua])
+    @Test(arguments: [StorageProblem.full, .corrupt, .readOnly(.first)], [NSAppearance.Name.aqua, .darkAqua])
     func storageBannerRepeatsInTheStoragePane(problem: StorageProblem, appearance: NSAppearance.Name) throws {
         // Arrange
         DrawnTextReader.enable()

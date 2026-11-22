@@ -631,12 +631,20 @@ extension SheetPrompts {
             question: PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkApply(), cancel: AppCopy.cancel, reach: .onlyHere),
             fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: text.isEmpty ? 0 : 1)
         _ = sheet.view
+        let validate = { (text: String) in (try? LinkURL(text)) == nil ? L10n.composerLinkInvalid() : nil }
+        var rejectedAddress = false
         sheet.confirms = { sheet in
-            guard (try? LinkURL(address.field.stringValue)) != nil else {
-                sheet.showError(L10n.composerLinkInvalid())
-                return false
+            guard let refusal = validate(address.field.stringValue) else {
+                return true
             }
-            return true
+            rejectedAddress = true
+            sheet.showError(refusal)
+            return false
+        }
+        address.onChange = { [weak sheet] text in
+            if rejectedAddress {
+                sheet?.updateFieldError(validate(text))
+            }
         }
         for box in [words, address] {
             box.onReturn = { [weak sheet] in

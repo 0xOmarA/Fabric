@@ -37,6 +37,12 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     package let declineButton = ComposerBarButton(title: AppCopy.declineInvite, forward: false)
     /// Block… (ignore whoever sent the invite, which hides every invitation they send, and decline it; hostile-input B17).
     package let blockButton = ComposerBarButton(title: L10n.invitationBlock(), forward: false)
+    /// Retries only the failed block before attempting the dependent decline.
+    private let retryBlockButton = ComposerBarButton(title: InvitationBlockDecision.retryBlockTitle, forward: false)
+    /// Declines the invitation after the person explicitly chooses to leave the inviter unblocked.
+    private let declineWithoutBlockingButton = ComposerBarButton(title: InvitationBlockDecision.declineWithoutBlockingTitle, forward: false)
+    /// Retries only the failed decline.
+    private let retryDeclineButton = ComposerBarButton(title: InvitationBlockDecision.retryDeclineTitle, forward: false)
     /// Ask Again (a refused request's new request, written in the popover it opens): the bar's forward action.
     package let askAgainButton = ComposerBarButton(title: FormsCopy.askAgain, forward: true)
     /// Go to New Room (a replaced room's successor the account is in): the bar's forward action, which sends nothing.
@@ -68,7 +74,8 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     package private(set) var isAccepting = false
     /// The stable order of the room's actions.
     private var orderedButtons: [(StandingBarButton, ComposerBarButton)] {
-        [(.decline, declineButton), (.block, blockButton), (.accept, acceptButton), (.askAgain, askAgainButton),
+        [(.decline, declineButton), (.block, blockButton), (.accept, acceptButton),
+         (.declineWithoutBlocking, declineWithoutBlockingButton), (.retryBlock, retryBlockButton), (.retryDecline, retryDeclineButton), (.askAgain, askAgainButton),
          (.cancelRequest, cancelRequestButton), (.forget, forgetButton), (.removeFromList, removeButton),
          (.rejoin, rejoinButton), (.askToJoin, askToJoinButton), (.goToNewRoom, goToNewRoomButton), (.joinNewRoom, joinNewRoomButton),
          (.keepUnencrypted, keepUnencryptedButton), (.retryEncryption, retryEncryptionButton)]
@@ -77,7 +84,7 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     /// A bar whose buttons do `actions`.
     package init(actions: RoomStandingActions) {
         self.actions = actions
-        super.init(font: FabricFont.font(size: 14, weight: .regular, design: .standard), ink: FabricColor.color(.glassLabel))
+        super.init(font: FabricFont.font(size: RoomStatusStrip.captionFontSize, weight: .regular, design: .standard), ink: FabricColor.color(.glassLabel))
         acceptButton.target = self
         acceptButton.action = #selector(accept(_:))
         declineButton.target = self
@@ -85,6 +92,15 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         blockButton.target = self
         blockButton.action = #selector(block(_:))
         blockButton.hasDestructiveAction = true
+        retryBlockButton.target = self
+        retryBlockButton.action = #selector(retryBlock(_:))
+        retryBlockButton.hasDestructiveAction = true
+        declineWithoutBlockingButton.target = self
+        declineWithoutBlockingButton.action = #selector(declineWithoutBlocking(_:))
+        declineWithoutBlockingButton.hasDestructiveAction = true
+        retryDeclineButton.target = self
+        retryDeclineButton.action = #selector(retryDecline(_:))
+        retryDeclineButton.hasDestructiveAction = true
         askAgainButton.target = self
         askAgainButton.action = #selector(askAgain(_:))
         goToNewRoomButton.target = self
@@ -196,9 +212,30 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         let text = isAccepting ? L10n.timelineWaitingJoin() : content.line
         let invitation = isAccepting ? nil : content.invitation
         let controls = orderedButtons.compactMap { action, button in content.buttons.contains(action) ? button as NSButton : nil }
-        let pendingGlyph = content.pending ? FabricSymbol.image(SymbolUse(.clock, 16)) : nil
+        let glyph: NSImage?
+        if content.refusal {
+            glyph = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, RoomStatusStrip.refusalMarkSize))?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [FabricColor.color(.glassSecondary)]))
+        } else {
+            glyph = content.pending ? FabricSymbol.image(SymbolUse(.clock, RoomStatusStrip.pendingMarkSize)) : nil
+        }
         showCaption(text, styled: invitation?.attributed(), expands: invitation?.hasNotes == true, actions: controls,
-                    pendingGlyph: pendingGlyph, actionsEnabled: !isAccepting)
+                    glyph: glyph, actionsEnabled: !isAccepting, refusal: content.refusal)
+    }
+
+    /// The held invitation's progress or refusal with only the actions that are still available.
+    static func invitationDecision(_ decision: InvitationBlockDecision, canBlock: Bool, canDecline: Bool) -> StandingBarContent {
+        var buttons: Set<StandingBarButton> = []
+        switch decision {
+        case .blocking, .declining:
+            break
+        case .blockRefused:
+            if canBlock { buttons.insert(.retryBlock) }
+            if canDecline { buttons.insert(.declineWithoutBlocking) }
+        case .declineRefused(_, _, let reason):
+            if canDecline, reason != .serverNoticeRoom { buttons.insert(.retryDecline) }
+        }
+        return StandingBarContent(line: decision.sentence, buttons: buttons, pending: decision.pending, refusal: !decision.pending)
     }
 
     /// Accept disables the membership choices until the join settles.
@@ -237,6 +274,21 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         if !isAccepting {
             actions.block()
         }
+    }
+
+    /// Try Again on the failed block.
+    @objc private func retryBlock(_ sender: Any?) {
+        if shown.buttons.contains(.retryBlock) { actions.retryBlock() }
+    }
+
+    /// The separate decision to decline after a refusal to block.
+    @objc private func declineWithoutBlocking(_ sender: Any?) {
+        if shown.buttons.contains(.declineWithoutBlocking) { actions.declineWithoutBlocking() }
+    }
+
+    /// Retries the decline after the block has settled.
+    @objc private func retryDecline(_ sender: Any?) {
+        if shown.buttons.contains(.retryDecline) { actions.retryDecline() }
     }
 
     /// Ask Again: the request popover under the button.
@@ -308,12 +360,15 @@ package struct StandingBarContent: Equatable {
     package let invitation: InvitationCaption?
     /// Whether the row shows the pending membership mark.
     package let pending: Bool
+    /// Whether the finished operation needs its explanation and actions on separate lines.
+    package let refusal: Bool
 
     /// Content from its parts.
-    package init(line: String, buttons: Set<StandingBarButton>, pending: Bool = false) {
+    package init(line: String, buttons: Set<StandingBarButton>, pending: Bool = false, refusal: Bool = false) {
         self.line = line
         self.buttons = buttons
         self.pending = pending
+        self.refusal = refusal
         invitation = nil
     }
 
@@ -322,7 +377,7 @@ package struct StandingBarContent: Equatable {
         var buttons = self.buttons
         buttons.remove(button)
         guard let invitation else {
-            return StandingBarContent(line: line, buttons: buttons, pending: pending)
+            return StandingBarContent(line: line, buttons: buttons, pending: pending, refusal: refusal)
         }
         return StandingBarContent(invitation: invitation, buttons: buttons)
     }
@@ -333,6 +388,7 @@ package struct StandingBarContent: Equatable {
         self.buttons = buttons
         self.invitation = invitation
         pending = false
+        refusal = false
     }
 }
 
@@ -382,37 +438,20 @@ package struct InvitationCaption: Equatable {
         [caption] + [warning, firstContact ? L10n.invitationFirstContact() : nil].compactMap { $0 }
     }
 
-    /// The lines as the bar draws them: the caption in 14 pt with the name Semibold and the ID in the secondary colour;
-    /// the warning after `exclamationmark.triangle.fill` in `warningGlyph`, and the first-contact line, in 13 pt.
+    /// Resolves the invitation copy and appearance roles for the strip.
     @MainActor
     package func attributed() -> NSAttributedString {
-        let label = FabricColor.color(.glassLabel)
-        let secondary = FabricColor.color(.glassSecondary)
-        let text = NSMutableAttributedString(string: caption, attributes: [.font: FabricFont.font(size: 14, weight: .regular, design: .standard), .foregroundColor: label])
-        let whole = caption as NSString
-        if let name = InviterText.shownName(of: inviter) {
-            let range = whole.range(of: name)
-            if range.location != NSNotFound {
-                text.addAttribute(.font, value: FabricFont.font(size: 14, weight: .semibold, design: .standard), range: range)
-            }
-        }
-        let id = whole.range(of: inviter.user.rawValue, options: .backwards)
-        if id.location != NSNotFound {
-            text.addAttribute(.foregroundColor, value: secondary, range: id)
-        }
-        let note = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        if let warning {
-            text.append(NSAttributedString(string: "\n"))
-            let glyph = NSTextAttachment()
-            glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 12))?
-                .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [FabricColor.color(.warningGlyph)]))
-            text.append(NSAttributedString(attachment: glyph))
-            text.append(NSAttributedString(string: " " + warning, attributes: [.font: note, .foregroundColor: label]))
-        }
-        if firstContact {
-            text.append(NSAttributedString(string: "\n" + L10n.invitationFirstContact(), attributes: [.font: note, .foregroundColor: secondary]))
-        }
-        return text
+        let warningGlyph = warning == nil ? nil : FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, RoomStatusStrip.invitationWarningSize))?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [FabricColor.color(.warningGlyph)]))
+        return RoomStatusStrip.invitationCaption(
+            caption, name: InviterText.shownName(of: inviter), identifier: inviter.user.rawValue,
+            warning: warning, firstContact: firstContact ? L10n.invitationFirstContact() : nil,
+            fonts: (
+                caption: FabricFont.font(size: RoomStatusStrip.captionFontSize, weight: .regular, design: .standard),
+                name: FabricFont.font(size: RoomStatusStrip.captionFontSize, weight: .semibold, design: .standard),
+                note: FabricFont.font(size: RoomStatusStrip.invitationNoteFontSize, weight: .regular, design: .standard)
+            ),
+            inks: (label: FabricColor.color(.glassLabel), secondary: FabricColor.color(.glassSecondary)), warningGlyph: warningGlyph)
     }
 }
 
@@ -424,6 +463,12 @@ package enum StandingBarButton: Hashable {
     case decline
     /// Block whoever sent the invite, and decline it.
     case block
+    /// Try the block again after a refusal.
+    case retryBlock
+    /// Decline the invitation without another block attempt.
+    case declineWithoutBlocking
+    /// Try the outstanding decline again.
+    case retryDecline
     /// Ask to join again after a refused request.
     case askAgain
     /// Withdraw an awaiting request.
@@ -463,6 +508,12 @@ package struct RoomStandingActions {
     package let decline: () -> Void
     /// Asks, then blocks whoever sent the invite and declines it.
     package let block: () -> Void
+    /// Retries the unsuccessful block.
+    let retryBlock: () -> Void
+    /// Declines the invitation without blocking its sender.
+    let declineWithoutBlocking: () -> Void
+    /// Retries the unsuccessful decline.
+    let retryDecline: () -> Void
     /// Opens a refused request's new request under the given button.
     package let askAgain: (NSView) -> Void
     /// Withdraws a pending request.
@@ -485,6 +536,7 @@ package struct RoomStandingActions {
     /// Actions from their closures.
     package init(
         accept: @escaping (@escaping @MainActor () -> Void) -> Void, decline: @escaping () -> Void, block: @escaping () -> Void = {},
+        retryBlock: @escaping () -> Void = {}, declineWithoutBlocking: @escaping () -> Void = {}, retryDecline: @escaping () -> Void = {},
         askAgain: @escaping (NSView) -> Void = { _ in }, goToNewRoom: @escaping () -> Void = {}, joinNewRoom: @escaping () -> Void = {},
         cancelRequest: @escaping () -> Void = {}, rejoin: @escaping () -> Void = {}, askToJoin: @escaping (NSView) -> Void = { _ in },
         heldListAction: @escaping (HeldRoomListAction) -> Void = { _ in }, retryEncryption: @escaping () -> Void = {}, keepUnencrypted: @escaping () -> Void = {}
@@ -492,6 +544,9 @@ package struct RoomStandingActions {
         self.accept = accept
         self.decline = decline
         self.block = block
+        self.retryBlock = retryBlock
+        self.declineWithoutBlocking = declineWithoutBlocking
+        self.retryDecline = retryDecline
         self.askAgain = askAgain
         self.goToNewRoom = goToNewRoom
         self.joinNewRoom = joinNewRoom

@@ -264,12 +264,18 @@ package final class PromptSheet: FormSheetController {
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let refusal = inputRule?(value)
         confirmButton?.isEnabled = refusal == nil
-        if let refusal, edited || !value.isEmpty {
-            if errorLabel?.isHidden == true || errorLabel?.stringValue != refusal {
-                showError(refusal)
+        updateFieldError(edited || !value.isEmpty ? refusal : nil)
+    }
+
+    /// Updates an existing field's validation without replacing the field or its active editor.
+    package func updateFieldError(_ message: String?) {
+        guard let errorLabel else { return }
+        if let message {
+            if errorLabel.isHidden || errorLabel.stringValue != message {
+                showError(message)
             }
-        } else {
-            errorLabel?.isHidden = true
+        } else if !errorLabel.isHidden {
+            errorLabel.isHidden = true
             view.layoutSubtreeIfNeeded()
         }
     }

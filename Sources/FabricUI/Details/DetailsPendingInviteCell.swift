@@ -59,8 +59,7 @@ final class DetailsPendingInviteCell: NSView {
         revoke.target = self
         revoke.action = #selector(revokeClicked(_:))
         revoke.isHidden = !invite.revocable
-        revoke.setVoiceOverLabel(L10n.detailsRevokeInviteOf(name: invite.name))
-        revoke.toolTip = revoke.accessibilityLabel()
+        showRevoking(false)
         // The cell's separate native target reads the invitation once and leaves Revoke reachable on its own.
         let target = RowPressTarget()
         target.install(in: self)
@@ -70,6 +69,20 @@ final class DetailsPendingInviteCell: NSView {
 
     /// Rows are built around their current invitation.
     required init?(coder: NSCoder) { nil }
+
+    /// Shows the held operation with the same native action and row.
+    func showRevoking(_ revoking: Bool) {
+        let host = revoking ? FormKit.window(of: revoke) : nil
+        let hadFocus = host?.firstResponder === revoke
+        revoke.isEnabled = !revoking && invite.revocable
+        if hadFocus {
+            host?.selectKeyView(following: revoke)
+        }
+        revoke.label = revoking ? L10n.detailsRevokingInvitation() : L10n.detailsRevokeInvite()
+        revoke.setVoiceOverLabel(revoking ? L10n.detailsRevokingInvitation() : L10n.detailsRevokeInviteOf(name: invite.name))
+        revoke.toolTip = revoke.accessibilityLabel()
+        needsLayout = true
+    }
 
     /// Runs the existing revocation action.
     @objc private func revokeClicked(_ sender: Any?) { revoked() }

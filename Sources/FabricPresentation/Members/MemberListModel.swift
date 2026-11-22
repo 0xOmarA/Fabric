@@ -364,14 +364,17 @@ nonisolated package struct MemberListItem: Sendable, Identifiable, Equatable {
         requestReason = row.requestReason
     }
 
-    /// An item of these parts.
-    package init(id: UserId, membership: Membership, label: SenderLabel, avatar: RoomAvatar) {
-        requestedAt = nil
-        requestReason = nil
+    /// An item of these parts, with the original time and reason for a request to join when available.
+    package init(
+        id: UserId, membership: Membership, label: SenderLabel, avatar: RoomAvatar,
+        requestedAt: ServerInstant? = nil, requestReason: UserText? = nil
+    ) {
         self.id = id
         self.membership = membership
         self.label = label
         self.avatar = avatar
+        self.requestedAt = requestedAt
+        self.requestReason = requestReason
     }
 }
 

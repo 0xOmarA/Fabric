@@ -38,6 +38,8 @@ struct SidebarVerdictGalleryTests {
 
         // Assert
         #expect(label.frame.minY == 24)
+        #expect(GalleryInk.bands(of: label) == 1)
+        #expect(GalleryInk.trailingExtent(of: label) >= label.frame.width - 12)
         #expect(status.accessibilityLabel() == heading.string)
         if mayBrowse {
             let button = try #require(status.button)

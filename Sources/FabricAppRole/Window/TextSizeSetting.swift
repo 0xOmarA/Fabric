@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricMedia
 package import FabricTextLayout
 package import FabricPresentation
@@ -55,8 +55,12 @@ nonisolated package enum TextSizeStep: Sendable, Equatable {
 /// beside the window's autosaved frame, so they survive a damaged `ui.sqlite`; tests keep them in memory.
 @MainActor
 package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportStore {
+    /// Settings › Accessibility's autoplay choice.
+    var animatedImagePreference: AnimatedImagePreference { get set }
     /// The body text size of timelines.
     var textSize: TextSize { get set }
+    /// Collapsed sidebar sections by account and scope, kept across launch.
+    var sidebarCollapsedSections: [String: [String: [String]]] { get set }
     /// The last width chosen for the right card, in points and excluding the gutter.
     var rightCardWidth: CGFloat { get set }
     /// The quit sheet's reasons the user chose not to be asked about again (PN 1.10.4): UI state only, it decides
@@ -97,8 +101,42 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     var linkPreviewSupport: [String: LinkPreviewSupport] { get set }
 }
 
+/// Binds only the current account's sidebar to this window's preference store.
+extension WindowPreferences {
+    /// Access to that account's disclosure choices, one scope at a time.
+    package func sidebarDisclosure(for account: AccountKey) -> SidebarDisclosureMemory {
+        let key = account.rawValue
+        return SidebarDisclosureMemory(load: { self.sidebarCollapsedSections[key]?[$0] }, save: { scope, sections in
+            var accounts = self.sidebarCollapsedSections
+            accounts[key, default: [:]][scope] = sections
+            self.sidebarCollapsedSections = accounts
+        })
+    }
+}
+
 /// The running app's preferences in its user defaults.
 package final class DefaultsWindowPreferences: WindowPreferences {
+    /// The defaults file's account and scope disclosure map.
+    private static let sidebarDisclosureKey = "FabricSidebarCollapsedSections"
+    /// The durable disclosure map for the sidebar.
+    package var sidebarCollapsedSections: [String: [String: [String]]] {
+        get { defaults.dictionary(forKey: Self.sidebarDisclosureKey) as? [String: [String: [String]]] ?? [:] }
+        set { defaults.set(newValue, forKey: Self.sidebarDisclosureKey) }
+    }
+
+    /// The local animation choice, absent while it follows the system.
+    package var animatedImagePreference: AnimatedImagePreference {
+        get {
+            defaults.string(forKey: Self.animatedImageKey).flatMap(AnimatedImagePreference.init(rawValue:)) ?? .system
+        }
+        set {
+            defaults.set(newValue == .system ? nil : newValue.rawValue, forKey: Self.animatedImageKey)
+        }
+    }
+
+    /// The key of Settings › Accessibility's autoplay choice.
+    private static let animatedImageKey = "FabricAnimatedImagePreference"
+
     /// The key of the text size, in points.
     private static let textSizeKey = "FabricTextSize"
     /// The key of the right card's preferred width, in points.
@@ -309,6 +347,10 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
 /// Preferences in memory, for in-process tests.
 package final class MemoryWindowPreferences: WindowPreferences {
+    /// The test window's scoped disclosure choices.
+    package var sidebarCollapsedSections: [String: [String: [String]]] = [:]
+    /// Settings › Accessibility's autoplay choice.
+    package var animatedImagePreference = AnimatedImagePreference.system
     /// The size.
     package var textSize: TextSize
     /// The right card's preferred width.

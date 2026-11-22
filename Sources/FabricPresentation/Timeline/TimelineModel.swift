@@ -948,7 +948,11 @@ package final class TimelineModel: Observable {
         let parameters = query.parameters
         let older = output.older == .stored && olderWindow(of: output, parameters: parameters) == nil
         let newer: Bool =
-            if case .notAtLiveEnd = output.liveEdge, output.storedAfter { newerWindow(of: output, parameters: parameters) == nil } else { false }
+            if case .notAtLiveEnd = output.liveEdge, output.storedAfter, case .main(_)? = output.cursors.last {
+                newerWindow(of: output, parameters: parameters) == nil
+            } else {
+                false
+            }
         return WindowEdges(older: older, newer: newer)
     }
 

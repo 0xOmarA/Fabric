@@ -10,8 +10,9 @@ struct RecoveryKeyGalleryTests {
     func showsFourGroupsPerLineWithAVisibleEdge(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let fixture = "abcd efgh jkmn pqrs tuvw xyza bcde fghj kmnp qrst uvwx yzab"
-        let card = RecoveryKeyCardView(key: fixture, description: "Recovery key") { _ in
-            (.labelColor, .lightGray, .darkGray)
+        let card = RecoveryKeyCardView(key: fixture, description: "Recovery key") { native in
+            let dark = native.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return (.labelColor, NSColor(white: dark ? 0.17 : 0.95, alpha: 1), .separatorColor)
         }
         let width: CGFloat = 360
 

@@ -80,9 +80,19 @@ struct DetailsMemberRowGalleryTests {
         }
     }
 
-    /// A pending invitation uses the full portrait slot and has room for a read-only or active state.
-    @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
-    func pendingInvitationFitsItsIdentity(canRevoke: Bool, appearance: ComponentGalleryAppearance) throws {
+    /// The three faces offered by the invitation's current capability and operation.
+    enum InvitationAction: String, CaseIterable, Sendable {
+        /// The account cannot revoke this invitation.
+        case readOnly = "read-only"
+        /// Revoke is available.
+        case ready = "revoke"
+        /// The clicked action is disabled until a server answer.
+        case working = "revoking"
+    }
+
+    /// A pending invitation uses the same portrait and line with an absent, available or held action.
+    @Test(arguments: InvitationAction.allCases, ComponentGalleryAppearance.allCases)
+    func pendingInvitationFitsItsIdentity(action: InvitationAction, appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let colours = DetailsGalleryPictures.palette(appearance)
         let name = NSTextField(labelWithString: "Mara Avery")
@@ -90,8 +100,10 @@ struct DetailsMemberRowGalleryTests {
         let reason = NSTextField(labelWithString: "Pending · Invited by Celia")
         reason.textColor = colours.ink.withAlphaComponent(0.7)
         let portrait = Self.invitationPicture()
-        let revoke = Self.button("Revoke", fill: .clear, ink: colours.ink, rule: colours.rule, height: 28, radius: 4)
-        revoke.isHidden = !canRevoke
+        let working = action == .working
+        let revoke = Self.button(working ? "Revoking…" : "Revoke", fill: .clear, ink: colours.ink, rule: colours.rule, height: 28, radius: 4)
+        revoke.isHidden = action == .readOnly
+        revoke.isEnabled = !working
         let face = DetailsMemberRowFace(inset: 28, portrait: portrait, name: name, detail: reason, actions: revoke) { trailing, height in
             guard !revoke.isHidden else { return trailing }
             let size = revoke.intrinsicContentSize
@@ -102,11 +114,11 @@ struct DetailsMemberRowGalleryTests {
         // Act
         let size = CGSize(width: 400, height: 60)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in DetailsGalleryPictures.card(face, size: size, appearance: appearance) })
-        try DetailsGalleryPictures.write(bitmap, named: "detail-invitation-\(canRevoke ? "revoke" : "read-only")", appearance: appearance)
+        try DetailsGalleryPictures.write(bitmap, named: "detail-invitation-\(action.rawValue)", appearance: appearance)
 
         // Assert
         #expect(reason.frame.minX - portrait.frame.maxX == 12)
-        #expect(revoke.isHidden != canRevoke)
+        #expect(revoke.isHidden == (action == .readOnly) && revoke.isEnabled != working)
         #expect(!reason.isHidden && reason.stringValue == "Pending · Invited by Celia")
     }
 
@@ -124,7 +136,10 @@ struct DetailsMemberRowGalleryTests {
                 edge.cornerRadius = radius
                 edge.borderWidth = colour == nil ? 0 : width
                 edge.borderColor = colour
-            }, palette: { _, _, _ in PillAction.Palette(fill: fill, text: ink, glyph: ink, outline: rule) })
+            }, palette: { _, _, enabled in
+                let words = enabled ? ink : ink.withAlphaComponent(0.45)
+                return PillAction.Palette(fill: fill, text: words, glyph: words, outline: rule)
+            })
         button.showPill(title: title, image: nil, width: 0, menuImage: nil)
         return button
     }
@@ -146,7 +161,7 @@ struct DetailsMemberRowGalleryTests {
     }
 
     /// Supplies a generated picture in the same role as the Members table.
-    private static func portrait() throws -> PersonPictureView {
+    static func portrait() throws -> PersonPictureView {
         let picture = PersonPictureView(size: .avatar(36))
         picture.show(.generated(try UserId("@mara:example.org")))
         return picture

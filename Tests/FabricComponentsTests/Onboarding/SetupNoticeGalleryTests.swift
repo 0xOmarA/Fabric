@@ -32,11 +32,11 @@ struct SetupNoticeGalleryTests {
     func weatherAndRefusalKeepTheirInkAlignment(_ appearance: ComponentGalleryAppearance, weather: Bool) throws {
         // Arrange
         let label = self.label("The server refused that answer.")
-        let icon = RefusalTriangle.image()
         let retry = NSButton(title: "Try Again", target: nil, action: nil)
-        retry.setFrameSize(CGSize(width: 52, height: 18))
+        retry.sizeToFit()
+        retry.setFrameSize(CGSize(width: retry.frame.width, height: 18))
         let row = SetupNoticeLayout.warning(
-            label, image: icon, ink: weather ? .secondaryLabelColor : .systemPink, lineHeight: 18, font: .systemFont(ofSize: 13),
+            label, ink: weather ? .secondaryLabelColor : .systemPink, lineHeight: 18, font: .systemFont(ofSize: 13),
             width: 400, actions: weather ? [retry] : [])
 
         // Act

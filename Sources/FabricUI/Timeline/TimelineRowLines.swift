@@ -690,82 +690,47 @@ nonisolated package enum TimelineRowLines {
             RowMark(frame: NSRect(x: track.minX, y: track.minY, width: track.width * share, height: 3), shape: .rounded(radius: 1.5, fill: .accent, edge: nil)))
     }
 
-    /// The command labels fit inside the text column before the localized failure detail receives the remaining space.
-    private static func failureActionLayout(_ fixes: SendingFixes?, width: CGFloat) -> (fix: CGFloat, delete: CGFloat, divider: CGFloat) {
-        let font = RowLineStyle.failure.font
-        let fix = fixes?.inline.map { min(ceil(measure($0.title, font: font)) + 2, width) } ?? 0
-        let deletion = fixes?.actions.contains(.deleteUnsent) == true ? min(ceil(measure(L10n.timelineFixDelete(), font: font)) + 2, width) : 0
-        let divider = fix > 0 && deletion > 0 ? 10 + ceil(measure("·", font: RowLineStyle.secondary.font)) + 1 : 0
-        return (fix, deletion, divider)
+    /// The toolkit measures the same footer for row height and drawing.
+    static func deliveryLayout(_ text: String, fixes: SendingFixes?, width: CGFloat) -> DeliveryFeedbackLayout {
+        DeliveryFeedbackLayout(
+            text: text, font: RowLineStyle.failure.font, dividerFont: RowLineStyle.secondary.font, width: width,
+            remedy: fixes?.inline?.title, delete: deleteTitle(fixes))
     }
 
-    /// Returns how many footer lines both controls need under the short failure status.
-    static func failureActionLines(_ text: String, fixes: SendingFixes?, width: CGFloat) -> Int {
-        let actions = failureActionLayout(fixes, width: width)
-        let total = actions.fix + actions.delete + actions.divider
-        guard total > 0 else { return 0 }
-        let short = ceil(measure(firstPhrase(of: text), font: RowLineStyle.failure.font)) + 1
-        if short + 8 + total <= width { return 0 }
-        return total <= width ? 1 : 2
+    /// The row offers Delete only while it can honor the action.
+    private static func deleteTitle(_ fixes: SendingFixes?) -> String? {
+        fixes?.actions.contains(.deleteUnsent) == true ? L10n.timelineFixDelete() : nil
     }
 
-    /// Shows the status and the available fixes, wrapping the controls below it at narrow measures.
+    /// The row binds its commands to the toolkit's measured delivery footer.
     private static func failureLine(_ text: String, fixes: SendingFixes?, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
-        let height = TimelineRowMetrics.failureHeight
-        let lines = failureActionLines(text, fixes: fixes, width: textWidth)
-        let top = rowHeight - TimelineRowMetrics.runBottom - CGFloat(lines + 1) * height
+        let layout = deliveryLayout(text, fixes: fixes, width: textWidth)
+        let top = rowHeight - TimelineRowMetrics.runBottom - layout.height
         let leading = TimelineRowMetrics.textLeading
-        let glyph = NSRect(x: TimelineRowMetrics.leadingInset, y: top + (height - 18) / 2, width: TimelineRowMetrics.avatarSide, height: 18)
-        drawing.marks.append(RowMark(frame: glyph, shape: .symbol(.exclamationmarkCircleFill, size: 16, weight: .regular, colour: .destructive)))
-        let actions = failureActionLayout(fixes, width: textWidth)
-        let occupiedWidth = actions.fix + actions.delete + actions.divider
-        let room = lines == 0 && occupiedWidth > 0 ? textWidth - 8 - occupiedWidth : textWidth
-        let wordsWidth = min(ceil(measure(text, font: RowLineStyle.failure.font)) + 1, room)
-        drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top - 1, width: wordsWidth, height: height + 2), style: .failure))
-        let actionTop = lines == 0 ? top : top + height
-        let actionStart = lines == 0 ? leading + wordsWidth + 8 : leading
-        let fix = fixes?.inline.map { action in
-            InlineFix(action: action, title: action.title, frame: NSRect(x: actionStart, y: actionTop - 2.5, width: actions.fix, height: height + 2))
+        let glyph = DeliveryFeedbackLayout.glyph(in: CGRect(
+            x: TimelineRowMetrics.leadingInset, y: top, width: TimelineRowMetrics.avatarSide, height: DeliveryFeedbackLayout.lineHeight))
+        drawing.marks.append(RowMark(
+            frame: glyph, shape: .symbol(.exclamationmarkCircleFill, size: DeliveryFeedbackLayout.glyphSize, weight: .regular, colour: .destructive)))
+        drawing.lines.append(RowLine(text: text, frame: layout.words.offsetBy(dx: leading, dy: top), style: .failure))
+        if let dot = layout.dot {
+            drawing.lines.append(RowLine(text: DeliveryFeedbackLayout.divider, frame: dot.offsetBy(dx: leading, dy: top), style: .secondary))
         }
-        var delete: InlineFix?
-        if actions.delete > 0 {
-            let deleteStart = lines == 2 ? leading : actionStart + actions.fix + actions.divider
-            let deleteTop = lines == 2 ? actionTop + height : actionTop
-            if actions.divider > 0, lines < 2 {
-                drawing.lines.append(RowLine(
-                    text: "·",
-                    frame: NSRect(x: actionStart + actions.fix + 5, y: actionTop, width: actions.divider - 10, height: height), style: .secondary))
-            }
-            delete = InlineFix(
-                action: .deleteUnsent, title: L10n.timelineFixDelete(),
-                frame: NSRect(x: deleteStart, y: deleteTop - 2.5, width: actions.delete, height: height + 2))
+        let inline = fixes?.inline
+        let fix = inline.flatMap { action in
+            layout.remedy.map { InlineFix(action: action, title: action.title, frame: $0.offsetBy(dx: leading, dy: top)) }
+        }
+        let delete = deleteTitle(fixes).flatMap { title in
+            layout.delete.map { InlineFix(action: .deleteUnsent, title: title, frame: $0.offsetBy(dx: leading, dy: top)) }
         }
         drawing.failure = FailureControls(fix: fix, delete: delete, glyph: glyph)
     }
 
-    /// The quiet line in the failure line's slot (DESIGN 3.12.3): under a waiting message whose Delete came too late, or
-    /// under a room act waiting behind a message not sent. Grey words, no glyph and no control, since nothing failed and
-    /// nothing is to choose there.
+    /// A held or delayed action uses the same geometry with the secondary ink and no controls.
     private static func quietLine(_ text: String, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
-        let height = TimelineRowMetrics.failureHeight
-        let top = rowHeight - TimelineRowMetrics.runBottom - height
-        let width = min(ceil(measure(text, font: RowLineStyle.secondary.font)) + 1, textWidth)
-        drawing.lines.append(RowLine(text: text, frame: NSRect(x: TimelineRowMetrics.textLeading, y: top - 1, width: width, height: height + 2), style: .secondary))
-    }
-
-    /// The first phrase of a failure line's words, which never gives way: the words before " · " ("Not delivered"), or
-    /// the first sentence of words written as sentences ("Not sent. There was no connection for over an hour.").
-    static func firstPhrase(of text: String) -> String {
-        if let dot = text.range(of: " · ") {
-            return String(text[..<dot.lowerBound])
-        }
-        if let stop = text.range(of: ". ") {
-            return String(text[..<stop.upperBound]).trimmingCharacters(in: .whitespaces)
-        }
-        if let colon = text.range(of: ": ") {
-            return String(text[..<colon.lowerBound])
-        }
-        return text
+        let font = RowLineStyle.secondary.font
+        let layout = DeliveryFeedbackLayout(text: text, font: font, dividerFont: font, width: textWidth)
+        let top = rowHeight - TimelineRowMetrics.runBottom - layout.height
+        drawing.lines.append(RowLine(text: text, frame: layout.words.offsetBy(dx: TimelineRowMetrics.textLeading, dy: top), style: .secondary))
     }
 
     /// The title line of a cancelled upload's notice.
