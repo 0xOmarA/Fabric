@@ -6527,6 +6527,9 @@
 /* @args megabytes:int */
 "settingsDownloadUpTo" = "Up to %1$d MB";
 
+/* Settings › Messages & Media: progress after the user confirms clearing downloaded files. */
+"settingsMediaCacheClearing" = "Clearing the media cache…";
+
 /* Settings › Messages & Media: the media cache line while its size is measured. */
 "settingsMediaCacheMeasuring" = "Measuring the media cache…";
 
