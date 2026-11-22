@@ -21,7 +21,7 @@ struct RecoveryKeyTraceCapabilityTests {
     /// Signs `alice` in on a new account, makes the recovery key on Keep Your Messages Safe and copies it to a pasteboard
     /// of the test's own; returns the pages, the key and the pasteboard.
     static func copiedKey(_ app: CapabilityApp, _ alice: TestAccount) async throws -> (pages: FirstRunController, key: String, board: NSPasteboard) {
-        _ = try await app.signIn(alice)
+        _ = try await app.signIn(alice, keepingFirstRun: true)
         let window = try app.window
         let board = NSPasteboard(name: NSPasteboard.Name("fabric.recoverykey.\(UUID().uuidString)"))
         window.pane.pasteboard = board
@@ -144,7 +144,7 @@ struct RecoveryKeyTraceCapabilityTests {
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
+            _ = try await app.signIn(alice, keepingFirstRun: true)
             try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
             let window = try app.window
             let board = NSPasteboard(name: NSPasteboard.Name("fabric.recoverykey.settings.\(UUID().uuidString)"))

@@ -1,9 +1,33 @@
 internal import AppKit
+internal import FabricComponents
 internal import Foundation
 internal import SwiftUI
 
 /// The sentences of Appearance › Theme (DESIGN.md 2.7.6, 3.24.9).
 nonisolated package enum ThemePaneCopy {
+    /// The initial read, including while retrying.
+    package static let readingCatalogue = "Reading saved themes…"
+    /// The fallback appearance is distinct from the unread saved catalogue.
+    package static let unreadableCatalogue = "Fabric couldn’t read the saved themes. The current appearance is unchanged."
+
+    /// The operation in progress.
+    static func saving(_ change: ThemeChange) -> String {
+        switch change {
+        case .keep: "Saving the theme…"
+        case .choose: "Changing the appearance…"
+        case .remove: "Removing the theme…"
+        }
+    }
+
+    /// The one refusal attributed to the change that was requested.
+    static func couldNotSave(_ change: ThemeChange) -> String {
+        switch change {
+        case .keep: "Fabric couldn’t save the theme."
+        case .choose: "Fabric couldn’t change the selected theme."
+        case .remove: "Fabric couldn’t remove the theme."
+        }
+    }
+
     /// The section.
     package static let section = "Theme"
     /// Its description.
@@ -113,12 +137,25 @@ struct ThemeRows: View {
     var body: some View {
         let listings = model.listings
         let chosen = model.chosenListing
+        let write = model.write
         PrefsSection(ThemePaneCopy.section, description: ThemePaneCopy.description) {
+            // The section's title already names the select, so it draws no second "Theme" above it.
             PrefsPopUpRow(
-                ThemePaneCopy.label, items: [ThemePaneCopy.builtIn] + listings.map { ThemePaneCopy.item($0.theme) },
+                label: ThemePaneCopy.label, items: [ThemePaneCopy.builtIn] + listings.map { ThemePaneCopy.item($0.theme) },
                 selection: Binding(
                     get: { chosen.flatMap { listing in listings.firstIndex { $0.id == listing.id } }.map { $0 + 1 } ?? 0 },
-                    set: { index in model.choose(index: index) }))
+                    set: { index in model.choose(index: index) }), help: nil)
+                .disabled(write.isSaving)
+            if write.belongsToChoice {
+                writeFeedback(write)
+            }
+            switch model.catalogue {
+            case .ready: EmptyView()
+            case .reading:
+                ThemeProgress(ThemePaneCopy.readingCatalogue)
+            case .unreadable:
+                PrefsStatusLine(ThemePaneCopy.unreadableCatalogue, button: PrefsButton(AccountFormCopy.tryAgain, action: model.retryCatalogue))
+            }
             ForEach(ThemePaneCopy.lines(under: chosen, contrast: contrast), id: \.self) { line in
                 PrefsText(line, role: .prefsHelp, colour: .fixed(.metaText))
             }
@@ -128,6 +165,10 @@ struct ThemeRows: View {
             PrefsButtonRow(
                 [PrefsButton(ThemePaneCopy.importTheme, action: model.importTheme)]
                     + (chosen == nil ? [] : [PrefsButton(ThemePaneCopy.export, action: model.exportChosen), PrefsButton(ThemePaneCopy.remove, action: model.removeChosen)]))
+                .disabled(write.isSaving)
+            if !write.belongsToChoice && !write.belongsToReview {
+                writeFeedback(write)
+            }
             PrefsButtonRow([
                 PrefsButton(ThemePaneCopy.copySchema, action: model.copySchema),
                 PrefsButton(ThemePaneCopy.saveSchema, action: model.saveSchema),
@@ -137,6 +178,38 @@ struct ThemeRows: View {
             ThemeReviewSheet(model: model)
         }
     }
+
+    /// One progress or refusal line alongside the controls that started the change.
+    @ViewBuilder
+    private func writeFeedback(_ write: ThemeWriteState) -> some View {
+        switch write {
+        case .idle: EmptyView()
+        case .saving(let change):
+            ThemeProgress(ThemePaneCopy.saving(change))
+        case .failed(let change):
+            PrefsStatusLine(ThemePaneCopy.couldNotSave(change), button: PrefsButton(AccountFormCopy.tryAgain, action: model.retryWrite))
+        }
+    }
+}
+
+/// A short notice using the common form progress line.
+private struct ThemeProgress: View {
+    /// The request in progress.
+    let sentence: String
+
+    /// The progress mark beside its sentence.
+    var body: some View {
+        FormFeedbackLine(.progress) {
+            SlackSpinner().frame(width: FormFeedbackStyle.progressSide, height: FormFeedbackStyle.progressSide)
+        } words: {
+            PrefsText(sentence, role: .prefsHelp, colour: .fixed(.metaText))
+        } action: {
+            EmptyView()
+        }
+    }
+
+    /// A progress line for the current theme operation.
+    init(_ sentence: String) { self.sentence = sentence }
 }
 
 /// The import sheet: a refused file's problems, each by line; or the pairs under their floor, each with its nearest
@@ -149,8 +222,8 @@ struct ThemeReviewSheet: View {
     var body: some View {
         switch model.review {
         case .refused(let file, let problems):
-            FormSheet(ThemePaneCopy.refusedTitle(file), close: model.closeReview) {
-                VStack(alignment: .leading, spacing: 8) {
+            FormSheet(ThemePaneCopy.refusedTitle(file), bodyFit: .settingsReview, close: model.closeReview) {
+                SheetReviewRows(.diagnostics) {
                     PrefsText(ThemePaneCopy.refusedIntro, role: .prefsBody, colour: .fixed(.bodyText))
                     ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
                         PrefsText(problem.description, role: .prefsHelp, colour: .fixed(.bodyText))
@@ -161,11 +234,21 @@ struct ThemeReviewSheet: View {
                     .keyboardShortcut(.defaultAction).accessibilityLabel(ThemePaneCopy.done)
             }
         case .contrast(let review):
-            FormSheet(ThemePaneCopy.contrastTitle(review.theme), close: model.closeReview) {
-                VStack(alignment: .leading, spacing: 8) {
+            let write = model.write
+            let saving = write.isSaving && write.belongsToReview
+            let retry = if case .failed = write { write.belongsToReview } else { false }
+            FormSheet(
+                ThemePaneCopy.contrastTitle(review.theme),
+                leading: saving ? AnyView(ThemeProgress(ThemePaneCopy.saving(.keep(review.adjusted, reviewed: true)))) : nil,
+                allowsClose: !saving, bodyFit: .settingsReview, close: model.closeReview
+            ) {
+                SheetReviewRows(.diagnostics) {
                     PrefsText(ThemePaneCopy.contrastIntro, role: .prefsBody, colour: .fixed(.bodyText))
                     if review.remaining.isEmpty {
                         PrefsText(ThemePaneCopy.allPass, role: .prefsHelp, colour: .fixed(.bodyText))
+                    }
+                    if case .failed(let change) = write, change.belongsToReview {
+                        PrefsStatusLine(ThemePaneCopy.couldNotSave(change))
                     }
                     ForEach(Array(review.remaining.enumerated()), id: \.offset) { _, failure in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -180,11 +263,13 @@ struct ThemeReviewSheet: View {
                         }
                     }
                 }
+                .disabled(saving)
             } footer: {
                 Button(ThemePaneCopy.cancel, action: model.closeReview).buttonStyle(PrefsButtonStyle()).fixedSize()
-                    .keyboardShortcut(.cancelAction).accessibilityLabel(ThemePaneCopy.cancel)
-                Button(ThemePaneCopy.add, action: model.addReviewed).buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
-                    .keyboardShortcut(.defaultAction).accessibilityLabel(ThemePaneCopy.add).disabled(!review.remaining.isEmpty)
+                    .keyboardShortcut(.cancelAction).accessibilityLabel(ThemePaneCopy.cancel).disabled(saving)
+                let add = retry ? AccountFormCopy.tryAgain : ThemePaneCopy.add
+                Button(add, action: model.addReviewed).buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                    .keyboardShortcut(.defaultAction).accessibilityLabel(add).disabled(saving || !review.remaining.isEmpty)
             }
         case nil:
             EmptyView()

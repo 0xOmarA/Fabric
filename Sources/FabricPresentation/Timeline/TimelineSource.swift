@@ -368,6 +368,12 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
         state.withLock { $0.hold = .dismissed }
     }
 
+    /// The conversation was marked unread from a message: the line and the bar follow the store's next answer, the new
+    /// boundary, and hold it from then on.
+    package func release() {
+        state.withLock { $0.hold = .live }
+    }
+
     /// The same box: the parameters of one window hold one box for life.
     package static func == (lhs: UnreadHoldBox, rhs: UnreadHoldBox) -> Bool {
         lhs === rhs

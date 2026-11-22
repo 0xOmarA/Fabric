@@ -204,9 +204,13 @@ package final class DockController {
             window?.navigate(to: .room(account, .room(room), via: []))
         case .notDelivered:
             let process = self.process
+            // The press is the window's newest navigation now; a destination chosen while the store is read wins.
+            let navigation = window?.startNavigation()
             tasks.spawn { [weak self] in
                 let message = await Self.oldestUndelivered(in: room, of: account, process: process)
-                self?.window?.showUndelivered(room, of: account, message: message)
+                if let navigation {
+                    self?.window?.showUndelivered(room, of: account, message: message, navigation: navigation)
+                }
             }
         }
     }

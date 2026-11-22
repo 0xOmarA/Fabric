@@ -1,10 +1,4 @@
-public import AppKit
-
-/// A top-origin document for the space browser and its Join All list.
-package final class FlippedFormDocument: NSView {
-    /// Coordinates start at the top of the scrolling content.
-    override package var isFlipped: Bool { true }
-}
+package import AppKit
 
 /// AppKit geometry shared by the space browser and its confirmation card.
 @MainActor
@@ -51,7 +45,7 @@ package enum SpaceBrowserLayout {
         in root: NSView, header: NSView, column: NSStackView, band: NSView, rule: NSView, action: NSView, windowSize: CGSize?
     ) -> NSScrollView {
         let scroll = scroller()
-        let document = FlippedFormDocument()
+        let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(column)
@@ -75,6 +69,7 @@ package enum SpaceBrowserLayout {
             rule.trailingAnchor.constraint(equalTo: band.trailingAnchor),
             action.centerYAnchor.constraint(equalTo: band.centerYAnchor),
             action.trailingAnchor.constraint(equalTo: column.trailingAnchor),
+            action.leadingAnchor.constraint(greaterThanOrEqualTo: column.leadingAnchor),
             document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
             document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
@@ -105,7 +100,7 @@ package enum SpaceBrowserLayout {
             close.widthAnchor.constraint(equalToConstant: SheetShellMetrics.closeTarget),
             close.heightAnchor.constraint(equalToConstant: SheetShellMetrics.closeTarget),
             close.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -closeGap),
-            close.centerYAnchor.constraint(equalTo: header.topAnchor, constant: titleCentre),
+            AppKitFormLayout.centreClose(close, on: title),
             subtitle.leadingAnchor.constraint(equalTo: title.leadingAnchor),
             subtitle.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -pageInset),
             subtitle.centerYAnchor.constraint(equalTo: header.topAnchor, constant: subtitleCentre),
@@ -224,7 +219,7 @@ package enum SpaceJoinAllLayout {
         for row in rows.arrangedSubviews {
             row.heightAnchor.constraint(equalToConstant: rowHeight).isActive = true
         }
-        let document = FlippedFormDocument()
+        let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(rows)
         let scroll = SpaceBrowserLayout.scroller()

@@ -125,6 +125,8 @@ nonisolated package enum ComposerLayout {
     package static let visibleChipRows = ComposerAttachmentMetrics.visibleRows
     /// The box's cap as a share of the card's height.
     package static let capShare: CGFloat = ComposerFieldMetrics.capShare
+    /// The text lines a draft always shows, also where the cap leaves less room, so a writer can read what they send.
+    package static let minimumVisibleLines = 3
 
     /// The text area's width in a box `glassWidth` wide.
     package static func textWidth(glassWidth: CGFloat) -> CGFloat {
@@ -188,15 +190,30 @@ nonisolated package enum ComposerLayout {
     }
 
     /// The box's height and how many text lines show without scrolling: the bands, the text, the chip band and the tool
-    /// row, capped at 40 percent of `cardHeight`. The cap never cuts the text below one full line: with many bands the
-    /// box grows past it instead.
+    /// row, capped at 40 percent of `cardHeight`. The cap never cuts the text below `minimumVisibleLines` full lines (A117:
+    /// at the minimum window a long draft showed one line): with many bands or a short card the box grows past it.
     package static func glassHeight(lines: Int, fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat) -> ComposerHeight {
         let lines = max(lines, 1)
         let fixed = glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
         let cap = cardHeight * capShare
         let fitting = Int(((cap - fixed) / lineHeight).rounded(.down))
-        let visible = min(lines, max(fitting, 1))
+        let visible = min(lines, max(fitting, minimumVisibleLines))
         return ComposerHeight(glass: fixed + CGFloat(visible) * lineHeight, visibleLines: visible)
+    }
+
+    /// The box's height and how many lines of the editor show, for text whose laid-out lines end at `lineBottoms` (from
+    /// the editor's own layout, so lists, code and headings count as they draw). As many whole lines as fit under the 40
+    /// percent cap, never fewer than `minimumVisibleLines`; the text area ends at the last shown line's bottom, so the
+    /// next line never shows as a slice (A118), and one line keeps Slack's 22 pt.
+    package static func glassHeight(lineBottoms: [CGFloat], fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat) -> ComposerHeight {
+        let fixed = glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
+        guard !lineBottoms.isEmpty else {
+            return ComposerHeight(glass: fixed + lineHeight, visibleLines: 1)
+        }
+        let room = cardHeight * capShare - fixed
+        let fitting = lineBottoms.prefix { $0 <= room }.count
+        let visible = max(fitting, min(lineBottoms.count, minimumVisibleLines))
+        return ComposerHeight(glass: fixed + max(lineHeight, lineBottoms[visible - 1]), visibleLines: visible)
     }
 
     /// The space taken by the insets, bands and tools.

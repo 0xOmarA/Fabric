@@ -34,19 +34,11 @@ nonisolated package enum UnreadMentionsDirection: Sendable, Equatable {
 /// into view and leaves the selection alone. The pointing hand shows over it, and keyboard focus draws the system's ring
 /// along the capsule's shape (3.32.5: glass controls take the system ring along their shape), from the button over it
 /// (the native button supplied by the host).
-package final class UnreadMentionsCapsule: NSGlassEffectView {
-    /// The button over the capsule: it takes the click, focus and VoiceOver.
-    package let button: NSButton
-    /// The words.
-    private let title: NSTextField
-    /// The arrow before the words.
-    private let arrow = NSImageView()
-    /// The capsule's content: the lilac fill under the arrow and the words.
-    private let content = NSView()
+package final class UnreadMentionsCapsule: GlassJumpCapsule {
+    /// The visible caption.
+    private let caption: String
     /// The direction shown.
     package private(set) var direction = UnreadMentionsDirection.below
-    /// The capsule's height (2.5 `jumpPill`).
-    package let height: CGFloat
     /// Resolves the direction's artwork from the app's symbols.
     private let symbol: (UnreadMentionsDirection) -> NSImage?
     /// The direction name, including for assistive technology.
@@ -59,10 +51,8 @@ package final class UnreadMentionsCapsule: NSGlassEffectView {
     private var reducesTransparency = false
     /// The space between the capsule and the pane's bottom.
     package static let bottomGap: CGFloat = 8
-    /// The padding inside the capsule.
-    private static let padding: CGFloat = 12
-    /// The space between the arrow and the words.
-    private static let arrowSpacing: CGFloat = 4
+    /// The sidebar capsule's height.
+    package var height: CGFloat { pillHeight }
 
     /// A capsule whose native button retains the host's keyboard and pointer routes.
     package init(
@@ -70,32 +60,11 @@ package final class UnreadMentionsCapsule: NSGlassEffectView {
         symbol: @escaping (UnreadMentionsDirection) -> NSImage?, spoken: @escaping (UnreadMentionsDirection) -> String,
         palette: @escaping (NSAppearance, Bool) -> (fill: NSColor, ink: NSColor)
     ) {
-        title = NSTextField(labelWithString: caption)
-        self.height = height
-        self.button = button
+        self.caption = caption
         self.symbol = symbol
         self.spoken = spoken
         self.palette = palette
-        super.init(frame: CGRect(x: 0, y: 0, width: 160, height: height))
-        cornerRadius = height / 2
-        if #available(macOS 27.0, *) {
-            effectIsInteractive = true
-        }
-        content.frame = bounds
-        content.autoresizingMask = [.width, .height]
-        content.wantsLayer = true
-        content.layer?.cornerRadius = height / 2
-        content.layer?.cornerCurve = .continuous
-        for view in [arrow, title, button] as [NSView] {
-            content.addSubview(view)
-        }
-        contentView = content
-        title.font = font
-        title.setAccessibilityElement(false)
-        title.cell?.setAccessibilityElement(false)
-        arrow.imageScaling = .scaleNone
-        arrow.setAccessibilityElement(false)
-        arrow.cell?.setAccessibilityElement(false)
+        super.init(font: font, height: height, symbolPosition: .left, button: button)
         show(.below)
     }
 
@@ -104,17 +73,21 @@ package final class UnreadMentionsCapsule: NSGlassEffectView {
         nil
     }
 
-    /// Shows `direction`.
+    /// The caption shown now (tests read it back).
+    package private(set) var shownCaption = ""
+
+    /// Shows `direction` with the mentions caption.
     package func show(_ direction: UnreadMentionsDirection) {
+        show(direction, caption: caption, spoken: spoken(direction))
+    }
+
+    /// Shows `direction` with `text` and the spoken `label`, as the list does for unread conversations without a
+    /// mention ("Unread messages", C-421).
+    package func show(_ direction: UnreadMentionsDirection, caption text: String, spoken label: String) {
         self.direction = direction
-        arrow.image = symbol(direction)
-        let label = spoken(direction)
-        button.setAccessibilityLabel(label)
-        button.cell?.setAccessibilityLabel(label)
-        button.toolTip = label
-        restyle()
-        setFrameSize(intrinsicContentSize)
-        needsLayout = true
+        shownCaption = text
+        let colours = appearanceColours
+        show(text: text, symbol: symbol(direction), spoken: label, toolTip: label, ink: colours.ink, fill: colours.fill)
     }
 
     /// Repaints with the window's own display options, including the injected gallery options.
@@ -124,13 +97,16 @@ package final class UnreadMentionsCapsule: NSGlassEffectView {
         restyle()
     }
 
-    /// The capsule takes the lilac of the list's count pills (`listCountPill`, Slack's capsule over the aubergine pane in
-    /// both modes) over the glass, and the words and the arrow its digits' colour (`listCountText`).
-    private func restyle() {
+    /// The list's lilac count palette used on the glass and, in Reduce Transparency, as a solid fill.
+    private var appearanceColours: (fill: NSColor, ink: NSColor) {
         let colours = palette(effectiveAppearance, increasedContrast)
-        content.layer?.backgroundColor = colours.fill.withAlphaComponent(reducesTransparency ? 1 : 0.92).cgColor
-        title.textColor = colours.ink
-        arrow.contentTintColor = colours.ink
+        return (colours.fill.withAlphaComponent(reducesTransparency ? 1 : 0.92), colours.ink)
+    }
+
+    /// Repaints the caption and glass from the current sidebar palette.
+    private func restyle() {
+        let colours = appearanceColours
+        restyle(ink: colours.ink, fill: colours.fill)
     }
 
     /// Draws the same capsule outline used by the native button's keyboard focus mask.
@@ -143,28 +119,6 @@ package final class UnreadMentionsCapsule: NSGlassEffectView {
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         restyle()
-    }
-
-    /// The capsule's natural size: the arrow, the spacing and the words, with the padding on both sides.
-    override package var intrinsicContentSize: NSSize {
-        NSSize(
-            width: title.attributedStringValue.size().width.rounded(.up) + Self.arrowSpacing + (arrow.image?.size.width ?? 0) + 2 * Self.padding,
-            height: height)
-    }
-
-    /// Centres the arrow and the words as one line under the button.
-    override package func layout() {
-        super.layout()
-        let words = title.attributedStringValue.size()
-        let arrowSize = arrow.image?.size ?? .zero
-        let width = words.width.rounded(.up) + Self.arrowSpacing + arrowSize.width
-        var x = ((bounds.width - width) / 2).rounded(.down)
-        arrow.frame = CGRect(x: x, y: ((bounds.height - arrowSize.height) / 2).rounded(), width: arrowSize.width, height: arrowSize.height)
-        x = arrow.frame.maxX + Self.arrowSpacing
-        title.frame = CGRect(
-            x: x, y: ((bounds.height - words.height) / 2).rounded(), width: words.width.rounded(.up), height: words.height.rounded(.up)
-        ).insetBy(dx: -2, dy: 0)
-        button.frame = bounds
     }
 }
 

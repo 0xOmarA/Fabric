@@ -82,6 +82,14 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         FabricMetric.listRowPitch(listSize) + (first ? 0 : FabricMetric[.listSectionGap])
     }
 
+    /// The part of a header row `row` (in the flipped table's coordinates) that is the drawn heading: the whole row for
+    /// the first section, below the 10 pt gap for every other. Only this face hovers, shows the pointing hand and
+    /// collapses on a click; the gap above it is inert (B-110).
+    nonisolated package static func face(of row: NSRect, first: Bool) -> NSRect {
+        let gap = first ? 0 : FabricMetric[.listSectionGap]
+        return NSRect(x: row.minX, y: row.minY + gap, width: row.width, height: max(row.height - gap, 0))
+    }
+
     /// The name as drawn (tests read it back).
     package var title: String {
         label.stringValue
@@ -117,12 +125,17 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         label.textColor
     }
 
-    /// Shows `header`.
-    package func configure(_ header: SidebarHeader, listSize: ListSize = .medium) {
+    /// Shows `header`; a person's fold of the same section turns its caret over `caretTurn` seconds (B-24), every other
+    /// change at once.
+    package func configure(_ header: SidebarHeader, listSize: ListSize = .medium, caretTurn: TimeInterval = 0) {
+        let turns = caretTurn > 0 && self.header?.section == header.section && self.header?.collapsed != header.collapsed
         self.header = header
         self.listSize = listSize
         label.stringValue = header.section.title
         restyle()
+        if turns {
+            chevron.point(ahead: header.collapsed, turningFor: caretTurn)
+        }
     }
 
     /// Applies the symbols, font and colours.
@@ -221,81 +234,25 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     }
 }
 
-/// Slack's section caret: a filled triangle 7 pt wide and 4.5 pt deep pointing down, or the same pointing toward the
-/// name for a collapsed section (right, or left in a right-to-left language), centred in a 10 pt square, in the section
-/// name's colour.
-final class SectionCaretView: NSView {
-    /// The square the caret is centred in.
-    static let side: CGFloat = 10
-    /// Whether the caret points toward the name (a collapsed section).
-    var pointsAhead = false {
-        didSet { needsDisplay = true }
-    }
-    /// The direction changed: a collapsed caret points the other way.
-    override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
-        didSet { needsDisplay = true }
-    }
-    /// The caret's colour, the section name's; nothing is drawn before the header gives it.
-    var colour: NSColor? {
-        didSet { needsDisplay = true }
-    }
-
-    /// A caret pointing down.
-    init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
-        setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// Clicks reach the header.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    /// The triangle.
-    override func draw(_ dirtyRect: NSRect) {
-        guard let colour else {
-            return
-        }
-        let mid = NSPoint(x: bounds.midX, y: bounds.midY)
-        let half: CGFloat = 3.5
-        let depth: CGFloat = 4.5
-        let path = NSBezierPath()
-        if pointsAhead {
-            let ahead: CGFloat = userInterfaceLayoutDirection == .rightToLeft ? -1 : 1
-            path.move(to: NSPoint(x: mid.x - ahead * depth / 2, y: mid.y - half))
-            path.line(to: NSPoint(x: mid.x + ahead * depth / 2, y: mid.y))
-            path.line(to: NSPoint(x: mid.x - ahead * depth / 2, y: mid.y + half))
-        } else {
-            path.move(to: NSPoint(x: mid.x - half, y: mid.y - depth / 2))
-            path.line(to: NSPoint(x: mid.x + half, y: mid.y - depth / 2))
-            path.line(to: NSPoint(x: mid.x, y: mid.y + depth / 2))
-        }
-        path.close()
-        colour.setFill()
-        path.fill()
-    }
-}
-
 /// The list header ([C32 List header], DESIGN.md 3.4.2, 3.5.5): the scope's name in 18 pt Black `listTextUnread` 20 pt
 /// from the pane's leading edge, as Slack's workspace name: in the whole account the account's server (Slack's
 /// workspace) and in a space the space's name, each with Slack's thin chevron 9 pt after it, the name and chevron one
 /// button that opens the account menu or the space menu; a space's topic under it; in the DMs view the view's name with
-/// no chevron and the Unread switch with its label on its line, trailing (the name truncates before the label goes, as
-/// Slack's header name truncates); and Filter and New Message trailing, 26 x 24 pt plain symbols in `listText`, 4 pt
+/// no chevron and the Unread switch with its label on its line, trailing. It uses the rail's short title when the full
+/// name won't fit. Filter and New Message are trailing, 26 x 24 pt plain symbols in `listText`, 4 pt
 /// apart, 12 pt from the trailing edge, centred on the name row, with `listHover` fills on hover.
 /// While a filter is on, Filter shows `line.3.horizontal.decrease.circle.fill` in `listTextUnread` and its tooltip and
 /// label name the filter, so the state is a shape as well as a fill.
 package final class ListHeaderView: NSView {
+    /// Text, compose and the Unread switch follow the pane's scoped colors.
+    package var sidebarPalette = SidebarPalette.workspace {
+        didSet {
+            guard sidebarPalette != oldValue else { return }
+            newMessage.sidebarPalette = sidebarPalette
+            unreadSwitch.sidebarPalette = sidebarPalette
+            restyle()
+        }
+    }
     /// In the whole account and in a space, the button the name and its chevron make, which opens the account menu or the
     /// space menu (C32).
     package let scopeButton = ListScopeButton()
@@ -303,6 +260,8 @@ package final class ListHeaderView: NSView {
     private let chevron = ClickThroughImageView()
     /// The scope's name.
     private let name = RowLabel()
+    /// The full title and its optional compact visual form use the same typography.
+    private var styledTitles: (full: NSAttributedString, compact: NSAttributedString?)?
     /// A space's topic.
     private let topic = RowLabel()
     /// The Filter button.
@@ -317,6 +276,19 @@ package final class ListHeaderView: NSView {
     package private(set) var content = ListHeaderContent(title: "", topic: nil, filter: nil)
     /// The parts mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
+
+    /// A click on the Unread caption flips the switch beside it, sending its action as a click on the switch does.
+    @objc private func captionClicked(_ sender: NSClickGestureRecognizer) {
+        pressCaption()
+    }
+
+    /// The Unread caption's press: flips the enabled switch (tests press it here).
+    package func pressCaption() {
+        guard !unreadSwitch.isHidden, unreadSwitch.isEnabled else {
+            return
+        }
+        unreadSwitch.performClick(nil)
+    }
 
     /// Whether the DMs view's Unread switch shows (tests read it back).
     package var unreadSwitchShown: Bool {
@@ -336,6 +308,9 @@ package final class ListHeaderView: NSView {
         unreadSwitch.setVoiceOverLabel(L10n.a11yUnreadOnly())
         unreadSwitch.toolTip = L10n.menuUnreadFilter()
         switchLabel.stringValue = L10n.menuUnreadFilter()
+        // The caption is part of the switch, as a titled macOS switch's title is: a click on it, acting on release,
+        // flips the switch (B-117).
+        switchLabel.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(captionClicked(_:))))
         name.setVoiceOverElement(true)
         name.setVoiceOverRole(.staticText)
         topic.setVoiceOverElement(true)
@@ -391,6 +366,11 @@ package final class ListHeaderView: NSView {
         name.stringValue
     }
 
+    /// The scope name as spoken, even when the drawn title is abbreviated.
+    package var spokenTitle: String? {
+        name.cell?.accessibilityValue() as? String
+    }
+
     /// The topic as drawn, if any (tests read it back).
     package var topicText: String? {
         topic.isHidden ? nil : topic.stringValue
@@ -404,10 +384,10 @@ package final class ListHeaderView: NSView {
     /// Shows `content`.
     package func show(_ content: ListHeaderContent) {
         self.content = content
-        name.stringValue = content.title
         scopeButton.isHidden = content.kind == .directMessages
         chevron.isHidden = scopeButton.isHidden
         name.setVoiceOverElement(scopeButton.isHidden)
+        name.setVoiceOverValue(scopeButton.isHidden ? content.title : nil)
         scopeButton.setAccessibilityLabel(content.kind == .space ? L10n.a11ySpaceMenu(space: content.title) : content.title)
         topic.stringValue = content.topic ?? ""
         topic.isHidden = content.topic == nil
@@ -425,14 +405,17 @@ package final class ListHeaderView: NSView {
 
     /// Applies fonts and colours.
     private func restyle() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
-        let titleInk = FabricColor.resolved(.listTextUnread, in: appearance).color
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
+        let titleInk = sidebarPalette.color(.listTextUnread, in: appearance)
         let titleStyle = FabricFont.attributes(.listScopeName).merging([.foregroundColor: titleInk]) { _, ink in ink }
         let style = SidebarHeaderLayout.Style(
-            title: titleStyle, topic: (FabricFont.font(.listScopeTopic), FabricColor.resolved(.listMeta, in: appearance).color),
-            unread: (FabricFont.font(.listSwitchLabel), FabricColor.resolved(.listText, in: appearance).color),
+            title: titleStyle, topic: (FabricFont.font(.listScopeTopic), sidebarPalette.color(.listMeta, in: appearance)),
+            unread: (FabricFont.font(.listSwitchLabel), sidebarPalette.color(.listText, in: appearance)),
             chevron: (FabricSymbol.image(SymbolUse(.chevronDown, 10, .medium)), titleInk))
-        style.apply(title: content.title, name: name, topic: topic, unread: switchLabel, chevron: chevron)
+        let full = style.formattedTitle(content.title)
+        let compact = content.kind == .directMessages ? style.formattedTitle(L10n.railDirectMessages()) : nil
+        styledTitles = (full, compact)
+        style.apply(title: full, name: name, topic: topic, unread: switchLabel, chevron: chevron)
         needsLayout = true
     }
 
@@ -459,23 +442,29 @@ package final class ListHeaderView: NSView {
     /// left.
     package override func layout() {
         super.layout()
+        guard let styledTitles else { return }
         mirrored.begin(parts)
         defer { mirrored.end(parts, LayoutMirror(self)) }
         let button = MetricToken.listHeaderButton.numbers
         let metrics = SidebarHeaderLayout.Metrics(
             leading: FabricMetric[.listHeaderLeading], trailing: FabricMetric[.listHeaderTrailing], baseline: FabricMetric[.listTitleBaseline],
             button: CGSize(width: button[0], height: button[1]))
-        name.sizeToFit()
+        let ascent = FabricFont.font(.listScopeName).ascender
+        let fullTitle = SidebarHeaderLayout.measureName(styledTitles.full, in: name, ascent: ascent)
+        let compactTitle = styledTitles.compact.map { SidebarHeaderLayout.measureName($0, in: name, ascent: ascent) }
         topic.sizeToFit()
         switchLabel.sizeToFit()
         let shown = [newMessage, filter].filter { !$0.isHidden }
         let frames = SidebarHeaderLayout.frames(
             width: bounds.width, metrics: metrics,
-            name: .init(size: name.frame.size, ascent: FabricFont.font(.listScopeName).ascender),
+            name: fullTitle, compactName: compactTitle,
             topic: .init(size: topic.frame.size, ascent: FabricFont.font(.listScopeTopic).ascender), buttons: shown.count,
             chevron: chevron.isHidden ? nil : chevron.image?.size,
             unread: unreadSwitch.isHidden ? nil : (switchLabel.frame.size, ListSwitch.size))
         for (view, frame) in zip(shown, frames.buttons) { view.frame = frame }
+        if compactTitle != nil && !frames.usesCompactName {
+            name.attributedStringValue = styledTitles.full
+        }
         name.frame = frames.name
         topic.frame = frames.topic
         titleTruncated = frames.truncated
@@ -631,6 +620,10 @@ package final class ListScopeButton: NSView, PointerHoverable {
 /// row's pill, and the knob in `listSelectedText` sits at the trailing end, as Slack's switch takes its theme's
 /// selection colour. Never the system's glass switch. A click or VoiceOver's press flips it and sends its action.
 package final class ListSwitch: NSControl {
+    /// The switch and its knob take their colors from the sidebar's destination.
+    var sidebarPalette = SidebarPalette.workspace {
+        didSet { if sidebarPalette != oldValue { needsDisplay = true } }
+    }
     /// The switch's size.
     package static let size = SidebarHeaderLayout.switchSize
     /// The knob's diameter.
@@ -673,11 +666,11 @@ package final class ListSwitch: NSControl {
 
     /// The capsule and the knob.
     package override func draw(_ dirtyRect: NSRect) {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
         SidebarHeaderLayout.drawSwitch(
-            in: bounds, knob: knobFrame, isOn: state == .on, off: FabricColor.resolved(.listText, in: appearance).color,
-            track: FabricColor.resolved(.listSelected, in: appearance).color,
-            onKnob: FabricColor.resolved(.listSelectedText, in: appearance).color)
+            in: bounds, knob: knobFrame, isOn: state == .on, off: sidebarPalette.color(.listText, in: appearance),
+            track: sidebarPalette.color(.listSelected, in: appearance),
+            onKnob: sidebarPalette.color(.listSelectedText, in: appearance))
     }
 
     /// Flips the switch on a click.
@@ -742,6 +735,10 @@ package final class ListSwitch: NSControl {
 /// A list header button (C32): a 26 x 24 pt plain symbol in `listText` (`listTextUnread` while emphasised) with a
 /// `listHover` fill on hover.
 package final class ListHeaderButton: KeyStopButton, PointerHoverable {
+    /// Ink and hover fill take their colors from the sidebar's destination.
+    var sidebarPalette = SidebarPalette.workspace {
+        didSet { if sidebarPalette != oldValue { restyle() } }
+    }
     /// The symbol.
     package var symbol = SymbolName.line3HorizontalDecrease {
         didSet { restyle() }
@@ -798,11 +795,11 @@ package final class ListHeaderButton: KeyStopButton, PointerHoverable {
 
     /// Applies the symbol and its colour.
     private func restyle() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
         image = FabricSymbol.image(SymbolUse(symbol, symbolSize, .regular))
-        contentTintColor = FabricColor.resolved(emphasised ? .listTextUnread : .listText, in: appearance).color
+        contentTintColor = sidebarPalette.color(emphasised ? .listTextUnread : .listText, in: appearance)
         SidebarHeaderLayout.applyHover(
-            to: self, hovered: hovered, fill: FabricColor.resolved(.listHover, in: appearance).color, radius: RoomListRowView.pillRadius(.compact))
+            to: self, hovered: hovered, fill: sidebarPalette.color(.listHover, in: appearance), radius: RoomListRowView.pillRadius(.compact))
     }
 
     /// Re-resolves colours in the new appearance.
@@ -819,7 +816,7 @@ package final class ListHeaderButton: KeyStopButton, PointerHoverable {
 
 }
 
-/// Supplies the sidebar design roles for its shared divider.
+/// The sidebar's header rule with the app's inset and ink.
 extension ListHeaderRule {
     /// Uses the shared divider with the sidebar's measured inset and current ink.
     package convenience init() {

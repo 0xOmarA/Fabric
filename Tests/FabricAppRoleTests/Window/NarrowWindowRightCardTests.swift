@@ -20,17 +20,18 @@ struct NarrowWindowRightCardTests {
     nonisolated static let root = ThreadCardCompositionTests.root
 
     /// Thread replaces the conversation at the exact minimum without changing its outer window.
+    /// The narrower transcript forms its rows again for the new width before the root can be selected.
     @Test(arguments: [false, true])
     func openingAndClosingThreadKeepsTheMinimumWindow(dark: Bool) async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let controller = open.window
+        await open.scene.settle { controller.timeline.displayed.contains { $0.id == .item(.event(Self.root)) } }
         let window = try #require(controller.window)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.setContentSize(NSSize(width: 472, height: 480))
         window.layoutIfNeeded()
-        controller.shell.view.layoutSubtreeIfNeeded()
         await open.scene.settle { controller.timeline.displayed.contains { $0.id == .item(.event(Self.root)) } }
         let before = window.frame
         let split = controller.split
@@ -45,17 +46,20 @@ struct NarrowWindowRightCardTests {
         }
 
         // Act
-        let root = try #require(controller.timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) })
+        let root = try #require(
+            controller.timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) },
+            "\(controller.timeline.displayed.map(\.id)) in \(String(describing: controller.timeline.model?.room)), shown \(String(describing: open.session.shownRoom))")
         controller.timeline.table.selectRowIndexes(IndexSet(integer: root), byExtendingSelection: false)
         await open.scene.settled { controller.perform(.replyInThread) }
         await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }
         window.layoutIfNeeded()
         controller.shell.rightCard.view.layoutSubtreeIfNeeded()
         let during = window.frame
-        let contentDuring = window.contentView?.frame.width
-        let panes = (stacked: controller.split.rightCardStacked, conversation: controller.split.conversationItem.isCollapsed,
-                     list: controller.split.listItem.isCollapsed)
-        let stacked = panes.stacked && panes.conversation && panes.list
+        let contentDuring = window.contentView?.frame.width ?? 0
+        let parts = (
+            card: controller.split.rightCardStacked, conversation: controller.split.conversationItem.isCollapsed,
+            list: controller.split.listItem.isCollapsed)
+        let stacked = parts.card && parts.conversation && parts.list
         let cardWidth = controller.shell.rightCard.card.frame.width
         let openLayout = geometry()
         controller.closeThread()
@@ -71,9 +75,9 @@ struct NarrowWindowRightCardTests {
         // Assert
         #expect(before.size == CGSize(width: 472, height: 480))
         #expect(during == before && after == before)
-        #expect(contentDuring == before.width)
+        #expect(contentDuring == before.width, "content view \(contentDuring) pt wide in a \(before.width) pt window")
         #expect(reported.allSatisfy { $0 == before }, "resize notifications: \(reported)")
-        #expect(stacked && abs(cardWidth - 400) < 1 && home, "panes \(panes), card width \(cardWidth), restored \(home). Before \(beforeLayout). Open \(openLayout). Closed \(closedLayout).")
+        #expect(stacked && abs(cardWidth - 400) < 1 && home, "stacked card, conversation and list collapsed: \(parts), card width \(cardWidth)")
     }
 
     /// Leaving a stacked profile for an invite keeps the same window and shows the invitation inside it.

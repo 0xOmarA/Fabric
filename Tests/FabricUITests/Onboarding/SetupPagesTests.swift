@@ -827,12 +827,7 @@ struct SetupPagesTests {
 
         // Assert
         #expect(page.title == SetupCopy.checkMessagesTitle)
-        guard case .text(let runs) = page.body else {
-            Issue.record("the page has no reset instructions")
-            return
-        }
-        #expect(runs.map(\.text).joined() == SetupCopy.sentText(server.name, to: number.number))
-        #expect(runs.filter(\.isEmphasised).map(\.text) == [number.number])
+        #expect(page.body == .text(SetupCopy.runs(SetupCopy.sentText(server.name, to: number.number), emphasising: number.number)))
         #expect(page.parts.isEmpty && page.footer.trailing?.action == .submitResetCode)
     }
 }

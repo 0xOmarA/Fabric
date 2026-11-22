@@ -195,8 +195,10 @@ package final class SearchPageCardView: NSView {
     package let body = SearchLinkTextView()
     /// The file cards.
     private var fileCards: [SearchPageFileCard] = []
-    /// "+3 more".
-    private let moreFiles = searchLabel(FabricFont.font(size: 12.5, weight: .semibold, design: .standard))
+    /// The native action exposing additional file previews in this result.
+    private let moreFiles = SearchPageLink()
+    /// The same date and sender for every attachment in the fallback result.
+    private let fileSharedText: String
     /// The replies line's faces.
     package private(set) var faces: [AvatarView] = []
     /// "4 replies".
@@ -238,6 +240,7 @@ package final class SearchPageCardView: NSView {
     /// A card of `result`, dated against `now` in `style`.
     package init(result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale) {
         self.result = result
+        fileSharedText = SearchPageWords.sharedBy(result.senderName, on: result.record.sent, now: now, style: style)
         super.init(frame: .zero)
         addSubview(plate)
         name.stringValue = result.senderName
@@ -267,12 +270,13 @@ package final class SearchPageCardView: NSView {
         for view in [avatar, name, contextGlyph, context, serverChip, leftChip, time, body, row, rowShowMore] as [NSView] {
             addSubview(view)
         }
-        let shared = SearchPageWords.sharedBy(result.senderName, on: result.record.sent, now: now, style: style)
-        fileCards = result.files.prefix(2).map { SearchPageFileCard(file: $0, shared: shared) }
+        fileCards = result.files.prefix(2).map { SearchPageFileCard(file: $0, shared: fileSharedText) }
         fileCards.forEach(addSubview)
-        if result.files.count > 2 {
-            moreFiles.stringValue = L10n.searchPageMoreFiles(count: result.files.count - 2)
-            moreFiles.textColor = FabricColor.color(.link)
+        moreFiles.isHidden = result.files.count <= fileCards.count
+        if !moreFiles.isHidden {
+            moreFiles.show(L10n.searchPageMoreFiles(count: result.files.count - fileCards.count), size: 12.5, chevron: false)
+            moreFiles.target = self
+            moreFiles.action = #selector(showMoreFiles(_:))
             addSubview(moreFiles)
         }
         if let thread = result.replies {
@@ -379,9 +383,10 @@ package final class SearchPageCardView: NSView {
         for part in [avatar, name, body] as [NSView] {
             part.isHidden = drawsRow
         }
-        for part in fileCards as [NSView] + faces as [NSView] + [replies, lastReply, moreFiles] {
+        for part in fileCards as [NSView] + faces as [NSView] + [replies, lastReply] {
             part.isHidden = drawsRow
         }
+        moreFiles.isHidden = drawsRow || result.files.count <= fileCards.count
         needsLayout = true
     }
 
@@ -398,6 +403,26 @@ package final class SearchPageCardView: NSView {
         showWhole()
     }
 
+    /// Reveals the remaining previews inside the same result without opening a conversation.
+    @objc private func showMoreFiles(_ sender: Any?) {
+        guard !moreFiles.isHidden else { return }
+        if let window = FormKit.window(of: moreFiles), window.firstResponder === moreFiles {
+            window.selectKeyView(following: moreFiles)
+        }
+        let added = result.files.dropFirst(fileCards.count).map { SearchPageFileCard(file: $0, shared: fileSharedText) }
+        added.forEach(addSubview)
+        fileCards += added
+        moreFiles.isHidden = true
+        grew()
+    }
+
+    /// The height occupied by the currently visible fallback previews.
+    private var fileStackHeight: CGFloat {
+        let bands = (fileCards.count + 1) / 2
+        let gap = SearchPageMetrics.attachmentTop
+        return CGFloat(bands) * SearchPageMetrics.fileCard + CGFloat(max(bands - 1, 0)) * gap
+    }
+
     /// The text column's width in a card `width` wide.
     private static func textWidth(_ width: CGFloat) -> CGFloat {
         max(width - 2 * SearchPageMetrics.cardSide - SearchPageMetrics.avatar - SearchPageMetrics.avatarGap, 1)
@@ -411,14 +436,16 @@ package final class SearchPageCardView: NSView {
         }
         let excerpt = makeExcerpt(width: Self.textWidth(width))
         self.excerpt = excerpt
-        var height = SearchPageMetrics.cardPadding + SearchPageMetrics.nameLine + SearchPageMetrics.bodyTop + CGFloat(excerpt.lines) * excerpt.lineHeight
-        if !result.files.isEmpty {
-            height += SearchPageMetrics.attachmentTop + SearchPageMetrics.fileCard
+        let bodyTop = SearchPageMetrics.cardPadding + Self.contextLine + 2
+        var height = bodyTop + SearchPageMetrics.nameLine + SearchPageMetrics.bodyTop + CGFloat(excerpt.lines) * excerpt.lineHeight
+        if !fileCards.isEmpty {
+            height += SearchPageMetrics.attachmentTop + fileStackHeight
+            if !moreFiles.isHidden { height += SearchPageMetrics.attachmentTop + SearchPageMetrics.metaLine }
         }
         if result.replies != nil {
             height += SearchPageMetrics.attachmentTop + RowInteractionsLayout.repliesHeight
         }
-        height = max(height, SearchPageMetrics.cardPadding + SearchPageMetrics.avatar)
+        height = max(height, bodyTop + SearchPageMetrics.avatar)
         return height + SearchPageMetrics.cardBottom
     }
 
@@ -433,7 +460,8 @@ package final class SearchPageCardView: NSView {
         time.isHidden = false
         let width = bounds.width
         let side = SearchPageMetrics.cardSide
-        let top = SearchPageMetrics.cardPadding
+        let top = SearchPageMetrics.cardPadding + Self.contextLine + 2
+        layoutContext(endingAt: width - side)
         avatar.frame = CGRect(x: side, y: top, width: SearchPageMetrics.avatar, height: SearchPageMetrics.avatar)
         let textX = avatar.frame.maxX + SearchPageMetrics.avatarGap
         let textWidth = Self.textWidth(width)
@@ -443,17 +471,6 @@ package final class SearchPageCardView: NSView {
         let room = max(time.frame.minX - 12 - textX, 0)
         let nameWidth = min(ceil(name.fittingSize.width), room)
         name.frame = CGRect(x: textX, y: top - 1, width: nameWidth, height: SearchPageMetrics.nameLine)
-        var x = name.frame.maxX + 6
-        contextGlyph.frame = CGRect(x: x, y: top + 2, width: 13, height: 13)
-        x += 15
-        let contextWidth = min(ceil(context.fittingSize.width), max(time.frame.minX - 12 - x, 0))
-        context.frame = CGRect(x: x, y: top + 1, width: contextWidth, height: 16)
-        var chipX = context.frame.maxX + 6
-        for chip in [serverChip, leftChip] where !chip.isHidden {
-            let chipWidth = ceil(chip.fittingSize.width) + 12
-            chip.frame = CGRect(x: chipX, y: top + 1, width: chipWidth, height: 16)
-            chipX = chip.frame.maxX + 6
-        }
         let excerpt = excerpt ?? makeExcerpt(width: textWidth)
         let bodyY = name.frame.maxY + SearchPageMetrics.bodyTop
         body.frame = CGRect(x: textX, y: bodyY, width: textWidth, height: CGFloat(excerpt.lines) * excerpt.lineHeight)
@@ -461,15 +478,21 @@ package final class SearchPageCardView: NSView {
         var y = body.frame.maxY
         if !fileCards.isEmpty {
             y += SearchPageMetrics.attachmentTop
-            let cardWidth = min((textWidth - 8) / 2, 360)
+            let gap = SearchPageMetrics.attachmentTop
+            let column = fileCards.count == 1 ? textWidth : max(textWidth - gap, 0) / 2
+            let cardWidth = min(column, SearchPageMetrics.fileCardMaxWidth)
+            let band = SearchPageMetrics.fileCard + gap
             for (index, card) in fileCards.enumerated() {
-                card.frame = CGRect(x: textX + CGFloat(index) * (cardWidth + 8), y: y, width: cardWidth, height: SearchPageMetrics.fileCard)
+                let x = textX + CGFloat(index % 2) * (cardWidth + gap)
+                card.frame = CGRect(x: x, y: y + CGFloat(index / 2) * band, width: cardWidth, height: SearchPageMetrics.fileCard)
             }
-            if result.files.count > 2 {
-                moreFiles.sizeToFit()
-                moreFiles.frame.origin = CGPoint(x: textX + 2 * (cardWidth + 8), y: y + (SearchPageMetrics.fileCard - moreFiles.frame.height) / 2)
+            y += fileStackHeight
+            if !moreFiles.isHidden {
+                y += gap
+                let width = min(moreFiles.intrinsicContentSize.width, textWidth)
+                moreFiles.frame = CGRect(x: textX, y: y, width: width, height: SearchPageMetrics.metaLine)
+                y += SearchPageMetrics.metaLine
             }
-            y += SearchPageMetrics.fileCard
         }
         if result.replies != nil {
             y += SearchPageMetrics.attachmentTop
@@ -510,9 +533,19 @@ package final class SearchPageCardView: NSView {
         time.sizeToFit()
         let timeWidth = ceil(time.frame.width)
         time.frame = CGRect(x: width - side - timeWidth, y: top, width: timeWidth, height: 16)
+        layoutContext(endingAt: time.isHidden ? width - side : time.frame.minX - 12)
+        if !rowShowMore.isHidden {
+            let more = rowShowMore.intrinsicContentSize
+            rowShowMore.frame = CGRect(x: TimelineRowMetrics.textLeading, y: row.frame.maxY, width: more.width, height: more.height)
+        }
+    }
+
+    /// The same conversation context precedes a local message and a remote excerpt.
+    private func layoutContext(endingAt contextEnd: CGFloat) {
+        let side = SearchPageMetrics.cardSide
+        let top = SearchPageMetrics.cardPadding
         contextGlyph.frame = CGRect(x: side, y: top + 1, width: 13, height: 13)
         let x = side + 17
-        let contextEnd = time.isHidden ? width - side : time.frame.minX - 12
         let contextWidth = min(ceil(context.fittingSize.width), max(contextEnd - x, 0))
         context.frame = CGRect(x: x, y: top, width: contextWidth, height: 16)
         var chipX = context.frame.maxX + 6
@@ -520,10 +553,6 @@ package final class SearchPageCardView: NSView {
             let chipWidth = ceil(chip.fittingSize.width) + 12
             chip.frame = CGRect(x: chipX, y: top, width: chipWidth, height: 16)
             chipX = chip.frame.maxX + 6
-        }
-        if !rowShowMore.isHidden {
-            let more = rowShowMore.intrinsicContentSize
-            rowShowMore.frame = CGRect(x: TimelineRowMetrics.textLeading, y: row.frame.maxY, width: more.width, height: more.height)
         }
     }
 
@@ -546,6 +575,9 @@ package final class SearchPageCardView: NSView {
                 return rowShowMore
             }
             return self
+        }
+        if !moreFiles.isHidden, moreFiles.frame.contains(local) {
+            return moreFiles
         }
         if let hit = super.hitTest(point), hit is SearchLinkTextView {
             return hit
@@ -592,15 +624,18 @@ package final class SearchPageCardView: NSView {
     }
 }
 
-/// A file under a card's text, as `search/022` draws it: a 36 pt glyph (a document's or a picture's), the name and
-/// "Shared by … on …".
+/// A file under a card's text, as `search/022` draws it, and a file of the Files results (DESIGN 3.6.3): a 36 pt lead
+/// (the picture the conversation shows for it once there is one, else a document's or a picture's glyph), the name and
+/// its second line ("Shared by … on …" under a card, "sender · conversation · date" in the Files results).
 package final class SearchPageFileCard: NSView {
     /// The attachment variant of the common result plate.
     private let plate = searchResultPlate(attachment: true)
     /// The file.
     package let file: SearchAttachment
-    /// The glyph.
-    private let glyph = DecorativeImageView()
+    /// The lead: the file's picture or its glyph.
+    package let lead: SearchFileLeadView
+    /// The glyph of the file's kind, shown while there is no picture.
+    private let glyph: NSImage
     /// The name.
     private let name = searchLabel(FabricFont.font(size: 13.5, weight: .semibold, design: .standard))
     /// "Shared by … on …".
@@ -609,15 +644,19 @@ package final class SearchPageFileCard: NSView {
     /// A card of `file`, shared as `sharedBy` says.
     package init(file: SearchAttachment, shared sharedBy: String) {
         self.file = file
+        glyph = FabricSymbol.image(SymbolUse(file.kind == .visual ? .photoFill : .docTextFill, SearchFileLeadView.glyphSide)) ?? NSImage()
+        lead = SearchFileLeadView(.glyph(glyph)) { appearance in
+            let look = DesignAppearance(appearance)
+            return SearchFileLeadView.Look(
+                glyph: FabricColor.resolved(.metaText, in: look).color, edge: FabricColor.resolved(.hairline, in: look).color)
+        }
         super.init(frame: .zero)
         addSubview(plate)
-        glyph.image = FabricSymbol.image(SymbolUse(file.kind == .visual ? .photoFill : .docTextFill, 22))
-        glyph.contentTintColor = FabricColor.color(.metaText)
         name.stringValue = file.name
         name.textColor = FabricColor.color(.bodyText)
         shared.stringValue = sharedBy
         shared.textColor = FabricColor.color(.metaText)
-        addSubview(glyph)
+        addSubview(lead)
         addSubview(name)
         addSubview(shared)
         setAccessibilityElement(true)
@@ -625,16 +664,24 @@ package final class SearchPageFileCard: NSView {
         setAccessibilityLabel("\(file.name), \(sharedBy)")
     }
 
+    /// Shows the file's picture as its conversation has it (C-62), or the glyph again when there is none.
+    package func showPicture(_ image: CGImage?) {
+        let content: SearchFileLeadView.Content = image.map { .picture($0) } ?? .glyph(glyph)
+        guard content != lead.content else { return }
+        lead.show(content)
+    }
+
     /// Cards are built in code only.
     package required init?(coder: NSCoder) {
         nil
     }
 
-    /// Places the glyph and the name.
+    /// Places the lead and the name.
     override package func layout() {
         super.layout()
         plate.frame = bounds
-        glyph.frame = CGRect(x: 10, y: (bounds.height - 36) / 2, width: 36, height: 36)
+        let side = SearchFileLeadView.side
+        lead.frame = CGRect(x: 10, y: (bounds.height - side) / 2, width: side, height: side)
         name.frame = CGRect(x: 56, y: bounds.height / 2 - 18, width: max(bounds.width - 66, 0), height: 18)
         shared.frame = CGRect(x: 56, y: bounds.height / 2 + 1, width: max(bounds.width - 66, 0), height: 16)
     }

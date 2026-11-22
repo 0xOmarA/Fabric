@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSync
@@ -124,6 +125,7 @@ struct RowPointerTests {
     /// window: at each place only the row under the pointer is lit, the continuation shows its gutter time only while
     /// hovered, nothing is lit after the hover bar's linger ends, no row was laid out, and each crossing between rows redraws two
     /// looks (the row left and the row entered) while a move inside a row redraws none.
+    /// Out of the window the hover bar lingers (`hoverBarLinger`) before the row lets its look go.
     @Test(arguments: PointerPath.Order.allCases)
     func onlyTheRowUnderThePointerIsLitAndAMoveLaysNothingOut(order: PointerPath.Order) async throws {
         // Arrange
@@ -146,7 +148,7 @@ struct RowPointerTests {
             HoverWork.reset()
             pointer.move(to: point)
             if name == "outside" {
-                await window.time.advance(by: MotionToken.hoverBarLinger.duration)
+                await window.wait { Self.lit(in: window).isEmpty }
             }
             looks.append(HoverWork.lookChanges)
             seen.append("\(name): \(Self.lit(in: window)), gutter \(gutter())")
@@ -281,7 +283,9 @@ struct RowPointerTests {
         let card = Self.middle(of: try #require(file.openTargetFrame, "no card target"), in: file)
 
         // Act
-        let shapes = [picture.mediaBox.click.shape(at: box), picture.openTarget.click.shape(at: name), file.openTarget.click.shape(at: card)]
+        let shapes = [
+            picture.mediaBox.click.shape(at: box), picture.openTargetClick.shape(at: name), file.openTargetClick.shape(at: card),
+        ]
         try Self.click(at: box, releasedAt: NSPoint(x: box.x, y: box.y + 300), in: window)
         let afterDraggedOff = window.actions.performed.count
         try Self.click(at: box, in: window)

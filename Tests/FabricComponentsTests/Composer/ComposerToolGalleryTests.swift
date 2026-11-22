@@ -9,7 +9,7 @@ struct ComposerToolGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func toolbarKeepsItsMeasuredTargets(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let host = ComposerTopDownView()
+        let host = FlippedContainerView()
         let band = ComposerSurfacePlate(radius: ComposerFieldMetrics.radius) { (.windowBackgroundColor, .separatorColor) }
         band.frame = CGRect(origin: .zero, size: CGSize(width: 160, height: ComposerToolbarMetrics.height))
         host.addSubview(band)
@@ -26,8 +26,8 @@ struct ComposerToolGalleryTests {
         selected.isUnderlined = true
         hovered.setHovered(true)
         let plane = NSImage(systemSymbolName: "paperplane.fill", accessibilityDescription: nil).map { ComposerSendAction.rightPointingPlane($0) }
-        let idle = ComposerSendAction(image: plane, label: "Send") { _, _ in ContentButtonColours(fill: nil, ink: .secondaryLabelColor) }
-        let ready = ComposerSendAction(image: plane, label: "Send") { _, ready in
+        let idle = ComposerSendAction(image: plane, label: "Send") { _, _, _ in ContentButtonColours(fill: nil, ink: .secondaryLabelColor) }
+        let ready = ComposerSendAction(image: plane, label: "Send") { _, ready, _ in
             ContentButtonColours(fill: ready ? .systemGreen : nil, ink: .white)
         }
         for (index, send) in [idle, ready].enumerated() {

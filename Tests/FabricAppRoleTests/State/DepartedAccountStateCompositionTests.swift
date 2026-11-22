@@ -17,6 +17,8 @@ struct DepartedAccountStateCompositionTests {
 
     /// An account that left while the app was closed (no registry row) left a draft and the last selection behind: the
     /// launch removes both, and keeps the signed-in account's draft.
+    /// The live account's first Home visit may select its newest conversation (A61); the departed account's selection
+    /// is gone.
     @Test func theLaunchForgetsTheUIStateOfAnAccountThatLeftWhileClosed() async throws {
         // Arrange
         let departed = try AccountKey("d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0")
@@ -35,7 +37,8 @@ struct DepartedAccountStateCompositionTests {
         await open.scene.settle(untilAsync: {
             let accounts = try? await process.drafts.accountsWithDrafts()
             let selected = try? await selection.selection()
-            return accounts == [open.account.key] && selected == StoredSelection.none
+            let forgotten = if case .room(let account, _)? = selected { account != departed } else { selected != nil }
+            return accounts == [open.account.key] && forgotten
         })
         let accounts = try await process.drafts.accountsWithDrafts()
         await open.close()

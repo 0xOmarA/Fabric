@@ -103,15 +103,21 @@ extension MainWindowController {
                 parts += Self.composerParts(text: pane.composer?.textView, box: pane.composerSurface)
             } else if item === split.rightCardItem {
                 parts += Self.composerParts(text: threadCard.composer?.textView, box: threadCard.composerSurface)
+            } else if let search, item === search.presenter.item, let picker = search.page.popover {
+                parts.insert(picker, at: 0)
             }
             regions.append(parts)
         }
         return regions
     }
 
-    /// A composer's parts of the key-view loop: its text view, then its box with the box's buttons.
-    private static func composerParts(text: NSView?, box: NSView) -> [NSView] {
-        (text.map { [$0] } ?? []) + [box]
+    /// The poll choices stay together in the key loop, including rows below their scroll viewport.
+    private static func composerParts(text: NSView?, box: ComposerSurfaceView) -> [NSView] {
+        var parts = text.map { [$0] } ?? []
+        if !box.pollRow.isHiddenOrHasHiddenAncestor {
+            parts += [box.uploadPill, box.trustRow, box.noticeRow, box.replyRow, box.pollRow, box.pollRow.choiceList]
+        }
+        return parts + [box]
     }
 
     /// The window's typing announcer: on the window's clock, poster and screen reader, speaking while keyboard focus is
@@ -132,7 +138,9 @@ extension MainWindowController {
         let stops = (window as? ShellWindow)?.keyboardNavigation() ?? NSApp.isFullKeyboardAccessEnabled
         var targets: [FocusRegion: NSView] = [:]
         targets[.rail] = drawn(shell.rail.accountTile)
-        if let session, let rows = drawn(session.list.table) {
+        if let mentionsList {
+            targets[.list] = drawn(mentionsList.keyboardTarget)
+        } else if let session, let rows = drawn(session.list.table) {
             targets[.list] = stops ? drawn(session.list.header.filter).flatMap(Self.takingFocus) ?? rows : rows
         }
         if timeline.model != nil, let transcript = drawn(timeline.table) {

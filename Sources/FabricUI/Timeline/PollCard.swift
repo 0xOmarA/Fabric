@@ -4,6 +4,7 @@ package import FabricPresentation
 internal import FabricSync
 internal import FabricStrings
 package import AppKit
+internal import FabricComponents
 
 /// What a poll's card shows and offers (DESIGN.md C44; MSC3381): the question, "Choose one" or "Choose up to 3", the
 /// answers as 32 pt rows 4 pt apart, each with its mark, its words and, while results show, its first three voters' 16 pt
@@ -12,7 +13,7 @@ package import AppKit
 ///
 /// Results show on a disclosed poll, and on an undisclosed one (or one whose kind is absent or unknown) only once it has
 /// ended; until then its footer reads "Results show when the poll ends" and the user's own choice still shows filled. An
-/// ended poll ends the label of its winning answers with `checkmark.circle.fill` in `accent` and Bold. The user's choice
+/// ended poll marks each winning answer with an accent star and a bold label. The user's choice
 /// is filled `accent` with a white check and its label Semibold; a vote still on its way is filled `metaText` and the
 /// footer says it is being sent; a vote that failed to send leaves the vote the server has and a line in the failure
 /// colour.
@@ -36,17 +37,17 @@ nonisolated package struct PollCard: Equatable {
     /// The hint and footer lines.
     static let metaLine: CGFloat = 16
     /// An answer's row.
-    package static let optionHeight: CGFloat = 32
+    package static let optionHeight = PollResultSpacing.pitch
     /// Between two answer rows.
     static let optionGap: CGFloat = 4
     /// The mark's side.
     static let markSide: CGFloat = 16
     /// A voter's face.
-    package static let faceSide: CGFloat = 16
+    package static let faceSide = PollResultSpacing.portrait
     /// Between two faces, as between the replies bar's repliers.
-    static let faceGap: CGFloat = 4
+    static let faceGap = PollResultSpacing.faceGap
     /// Between the last face and the count.
-    static let faceToCount: CGFloat = 6
+    static let faceToCount = PollResultSpacing.countGap
 
     /// The poll.
     package let item: PollItem
@@ -106,10 +107,13 @@ nonisolated package struct PollCard: Equatable {
 
     /// The card's height in a text column of `textWidth`.
     package static func height(of item: PollItem, textWidth: CGFloat) -> CGFloat {
-        let answers = CGFloat(item.answers.count)
-        let options = answers * optionHeight + max(answers - 1, 0) * optionGap
+        let width = width(in: textWidth)
+        let card = PollCard(item: item, voting: .denied, locale: .current)
+        let options = item.answers.reduce(CGFloat(0)) { height, answer in
+            height + card.resultRow(answer.id, text: answer.text.revealForDisplay(), inner: width - 2 * padding).layout.height
+        } + CGFloat(max(item.answers.count - 1, 0)) * optionGap
         let failure: CGFloat = if case .notSent? = item.tally?.ownVote { 2 + metaLine } else { 0 }
-        return padding + CGFloat(questionLines(of: item, width: width(in: textWidth))) * questionLine + 2 + metaLine + 8 + options + 8 + metaLine + failure
+        return padding + CGFloat(questionLines(of: item, width: width)) * questionLine + 2 + metaLine + 8 + options + 8 + metaLine + failure
             + padding
     }
 
@@ -125,69 +129,68 @@ nonisolated package struct PollCard: Equatable {
         let questionHeight = CGFloat(Self.questionLines(of: item, width: width)) * Self.questionLine
         drawing.lines.append(RowLine(text: item.question.revealForDisplay(), frame: NSRect(x: x, y: y, width: inner, height: questionHeight), style: .pollQuestion))
         y += questionHeight + 2
-        drawing.lines.append(RowLine(text: hint, frame: NSRect(x: x, y: y, width: inner, height: Self.metaLine), style: .pollHint))
+        if let hint {
+            drawing.lines.append(RowLine(text: hint, frame: NSRect(x: x, y: y, width: inner, height: Self.metaLine), style: .pollHint))
+        }
         y += Self.metaLine + 8
         let tally = item.tally
-        let chosen = Set(tally?.ownVote.chosen ?? [])
-        let winners = self.winners
         let total = max(tally?.voters ?? 0, 1)
         for answer in item.answers {
-            let row = NSRect(x: x, y: y, width: inner, height: Self.optionHeight)
+            let label = answer.text.revealForDisplay()
+            let result = resultRow(answer.id, text: label, inner: inner)
+            let row = NSRect(x: x, y: y, width: inner, height: result.layout.height)
+            let center = y + result.layout.marksMidY
             let votes = votes(of: answer.id)
-            drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 6, fill: nil, edge: .hairline)))
+            let radius = PollResultSpacing.optionRadius
+            let inset = PollResultSpacing.inset
+            drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: radius, fill: nil, edge: .hairline)))
             if item.showsResults, votes > 0 {
                 let share = NSRect(x: row.minX, y: row.minY, width: (row.width * CGFloat(votes) / CGFloat(total)).rounded(), height: row.height)
-                drawing.marks.append(RowMark(frame: share, shape: .rounded(radius: 6, fill: .pollShareFill, edge: nil)))
+                drawing.marks.append(RowMark(frame: share, shape: .rounded(radius: radius, fill: .pollShareFill, edge: nil)))
             }
-            var labelX = row.minX + 8
-            let isChosen = chosen.contains(answer.id)
-            if isChosen || voting != .denied {
-                let mark = NSRect(x: row.minX + 8, y: row.midY - Self.markSide / 2, width: Self.markSide, height: Self.markSide)
-                drawMark(in: mark, chosen: isChosen, into: &drawing)
-                labelX = mark.maxX + 8
+            if result.chosen || voting != .denied {
+                let mark = NSRect(x: row.minX + inset, y: center - Self.markSide / 2, width: Self.markSide, height: Self.markSide)
+                drawMark(in: mark, chosen: result.chosen, into: &drawing)
             }
-            var countWidth: CGFloat = 0
             if item.showsResults {
-                let count = String(votes)
-                countWidth = ceil(TimelineRowLines.measure(count, font: RowLineStyle.pollCount.font)) + 2
                 drawing.lines.append(
                     RowLine(
-                        text: count, frame: NSRect(x: row.maxX - 8 - countWidth, y: row.midY - Self.metaLine / 2, width: countWidth, height: Self.metaLine),
+                        text: String(votes),
+                        frame: NSRect(
+                            x: row.maxX - inset - result.countWidth, y: center - Self.metaLine / 2, width: result.countWidth, height: Self.metaLine),
                         style: .pollCount, alignment: .trailing))
             }
-            var facesWidth: CGFloat = 0
             let faces = item.showsResults ? (item.faces[answer.id] ?? []).prefix(PollVoter.shownLimit) : []
-            if !faces.isEmpty {
-                facesWidth = CGFloat(faces.count) * Self.faceSide + CGFloat(faces.count - 1) * Self.faceGap + Self.faceToCount
-                var faceX = row.maxX - 8 - countWidth - facesWidth
-                for face in faces {
-                    drawing.pollFaces.append(
-                        PollFace(
-                            user: face.user.rawValue, photo: face.avatar,
-                            frame: NSRect(x: faceX, y: row.midY - Self.faceSide / 2, width: Self.faceSide, height: Self.faceSide)))
-                    faceX += Self.faceSide + Self.faceGap
-                }
+            var faceX = row.maxX - inset - result.countWidth - result.facesWidth
+            if item.showsResults {
+                // The faces, the gap and the count are one target: a click anywhere on the tally opens Poll Details.
+                let height = max(Self.faceSide, Self.metaLine)
+                drawing.pollTallies.append(NSRect(x: faceX, y: center - height / 2, width: row.maxX - inset - faceX, height: height))
             }
-            let style: RowLineStyle = winners.contains(answer.id) ? .pollOptionWinner : isChosen ? .pollOptionChosen : .pollOption
-            let font = style.font
-            let lineHeight = ceil(font.ascender - font.descender) + 1
-            let winnerMark: CGFloat = winners.contains(answer.id) ? 20 : 0
-            let labelRoom = max(row.maxX - 8 - countWidth - facesWidth - 8 - labelX - winnerMark, 0)
-            let label = answer.text.revealForDisplay()
-            let labelWidth = min(ceil(TimelineRowLines.measure(label, font: font)) + 1, labelRoom)
-            drawing.lines.append(RowLine(text: label, frame: NSRect(x: labelX, y: row.midY - lineHeight / 2, width: labelWidth, height: lineHeight), style: style))
-            if winnerMark > 0 {
+            for face in faces {
+                drawing.pollFaces.append(
+                    PollFace(
+                        user: face.user.rawValue, photo: face.avatar,
+                        frame: NSRect(x: faceX, y: center - Self.faceSide / 2, width: Self.faceSide, height: Self.faceSide)))
+                faceX += Self.faceSide + Self.faceGap
+            }
+            for (index, words) in result.layout.words.enumerated() {
+                let frame = result.layout.frame(ofLine: index).offsetBy(dx: x, dy: y)
+                drawing.lines.append(RowLine(text: words, frame: frame, style: result.style))
+            }
+            if result.style == .pollOptionWinner {
+                let markX = row.maxX - inset - result.countWidth - result.facesWidth - PollResultSpacing.winnerWidth
                 drawing.marks.append(
                     RowMark(
-                        frame: NSRect(x: labelX + labelWidth + 4, y: row.midY - 8, width: 16, height: 16),
-                        shape: .symbol(.checkmarkCircleFill, size: 13, weight: .regular, colour: .accent)))
+                        frame: NSRect(x: markX, y: center - Self.markSide / 2, width: Self.markSide, height: Self.markSide),
+                        shape: .symbol(.starFill, size: 13, weight: .regular, colour: .accent)))
             }
             drawing.pollOptions.append(
                 PollOptionControl(
-                    answer: answer.id, frame: row, label: label, chosen: isChosen,
+                    answer: answer.id, frame: row, label: label, chosen: result.chosen,
                     state: voting == .offered ? .pressable : voting == .unknown ? .disabled : .display,
-                    kind: item.maxSelections > 1 ? .checkbox : .radio, result: result(of: answer.id)))
-            y += Self.optionHeight + Self.optionGap
+                    kind: item.maxSelections > 1 ? .checkbox : .radio, result: self.result(of: answer.id)))
+            y += result.layout.height + Self.optionGap
         }
         y += 8 - Self.optionGap
         var footerWidth = inner
@@ -206,6 +209,23 @@ nonisolated package struct PollCard: Equatable {
         }
     }
 
+    /// Measures an answer using the same choice, winner, and results slots for height and drawing.
+    private func resultRow(_ id: String, text: String, inner: CGFloat) -> (
+        layout: PollResultLayout, style: RowLineStyle, chosen: Bool, countWidth: CGFloat, facesWidth: CGFloat
+    ) {
+        let chosen = item.tally?.ownVote.chosen.contains(id) == true
+        let winner = winners.contains(id)
+        let style: RowLineStyle = winner ? .pollOptionWinner : chosen ? .pollOptionChosen : .pollOption
+        let countWidth = item.showsResults ? ceil(TimelineRowLines.measure(String(votes(of: id)), font: RowLineStyle.pollCount.font)) + 2 : 0
+        let faces = item.showsResults ? min(item.faces[id]?.count ?? 0, PollVoter.shownLimit) : 0
+        let facesWidth = faces > 0 ? CGFloat(faces) * Self.faceSide + CGFloat(faces - 1) * Self.faceGap + Self.faceToCount : 0
+        return (
+            PollResultLayout(
+                text: text, font: style.font, width: inner, ornaments: countWidth + facesWidth,
+                showsChoice: item.hasEnded || chosen || voting != .denied, winner: winner, preservesLabel: item.hasEnded),
+            style, chosen, countWidth, facesWidth)
+    }
+
     /// An answer's mark: a circle for one choice, a rounded square for several; filled `accent` with a white check when
     /// chosen (`metaText` while the vote is on its way), an empty outline otherwise.
     private func drawMark(in frame: NSRect, chosen: Bool, into drawing: inout RowDrawing) {
@@ -219,19 +239,19 @@ nonisolated package struct PollCard: Equatable {
         drawing.marks.append(RowMark(frame: frame, shape: .symbol(.checkmark, size: 10, weight: .bold, colour: .onPrimary)))
     }
 
-    /// "Choose one", or "Choose up to 3".
-    private var hint: String {
-        item.maxSelections > 1 ? L10n.pollChooseUpTo(count: item.maxSelections) : L10n.pollChooseOne()
+    /// Closed status just below the question, or voting instructions while an answer can be chosen.
+    private var hint: String? {
+        if item.hasEnded { return L10n.pollEnded() }
+        guard voting == .offered else { return nil }
+        return item.maxSelections > 1 ? L10n.pollChooseUpTo(count: item.maxSelections) : L10n.pollChooseOne()
     }
 
-    /// The footer: the vote total ("7 votes", "Poll ended · 7 votes") or, on an open undisclosed poll, "Results show
-    /// when the poll ends"; "Sending your vote…" after it while the user's vote is on its way.
+    /// The footer: the vote total, or "Results show when the poll ends" on an open undisclosed poll.
+    /// "Sending your vote…" follows it while the user's vote is on its way.
     package var footer: String {
         let voters = item.tally?.voters ?? 0
         let base: String =
-            if item.hasEnded {
-                L10n.pollEndedVoteCount(count: voters)
-            } else if item.showsResults {
+            if item.showsResults {
                 L10n.pollVoteCount(count: voters)
             } else {
                 L10n.pollResultsWhenEnded()
@@ -322,42 +342,6 @@ nonisolated package enum PollEnding: Sendable, Equatable {
     case offered
     /// It does not: the poll has ended, or the person may not end it, or the room does not take the end.
     case notOffered
-}
-
-/// One answer's control over its row.
-nonisolated package struct PollOptionControl: Equatable {
-    /// What kind of control assistive tools are told it is.
-    package enum Kind: Equatable {
-        /// One answer per vote: a radio button.
-        case radio
-        /// Several answers per vote: a checkbox.
-        case checkbox
-    }
-
-    /// How the answer's row behaves.
-    package enum State: Equatable {
-        /// A click votes.
-        case pressable
-        /// A button that does nothing yet.
-        case disabled
-        /// Display only.
-        case display
-    }
-
-    /// The answer's ID.
-    package let answer: String
-    /// The row's frame.
-    package let frame: NSRect
-    /// The answer's words.
-    package let label: String
-    /// Whether the user chose it.
-    package let chosen: Bool
-    /// How it behaves.
-    package let state: State
-    /// A radio button or a checkbox.
-    package let kind: Kind
-    /// Its votes and share, said after its text while the card shows results; nil otherwise.
-    package let result: String?
 }
 
 /// One vote action VoiceOver offers on a poll.

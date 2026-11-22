@@ -432,7 +432,7 @@ package enum GallerySamples {
     private static var textSizeRow: some View {
         PrefsSection("Text size", description: "Message text in conversations and threads.") {
             PrefsTextSizeRow("Text size", scale: .constant(.standard), itemTitle: { "\(Int($0.bodyPointSize)) pt" })
-            PrefsExampleCard("Here's an example:") { ExampleMessageRow(scale: .standard) }
+            PrefsExampleCard("Here's an example:") { ExampleMessage(scale: .standard) }
         }
     }
 
@@ -543,10 +543,10 @@ package enum GallerySamples {
     /// Every colour role as a 64 x 28 swatch over its surface.
     package static func colourCells(appearance: DesignAppearance) -> [GalleryCell] {
         let fixed = ColourRole.allCases.map { role in
-            cell(role.rawValue, Swatch(role: .fixed(role), appearance: appearance), .card)
+            cell(role.rawValue, swatch(role: .fixed(role), appearance: appearance), .card)
         }
         let themed = ThemeColourRole.allCases.map { role in
-            cell(role.rawValue, Swatch(role: .theme(role), appearance: appearance), role.rawValue.hasPrefix("list") ? .listPane : (role == .tabUnderline || role.rawValue.hasPrefix("jump") ? .card : .field))
+            cell(role.rawValue, swatch(role: .theme(role), appearance: appearance), role.rawValue.hasPrefix("list") ? .listPane : (role == .tabUnderline || role.rawValue.hasPrefix("jump") ? .card : .field))
         }
         return fixed + themed
     }
@@ -700,41 +700,20 @@ nonisolated private enum SpecimenFill {
             width = max(height, label.frame.width + padding * 2)
         }
         let fills = AppearanceValues(fill(in: .light), fill(in: .dark), fill(in: .highContrastLight), fill(in: .highContrastDark))
-        let holder = SpecimenHolder(frame: CGRect(x: 0, y: 0, width: width, height: max(height, label.frame.height)), fills: fills, appearance: appearance)
-        holder.layer?.cornerRadius = radius
+        let contrast = ContrastSetting(appearance)
+        let holder = AppKitFormSurface(radius: radius, cornerCurve: .circular) { _ in (nil, nil, nil) }
+        // Until a sheet hosts it, the holder reads in the requested appearance, as the specimen it stands for; once hosted,
+        // in the appearance it draws in, so an appearance switch reaches it. The superview is read through key-value
+        // coding, a strong reference, because the property itself is `unowned(unsafe)`.
+        holder.colours = { [weak holder] native in
+            let hosted = holder?.value(forKey: "superview") is NSView
+            let shown = hosted ? DesignAppearance(native, contrast: contrast) : appearance
+            return (fills.value(in: shown).color, nil, nil)
+        }
+        holder.frame.size = CGSize(width: width, height: max(height, label.frame.height))
         label.setFrameOrigin(CGPoint(x: ((width - label.frame.width) / 2).rounded(), y: ((holder.frame.height - label.frame.height) / 2).rounded()))
         holder.addSubview(label)
         return holder
-    }
-}
-
-/// The filled shape a type specimen sits in, whose fill follows the appearance it draws in, again after every
-/// appearance change.
-@MainActor
-private final class SpecimenHolder: NSView {
-    /// The fill in each appearance.
-    let fills: AppearanceValues<SRGBValue>
-    /// The contrast of the sheet's display options.
-    let contrast: ContrastSetting
-
-    /// A holder of `frame` filled with `fills`, made on a sheet in `appearance`.
-    init(frame: CGRect, fills: AppearanceValues<SRGBValue>, appearance: DesignAppearance) {
-        self.fills = fills
-        contrast = ContrastSetting(appearance)
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.backgroundColor = fills.value(in: appearance).color.cgColor
-    }
-
-    /// Holders are never decoded from archives.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Re-resolves the fill in the appearance the holder now draws in.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        layer?.backgroundColor = fills.value(in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.cgColor
     }
 }
 
@@ -746,43 +725,16 @@ nonisolated package struct GalleryPerson: Sendable, Hashable {
     package let name: String
 }
 
-/// A colour swatch: a rounded rectangle filled with one role's value inside a mid-grey outline, so a value equal to
-/// the surface or a role that draws nothing in an appearance still shows where it is. The fill is resolved in the
-/// appearance the swatch draws in, again after every appearance change.
+/// The palette for a colour sample, including a visible edge around fully transparent colours.
 @MainActor
-private final class Swatch: NSView {
-    /// The role shown.
-    let role: PaintRole
-    /// The contrast of the sheet's display options.
-    let contrast: ContrastSetting
-
-    /// A swatch of `role` on a sheet made in `appearance`.
-    init(role: PaintRole, appearance: DesignAppearance) {
-        self.role = role
-        contrast = ContrastSetting(appearance)
-        super.init(frame: CGRect(x: 0, y: 0, width: 64, height: 28))
-        wantsLayer = true
-        layer?.cornerRadius = 6
-        layer?.borderWidth = 1
-        layer?.borderColor = SRGBValue(hex: 0x808080).color.cgColor
-        fill(in: appearance)
+private func swatch(role: PaintRole, appearance: DesignAppearance) -> AppKitFormSurface {
+    let contrast = ContrastSetting(appearance)
+    let edge = SRGBValue(hex: 0x808080).color
+    let sample = AppKitFormSurface(radius: 6, cornerCurve: .circular) { native in
+        (FabricColor.resolved(role, in: DesignAppearance(native, contrast: contrast)).color, edge, nil)
     }
-
-    /// Swatches are never decoded from archives.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Re-resolves the fill in the appearance the swatch now draws in.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        fill(in: DesignAppearance(effectiveAppearance, contrast: contrast))
-    }
-
-    /// Fills with the role's value in `appearance`.
-    private func fill(in appearance: DesignAppearance) {
-        layer?.backgroundColor = FabricColor.resolved(role, in: appearance).color.cgColor
-    }
+    sample.frame.size = CGSize(width: 64, height: 28)
+    return sample
 }
 
 /// A colour that takes `value` of the appearance it draws in, at `contrast`: for the gallery's stand-ins of system
@@ -792,42 +744,5 @@ func dynamicColour(contrast: ContrastSetting, _ value: (DesignAppearance) -> SRG
     let values = AppearanceValues(value(.light), value(.dark), value(.highContrastLight), value(.highContrastDark))
     return NSColor(name: nil) { appearance in
         values.value(in: DesignAppearance(appearance, contrast: contrast)).color
-    }
-}
-
-/// The stand-in of C40's message row inside the text size example card (3.24, 5.7): Ava Chen's 36 pt default avatar
-/// (C28's renderer, drawn by SwiftUI, since the hosted card is drawn by SwiftUI), her name, "9:41 AM" and one line of
-/// text in the transcript's roles at `scale`, so the card grows with the step.
-private struct ExampleMessageRow: View {
-    /// The step the row is drawn at.
-    let scale: TranscriptScale
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
-
-    /// The row.
-    var body: some View {
-        HStack(alignment: .top, spacing: FabricMetric[.avatarToText]) {
-            Image(nsImage: ((try? UserId(Self.ava)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: Self.avatar))
-                .resizable().frame(width: Self.avatar, height: Self.avatar)
-                .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.avatar), style: .continuous)).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    text("Ava Chen", role: .senderName)
-                    text("9:41\u{202F}AM", role: .messageTime)
-                }
-                text("The new header spacing works. Can we ship it Thursday?", role: .messageBody)
-            }
-        }
-    }
-
-    /// Ava Chen's Matrix ID, which picks her monogram's hue.
-    private static let ava = "@ava:example.org"
-    /// C40's avatar side.
-    private static let avatar: CGFloat = 36
-
-    /// `string` in `role` at the row's step, in the role's colour.
-    private func text(_ string: String, role: TextRole) -> some View {
-        let colour: PaintRole = if case .role(let paint) = role.colour { paint } else { .fixed(.bodyText) }
-        return Text(string).font(Font(FabricFont.font(role, scale: scale))).foregroundStyle(Color(nsColor: FabricColor.color(colour, contrast: contrast)))
     }
 }

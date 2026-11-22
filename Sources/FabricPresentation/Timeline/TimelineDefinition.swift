@@ -110,7 +110,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         return items.compactMap { item in
             switch item.id {
             case .item(let id), .collapsed(first: let id): positions[id]
-            case .daySeparator, .readMarker, .windowEdge: nil
+            case .daySeparator, .readMarker, .windowEdge, .invitationStart: nil
             }
         }
     }

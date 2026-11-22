@@ -141,9 +141,7 @@ package enum FormKit {
 
     /// The window showing `view`, found among the app's windows (a view's own `window` is an unowned reference).
     package static func window(of view: NSView) -> NSWindow? {
-        NSApp?.windows.first { window in
-            window.contentView.map { view.isDescendant(of: $0) } ?? false
-        }
+        AppKitFormWindow.containing(view)
     }
 
     /// A vertical stack of `views`, leading-aligned, `spacing` apart.
@@ -198,6 +196,176 @@ package enum FormKit {
         view.translatesAutoresizingMaskIntoConstraints = false
         view.heightAnchor.constraint(equalToConstant: height).isActive = true
         return view
+    }
+}
+
+/// The shared native content button with the app's colour, first-click and pointer policies.
+package class FormButton: ContentButtonView, PointerHoverable {
+    /// The style from the app's button tokens.
+    package let style: ContentButtonStyle
+    /// The title's font.
+    package let titleFont: NSFont
+    /// The title's or symbol's role.
+    package let ink: ColourRole
+    /// The pointer can reach the button.
+    package var isHovered: Bool { isHovering }
+    /// The native button is tracking a press.
+    package var isPressed: Bool { isTrackingPress }
+    /// Whether the button takes part in the row's hover treatment.
+    package var litByRow = false {
+        didSet {
+            if litByRow != oldValue {
+                setColours(Self.palette(style: style, ink: ink, litByRow: litByRow))
+            }
+        }
+    }
+    /// Whether the action changes shared state and refuses a first click in an inactive window.
+    package var refusesFirstClick = false
+    /// The hover checks whether a click would reach the button.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand where the button can be reached.
+    package let pointerHand = PointerHand()
+    /// Whether the default button follows the sheet's keyboard focus.
+    package var ringFollowsFocus = false {
+        didSet {
+            guard ringFollowsFocus != oldValue else { return }
+            focusRingType = ringFollowsFocus ? .none : .default
+            followFocus()
+        }
+    }
+    /// The window's first responder when the ring follows focus.
+    private var focusObservation: NSKeyValueObservation?
+
+    /// The visible focus ring, used by keyboard navigation and offscreen samples.
+    package var drawsFocusRing: Bool {
+        get { showsExteriorFocus }
+        set { showsExteriorFocus = newValue }
+    }
+    /// The ring's measured reach outside the button.
+    package static let focusRingOutset = ContentButtonView.focusOutset
+    /// The button face without the exterior focus ring.
+    package var surface: CGRect { faceBounds }
+
+    /// A native text button with the placement's font and style.
+    package init(title: String, style: ContentButtonStyle, font: NSFont? = nil) {
+        self.style = style
+        ink = style.ink
+        titleFont = font ?? style.font
+        let edge = InsideEdgeLayer()
+        super.init(
+            .title(title, titleFont), metrics: Self.metrics(style), edgeLayer: edge,
+            placeEdge: { bounds, metrics, colour in
+                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
+            },
+            palette: ContentButtonPalette(Self.palette(style: style, ink: style.ink, litByRow: false))
+        )
+        configurePointer()
+    }
+
+    /// A symbol-only button with the accessible name and matching tooltip.
+    package init(symbol: SymbolUse, label: String, ink: ColourRole = ContentButtonStyle.plain.ink) {
+        style = .plain
+        self.ink = ink
+        titleFont = ContentButtonStyle.plain.font
+        super.init(
+            .icon(FabricSymbol.image(symbol), label), metrics: Self.metrics(.plain),
+            palette: ContentButtonPalette(Self.palette(style: .plain, ink: ink, litByRow: false))
+        )
+        configurePointer()
+    }
+
+    /// Buttons are built in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Conveys the app's C67 measurements to the shared button.
+    private static func metrics(_ style: ContentButtonStyle) -> ContentButtonMetrics {
+        ContentButtonMetrics(
+            height: style.height, radius: style.radius, padding: style.padding, outlineWidth: style.edgeWidth,
+            fixedWidth: style == .plain ? style.height : nil
+        )
+    }
+
+    /// Uses the current row and availability to resolve the visible style.
+    private static func drawnStyle(_ style: ContentButtonStyle, rowLit: Bool, enabled: Bool) -> ContentButtonStyle {
+        rowLit && enabled && style.hasEdge ? .green : style
+    }
+
+    /// Resolves the current appearance's roles for the shared title, plate, edge and focus ring.
+    private static func palette(
+        style: ContentButtonStyle, ink: ColourRole, litByRow: Bool
+    ) -> @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours {
+        { native, state, enabled in
+            let appearance = DesignAppearance(native)
+            let drawn = drawnStyle(style, rowLit: litByRow, enabled: enabled)
+            let disabledPrimary = !enabled && style == .green
+            let look = ContentButtonState(state)
+            let fill = disabledPrimary
+                ? FabricColor.resolved(.primaryDisabledFill, in: appearance).color
+                : ContentButtonLook.fill(of: drawn, in: enabled ? look : .rest, appearance: appearance)
+            let title = disabledPrimary ? .primaryDisabledText : drawn == style ? ink : drawn.ink
+            return ContentButtonColours(
+                fill: fill, ink: FabricColor.resolved(title, in: appearance).color,
+                edge: drawn.hasEdge ? FabricColor.resolved(.controlEdge, in: appearance).color : nil,
+                focus: FabricColor.resolved(.link, in: appearance).color, opacity: enabled || disabledPrimary ? 1 : 0.45
+            )
+        }
+    }
+
+    /// Hooks the shared button to the window's reach and cursor tracking.
+    private func configurePointer() {
+        pointerHover.install(on: self)
+        pointerHand.install(on: self)
+    }
+
+    /// Projects reachable hover into the shared button's face.
+    package func pointerHoverChanged(_ hovered: Bool) { setHovered(hovered) }
+
+    /// Rebinds focus observation when the button moves windows.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        followFocus()
+    }
+
+    /// Follows the sheet's first responder while this is its default action.
+    private func followFocus() {
+        focusObservation = nil
+        guard ringFollowsFocus else { return }
+        if let window = FormKit.window(of: self) {
+            focusObservation = window.observe(\.firstResponder, options: []) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.updateFocusRing() }
+            }
+        }
+        updateFocusRing()
+    }
+
+    /// A different control or field editor takes the default action's ring away.
+    private func updateFocusRing() {
+        guard ringFollowsFocus else { return }
+        let responder = FormKit.window(of: self)?.firstResponder as? NSView
+        drawsFocusRing = responder == nil || responder === self
+    }
+
+    /// The style visible when a row's highlight is active.
+    package var drawnStyle: ContentButtonStyle {
+        Self.drawnStyle(style, rowLit: litByRow, enabled: isEnabled)
+    }
+
+    /// The visible state of the native button.
+    package var lookState: ContentButtonState { ContentButtonState(faceState) }
+
+    /// The role on the button's face, for component samples and caller diagnostics.
+    package var fill: ColourRole? {
+        let drawn = drawnStyle
+        if !isEnabled && style == .green { return .primaryDisabledFill }
+        return lookState != .rest && (drawn.hasEdge || drawn == .plain) ? .rowHover : drawn.fill
+    }
+
+    /// The resolved face colour, including hover, press and disabled treatments.
+    package func fillColour(in appearance: DesignAppearance) -> NSColor? {
+        if !isEnabled && style == .green {
+            return FabricColor.resolved(.primaryDisabledFill, in: appearance).color
+        }
+        return ContentButtonLook.fill(of: drawnStyle, in: isEnabled ? lookState : .rest, appearance: appearance)
     }
 }
 
@@ -439,16 +607,26 @@ package final class FormSwitchRow: NSView {
     /// The toggle.
     package let toggle = FormToggle()
 
-    /// A row with `symbol`, `title` and `line`, on or off.
-    package init(symbol: SymbolName?, title: String, line: String?, isOn: Bool) {
+    /// A row with a confirmed value, or a loading placeholder in its switch slot.
+    package init(symbol: SymbolName?, title: String, line: String?, isOn: Bool?) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        toggle.state = isOn ? .on : .off
+        toggle.state = isOn == true ? .on : .off
         toggle.setVoiceOverLabel(title)
+        toggle.setAccessibilityHelp(line)
+        let track: NSView
+        if isOn == nil {
+            toggle.isEnabled = false
+            track = AppKitChoiceRows.switchPlaceholder(label: FormsCopy.adminReading(title)) { appearance in
+                FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
+            }
+        } else {
+            track = toggle
+        }
         let titleLabel = FormKit.label(title, font: FormKit.fieldLabelFont, ink: .bodyText)
         let help = line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }
         let image = symbol.map { FormKit.symbol($0, size: AppKitChoiceRows.switchSymbolSize, weight: .medium, ink: .bodyText) }
-        AppKitChoiceRows.installSwitch(in: self, symbol: image, title: titleLabel, help: help, toggle: toggle)
+        AppKitChoiceRows.installSwitch(in: self, symbol: image, title: titleLabel, help: help, toggle: track)
     }
 
     /// Rows are never decoded from archives.

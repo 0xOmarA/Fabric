@@ -33,10 +33,12 @@ struct ThemeWindowRenders {
     /// Aubergine's dark); the field takes each theme's hue; and under Meadow the conversation card is Meadow's card
     /// colour, so the content roles reach the window (piece 3 of R11). Launching a second offscreen scene between
     /// Meadow's renders must leave the running theme selected by this window in place.
+    /// The scene chooses its themes on the process's running theme; every later render of the process reads Aubergine.
     @Test func twoMadeUpThemesDrawTheWholeWindow() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "themes-whole")
         let files = [("harbour", try Self.example("harbour")), ("meadow", try Self.example("meadow"))]
+        defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
 
         // Act
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, runningTheme: .shared) { scene, corpus in
@@ -102,10 +104,12 @@ struct ThemeWindowRenders {
     /// renders differ. Under Increase Contrast the window is pixel for pixel Aubergine's high-contrast window, but for the
     /// two views an offscreen window cannot draw high-contrast (`standardOnlyOffscreen`); turning it off brings Harbour
     /// back unchanged, and choosing Aubergine again draws Aubergine's window pixel for pixel.
+    /// A failure before the scene chooses Aubergine again must not leave Harbour to the process's later renders.
     @Test func aChosenThemeRedrawsEveryOpenWindowInPlace() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "themes")
         let file = try Self.harbour
+        defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
 
         // Act
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, runningTheme: .shared) { scene, corpus in

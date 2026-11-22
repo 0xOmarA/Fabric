@@ -10,6 +10,10 @@ package final class ComposerPollChoiceList: NSScrollView {
     nonisolated package static let fieldRadius: CGFloat = 6
     /// The separation between choices.
     nonisolated package static let fieldGap: CGFloat = 6
+    /// Opens with three choices and room for one more, so adding it does not move the active row.
+    nonisolated private static let visibleSlots = 4
+    /// Choices from this index onward can show Remove.
+    nonisolated package static let firstRemovableChoice = 2
     /// Space after the choice viewport, including the separator under the poll.
     nonisolated package static let footerHeight: CGFloat = fieldGap + ComposerFieldMetrics.edge
     /// The measured Remove and Cancel targets.
@@ -42,16 +46,24 @@ package final class ComposerPollChoiceList: NSScrollView {
         CGFloat(fields) * fieldHeight + CGFloat(max(fields - 1, 0)) * fieldGap
     }
 
-    /// Preserves one full choice when possible and keeps the whole composer inside the card.
-    nonisolated package static func viewportHeight(fields: Int, target: CGFloat, available: CGFloat) -> CGFloat {
+    /// Reserves the same viewport as answers are added, within the available card height.
+    nonisolated package static func viewportHeight(target: CGFloat, available: CGFloat) -> CGFloat {
         // The glass snaps its origin to points. A fractional viewport otherwise puts the header a fraction above it.
-        min(contentHeight(fields: fields), max(target, fieldHeight), max(available, 0)).rounded(.down)
+        min(contentHeight(fields: visibleSlots), max(target, fieldHeight), max(available, 0)).rounded(.down)
     }
 
     /// Fixes the viewport beneath the header while keeping every choice in the scrollable document.
     package func place(width: CGFloat, bandHeight: CGFloat, fields: Int) {
+        let readingPosition = contentView.bounds.origin
         frame = CGRect(x: 0, y: Self.headerHeight, width: width, height: max(bandHeight - Self.headerHeight - Self.footerHeight, 0))
         choices.frame = CGRect(x: 0, y: 0, width: width, height: Self.contentHeight(fields: fields))
+        var viewport = contentView.bounds
+        viewport.origin = readingPosition
+        let origin = contentView.constrainBoundsRect(viewport).origin
+        if origin != contentView.bounds.origin {
+            contentView.scroll(to: origin)
+            reflectScrolledClipView(contentView)
+        }
     }
 
     /// Mounts the real controls in their scroll document without changing any field editor.
@@ -60,8 +72,9 @@ package final class ComposerPollChoiceList: NSScrollView {
         let width = max(choices.bounds.width - 2 * inset, 0)
         let side = Self.toolSide
         var y: CGFloat = 0
-        for (field, remove) in zip(fields, removeButtons) where !field.isHidden {
-            let occupied = remove.isHidden ? 0 : side + Self.removeGap
+        for (index, pair) in zip(fields, removeButtons).enumerated() where !pair.0.isHidden {
+            let (field, remove) = pair
+            let occupied = index >= Self.firstRemovableChoice ? side + Self.removeGap : 0
             let line = CGRect(x: inset, y: y, width: max(width - occupied, 0), height: Self.fieldHeight)
             let removeFrame = CGRect(x: inset + width - side, y: y + (Self.fieldHeight - side) / 2, width: side, height: side)
             field.frame = Self.fromLeading(line, width: choices.bounds.width, direction: direction)

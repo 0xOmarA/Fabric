@@ -1,4 +1,4 @@
-package import AppKit
+package import Foundation
 
 /// Toolbar search geometry and opacity from DESIGN.md 3.3.2, 3.6.8.1 and C63.
 nonisolated package enum ToolbarSearchMetrics {

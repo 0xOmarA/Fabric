@@ -2,7 +2,7 @@ package import FabricCore
 package import FabricE2EE
 internal import FabricJSON
 internal import FabricNotify
-internal import FabricProtocol
+package import FabricProtocol
 package import FabricStore
 package import FabricSync
 package import Foundation
@@ -44,6 +44,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         let rows: [RoomListRow]
         var dates: [RoomId: DirectMessageDate] = [:]
         var unreadDirect: [RoomListRow] = []
+        let tags = try UserTagReads.tags(in: snapshot)
         switch parameters.filter {
         case .all: rows = try snapshot.query(RoomListPageQuery.all, probe)
         case .unread: rows = try snapshot.query(RoomListPageQuery.unread, probe)
@@ -63,24 +64,19 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case .section(let section): rows = try snapshot.query(KeyedRoomListQuery.section, FabricStore.Parameters(section.rawValue, probe))
         case .space(let space):
             guard case .interned(let nid) = try snapshot.lookup(space) else {
-                return RoomListPage(entries: [], continuation: .end, scope: .space(space, name: nil, topic: nil, sections: SpaceSectionsRead(children: [], subspaces: [])))
+                return RoomListPage(entries: [], continuation: .end, scope: .space(space, name: nil, topic: nil, sections: SpaceSectionsRead(children: [], subspaces: [])), accountTags: tags)
             }
             rows = try snapshot.query(KeyedRoomListQuery.space, FabricStore.Parameters(nid.value, probe))
         }
-        return try read(rows: rows, extra: unreadDirect, dates: dates, parameters: parameters, limit: limit, snapshot: snapshot)
+        return try read(rows: rows, extra: unreadDirect, dates: dates, parameters: parameters, limit: limit, tags: tags, snapshot: snapshot)
     }
 
     /// Reads the summaries and row details for the page in the same snapshot as its dates.
     private func read(
         rows: [RoomListRow], extra: [RoomListRow], dates: [RoomId: DirectMessageDate],
-        parameters: RoomListParameters, limit: PageLimit, snapshot: borrowing ReadTransaction
+        parameters: RoomListParameters, limit: PageLimit, tags: [UserTag], snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> RoomListPage {
         let page = ValuePage(fetched: rows, limit: limit, cursor: \.cursor)
-        let tags: [UserTag] =
-            switch parameters.filter {
-            case .all: try UserTagReads.tags(in: snapshot)
-            case .unread, .people, .section, .space: []
-            }
         var listed = try Self.rows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
         if !extra.isEmpty {
             let known = Set(listed.map(\.room))
@@ -111,7 +107,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             if case .summarised(let record) = summary {
                 // Who the row is drawn as, by the one rule the header and the intro follow (`ConversationFaces`).
                 face = try ConversationFaces.face(of: row.room, own: own.user, summary: record, in: snapshot)
-                people = try Self.people(of: face, in: row.room, facts: facts, snapshot: snapshot)
+                people = try Self.people(of: face, in: row.room, own: own.user, facts: facts, snapshot: snapshot)
                 if let peer = people.peer {
                     if case .people = parameters.filter, record.directness == .direct, case .empty = record.displayName {
                         peerTitle = try DepartedMemberName.read(of: peer, in: row.room, snapshot: snapshot) ?? UserText(peer.rawValue)
@@ -120,31 +116,63 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     }
                 }
             }
+            var suspended = false
+            if case .summarised(let record) = summary, case .none = record.preview, case .outgoing(let transaction) = record.latest {
+                suspended = try OutgoingParking.waitsForSuspension(transaction, in: row.room, snapshot: snapshot)
+            }
             entries.append(
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
-                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, face: face, directMessageDate: dates[row.room]))
+                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, face: face, directMessageDate: dates[row.room],
+                    outgoingSuspended: suspended, stack: people.stack))
         }
-        return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
+        return RoomListPage(entries: entries, continuation: page.continuation,
+                            scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot), accountTags: tags)
     }
 
     /// The people a row draws for `face` (C28): a person's conversation its person, whose avatar its row shows; a group
     /// its first other member by user ID, whose avatar its glyph shows with the count, as Slack's group DMs do; each with
     /// that person's photo from their member event (`avatar_url`, also a left member's last one), so the row shows the
     /// same face as their messages.
-    private static func people(of face: ConversationFace, in room: RoomId, facts: RoomFacts, snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> DirectPeople
+    private static func people(
+        of face: ConversationFace, in room: RoomId, own: UserId, facts: RoomFacts, snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> DirectPeople
     {
         switch face {
         case .person(let user):
             return DirectPeople(peer: user, lead: nil, avatar: try photo(of: user, in: room, facts: facts, snapshot: snapshot), others: 1)
         case .group(let lead, let others):
-            return DirectPeople(peer: nil, lead: lead, avatar: try photo(of: lead, in: room, facts: facts, snapshot: snapshot), others: others)
+            let stack = try stackMembers(of: room, lead: lead, own: own, facts: facts, snapshot: snapshot)
+            return DirectPeople(
+                peer: nil, lead: lead, avatar: try photo(of: lead, in: room, facts: facts, snapshot: snapshot), others: others, stack: stack)
         case .personNotKnown, .room:
             return .none
         }
     }
+
+    /// A group's two stacked members (C28 rule 2, `MemberStackMembers`): the two most recent speakers among its current
+    /// members, then its members by user ID from the lead, never the account; each with their photo (C-142).
+    private static func stackMembers(
+        of room: RoomId, lead: UserId, own: UserId, facts: RoomFacts, snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> [StackMember] {
+        guard case .interned(let nid) = try snapshot.lookup(room) else {
+            return []
+        }
+        let current = try facts.members(of: room, in: snapshot).members
+            .filter { $0.user != own && ($0.membership == .join || $0.membership == .invite) }.map(\.user)
+        let byID = [lead] + current.filter { $0 != lead }.sorted { $0.rawValue < $1.rawValue }
+        let members = Set(byID)
+        let speakers = try snapshot.query(RecentSpeakerQuery.newest, FabricStore.Parameters(nid.value, Self.speakerWindow)).map(\.user).filter(members.contains)
+        var stack: [StackMember] = []
+        for user in MemberStackMembers.pick(recentSpeakers: speakers, joinedMembers: byID, ownUser: own) {
+            stack.append(StackMember(user: user, photo: try photo(of: user, in: room, facts: facts, snapshot: snapshot)))
+        }
+        return stack
+    }
+
+    /// How many of a group's newest messages are read for its recent speakers.
+    private static let speakerWindow: Int64 = 50
 
     /// The photo `user`'s member event in `room` names (`avatar_url`), nil without a valid one.
     private static func photo(of user: UserId, in room: RoomId, facts: RoomFacts, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MxcUri? {
@@ -261,7 +289,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 subspaces: read.subspaces.map { SubspaceSection(space: $0.space, name: $0.name.map { RoomTitle($0, locale: parameters.locale) }, rooms: $0.rooms) },
                 unjoined: read.unjoined)
         }
-        return RoomListOutput(items: items, diff: diff, more: more, scope: scope, sections: sections)
+        return RoomListOutput(items: items, diff: diff, more: more, scope: scope, sections: sections, accountTags: page.accountTags)
     }
 
     /// The item of one entry; a row whose stored name does not decode is left out of this build (it is `corruptRow`
@@ -273,13 +301,14 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             return RoomListItem(
                 id: row.room, section: row.section, title: title(of: summary.displayName, peer: entry.peerTitle, locale: locale),
                 avatar: summary.avatar.map(RoomAvatar.media) ?? .none,
-                preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter),
+                preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter, suspended: entry.outgoingSuspended),
                 badge: RoomBadge(row.unread),
                 directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
                 access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp,
                 directMessageDate: entry.directMessageDate, standing: entry.standing,
                 otherMembers: otherMembers(named: summary.displayName) ?? (entry.groupLead != nil ? entry.directOthers : nil), directPeer: entry.directPeer,
-                groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face)
+                groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face,
+                favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority), stack: entry.stack)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
@@ -326,7 +355,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
 
     /// The second line of a summarised room: who invited the account, for a pending invitation; never the text or
     /// media of a message from a device its owner has not cross-signed; what a latest membership change or call says.
-    private static func preview(of summary: RoomSummaryRecord, latest: LatestMessageSource, inviter: InviterName?) -> RoomPreview {
+    private static func preview(of summary: RoomSummaryRecord, latest: LatestMessageSource, inviter: InviterName?, suspended: Bool = false) -> RoomPreview {
         if let inviter {
             return .invitation(from: inviter)
         }
@@ -346,7 +375,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case (.undecryptable, _): .undecryptable
         case (.redacted, _): .redacted
         case (.media, _): .media
-        case (.none, .outgoing(let transaction)): .outgoing(transaction)
+        case (.none, .outgoing(let transaction)): suspended ? .waitingSuspended(transaction) : .outgoing(transaction)
         case (.none, .event), (.none, .none): .none
         }
     }
@@ -396,6 +425,8 @@ nonisolated package struct RoomListPage: Sendable {
     package let continuation: PageContinuation<RoomListCursor>
     /// The scope the filter names.
     package let scope: ListScope
+    /// Tags available anywhere in this account, read in the same snapshot as the page.
+    package let accountTags: [UserTag]
 }
 
 /// The scope a page was read in, as read: the whole account or a space with its stored name and topic.
@@ -515,6 +546,10 @@ nonisolated package struct RoomListEntry: Sendable {
     package var face: ConversationFace = .room
     /// The timestamp selected by the DMs page query.
     package var directMessageDate: DirectMessageDate? = nil
+    /// Whether the room's own latest message waits only because the account is suspended (C-244).
+    package var outgoingSuspended = false
+    /// A group direct conversation's two stacked members (C-142).
+    package var stack: [StackMember] = []
 }
 
 /// The people a direct conversation's row draws: its one other person, or a group's first other member, with that
@@ -528,6 +563,8 @@ nonisolated struct DirectPeople: Sendable, Equatable {
     var avatar: MxcUri? = nil
     /// The others, joined or invited.
     var others: Int? = nil
+    /// A group's two stacked members.
+    var stack: [StackMember] = []
 
     /// No one known.
     static let none = DirectPeople(peer: nil, lead: nil)
@@ -545,6 +582,8 @@ nonisolated package struct RoomListOutput: Sendable {
     package let scope: ListScopeTitle
     /// A space scope's own children and subspace sections; `.none` elsewhere.
     package let sections: SpaceSections
+    /// Tags available anywhere in this account, from the page’s snapshot.
+    package let accountTags: [UserTag]
 }
 
 /// Whether a paged list (rooms, members) holds every row of its query.

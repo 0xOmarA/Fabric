@@ -3,10 +3,11 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSearch
-import FabricUI
 import Foundation
 import Observation
 import Testing
+
+@testable import FabricUI
 
 /// The results page's views (DESIGN.md 3.6.8, the results page being built; spec S13 to S17, C4 to C10): the exact
 /// words of every line, the marks a card draws, Show More, what VoiceOver reads, the first click, and the row writing
@@ -14,6 +15,98 @@ import Testing
 @MainActor
 @Suite
 struct SearchPageViewTests {
+    /// The smallest results column keeps the whole picker inside the scroller and still reaches its last choice.
+    @Test func aLongFacetFitsTheResultsViewportAndScrollsToItsLastRow() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        let results = try #require(page.view as? NSScrollView)
+        results.frame.size = CGSize(width: 420, height: 260)
+        await Self.shown(page)
+        results.layoutSubtreeIfNeeded()
+        let chip = try #require(page.chips.first { $0.role == .in })
+        page.openFacet(.conversations, under: chip)
+        let picker = try #require(page.popover)
+        await page.model.settled()
+        let values = (0..<10).map { index in
+            SearchFacetValue(value: "#room-\(index):example.org", name: "Room \(index)", mark: .room(.publicRoom), recent: index < 2)
+        }
+
+        // Act
+        picker.show(values, chosen: [])
+        picker.layoutSubtreeIfNeeded()
+        let last = try #require(picker.rows.last)
+        let body = picker.choiceViewport
+        let before = body.documentVisibleRect
+        let document = try #require(body.documentView)
+        body.contentView.scroll(to: CGPoint(x: 0, y: max(document.bounds.height - before.height, 0)))
+        body.reflectScrolledClipView(body.contentView)
+
+        // Assert
+        #expect(results.documentVisibleRect.contains(picker.frame))
+        #expect(!before.contains(last.frame))
+        #expect(body.documentVisibleRect.contains(last.frame))
+        #expect(!picker.field.frame.intersects(body.frame))
+    }
+
+    /// Equal display names have different stable visible and spoken addresses before either can be checked.
+    @Test func equalFacetNamesShowDifferentTargets() throws {
+        // Arrange
+        let persons = try ["@juniper-1:example.org", "@juniper-2:example.org"].map { try UserId($0) }
+        let people = persons.map { SearchFacetValue(value: $0.rawValue, name: "Juniper", mark: .person($0), recent: false) }
+        let rooms = (1...2).map { index in
+            SearchFacetValue(value: "!room-\(index):example.org", name: "#reading", mark: .room(.publicRoom),
+                             recent: index == 1, address: "#reading-\(index):example.org")
+        }
+        let from = SearchFacetPopover(facet: .people, modifier: .from)
+        let inside = SearchFacetPopover(facet: .conversations, modifier: .in)
+
+        // Act
+        from.show(people, chosen: [])
+        inside.show(rooms, chosen: [rooms[1].value])
+        let personAddresses = from.rows.compactMap(\.shownAddress)
+        let roomAddresses = inside.rows.compactMap(\.shownAddress)
+        let speaking = inside.rows.compactMap { $0.checkbox.accessibilityLabel() }
+        let checked = inside.rows.filter { $0.checkbox.state == .on }.map(\.value.value)
+        from.show(Array(people.prefix(1)), chosen: [])
+
+        // Assert
+        #expect(personAddresses == persons.map(\.rawValue))
+        #expect(roomAddresses == rooms.compactMap(\.address))
+        #expect(speaking == roomAddresses.map { "#reading, \($0)" })
+        #expect(checked == [rooms[1].value] && from.rows.first?.shownAddress == nil)
+    }
+
+    /// Every wrap line and separator start on the reading side of the results column.
+    @Test func theFilterStripMirrorsAllOfItsWrappedLines() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        page.view.frame.size = CGSize(width: 420, height: 340)
+        await Self.shown(page)
+        let placed: [NSView] = [page.categoryPicker] + page.chips
+        page.document.userInterfaceLayoutDirection = .leftToRight
+        page.refresh()
+        let left = placed.map(\.frame)
+        let gutter = page.divider.isHidden ? nil : page.divider.frame
+
+        // Act
+        page.document.userInterfaceLayoutDirection = .rightToLeft
+        page.refresh()
+        let right = placed.map(\.frame)
+        let width = page.document.bounds.width
+
+        // Assert
+        #expect(Set(left.map(\.minY)).count > 1)
+        #expect(left.count == right.count)
+        for (one, other) in zip(left, right) {
+            #expect(one.minY == other.minY && one.size == other.size)
+            #expect(abs(one.minX + other.maxX - width) <= 1)
+        }
+        if let gutter {
+            #expect(!page.divider.isHidden)
+            #expect(abs(gutter.minX + page.divider.frame.maxX - width) <= 1)
+        }
+    }
+
     /// The title and the reused In chip share the current query's subscription, including after it is cleared.
     @Test func inChipAndTitleShareTheCurrentConversationPhoto() throws {
         // Arrange
@@ -111,6 +204,29 @@ struct SearchPageViewTests {
         #expect(failed.map(\.link) == [.tryAgain])
         #expect(offline.map(\.text) == ["Older messages on example.org will be searched when you're back online."])
         #expect(unsupported.map(\.text) == ["example.org doesn't search older messages, so messages before March 2024 in 2 conversations weren't searched."])
+    }
+
+    /// Search carries the account's outage even after hiding the sidebar, while coverage stays truthful to the query.
+    @Test func searchKeepsTheAccountStatusAndTheAvailableCoverage() throws {
+        // Arrange
+        let calendar = Self.calendar
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
+        let english = Locale(identifier: "en_US")
+        let connection = SearchAccountConnection(server: "example.org", summary: "Can't reach example.org · Fabric will keep trying")
+        let preparing = SearchCoverageFacts(indexingPercent: 99, server: .searching(server: "example.org"))
+
+        // Act
+        let complete = SearchPageWords.coverage(.complete, now: now, calendar: calendar, locale: english, connection: connection).map(Self.plain)
+        let offline = SearchPageWords.coverage(preparing, now: now, calendar: calendar, locale: english, connection: connection).map(Self.plain)
+        let online = SearchPageWords.coverage(preparing, now: now, calendar: calendar, locale: english).map(Self.plain)
+
+        // Assert
+        #expect(complete.map(\.text) == [connection.summary])
+        #expect(offline.map(\.text) == [
+            "Older messages on example.org will be searched when you're back online.", "Still preparing search: 99% of messages are searchable so far.",
+        ])
+        #expect(offline.allSatisfy { !$0.spinner && $0.link == nil })
+        #expect(online.last?.spinner == true)
     }
 
     /// Mistake: Show Conversations doing nothing (the owner's report 12 of 2026-11-22), a list without the reason or
@@ -417,6 +533,41 @@ struct SearchPageViewTests {
         #expect(written == .with)
     }
 
+    /// C-62: the Files kind lists each file as a file row (its 36 pt lead, its name and "sender · conversation · date")
+    /// and reads each file's message from the store, so a row's lead shows the picture its conversation has. Mistake:
+    /// the bare name labels, or no read of the files' messages, so no row could ever show a picture.
+    @Test func filesAreFileRowsWhoseMessagesAreRead() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+        let (asks, continuation) = AsyncStream.makeStream(of: [EventId].self)
+        page.model.itemReader = AskedSearchItems(asks: continuation)
+        let picture = try #require(try SearchFileLeadGalleryPicture.make())
+
+        // Act
+        page.model.choose(SearchResultKind.files)
+        await Self.until { if case .shown(let shown) = page.model.state { shown.request.kind == .files } else { false } }
+        page.refresh()
+        continuation.finish()
+        var asked: [EventId] = []
+        for await events in asks {
+            asked += events
+        }
+        let files: [SearchFileHit] =
+            if case .shown(let shown) = page.model.state { shown.items.compactMap { if case .file(let hit) = $0 { hit } else { nil } } } else { [] }
+        let first = try #require(page.fileRows.first)
+        let glyphFirst = first.row.lead.showsPicture
+        first.row.showPicture(picture)
+
+        // Assert
+        #expect(!files.isEmpty)
+        #expect(page.rows.count == files.count && page.rows.allSatisfy { $0 is SearchPageFileCard })
+        #expect(page.fileRows.map(\.event) == files.map(\.event))
+        #expect(Set(files.map(\.event)).isSubset(of: Set(asked)))
+        #expect(first.row.shared.stringValue.hasPrefix("\(files[0].sender.name) · \(files[0].roomName) · "))
+        #expect(!glyphFirst && first.row.lead.showsPicture)
+    }
+
     /// The real window's check (2026-11-19: Find Next changed nothing an assistive application could read). Mistake: the
     /// chosen result only drawn, never the selected cell VoiceOver reads, or the one chosen before left selected.
     @Test func theChosenResultIsTheSelectedCellForVoiceOver() async throws {
@@ -566,6 +717,76 @@ struct SearchPageViewTests {
         #expect(card.faces.map(\.content) == [.defaultAvatar(userID: sara), .personNotKnown])
     }
 
+    /// A lone file has room for its share date and two files share the same row.
+    @Test(arguments: [1, 2])
+    func attachmentColumnsUseAllAvailableSpace(fileCount: Int) throws {
+        // Arrange
+        let card = try Self.fileResultCard(fileCount: fileCount)
+
+        // Act
+        let width: CGFloat = 620
+        card.setFrameSize(CGSize(width: width, height: card.height(forWidth: width)))
+        card.layoutSubtreeIfNeeded()
+        let files = card.subviews.compactMap { $0 as? SearchPageFileCard }
+        let first = try #require(files.first)
+
+        // Assert
+        #expect(files.count == fileCount)
+        #expect(first.shared.stringValue.contains("2020"))
+        if fileCount == 1 {
+            #expect(first.frame.width == 360)
+            #expect(first.shared.frame.width >= first.shared.intrinsicContentSize.width)
+        } else if let second = files.last {
+            #expect(second.frame.minX - first.frame.maxX == SearchPageMetrics.attachmentTop)
+            #expect(first.frame.width == second.frame.width)
+            #expect(second.frame.maxX <= card.bounds.maxX)
+        }
+    }
+
+    /// Activating the overflow control reveals the remaining files without selecting the surrounding result.
+    @Test func attachmentOverflowHasItsOwnReachableAction() throws {
+        // Arrange
+        let card = try Self.fileResultCard(fileCount: 3)
+        let width: CGFloat = 420
+        card.setFrameSize(CGSize(width: width, height: card.height(forWidth: width)))
+        card.layoutSubtreeIfNeeded()
+        let action = try #require(card.subviews.compactMap { $0 as? SearchPageLink }.first { !$0.isHidden })
+        let inside = card.bounds.contains(action.frame)
+        let hit = card.hitTest(CGPoint(x: action.frame.midX, y: action.frame.midY))
+        var chosen = false
+        var grew = 0
+        card.clicked = { _ in chosen = true }
+        card.grew = { grew += 1 }
+
+        // Act
+        action.performClick(nil)
+        card.setFrameSize(CGSize(width: width, height: card.height(forWidth: width)))
+        card.layoutSubtreeIfNeeded()
+        let visible = card.subviews.compactMap { $0 as? SearchPageFileCard }.filter { !$0.isHidden }
+
+        // Assert
+        #expect(inside && hit === action)
+        #expect(action.isHidden && grew == 1 && !chosen)
+        #expect(visible.map(\.file.name) == ["Notes 1.pdf", "Notes 2.pdf", "Notes 3.pdf"])
+        #expect(visible.allSatisfy { card.bounds.contains($0.frame) })
+        #expect(visible.last?.frame.minY == visible.first.map { $0.frame.maxY + SearchPageMetrics.attachmentTop })
+    }
+
+    /// A remote preview that never enters the shared transcript row.
+    private static func fileResultCard(fileCount: Int) throws -> SearchPageCardView {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let sender = try UserId("@river:example.org")
+        let locale = Locale(identifier: "en_US")
+        let formatter = TimeFormatter(calendar: Self.calendar, locale: locale)
+        let record = SearchPageRecord(
+            event: try EventId("$files:example.org"), room: try RoomId("!reading:example.org"), sender: sender, threadRoot: nil,
+            kinds: SearchMessageKinds([.file]), text: "Field notes", sent: Date(timeIntervalSince1970: 1_600_000_000))
+        let result = SearchMessageResult(
+            record: record, score: 1, matches: [], senderName: "River", context: .room(name: "reading", mark: .publicRoom),
+            files: (1...fileCount).map { SearchAttachment(name: "Notes \($0).pdf", kind: .document) })
+        return SearchPageCardView(result: result, now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: locale)
+    }
+
     /// Search measures the thread summary like a conversation, even before any replier is known.
     @Test(arguments: [false, true])
     func searchThreadSummaryUsesConversationMetrics(hasRepliers: Bool) throws {
@@ -685,5 +906,34 @@ struct SearchPageViewTests {
                 }
             }
         }
+    }
+}
+
+/// Hears which messages the results page asks its store for, and holds none of them.
+private struct AskedSearchItems: SearchMessageItemReading {
+    /// Where each ask's events go.
+    let asks: AsyncStream<[EventId]>.Continuation
+
+    /// Records the asked events; nothing is on this Mac.
+    func items(of records: [SearchPageRecord]) async -> [EventId: SearchMessageItem] {
+        asks.yield(records.map(\.event))
+        return [:]
+    }
+}
+
+/// A decoded file picture for the page's file rows: one colour, drawn by the component gallery.
+@MainActor
+private enum SearchFileLeadGalleryPicture {
+    /// A 36 pt orange picture.
+    static func make() throws -> CGImage? {
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 36, height: 36), appearance: .light) { _ in
+            let fill = NSBox()
+            fill.boxType = .custom
+            fill.borderWidth = 0
+            fill.fillColor = NSColor(srgbRed: 0.92, green: 0.45, blue: 0.1, alpha: 1)
+            fill.titlePosition = .noTitle
+            return fill
+        })
+        return bitmap.cgImage
     }
 }

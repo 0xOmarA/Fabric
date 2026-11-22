@@ -1,6 +1,6 @@
 package import AppKit
 package import FabricComponents
-internal import FabricCore
+package import FabricCore
 internal import FabricAccount
 internal import FabricAPI
 package import FabricPresentation
@@ -64,6 +64,10 @@ package final class DirectoryPageController: NSViewController {
     package private(set) var roomRows: [RoomRowView] = []
     /// The stops the page linked last, in a window of its own.
     private var linkedStops: [NSView] = []
+    /// The scrolling documents watched so the key-view loop follows their rows (`PageKeyViews.watchDocuments`).
+    private var documentWatches: [NotificationObservation] = []
+    /// Extra layout passes asked for because the loop was linked over a stop not laid out yet (at most two in a row).
+    private var unsizedRelinks = 0
     /// The rows' column.
     private let column = FormKit.column([], spacing: 12)
     /// The rows' one hover (3.16.1: `rowHover` on the row under the pointer, and its Join or Ask to Join green).
@@ -176,7 +180,17 @@ package final class DirectoryPageController: NSViewController {
         super.viewDidLayout()
         hover.laidOut()
         if placement != .page {
+            if documentWatches.isEmpty {
+                documentWatches = PageKeyViews.watchDocuments(in: view) { [weak self] in self?.view.needsLayout = true }
+            }
             linkedStops = PageKeyViews.link(view, replacing: linkedStops)
+            // A row built in this pass may not have its frame yet; its place in reading order comes from the next pass.
+            if linkedStops.contains(where: { $0.frame.isEmpty }), unsizedRelinks < 2 {
+                unsizedRelinks += 1
+                view.needsLayout = true
+            } else {
+                unsizedRelinks = 0
+            }
         }
     }
 
@@ -312,8 +326,17 @@ package final class DirectoryPageController: NSViewController {
         var hoverable: [any RoomRowsHoverable] = []
         defer { hover.show(hoverable) }
         roomRows = []
-        if state.activity == .searching && state.rooms.isEmpty {
-            views.append(Self.container(rows: (0..<6).map { _ in SkeletonRowView() }))
+        let guestDenial: String? = if case .hiddenFromGuests(let server)? = state.notice {
+            GuestCopy.directoryHidden(server)
+        } else {
+            nil
+        }
+        if let guestDenial {
+            let text = FormKit.label(guestDenial, font: FormKit.metaFont, ink: .metaText, lines: 2)
+            text.alignment = .center
+            views.append(Self.centered([text]))
+        } else if state.activity == .searching && state.rooms.isEmpty {
+            views.append(Self.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
         } else if !state.rooms.isEmpty {
             let roomRows = state.rooms.map { room in
                 let refusal = state.noticeRoom == room.id ? state.notice.map(RoomCopy.notice) : nil
@@ -333,7 +356,7 @@ package final class DirectoryPageController: NSViewController {
             }
             var rows: [NSView] = roomRows
             if state.activity == .loadingMore {
-                rows += (0..<3).map { _ in SkeletonRowView() }
+                rows += (0..<3).map { _ in makeDirectoryLoadingRow() }
             }
             let list = Self.container(rows: rows)
             list.setAccessibilityLabel(FormsCopy.publicRoomsOn(server))
@@ -355,7 +378,7 @@ package final class DirectoryPageController: NSViewController {
         } else if let query = state.query, state.activity == .idle, state.notice == nil {
             views.append(emptyState(searched: !query.text.isEmpty, server: query.server?.rawValue ?? server))
         }
-        if let notice = state.notice, !state.rooms.contains(where: { $0.id == state.noticeRoom }) {
+        if let notice = state.notice, guestDenial == nil, !state.rooms.contains(where: { $0.id == state.noticeRoom }) {
             if state.listingRetry?.notice != notice {
                 views.append(FormWeatherLine(RoomCopy.notice(notice)))
             }
@@ -405,9 +428,17 @@ package final class DirectoryPageController: NSViewController {
         if searched {
             views.append(FormKit.label(FormsCopy.noResultsBody, font: FabricFont.font(.emptyBody), ink: .metaText))
         }
+        return Self.centered(views)
+    }
+
+    /// Centres a status or empty result in the directory's content column.
+    private static func centered(_ views: [NSView]) -> NSStackView {
         let stack = FormKit.column(views, spacing: 4)
         stack.alignment = .centerX
         stack.edgeInsets = NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0)
+        for view in views {
+            view.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor).isActive = true
+        }
         return stack
     }
 
@@ -510,6 +541,38 @@ nonisolated package enum DirectoryAddress {
     }
 }
 
+/// A row's button and what it does.
+fileprivate final class DirectoryRowButton: FormButton {
+    /// What the button does.
+    enum Kind {
+        /// Join.
+        case join
+        /// Ask to Join.
+        case askToJoin
+        /// View.
+        case view
+        /// Cancel Request.
+        case cancelRequest
+        /// Create Account….
+        case createAccount
+    }
+
+    /// What it does.
+    var kind = Kind.view
+    /// The row's room.
+    var room: PublicRoomSummary?
+
+    /// Return and Enter on the focused button press it, as Space does: the person moved keyboard focus to this button,
+    /// so it is their choice (3.16.6); the page has no default button, so Return never joins on its own.
+    override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, [.carriageReturn, .enter].contains(event.specialKey) {
+            performClick(nil)
+            return
+        }
+        super.keyDown(with: event)
+    }
+}
+
 /// What one room row of the directory or the space browser shows (3.16.1).
 @MainActor
 package struct RoomRowContent {
@@ -561,7 +624,7 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// The titles of the row's trailing buttons, leading first (tests and diagnostics).
     package let trailingTitles: [String]
     /// The trailing buttons VoiceOver offers as the row's actions.
-    fileprivate let actionButtons: [NSButton]
+    private let actionButtons: [NSButton]
     /// What the page's hover knows the row by: its room.
     package let hoverElement: RoomRowsHover.Element
     /// The buttons that turn green while the row is hovered or holds keyboard focus.
@@ -823,44 +886,10 @@ private enum DirectoryRows {
     }
 }
 
-/// A skeleton row of the loading state ([C38]): a 36 pt rounded block and two 8 pt bars at 40 and 70 percent of the
-/// text column, in `skeleton`, never shimmering.
-package final class SkeletonRowView: NSView {
-    /// A 64 pt skeleton row.
-    package init() {
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        let block = FormSurfaceView(fill: .skeleton, edge: nil, radius: 8)
-        let first = FormSurfaceView(fill: .skeleton, edge: nil, radius: 4)
-        let second = FormSurfaceView(fill: .skeleton, edge: nil, radius: 4)
-        let guide = NSLayoutGuide()
-        addLayoutGuide(guide)
-        for view in [block, first, second] {
-            addSubview(view)
-        }
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 64),
-            block.widthAnchor.constraint(equalToConstant: 36),
-            block.heightAnchor.constraint(equalToConstant: 36),
-            block.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            block.centerYAnchor.constraint(equalTo: centerYAnchor),
-            guide.leadingAnchor.constraint(equalTo: block.trailingAnchor, constant: 12),
-            guide.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            first.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-            first.widthAnchor.constraint(equalTo: guide.widthAnchor, multiplier: 0.4),
-            first.heightAnchor.constraint(equalToConstant: 8),
-            first.bottomAnchor.constraint(equalTo: centerYAnchor, constant: -4),
-            second.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-            second.widthAnchor.constraint(equalTo: guide.widthAnchor, multiplier: 0.7),
-            second.heightAnchor.constraint(equalToConstant: 8),
-            second.topAnchor.constraint(equalTo: centerYAnchor, constant: 4),
-        ])
-        setAccessibilityElement(false)
-    }
-
-    /// Rows are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
+/// Supplies the directory's appearance to the static loading row used by public rooms and spaces.
+@MainActor func makeDirectoryLoadingRow() -> SkeletonPlaceholderRow {
+    SkeletonPlaceholderRow(.directoryRoom) { appearance in
+        FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
     }
 }
 
@@ -1043,20 +1072,32 @@ package struct RoomRowsKeyFocus {
 package enum PageKeyViews {
     /// Links the stops under `root`, replacing `previous`; the stops linked.
     package static func link(_ root: NSView, replacing previous: [NSView]) -> [NSView] {
+        // The rows in the scrolling document are laid out after the page's own pass: reading order needs their frames.
+        root.layoutSubtreeIfNeeded()
         let chain = KeyViewLoop.chain(toolbar: [], regions: [], rest: root)
-        let rowActions = Set(chain.stops.compactMap { $0 as? RoomRowView }.flatMap(\.actionButtons))
-        let candidates = Set(chain.stops)
-        let stops = chain.stops.flatMap { stop -> [NSView] in
-            if let row = stop as? RoomRowView {
-                return [row] + row.actionButtons.filter { candidates.contains($0) }
+        KeyViewLoop.link(chain, replacing: previous)
+        return chain.stops
+    }
+
+    /// Calls `relink` whenever a scrolling document under `root` changes size or scrolls: those documents lay their rows
+    /// out after the page's own pass, so the loop the page linked would otherwise keep the rows' earlier places.
+    package static func watchDocuments(in root: NSView, relink: @escaping @MainActor () -> Void) -> [NotificationObservation] {
+        scrollViews(in: root).flatMap { scroll -> [NotificationObservation] in
+            scroll.contentView.postsBoundsChangedNotifications = true
+            var watches = [NotificationObservation(
+                center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost, handler: relink)]
+            if let document = scroll.documentView {
+                document.postsFrameChangedNotifications = true
+                watches.append(NotificationObservation(
+                    center: .default, names: [NSView.frameDidChangeNotification], object: document, delivery: .duringPost, handler: relink))
             }
-            if let button = stop as? NSButton, rowActions.contains(button) {
-                return []
-            }
-            return [stop]
+            return watches
         }
-        KeyViewLoop.link(KeyViewChain(stops: stops, entries: chain.entries), replacing: previous)
-        return stops
+    }
+
+    /// The scroll views under `view`, outermost first.
+    private static func scrollViews(in view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews(in:))
     }
 }
 

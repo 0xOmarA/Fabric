@@ -3,6 +3,7 @@ package import FabricComponents
 internal import FabricCore
 package import FabricNotify
 package import FabricPresentation
+package import FabricRuntime
 internal import FabricRichText
 internal import FabricStrings
 internal import FabricSync
@@ -37,10 +38,40 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     private let keptPictures: KeptPictures?
     /// The kit's heading, field and viewport.
     private var pane: MentionsListPane?
+    /// The pane holds the keyboard while a replacement covers the table.
+    package var keyboardTarget: NSView {
+        if showsEmptyState || localFailure?.placement == .first, let pane {
+            return pane
+        }
+        return table
+    }
+    /// Lets the window keep its list registration current as the empty state changes.
+    package var keyboardTargetChanged: ((NSView) -> Void)?
     /// The rows.
     package let table = MentionsTable()
     /// The empty state and whether it currently replaces the table.
     private var emptyState: ContentStateView?
+    /// The clock C38's 150 ms before "Loading mentions…" is read on; without one the first read shows no loading line.
+    private let clock: (any InstantClock)?
+    /// The wait before the loading line.
+    private let loadingDelay = ModelTasks()
+    /// "Loading mentions…" with the kit's arc, while the first local read has not answered after C38's delay.
+    package private(set) var loadingState: TranscriptLoadStateView?
+    /// Whether the first local read is pending.
+    private var awaitsFirstRead = false
+    /// Local failures replace a first read or sit just above retained rows.
+    private enum LocalFailurePlacement: Equatable {
+        /// No local rows have been read yet.
+        case first
+        /// The previous page stays visible and usable below the notice.
+        case retained
+    }
+    /// The current local read failure, including its placement.
+    private var localFailure: (placement: LocalFailurePlacement, notice: InlineNoticeView)?
+    /// The local retry, distinct from the server history footer's retry.
+    package var localReadRetry: NSButton? { localFailure?.notice.retry }
+    /// The server retry only runs when the local list is readable again.
+    private var serverRetryAvailable: Bool { older.isFailed && localFailure == nil }
     /// The last viewport width used for the footer's measured row.
     private var footerWidth: CGFloat = 0
     /// The Mentions footer's status font.
@@ -72,8 +103,9 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     /// A Mentions view applying at `scheduler`'s frames, opening messages through `open`.
     package init(
         scheduler: any FrameScheduling, locale: Locale, people: TimelinePeoplePhotos? = nil, keptPictures: KeptPictures? = nil,
-        open: @escaping (Destination) -> Void
+        clock: (any InstantClock)? = nil, open: @escaping (Destination) -> Void
     ) {
+        self.clock = clock
         self.scheduler = scheduler
         self.locale = locale
         self.people = people
@@ -130,6 +162,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         history = .readable
         loaded = false
         askedForMore = false
+        showLocalFailure(nil)
         showEmptyState(false)
         table.reloadData()
         requestFrame()
@@ -153,6 +186,14 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             case .loaded(let output), .failedKeeping(let output, _): output
             case .loading, .failed: nil
             }
+        let failure: LocalFailurePlacement? = switch content {
+        case .failed: .first
+        case .failedKeeping: .retained
+        case .loading, .loaded: nil
+        }
+        showLocalFailure(failure)
+        let pending = if case .loading = content { true } else { false }
+        showLoading(pending)
         apply(output?.items ?? [], older: older, history: output?.history ?? history, loaded: output != nil)
     }
 
@@ -164,6 +205,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         }
         let nextEnd = loaded ? Self.endLine(of: older, history: history) : nil
         let endOnly = items == displayed && (nextEnd == nil) == (endLine == nil)
+        let selectedMention = displayed.indices.contains(table.selectedRow) ? displayed[table.selectedRow].id : nil
         displayed = items
         people?.want(Set(items.compactMap { row in
             Self.senderHeader(of: row)?.senderAvatar.map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) }
@@ -179,6 +221,22 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             }
         } else {
             table.reloadData()
+            keepSelection(on: selectedMention)
+        }
+    }
+
+    /// Selects `mention` again at its row in the new page, so cards arriving above it keep its selection and the
+    /// keyboard's Return target (B-86); nothing is selected once it leaves the list.
+    private func keepSelection(on mention: EventId?) {
+        guard let mention else {
+            return
+        }
+        guard let index = displayed.firstIndex(where: { $0.id == mention }) else {
+            table.deselectAll(nil)
+            return
+        }
+        if table.selectedRow != index {
+            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }
     }
 
@@ -226,7 +284,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
 
     /// Asks for the next page once, unless the last request failed (Try Again asks then).
     private func askForMore() {
-        guard loaded, !askedForMore else {
+        guard loaded, localFailure == nil, !askedForMore else {
             return
         }
         switch older {
@@ -255,6 +313,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
 
     /// Try Again on the end line.
     @objc private func retryOlder(_ sender: Any?) {
+        guard serverRetryAvailable else { return }
         askedForMore = true
         model?.loadMore()
     }
@@ -302,13 +361,81 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         open(row: table.clickedRow)
     }
 
+    /// Says "Loading mentions…" in the rows' place once the first local read has been pending for C38's 150 ms; takes it
+    /// away when the read answers, the empty state or the failure then taking its place as they apply.
+    private func showLoading(_ pending: Bool) {
+        guard pending != awaitsFirstRead else { return }
+        awaitsFirstRead = pending
+        loadingDelay.cancelAll()
+        guard pending else {
+            if loadingState != nil {
+                loadingState = nil
+                updateListReplacement(restoringKeyboardIn: nil)
+            }
+            return
+        }
+        guard let clock else { return }
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        loadingDelay.spawn { [weak self] in
+            guard (try? await clock.sleep(until: deadline)) != nil, let self, self.awaitsFirstRead else { return }
+            let ink = FabricColor.color(.fixed(.metaText))
+            let state = TranscriptLoadStateView(font: FabricFont.font(.prefsDescription), ink: ink, arcInk: { _ in ink })
+            state.showWaiting(L10n.mentionsLoading())
+            self.loadingState = state
+            self.pane?.show(state)
+        }
+    }
+
     /// Shows or hides the empty state, the rows taking its place.
     private func showEmptyState(_ empty: Bool) {
         guard empty != showsEmptyState else { return }
         let state = empty ? SidebarActivityState.empty(
             title: L10n.mentionsEmptyTitle(), body: L10n.mentionsEmptyLine(), appearance: DesignAppearance(view.effectiveAppearance)) : nil
+        let keyboardWindow = windowHoldingListKeyboard
         emptyState = state
-        pane?.show(state)
+        updateListReplacement(restoringKeyboardIn: keyboardWindow)
+    }
+
+    /// Reports the local read independently of the older-page footer.
+    private func showLocalFailure(_ placement: LocalFailurePlacement?) {
+        guard placement != localFailure?.placement else { return }
+        let couldRetryServer = serverRetryAvailable
+        let keyboardWindow = windowHoldingListKeyboard
+        localFailure = placement.map { position in
+            let notice = makeInlineRetryNotice(sentence: L10n.mentionsLocalReadFailed(), retry: .tryAgain { [weak self] in
+                self?.model?.retryLocalRead()
+            }, appearance: DesignAppearance(view.effectiveAppearance))
+            return (position, notice)
+        }
+        pane?.showNotice(placement == .retained ? localFailure?.notice : nil)
+        updateListReplacement(restoringKeyboardIn: keyboardWindow)
+        if couldRetryServer != serverRetryAvailable, endLine != nil, table.numberOfRows > displayed.count {
+            noteFooterHeight()
+            table.reloadData(forRowIndexes: IndexSet(integer: displayed.count), columnIndexes: IndexSet(integer: 0))
+        }
+    }
+
+    /// Captures focus belonging to the current body before a replacement changes it.
+    private var windowHoldingListKeyboard: NSWindow? {
+        guard let window = pane.flatMap({ FormKit.window(of: $0) }), let responder = window.firstResponder,
+              responder === keyboardTarget || responder === localReadRetry else { return nil }
+        return window
+    }
+
+    /// Keeps the keyboard in Mentions when replacing its body, without taking it from another pane.
+    private func updateListReplacement(restoringKeyboardIn window: NSWindow?) {
+        if keyboardTarget !== table {
+            window?.makeFirstResponder(keyboardTarget)
+        }
+        if let localFailure, localFailure.placement == .first {
+            pane?.showInitialFailure(localFailure.notice)
+        } else {
+            pane?.show(emptyState)
+        }
+        keyboardTargetChanged?(keyboardTarget)
+        if keyboardTarget === table {
+            window?.makeFirstResponder(table)
+        }
     }
 
     /// Changes the existing footer's native row height without resetting the table's selection or scroll position.
@@ -340,7 +467,7 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
         if displayed.indices.contains(row) { return Self.rowHeight }
         guard let endLine else { return MentionsEndCell.minimumHeight }
         let width = footerWidth > 0 ? footerWidth : (table.bounds.width > 0 ? table.bounds.width : ListContentHost.sidebarSize.width)
-        return MentionsEndCell.height(forWidth: width, text: endLine, font: footerFont, showsRetry: older.isFailed)
+        return MentionsEndCell.height(forWidth: width, text: endLine, font: footerFont, showsRetry: serverRetryAvailable)
     }
 
     /// Only message rows are chosen.
@@ -389,7 +516,7 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
             askForMore()
             let end = MentionsEndCell(
                 line: line, font: footerFont, ink: FabricColor.color(.metaText),
-                retryTitle: older.isFailed ? L10n.mentionsOlderRetry() : nil)
+                retryTitle: serverRetryAvailable ? L10n.mentionsOlderRetry() : nil)
             end.retry.target = self
             end.retry.action = #selector(retryOlder(_:))
             return end

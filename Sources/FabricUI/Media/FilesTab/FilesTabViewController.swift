@@ -29,6 +29,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     package let model: GalleryModel
     /// Thumbnails.
     private let files: any MediaFiles
+    /// Originals in progress elsewhere in this account.
+    private let originals: OriginalMediaActivity?
     /// The automatic download limit of a tile's picture.
     private let limit: AutomaticDownloadLimit
     /// Days for the document rows.
@@ -47,6 +49,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private let tasks = ModelTasks()
     /// The shown segment.
     package private(set) var segment = FilesTabSegment.photosAndVideos
+    /// How far the tab is in choosing its first segment before the person picks one (C-404).
+    private var opening = FilesTabOpening.photosAndVideos
     /// The filter of Photos & Videos.
     package private(set) var visualFilter = FilesTabVisualFilter.all
     /// The switch.
@@ -94,7 +98,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// days, `clock` times the loading wait and the hover's trace, and `actions` does what the items ask in the window.
     package init(
         model: GalleryModel, files: any MediaFiles, limit: AutomaticDownloadLimit = AutomaticDownloadLimit(), formatter: TimeFormatter,
-        clock: any InstantClock, actions: FilesTabActions
+        clock: any InstantClock, actions: FilesTabActions, originals: OriginalMediaActivity? = nil
     ) {
         self.model = model
         self.files = files
@@ -102,6 +106,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         self.formatter = formatter
         self.clock = clock
         self.actions = actions
+        self.originals = originals
         hover = HoverTracker(container: .filesGrid, clock: clock)
         super.init(nibName: nil, bundle: nil)
     }
@@ -183,6 +188,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         gridArea.addSubview(scroll)
         hover.install(on: scroll)
         view = root
+        followOriginals()
         model.onUpdate = { [weak self] in self?.redraw() }
         refreshFilterButton()
         redraw()
@@ -266,6 +272,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         dataSource?.apply(snapshot, animatingDifferences: false)
         countLabel.stringValue = count(content)
         let footer = FilesTabFooter(content: content, backward: model.backward)
+        if openingMoved(after: FilesTabState(content: content, footer: footer, loadingShown: loadingShown)) {
+            return
+        }
         statusLabel.stringValue = footer.text
         olderButton.isHidden = !footer.offersOlder
         showState(FilesTabState(content: content, footer: footer, loadingShown: loadingShown))
@@ -283,9 +292,13 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         item.bar.onAction = { [weak self] action, anchor in self?.perform(action, on: entry, from: anchor) }
         item.bar.onFocusChange = { [weak self] in self?.focusMoved() }
         item.makeMenu = { [weak self] in self?.mediaMenu(for: entry) }
-        item.menuActions = { [weak self] in self?.menuActions(for: entry) ?? [] }
+        item.menuActions = { [weak self] in self?.availableMenuActions(for: entry) ?? [] }
+        item.originalChanged = { [weak self] in self?.showBars() }
         item.onMenuAction = { [weak self] action in self?.perform(action, on: entry) }
         item.showHover(barTarget(), actions: barActions(for: entry))
+        if item.hovered {
+            item.bar.applyOriginalAvailability(originalState(for: entry))
+        }
     }
 
     /// The bar's actions for `entry`: Save…, Forward… while a conversation qualifies, Show in Conversation, and ⋯.
@@ -348,7 +361,35 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             if item.showHover(target, actions: barActions(for: entry)) {
                 lookChanges += 1
             }
+            if item.hovered {
+                item.bar.applyOriginalAvailability(originalState(for: entry))
+            }
         }
+    }
+
+    /// Follows active opens in the same account without creating a download demand.
+    private func followOriginals() {
+        guard let originals else { return }
+        _ = withObservationTracking {
+            originals.pending
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.tasks.onNextTurn { [weak self] in
+                    self?.followOriginals()
+                    self?.showBars()
+                }
+            }
+        }
+    }
+
+    /// Whether this file is being downloaded or decrypted, as used by each affordance on the Files tab.
+    private func originalState(for entry: GalleryEntry) -> OriginalFileActionState {
+        let openElsewhere = switch GalleryMediaRequests.original(of: entry) {
+        case .request(let request): originals?.pending.contains(request.key) == true
+        case .noSource, .undecryptable: false
+        }
+        let pending = openElsewhere || loaded(entry.id)?.preparingOriginal == true
+        return OriginalFileActionState(pendingReason: pending ? MediaStrings.viewerAvailableAfterDownload : nil)
     }
 
     /// The keyboard focus moved onto or off the grid or a bar's button: the bars follow now, and again once the window
@@ -510,6 +551,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Does the menu's `action` on `entry`, as its item, its bar's button or its VoiceOver action asks.
     package func perform(_ action: FilesMenuAction, on entry: GalleryEntry) {
+        guard !action.usesOriginal || originalState(for: entry).enabled else { return }
         switch action {
         case .openInQuickLook: open(entry)
         case .save: actions.save(entry)
@@ -525,19 +567,29 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         FilesMenuAction.offered(for: entry.kind, canForward: actions.canForward())
     }
 
+    /// Actions VoiceOver can invoke directly for this file.
+    func availableMenuActions(for entry: GalleryEntry) -> [FilesMenuAction] {
+        let enabled = originalState(for: entry).enabled
+        return menuActions(for: entry).filter { !$0.usesOriginal || enabled }
+    }
+
     /// The menu of `entry`, which ⋯ and a secondary click open: Open in Quick Look, Save…, Copy Image for an image, Copy
     /// Link, Forward… while a conversation qualifies, the Share submenu (the system's sharing services over the original,
     /// which is fetched and decrypted only when a service asks for it) and Show in Conversation. Share is the menu's
     /// alone: a submenu is no VoiceOver action, and VoiceOver reaches it through the menu.
     package func mediaMenu(for entry: GalleryEntry) -> NSMenu {
         let menu = NSMenu()
+        menu.autoenablesItems = false
+        let original = originalState(for: entry)
         for action in menuActions(for: entry) {
             if action == .showInConversation, let share = actions.shareItem(entry) {
+                if !original.enabled { original.apply(to: share) }
                 menu.addItem(share)
             }
             let item = NSMenuItem(title: action.name, action: #selector(mediaMenuChosen(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = FilesMenuPick(entry: entry, action: action)
+            if action.usesOriginal { original.apply(to: item) }
             menu.addItem(item)
         }
         return menu
@@ -595,7 +647,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                 case (.photosAndVideos, .photos):
                     TextStateView(title: MediaStrings.noPhotos, body: MediaStrings.onlyPhotosBody, appearance: appearance)
                 case (.photosAndVideos, .all):
-                    TextStateView(title: MediaStrings.noPhotos, body: MediaStrings.noPhotosBody, appearance: appearance)
+                    TextStateView(title: MediaStrings.noPhotosOrVideos, body: MediaStrings.noPhotosBody, appearance: appearance)
                 case (.documents, _): TextStateView(title: MediaStrings.noDocuments, body: MediaStrings.noDocumentsBody, appearance: appearance)
                 }
         case .failed:
@@ -655,8 +707,14 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         choose(all[segments.selectedSegment])
     }
 
-    /// Shows `segment` (tests and the switch).
+    /// Shows `segment` (tests and the switch); the person's choice ends the tab's own first choice.
     package func choose(_ segment: FilesTabSegment) {
+        opening = .settled
+        show(segment)
+    }
+
+    /// Shows `segment` in the switch and asks the model for its files.
+    private func show(_ segment: FilesTabSegment) {
         guard segment != self.segment else {
             return
         }
@@ -666,8 +724,34 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         applyFilter()
     }
 
+    /// Until the person picks, an empty Photos & Videos looks at Documents once and opens it when it holds files, so
+    /// the tab never first answers that the room has nothing (C-404). The look is not drawn: the empty Photos & Videos
+    /// state shows only after Documents also turned out empty. True when this redraw is part of that look.
+    private func openingMoved(after state: FilesTabState) -> Bool {
+        switch (opening, state) {
+        case (.photosAndVideos, .empty) where visualFilter == .all:
+            opening = .lookingAtDocuments(after: model.answers)
+            show(.documents)
+            return true
+        case (.lookingAtDocuments(let asked), _) where model.answers == asked:
+            return true
+        case (.lookingAtDocuments, .empty), (.lookingAtDocuments, .failed):
+            opening = .settled
+            show(.photosAndVideos)
+            return true
+        case (.lookingAtDocuments, .waiting), (.lookingAtDocuments, .loading):
+            return true
+        case (.photosAndVideos, .grid), (.photosAndVideos, .failed), (.photosAndVideos, .empty), (.lookingAtDocuments, .grid):
+            opening = .settled
+            return false
+        case (.photosAndVideos, .waiting), (.photosAndVideos, .loading), (.settled, _):
+            return false
+        }
+    }
+
     /// Shows `filter` in Photos & Videos (tests and the menu).
     package func choose(_ filter: FilesTabVisualFilter) {
+        opening = .settled
         visualFilter = filter
         refreshFilterButton()
         applyFilter()
@@ -841,6 +925,16 @@ final class FilesMenuPick: NSObject {
     }
 }
 
+/// Where the Files tab is in choosing its first segment (C-404).
+enum FilesTabOpening {
+    /// Showing Photos & Videos, its first read not yet ended.
+    case photosAndVideos
+    /// Photos & Videos was empty; Documents is being read, not yet drawn. Answers up to the count are the old segment's.
+    case lookingAtDocuments(after: Int)
+    /// The first segment is chosen, by the tab or the person.
+    case settled
+}
+
 /// The two segments of the Files tab.
 package enum FilesTabSegment: Sendable, CaseIterable {
     /// Photos and videos in a grid.
@@ -976,7 +1070,7 @@ nonisolated final class FilesItemElement: NSAccessibilityElement {
         let tab = tab
         let entry = entry
         let offered: [(action: FilesMenuAction, name: String)] = MainActor.assumeIsolated {
-            tab.map { tab in tab.menuActions(for: entry).map { ($0, $0.name) } } ?? []
+            tab.map { tab in tab.availableMenuActions(for: entry).map { ($0, $0.name) } } ?? []
         }
         return offered.map { offer in
             NSAccessibilityCustomAction(name: offer.name) { [weak self] in

@@ -130,6 +130,43 @@ struct SettingsPaneListLookTests {
         #expect(outside == [], "\(cores.map { String($0, radix: 16) })")
     }
 
+    /// The selected Privacy & security padlock keeps at least 3:1 contrast as the rail loses and regains emphasis.
+    /// Offscreen no window reports Increase Contrast, so the rail resolves its inks in the appearance the window has.
+    @Test(arguments: DesignAppearance.allCases)
+    func selectedPrivacyGlyphFollowsItsTitleOnTheInactivePlate(in appearance: DesignAppearance) throws {
+        // Arrange
+        let hosted = Hosted(model: Self.model(accounts: [ava], choosing: .privacyAndSecurity), appearance: appearance)
+        defer { hosted.window.close() }
+        let list = hosted.columns.list
+        let top = hosted.top(of: try hosted.row(.pane(.privacyAndSecurity)))
+        let shown = DesignAppearance(hosted.window.effectiveAppearance)
+        let activeInk = FabricColor.resolved(.prefsNavSelectedText, in: shown)
+        let inactiveInk = FabricColor.resolved(.nameText, in: shown)
+
+        // Act
+        let samples = try [WindowKeyState.key, .notKey, .key].map { state in
+            list.keyState = state
+            let image = try hosted.snapshot()
+            let fill = SRGBValue(hex: image.colour(at: CGPoint(x: 190, y: top + 16)))
+            let glyph = stride(from: 24.0, through: 41.0, by: 0.5).flatMap { x in
+                stride(from: top + 6, through: top + 26, by: 0.5).map { y in
+                    SRGBValue(hex: image.colour(at: CGPoint(x: x, y: y)))
+                }
+            }
+            return (state: state, fill: fill, glyph: glyph)
+        }
+
+        // Assert
+        #expect(samples.count == 3)
+        for sample in samples {
+            let ink = sample.state == .key ? activeInk : inactiveInk
+            #expect(sample.glyph.contains { $0.deltaE(to: ink) < 5 })
+            #expect((sample.glyph.map { $0.contrast(with: sample.fill) }.max() ?? 0) >= 3)
+        }
+        #expect(samples.first?.fill == samples.last?.fill)
+        #expect(samples.first { $0.state == .notKey }?.fill != samples.first?.fill)
+    }
+
     /// Every row is 32 pt, Add Account… with the hairline's 17 pt band under it; a label's first letter is 32 to 34 pt inside the selection and its
     /// glyph centres 16.5 pt in, as Slack's do, drawn in white on the chosen row; an account row shows its 20 pt avatar
     /// on the glyph column and then its name and user ID, so two accounts named alike read apart.
@@ -505,6 +542,52 @@ struct SettingsPaneListLookTests {
         #expect(Self.near(above, card, within: 12) && Self.near(below, card, within: 12), "\(above) \(below)")
         #expect(!read.contains(false), "rows that read nothing: \(read.enumerated().filter { !$0.element }.map { $0.offset })")
         #expect(table.numberOfRows == 11)
+    }
+
+    /// A scheduled press follows the account or pane when the list's indices shift and ignores a removed account.
+    @Test(arguments: DesignAppearance.allCases)
+    func accessiblePressKeepsItsIdentityAcrossASettingsListReload(appearance: DesignAppearance) throws {
+        // Arrange
+        let model = Self.model(accounts: [ava, ben, otherAva], choosing: .appearance)
+        let hosted = Hosted(model: model, appearance: appearance)
+        defer { hosted.window.close() }
+        let list = hosted.columns.list
+        var answered: [@MainActor () -> Void] = []
+        list.table.afterAnswering = { answered.append($0) }
+
+        // Act
+        let benRow = try hosted.row(.account(ben.key))
+        let benElement = try #require(list.table.element(ofRow: benRow))
+        let acceptedBen = benElement.accessibilityPerformPress()
+        model.showAccounts([ben, otherAva])
+        let answerAfterShift = try #require(answered.first)
+        answerAfterShift()
+        answered.removeFirst()
+        let afterShift = model.pane.row
+        model.select(.appearance)
+        list.refresh()
+        let otherRow = try hosted.row(.account(otherAva.key))
+        let otherElement = try #require(list.table.element(ofRow: otherRow))
+        otherElement.setAccessibilitySelected(true)
+        model.showAccounts([ben])
+        let answerAfterRemoval = try #require(answered.first)
+        answerAfterRemoval()
+        answered.removeFirst()
+        let afterRemoval = model.pane.row
+        let callsRow = try hosted.row(.pane(.calls))
+        let callsElement = try #require(list.table.element(ofRow: callsRow))
+        let acceptedCalls = callsElement.accessibilityPerformPress()
+        model.showAccounts([ava, ben])
+        let answerAfterCallsMoved = try #require(answered.first)
+        answerAfterCallsMoved()
+        answered.removeFirst()
+        let afterCallsMoved = model.pane.row
+
+        // Assert
+        #expect(acceptedBen && afterShift == .account(ben.key))
+        #expect(afterRemoval == .pane(.appearance))
+        #expect(acceptedCalls && afterCallsMoved == .pane(.calls))
+        #expect(answered.isEmpty)
     }
 
     /// VoiceOver reads the list as "Settings sections" with one row for each account, Add Account… and each pane, in

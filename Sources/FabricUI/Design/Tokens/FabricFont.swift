@@ -187,6 +187,14 @@ nonisolated package enum TextColour: Sendable, Hashable {
 /// text.font = FabricFont.font(.messageBody, scale: settings.transcriptScale)
 /// ```
 nonisolated package enum FabricFont {
+    /// The compact native About window uses Fabric's same text family as the rest of the app.
+    @MainActor enum AboutWindow {
+        /// The application name under the icon.
+        static let name = FabricFont.font(size: 13, weight: .bold, design: .standard)
+        /// The version, build and optional copyright.
+        static let detail = FabricFont.font(size: 11, weight: .regular, design: .standard)
+    }
+
     /// The measured text styles in the toolbar search results popover.
     @MainActor enum SearchPopover {
         /// The regular suggestion title.
@@ -211,11 +219,6 @@ nonisolated package enum FabricFont {
 
     /// The conversation header's privacy badge.
     @MainActor static let headerPrivacyBadge = font(size: 11.5, weight: .semibold, design: .standard)
-
-    /// The name and address in an invitation's caption.
-    @MainActor package static func invitationCaption(emphasized: Bool = false) -> NSFont {
-        font(size: 14, weight: emphasized ? .semibold : .regular, design: .standard)
-    }
 
     /// The font of `role` at `scale` and `list`.
     package static func font(_ role: TextRole, scale: TranscriptScale = .standard, list: ListSize = .medium) -> NSFont {
@@ -254,6 +257,11 @@ nonisolated package enum FabricFont {
     /// Apple Color Emoji at `size`, for an emoji drawn on its own (an emoji monogram).
     package static func emoji(size: CGFloat) -> NSFont {
         Typeface.emoji(size: size) as NSFont
+    }
+
+    /// The native default text font for the keyboard command reference window.
+    package static var referenceText: NSFont {
+        NSFont.userFont(ofSize: 0) ?? .systemFont(ofSize: NSFont.systemFontSize)
     }
 
     /// A secure field's bullets on the sign-in and first-run pages: the system font, whose bullets AppKit's secure cell

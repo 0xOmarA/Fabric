@@ -337,12 +337,7 @@ package final class InlineEditorButton: ContentButtonView {
         let metrics = ContentButtonMetrics(
             height: ComposerTextActionMetrics.height, radius: ComposerTextActionMetrics.editRadius, padding: ComposerTextActionMetrics.editPadding,
             outlineWidth: outlined ? ComposerFieldMetrics.edge : 0, fixedWidth: width)
-        super.init(
-            .title(title, font), metrics: metrics, edgeLayer: edge,
-            placeEdge: { bounds, metrics, colour in
-                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
-            }
-        ) { appearance, _, enabled in
+        let palette = ContentButtonPalette { appearance, _, enabled in
             let design = DesignAppearance(appearance)
             let fill: ColourRole = outlined ? .composerEditFill : enabled ? .primaryGreen : .primaryDisabledFill
             let ink: ColourRole = outlined ? .composerText : enabled ? .onPrimary : .primaryDisabledText
@@ -351,6 +346,13 @@ package final class InlineEditorButton: ContentButtonView {
                 ink: FabricColor.resolved(ink, in: design).color,
                 edge: outlined ? FabricColor.resolved(.composerEditButtonEdge, in: design).color : nil)
         }
+        super.init(
+            .title(title, font), metrics: metrics, edgeLayer: edge,
+            placeEdge: { bounds, metrics, colour in
+                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
+            },
+            palette: palette
+        )
         setButtonType(.momentaryPushIn)
         setVoiceOverLabel(title)
         keyboardNavigation = { [weak self] in

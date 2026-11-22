@@ -1,5 +1,7 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricPresentation
+internal import FabricRuntime
 
 /// View reactions (owner report R3 of 2026-11-17; DESIGN.md C49, C66): the message menu's item and VoiceOver's action
 /// open the list of everyone who reacted, every reaction with every person, from the message's pills (the row when its
@@ -11,7 +13,11 @@ extension TimelineViewController {
         guard let model, let header = TimelineRowHeader.header(of: item.content), !header.reactions.isEmpty else {
             return
         }
-        let list = ReactionsListController(reactions: header.reactions, times: model.formatter, avatars: environment.people?.source)
+        let clock = environment.clock
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        let list = ReactionsListController(
+            reactions: header.reactions, times: model.formatter, avatars: environment.people?.source,
+            wait: { try await clock.sleep(until: deadline) })
         _ = list.view
         showReactionsPopover(list, from: reactionsAnchor(of: item))
         let event = header.event
@@ -32,18 +38,62 @@ extension TimelineViewController {
             presentReactions(list, anchor)
             return
         }
+        guard let fit = reactionsFit(for: list, from: anchor) else {
+            return
+        }
         let popover = NSPopover()
         popover.behavior = .transient
         popover.contentViewController = list
+        list.heightLimit = fit.height
         popover.contentSize = list.preferredContentSize
         reactionsPopover = popover
-        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        reactionsPlacement = (anchor, fit.side)
+        list.fitPopover = { [weak self] _ in self?.fitReactionsPopover() }
+        popover.show(
+            relativeTo: anchor.bounds, of: anchor, preferredEdge: ReactionsPopoverPlacement.edge(for: fit.side, flipped: anchor.isFlipped))
+    }
+
+    /// Fits the showing reactions list to its window again (C-415), as its people arrive or the window changes size: on the
+    /// side of its opener with room, cut to that room, and closed when not even its title and two rows fit.
+    func fitReactionsPopover() {
+        guard let popover = reactionsPopover, popover.isShown, let list = popover.contentViewController as? ReactionsListController,
+            let placement = reactionsPlacement else {
+            return
+        }
+        guard let fit = reactionsFit(for: list, from: placement.anchor) else {
+            closeReactions()
+            return
+        }
+        list.heightLimit = fit.height
+        popover.contentSize = CGSize(width: ReactionsListController.width, height: min(list.naturalHeight, fit.height))
+        if fit.side != placement.side {
+            reactionsPlacement = (placement.anchor, fit.side)
+            popover.show(
+                relativeTo: placement.anchor.bounds, of: placement.anchor,
+                preferredEdge: ReactionsPopoverPlacement.edge(for: fit.side, flipped: placement.anchor.isFlipped))
+        }
+    }
+
+    /// Where `list` fits between `anchor` and the edges of the window's content under its toolbar; nil without a window
+    /// or room.
+    private func reactionsFit(for list: ReactionsListController, from anchor: NSView) -> ReactionsPopoverPlacement.Fit? {
+        guard let window = FormKit.window(of: anchor), let content = window.contentView else {
+            return nil
+        }
+        let toolbar = window is ShellWindow ? FabricMetric[.toolbarBand] : 0
+        var area = content.bounds
+        area.size.height -= min(toolbar, area.height)
+        if content.isFlipped { area.origin.y += min(toolbar, content.bounds.height) }
+        return ReactionsPopoverPlacement.fit(
+            natural: list.naturalHeight, minimum: list.minimumHeight, anchor: content.convert(anchor.bounds, from: anchor),
+            in: area, flipped: content.isFlipped)
     }
 
     /// Closes the reactions list, as when the timeline shows another conversation or is hidden.
     func closeReactions() {
         reactionsPopover?.close()
         reactionsPopover = nil
+        reactionsPlacement = nil
     }
 
     /// The view the list springs from: the row's pills while its row is loaded and they show, else the row, else the list.

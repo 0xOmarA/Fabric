@@ -113,11 +113,15 @@ package enum FrozenMarker: Sendable, Hashable, JSONCodable {
     case event(EventId)
     /// The marked-unread flag.
     case flag(MarkedUnreadValue)
+    /// The marked-unread flag set from this message (Mark Unread from Here).
+    case unreadFrom(EventId)
 
-    /// Decodes `{"event": id}` or `{"unread": bool}`.
+    /// Decodes `{"event": id}`, `{"unread": bool}` or `{"unread": true, "from": id}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         if let event = try json.decodeIfPresent(EventId.self, at: "event") {
             self = .event(event)
+        } else if let from = try json.decodeIfPresent(EventId.self, at: "from") {
+            self = .unreadFrom(from)
         } else {
             self = .flag(try json.decode(Bool.self, at: "unread") ? .unread : .read)
         }
@@ -128,6 +132,7 @@ package enum FrozenMarker: Sendable, Hashable, JSONCodable {
         switch self {
         case .event(let event): ["event": event.jsonValue()]
         case .flag(let value): ["unread": .bool(value == .unread)]
+        case .unreadFrom(let from): ["unread": .bool(true), "from": from.jsonValue()]
         }
     }
 }

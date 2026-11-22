@@ -43,6 +43,8 @@ open class MediaViewerPane: NSView {
     package let picture = MediaViewerPictureView()
     /// Provides the coordinate space AppKit uses for hit testing.
     private weak var host: NSView?
+    /// The solid matte under the opening fade stays opaque until the live picture and header are visible.
+    private let transitionBackdrop = NSView()
     /// The native playback view installed by the host, when its item is ready.
     private var playbackView: NSView?
     /// The sender's picture.
@@ -81,9 +83,20 @@ open class MediaViewerPane: NSView {
     package let fitButton: ActionButtonView
     /// Zoom In.
     package let zoomInButton: ActionButtonView
-    /// Play over an animated picture that Reduce Motion keeps still: a 24 pt `mediaDim` circle with `play.fill` in
-    /// white, 6 pt inside the picture's bottom trailing corner, as C42 draws it inline; it plays the picture once.
-    package let playButton: ActionButtonView
+    /// The manual Play or Stop control over an animated picture.
+    package let playButton = MediaViewerPlayButton()
+    /// The symbol and label the same button uses before and during the run.
+    private let playFace: (image: NSImage?, title: String)
+    /// The running animation's symbol and accessible name.
+    private let stopFace: (image: NSImage?, title: String)
+    /// The bitmap whose current frame AppKit displays.
+    private var animation: NSBitmapImageRep?
+    /// The original loop count, restored when turning autoplay on.
+    private var originalLoops = 0
+    /// The policy last applied to the current animation.
+    private var autoplays: Bool?
+    /// The host starts or stops one run and tracks when it finishes.
+    package var onAnimationToggle: () -> Void = {}
     /// The loading bar along the picture's bottom edge.
     package let progressBar = MediaViewerProgressBar()
     /// The indicator while there is nothing to show yet.
@@ -113,8 +126,6 @@ open class MediaViewerPane: NSView {
     package private(set) var showsPicture = false
     /// Whether the original image has arrived.
     package private(set) var showsOriginal = false
-    /// The autoplay value last applied to the current original.
-    private var originalAutoplay: Bool?
     /// Hears every control.
     package var onCommand: (MediaViewerCommand) -> Void = { _ in }
     /// The place among the pictures, for VoiceOver: position and count.
@@ -160,7 +171,7 @@ open class MediaViewerPane: NSView {
 
     /// A viewer with nothing shown.
     package init(
-        avatar: NSView, controlTitle: @escaping (MediaViewerCommand) -> String, playTitle: String, loadingTitle: String,
+        avatar: NSView, controlTitle: @escaping (MediaViewerCommand) -> String, playTitle: String, stopTitle: String, loadingTitle: String,
         waitingForDownload: String, makeButton: @escaping () -> ActionButtonView,
         symbol: (String, CGFloat, NSFont.Weight) -> NSImage?,
         fonts: MediaViewerFonts, palette: @escaping (NSAppearance, Bool) -> MediaViewerPalette,
@@ -186,7 +197,8 @@ open class MediaViewerPane: NSView {
         actualSizeImage = symbol("arrow.up.left.and.arrow.down.right", MediaViewerMetrics.controlGlyph, .regular)
         fitButton = Self.button(makeButton(), actualSizeImage, controlTitle(.actualSize))
         zoomInButton = Self.button(makeButton(), symbol("plus.magnifyingglass", MediaViewerMetrics.controlGlyph, .regular), controlTitle(.zoomIn))
-        playButton = Self.button(makeButton(), symbol("play.fill", MediaViewerMetrics.playGlyph, .regular), playTitle)
+        playFace = (symbol("play.fill", MediaViewerMetrics.playGlyph, .regular), playTitle)
+        stopFace = (symbol("stop.fill", MediaViewerMetrics.playGlyph, .regular), stopTitle)
         retryButton = makeButton()
         super.init(frame: .zero)
         appearance = NSAppearance(named: .darkAqua)
@@ -207,12 +219,25 @@ open class MediaViewerPane: NSView {
         nil
     }
 
-    /// Installs the overlay over its host's contents and retains its coordinate space weakly.
+    /// Installs an opaque matte before the viewer so its entrance cannot reveal the conversation.
     package func install(in host: NSView) {
         self.host = host
         frame = host.bounds
         autoresizingMask = [.width, .height]
-        host.addSubview(self, positioned: .above, relativeTo: nil)
+        transitionBackdrop.frame = frame
+        transitionBackdrop.autoresizingMask = autoresizingMask
+        transitionBackdrop.wantsLayer = true
+        transitionBackdrop.layer?.backgroundColor = palette(viewerAppearance, increasesContrast).backdrop.cgColor
+        transitionBackdrop.setAccessibilityElement(false)
+        host.addSubview(transitionBackdrop, positioned: .above, relativeTo: nil)
+        host.addSubview(self, positioned: .above, relativeTo: transitionBackdrop)
+    }
+
+    /// Takes away the live viewer and the opening matte together.
+    package func uninstall() {
+        removeFromSuperview()
+        transitionBackdrop.removeFromSuperview()
+        host = nil
     }
 
     /// Top-left origin, as the field.
@@ -298,9 +323,11 @@ open class MediaViewerPane: NSView {
         shareButton.isHidden = !content.actions.contains(.share)
         actionsCapsule.isHidden = saveButton.isHidden && copyButton.isHidden && shareButton.isHidden
         showsOriginal = false
-        originalAutoplay = nil
         playButton.isHidden = true
-        picture.imageView.animates = true
+        picture.imageView.animates = false
+        animation = nil
+        autoplays = nil
+        showManualAnimationFace(playing: false)
         let size = pictureSize(preview: preview)
         if let preview, let size {
             picture.show(NSImage(cgImage: preview, size: size), size: size, keepingScale: false)
@@ -354,33 +381,17 @@ open class MediaViewerPane: NSView {
         }
         let size = content.size ?? image.size
         let wasShowing = showsPicture
+        animation = Self.animatedBitmap(in: image)
+        originalLoops = animation?.value(forProperty: .loopCount) as? Int ?? 0
+        autoplays = nil
         picture.show(image, size: size, keepingScale: wasShowing)
+        applyAnimationAutoplay(autoplay)
         if wasShowing, !reducesMotion {
             fadeOriginal(picture.imageView)
         }
         showsPicture = true
         showsOriginal = true
-        originalAutoplay = nil
-        applyAutoplay(autoplay)
         display(.shown)
-    }
-
-    /// Applies the current autoplay setting and resets a stopped animation to its first frame.
-    package func applyAutoplay(_ autoplay: Bool) {
-        guard showsOriginal, originalAutoplay != autoplay,
-            let image = picture.imageView.image, Self.isAnimated(image)
-        else { return }
-
-        originalAutoplay = autoplay
-        picture.imageView.animates = autoplay
-        playButton.isHidden = autoplay
-        if !autoplay {
-            for rep in image.representations {
-                (rep as? NSBitmapImageRep)?.setProperty(.currentFrame, withValue: 0)
-            }
-            image.recache()
-            picture.imageView.needsDisplay = true
-        }
     }
 
     /// Takes `phase`: the bar and its value while loading, the indicator while nothing shows yet, the failure state.
@@ -436,18 +447,49 @@ open class MediaViewerPane: NSView {
 
     /// Whether `image` has more than one frame.
     package static func isAnimated(_ image: NSImage) -> Bool {
-        image.representations.contains { rep in
-            ((rep as? NSBitmapImageRep)?.value(forProperty: .frameCount) as? Int ?? 1) > 1
+        animatedBitmap(in: image) != nil
+    }
+
+    /// Uses AppKit's animated bitmap for the picture in its original size.
+    private static func animatedBitmap(in image: NSImage) -> NSBitmapImageRep? {
+        image.representations.lazy.compactMap { $0 as? NSBitmapImageRep }.first {
+            ($0.value(forProperty: .frameCount) as? Int ?? 1) > 1
         }
     }
 
-    /// Play: the still animated picture plays once and Play goes.
-    package func playOnce() {
-        for rep in picture.imageView.image?.representations ?? [] {
-            (rep as? NSBitmapImageRep)?.setProperty(.loopCount, withValue: 1)
-        }
+    /// Applies the effective policy to the current picture and gives back Play when autoplay turns off.
+    package func applyAnimationAutoplay(_ autoplay: Bool) {
+        guard let animation, autoplays != autoplay else { return }
+        autoplays = autoplay
+        finishManualAnimation()
+        animation.setProperty(.loopCount, withValue: originalLoops)
+        picture.imageView.animates = autoplay
+        playButton.isHidden = autoplay
+    }
+
+    /// Starts one native loop, keeping the action in place so it can stop the run.
+    package func beginManualAnimation() -> Bool {
+        guard autoplays == false, let animation else { return false }
+        animation.setProperty(.loopCount, withValue: 1)
+        showManualAnimationFace(playing: true)
         picture.imageView.animates = true
-        playButton.isHidden = true
+        return true
+    }
+
+    /// Stops at the first frame and leaves the picture and zoom in place.
+    package func finishManualAnimation() {
+        picture.imageView.animates = false
+        animation?.setProperty(.currentFrame, withValue: 0)
+        picture.imageView.needsDisplay = true
+        showManualAnimationFace(playing: false)
+    }
+
+    /// Changes only the symbol and name of the native control, so focus stays with it.
+    private func showManualAnimationFace(playing: Bool) {
+        let face = playing ? stopFace : playFace
+        playButton.image = face.image
+        playButton.toolTip = face.title
+        Self.label(playButton, face.title)
     }
 
     /// The size the picture is laid out at: the original's declared size, else the preview's own.
@@ -471,7 +513,8 @@ open class MediaViewerPane: NSView {
         failureSymbol.contentTintColor = colours.secondaryText
         failureDim.colour = colours.failureVeil
         progressBar.apply(track: colours.progressTrack, fill: ink)
-        playButton.layer?.backgroundColor = colours.playFill.cgColor
+        let playFill = colours.playFill
+        playButton.plateColour = { MediaViewerPlayButton.fill(playFill, for: $0) }
         playButton.contentTintColor = ink
         for button in [saveButton, copyButton, shareButton, moreButton, closeButton, previousButton, nextButton, zoomOutButton, fitButton, zoomInButton] {
             button.contentTintColor = ink
@@ -769,8 +812,7 @@ open class MediaViewerPane: NSView {
         // window has drawn yet.
         picture.imageView.wantsLayer = true
         playButton.isHidden = true
-        playButton.wantsLayer = true
-        playButton.layer?.cornerRadius = MediaViewerMetrics.playSide / 2
+        _ = Self.button(playButton, playFace.image, playFace.title)
         playButton.target = self
         playButton.action = #selector(playClicked(_:))
         addSubview(playButton)
@@ -811,7 +853,7 @@ open class MediaViewerPane: NSView {
 
     /// Play was clicked.
     @objc private func playClicked(_ sender: NSButton) {
-        playOnce()
+        onAnimationToggle()
     }
 
     /// A control was clicked.
@@ -883,7 +925,7 @@ package final class MediaViewerProgressBar: NSView {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.masksToBounds = true
+        trackSpace.masksToBounds = true
         trackSpace.anchorPoint = .zero
         trackSpace.addSublayer(fill)
         layer?.addSublayer(trackSpace)
@@ -966,10 +1008,16 @@ private final class ViewerFailureVeil: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-/// A view whose own area takes no clicks, so the arrows' row lets clicks between the arrows reach the picture and the
-/// backdrop.
+/// A view whose own area leaves clicks to its surroundings, including the media viewer's space between arrows.
 @MainActor
 package final class PassThroughView: NSView {
+    /// Carries a native tooltip over content that already provides its own accessibility.
+    package static func tooltip(frame: NSRect) -> PassThroughView {
+        let view = PassThroughView(frame: frame)
+        view.setAccessibilityElement(false)
+        return view
+    }
+
     /// Only the installed child controls take clicks.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)

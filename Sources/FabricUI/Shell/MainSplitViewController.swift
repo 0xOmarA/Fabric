@@ -1,31 +1,7 @@
 package import AppKit
+internal import FabricCore
 internal import FabricComponents
 internal import FabricPresentation
-
-/// The split view of the main window (DESIGN.md 3.3.3, 2.9.6): a clear divider 0 pt thick whose drag area covers the
-/// 8 pt gutter, so the field shows between the list pane and the cards and nothing of the divider is drawn.
-package final class ShellSplitView: NSSplitView {
-    /// Whether AppKit is tracking a mouse gesture in the split view.
-    fileprivate private(set) var isTrackingDivider = false
-    /// Called after AppKit finishes tracking the gesture.
-    fileprivate var dividerTrackingEnded: () -> Void = {}
-
-    /// The divider takes no width: the gutters are the cards' insets.
-    override package var dividerThickness: CGFloat {
-        0
-    }
-
-    /// Nothing is drawn for a divider.
-    override package func drawDivider(in rect: NSRect) {}
-
-    /// Lets AppKit track the divider, then saves the width reached by the drag.
-    override package func mouseDown(with event: NSEvent) {
-        isTrackingDivider = true
-        super.mouseDown(with: event)
-        isTrackingDivider = false
-        dividerTrackingEnded()
-    }
-}
 
 /// Who collapsed the list pane, which decides whether closing the right card brings it back (3.3.3).
 nonisolated package enum ListPaneCollapse: Sendable, Hashable {
@@ -144,7 +120,7 @@ package final class MainSplitViewController: NSSplitViewController {
         conversationItem = NSSplitViewItem(viewController: conversation)
         rightCardItem = NSSplitViewItem(viewController: right)
         super.init(nibName: nil, bundle: nil)
-        let split = ShellSplitView()
+        let split = RightCardPlacement.ClearSplitView()
         split.dividerTrackingEnded = { [weak self] in
             guard let self, let previousWidth = self.rightCardWidthBeforeDrag else {
                 return
@@ -233,7 +209,7 @@ package final class MainSplitViewController: NSSplitViewController {
         guard dividerIndex == splitViewItems.count - 2, isRightCardShown, !rightCardStacked else {
             return proposedPosition
         }
-        if (splitView as? ShellSplitView)?.isTrackingDivider == true, rightCardWidthBeforeDrag == nil {
+        if (splitView as? RightCardPlacement.ClearSplitView)?.isTrackingDivider == true, rightCardWidthBeforeDrag == nil {
             rightCardWidthBeforeDrag = rightCardItem.viewController.view.frame.width - trailingGutter
         }
         let width = splitView.bounds.width
@@ -338,6 +314,30 @@ package final class MainSplitViewController: NSSplitViewController {
         }
     }
 
+    /// Focus in the conversation card as it is about to hide goes to the card taking its place: its first view that
+    /// takes keyboard focus, or the window itself when it has none. AppKit would otherwise hand it to the next key view
+    /// of the loop, the toolbar's search field, whose focus opens its suggestions over the card (A84, DESIGN.md 3.32.5).
+    private func keepFocusOutOfConversation() {
+        guard let window = FormKit.window(of: view), let focused = window.firstResponder as? NSView,
+              focused.isDescendant(of: conversationItem.viewController.view) else {
+            return
+        }
+        window.makeFirstResponder(Self.firstFocusable(in: rightCardItem.viewController.view))
+    }
+
+    /// The first view under `root`, depth first, that is shown and takes keyboard focus.
+    static func firstFocusable(in root: NSView) -> NSView? {
+        if !root.isHiddenOrHasHiddenAncestor, root.acceptsFirstResponder, root.canBecomeKeyView {
+            return root
+        }
+        for subview in root.subviews {
+            if let found = firstFocusable(in: subview) {
+                return found
+            }
+        }
+        return nil
+    }
+
     /// Puts the right card in the conversation card's place, filling it, or back beside the conversation card.
     private func stackRightCard(_ stacked: Bool) {
         guard stacked != rightCardStacked else {
@@ -345,6 +345,7 @@ package final class MainSplitViewController: NSSplitViewController {
         }
         rightCardStacked = stacked
         if stacked {
+            keepFocusOutOfConversation()
             // In the conversation card's place the card is held as the conversation card is: at least 400 pt, and the
             // pane that takes the window's extra width rather than the list pane.
             conversationItem.canCollapse = true
@@ -375,7 +376,6 @@ package final class MainSplitViewController: NSSplitViewController {
         guard !exchangingRightCard, shown != isRightCardShown else {
             return
         }
-        let window = ShellWindow.holding(splitView)
         let place = { [self] in
             // While the card's item opens beside the conversation AppKit lays the shell out for the wider window it
             // asks for (724 pt in a 472 pt window). The window keeps its frame, so the split returns to its size from
@@ -385,7 +385,7 @@ package final class MainSplitViewController: NSSplitViewController {
             exchangingRightCard = true
             exchangeRightCard(shown)
             exchangingRightCard = false
-            window?.keepContentAtFrameSize()
+            ShellWindow.holding(splitView)?.keepContentAtFrameSize()
             if splitView.frame.size != size {
                 splitView.setFrameSize(size)
             }
@@ -394,7 +394,7 @@ package final class MainSplitViewController: NSSplitViewController {
             splitView.layoutSubtreeIfNeeded()
             itemsResized()
         }
-        if let window {
+        if let window = ShellWindow.holding(splitView) {
             window.keepingFrameDuringLayout(place)
         } else {
             place()

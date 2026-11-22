@@ -36,7 +36,7 @@ package final class InlineNoticeView: NSView {
     nonisolated package static let fieldLineHeight: CGFloat = 18
 
     /// The triangle speaks through the sentence.
-    package let glyph = NSImageView()
+    package let glyph: NSImageView
     /// The caller's styled, wrapping field label.
     package let sentence: NSTextField
     /// The actual native actions supported by the current state.
@@ -69,13 +69,9 @@ package final class InlineNoticeView: NSView {
         self.showsMarker = showsMarker
         self.retryAction = retryAction
         actionControls = actions
+        glyph = RefusalTriangle.view(tinted: tint)
         super.init(frame: CGRect(origin: .zero, size: Metrics.initialSize))
-        glyph.image = RefusalTriangle.image()
         glyph.isHidden = !showsMarker
-        glyph.imageScaling = .scaleNone
-        glyph.contentTintColor = tint
-        glyph.setAccessibilityElement(false)
-        glyph.cell?.setAccessibilityElement(false)
         if retryAction != nil, let retry {
             retry.target = self
             retry.action = #selector(invokeRetry(_:))

@@ -27,6 +27,8 @@ package struct PrefsRadioGroup: View {
     let options: [PrefsRadioOption]
     /// The chosen option's index.
     @Binding var selection: Int
+    /// Whether the group sits in a sheet, whose gaps replace the pane gap under it.
+    @Environment(\.isInSheetBody) private var inSheet
 
     /// A group of `options`.
     package init(_ label: String? = nil, options: [PrefsRadioOption], selection: Binding<Int>) {
@@ -56,7 +58,7 @@ package struct PrefsRadioGroup: View {
             }
             .accessibilityElement(children: .contain)
         }
-        .padding(.bottom, 10)
+        .padding(.bottom, inSheet ? 0 : 10)
     }
 }
 
@@ -302,14 +304,18 @@ package struct PrefsFieldRow: View {
     }
 }
 
-/// A button row (C69): push buttons at `.large` (28 pt), natural width, 8 pt apart, never full width.
+/// A button row (C69): push buttons at `.large` (28 pt), natural width, 8 pt apart, never full width. Standalone, it
+/// ends its Settings row with the row gap under it; inline, it sits under a status sentence with nothing added below.
 package struct PrefsButtonRow: View {
     /// The buttons, leading first.
     let buttons: [PrefsButton]
+    /// Whether the row is its Settings row's last content, which keeps the row gap under it.
+    let standalone: Bool
 
-    /// A row of `buttons`.
-    package init(_ buttons: [PrefsButton]) {
+    /// A row of `buttons`, standalone unless it sits inside another row's content.
+    package init(_ buttons: [PrefsButton], standalone: Bool = true) {
         self.buttons = buttons
+        self.standalone = standalone
     }
 
     /// The gap between buttons (C69).
@@ -317,7 +323,7 @@ package struct PrefsButtonRow: View {
 
     /// The row.
     package var body: some View {
-        SettingsActionGroup(standalone: true) {
+        SettingsActionGroup(standalone: standalone) {
             ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
                 Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).firstClick(button.reach).fixedSize().accessibilityLabel(button.title)
             }

@@ -66,7 +66,7 @@ extension TimelineViewController {
         pointerReport = report
         let reach = clickReach(at: point)
         let place = pointerPlace(at: point, crossing: nil, reach: reach)
-        guard place != pointerOver || (reach == .elsewhere && hoverExit != nil) else {
+        guard place != pointerOver else {
             return
         }
         pointerOver = place
@@ -565,6 +565,7 @@ extension TimelineViewController {
         if let showsSeenBy {
             showsSeenBy(sheet)
         } else {
+            sheet.fit(to: FormKit.window(of: view))
             presentSheet(sheet)
         }
     }

@@ -49,7 +49,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         case .poll: (12, 12)
         case .reaction(let scroller): (14, 14 + scroller)
         case .receipt(let scroller): (4, 8 + scroller)
-        case .recipient: (24, 24)
+        case .recipient: (8, 8)
         case .completion: (Self.completionInset, Self.completionInset)
         case .sharedConversation: (DetailsRowMetrics.rowInset, DetailsRowMetrics.rowInset)
         }
@@ -251,10 +251,10 @@ package final class CompactListRowView: NSView {
         if recipient, let font = title.font, font.pointSize != CompactListRowVariant.recipientTitleSize {
             title.font = NSFont(descriptor: font.fontDescriptor, size: CompactListRowVariant.recipientTitleSize) ?? font
         }
-        let titleWidth = recipient ? recipientWidth(of: title) : variant.titleWidth(for: title)
+        let titleWidth = recipient ? nativeLabelWidth(of: title) : variant.titleWidth(for: title)
         let detailWidth = switch variant {
         case .completion: bounds.width
-        case .recipient: recipientWidth(of: detail)
+        case .poll, .recipient, .receipt: nativeLabelWidth(of: detail)
         default: detail.intrinsicContentSize.width
         }
         let sizes = variant.frames(
@@ -277,7 +277,7 @@ package final class CompactListRowView: NSView {
     }
 
     /// Measures the untruncated text with its final attributes and reserves the cell's drawing insets.
-    private func recipientWidth(of label: NSTextField) -> CGFloat {
+    private func nativeLabelWidth(of label: NSTextField) -> CGFloat {
         ceil(label.attributedStringValue.size().width) + Self.labelPadding
     }
 }

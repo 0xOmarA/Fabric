@@ -1163,7 +1163,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 |------|-----------------|-----|-------------|--------|
 | `senderName` | 15 black, one line, line height 22 | yes | `nameText` | [C40]; [SM29] |
 | `messageBody` | 15 regular, line height 22 | yes | `bodyText` | [C41]; [SM30] |
-| `messageEmojiOnly` | 32 regular, line height 40; one to three emoji or emotes and nothing else | yes | | [C41]; rich-content/024 |
+| `messageEmojiOnly` | 28 regular, line height 34; one to three emoji or emotes and nothing else | yes | | [C41]; rich-content/024 |
 | `messageEmote` (`m.emote`) | 15 regular italic, line height 22; the sender's display name is its first word | yes | `bodyText` | [C41] |
 | `messageNotice` (`m.notice`) | 15 regular, line height 22 | yes | `metaText` | [C41] |
 | `messageTime` | 12 regular, monospaced digits, one line | yes | `metaText` | [C40]; [SM31] |
@@ -1304,8 +1304,8 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `setupTitle` (sign-in, first run) | 48 black, two lines, line height 52 | no | `bodyText` | revision 2 [S22]; Slack's sign-in headline (`states/002`: 35 pt capitals) |
 | `setupBody` | 18 regular, line height 26, centred | no | `signInSecondaryText` | revision 2 [S22]; Slack's sign-in lead (`states/002`: #454245) |
 | `sasEmoji` | 40 regular | no | | [Dir 11.4] |
-| `sasEmojiName` | 12 regular, two lines | no | `metaText` | 3.14.9 |
-| `verificationInstruction` | 14 regular, line height 20 | no | `metaText` | 3.14.9 |
+| `verificationInstruction` (the verification sheet's instruction under its title) | 14 regular, line height 20 | no | `metaText` | 3.14.9 |
+| `sasEmojiName` | 12 regular, two lines | no | `metaText` | revision 2; 3.14.9 |
 | `sasNumber` | 28 semibold, rounded | no | `bodyText` | [Dir 11.4] |
 | `recoveryKey` | 15 regular monospaced | no | `bodyText` | revision 2 |
 | `viewSource` | 12 regular monospaced | no | `bodyText` | [Dir 7] |
@@ -1995,6 +1995,7 @@ exemption for code.
 | `suggestionFill` | #F8F8F8 | #222529 | #F8F8F8 | #222529 | the window | decorative; Slack's autocomplete list (`message-actions/060`, `composer/005` #F8F7F7) | C58 list |
 | `suggestionSelection` | #1264A3 | #1164A3 | #0B4F84 | #0B4F84 | `suggestionFill` | white text 6.2 m; Slack's full-bleed keyboard row (`message-actions/060`, `composer/005`; dark `message-actions/026`) | C58 chosen row |
 | `suggestionPressed` | black 10% | white 10% | black 16% | white 16% | `suggestionFill` or `suggestionSelection` | translucent press cue preserves the keyboard choice | C58 held row |
+| `rowPressed` | black 10% | white 10% | black 16% | white 16% | `rowHover` rows of the card | translucent press cue on a shared row | B-83 held member row |
 | `suggestionMatch` | #F4E5BA | #F2C744 25% | #F0D98F | #F2C744 35% | `suggestionFill` | decorative; Slack's pale yellow behind the typed part of a name (`message-actions/060` sampled #F4E5BA) | C58 match |
 | `suggestionMatchSelected` | #ECC75D | #ECC75D | #ECC75D | #ECC75D | `suggestionSelection` | decorative; Slack's deeper yellow behind the typed part on the chosen row (`message-actions/060` sampled #ECC75D) | C58 chosen match |
 | `suggestionMatchSelectedText` | #1E4D87 | #1E4D87 | #0B3A70 | #0B3A70 | `suggestionMatchSelected` | 5.3 m; Slack's dark blue for the typed part on the chosen row (`message-actions/060` sampled #1E4D87) | C58 chosen match text |
@@ -4001,7 +4002,7 @@ Title row, leading to trailing, vertically centred on y 22:
        △         Fabric can't notify you while it's closed  Open Login Items…
 ```
 
-A notifications permission problem is not a line: it is the notifications banner along the window's foot (3.20.2).
+With a conversation available, notification permission and optional recovery setup use the list pane's tier-2 footer (3.20.2).
 
 - Place: the list pane's bottom accessory (`addBottomAlignedAccessoryViewController(_:)`). The lines are text
   outside glass with no backdrop, so the list ends at the top line (`footerHeight`, 3.4.8) and nothing scrolls under
@@ -4701,7 +4702,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Spoilers (`data-mx-spoiler`): an opaque rounded fill in `metaText` over
   the hidden span until clicked (ES); the reason, when sent, shows before
   the fill in `metaText`.
-- Emotes (`m.emote`): italic 14 pt "Alice waves" with the sender's display
+- Emotes (`m.emote`): italic 15 pt "Alice waves" with the sender's display
   name as the first word, in a normal row (a continuation when in a run).
 - Notices (`m.notice`): the text in `metaText`.
 - Emoji-only: a message made only of one to three emoji or emotes, nothing
@@ -7999,7 +8000,9 @@ The results page is composed with the card host in 3.6.8.3. The original table m
   Only these actions show one: Copy Link and Copy Link to Conversation
   ("Link copied"), a code block's copy button ("Copied") and Forward… to
   another conversation ("Forwarded to design-review", the destination's
-  name). Copy (⌘C) of text shows nothing, as on the rest of macOS.
+  name). Withdrawing a join request returns to the previous conversation and shows
+  “Join request withdrawn”; a declined invitation the server took does the same and shows
+  “Invitation declined”. Copy (⌘C) of text shows nothing, as on the rest of macOS.
 - Never for an error (3.0: errors show where they happen, in the row, field
   or card), never for a state that has its own place (sending, uploads,
   health, joining), never with a button (none of these actions has an undo),
@@ -16836,23 +16839,14 @@ decides which lines exist and in what order:
 - Order, highest on top: tier-2 lines before tier-1 lines; within a tier, the order of MAP §20's table, with the lines
   of lower-ranked tier-3 facts first among tier 2 in 3.20.4's ranking. [C36] shows at most two rows and gathers the
   rest under "N more…".
-- Dismissible: "This Mac isn't verified" (3.14.15) and a refused change's line, which has nothing to clear: closing it
-  is the only way it goes this launch. No other line has a close control; each goes when its fact clears.
-- Notifications off is no line. A notifications permission problem (MAP §20's "Notifications are off for Fabric",
-  any `notificationsNotAuthorized` state) is Slack's permission banner along the window's foot (`states/038` light,
-  `dark-extra/004` dark), as Slack shows it: a 48 pt band in `footBanner` under the list pane and the cards, from
-  the list pane's leading edge to the window's trailing gutter, `cardGutter` of field above it and below it (above the
-  docked call bar while one shows), radius 6; the list pane and the cards stop above it. Centred in it, Slack's bell,
-  the sentence in 15 pt Lato Bold `footBannerInk` ("Fabric needs your permission to show notifications." before
-  Fabric has asked, "Notifications are off for Fabric." once they are off in System Settings) and the link "Turn on
-  notifications" in 15 pt Lato Bold `footBannerLink`, underlined in dark as Slack's and in light while the pointer is
-  over it, with the pointing hand and the first click from another app (the shared link); the close ✕ (14 pt, in
-  `footBannerInk`) centred 20 pt from the band's trailing edge. The link asks for the permission, or opens
-  Notifications in System Settings; the ✕ dismisses the fact for this launch, as a closed card is (3.20.5). The quit
-  dialog keeps naming the reason (3.30.4). Checks: `notificationsPermissionIsTheFootBanner` (the fact is the banner
-  and never a line, also while locked), `notificationsBannerIsSlacksFootBanner`,
-  `footBannerSitsUnderTheListPaneAndTheCards`; renders s3 `row-19-notifications-line` light and dark beside
-  `states/038`.
+- Dismissible: “This Mac isn't verified” (3.14.15), refused changes and notification permission can each be closed
+  for the launch under their existing dismissal policy. Other lines go when their facts clear.
+- Notification permission (MAP §20's `notificationsNotAuthorized`) uses a C36 line when the transcript is available.
+  “Notifications are off for Fabric” offers “Turn On…” and the line's close control. The remedy requests permission
+  or opens System Settings according to the account's authorization. Optional recovery setup remains in the same
+  footer so the two prompts leave the across-window slot clear. The immediate encryption reminders retain the 48 pt
+  band. While the account is locked, the permission reminder may still use that band. Its close has the same
+  lifetime as the sidebar version, and the quit dialog keeps naming the reason (3.30.4).
 - Text on the list pane: [C36] draws in list roles only (`listText`, `listTextUnread`, `listMeta`), so the lines work
   on either light list pane of [D43]; they are never `destructive`, `failure` or `inputError`.
 - List pane collapsed (⌃⌘S, or the automatic collapse below 1100 pt, 3.3.3): the lines are not drawn. While at
@@ -19339,11 +19333,10 @@ ES 1.6.6 has: the camera choice and the capture permissions. Audio input and out
   the next call's capturer uses the pinned camera; unplugging it falls back to the default and the pop-up follows).
 - Permissions: one status line per capture permission, from `CaptureAuthorizer` without ever asking (reading never
   triggers a prompt, E5): "Camera: allowed", "Camera: not allowed", "Camera: Fabric asks when a call first needs it",
-  and the same for Microphone. A line that reads "not allowed" has "Open Privacy Settings…" trailing, which opens
-  System Settings › Privacy & Security › Camera (or Microphone) through the system settings opener. Then the help
-  line "macOS asks before your first screen share." (Fabric never asks for screen recording itself, 3.25.) When the
-  microphone is not allowed, a warning [C37 Banner] heads the pane, "Fabric can't use your microphone, so calls
-  can't send your voice." with the same button, as Slack's permission banner (`states/036`). Checks:
+  and the same for Microphone. Each denied permission has one trailing action, "Camera Privacy…" or "Microphone Privacy…",
+  which opens its destination in System Settings › Privacy & Security through the system settings opener.
+  The help line says "macOS asks before your first screen share." (Fabric never asks for screen recording itself, 3.25.)
+  When microphone access is denied, a warning [C37 Banner] heads the pane and points to the Permissions section below. Checks:
   `capturePermissionLinesReadWithoutAsking` (each state from an injected provider; no `requestAccess` call is ever
   made by the pane); `openPrivacySettingsOpensTheRightPane` (a recording opener).
 
@@ -22082,7 +22075,8 @@ alert opened from the [C60] bar's Forget Conversation… (W14.4 renders the aler
   own action; this list collects them. Check: `immediateActionsAskNothing` (new: each listed action in the production
   window raises no alert and no sheet, and its result is drawn in the same frame as the local echo).
 - Toasts [C70] confirm only actions whose result has no place on screen: Copy Link and Copy Link to Conversation ("Link
-  copied"), a code block's copy button ("Copied") and Forward… ("Forwarded to design-review"). ⌘C on text shows
+  copied"), a code block's copy button ("Copied"), Forward… ("Forwarded to design-review"), and successful withdrawal
+  of a join request ("Join request withdrawn") or of an invitation ("Invitation declined"). ⌘C on text shows
   nothing, as everywhere on macOS. A toast never carries an error or a button. Check: [C70]'s
   `toastsOnlyForTheListedActions` and `toastNeverCarriesAButton`.
 - Fabric offers no Undo for sent actions: each is already on the server, and the opposite action (Remove from

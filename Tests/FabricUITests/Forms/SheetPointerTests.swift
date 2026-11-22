@@ -249,7 +249,7 @@ struct SheetPointerTests {
     /// beside the toast holds nothing.
     @Test func toastWaitsWhileThePointerIsOverIt() throws {
         // Arrange
-        let host = FlippedRowView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
+        let host = FlippedFormDocumentView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         let window = Self.window(holding: host)
         var departures: [(Duration, () -> Void, cancelled: Bool)] = []
         let presenter = ToastPresenter(
@@ -291,7 +291,7 @@ struct SheetPointerTests {
     @Test(arguments: PointerPath.Order.allCases)
     func deleteModalLightsOnlyItsButtonUnderThePointer(order: PointerPath.Order) throws {
         // Arrange
-        let content = FlippedRowView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        let content = FlippedFormDocumentView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         let window = NSWindow(contentRect: content.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.colorSpace = .sRGB

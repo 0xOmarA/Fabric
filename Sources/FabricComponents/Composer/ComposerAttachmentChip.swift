@@ -43,8 +43,12 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     private let visual: Bool
     /// Whether the preview supports a video duration.
     private let video: Bool
-    /// The file tile or loaded preview.
+    /// The file chip's document tile.
     private let picture = NSImageView()
+    /// The loaded photo or video frame, cropped to fill the square chip as Slack does; an image view would letterbox it.
+    private let preview = NSView()
+    /// The image `preview` shows.
+    private var shownImage: NSImage?
     /// The fallback symbol while the media preview waits.
     private let glyph = NSImageView()
     /// The duration badge over a video.
@@ -99,12 +103,11 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
             glyph.image = style.glyphs.fallback
             glyph.contentTintColor = style.ink.detail
             addSubview(glyph)
-            picture.imageScaling = .scaleProportionallyUpOrDown
-            picture.wantsLayer = true
-            picture.layer?.cornerRadius = ComposerAttachmentMetrics.radius
-            picture.layer?.masksToBounds = true
-            picture.layer?.contentsGravity = .resizeAspectFill
-            addSubview(picture)
+            preview.wantsLayer = true
+            preview.layer?.cornerRadius = ComposerAttachmentMetrics.radius
+            preview.layer?.masksToBounds = true
+            preview.layer?.contentsGravity = .resizeAspectFill
+            addSubview(preview)
             if video {
                 play.image = style.glyphs.play
                 play.contentTintColor = style.ink.inverse
@@ -173,7 +176,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     }
 
     /// The displayed image, once a preview is ready.
-    package var thumbnail: NSImage? { visual ? picture.image : nil }
+    package var thumbnail: NSImage? { visual ? shownImage : nil }
 
     /// Whether the media has a fallback while awaiting its thumbnail.
     package var showsGlyph: Bool { visual && !glyph.isHidden }
@@ -184,8 +187,9 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     /// Replaces the fallback with the original's preview.
     package func showImage(_ image: NSImage?) {
         guard visual else { return }
-        picture.image = image
-        picture.isHidden = image == nil
+        shownImage = image
+        preview.layer?.contents = image
+        preview.isHidden = image == nil
         glyph.isHidden = image != nil
         tile.isHidden = image != nil
         refreshBadge()
@@ -201,7 +205,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
 
     /// Waits for both the video frame and its elapsed time.
     private func refreshBadge() {
-        lengthBadge.isHidden = picture.isHidden || length.stringValue.isEmpty || failure != nil
+        lengthBadge.isHidden = preview.isHidden || length.stringValue.isEmpty || failure != nil
     }
 
     /// Shares the same target and label layout at every chip size.
@@ -217,7 +221,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
 
     /// Fits the fallback and video badge within the thumbnail.
     private func layoutThumbnail() {
-        picture.frame = bounds
+        preview.frame = bounds
         tile.frame = bounds
         let slot = ComposerAttachmentMetrics.visualGlyphSlot
         glyph.frame = CGRect(x: (bounds.width - slot) / 2, y: (bounds.height - slot) / 2, width: slot, height: slot)

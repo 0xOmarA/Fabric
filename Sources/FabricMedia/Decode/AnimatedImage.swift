@@ -38,6 +38,15 @@ package actor AnimatedImage {
     /// The delay of a frame that asks for less than `fastestDelay` or states none.
     static let slowDelay = Duration.milliseconds(100)
 
+    /// One bounded playback cycle for a viewer using AppKit to display the decoded frames.
+    @concurrent
+    package static func cycleDuration(of input: ImageInput) async -> Duration? {
+        guard let source = try? ImageDecoder.makeSource(input) else { return nil }
+        let count = CGImageSourceGetCount(source)
+        guard count > 1, count <= ReceivedMediaBounds.animationFrames else { return nil }
+        return delays(of: source, count: count).reduce(.zero, +)
+    }
+
     /// The animation of `frames`; `nil` when its bytes no longer form an image source.
     package static func open(_ frames: AnimatedFrames) -> AnimatedImage? {
         open(frames, gate: standaloneGate)

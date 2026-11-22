@@ -44,16 +44,16 @@ struct ComposerFocusRealWindowTests {
         }
     }
 
-    /// Launches over two rooms ("!one:fabric.test" with three messages, "!two:fabric.test" with one), opens the first,
+    /// Launches over two rooms ("!one:fabric.test" with `messages`, "!two:fabric.test" with one), opens the first,
     /// and puts the focus in the timeline.
-    static func launch() async throws -> Open {
+    static func launch(messages: [String] = ["hello", "second", "third"]) async throws -> Open {
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.settle { scene.syncParked(from: nil) }
-        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s0", room: "!one:fabric.test", messages: ["hello", "second", "third"], joining: true)))
+        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s0", room: "!one:fabric.test", messages: messages, joining: true)))
         await scene.settle { scene.syncParked(from: "s0") }
         #expect(scene.answerSync(from: "s0", with: try AppScene.syncResponse(next: "s1", room: "!two:fabric.test", messages: ["other"], joining: true)))
         await scene.settle { scene.syncParked(from: "s1") }
@@ -327,10 +327,132 @@ struct ComposerFocusRealWindowTests {
     }
 
     /// A key-down of `character`, as the keyboard sends it.
-    static func key(_ character: String, _ window: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
+    static func key(_ character: String, _ window: NSWindow, modifiers: NSEvent.ModifierFlags = [], code: UInt16 = 4) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
-            context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: 4))
+            context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code))
+    }
+
+    /// C-412: paging through messages leaves the draft, its caret and keyboard focus in the message field.
+    @Test func pageKeysInTheComposerScrollMessagesAndKeepTheCaret() async throws {
+        // Arrange
+        let open = try await Self.launch(messages: (1...80).map { "Message \($0)" })
+        let text = try #require(open.controller.pane.composer?.textView)
+        let timeline = open.controller.timeline
+        let clip = timeline.scrollView.contentView
+        let pageUp = try Self.key("\u{F72C}", open.window, modifiers: .function, code: 116)
+        let pageDown = try Self.key("\u{F72D}", open.window, modifiers: .function, code: 121)
+        let caret = NSRange(location: 3, length: 0)
+        open.window.becomeKey()
+        open.window.makeFirstResponder(text)
+        text.insertText("kept draft", replacementRange: NSRange(location: NSNotFound, length: 0))
+        text.setSelectedRange(caret)
+        open.window.layoutIfNeeded()
+        let height = clip.bounds.height
+        clip.scroll(to: NSPoint(x: 0, y: max(timeline.table.bounds.height - height, 0)))
+        let bottom = clip.bounds.minY
+
+        // Act
+        open.window.sendEvent(pageUp)
+        let up = clip.bounds.minY
+        let keptCaretOnPageUp = open.window.firstResponder === text && text.selectedRange() == caret
+        open.window.sendEvent(pageDown)
+        let down = clip.bounds.minY
+        let keptDraftAndCaret = open.window.firstResponder === text && text.selectedRange() == caret && text.string == "kept draft"
+        await open.close()
+
+        // Assert
+        #expect(height > 0 && bottom >= height)
+        #expect(abs(bottom - up - height) <= 1)
+        #expect(abs(down - bottom) <= 1)
+        #expect(keptCaretOnPageUp && keptDraftAndCaret)
+    }
+
+    /// B-100: the third choice keeps its geometry and focus as the next field appears, and Tab reveals it when clipped.
+    @Test(arguments: [700.0, 480.0])
+    func addingAPollChoiceKeepsTheActiveFieldAndTranscriptSteady(height: Double) async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = try #require(open.window as? ShellWindow)
+        let composer = try #require(open.controller.pane.composer)
+        let poll = open.controller.pane.composerSurface.pollRow
+        window.keyboardNavigation = { false }
+        window.setContentSize(CGSize(width: 1_000, height: CGFloat(height)))
+        window.becomeKey()
+        composer.beginPoll()
+        composer.setPollChoice(0, "Tuesday")
+        composer.setPollChoice(1, "Wednesday")
+        window.layoutIfNeeded()
+        let third = try #require(poll.fields.last)
+        try #require(window.makeFirstResponder(third))
+        let editor = try #require(third.currentEditor())
+        let before = third.convert(third.bounds, to: nil)
+        let transcript = open.controller.timeline.view.frame
+        let scrollPosition = poll.choiceList.contentView.bounds.origin
+
+        // Act
+        window.sendEvent(try Self.key("z", window, code: 6))
+        window.layoutIfNeeded()
+        let fourth = try #require(poll.fields.dropFirst(3).first)
+        let stable = third.convert(third.bounds, to: nil) == before && open.controller.timeline.view.frame == transcript
+            && poll.choiceList.contentView.bounds.origin == scrollPosition
+        let editingThird = third.currentEditor() === editor && window.firstResponder === editor && editor.string == "z"
+        let beforeTab = poll.choiceList.contentView.documentVisibleRect.contains(fourth.frame)
+        window.sendEvent(try Self.key("\t", window, code: 48))
+        let focusedFourth = fourth.currentEditor() != nil && fourth.currentEditor() === window.firstResponder
+        let afterTab = poll.choiceList.contentView.documentVisibleRect.contains(fourth.frame)
+        await open.close()
+
+        // Assert
+        #expect(stable && editingThird)
+        #expect(height != 480 || !beforeTab, "The minimum window clips the new choice until Tab reveals it")
+        #expect(focusedFourth && afterTab)
+    }
+
+    /// B-101: removing another answer preserves the editor and removing the focused answer hands it to a neighbour.
+    @Test func removingAPollChoiceKeepsTypingInTheAnswers() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        let composer = try #require(open.controller.pane.composer)
+        let poll = open.controller.pane.composerSurface.pollRow
+        window.becomeKey()
+        composer.beginPoll()
+        composer.textView.insertText("Which day?", replacementRange: NSRange(location: NSNotFound, length: 0))
+        for (index, answer) in ["Tuesday", "Wednesday", "Thursday"].enumerated() {
+            composer.setPollChoice(index, answer)
+        }
+        window.layoutIfNeeded()
+        let surviving = try #require(poll.fields.dropFirst(3).first)
+        try #require(window.makeFirstResponder(surviving))
+        let editor = try #require(surviving.currentEditor() as? NSTextView)
+        let caret = editor.selectedRange()
+
+        // Act
+        poll.removeButtons[2].performClick(nil)
+        let keptEditor = poll.fields[2] === surviving && surviving.currentEditor() === editor
+            && window.firstResponder === editor && editor.selectedRange() == caret
+        window.sendEvent(try Self.key("k", window, code: 40))
+        let typedInAnswer = composer.pollDraft?.choices == ["Tuesday", "Wednesday", "k", ""]
+        window.layoutIfNeeded()
+        let next = poll.fields[3]
+        poll.removeButtons[2].performClick(nil)
+        let focusedNext = poll.fields[2] === next && next.currentEditor() != nil && next.currentEditor() === window.firstResponder
+        for index in 2..<20 {
+            composer.setPollChoice(index, "Answer \(index + 1)")
+        }
+        window.layoutIfNeeded()
+        try #require(window.makeFirstResponder(poll.fields[19]))
+        let previous = poll.fields[18]
+        poll.removeButtons[19].performClick(nil)
+        let focusedPrevious = previous.currentEditor() != nil && previous.currentEditor() === window.firstResponder
+        let question = composer.textView.string
+        await open.close()
+
+        // Assert
+        #expect(keptEditor && typedInAnswer)
+        #expect(focusedNext && focusedPrevious)
+        #expect(question == "Which day?")
     }
 
     /// Typing with nothing or the room list holding the keyboard goes into the box, which takes the keyboard; the

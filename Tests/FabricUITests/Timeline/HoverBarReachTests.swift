@@ -146,7 +146,7 @@ struct HoverBarReachTests {
         pointer.move(to: CGPoint(x: barAbove.midX, y: barAbove.midY))
         pointer.move(to: CGPoint(x: beyondWindow, y: barAbove.midY))
         let lingering = scene.state()
-        await scene.window.time.advance(by: MotionToken.hoverBarLinger.duration)
+        await scene.window.wait { scene.window.timeline.hoverBar.isHidden }
         let gone = (scene.state(), scene.window.timeline.hoverBar.isHidden)
         await scene.close()
 

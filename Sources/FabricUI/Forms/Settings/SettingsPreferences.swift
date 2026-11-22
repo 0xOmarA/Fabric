@@ -18,6 +18,8 @@ nonisolated package enum CapturePermissionState: Sendable, Hashable {
 nonisolated package enum MediaCacheUse: Sendable, Hashable {
     /// Being measured.
     case measuring
+    /// The user confirmed a clear that is still in progress.
+    case clearing
     /// Measured, in bytes.
     case measured(Int64)
     /// The size could not be read.
@@ -60,6 +62,16 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
         self.correctsSpelling = correctsSpelling
         self.searchEngine = searchEngine
         self.animatedImagePreference = animatedImagePreference
+    }
+
+    /// The place of the chosen message search in Advanced's radio group: the new search first, then the earlier one.
+    package var searchEngineOption: Int {
+        searchEngine == .searchFile ? 0 : 1
+    }
+
+    /// Chooses the message search at `option` of Advanced's radio group.
+    package mutating func chooseSearchEngine(option: Int) {
+        searchEngine = option == 0 ? .searchFile : .blindIndex
     }
 }
 
@@ -164,6 +176,13 @@ package final class SettingsLocalModel: Observable {
         return storedFacts
     }
 
+    /// Changes only the cache measurement, preserving dedicated permission and camera facts.
+    package func showMediaCache(_ measurement: MediaCacheUse) {
+        var next = facts
+        next.mediaCache = measurement
+        show(next)
+    }
+
     /// Changes the values with `edit` and writes them when they changed.
     package func change(_ edit: (inout SettingsPreferenceValues) -> Void) {
         let previous = storedValues
@@ -208,13 +227,16 @@ struct PrefsErrorLine: View {
     let sentence: String
     /// Try Again's action, where the failure can be retried.
     let retry: (() -> Void)?
+    /// The remedy's measured native size.
+    let retrySize: ControlSize
     /// The display options' contrast, for the glyph.
     @Environment(\.fabricContrast) private var contrast
 
-    /// A line saying `sentence`, with Try Again when `retry` is given.
-    init(_ sentence: String, retry: (() -> Void)? = nil) {
+    /// A line saying `sentence`, with Try Again when the read or write can be repeated.
+    init(_ sentence: String, retry: (() -> Void)? = nil, retrySize: ControlSize = .regular) {
         self.sentence = sentence
         self.retry = retry
+        self.retrySize = retrySize
     }
 
     /// Applies the Settings notice's copy, measured symbol and optional native retry.
@@ -230,7 +252,8 @@ struct PrefsErrorLine: View {
     /// The native Settings retry control with its original image and accessible name.
     private var retryButton: FormFeedbackRetry? {
         retry.map { action in
-            FormFeedbackRetry(AccountFormCopy.tryAgain, symbol: FabricSymbol.image(SymbolUse(.arrowClockwise, 12)) ?? NSImage(), retry: action)
+            FormFeedbackRetry(
+                AccountFormCopy.tryAgain, symbol: FabricSymbol.image(SymbolUse(.arrowClockwise, 12)) ?? NSImage(), size: retrySize, retry: action)
         }
     }
 }

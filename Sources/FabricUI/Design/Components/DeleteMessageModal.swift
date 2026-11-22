@@ -130,7 +130,8 @@ package final class DeleteMessageModal {
         }
         shown[ObjectIdentifier(window)] = modal
         modal.previousResponder = Self.owner(of: window.firstResponder)
-        window.makeFirstResponder(modal.card.deleteButton)
+        // The card itself holds the keyboard at first, so no button wears a focus ring until Tab (C-407).
+        window.makeFirstResponder(modal.card)
         AccessibilityNotificationIsland.post(.created, for: modal.card)
         return modal
     }
@@ -304,13 +305,16 @@ package final class DeleteMessageCardView: NSView {
     /// The card takes its own clicks, so a click on it never reaches the scrim.
     package override func mouseDown(with event: NSEvent) {}
 
+    /// The card holds the keyboard while no button has it, so the window behind never does.
+    package override var acceptsFirstResponder: Bool { true }
+
     /// The buttons that take the keyboard, in Tab's order.
     var focusOrder: [NSButton] {
         [closeButton, cancelButton, deleteButton]
     }
 
     /// The modal's keys, which never reach the window behind: Return and Space press the button with the keyboard (Return
-    /// presses Delete when none has it), Escape cancels, Tab and Shift-Tab move the keyboard round the buttons; every
+    /// presses Cancel when none has it, as every destructive question does), Escape cancels, Tab and Shift-Tab move the keyboard round the buttons; every
     /// other key is taken, apart from menu shortcuts (Command keys), which go on to the menus.
     package func key(_ event: NSEvent) -> Bool {
         if event.modifierFlags.contains(.command) {
@@ -320,7 +324,7 @@ package final class DeleteMessageCardView: NSView {
         let focused = focusOrder.first { $0 === window?.firstResponder }
         switch event.keyCode {
         case 36, 76:
-            (focused ?? deleteButton).performClick(nil)
+            (focused ?? cancelButton).performClick(nil)
         case 49:
             focused?.performClick(nil)
         case 53:
@@ -401,13 +405,14 @@ package final class ModalCloseButton: ContentButtonView, PointerHoverable {
         let side = AppKitFormLayout.closeTarget
         super.init(
             .icon(FabricSymbol.image(SymbolUse(.xmark, AppKitConfirmationLayout.closeGlyphSize)), L10n.deleteModalClose()),
-            metrics: ContentButtonMetrics(height: side, radius: AppKitConfirmationLayout.closeRadius, padding: 0, outlineWidth: 0)
-        ) { native, state, _ in
-            let appearance = DesignAppearance(native)
-            return ContentButtonColours(
-                fill: ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: appearance),
-                ink: FabricColor.resolved(.metaText, in: appearance).color)
-        }
+            metrics: ContentButtonMetrics(height: side, radius: AppKitConfirmationLayout.closeRadius, padding: 0, outlineWidth: 0),
+            palette: ContentButtonPalette { native, state, _ in
+                let appearance = DesignAppearance(native)
+                return ContentButtonColours(
+                    fill: ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: appearance),
+                    ink: FabricColor.resolved(.metaText, in: appearance).color)
+            }
+        )
         pointerHover.install(on: self)
         pointerHand.install(on: self)
     }

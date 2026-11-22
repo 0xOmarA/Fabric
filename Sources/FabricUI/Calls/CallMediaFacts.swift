@@ -27,6 +27,8 @@ nonisolated package struct CallMediaFacts: Sendable, Equatable {
     package var sharing: Bool
     /// Whether this side's streams carry a camera track, muted or not.
     package var cameraTrack: Bool
+    /// Local device facts say the camera cannot send, regardless of the negotiated track or the preview.
+    package var cameraUnavailable: Bool
     /// Whether the peer's camera is drawn.
     package var remoteCamera: Bool
     /// Whether the peer's shared screen is drawn.
@@ -45,7 +47,7 @@ nonisolated package struct CallMediaFacts: Sendable, Equatable {
     package init(
         hold: HoldState = .none, holdChange: HoldProgress? = nil, negotiated: NegotiatedControls = .none, placedBySharing: Bool = false, sharing: Bool = false,
         cameraTrack: Bool = false, remoteCamera: Bool = false, remoteScreen: Bool = false, ringsBySharing: Bool = false,
-        keypad: KeypadAvailability = .unavailable, toneRefusals: Int = 0
+        keypad: KeypadAvailability = .unavailable, toneRefusals: Int = 0, cameraUnavailable: Bool = false
     ) {
         self.hold = hold
         self.holdChange = holdChange
@@ -53,6 +55,7 @@ nonisolated package struct CallMediaFacts: Sendable, Equatable {
         self.placedBySharing = placedBySharing
         self.sharing = sharing
         self.cameraTrack = cameraTrack
+        self.cameraUnavailable = cameraUnavailable
         self.remoteCamera = remoteCamera
         self.remoteScreen = remoteScreen
         self.ringsBySharing = ringsBySharing

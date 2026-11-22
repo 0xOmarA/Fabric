@@ -70,7 +70,12 @@ enum LayoutResources {
         let size = CGFloat(key.size)
         switch key.family {
         case .text:
-            return Typeface.latoFont(weight: key.weight == .bold ? .bold : .regular, slant: key.slant == .italic ? .italic : .upright, size: size)
+            let weight: LatoWeight = switch key.weight {
+            case .regular: .regular
+            case .semibold: .semibold
+            case .bold: .bold
+            }
+            return Typeface.latoFont(weight: weight, slant: key.slant == .italic ? .italic : .upright, size: size)
         case .monospace:
             return Typeface.monospacedFont(size: size)
         case .emoji:
@@ -95,6 +100,7 @@ enum LayoutResources {
         case .mention: .mention
         case .roomMention: .roomMention
         case .inlineCode: .inlineCode
+        case .meta: .meta
         case .context, .declared: nil
         }
         if let role {
@@ -134,7 +140,7 @@ enum LayoutResources {
     /// Text runs and a formula's rules and strokes share it, so a formula is one colour.
     static func ink(of color: TextColor, metrics: StyleMetrics) -> MathsInk {
         switch color {
-        case .context, .roomMention:
+        case .context, .roomMention, .meta:
             .context
         case .link:
             .explicit(metrics.linkColor)
@@ -214,7 +220,7 @@ private struct ParagraphStyleKey: Hashable {
 struct FontKey: Hashable {
     /// The typeface family.
     let family: FontFamily
-    /// Regular or bold.
+    /// The weight of the requested face.
     let weight: FontWeight
     /// Upright or italic.
     let slant: FontSlant
@@ -236,6 +242,8 @@ enum FontFamily: Hashable {
 enum FontWeight: Hashable {
     /// Regular.
     case regular
+    /// Search matches.
+    case semibold
     /// Bold, for `b`, `strong`, headings and table headers.
     case bold
 }

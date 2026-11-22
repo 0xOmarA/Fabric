@@ -11,8 +11,8 @@
 package enum CardSeparationAudit {
     /// C30's card classes.
     package static let cardClasses: Set<String> = ["FabricUI.FloatingCardView"]
-    /// The classes whose colours belong to the card around them.
-    package static let overlayClasses: Set<String> = ["FabricUI.CardEdgeOverlay"]
+    /// The shell card's overlay, including the module name retained in earlier render sidecars.
+    package static let overlayClasses: Set<String> = ["FabricComponents.CardEdgeOverlay", "FabricUI.CardEdgeOverlay"]
 
     /// The findings of `sidecar` with the separation roles' values in `roles`.
     package static func findings(in sidecar: RenderSidecar, roles: CardSeparationRoles) -> [DesignFinding] {

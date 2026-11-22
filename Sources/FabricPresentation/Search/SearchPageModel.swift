@@ -42,6 +42,14 @@ package final class SearchPageModel: Observable {
     private var storedState = SearchPageState.idle
     /// What was searched.
     private var storedCoverage = SearchCoverageFacts.complete
+    /// Whether this account's homeserver has already answered that it does not search.
+    private let serverSupport: ServerSearchSupport
+    /// The older search offered by the first message page.
+    private var olderQuery: SearchQuery?
+    /// The next server page or a failed page that can be retried.
+    private var olderPager: ServerSearchPager?
+    /// Where the explicit older-message request stands.
+    private var storedServer = ServerSearchProgress.notOffered
     /// The names of filter values, read once from the popovers' values.
     private var storedNames: [String: String] = [:]
     /// Whether the names were asked for.
@@ -65,12 +73,14 @@ package final class SearchPageModel: Observable {
 
     /// A page reading `source`, its "Last 7 Days" counted from `today` in `calendar`, its tasks counted in `census`.
     package init(
-        source: any SearchResultsSource, today: @escaping () -> Date, calendar: Calendar = .autoupdatingCurrent, census: ResourceCensus = .standalone()
+        source: any SearchResultsSource, today: @escaping () -> Date, calendar: Calendar = .autoupdatingCurrent, census: ResourceCensus = .standalone(),
+        serverSupport: ServerSearchSupport = ServerSearchSupport()
     ) {
         self.source = source
         self.today = today
         self.calendar = calendar
         tasks = ModelTasks(census: census)
+        self.serverSupport = serverSupport
     }
 
     /// The query as the field holds it.
@@ -95,6 +105,12 @@ package final class SearchPageModel: Observable {
     package var state: SearchPageState {
         registrar.access(self, keyPath: \.state)
         return storedState
+    }
+
+    /// The action or status for a search of older messages on the server.
+    package var server: ServerSearchProgress {
+        registrar.access(self, keyPath: \.server)
+        return storedServer
     }
 
     /// What was and was not searched, from the coverage part (C4 to C10).
@@ -285,12 +301,16 @@ package final class SearchPageModel: Observable {
         }
     }
 
-    /// Reads the values `facet`'s popover offers for `typed` under the shown query and hands them to `answer`.
-    package func offer(_ facet: SearchFilterFacet, typed: String, answer: @escaping ([SearchFacetValue]) -> Void) {
+    /// Reads the values offered under the shown query, distinguishing a failed lookup from a valid empty answer.
+    package func offer(_ facet: SearchFilterFacet, typed: String, answer: @escaping (Result<[SearchFacetValue], SearchPageFailure>) -> Void) {
         let source = source
         let request = SearchPageRequest(text: storedText.text, kind: storedKind, sort: storedSort)
         tasks.spawn {
-            answer(await source.values(of: facet, typed: typed, for: request))
+            do throws(SearchPageFailure) {
+                answer(.success(try await source.values(of: facet, typed: typed, for: request)))
+            } catch {
+                answer(.failure(error))
+            }
         }
     }
 
@@ -303,6 +323,27 @@ package final class SearchPageModel: Observable {
     /// Runs the shown query again (Try Again).
     package func retry() {
         run()
+    }
+
+    /// Requests a single older page, or retries that page, only after using its button.
+    package func searchOlderMessages() {
+        guard let query = olderQuery else { return }
+        switch storedServer {
+        case .offered, .more, .failed: break
+        case .notOffered, .searching, .finished, .unsupported: return
+        }
+        if serverSupport.unsupported {
+            showServer(.unsupported)
+            return
+        }
+        let pager = olderPager
+        let sequence = newest
+        let source = source
+        showServer(.searching)
+        tasks.spawn { [weak self] in
+            let answer = await source.olderMessages(query, using: pager)
+            await self?.finishedOlder(answer, sequence: sequence)
+        }
     }
 
     /// Asks for the next page of the shown results.
@@ -322,7 +363,7 @@ package final class SearchPageModel: Observable {
             } catch {
                 result = .failure(error)
             }
-            self?.appended(result, sequence: sequence)
+            await self?.appended(result, sequence: sequence)
         }
     }
 
@@ -409,6 +450,9 @@ package final class SearchPageModel: Observable {
         readSorts()
         readFilters()
         newest &+= 1
+        olderQuery = nil
+        olderPager = nil
+        showServer(.notOffered)
         let sequence = newest
         let text = storedText
         guard !text.text.trimmingCharacters(in: .whitespaces).isEmpty else {
@@ -423,7 +467,7 @@ package final class SearchPageModel: Observable {
         let mayTurnToPeople = !kindChosen && request.kind == .messages && !text.hasFilters
         tasks.spawn { [weak self] in
             let answer = await Self.answer(request, text: text, asTypedByChoice: asTyped, source: source)
-            self?.finished(request, answer, sequence: sequence)
+            await self?.finished(request, answer, sequence: sequence)
             // A search that finds no message but finds people lists People (the owner's report of 2026-11-18: Return on a
             // name he never wrote to said "Nothing turned up" while the panel offered the person); never once the person
             // chose a kind, and never for a filtered search, which People does not answer. The empty page shows at once:
@@ -433,7 +477,7 @@ package final class SearchPageModel: Observable {
             }
             let people = SearchPageRequest(text: text.text, kind: .people, sort: request.sort)
             if case .success(let found) = await Self.answer(people, text: text, asTypedByChoice: asTyped, source: source), !found.items.isEmpty {
-                self?.finished(people, .success(found), sequence: sequence, turnedToPeople: true)
+                await self?.finished(people, .success(found), sequence: sequence, turnedToPeople: true)
             }
         }
     }
@@ -494,9 +538,19 @@ package final class SearchPageModel: Observable {
     }
 
     /// Takes a first page: applied only when its search is still the newest.
-    private func finished(_ request: SearchPageRequest, _ answer: Result<SearchPageShown, SearchPageFailure>, sequence: UInt64, turnedToPeople turned: Bool = false) {
-        guard sequence == newest else {
-            return
+    private func finished(
+        _ request: SearchPageRequest, _ answer: Result<SearchPageShown, SearchPageFailure>, sequence: UInt64, turnedToPeople turned: Bool = false
+    ) async {
+        guard sequence == newest else { return }
+        if turned {
+            switch storedServer {
+            case .searching, .more, .finished, .failed: return
+            case .offered, .notOffered, .unsupported: break
+            }
+        }
+        if case .success(let shown) = answer {
+            await readItems(of: shown.items, sequence: sequence)
+            guard sequence == newest else { return }
         }
         if turned {
             turnedToPeople = true
@@ -504,36 +558,75 @@ package final class SearchPageModel: Observable {
         }
         switch answer {
         case .success(let shown):
+            olderQuery = shown.page.olderQuery
+            let progress: ServerSearchProgress = if olderQuery == nil { .notOffered } else if serverSupport.unsupported { .unsupported } else { .offered }
+            showServer(progress)
             if let facts = shown.page.coverage {
                 // The engine that answered says what it searched, so the note is true for that engine.
                 coverage = facts
             }
             mutate(\.state) { storedState = .shown(shown) }
             readNames(for: request)
-            readItems(of: shown.items, sequence: sequence)
         case .failure: mutate(\.state) { storedState = .failed(request) }
         }
     }
 
-    /// Reads the messages of `results`' hits not read yet, as their conversations show them; kept while their search is
-    /// the newest.
-    private func readItems(of results: [SearchResultItem], sequence: UInt64) {
+    /// Applies the server page only while its local query is still the active search.
+    private func finishedOlder(_ answer: SearchOlderPage, sequence: UInt64) async {
+        if case .failed(.unrecognized, _) = answer {
+            serverSupport.markUnsupported()
+            if sequence != newest, storedServer == .offered || storedServer == .more { showServer(.unsupported) }
+        }
+        guard sequence == newest else { return }
+        switch answer {
+        case .results(let items, let more):
+            await readItems(of: items, sequence: sequence)
+            guard sequence == newest, case .shown(let shown) = storedState else { return }
+            olderPager = more
+            mutate(\.state) { storedState = .shown(shown.addingOlder(items)) }
+            showServer(more == nil ? .finished : .more)
+        case .finished:
+            olderPager = nil
+            showServer(.finished)
+        case .failed(.unrecognized, _):
+            olderPager = nil
+            showServer(.unsupported)
+        case .failed(let failure, let pager):
+            olderPager = pager
+            showServer(.failed(failure))
+        }
+    }
+
+    /// Updates the status without replacing the local results or selection.
+    private func showServer(_ progress: ServerSearchProgress) {
+        guard storedServer != progress else { return }
+        mutate(\.server) { storedServer = progress }
+    }
+
+    /// Reads each locally available message before its result can show, and each file's message, whose picture its row
+    /// draws as the transcript does (C-62). Remote-only hits still use their excerpts.
+    private func readItems(of results: [SearchResultItem], sequence: UInt64) async {
         guard let itemReader else {
             return
         }
         let records = results.compactMap { item -> SearchPageRecord? in
-            if case .message(let hit) = item, storedItems[hit.record.event] == nil { hit.record } else { nil }
+            switch item {
+            case .message(let hit) where storedItems[hit.record.event] == nil:
+                return hit.record
+            case .file(let hit) where storedItems[hit.event] == nil:
+                guard let sender = hit.sender.user else { return nil }
+                return SearchPageRecord(event: hit.event, room: hit.room, sender: sender, threadRoot: nil, kinds: [], text: hit.file.name, sent: hit.sent)
+            case .message, .file, .conversation, .person:
+                return nil
+            }
         }
         guard !records.isEmpty else {
             return
         }
-        tasks.spawn { [weak self] in
-            let read = await itemReader.items(of: records)
-            guard let self, sequence == self.newest, !read.isEmpty else {
-                return
-            }
-            self.mutate(\.items) { self.storedItems.merge(read) { _, new in new } }
-        }
+        var seen: Set<EventId> = []
+        let read = await itemReader.items(of: records.filter { seen.insert($0.event).inserted })
+        guard sequence == newest, !read.isEmpty else { return }
+        mutate(\.items) { storedItems.merge(read) { _, new in new } }
     }
 
     /// Reads the names of every person and conversation the popovers offer, once.
@@ -544,9 +637,10 @@ package final class SearchPageModel: Observable {
         namesAsked = true
         let source = source
         tasks.spawn { [weak self] in
-            let values = await source.values(of: .people, typed: "", for: request) + source.values(of: .conversations, typed: "", for: request)
+            let people = (try? await source.values(of: .people, typed: "", for: request)) ?? []
+            let conversations = (try? await source.values(of: .conversations, typed: "", for: request)) ?? []
             var found: [String: String] = [:]
-            for value in values {
+            for value in people + conversations {
                 found[value.value] = value.name
             }
             self?.mutate(\.names) { self?.storedNames = found }
@@ -554,14 +648,15 @@ package final class SearchPageModel: Observable {
     }
 
     /// Takes a later page: appended only while its search is still the one shown.
-    private func appended(_ result: Result<SearchResultsPage, SearchPageFailure>, sequence: UInt64) {
+    private func appended(_ result: Result<SearchResultsPage, SearchPageFailure>, sequence: UInt64) async {
         guard sequence == newest, case .shown(let shown) = storedState else {
             return
         }
         switch result {
         case .success(let page):
-            mutate(\.state) { storedState = .shown(shown.appending(page)) }
-            readItems(of: page.items, sequence: sequence)
+            await readItems(of: page.items, sequence: sequence)
+            guard sequence == newest, case .shown(let current) = storedState else { return }
+            mutate(\.state) { storedState = .shown(current.appending(page)) }
         case .failure(.cursorExpired): run()
         case .failure: mutate(\.state) { storedState = .shown(shown.loading(more: false)) }
         }
@@ -633,6 +728,14 @@ package struct SearchPageShown {
 
     /// The source's count when available. Loaded results are only a lower bound while more pages may exist.
     package var resultCount: SearchCount {
+        if request.kind == .messages, items.contains(where: Self.isServerOnly) {
+            if page.next == nil && page.ranked == .everyMatch { return .exact(items.count) }
+            let localCount: Int = switch counts[.messages] {
+            case .exact(let count)?, .atLeast(let count)?: count
+            case nil: 0
+            }
+            return .atLeast(max(items.count, localCount))
+        }
         if let count = counts[request.kind] {
             return count
         }
@@ -649,8 +752,40 @@ package struct SearchPageShown {
     /// The same results with `next` appended.
     func appending(_ next: SearchResultsPage) -> SearchPageShown {
         SearchPageShown(
-            request: request, searched: searched, page: next, items: items + next.items, counts: counts, correction: correction,
+            request: request, searched: searched, page: next, items: merging(next.items), counts: counts, correction: correction,
             loadingMore: false, olderMention: olderMention || next.olderMention)
+    }
+
+    /// Adds the server's newest page without changing the local cursor or selected order.
+    func addingOlder(_ older: [SearchResultItem]) -> SearchPageShown {
+        SearchPageShown(
+            request: request, searched: searched, page: page, items: merging(older), counts: counts, correction: correction,
+            loadingMore: loadingMore, olderMention: olderMention)
+    }
+
+    /// Keeps locally found matches where both sources return them, and preserves their order under Most Relevant.
+    private func merging(_ added: [SearchResultItem]) -> [SearchResultItem] {
+        let all = items + added
+        guard request.kind == .messages, all.contains(where: Self.isServerOnly) else { return all }
+        let local = all.filter { !Self.isServerOnly($0) }
+        let server = all.filter(Self.isServerOnly)
+        var seen = Set<EventId>()
+        let unique = (local + server).compactMap { item -> SearchMessageResult? in
+            guard case .message(let hit) = item, seen.insert(hit.record.event).inserted else { return nil }
+            return hit
+        }
+        let sorted: [SearchMessageResult] = switch request.sort {
+        case .relevance: unique
+        case .newest: unique.sorted { $0.record.sent > $1.record.sent }
+        case .oldest: unique.sorted { $0.record.sent < $1.record.sent }
+        }
+        return sorted.map(SearchResultItem.message)
+    }
+
+    /// Whether the message was found only on the server.
+    private static func isServerOnly(_ item: SearchResultItem) -> Bool {
+        guard case .message(let hit) = item else { return false }
+        return hit.found == .serverOnly
     }
 
     /// The same results offering `correction`.

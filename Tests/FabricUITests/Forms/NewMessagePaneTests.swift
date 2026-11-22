@@ -23,6 +23,75 @@ struct NewMessagePaneTests {
     /// Ben, whom only the directory lists.
     nonisolated private static let ben = try! UserId("@ben:example.org")
 
+    /// A114: the recipient label shares the editor's first baseline and stays there if chips wrap.
+    @Test func recipientLabelSharesTheNativeInputBaseline() async throws {
+        // Arrange
+        let scene = try await Self.typed("")
+        let field = scene.pane.field
+        let header = try #require(Self.parent(of: field, under: scene.pane.view))
+        let label = try #require(header.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == L10n.newMessageTo() })
+
+        // Act
+        let caption = Self.baseline(label, in: header)
+        let input = Self.baseline(field.input, in: field)
+        let entry = field.convert(CGPoint(x: 0, y: input), to: header).y
+        field.setTokens((1...12).map { PersonToken(unknown: "Example recipient \($0)") })
+        scene.draw()
+        let wrappedCaption = Self.baseline(label, in: header)
+
+        // Assert
+        #expect(label.font == field.input.font)
+        #expect(abs(caption - entry) <= 0.5)
+        #expect(field.lineCount > 1 && abs(wrappedCaption - caption) <= 0.5)
+    }
+
+    /// The view under `root` whose subviews hold `child`, found top down: `NSView.superview` is an `unowned(unsafe)`
+    /// reference, which strict memory safety refuses outside an unsafe island.
+    private static func parent(of child: NSView, under root: NSView) -> NSView? {
+        if root.subviews.contains(where: { $0 === child }) {
+            return root
+        }
+        return root.subviews.lazy.compactMap { parent(of: child, under: $0) }.first
+    }
+
+    /// Owner report 16: with the To field focused and empty, its placeholder draws on the line the same words take once
+    /// typed, not on the 5 pt higher line AppKit's cell lays this font out on.
+    @Test func recipientPlaceholderSitsOnTheLineTypedTextTakes() async throws {
+        // Arrange
+        let scene = try await Self.typed("")
+        let input = scene.pane.field.input
+        try #require(scene.window.makeFirstResponder(input))
+        let editor = try #require(input.currentEditor() as? NSTextView)
+        editor.insertionPointColor = .clear
+        scene.draw()
+        let placeholder = try #require(Self.inkRows(of: input))
+
+        // Act
+        editor.insertText(L10n.newMessageToPlaceholder(), replacementRange: editor.selectedRange())
+        scene.draw()
+        let typed = try #require(Self.inkRows(of: input))
+
+        // Assert
+        #expect(abs(placeholder.top - typed.top) <= 0.5 && abs(placeholder.bottom - typed.bottom) <= 0.5,
+                "placeholder \(placeholder), typed \(typed) in a \(input.bounds.height) pt field")
+    }
+
+    /// The top and bottom, in points from the top, of everything `view` and its subviews draw.
+    private static func inkRows(of view: NSView) -> (top: CGFloat, bottom: CGFloat)? {
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsHigh) / view.bounds.height
+        let rows = (0..<rep.pixelsHigh).filter { y in (0..<rep.pixelsWide).contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.1 } }
+        guard let first = rows.first, let last = rows.last else { return nil }
+        return (CGFloat(first) / scale, CGFloat(last + 1) / scale)
+    }
+
+    /// A native control's first baseline in its parent's coordinates.
+    private static func baseline(_ label: NSTextField, in parent: NSView) -> CGFloat {
+        let face = label.alignmentRect(forFrame: label.frame)
+        return parent.isFlipped ? face.minY + label.firstBaselineOffsetFromTop : face.maxY - label.firstBaselineOffsetFromTop
+    }
+
     /// An Accessibility press on a suggestion (VoiceOver, Voice Control, an outside driver) chooses the person, as a
     /// click does.
     @Test func accessibilityPressOnASuggestionChoosesThePerson() async throws {

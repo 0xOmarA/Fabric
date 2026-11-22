@@ -5,7 +5,7 @@ internal import FabricPresentation
 internal import FabricSync
 internal import FabricStrings
 
-/// Maps transcript focus and visibility to the shared jump state.
+/// The jump status of a timeline's focus.
 extension TimelineJumpStatus {
     /// The status of a timeline whose focus is `focus` and which shows the rows `shows` says it shows.
     static func of(_ focus: EventFocus, shows: (EventId) -> Bool) -> TimelineJumpStatus {

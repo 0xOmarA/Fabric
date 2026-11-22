@@ -62,6 +62,69 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         #expect(asked == ["permission": true, "role": true, "address": true, "alternative": true], "\(asked)")
     }
 
+    /// All ten policies share a compact card with one Edit action and the two levels remain in the Mixed row's help.
+    @Test func permissionOverviewShowsTenMeasuredPoliciesAndOneEdit() async throws {
+        // Arrange
+        let levels = SceneState(
+            type: "m.room.power_levels",
+            content: #"{"users":{"@me:fabric.test":100},"events":{"m.room.name":50,"m.room.avatar":0}}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [levels]])
+        let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminPermissionsTitle())
+        let card = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab))
+
+        // Act
+        tab.view.layoutSubtreeIfNeeded()
+        let list = try #require(card.subviews.compactMap { $0 as? NSStackView }.first)
+        let rows = list.arrangedSubviews.filter { $0.accessibilityLabel()?.isEmpty == false }
+        let mixed = rows.first { $0.accessibilityLabel()?.hasPrefix(FormsCopy.permissionNameAndPhoto) == true }
+        let edits = MemberMenuCompositionTests.descendants(of: card).compactMap { $0 as? NSButton }.filter { $0.title == FormsCopy.edit }
+        let startsOnDetails = Self.asksOnTheDetails(open) { edits.first?.performClick(nil) }
+        let offered = open.scene.prompts.optionQuestions.last
+        await open.close()
+
+        // Assert
+        #expect(rows.count == 10 && rows.allSatisfy { $0.frame.height == 28 })
+        #expect(rows.contains { $0.accessibilityLabel()?.hasPrefix(FormsCopy.permissionDefaultRole) == true })
+        #expect(mixed?.accessibilityLabel()?.contains("Mixed") == true)
+        #expect(mixed?.toolTip?.contains("Name:") == true && mixed?.toolTip?.contains("Photo:") == true)
+        #expect(edits.count == 1 && startsOnDetails)
+        #expect(offered?.question.chooserWidth == 520 && offered?.options.contains(L10n.roomAdminSendMessages()) == true)
+    }
+
+    /// A room search offers joined members who can receive a new role and retains full IDs for look-alikes.
+    @Test func roleSearchUsesTheCurrentRoomAndEligibility() async throws {
+        // Arrange
+        let me = AppScene.me
+        let alex = try UserId("@alex:example.org")
+        let other = try UserId("@alex:example.net")
+        let invited = try UserId("@invite:example.org")
+        let elevated = try UserId("@already:example.org")
+        let levels = SceneState(
+            type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":100,"@already:example.org":50}}"#)
+        let scene = [
+            levels, Self.namedMember(alex, called: "Sam"), Self.namedMember(other, called: "Sam"),
+            Self.namedMember(invited, called: "Sam", membership: "invite"), Self.namedMember(elevated, called: "Sam"),
+        ]
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: scene])
+        let room = try #require(open.rooms.first)
+        let readers = open.session.surface.readers
+
+        // Act
+        let names = await MainWindowController.roleMemberMatches("Sam", room: room, account: me, readers: readers)
+        let exact = await MainWindowController.roleMemberMatches(other.rawValue, room: room, account: me, readers: readers)
+        await open.close()
+
+        // Assert
+        #expect(Set(names?.map(\.user) ?? []) == [alex, other])
+        #expect(names?.allSatisfy { $0.name == "Sam" && $0.showsUserID } == true)
+        #expect(exact?.map(\.user) == [other])
+    }
+
+    /// A member's saved name and state in the test room.
+    private static func namedMember(_ id: UserId, called name: String, membership: String = "join") -> SceneState {
+        SceneState(type: "m.room.member", content: #"{"membership":"\#(membership)","displayname":"\#(name)"}"#, sender: id, stateKey: id.rawValue)
+    }
+
     /// Block a Server…'s name question and its confirmation, an allowed server's Remove, and Remove Policy Server… each
     /// ask on the details sheet while it is open.
     @Test func theServerListAndPolicyQuestionsAskOnTheDetails() async throws {

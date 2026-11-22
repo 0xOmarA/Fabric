@@ -51,7 +51,7 @@ open class RingInvitationCard: NSView {
         card.frame = bounds
         card.autoresizingMask = [.width, .height]
         sentence.maximumNumberOfLines = RingInvitationMetrics.lineCount
-        sentence.lineBreakMode = .byTruncatingTail
+        sentence.lineBreakMode = .byWordWrapping
         sentence.setAccessibilityElement(false)
         sentence.cell?.setAccessibilityElement(false)
         card.addSubview(portrait)
@@ -69,13 +69,17 @@ open class RingInvitationCard: NSView {
 
     /// Fits the invitation together with the account before handing the copy to the label.
     package func showInvitation(caller: String, account: String?, spoken: String, invitation: (String) -> String) {
-        let width = max(0, bounds.width - 2 * RingInvitationMetrics.padding)
+        let width = max(0, bounds.width - 2 * (RingInvitationMetrics.padding + RingInvitationMetrics.textSidePadding))
         let ink = resolvedColours.ink
         let full = text(caller: caller, account: account, ink: ink, invitation: invitation)
         if measuredHeight(full, width: width) <= textHeight {
             sentence.attributedStringValue = full
         } else {
-            let shortestCaller = Self.shortened(caller, limit: 1)
+            let callerWord = max(1, caller.prefix(while: { !$0.isWhitespace }).count)
+            let firstWord = Self.shortened(caller, limit: callerWord)
+            let firstAccountCharacter = account.map { Self.shortened($0, limit: 1) }
+            let wordFits = measuredHeight(text(caller: firstWord, account: firstAccountCharacter, ink: ink, invitation: invitation), width: width) <= textHeight
+            let shortestCaller = wordFits ? firstWord : Self.shortened(caller, limit: 1)
             let visibleAccount = account.map { account in
                 Self.longestPrefix(of: account) {
                     measuredHeight(text(caller: shortestCaller, account: $0, ink: ink, invitation: invitation), width: width) <= textHeight
@@ -86,7 +90,7 @@ open class RingInvitationCard: NSView {
             }
             sentence.attributedStringValue = text(caller: visibleCaller, account: visibleAccount, ink: ink, invitation: invitation)
         }
-        setAccessibilityLabel(spoken)
+        setAccessibilityLabel(account.map { spoken + " \u{00B7} " + $0 } ?? spoken)
         paint()
         needsLayout = true
     }
@@ -115,7 +119,9 @@ open class RingInvitationCard: NSView {
 
     /// Height of the same two lines the label can draw.
     private var textHeight: CGFloat {
-        ceil(CGFloat(RingInvitationMetrics.lineCount) * NSLayoutManager().defaultLineHeight(for: fonts.body))
+        let layout = NSLayoutManager()
+        let height = max(layout.defaultLineHeight(for: fonts.body), layout.defaultLineHeight(for: fonts.caller))
+        return ceil(CGFloat(RingInvitationMetrics.lineCount) * height) + RingInvitationMetrics.textVerticalPadding
     }
 
     /// Measures the full copy at the label's actual width.
@@ -150,7 +156,8 @@ open class RingInvitationCard: NSView {
         card.frame = bounds
         let inset = RingInvitationMetrics.padding
         let width = max(0, bounds.width - 2 * inset)
-        let height = min(textHeight, measuredHeight(sentence.attributedStringValue, width: width))
+        let contentWidth = max(0, width - 2 * RingInvitationMetrics.textSidePadding)
+        let height = min(textHeight, measuredHeight(sentence.attributedStringValue, width: contentWidth))
         let top = bounds.height - inset
         sentence.frame = CGRect(x: inset, y: top - height, width: width, height: height)
         let body = fonts.body

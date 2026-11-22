@@ -49,7 +49,7 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
             return NotificationsBannerContent(
                 sentence: sentence, link: link, fix: fix, glyph: "\u{1F512}",
                 sidebarSentence: recovery ? BannerCopy.recoverySidebar : nil, sidebarDismissal: dismissal, sidebarWrapsFullText: recovery)
-        case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved:
+        case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved, .forwardFailure:
             return nil
         }
     }
@@ -65,6 +65,6 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
         }
         return NotificationsBannerContent(
             sentence: sentence, link: BannerCopy.notificationsBannerLink, fix: fix, glyph: "\u{1F514}",
-            sidebarSentence: "Notifications are off for Fabric", sidebarLink: "Turn On…")
+            sidebarSentence: "Notifications are off for Fabric", sidebarLink: "Turn On…", sidebarDismissal: .delivery(problem))
     }
 }

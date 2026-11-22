@@ -1,5 +1,36 @@
 package import SwiftUI
 
+/// Reserves one activity-table placement while its first page is read and after it arrives.
+package struct FormActivityViewport<Content: View>: View {
+    /// The current table, empty state or refusal.
+    private let content: Content
+
+    /// Uses the same fitted sheet footprint for each state of the activity table.
+    package init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    /// Lets the table scroll under its heading within the reserved region.
+    package var body: some View {
+        VStack(alignment: .leading, spacing: FormActivityTableLayout.noticeGap) {
+            content
+        }
+        .frame(height: FormActivityTableLayout.reservedHeight, alignment: .topLeading)
+    }
+}
+
+/// The activity area's shared measure in DESIGN §3.24.13.
+nonisolated package enum FormActivityTableLayout {
+    /// The most height the table gives to rows and pagination.
+    package static let bodyHeight: CGFloat = 340
+    /// The heading and rule above the scrolling rows.
+    private static let headerHeight: CGFloat = 27
+    /// The space reserved before and after results arrive.
+    package static let reservedHeight = bodyHeight + headerHeight
+    /// The space before the scoped status or refusal.
+    fileprivate static let noticeGap: CGFloat = 12
+}
+
 /// The table in the agent activity sheet keeps its headings visible and scrolls only its activity rows.
 package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, More: View>: View {
     /// The six display names of the columns.
@@ -55,7 +86,7 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
                     }
                 }
             }
-            .frame(maxHeight: Metrics.bodyHeight)
+            .frame(maxHeight: FormActivityTableLayout.bodyHeight)
         }
     }
 
@@ -95,8 +126,6 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
     private enum Metrics {
         /// The first five columns, with the result in the remaining width.
         static var columns: [CGFloat] { [100, 88, 128, 104, 92] }
-        /// The bounded scroll height before the sheet extends.
-        static var bodyHeight: CGFloat { 340 }
         /// The space above and below body text.
         static var rowInset: CGFloat { 6 }
         /// The space between two columns.

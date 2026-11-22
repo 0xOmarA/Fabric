@@ -22,8 +22,6 @@ open class RoomStatusStrip: NSView {
         static let inset: CGFloat = 12
         /// The space between adjacent controls and between the caption and the first control.
         static let gap: CGFloat = 8
-        /// The pending request mark.
-        static let pendingSide: CGFloat = 16
         /// The bar with no wrapping.
         static let singleLine: CGFloat = 44
         /// The bar with a wrapped caption.
@@ -40,10 +38,52 @@ open class RoomStatusStrip: NSView {
         static let measureLimit: CGFloat = 1_000
     }
 
+    /// The pending mark's symbol size and layout square.
+    package static let pendingMarkSize: CGFloat = 16
+    /// The outline triangle beside an invitation refusal.
+    package static let refusalMarkSize: CGFloat = 13
+    /// The size of the ordinary caption and the invitation's emphasized name.
+    package static let captionFontSize: CGFloat = 14
+    /// The size of the invitation's warning and first-contact notes.
+    package static let invitationNoteFontSize: CGFloat = 13
+    /// The warning symbol's configured point size.
+    package static let invitationWarningSize: CGFloat = 12
+
+    /// Styles the displayed invitation copy and keeps the warning beside its supplied symbol.
+    package static func invitationCaption(
+        _ caption: String, name: String?, identifier: String, warning: String?, firstContact: String?,
+        fonts: (caption: NSFont, name: NSFont, note: NSFont), inks: (label: NSColor, secondary: NSColor),
+        warningGlyph: NSImage?
+    ) -> NSAttributedString {
+        let text = NSMutableAttributedString(string: caption, attributes: [.font: fonts.caption, .foregroundColor: inks.label])
+        let whole = caption as NSString
+        if let name {
+            let range = whole.range(of: name)
+            if range.location != NSNotFound {
+                text.addAttribute(.font, value: fonts.name, range: range)
+            }
+        }
+        let id = whole.range(of: identifier, options: .backwards)
+        if id.location != NSNotFound {
+            text.addAttribute(.foregroundColor, value: inks.secondary, range: id)
+        }
+        if let warning {
+            text.append(NSAttributedString(string: "\n"))
+            let glyph = NSTextAttachment()
+            glyph.image = warningGlyph
+            text.append(NSAttributedString(attachment: glyph))
+            text.append(NSAttributedString(string: " " + warning, attributes: [.font: fonts.note, .foregroundColor: inks.label]))
+        }
+        if let firstContact {
+            text.append(NSAttributedString(string: "\n" + firstContact, attributes: [.font: fonts.note, .foregroundColor: inks.secondary]))
+        }
+        return text
+    }
+
     /// The caption's visible and spoken text.
     package let caption = NSTextField(wrappingLabelWithString: "")
-    /// The marker used by a pending membership request.
-    package let pendingMark = NSImageView()
+    /// The decorative clock or refusal triangle.
+    package let statusMark = NSImageView()
     /// The controls in reading order.
     private var controls: [Control] = []
     /// The controls the current state can offer.
@@ -52,6 +92,8 @@ open class RoomStatusStrip: NSView {
     private var styledCaption: NSAttributedString?
     /// Invite notes expand to keep the full warning readable.
     private var expandsForNotes = false
+    /// A refused choice keeps its full explanation above the remaining remedies.
+    private var showsRefusal = false
     /// The native font at the strip's measured caption size.
     private let captionFont: NSFont
 
@@ -62,13 +104,14 @@ open class RoomStatusStrip: NSView {
         caption.font = font
         caption.textColor = ink
         caption.maximumNumberOfLines = 2
-        caption.lineBreakMode = .byTruncatingTail
+        caption.lineBreakMode = .byWordWrapping
+        caption.cell?.truncatesLastVisibleLine = true
         setVoiceOverRole(.staticText)
         addSubview(caption)
-        pendingMark.isHidden = true
-        pendingMark.setAccessibilityElement(false)
-        pendingMark.cell?.setAccessibilityElement(false)
-        addSubview(pendingMark)
+        statusMark.isHidden = true
+        statusMark.setAccessibilityElement(false)
+        statusMark.cell?.setAccessibilityElement(false)
+        addSubview(statusMark)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
@@ -92,19 +135,23 @@ open class RoomStatusStrip: NSView {
 
     /// Applies the room's current explanation and only the actions it can offer.
     package func showCaption(
-        _ text: String, styled: NSAttributedString?, expands: Bool, actions: [NSButton], pendingGlyph: NSImage? = nil, actionsEnabled: Bool = true
+        _ text: String, styled: NSAttributedString?, expands: Bool, actions: [NSButton], glyph: NSImage? = nil, actionsEnabled: Bool = true,
+        refusal: Bool = false
     ) {
-        pendingMark.image = pendingGlyph
-        pendingMark.isHidden = pendingGlyph == nil
+        statusMark.image = glyph
+        statusMark.isHidden = glyph == nil
         styledCaption = styled
         expandsForNotes = expands
+        showsRefusal = refusal
         if let styled {
             caption.maximumNumberOfLines = 0
             caption.lineBreakMode = .byWordWrapping
             caption.attributedStringValue = styled
         } else {
-            caption.maximumNumberOfLines = 2
-            caption.lineBreakMode = .byTruncatingTail
+            caption.maximumNumberOfLines = refusal ? 0 : 2
+            // A truncating break mode keeps a label to one line; wrapping with a truncated last line keeps both.
+            caption.lineBreakMode = .byWordWrapping
+            caption.cell?.truncatesLastVisibleLine = true
             caption.stringValue = text
         }
         caption.setAccessibilityLabel(text)
@@ -118,13 +165,17 @@ open class RoomStatusStrip: NSView {
             }
         }
         visibleControls = controls.filter { !$0.button.isHidden }
-        caption.alignment = visibleControls.isEmpty ? .center : .natural
+        caption.alignment = visibleControls.isEmpty && !refusal ? .center : .natural
         needsLayout = true
     }
 
     /// A standard caption fits 44 or 64 pt. An invitation grows to keep its sender and consequence visible.
     package func barHeight(forWidth width: CGFloat) -> CGFloat {
         let height = fittedCaptionHeight(width: captionWidth(in: width))
+        if showsRefusal {
+            let actions = visibleControls.isEmpty ? 0 : Metrics.gap + actionHeight
+            return max(Metrics.wrapped, (height + actions + 2 * Metrics.inset).rounded(.up))
+        }
         if expandsForNotes || height > Metrics.ordinaryCaption {
             return max(Metrics.wrapped, (height + 2 * Metrics.inset).rounded(.up))
         }
@@ -136,18 +187,28 @@ open class RoomStatusStrip: NSView {
         super.layout()
         let width = captionWidth(in: bounds.width)
         let height = fittedCaptionHeight(width: width)
-        let markWidth = pendingMark.isHidden ? 0 : Metrics.pendingSide + Metrics.gap
-        let leading = Metrics.inset + markWidth
-        pendingMark.frame = CGRect(x: Metrics.inset, y: (bounds.height - Metrics.pendingSide) / 2, width: Metrics.pendingSide, height: Metrics.pendingSide)
-        caption.frame = CGRect(x: leading, y: (bounds.height - height) / 2, width: width, height: height)
+        let captionY = showsRefusal ? Metrics.inset : (bounds.height - height) / 2
+        let markCenter = showsRefusal ? captionY + Metrics.lineThreshold / 2 : bounds.midY
+        statusMark.frame = CGRect(x: Metrics.inset, y: markCenter - markSide / 2, width: markSide, height: markSide)
+        caption.frame = CGRect(x: Metrics.inset + markWidth, y: captionY, width: width, height: height)
+        let actionCenter = showsRefusal ? bounds.height - Metrics.inset - actionHeight / 2 : bounds.midY
         var trailing = bounds.width - Metrics.inset
         for control in visibleControls.reversed() {
             let size = control.size()
             trailing -= size.width
-            control.button.frame = CGRect(x: trailing, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
+            control.button.frame = CGRect(x: trailing, y: actionCenter - size.height / 2, width: size.width, height: size.height)
             trailing -= Metrics.gap
         }
     }
+
+    /// The mark's measured square, determined by its feedback role.
+    private var markSide: CGFloat { showsRefusal ? Self.refusalMarkSize : Self.pendingMarkSize }
+
+    /// The caption begins after a visible mark and its gap.
+    private var markWidth: CGFloat { statusMark.isHidden ? 0 : markSide + Metrics.gap }
+
+    /// A stacked action row fits its tallest visible control.
+    private var actionHeight: CGFloat { visibleControls.map { $0.size().height }.max() ?? 0 }
 
     /// Uses the native control and the backing cell for the caption's role.
     private func setVoiceOverRole(_ role: NSAccessibility.Role) {
@@ -157,19 +218,21 @@ open class RoomStatusStrip: NSView {
 
     /// Measures the caption against the region left by the available controls.
     private func captionWidth(in width: CGFloat) -> CGFloat {
+        let available = width - 2 * Metrics.inset - markWidth
+        if showsRefusal { return max(available, 1) }
         let buttonWidth = visibleControls.reduce(0) { $0 + $1.size().width }
         let gaps = CGFloat(visibleControls.count) * Metrics.gap
-        let markWidth = pendingMark.isHidden ? 0 : Metrics.pendingSide + Metrics.gap
-        return max(width - 2 * Metrics.inset - buttonWidth - gaps - markWidth, 1)
+        return max(available - buttonWidth - gaps, 1)
     }
 
     /// Reserves the full invitation text after measuring its available column.
     private func fittedCaptionHeight(width: CGFloat) -> CGFloat {
         let text = styledCaption ?? NSAttributedString(string: caption.stringValue, attributes: [.font: caption.font ?? captionFont])
-        let measured = text.boundingRect(
-            with: CGSize(width: width, height: Metrics.measureLimit), options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)
-        if expandsForNotes {
-            return measured
+        let size = CGSize(width: width, height: Metrics.measureLimit)
+        let measured = text.boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)
+        if expandsForNotes || showsRefusal {
+            let native = caption.cell?.cellSize(forBounds: CGRect(origin: .zero, size: size)).height ?? 0
+            return max(measured, native.rounded(.up))
         }
         if styledCaption != nil, measured > Metrics.ordinaryCaption {
             return max(measured, Metrics.invitationThreeLines)

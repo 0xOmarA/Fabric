@@ -318,6 +318,9 @@ extension MainWindowController: MenuBarFacts {
             showHeaderWhileReading(room, in: session, on: window)
             return
         }
+        if let deferred = session.pendingCallMessages.removeValue(forKey: room) {
+            informCallResult(deferred, about: room, in: session)
+        }
         let name = conversationName(of: room, facts: facts, in: session)
         window.title = Self.windowTitle(name, of: session.surface.key, among: signedInAccounts)
         let me = session.surface.account.userId
@@ -672,13 +675,18 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
+    /// Supplies View's Account submenu only while there is a choice of signed-in accounts.
+    package func menuBarAccounts() -> NSMenu? {
+        signedInAccounts.count >= 2 ? accountMenu(switchingOnly: true) : nil
+    }
+
     /// The account tile's menu (3.19): one item per signed-in account in Settings > Accounts' order, its display name as
     /// title and the user ID as subtitle (" · Guest" after it for a guest), a checkmark on the window's account; an
     /// account whose display name is not known (no stored member event names it, or its session is not open yet) is
     /// titled with its user ID and has no subtitle but " Guest" for a guest, so no item names the user ID twice. An
     /// account whose Dock badge value is above 0 shows it as the item's badge. Choosing another switches the window.
     /// Then a separator, Add Account… and Settings….
-    package func accountMenu() -> NSMenu {
+    package func accountMenu(switchingOnly: Bool = false) -> NSMenu {
         let menu = NSMenu()
         menu.identifier = Self.accountMenuIdentifier
         let shown = session?.surface.key ?? storePageAccount
@@ -696,6 +704,7 @@ extension MainWindowController: MenuBarFacts {
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
             menu.addItem(item)
         }
+        if switchingOnly { return menu }
         if !signedInAccounts.isEmpty {
             menu.addItem(.separator())
         }
@@ -978,7 +987,7 @@ extension MainWindowController: MenuBarFacts {
         followOwnPresence(of: session)
         let spaces = session.rail
         shell.rail.showSpaces(spaces)
-        shell.rail.hasSpaces = !spaces.displayed.isEmpty
+        shell.rail.hasSpaces = spaces.showsRegion
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any
         }
@@ -1031,18 +1040,32 @@ extension MainWindowController: MenuBarFacts {
     /// The rail lights the one tile of what the window shows (3.5.1, C31): the session's `railSelection`, a tab or the
     /// space the Home view shows, never both.
     func followListScope() {
+        followSidebarPalette()
         guard let session else {
             shell.rail.choose(.home)
             split.showListView(.home)
             return
         }
         let mentions = session.listView.tab == .mentions
-        showMentionsList(mentions)
+        if !mentions, session.listView.showsUnreads {
+            showUnreadsList()
+        } else {
+            showMentionsList(mentions)
+        }
         shell.rail.choose(session.railSelection.tab)
         session.markChosenSpace()
         // Follow the list on screen. A pending Home or DM page installs its own width once its rows arrive (3.3.3).
         let width: ListPaneWidthKind = !mentions && session.list.scope == .directMessages ? .directMessages : .home
         split.showListView(width, animated: true)
+    }
+
+    /// Only the actual Direct Messages destination gets the neutral sidebar palette.
+    func followSidebarPalette() {
+        let palette: SidebarPalette = session?.listView.tab == .directMessages
+            ? .directMessages(contrast: shell.options.options.contrast) : .workspace
+        shell.listPane.wash.sidebarPalette = palette
+        session?.list.sidebarPalette = palette
+        windowHealth.refreshSidebarPalette()
     }
 
     /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions
@@ -1075,6 +1098,8 @@ extension MainWindowController: MenuBarFacts {
         if tab == .home, let session {
             session.chooseView(.home)
             followListScope()
+            focus.focus(.roomList)
+            openFirstHomeIfNeeded(in: session)
             return
         }
         let action: FabricMenuAction =
@@ -1088,6 +1113,7 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         followListScope()
+        focus.focus(.roomList)
     }
 
     /// The answers of keys whose item is hidden or disabled (3.29.5): ⌥⌘M for a guest with a joined conversation shown
@@ -1504,28 +1530,6 @@ nonisolated package enum PeerIdentity: Sendable, Equatable {
     case verified
     /// Anything else: Verify… is offered.
     case notVerified
-}
-
-/// The conversation card's header slot: the conversation header [C35] as a controller.
-final class HeaderSlotController: NSViewController {
-    /// The header.
-    private let header: ConversationHeaderView
-
-    /// A slot holding `header`.
-    init(header: ConversationHeaderView) {
-        self.header = header
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The header is the view.
-    override func loadView() {
-        view = header
-    }
 }
 
 /// What the profile menu shows of the Show When I'm Online choice.

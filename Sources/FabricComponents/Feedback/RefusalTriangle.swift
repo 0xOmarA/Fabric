@@ -33,6 +33,18 @@ nonisolated package enum RefusalTriangle {
         return image
     }
 
+    /// The native warning mark with the caller's tint, spoken through the adjoining notice.
+    @MainActor
+    package static func view(tinted ink: NSColor) -> NSImageView {
+        let glyph = NSImageView()
+        glyph.image = image()
+        glyph.imageScaling = .scaleNone
+        glyph.contentTintColor = ink
+        glyph.setAccessibilityElement(false)
+        glyph.cell?.setAccessibilityElement(false)
+        return glyph
+    }
+
     /// Draws the triangle into `context`, whose y grows down, at its own size from the origin, in the context's fill and
     /// stroke colour.
     static func draw(in context: CGContext) {

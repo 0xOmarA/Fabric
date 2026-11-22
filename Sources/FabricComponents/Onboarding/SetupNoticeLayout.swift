@@ -33,18 +33,14 @@ package enum SetupNoticeLayout {
     package static func warning(
         _ label: SetupFormLabel, ink: NSColor, lineHeight: CGFloat, font: NSFont, width: CGFloat, actions: [NSButton]
     ) -> SetupRow {
-        let image = RefusalTriangle.image()
-        let glyph = NSImageView()
-        glyph.image = image
-        glyph.contentTintColor = ink
-        glyph.imageScaling = .scaleNone
+        let glyph = RefusalTriangle.view(tinted: ink)
         let labelX = textInk - label.inkInset
         let textWidth = max(0, width - labelX)
         let textHeight = max(lineHeight, label.height(forColumnWidth: textWidth))
         let origins = buttonOrigins(actions, from: labelX, to: width, gap: actionGap, rowGap: actionRowGap)
         let height = textHeight + (actions.isEmpty ? 0 : actionGap + origins.height)
         let baseline = baseline(of: font, lineHeight: lineHeight)
-        let mark = image.size
+        let mark = RefusalTriangle.size
         return SetupRow(kind: .fieldLine, height: height, views: [glyph, label] + actions) { frame in
             glyph.frame = CGRect(x: frame.minX + glyphInk, y: (frame.minY + baseline - mark.height).rounded(), width: mark.width, height: mark.height)
             label.frame = CGRect(x: frame.minX + labelX, y: frame.minY, width: textWidth, height: textHeight)

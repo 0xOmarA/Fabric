@@ -195,7 +195,7 @@ package final class HealthLinesView: StatusLineStackView {
 package enum HealthLinePalette: Sendable {
     /// On the list pane (C36): `listText`, `listMeta`, the pane's tone for its controls.
     case listPane
-    /// On the Mentions card, resolved against the window's appearance.
+    /// On the Mentions card and the Direct Messages pane, resolved against the window's appearance.
     case mentions
     /// Inside a popover: `bodyText`, `metaText`, the window's appearance.
     case popover

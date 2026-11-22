@@ -131,6 +131,7 @@ package final class AppKitSettingsNavigationCell: NSView {
             addSubview(button)
         }
         glyph.imageScaling = .scaleNone
+        glyph.drawsFlat = true
     }
 
     /// Navigation cells are built in code.

@@ -105,6 +105,31 @@ struct ReadMarkerPlacementTests {
         await store.release()
     }
 
+    /// The New line sits between the first unread message and its date divider.
+    @Test func firstUnreadLineFollowsTheDateDivider() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Planning", members: [PresentationStore.alice])
+        try await store.sync([
+            TestMessage("$read", in: Self.room, body: "Yesterday's plan", at: 1_700_000_000_000),
+            TestMessage("$m1", in: Self.room, body: "Today's plan", at: 1_700_086_400_000),
+        ])
+        try await store.receipt(Self.room, from: PresentationStore.me, at: "$read")
+
+        // Act
+        let probe = await TimelineProbe.open(store, room: Self.room)
+        let rows = probe.rows
+        await store.release()
+
+        // Assert
+        let marker = try #require(rows.firstIndex { $0.id == .readMarker })
+        let first = TimelineRowID.item(.event(try EventId("$m1")))
+        #expect(rows.dropFirst(marker + 1).first?.id == first)
+        #expect(rows.prefix(marker).last.map { row in
+            if case .daySeparator = row.id { true } else { false }
+        } == true)
+    }
+
     /// A store with the room and Alice's four messages `$m1` to `$m4`.
     static func prepared() async throws -> PresentationStore {
         let store = try await PresentationStore.make()
@@ -120,7 +145,7 @@ struct ReadMarkerPlacementTests {
             switch row.id {
             case .readMarker: return last
             case .item(.event(let event)): last = event
-            case .item, .daySeparator, .collapsed, .windowEdge: continue
+            case .item, .daySeparator, .collapsed, .windowEdge, .invitationStart: continue
             }
         }
         return nil

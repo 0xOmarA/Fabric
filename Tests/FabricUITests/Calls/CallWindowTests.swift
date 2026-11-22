@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricProtocol
+import FabricStrings
 import FabricUI
 import FabricVoIP
 import Testing
@@ -63,6 +64,12 @@ struct CallWindowTests {
             window.menus.shown == [
                 [
                     MenuEntry(title: "Hold Call", isChecked: false, isEnabled: true),
+                    MenuEntry(title: "", isChecked: false, isEnabled: false),
+                    MenuEntry(title: "Microphone", isChecked: false, isEnabled: false),
+                    MenuEntry(title: "System default microphone", isChecked: true, isEnabled: false),
+                    MenuEntry(title: "Speaker", isChecked: false, isEnabled: false),
+                    MenuEntry(title: "System default speaker", isChecked: true, isEnabled: false),
+                    MenuEntry(title: "Change audio devices in System Settings → Sound", isChecked: false, isEnabled: false),
                     MenuEntry(title: "", isChecked: false, isEnabled: false),
                     MenuEntry(title: "Camera for Your Next Call", isChecked: false, isEnabled: false),
                     MenuEntry(title: "System default camera", isChecked: true, isEnabled: true),
@@ -208,6 +215,7 @@ struct CallWindowTests {
         window.controller.button(for: .more)?.performClick(nil)
         _ = await window.menus.next()
         let choseResume = window.menus.choose("Resume Call")
+        window.menus.close()
         let resuming = choseResume ? await window.actions.next(1) : []
 
         // Assert
@@ -458,9 +466,12 @@ struct CallWindowTests {
     @Test func choosingACameraPinsItForTheNextCall() throws {
         // Arrange
         let choice = CallDeviceChoice()
-        let menu = CallDeviceMenu(
-            listing: FixedCameras(list: [CameraDescription(uniqueID: "cam-9", name: "Desk Camera")]), choice: choice)
-        let item = menu.makeMenu().items.first { $0.title == "Desk Camera" }
+        let first = CameraDescription(uniqueID: "cam-4", name: "Desk Camera")
+        let second = CameraDescription(uniqueID: "cam-9", name: "Desk Camera")
+        let menu = CallDeviceMenu(listing: FixedCameras(list: [second, first]), choice: choice)
+        let second2 = L10n.callNumberedCamera(name: UserText("Desk Camera"), number: 2)
+        let first1 = L10n.callNumberedCamera(name: UserText("Desk Camera"), number: 1)
+        let item = menu.makeMenu().items.first { $0.title == second2 }
 
         // Act
         if let item, let action = item.action {
@@ -470,7 +481,8 @@ struct CallWindowTests {
 
         // Assert
         #expect(choice.camera == .pinned(uniqueID: "cam-9"))
-        #expect(reopened.first { $0.title == "Desk Camera" }?.isChecked == true)
+        #expect(reopened.first { $0.title == second2 }?.isChecked == true)
+        #expect(reopened.first { $0.title == first1 }?.isChecked == false)
         #expect(reopened.first { $0.title == "System default camera" }?.isChecked == false)
     }
 }

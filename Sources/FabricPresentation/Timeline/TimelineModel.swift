@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricE2EE
 package import FabricStore
 package import FabricSync
+internal import FabricWork
 internal import FabricAPI
 internal import FabricJSON
 internal import FabricRichText
@@ -334,6 +335,9 @@ package final class TimelineModel: Observable {
     /// as its placed event will. While a read fails and the last window stays shown, its echoes stay after it, so a
     /// failed message keeps its row and its fixes.
     package var rows: [TimelineItem] {
+        if let start = invitationStart {
+            return start
+        }
         switch content {
         case .loaded(let loaded), .failedKeeping(let loaded, _):
             let output = loaded.output
@@ -358,6 +362,36 @@ package final class TimelineModel: Observable {
         case .loading, .failed:
             return TranscriptRuns.placed(content.items)
         }
+    }
+
+    /// An invitation the account has not answered whose window holds no start of its own: the intro opens it, saying who
+    /// invited the account (DESIGN 3.15.2), with whatever the store holds of the conversation after it and no window
+    /// edge or gap, since nothing older or newer can be read before joining (A80). Nil for every other conversation, and
+    /// once the window reaches the room's real start.
+    private var invitationStart: [TimelineItem]? {
+        guard case .known(let facts)? = intro?.state, facts.invitation != nil else {
+            return nil
+        }
+        let stored: [TimelineItem]
+        let own: OwnSender?
+        switch content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _):
+            stored = loaded.output.items
+            own = loaded.output.own
+        case .loading, .failed:
+            stored = []
+            own = nil
+        }
+        guard !stored.contains(where: { $0.content == .boundary(.roomStart) }) else {
+            return nil
+        }
+        let held = stored.filter { item in
+            switch item.content {
+            case .gap, .boundary, .windowEdge: false
+            default: true
+            }
+        }
+        return TranscriptRuns.placed([TimelineItem(id: .invitationStart, content: .boundary(.roomStart))] + held, own: own)
     }
 
     /// How many messages of the main timeline are unread and since when, as the window last read them (the bar over the
@@ -394,6 +428,15 @@ package final class TimelineModel: Observable {
         }
         box.dismiss()
         query.update(query.parameters.dismissing())
+    }
+
+    /// Mark Unread from Here was chosen: the New line and the bar take the store's next answer, above the chosen message,
+    /// instead of keeping the line the window held.
+    package func markedUnread() {
+        guard case .main = thread, let box = query.parameters.unread else {
+            return
+        }
+        box.release()
     }
 
     /// Whether the window holds the timeline's newest rows: the live end of the main timeline, a thread's newest reply.
@@ -947,7 +990,11 @@ package final class TimelineModel: Observable {
         let parameters = query.parameters
         let older = output.older == .stored && olderWindow(of: output, parameters: parameters) == nil
         let newer: Bool =
-            if case .notAtLiveEnd = output.liveEdge, output.storedAfter { newerWindow(of: output, parameters: parameters) == nil } else { false }
+            if case .notAtLiveEnd = output.liveEdge, output.storedAfter, case .main(_)? = output.cursors.last {
+                newerWindow(of: output, parameters: parameters) == nil
+            } else {
+                false
+            }
         return WindowEdges(older: older, newer: newer)
     }
 
@@ -1061,6 +1108,17 @@ package final class TimelineModel: Observable {
             return
         }
         askDateJump(DateJumpRequest(day: day, instant: instant, direction: direction), number: number)
+    }
+
+    /// Resolves D51's The Very Beginning from the first server timestamp, without applying a local time zone.
+    package func focusAtBeginning() {
+        dateJumps &+= 1
+        guard Self.offersJumpToDate(capabilities.current) else {
+            setDateJump(.notOffered)
+            return
+        }
+        let start = Date(timeIntervalSince1970: 0)
+        askDateJump(DateJumpRequest(day: start, instant: ServerInstant(milliseconds: 0), direction: .forward), number: dateJumps)
     }
 
     /// Reads again at the next frame (after a failure); a focused event still not placed is asked for again.
@@ -1601,7 +1659,7 @@ package final class TimelineModel: Observable {
             let held = echo.phase == .blocked(.trustPolicy) ? heldBy : []
             echo.heldBy = held.map(\.name)
             echo.heldPeople = held
-            if Self.takesPendingLook(echo.phase), let stamp = echo.stamp {
+            if Self.takesPendingLook(echo), let stamp = echo.stamp {
                 let due = stamp.instant.advanced(by: Self.pendingLookDelay)
                 if due <= now {
                     echo.pendingLook = .shown
@@ -1700,12 +1758,11 @@ package final class TimelineModel: Observable {
     /// How long an echo on its way stays as it is before it takes the pending look and "Sending…" (DESIGN 3.12.2).
     package static let pendingLookDelay: Duration = .seconds(2)
 
-    /// Whether an echo in `phase` takes the pending look once it has waited 2 s: queued, sending or waiting. An upload
-    /// shows its bar instead, and a sent, blocked or failed message is never pending.
-    static func takesPendingLook(_ phase: OutgoingPhase) -> Bool {
-        switch phase {
-        case .queued, .sending, .waiting: true
-        case .uploading, .sent, .blocked, .failed, .withdrawn: false
+    /// Ordinary uploads show their progress bar. A suspended upload shares the wait's two-second grace.
+    static func takesPendingLook(_ echo: OutgoingEchoItem) -> Bool {
+        switch (echo.phase, echo.queue) {
+        case (.queued, _), (.sending, _), (.waiting, _), (.uploading, .parked(.accountRestricted)): true
+        default: false
         }
     }
 
@@ -2172,7 +2229,7 @@ extension HistoryGap {
 
 /// The way a reader meets a gap: scrolling up toward older rows (the gap above what they read) or down toward newer ones
 /// (the gap below).
-package enum ReadingDirection: Sendable, Hashable {
+nonisolated package enum ReadingDirection: Sendable, Hashable {
     /// Toward older rows.
     case up
     /// Toward newer rows.

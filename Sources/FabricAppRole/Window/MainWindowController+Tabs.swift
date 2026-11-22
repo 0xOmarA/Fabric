@@ -86,6 +86,7 @@ extension MainWindowController {
     /// Shows the content of `tab`, which the header has just selected. Each tab is its own case, so a tab's content is
     /// connected without touching another's.
     private func showTab(_ tab: HeaderTab) {
+        searchField.giveWay()
         switch tab {
         case .messages:
             pane.showTabContent(nil)
@@ -190,7 +191,7 @@ extension MainWindowController {
             })
         let files = FilesTabViewController(
             model: GalleryModel(context: context, room: room, filter: .photosAndVideos), files: surface.media.repository, limit: downloadLimit,
-            formatter: formatter, clock: parts.clock, actions: actions)
+            formatter: formatter, clock: parts.clock, actions: actions, originals: session.mediaOpener.originalActivity)
         pane.showTabContent(files)
     }
 

@@ -1,4 +1,4 @@
-package import AppKit
+package import Foundation
 
 /// Suggestions panel geometry from DESIGN.md §3.6.8.2 and [C63].
 nonisolated package enum SearchPanelMetrics {

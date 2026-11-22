@@ -119,7 +119,7 @@ struct BannedPeopleCompositionTests {
         let actions = rows.map { ($0.accessibilityCustomActions() ?? []).map(\.name) }
         let bobs = try #require(rows.first { $0.user == Self.bob.rawValue }, "\(spoken)")
         let button = try #require(bobs.button)
-        let firstClick = button.acceptsFirstMouse(for: nil)
+        let firstClick = (button as NSView).acceptsFirstMouse(for: nil)
         button.scrollToVisible(button.bounds)
         sheetWindow.layoutIfNeeded()
         let hit = sheetWindow.contentView?.hitTest(button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil))
@@ -176,6 +176,108 @@ struct BannedPeopleCompositionTests {
         #expect(bobsMenu == nil)
         #expect(bobsActions.isEmpty)
         #expect(carolsButton == "Unban")
+    }
+
+    /// A held Unban disables the same member's three actions and keeps the other card and member intact.
+    @Test func heldUnbanRemovesEveryWayToRepeatIt() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(
+            rooms: 1, messages: 1, state: [0: [
+                Self.levels(#"{"@me:fabric.test":100}"#), Self.ban(Self.bob, name: "Bob Stone", reason: nil),
+                Self.ban(Self.carol, name: "Carol Diaz", reason: nil),
+            ]]
+        ) { scene, _ in
+            scene.transport.hold(.post, Self.unbanPath)
+        }
+        let tab = try await Self.openSettings(of: open)
+        let card = try #require(Self.card(in: tab))
+        let row = try #require(Self.rows(of: card).first { $0.user == Self.bob.rawValue })
+        let button = try #require(row.button)
+        let target = try #require(button.target)
+        await open.scene.settle { ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab) != nil }
+        let permissions = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab))
+
+        // Act
+        button.performClick(nil)
+        withExtendedLifetime(target) { button.performClick(nil) }
+        await open.scene.settle { !open.scene.transport.requests(.post, Self.unbanPath).isEmpty }
+        let waiting = try #require(Self.card(in: tab))
+        let held = try #require(Self.rows(of: waiting).first { $0.user == Self.bob.rawValue })
+        let other = Self.rows(of: waiting).first { $0.user == Self.carol.rawValue }
+        let words = Self.words(in: held)
+        let currentPermissions = ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab)
+        let writes = try await open.recordedPayloads(of: MembershipKind.self)
+        await open.close()
+
+        // Assert
+        #expect(held.button == nil && held.menu(for: Self.contextMenuEvent()) == nil && held.accessibilityCustomActions() == nil)
+        #expect(held.accessibilityLabel()?.contains(FormsCopy.unbanPending) == true && words.contains(FormsCopy.unbanPending))
+        #expect(other?.button?.isEnabled == true && currentPermissions === permissions)
+        #expect(writes.map(\.action) == [.unban(Self.bob)])
+    }
+
+    /// A held page read keeps all 100 existing rows visible and never refreshes the Permissions card.
+    @Test func heldPageKeepsExistingBansAndAppendsOnlyOnePage() async throws {
+        // Arrange
+        let people = try (0..<102).map { offset in
+            Self.ban(try UserId("@person-\(offset):fabric.test"), name: "Person \(offset)", reason: nil)
+        }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)] + people])
+        let tab = try await Self.openSettings(of: open)
+        let card = try #require(Self.card(in: tab))
+        let first = Self.rows(of: card).map(\.user)
+        let more = try #require(ServerACLCardsCompositionTests.button(L10n.detailsShowMore(), in: card))
+        let target = try #require(more.target)
+        await open.scene.settle { ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab) != nil }
+        let permissions = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab))
+        let readers = try #require(await HeldReaders.hold(open.session.surface.readers, in: open.scene))
+
+        // Act
+        more.performClick(nil)
+        withExtendedLifetime(target) { more.performClick(nil) }
+        let waiting = Self.card(in: tab)
+        let heldRows = waiting.map { Self.rows(of: $0).map(\.user) }
+        let words = waiting.map(Self.words(in:))
+        await readers.release()
+        await open.scene.settle { Self.card(in: tab).map { Self.rows(of: $0).count } == people.count }
+        let last = try #require(Self.card(in: tab))
+        let allRows = Self.rows(of: last).map(\.user)
+        let samePermissions = ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab) === permissions
+        let progressEnded = !Self.words(in: last).contains(FormsCopy.moreBansPending)
+        await open.close()
+
+        // Assert
+        #expect(first.count == 100 && heldRows == first)
+        #expect(words?.contains(FormsCopy.moreBansPending) == true)
+        #expect(allRows.count == people.count && Set(allRows).count == people.count)
+        #expect(Array(allRows.prefix(first.count)) == first && samePermissions && progressEnded)
+    }
+
+    /// The elevated room creator and the integer-level admin have distinct pills in the real Roles card.
+    @Test func roomCreatorKeepsItsOwnReadOnlyRole() async throws {
+        // Arrange
+        let create = SceneState(
+            type: "m.room.create", content: #"{"room_version":"12","additional_creators":["@me:fabric.test"]}"#)
+        let open = try await OpenWindow.launch(
+            rooms: 1, messages: 1, state: [0: [create, Self.levels(#"{"@bob:fabric.test":100}"#)]])
+        let tab = try await Self.openSettings(of: open)
+
+        // Act
+        await open.scene.settle { ServerACLCardsCompositionTests.card(L10n.roomAdminRolesTitle(), in: tab) != nil }
+        let card = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminRolesTitle(), in: tab))
+        let rows = Self.rows(of: card)
+        let creator = try #require(rows.first { $0.user == AppScene.me.rawValue })
+        let admin = try #require(rows.first { $0.user == Self.bob.rawValue })
+        let creatorText = creator.accessibilityLabel()
+        let adminText = admin.accessibilityLabel()
+        let creatorActions = creator.accessibilityCustomActions()
+        let adminActions = admin.accessibilityCustomActions()?.map(\.name)
+        await open.close()
+
+        // Assert
+        #expect(creatorText?.hasSuffix(L10n.detailsRoleCreator()) == true)
+        #expect(adminText?.hasSuffix(L10n.roomAdminRoleAdmin()) == true)
+        #expect(creatorActions == nil && adminActions == [L10n.roomAdminChangeRole()])
     }
 
     /// A room with no bans: the card reads "No one is banned." and offers no Unban.

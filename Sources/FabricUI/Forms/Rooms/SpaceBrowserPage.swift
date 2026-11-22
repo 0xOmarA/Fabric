@@ -35,6 +35,10 @@ package final class SpaceBrowserPageController: NSViewController {
     package private(set) var roomRows: [RoomRowView] = []
     /// The stops the page linked last, in a window of its own.
     private var linkedStops: [NSView] = []
+    /// The scrolling documents watched so the key-view loop follows their rows (`PageKeyViews.watchDocuments`).
+    private var documentWatches: [NotificationObservation] = []
+    /// Extra layout passes asked for because the loop was linked over a stop not laid out yet (at most two in a row).
+    private var unsizedRelinks = 0
     /// Takes a child out of the space (3.16.5): each row's context menu offers Remove from Space while it is set, which
     /// the window does only for people whose power allows `m.space.child` in the space.
     package var remove: ((SpaceChild) -> Void)? {
@@ -54,6 +58,10 @@ package final class SpaceBrowserPageController: NSViewController {
     private let band = FormSurfaceView(fill: .cardBackground, edge: nil, radius: SpaceBrowserLayout.flatRadius)
     /// Join All.
     private let joinAll = FormKit.dialogButton(FormsCopy.joinAll, style: .green)
+    /// The count of rooms still being joined from the confirmed list.
+    private let joiningCaption = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
+    /// The footer's progress state, seated in the action's existing slot.
+    private lazy var joiningProgress = AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: joiningCaption)
     /// Whether the group is collapsed.
     private var collapsed = false
     /// Follows the model.
@@ -66,6 +74,12 @@ package final class SpaceBrowserPageController: NSViewController {
     private let subtitle = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
     /// Join All's question over the page while it is asked or its pages load.
     package private(set) var question: JoinAllQuestionCard?
+    /// The keyboard and accessibility scope while the question covers the page.
+    private var questionFocus: FormQuestionFocus?
+    /// Whether the question holds the keyboard and the page's accessibility.
+    package var questionHoldsFocus: Bool { questionFocus != nil }
+    /// The responder before Join All disabled the page action.
+    private weak var focusBeforeQuestion: NSResponder?
     /// The dimmed page behind the question.
     private var scrim: ModalScrimView?
 
@@ -90,8 +104,10 @@ package final class SpaceBrowserPageController: NSViewController {
         joinAll.target = self
         joinAll.action = #selector(joinAllPressed)
         let size: CGSize? = if case .window(let size) = placement { size } else { nil }
+        joiningProgress.isHidden = true
+        let footer = FormKit.row([joinAll, joiningProgress], spacing: 0)
         let scroll = SpaceBrowserLayout.install(
-            in: root, header: makeHeader(), column: column, band: band, rule: HairlineView(), action: joinAll, windowSize: size)
+            in: root, header: makeHeader(), column: column, band: band, rule: HairlineView(), action: footer, windowSize: size)
         hover.follow(scroll)
         view = root
     }
@@ -122,8 +138,21 @@ package final class SpaceBrowserPageController: NSViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         hover.laidOut()
+        if let question, questionFocus == nil {
+            focusQuestion(question)
+        }
         if placement != .page {
+            if documentWatches.isEmpty {
+                documentWatches = PageKeyViews.watchDocuments(in: view) { [weak self] in self?.view.needsLayout = true }
+            }
             linkedStops = PageKeyViews.link(view, replacing: linkedStops)
+            // A row built in this pass may not have its frame yet; its place in reading order comes from the next pass.
+            if linkedStops.contains(where: { $0.frame.isEmpty }), unsizedRelinks < 2 {
+                unsizedRelinks += 1
+                view.needsLayout = true
+            } else {
+                unsizedRelinks = 0
+            }
         }
     }
 
@@ -180,7 +209,7 @@ package final class SpaceBrowserPageController: NSViewController {
         roomRows = []
         let joinable = model.joinable
         if state.activity == .loading && state.children.isEmpty {
-            views.append(DirectoryPageController.container(rows: (0..<6).map { _ in SkeletonRowView() }))
+            views.append(DirectoryPageController.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
         } else if state.children.isEmpty, state.notice == nil {
             let empty = SpaceBrowserLayout.empty([
                 FormKit.label(FormsCopy.noConversations, font: FabricFont.font(.emptyTitle), ink: .bodyText),
@@ -214,7 +243,7 @@ package final class SpaceBrowserPageController: NSViewController {
                 }
                 var rows: [NSView] = roomRows
                 if state.activity == .loading {
-                    rows += (0..<3).map { _ in SkeletonRowView() }
+                    rows += (0..<3).map { _ in makeDirectoryLoadingRow() }
                 }
                 views.append(DirectoryPageController.container(rows: rows))
                 if state.hasMore, state.activity == .idle {
@@ -231,9 +260,27 @@ package final class SpaceBrowserPageController: NSViewController {
                 item.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             }
         }
-        band.isHidden = joinable.isEmpty
-        joinAll.isEnabled = !joinable.isEmpty && state.activity == .idle
+        showFooter(for: state.activity, hasJoinableRooms: !joinable.isEmpty)
         showQuestion(state.activity)
+    }
+
+    /// Replaces the footer action with the count while the confirmed list is being joined.
+    private func showFooter(for activity: SpaceExplorerActivity, hasJoinableRooms: Bool) {
+        if case .joiningAll(let remaining) = activity {
+            joiningCaption.stringValue = FormsCopy.joiningRooms(remaining: remaining)
+            joiningProgress.isHidden = false
+            let window = FormKit.window(of: view)
+            let focused = window?.firstResponder === joinAll
+            joinAll.isEnabled = false
+            if focused { window?.selectKeyView(following: joinAll) }
+            joinAll.isHidden = true
+            band.isHidden = false
+        } else {
+            joiningProgress.isHidden = true
+            joinAll.isHidden = false
+            joinAll.isEnabled = hasJoinableRooms && activity == .idle
+            band.isHidden = !hasJoinableRooms
+        }
     }
 
     /// Shows Join All's card over the page while its pages load or it asks, and takes it down otherwise.
@@ -251,6 +298,7 @@ package final class SpaceBrowserPageController: NSViewController {
         scrim = nil
         question = nil
         guard let stage else {
+            endQuestionFocus()
             return
         }
         let cover = ModalScrimView()
@@ -261,7 +309,41 @@ package final class SpaceBrowserPageController: NSViewController {
         SpaceJoinAllLayout.present(card: card, on: cover, in: view)
         scrim = cover
         question = card
+        focusQuestion(card)
+    }
+
+    /// Takes the keyboard and exposes only the current question while the scrim is present.
+    private func focusQuestion(_ card: JoinAllQuestionCard) {
+        if questionFocus == nil, let window = FormKit.window(of: view) {
+            questionFocus = FormQuestionFocus(page: view, window: window, previous: focusBeforeQuestion, questionKey: { event in
+                if ShellWindow.isEscape(event) { return .dismiss }
+                return ShellWindow.tabDirection(of: event) == nil ? nil : .advance
+            }) { [weak self] in
+                self?.model.cancelJoinAll()
+            }
+        }
+        guard let questionFocus else { return }
+        questionFocus.present(card, cancel: card.cancelButton, confirm: card.joinButton)
         AccessibilityNotificationIsland.post(.created, for: card)
+    }
+
+    /// Routes Tab (moves between the question's buttons) or Escape (cancels it); false when no question holds focus.
+    @discardableResult
+    package func routeQuestionKey(escape: Bool) -> Bool {
+        questionFocus?.route(escape ? .dismiss : .advance) ?? false
+    }
+
+    /// Restores the page after a question goes away or the user leaves this surface.
+    private func endQuestionFocus() {
+        questionFocus?.end()
+        questionFocus = nil
+        focusBeforeQuestion = nil
+    }
+
+    /// The question must stop capturing keys when the page leaves the window's active content.
+    override package func viewDidDisappear() {
+        super.viewDidDisappear()
+        endQuestionFocus()
     }
 
     /// Load More, centred under the group while the space has further pages (3.16.3).
@@ -321,6 +403,9 @@ package final class SpaceBrowserPageController: NSViewController {
             case .membersOnly(let name): caption = FormsCopy.membersOnly(name?.revealForDisplay())
             }
         }
+        if case .joiningAll = state.activity {
+            lit.forEach { $0.isEnabled = false }
+        }
         let name = child.name?.revealForDisplay() ?? child.id.rawValue
         let row = RoomRowView(
             RoomRowContent(
@@ -378,6 +463,7 @@ package final class SpaceBrowserPageController: NSViewController {
 
     /// Join All was pressed.
     @objc private func joinAllPressed() {
+        focusBeforeQuestion = FormKit.window(of: view)?.firstResponder
         model.joinAll()
     }
 
@@ -408,7 +494,8 @@ final class GroupHeaderView: SpaceGroupDisclosure, RoomRowsHoverable {
         hoverElement = .group(title)
         super.init(
             title: title, row: row, collapsed: collapsed, focusRing: KeyFocusRingView(radius: SpaceBrowserLayout.groupRadius),
-            hoverInk: { FabricColor.resolved(.rowHover, in: DesignAppearance($0)).color })
+            hoverInk: { FabricColor.resolved(.rowHover, in: DesignAppearance($0)).color },
+            pressedInk: { ContentButtonLook.fill(of: .plain, in: .pressed, appearance: DesignAppearance($0)) })
         pointerHand.install(on: self) { [weak self] in self?.onClick != nil }
     }
 

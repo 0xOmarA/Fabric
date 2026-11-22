@@ -51,7 +51,7 @@
       "Sources/FabricUI/Forms/Banners/HealthLinesView.swift"
     ],
     "call": "\\b(?:StatusLineView|StatusLineStackView|StatusLineAccessoryController|HealthLineRowView|HealthLinesView)\\s*\\(",
-    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|StatusLineView|WaitingSpinner)\\s*[:{]"
+    "bypass": "(?:class|struct)\\s*(?:\\w*HealthLineRowView|(?!TypingStatusLineView\\b)\\w*StatusLineView|WaitingSpinner)\\s*[:{]"
   },
   {
     "name": "NoticeCard",
@@ -76,7 +76,6 @@
       "Sources/FabricUI/Design/Components/PreferencesRows.swift": 2,
       "Sources/FabricUI/Design/Gallery/GallerySamples.swift": 4,
       "Sources/FabricUI/Forms/Notifications/NotificationSettingsView.swift": 5,
-      "Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift": 1,
       "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 1,
       "Sources/FabricUI/Forms/Settings/AccountForm.swift": 3,
       "Sources/FabricUI/Forms/Settings/ActivityLinesSection.swift": 1,
@@ -115,7 +114,7 @@
       "Sources/FabricComponents/Controls/TextField.swift",
       "Sources/FabricComponents/Forms/AppKitFormLayout.swift"
     ],
-    "call": "\\b(?:TextFieldEditor|TextFieldChrome|AppKitFormLayout\\.installField)\\s*\\(",
+    "call": "\\b(?:TextFieldEditor|TextFieldChrome|PrefsTextArea|AppKitFormLayout\\.installField)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:\\w*TextFieldEditor|\\w*TextFieldChrome)\\s*[:{]"
   },
   {
@@ -130,7 +129,6 @@
       "Sources/FabricUI/Compose/PeopleTokenField.swift": 1,
       "Sources/FabricUI/Design/Components/SlackSpinner.swift": 1,
       "Sources/FabricUI/Forms/Rooms/ReportView.swift": 2,
-      "Sources/FabricUI/Forms/Security/SecurityEncryptionCard.swift": 3,
       "Sources/FabricUI/Forms/Sessions/SessionsView.swift": 1,
       "Sources/FabricUI/Forms/Settings/AccountDepartureSheet.swift": 2,
       "Sources/FabricUI/Forms/Settings/AccountForm.swift": 1,
@@ -312,6 +310,166 @@
     "bypass": "(?:class|struct)\\s*(?:SearchSuggestionsSurface|SearchSuggestionsView)\\s*[:{]|\\bfieldRowHeight\\b"
   },
   {
+    "name": "RowSwipeActionsView",
+    "owners": [
+      "Sources/FabricComponents/Rows/RowSwipeActionsView.swift"
+    ],
+    "call": "\\bRowSwipeActionsView\\s*\\(",
+    "bypass": "\\bNSTableViewRowAction\\s*\\("
+  },
+  {
+    "name": "SidebarInvitationText",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarInvitationText.swift"
+    ],
+    "call": "\\bSidebarInvitationText\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarInvitationText\\w*\\b"
+  },
+  {
+    "name": "ListContentHost",
+    "owners": [
+      "Sources/FabricComponents/Rows/ListContentHost.swift"
+    ],
+    "call": "\\bListContentHost\\s*\\(",
+    "bypass": "\\bclass\\s+ListContentHost\\b"
+  },
+  {
+    "name": "MentionsListPane",
+    "owners": [
+      "Sources/FabricComponents/Rows/MentionsListPane.swift"
+    ],
+    "call": "\\b(?:MentionsListPane|MentionsTable)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:MentionsListPane|MentionsTable)\\b"
+  },
+  {
+    "name": "MentionsEndCell",
+    "owners": [
+      "Sources/FabricComponents/Rows/MentionsEndCell.swift"
+    ],
+    "call": "\\bMentionsEndCell\\s*\\(",
+    "bypass": "\\bclass\\s+MentionsEndCell\\b"
+  },
+  {
+    "name": "UnreadMentionsCapsule",
+    "owners": [
+      "Sources/FabricComponents/Rows/UnreadMentionsCapsule.swift"
+    ],
+    "call": "\\b(?:UnreadMentionsCapsule(?:Host)?\\s*\\(|UnreadMentionsCapsule\\.fillFocusMask\\s*\\()",
+    "bypass": "\\bclass\\s+UnreadMentionsCapsule(?:Host)?\\b"
+  },
+  {
+    "name": "SidebarHeaderLayout",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarHeaderLayout.swift"
+    ],
+    "call": "\\bSidebarHeaderLayout\\.(?:Style|frames|applyHover|fillFocusMask|drawSwitch|switchKnobFrame|glyphSize)\\s*\\(",
+    "bypass": "\\blet\\s+chevronGap\\s*:"
+  },
+  {
+    "name": "ListHeaderRule",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarHeaderAdornment.swift"
+    ],
+    "call": "\\bListHeaderRule\\s*\\(",
+    "bypass": "\\bclass\\s+ListHeaderRule\\b"
+  },
+  {
+    "name": "ClickThroughImageView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarHeaderAdornment.swift"
+    ],
+    "call": "\\bClickThroughImageView\\s*\\(",
+    "bypass": "\\bclass\\s+ClickThroughImageView\\b"
+  },
+  {
+    "name": "ListPaneView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarHeaderAdornment.swift"
+    ],
+    "call": "\\bListPaneView\\s*\\(",
+    "bypass": "\\bclass\\s+ListPaneView\\b"
+  },
+  {
+    "name": "TrailingListRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Rows/TrailingListRowLayout.swift"
+    ],
+    "call": "\\bTrailingListRowLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+TrailingListRowLayout\\b"
+  },
+  {
+    "name": "MemberRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Rows/MemberRowLayout.swift"
+    ],
+    "call": "\\bMemberRowLayout\\.(?:summary|drawRosterPlate)\\s*\\(",
+    "bypass": "\\benum\\s+MemberRowLayout\\b"
+  },
+  {
+    "name": "MemberListPane",
+    "owners": [
+      "Sources/FabricComponents/Rows/MemberRowLayout.swift"
+    ],
+    "call": "\\bMemberListPane\\s*\\(",
+    "bypass": "\\bclass\\s+MemberListPane\\b"
+  },
+  {
+    "name": "SidebarActionRow",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarActionRow.swift"
+    ],
+    "call": "\\bSidebarActionRow\\s*\\(",
+    "bypass": "\\bclass\\s+SidebarActionRow\\b"
+  },
+  {
+    "name": "SidebarHeldRows",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarActionRow.swift"
+    ],
+    "call": "\\bSidebarHeldRows\\s*\\(|\\bSidebarHeldRows\\.visibleHeight\\s*\\(",
+    "bypass": "\\bclass\\s+SidebarHeldRows\\b"
+  },
+  {
+    "name": "ListScrollView",
+    "owners": [
+      "Sources/FabricComponents/Rows/ListScrollView.swift"
+    ],
+    "call": "\\bListScrollView\\s*\\(",
+    "bypass": "\\bclass\\s+ListScrollView\\b"
+  },
+  {
+    "name": "SidebarListTable",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarListTable.swift"
+    ],
+    "call": "\\bSidebarListTable\\s*(?:\\(|\\{|$)",
+    "bypass": "\\bclass\\s+SidebarListTable\\b"
+  },
+  {
+    "name": "SidebarViewportLayout",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarViewportLayout.swift"
+    ],
+    "call": "\\bSidebarViewportLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+SidebarViewportLayout\\b"
+  },
+  {
+    "name": "SidebarLoadingRows",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarLoadingRows.swift"
+    ],
+    "call": "\\bSidebarLoadingRows\\s*\\(",
+    "bypass": "\\bclass\\s+SidebarLoadingRows\\b"
+  },
+  {
+    "name": "InlineMentionPill",
+    "owners": [
+      "Sources/FabricComponents/Messages/InlineMentionPill.swift"
+    ],
+    "call": "\\bInlineMentionPill\\.(?:fill|attachment)\\s*\\(",
+    "bypass": "\\benum\\s+InlineMentionPill\\b"
+  },
+  {
     "name": "ReplySummary",
     "owners": [
       "Sources/FabricComponents/Messages/ReplySummaryLayout.swift",
@@ -319,6 +477,503 @@
     ],
     "call": "\\b(?:ReplySummaryLayout\\s*\\(|ReplySummaryView\\s*\\()",
     "bypass": "\\b(?:var\\s+countStart\\s*:\\s*CGFloat|var\\s+dotStart|let\\s+hoverLeadingOutset)\\b"
+  },
+  {
+    "name": "ComposerNoticeBand",
+    "owners": [
+      "Sources/FabricComponents/Feedback/ComposerNoticeBand.swift"
+    ],
+    "call": "\\bComposerNoticeBand\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
+  },
+  {
+    "name": "TranscriptNoticeLayout",
+    "owners": [
+      "Sources/FabricComponents/Feedback/TranscriptNoticeLayout.swift"
+    ],
+    "call": "\\bTranscriptNoticeLayout\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TranscriptNoticeLayout|HistoryKeysLayout)\\s*[:{]|\\bfunc\\s+(?:historyKeysLayout|linkedLine)\\s*\\("
+  },
+  {
+    "name": "MenuCardViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/MenuCardViewport.swift"
+    ],
+    "call": "\\bMenuCardViewport\\s*(?:\\(|\\.fittedSize\\s*\\()",
+    "bypass": "\\bstruct\\s+\\w*MenuCardViewport\\b"
+  },
+  {
+    "name": "ReachableHover",
+    "owners": [
+      "Sources/FabricComponents/Controls/ReachableHover.swift"
+    ],
+    "call": "\\bReachableHover\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ReachableHover\\s*[:{]"
+  },
+  {
+    "name": "SetupPageLayout",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupPageLayoutView.swift"
+    ],
+    "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
+  },
+  {
+    "name": "RoomStatusStrip",
+    "owners": [
+      "Sources/FabricComponents/Feedback/RoomStatusStrip.swift"
+    ],
+    "call": "\\b(?:RoomStatusStrip(?:\\.Control)?|RoomStandingBar)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*RoomStatusStrip\\s*[:{]"
+  },
+  {
+    "name": "ChoiceMark",
+    "owners": [
+      "Sources/FabricComponents/Controls/ChoiceMark.swift",
+      "Sources/FabricUI/Design/Components/Controls/ChoiceMark+Fabric.swift",
+      "Sources/FabricUI/Design/Components/PreferencesControls.swift",
+      "Sources/FabricUI/Details/DetailsControls.swift"
+    ],
+    "call": "\\b(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*[:{]"
+  },
+  {
+    "name": "NativeTintedButton",
+    "owners": [
+      "Sources/FabricComponents/Controls/TintedPushButton.swift",
+      "Sources/FabricUI/Design/Components/Buttons.swift"
+    ],
+    "call": "\\bTintedPushButton(?:View)?\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*TintedPushButton(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "FormFeedbackLine",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormFeedbackLine.swift"
+    ],
+    "call": "\\b(?:FormFeedbackLine|FormRefusalLine|FormFeedbackRetry|FormFeedbackStyle\\.refusal\\.install)\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*(?:FormFeedbackLine|FormRefusalLine|FormFeedbackRetry)\\b"
+  },
+  {
+    "name": "MessageTargetPreviewView",
+    "owners": [
+      "Sources/FabricComponents/Forms/MessageTargetPreviewView.swift"
+    ],
+    "call": "\\bMessageTargetPreviewView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*MessageTargetPreviewView\\b"
+  },
+  {
+    "name": "AppKitConfirmationLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitConfirmationLayout.swift"
+    ],
+    "call": "\\bAppKitConfirmationLayout\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*AppKitConfirmationLayout\\s*[:{]"
+  },
+  {
+    "name": "SettingsExampleCard",
+    "owners": [
+      "Sources/FabricComponents/Controls/SettingsExampleCard.swift"
+    ],
+    "call": "\\bSettingsExampleCard\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SettingsExampleCard\\s*[<{:]"
+  },
+  {
+    "name": "ControlHover",
+    "owners": [
+      "Sources/FabricComponents/Controls/HoverRegion.swift"
+    ],
+    "call": "\\b(?:ControlHoverRegion|ControlHoverView)\\s*\\(|\\.prefsPointer\\b",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ControlHoverRegion|ControlHoverView|PrefsHoverRegion|PrefsHoverView)\\s*[:{]"
+  },
+  {
+    "name": "CallButtonFace",
+    "owners": [
+      "Sources/FabricComponents/Controls/ContentButton.swift"
+    ],
+    "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
+    "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "SidebarFooterEdge",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarFooterEdge.swift"
+    ],
+    "call": "\\bSidebarFooterEdge\\s*(?:\\{|\\()",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarFooterEdge\\w*\\b"
+  },
+  {
+    "name": "SidebarEmptyFilterView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarEmptyFilterView.swift"
+    ],
+    "call": "\\bSidebarEmptyFilterView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarEmptyFilterView\\w*\\b"
+  },
+  {
+    "name": "SidebarRowPlate",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowPlate.swift"
+    ],
+    "call": "\\bSidebarRowPlate\\s*\\(",
+    "bypass": "\\bNSBezierPath\\s*\\(\\s*roundedRect:\\s*(?:selectionRect|focusRingRect)\\b|\\bpill\\.lineWidth\\s*=\\s*2\\b"
+  },
+  {
+    "name": "SupportDirectory",
+    "owners": [
+      "Sources/FabricComponents/Feedback/SupportDirectoryContent.swift"
+    ],
+    "call": "\\b(?:SupportDirectoryContent|SupportDirectoryCard|SupportDirectoryField)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SupportDirectory(?:Content|Card|Field|Skeleton)\\s*[:{<]"
+  },
+  {
+    "name": "InlineNotice",
+    "owners": [
+      "Sources/FabricComponents/Feedback/InlineNoticeView.swift",
+      "Sources/FabricComponents/Feedback/InlineNoticeField.swift",
+      "Sources/FabricComponents/Feedback/RefusalTriangle.swift"
+    ],
+    "call": "\\b(?:InlineNoticeView|InlineNoticeField)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*InlineNoticeView|\\w*InlineNoticeField|InlineErrorLineView)\\s*[:{<]|\\bRefusalTriangle\\.image\\s*\\("
+  },
+  {
+    "name": "LocalNoticeBand",
+    "owners": [
+      "Sources/FabricComponents/Feedback/LocalNoticeBand.swift",
+      "Sources/FabricUI/Design/Components/Notices.swift"
+    ],
+    "call": "\\b(?:LocalNoticeBand|LocalNoticeBandView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*LocalNoticeBand(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "VerificationContent",
+    "owners": [
+      "Sources/FabricComponents/Forms/VerificationContent.swift"
+    ],
+    "call": "\\b(?:VerificationSubjectRow|VerificationDeviceTile|VerificationContent)\\s*(?:\\(|\\{)",
+    "bypass": "\\bstruct\\s+\\w*Verification(?:SubjectRow|DeviceTile)\\b"
+  },
+  {
+    "name": "InviteResultRowLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/InviteResultsLayout.swift"
+    ],
+    "call": "\\bInviteResultRowLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*InviteResultRowLayout\\b"
+  },
+  {
+    "name": "AppKitChoiceRows",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitChoiceRows.swift",
+      "Sources/FabricUI/Forms/Rooms/FormKit.swift"
+    ],
+    "call": "\\b(?:FormChoiceRow|FormChoiceList|FormSwitchRow|AppKitChoiceRows\\.install(?:Radio|Switch|List))\\s*\\(",
+    "bypass": "\\bclass\\s+(?:FormRadioMark|\\w+FormChoiceRow|\\w+FormSwitchRow)\\s*:"
+  },
+  {
+    "name": "SettingsAccountIdentity",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsAccountIdentity.swift"
+    ],
+    "call": "\\bSettingsAccountIdentity\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*SettingsAccountIdentity\\b"
+  },
+  {
+    "name": "FormTitleBar",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormTitleBar.swift"
+    ],
+    "call": "\\b(?:FormTitleBar|FormTitleCloseButton)\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*(?:FormTitleBar|FormTitleCloseButton)\\s*[<:{]"
+  },
+  {
+    "name": "SettingsWindowLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/SettingsWindowLayout.swift"
+    ],
+    "call": "\\b(?:SettingsPaneLayout|SettingsWindowLayout\\.(?:configure|install(?:Columns|Title)))\\s*\\(",
+    "bypass": "\\b(?:enum|struct)\\s+(?:SettingsColumnMetrics|\\w*SettingsPaneLayout)\\s*[<:{]"
+  },
+  {
+    "name": "RightCardPlacement",
+    "owners": [
+      "Sources/FabricComponents/Shell/RightCardPlacement.swift",
+      "Sources/FabricUI/Shell/MainSplitViewController.swift"
+    ],
+    "call": "\\b(?:RightCardPlacement(?:\\.ClearSplitView)?|MainSplitViewController)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+(?:\\w*RightCardPlacement|ShellSplitView|ClearSplitView)\\b"
+  },
+  {
+    "name": "FocusedTextInput",
+    "owners": [
+      "Sources/FabricComponents/Controls/FocusedTextInput.swift"
+    ],
+    "call": "\\bFocusedTextInput\\s*(?:\\(|\\{)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*FocusedTextInput\\s*[<{:]"
+  },
+  {
+    "name": "ServerTile",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/ServerTileView.swift"
+    ],
+    "call": "\\b(?:ServerTileView|SetupTileView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ServerTileView\\s*[:{]"
+  },
+  {
+    "name": "SetupLabel",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupLabel.swift"
+    ],
+    "call": "\\b(?:SetupLabel|SetupFormLabel)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupFormLabel\\s*[:{]"
+  },
+  {
+    "name": "QRCodeDisplay",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/QRCodeDisplay.swift"
+    ],
+    "call": "\\b(?:QRCodeImage|DeviceGrantCodeView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*QRCodeImage|\\w*DeviceGrantCodeView)\\s*[:{]"
+  },
+  {
+    "name": "MediaViewer",
+    "owners": [
+      "Sources/FabricComponents/Media/MediaViewerPane.swift",
+      "Sources/FabricComponents/Media/MediaViewerContent.swift",
+      "Sources/FabricComponents/Media/MediaViewerPictureView.swift",
+      "Sources/FabricComponents/Media/MediaViewerZoom.swift",
+      "Sources/FabricComponents/Media/MediaViewerPlayButton.swift"
+    ],
+    "call": "\\b(?:class\\s+MediaViewerView:\\s*MediaViewerPane|MediaViewerView\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*MediaViewer(?:ImageView|PictureView|ProgressBar|Pane)\\s*:"
+  },
+  {
+    "name": "RingInvitation",
+    "owners": [
+      "Sources/FabricComponents/Calls/RingInvitationCard.swift"
+    ],
+    "call": "\\b(?:class\\s+RingMirrorView:\\s*RingInvitationCard|RingMirrorView\\s*\\()",
+    "bypass": "\\bclass\\s+\\w*RingInvitationCard\\s*:"
+  },
+  {
+    "name": "NativeMediaPreview",
+    "owners": [
+      "Sources/FabricComponents/Media/NativeMediaPreviewWindow.swift",
+      "Sources/FabricComponents/Media/DocumentPreviewPane.swift"
+    ],
+    "call": "\\b(?:NativeMediaPreviewWindow|DocumentPreviewPane)\\s*\\(",
+    "bypass": "\\bclass\\s+QuickLookSeriesWindow\\s*:"
+  },
+  {
+    "name": "KeyboardFocusScope",
+    "owners": [
+      "Sources/FabricComponents/Controls/KeyboardFocusScope.swift",
+      "Sources/FabricUI/Focus/KeyViewLoop.swift"
+    ],
+    "call": "\\b(?:(?:KeyboardFocusScopeView(?:\\.includesChildren)?|KeyViewLeaf)\\s*\\(|class\\s+\\w+\\s*:\\s*KeyViewLeaf\\b)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:KeyboardFocusScopeView|KeyViewLeaf)\\s*[:{]"
+  },
+  {
+    "name": "WindowFieldSurface",
+    "owners": [
+      "Sources/FabricComponents/Controls/WindowFieldSurface.swift",
+      "Sources/FabricUI/Design/Components/FieldView.swift"
+    ],
+    "call": "\\b(?:WindowFieldSurface(?:\\.windowRoot)?|FieldView|ListWashView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*WindowFieldSurface\\s*[:{]"
+  },
+  {
+    "name": "AccessibleNativeField",
+    "owners": [
+      "Sources/FabricComponents/Controls/AccessibleTextFields.swift",
+      "Sources/FabricUI/Accessibility/AccessibleTextFields.swift"
+    ],
+    "call": "\\b(?:AccessibleTextField|AccessibleTextFieldView|AccessibleSecureField|AccessibleSecureFieldView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:AccessibleTextField|AccessibleTextFieldView|AccessibleSecureField|AccessibleSecureFieldView)\\s*[:{]"
+  },
+  {
+    "name": "SetupPageHost",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupWindowChrome.swift"
+    ],
+    "call": "\\b(?:SetupWindowChrome\\.window|SetupPageHost\\.(?:install|container|fill|sheetSize))\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+(?:SetupPageHost|SetupWindowChrome)\\s*[:{]"
+  },
+  {
+    "name": "SetupPageTransition",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupPageTransition.swift"
+    ],
+    "call": "\\bSetupPageTransition\\.(?:crossfade|slide)\\s*\\(",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupPageTransition\\s*[:{]"
+  },
+  {
+    "name": "SettingsControlRows",
+    "owners": [
+      "Sources/FabricComponents/Controls/SettingsControlRows.swift"
+    ],
+    "call": "\\b(?:SettingsBannerPlacement|SettingsConfirmationLine|SettingsActionGroup)\\s*(?:\\(|\\{)",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:SettingsBannerPlacement|SettingsConfirmationLine|SettingsActionGroup)\\s*[<{:]"
+  },
+  {
+    "name": "DecorativeGlyph",
+    "owners": [
+      "Sources/FabricComponents/Controls/PassiveMarks.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "\\bDecorativeImageView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:BadgeSymbolView|DecorativeImageView)\\s*[:{]"
+  },
+  {
+    "name": "TypingMark",
+    "owners": [
+      "Sources/FabricComponents/Controls/PassiveMarks.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "\\b(?:TypingIndicatorView|TypingDotsView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*(?:TypingIndicatorView|TypingDotsView)\\s*[:{]"
+  },
+  {
+    "name": "VideoPlayMark",
+    "owners": [
+      "Sources/FabricComponents/Controls/PassiveMarks.swift",
+      "Sources/FabricUI/Design/Components/Marks.swift"
+    ],
+    "call": "\\bVideoPlayMark(?:View)?\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*VideoPlayMark(?:View)?\\s*[:{]"
+  },
+  {
+    "name": "SearchSuggestionChip",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionChip.swift"
+    ],
+    "call": "\\bSearchSuggestionChip\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionChip\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionChipRow",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionChip.swift"
+    ],
+    "call": "\\bSearchSuggestionChipRow\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionChipRow\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionHeader",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
+    ],
+    "call": "\\b(?:SearchSuggestionHeader|SearchPanelHeaderView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionHeader\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionLink",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLink.swift"
+    ],
+    "call": "\\bSearchSuggestionLink\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionLink\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionNotice",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
+    ],
+    "call": "\\b(?:SearchSuggestionNotice|SearchPanelNoticeView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionNotice\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionFooter",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
+    ],
+    "call": "\\bSearchSuggestionFooter\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionFooter\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionRow",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionRow.swift"
+    ],
+    "call": "\\b(?:SearchSuggestionRow|SearchPanelRowView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionRow\\s*[:<{]"
+  },
+  {
+    "name": "SearchSuggestionRemoveButton",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchSuggestionRemoveButton.swift"
+    ],
+    "call": "\\bSearchSuggestionRemoveButton\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*SearchSuggestionRemoveButton\\s*[:<{]"
+  },
+  {
+    "name": "CallStage",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallStageView.swift",
+      "Sources/FabricComponents/Calls/CallWindowFrame.swift",
+      "Sources/FabricComponents/Calls/CallOverlayView.swift",
+      "Sources/FabricComponents/Calls/CallTitleView.swift",
+      "Sources/FabricComponents/Calls/CallBandView.swift"
+    ],
+    "call": "\\b(?:(?:CallStageView|CallOverlayView|CallTitleView|CallBandView)\\s*\\(|CallWindowFrame\\s*\\.\\s*install\\s*\\()",
+    "bypass": "\\bclass\\s+ScrimView\\s*:"
+  },
+  {
+    "name": "CallParticipantTile",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallParticipantTileView.swift",
+      "Sources/FabricComponents/Calls/CallPreviewTileView.swift"
+    ],
+    "call": "\\b(?:CallParticipantTileView|CallPreviewTileView|CallParticipantTile|CallTileView)\\s*\\(",
+    "bypass": "\\bclass\\s+CallTileView\\s*:\\s*NSView"
+  },
+  {
+    "name": "CallSplitControl",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallSplitControl.swift"
+    ],
+    "call": "\\b(?:CallSplitControl|CallControlCircle)\\s*\\(",
+    "bypass": "\\bclass\\s+CallControlCircle\\s*:\\s*NSView"
+  },
+  {
+    "name": "DockedCallBar",
+    "owners": [
+      "Sources/FabricComponents/Calls/DockedCallBar.swift"
+    ],
+    "call": "\\b(?:DockedCallBar|CallCapsuleView)\\s*\\(",
+    "bypass": "\\bclass\\s+CallCapsuleView\\s*:\\s*NSView"
+  },
+  {
+    "name": "SetupEditorLine",
+    "owners": [
+      "Sources/FabricComponents/Design/SetupEditorMetrics.swift"
+    ],
+    "call": "\\b(?:SetupEditorLine\\.(?:draw|selectTitle)\\s*\\(|Setup(?:Secure)?InputCell\\.self\\b)",
+    "bypass": "\\b(?:class|struct|enum)\\s+SetupEditorLine\\s*[:{]"
+  },
+  {
+    "name": "EditorLineFieldCell",
+    "owners": [
+      "Sources/FabricComponents/Controls/EditorLineFieldCell.swift"
+    ],
+    "call": "\\bEditorLineFieldCell\\s*(?:\\.self\\b|\\.noPrompt\\b|\\))",
+    "bypass": "\\b(?:class|struct)\\s+\\w*EditorLineFieldCell\\s*[:{]"
+  },
+  {
+    "name": "SetupFieldBox",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupFieldBoxView.swift"
+    ],
+    "call": "\\b(?:SetupFieldBoxView|SetupFieldBox)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupFieldBoxView\\s*[:{]"
+  },
+  {
+    "name": "SetupRegionSelect",
+    "owners": [
+      "Sources/FabricComponents/Onboarding/SetupSelectBoxView.swift"
+    ],
+    "call": "\\b(?:SetupSelectBoxView(?:\\.configureMenu)?|SetupSelectBox)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SetupSelectBoxView\\s*[:{]"
   },
   {
     "name": "ConversationDetailsHeader",
@@ -521,130 +1176,6 @@
     "bypass": "\\bclass\\s+DetailsMemberActionRow\\s*:"
   },
   {
-    "name": "ComposerNoticeBand",
-    "owners": [
-      "Sources/FabricComponents/Feedback/ComposerNoticeBand.swift"
-    ],
-    "call": "\\bComposerNoticeBand\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*ComposerNoticeBand|ComposerTrustRow|ComposerNoticeRow)\\s*[:{]"
-  },
-  {
-    "name": "RowSwipeActionsView",
-    "owners": [
-      "Sources/FabricComponents/Rows/RowSwipeActionsView.swift"
-    ],
-    "call": "\\bRowSwipeActionsView\\s*\\(",
-    "bypass": "\\bNSTableViewRowAction\\s*\\("
-  },
-  {
-    "name": "TranscriptNoticeLayout",
-    "owners": [
-      "Sources/FabricComponents/Feedback/TranscriptNoticeLayout.swift"
-    ],
-    "call": "\\bTranscriptNoticeLayout\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*TranscriptNoticeLayout|HistoryKeysLayout)\\s*[:{]|\\bfunc\\s+(?:historyKeysLayout|linkedLine)\\s*\\("
-  },
-  {
-    "name": "MenuCardViewport",
-    "owners": [
-      "Sources/FabricComponents/Forms/MenuCardViewport.swift"
-    ],
-    "call": "\\bMenuCardViewport\\s*(?:\\(|\\.fittedSize\\s*\\()",
-    "bypass": "\\bstruct\\s+\\w*MenuCardViewport\\b"
-  },
-  {
-    "name": "ReachableHover",
-    "owners": [
-      "Sources/FabricComponents/Controls/ReachableHover.swift"
-    ],
-    "call": "\\bReachableHover\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*ReachableHover\\s*[:{]"
-  },
-  {
-    "name": "SetupPageLayout",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/SetupPageLayoutView.swift"
-    ],
-    "call": "\\b(?:SetupPageLayoutView|SetupRow)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*SetupPageLayoutView|\\w*SetupColumnView)\\s*[:{]"
-  },
-  {
-    "name": "RoomStatusStrip",
-    "owners": [
-      "Sources/FabricComponents/Feedback/RoomStatusStrip.swift"
-    ],
-    "call": "\\b(?:RoomStatusStrip(?:\\.Control)?|RoomStandingBar)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*RoomStatusStrip\\s*[:{]"
-  },
-  {
-    "name": "ChoiceMark",
-    "owners": [
-      "Sources/FabricComponents/Controls/ChoiceMark.swift",
-      "Sources/FabricUI/Design/Components/Controls/ChoiceMark+Fabric.swift",
-      "Sources/FabricUI/Design/Components/PreferencesControls.swift",
-      "Sources/FabricUI/Details/DetailsControls.swift"
-    ],
-    "call": "\\b(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ChoiceMarkView|FabricChoiceMark|PrefsChoiceButton|DetailsCheckbox)\\s*[:{]"
-  },
-  {
-    "name": "NativeTintedButton",
-    "owners": [
-      "Sources/FabricComponents/Controls/TintedPushButton.swift",
-      "Sources/FabricUI/Design/Components/Buttons.swift"
-    ],
-    "call": "\\bTintedPushButton(?:View)?\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*TintedPushButton(?:View)?\\s*[:{]"
-  },
-  {
-    "name": "FormFeedbackLine",
-    "owners": [
-      "Sources/FabricComponents/Forms/FormFeedbackLine.swift"
-    ],
-    "call": "\\b(?:FormFeedbackLine|FormRefusalLine|FormFeedbackRetry|FormFeedbackStyle\\.refusal\\.install)\\s*\\(",
-    "bypass": "\\bstruct\\s+\\w*(?:FormFeedbackLine|FormRefusalLine|FormFeedbackRetry)\\b"
-  },
-  {
-    "name": "MessageTargetPreviewView",
-    "owners": [
-      "Sources/FabricComponents/Forms/MessageTargetPreviewView.swift"
-    ],
-    "call": "\\bMessageTargetPreviewView\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*MessageTargetPreviewView\\b"
-  },
-  {
-    "name": "AppKitConfirmationLayout",
-    "owners": [
-      "Sources/FabricComponents/Forms/AppKitConfirmationLayout.swift"
-    ],
-    "call": "\\bAppKitConfirmationLayout\\s*\\(",
-    "bypass": "\\bstruct\\s+\\w*AppKitConfirmationLayout\\s*[:{]"
-  },
-  {
-    "name": "SettingsExampleCard",
-    "owners": [
-      "Sources/FabricComponents/Controls/SettingsExampleCard.swift"
-    ],
-    "call": "\\bSettingsExampleCard\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SettingsExampleCard\\s*[<{:]"
-  },
-  {
-    "name": "ControlHover",
-    "owners": [
-      "Sources/FabricComponents/Controls/HoverRegion.swift"
-    ],
-    "call": "\\b(?:ControlHoverRegion|ControlHoverView)\\s*\\(|\\.prefsPointer\\b",
-    "bypass": "\\b(?:class|struct)\\s+\\w*(?:ControlHoverRegion|ControlHoverView|PrefsHoverRegion|PrefsHoverView)\\s*[:{]"
-  },
-  {
-    "name": "CallButtonFace",
-    "owners": [
-      "Sources/FabricComponents/Controls/ContentButton.swift"
-    ],
-    "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
-    "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
-  },
-  {
     "name": "ThreadReplyPlacement",
     "owners": [
       "Sources/FabricComponents/Details/ThreadReplyPlacement.swift"
@@ -659,237 +1190,6 @@
     ],
     "call": "\\bDetailsDisclosureMark\\s*\\(",
     "bypass": "\\bclass\\s+DetailsDisclosureMark\\s*:"
-  },
-  {
-    "name": "SupportDirectory",
-    "owners": [
-      "Sources/FabricComponents/Feedback/SupportDirectoryContent.swift"
-    ],
-    "call": "\\b(?:SupportDirectoryContent|SupportDirectoryCard|SupportDirectoryField)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SupportDirectory(?:Content|Card|Field|Skeleton)\\s*[:{<]"
-  },
-  {
-    "name": "InlineNotice",
-    "owners": [
-      "Sources/FabricComponents/Feedback/InlineNoticeView.swift",
-      "Sources/FabricComponents/Feedback/InlineNoticeField.swift",
-      "Sources/FabricComponents/Onboarding/SetupNoticeLayout.swift",
-      "Sources/FabricComponents/Feedback/RefusalTriangle.swift"
-    ],
-    "call": "\\b(?:InlineNoticeView|InlineNoticeField)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*InlineNoticeView|\\w*InlineNoticeField|InlineErrorLineView)\\s*[:{<]|\\bRefusalTriangle\\.image\\s*\\("
-  },
-  {
-    "name": "LocalNoticeBand",
-    "owners": [
-      "Sources/FabricComponents/Feedback/LocalNoticeBand.swift",
-      "Sources/FabricUI/Design/Components/Notices.swift"
-    ],
-    "call": "\\b(?:LocalNoticeBand|LocalNoticeBandView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*LocalNoticeBand(?:View)?\\s*[:{]"
-  },
-  {
-    "name": "VerificationContent",
-    "owners": [
-      "Sources/FabricComponents/Forms/VerificationContent.swift"
-    ],
-    "call": "\\b(?:VerificationSubjectRow|VerificationDeviceTile|VerificationContent)\\s*(?:\\(|\\{)",
-    "bypass": "\\bstruct\\s+\\w*Verification(?:SubjectRow|DeviceTile)\\b"
-  },
-  {
-    "name": "InviteResultRowLayout",
-    "owners": [
-      "Sources/FabricComponents/Forms/InviteResultsLayout.swift"
-    ],
-    "call": "\\bInviteResultRowLayout\\.install\\s*\\(",
-    "bypass": "\\benum\\s+\\w*InviteResultRowLayout\\b"
-  },
-  {
-    "name": "AppKitChoiceRows",
-    "owners": [
-      "Sources/FabricComponents/Forms/AppKitChoiceRows.swift",
-      "Sources/FabricUI/Forms/Rooms/FormKit.swift"
-    ],
-    "call": "\\b(?:FormChoiceRow|FormChoiceList|FormSwitchRow|AppKitChoiceRows\\.install(?:Radio|Switch|List))\\s*\\(",
-    "bypass": "\\bclass\\s+(?:FormRadioMark|\\w+FormChoiceRow|\\w+FormSwitchRow)\\s*:"
-  },
-  {
-    "name": "SettingsAccountIdentity",
-    "owners": [
-      "Sources/FabricComponents/Forms/SettingsAccountIdentity.swift"
-    ],
-    "call": "\\bSettingsAccountIdentity\\s*\\(",
-    "bypass": "\\bstruct\\s+\\w*SettingsAccountIdentity\\b"
-  },
-  {
-    "name": "FormTitleBar",
-    "owners": [
-      "Sources/FabricComponents/Forms/FormTitleBar.swift"
-    ],
-    "call": "\\b(?:FormTitleBar|FormTitleCloseButton)\\s*\\(",
-    "bypass": "\\bstruct\\s+\\w*(?:FormTitleBar|FormTitleCloseButton)\\s*[<:{]"
-  },
-  {
-    "name": "SettingsWindowLayout",
-    "owners": [
-      "Sources/FabricComponents/Forms/SettingsWindowLayout.swift"
-    ],
-    "call": "\\b(?:SettingsPaneLayout|SettingsWindowLayout\\.install(?:Columns|Title))\\s*\\(",
-    "bypass": "\\b(?:enum|struct)\\s+(?:SettingsColumnMetrics|\\w*SettingsPaneLayout)\\s*[<:{]"
-  },
-  {
-    "name": "RightCardPlacement",
-    "owners": [
-      "Sources/FabricComponents/Shell/RightCardPlacement.swift"
-    ],
-    "call": "\\bRightCardPlacement\\s*\\(",
-    "bypass": "\\b(?:struct|enum)\\s+\\w*RightCardPlacement\\b"
-  },
-  {
-    "name": "FocusedTextInput",
-    "owners": [
-      "Sources/FabricComponents/Controls/FocusedTextInput.swift"
-    ],
-    "call": "\\bFocusedTextInput\\s*(?:\\(|\\{)",
-    "bypass": "\\b(?:class|struct)\\s+\\w*FocusedTextInput\\s*[<{:]"
-  },
-  {
-    "name": "ServerTile",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/ServerTileView.swift"
-    ],
-    "call": "\\b(?:ServerTileView|SetupTileView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*ServerTileView\\s*[:{]"
-  },
-  {
-    "name": "SetupLabel",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/SetupLabel.swift"
-    ],
-    "call": "\\b(?:SetupLabel|SetupFormLabel)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SetupFormLabel\\s*[:{]"
-  },
-  {
-    "name": "QRCodeDisplay",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/QRCodeDisplay.swift"
-    ],
-    "call": "\\b(?:QRCodeImage|DeviceGrantCodeView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:\\w*QRCodeImage|\\w*DeviceGrantCodeView)\\s*[:{]"
-  },
-  {
-    "name": "MediaViewer",
-    "owners": [
-      "Sources/FabricComponents/Media/MediaViewerPane.swift",
-      "Sources/FabricComponents/Media/MediaViewerContent.swift",
-      "Sources/FabricComponents/Media/MediaViewerPictureView.swift",
-      "Sources/FabricComponents/Media/MediaViewerZoom.swift"
-    ],
-    "call": "\\b(?:class\\s+MediaViewerView:\\s*MediaViewerPane|MediaViewerView\\s*\\()",
-    "bypass": "\\bclass\\s+\\w*MediaViewer(?:ImageView|PictureView|ProgressBar|Pane)\\s*:"
-  },
-  {
-    "name": "RingInvitation",
-    "owners": [
-      "Sources/FabricComponents/Calls/RingInvitationCard.swift"
-    ],
-    "call": "\\b(?:class\\s+RingMirrorView:\\s*RingInvitationCard|RingMirrorView\\s*\\()",
-    "bypass": "\\bclass\\s+\\w*RingInvitationCard\\s*:"
-  },
-  {
-    "name": "NativeMediaPreview",
-    "owners": [
-      "Sources/FabricComponents/Media/NativeMediaPreviewWindow.swift",
-      "Sources/FabricComponents/Media/DocumentPreviewPane.swift"
-    ],
-    "call": "\\b(?:NativeMediaPreviewWindow|DocumentPreviewPane)\\s*\\(",
-    "bypass": "\\bclass\\s+QuickLookSeriesWindow\\s*:"
-  },
-  {
-    "name": "KeyboardFocusScope",
-    "owners": [
-      "Sources/FabricComponents/Controls/KeyboardFocusScope.swift",
-      "Sources/FabricUI/Focus/KeyViewLoop.swift"
-    ],
-    "call": "\\b(?:(?:KeyboardFocusScopeView(?:\\.includesChildren)?|KeyViewLeaf)\\s*\\(|class\\s+\\w+\\s*:\\s*KeyViewLeaf\\b)",
-    "bypass": "\\b(?:class|struct)\\s+\\w*(?:KeyboardFocusScopeView|KeyViewLeaf)\\s*[:{]"
-  },
-  {
-    "name": "WindowFieldSurface",
-    "owners": [
-      "Sources/FabricComponents/Controls/WindowFieldSurface.swift",
-      "Sources/FabricUI/Design/Components/FieldView.swift"
-    ],
-    "call": "\\b(?:WindowFieldSurface(?:\\.windowRoot)?|FieldView|ListWashView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*WindowFieldSurface\\s*[:{]"
-  },
-  {
-    "name": "AccessibleNativeField",
-    "owners": [
-      "Sources/FabricComponents/Controls/AccessibleTextFields.swift",
-      "Sources/FabricUI/Accessibility/AccessibleTextFields.swift"
-    ],
-    "call": "\\b(?:AccessibleTextField|AccessibleTextFieldView|AccessibleSecureField|AccessibleSecureFieldView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*(?:AccessibleTextField|AccessibleTextFieldView|AccessibleSecureField|AccessibleSecureFieldView)\\s*[:{]"
-  },
-  {
-    "name": "SetupPageHost",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/SetupWindowChrome.swift"
-    ],
-    "call": "\\b(?:SetupWindowChrome\\.window|SetupPageHost\\.(?:install|container|fill|sheetSize))\\s*\\(",
-    "bypass": "\\b(?:class|struct|enum)\\s+(?:SetupPageHost|SetupWindowChrome)\\s*[:{]"
-  },
-  {
-    "name": "SetupPageTransition",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/SetupPageTransition.swift"
-    ],
-    "call": "\\bSetupPageTransition\\.(?:crossfade|slide)\\s*\\(",
-    "bypass": "\\b(?:class|struct|enum)\\s+SetupPageTransition\\s*[:{]"
-  },
-  {
-    "name": "SettingsControlRows",
-    "owners": [
-      "Sources/FabricComponents/Controls/SettingsControlRows.swift"
-    ],
-    "call": "\\b(?:SettingsBannerPlacement|SettingsConfirmationLine|SettingsActionGroup)\\s*(?:\\(|\\{)",
-    "bypass": "\\b(?:class|struct)\\s+\\w*(?:SettingsBannerPlacement|SettingsConfirmationLine|SettingsActionGroup)\\s*[<{:]"
-  },
-  {
-    "name": "DecorativeGlyph",
-    "owners": [
-      "Sources/FabricComponents/Controls/PassiveMarks.swift",
-      "Sources/FabricUI/Design/Components/Marks.swift"
-    ],
-    "call": "\\bDecorativeImageView\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*(?:BadgeSymbolView|DecorativeImageView)\\s*[:{]"
-  },
-  {
-    "name": "TypingMark",
-    "owners": [
-      "Sources/FabricComponents/Controls/PassiveMarks.swift",
-      "Sources/FabricUI/Design/Components/Marks.swift"
-    ],
-    "call": "\\b(?:TypingIndicatorView|TypingDotsView)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*(?:TypingIndicatorView|TypingDotsView)\\s*[:{]"
-  },
-  {
-    "name": "VideoPlayMark",
-    "owners": [
-      "Sources/FabricComponents/Controls/PassiveMarks.swift",
-      "Sources/FabricUI/Design/Components/Marks.swift"
-    ],
-    "call": "\\bVideoPlayMark(?:View)?\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*VideoPlayMark(?:View)?\\s*[:{]"
-  },
-  {
-    "name": "SidebarRowPlate",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarRowPlate.swift"
-    ],
-    "call": "\\bSidebarRowPlate\\s*\\(",
-    "bypass": "\\bNSBezierPath\\s*\\(\\s*roundedRect:\\s*(?:selectionRect|focusRingRect)\\b|\\bpill\\.lineWidth\\s*=\\s*2\\b"
   },
   {
     "name": "StatusPlate",
@@ -907,187 +1207,6 @@
     ],
     "call": "\\b(?:HealthDetailSurface|HealthDetailBody)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*(?:HealthDetailSurface|HealthDetailBody)\\s*[:{]"
-  },
-  {
-    "name": "SidebarInvitationText",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarInvitationText.swift"
-    ],
-    "call": "\\bSidebarInvitationText\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarInvitationText\\w*\\b"
-  },
-  {
-    "name": "ListContentHost",
-    "owners": [
-      "Sources/FabricComponents/Rows/ListContentHost.swift"
-    ],
-    "call": "\\bListContentHost\\s*\\(",
-    "bypass": "\\bclass\\s+ListContentHost\\b"
-  },
-  {
-    "name": "MentionsListPane",
-    "owners": [
-      "Sources/FabricComponents/Rows/MentionsListPane.swift"
-    ],
-    "call": "\\b(?:MentionsListPane|MentionsTable)\\s*\\(",
-    "bypass": "\\bclass\\s+(?:MentionsListPane|MentionsTable)\\b"
-  },
-  {
-    "name": "MentionsEndCell",
-    "owners": [
-      "Sources/FabricComponents/Rows/MentionsEndCell.swift"
-    ],
-    "call": "\\bMentionsEndCell\\s*\\(",
-    "bypass": "\\bclass\\s+MentionsEndCell\\b"
-  },
-  {
-    "name": "InlineMentionPill",
-    "owners": [
-      "Sources/FabricComponents/Messages/InlineMentionPill.swift"
-    ],
-    "call": "\\bInlineMentionPill\\.(?:fill|attachment)\\s*\\(",
-    "bypass": "\\benum\\s+InlineMentionPill\\b"
-  },
-  {
-    "name": "SidebarFooterEdge",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarFooterEdge.swift"
-    ],
-    "call": "\\bSidebarFooterEdge\\s*(?:\\{|\\()",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarFooterEdge\\w*\\b"
-  },
-  {
-    "name": "SidebarEmptyFilterView",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarEmptyFilterView.swift"
-    ],
-    "call": "\\bSidebarEmptyFilterView\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SidebarEmptyFilterView\\w*\\b"
-  },
-  {
-    "name": "SearchSuggestionChip",
-    "owners": [
-      "Sources/FabricComponents/Search/SearchSuggestionChip.swift"
-    ],
-    "call": "\\bSearchSuggestionChip\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*SearchSuggestionChip\\s*[:<{]"
-  },
-  {
-    "name": "SearchSuggestionChipRow",
-    "owners": [
-      "Sources/FabricComponents/Search/SearchSuggestionChip.swift"
-    ],
-    "call": "\\bSearchSuggestionChipRow\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*SearchSuggestionChipRow\\s*[:<{]"
-  },
-  {
-    "name": "SearchSuggestionHeader",
-    "owners": [
-      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
-    ],
-    "call": "\\b(?:SearchSuggestionHeader|SearchPanelHeaderView)\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*SearchSuggestionHeader\\s*[:<{]"
-  },
-  {
-    "name": "SearchSuggestionLink",
-    "owners": [
-      "Sources/FabricComponents/Search/SearchSuggestionLink.swift"
-    ],
-    "call": "\\bSearchSuggestionLink\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*SearchSuggestionLink\\s*[:<{]"
-  },
-  {
-    "name": "SearchSuggestionNotice",
-    "owners": [
-      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
-    ],
-    "call": "\\b(?:SearchSuggestionNotice|SearchPanelNoticeView)\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*SearchSuggestionNotice\\s*[:<{]"
-  },
-  {
-    "name": "SearchSuggestionFooter",
-    "owners": [
-      "Sources/FabricComponents/Search/SearchSuggestionLines.swift"
-    ],
-    "call": "\\bSearchSuggestionFooter\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*SearchSuggestionFooter\\s*[:<{]"
-  },
-  {
-    "name": "SearchSuggestionRow",
-    "owners": [
-      "Sources/FabricComponents/Search/SearchSuggestionRow.swift"
-    ],
-    "call": "\\b(?:SearchSuggestionRow|SearchPanelRowView)\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*SearchSuggestionRow\\s*[:<{]"
-  },
-  {
-    "name": "SearchSuggestionRemoveButton",
-    "owners": [
-      "Sources/FabricComponents/Search/SearchSuggestionRemoveButton.swift"
-    ],
-    "call": "\\bSearchSuggestionRemoveButton\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*SearchSuggestionRemoveButton\\s*[:<{]"
-  },
-  {
-    "name": "CallStage",
-    "owners": [
-      "Sources/FabricComponents/Calls/CallStageView.swift",
-      "Sources/FabricComponents/Calls/CallWindowFrame.swift",
-      "Sources/FabricComponents/Calls/CallOverlayView.swift",
-      "Sources/FabricComponents/Calls/CallTitleView.swift",
-      "Sources/FabricComponents/Calls/CallBandView.swift"
-    ],
-    "call": "\\b(?:(?:CallStageView|CallOverlayView|CallTitleView|CallBandView)\\s*\\(|CallWindowFrame\\s*\\.\\s*install\\s*\\()",
-    "bypass": "\\bclass\\s+ScrimView\\s*:"
-  },
-  {
-    "name": "CallParticipantTile",
-    "owners": [
-      "Sources/FabricComponents/Calls/CallParticipantTileView.swift",
-      "Sources/FabricComponents/Calls/CallPreviewTileView.swift"
-    ],
-    "call": "\\b(?:CallParticipantTileView|CallPreviewTileView|CallParticipantTile|CallTileView)\\s*\\(",
-    "bypass": "\\bclass\\s+CallTileView\\s*:\\s*NSView"
-  },
-  {
-    "name": "CallSplitControl",
-    "owners": [
-      "Sources/FabricComponents/Calls/CallSplitControl.swift"
-    ],
-    "call": "\\b(?:CallSplitControl|CallControlCircle)\\s*\\(",
-    "bypass": "\\bclass\\s+CallControlCircle\\s*:\\s*NSView"
-  },
-  {
-    "name": "DockedCallBar",
-    "owners": [
-      "Sources/FabricComponents/Calls/DockedCallBar.swift"
-    ],
-    "call": "\\b(?:DockedCallBar|CallCapsuleView)\\s*\\(",
-    "bypass": "\\bclass\\s+CallCapsuleView\\s*:\\s*NSView"
-  },
-  {
-    "name": "SetupEditorLine",
-    "owners": [
-      "Sources/FabricComponents/Design/SetupEditorMetrics.swift"
-    ],
-    "call": "\\b(?:SetupEditorLine\\.(?:draw|selectTitle)\\s*\\(|Setup(?:Secure)?InputCell\\.self\\b)",
-    "bypass": "\\b(?:class|struct|enum)\\s+SetupEditorLine\\s*[:{]"
-  },
-  {
-    "name": "SetupFieldBox",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/SetupFieldBoxView.swift"
-    ],
-    "call": "\\b(?:SetupFieldBoxView|SetupFieldBox)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SetupFieldBoxView\\s*[:{]"
-  },
-  {
-    "name": "SetupRegionSelect",
-    "owners": [
-      "Sources/FabricComponents/Onboarding/SetupSelectBoxView.swift"
-    ],
-    "call": "\\b(?:SetupSelectBoxView(?:\\.configureMenu)?|SetupSelectBox)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*SetupSelectBoxView\\s*[:{]"
   },
   {
     "name": "AppKitFormSurface",
@@ -1310,7 +1429,7 @@
     "owners": [
       "Sources/FabricComponents/Composer/ComposerDocumentMark.swift"
     ],
-    "call": "\\b(?:ComposerDocumentDecoration\\s*\\(|ComposerDocumentMark\\.(?:codeBlock|inlineCode|quote|marker)\\s*\\()",
+    "call": "\\bComposerDocument(?:Mark\\.(?:codeBlock|inlineCode|quote|marker)|Decoration)\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerDocumentMark\\b"
   },
   {
@@ -1443,14 +1562,6 @@
     "bypass": "\\b(?:class|struct|enum)\\s+ComposerPickerPopover\\b"
   },
   {
-    "name": "ComposerTopDownView",
-    "owners": [
-      "Sources/FabricComponents/Composer/ComposerTopDownView.swift"
-    ],
-    "call": "\\b(?:ComposerTopDownView|ComposerFlippedView)\\s*\\(",
-    "bypass": "\\b(?:class|struct|enum)\\s+ComposerTopDownView\\b"
-  },
-  {
     "name": "ComposerCompletionPlacement",
     "owners": [
       "Sources/FabricComponents/Composer/ComposerCompletionPlacement.swift"
@@ -1507,14 +1618,6 @@
     "bypass": "\\b(?:class|struct)\\s+\\w*SearchFilterChipFace\\w*\\s*[:{]"
   },
   {
-    "name": "UnreadMentionsCapsule",
-    "owners": [
-      "Sources/FabricComponents/Rows/UnreadMentionsCapsule.swift"
-    ],
-    "call": "\\b(?:UnreadMentionsCapsule(?:Host)?\\s*\\(|UnreadMentionsCapsule\\.fillFocusMask\\s*\\()",
-    "bypass": "\\bclass\\s+UnreadMentionsCapsule(?:Host)?\\b"
-  },
-  {
     "name": "VerificationComparisonCard",
     "owners": [
       "Sources/FabricComponents/Forms/VerificationContent.swift"
@@ -1545,38 +1648,6 @@
     ],
     "call": "\\b(?:FormSectionBody)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:FormSectionBody)\\s*[:<{]"
-  },
-  {
-    "name": "SidebarHeaderLayout",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarHeaderLayout.swift"
-    ],
-    "call": "\\bSidebarHeaderLayout\\.(?:Style|frames|applyHover|fillFocusMask|drawSwitch|switchKnobFrame|glyphSize)\\s*\\(",
-    "bypass": "\\blet\\s+chevronGap\\s*:"
-  },
-  {
-    "name": "ListHeaderRule",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarHeaderAdornment.swift"
-    ],
-    "call": "\\bListHeaderRule\\s*\\(",
-    "bypass": "\\bclass\\s+ListHeaderRule\\b"
-  },
-  {
-    "name": "ClickThroughImageView",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarHeaderAdornment.swift"
-    ],
-    "call": "\\bClickThroughImageView\\s*\\(",
-    "bypass": "\\bclass\\s+ClickThroughImageView\\b"
-  },
-  {
-    "name": "ListPaneView",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarHeaderAdornment.swift"
-    ],
-    "call": "\\bListPaneView\\s*\\(",
-    "bypass": "\\bclass\\s+ListPaneView\\b"
   },
   {
     "name": "ToolbarSearchField",
@@ -1755,7 +1826,7 @@
       "Sources/FabricComponents/Forms/SpaceBrowserLayout.swift"
     ],
     "call": "\\bSpaceBrowserLayout\\.(?:install|installHeader)\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+(?:FlippedListView|SpaceDocumentView|FlippedFormDocument)\\s*[:{]"
+    "bypass": "\\b(?:class|struct)\\s+(?:FlippedListView|SpaceDocumentView)\\s*[:{]"
   },
   {
     "name": "SpaceJoinAllLayout",
@@ -1813,7 +1884,7 @@
       "Sources/FabricComponents/Shell/FlippedContainerView.swift",
       "Sources/FabricUI/Shell/ShellRootController.swift"
     ],
-    "call": "\\b(?:FlippedContainerView|FlippedClearView)\\s*\\(",
+    "call": "\\b(?:FlippedContainerView|FlippedClearView|ComposerFlippedView)\\s*\\(",
     "bypass": "\\bclass\\s+(?:FlippedContainerView|FlippedClearView|CoverHolder)\\s*[:{]"
   },
   {
@@ -1984,46 +2055,6 @@
     ],
     "call": "\\b(?:KeyFocusRingView|FormFocusOutlineView)\\s*\\(",
     "bypass": "\\bclass\\s+\\w*FormFocusOutlineView\\w*\\s*:"
-  },
-  {
-    "name": "TrailingListRowLayout",
-    "owners": [
-      "Sources/FabricComponents/Rows/TrailingListRowLayout.swift"
-    ],
-    "call": "\\bTrailingListRowLayout\\s*\\(",
-    "bypass": "\\bstruct\\s+TrailingListRowLayout\\b"
-  },
-  {
-    "name": "MemberRowLayout",
-    "owners": [
-      "Sources/FabricComponents/Rows/MemberRowLayout.swift"
-    ],
-    "call": "\\bMemberRowLayout\\.(?:summary|drawRosterPlate)\\s*\\(",
-    "bypass": "\\benum\\s+MemberRowLayout\\b"
-  },
-  {
-    "name": "MemberListPane",
-    "owners": [
-      "Sources/FabricComponents/Rows/MemberRowLayout.swift"
-    ],
-    "call": "\\bMemberListPane\\s*\\(",
-    "bypass": "\\bclass\\s+MemberListPane\\b"
-  },
-  {
-    "name": "SidebarActionRow",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarActionRow.swift"
-    ],
-    "call": "\\bSidebarActionRow\\s*\\(",
-    "bypass": "\\bclass\\s+SidebarActionRow\\b"
-  },
-  {
-    "name": "SidebarHeldRows",
-    "owners": [
-      "Sources/FabricComponents/Rows/SidebarActionRow.swift"
-    ],
-    "call": "\\bSidebarHeldRows\\s*\\(|\\bSidebarHeldRows\\.visibleHeight\\s*\\(",
-    "bypass": "\\bclass\\s+SidebarHeldRows\\b"
   },
   {
     "name": "HistoryGapWeather",
@@ -2278,5 +2309,713 @@
     ],
     "call": "\\bMessageExampleRow\\s*\\(",
     "bypass": "\\bstruct\\s+\\w*MessageExampleRow\\b"
+  },
+  {
+    "name": "MessageOverlayTarget",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageOverlayTarget.swift"
+    ],
+    "call": "\\bMessageOverlayTarget\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*MessageOverlayTarget\\s*[:{]"
+  },
+  {
+    "name": "PollControls",
+    "owners": [
+      "Sources/FabricComponents/Messages/PollControls.swift"
+    ],
+    "call": "\\b(?:PollKeyButton|PollFacesTarget|PollOptionButton|PollEndButton)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:PollKeyButton|PollFacesTarget|PollOptionButton|PollEndButton)\\s*[:{]"
+  },
+  {
+    "name": "PollResultLayout",
+    "owners": [
+      "Sources/FabricComponents/Messages/PollResultLayout.swift"
+    ],
+    "call": "\\b(?:PollResultLayout)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:PollResultLayout)\\s*[:{]"
+  },
+  {
+    "name": "TranscriptInk",
+    "owners": [
+      "Sources/FabricComponents/Messages/TranscriptInkView.swift",
+      "Sources/FabricUI/Timeline/RowTextView.swift"
+    ],
+    "call": "\\b(?:TranscriptInkView|RowTextView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:TranscriptInkView|RowTextView)\\s*[:{]"
+  },
+  {
+    "name": "TranscriptRowChrome",
+    "owners": [
+      "Sources/FabricComponents/Messages/TranscriptRowChrome.swift",
+      "Sources/FabricUI/Timeline/TimelineRowView.swift"
+    ],
+    "call": "\\b(?:TranscriptRowChrome|TimelineRowView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:TranscriptRowChrome|TimelineRowView)\\s*[:{]"
+  },
+  {
+    "name": "OriginalFileActionState",
+    "owners": [
+      "Sources/FabricComponents/Media/OriginalFileActionState.swift"
+    ],
+    "call": "\\bOriginalFileActionState\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*OriginalFileActionState\\b"
+  },
+  {
+    "name": "GlassJumpCapsule",
+    "owners": [
+      "Sources/FabricComponents/Design/GlassJumpCapsule.swift",
+      "Sources/FabricComponents/Rows/UnreadMentionsCapsule.swift",
+      "Sources/FabricUI/Design/Components/JumpCapsule.swift"
+    ],
+    "call": "\\b(?:GlassJumpCapsule|NewMessagesCapsule|UnreadMentionsCapsule)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:GlassJumpCapsule(?:Content)?|NewMessagesCapsule|UnreadMentionsCapsule)\\s*[:{]"
+  },
+  {
+    "name": "InlineEditCover",
+    "owners": [
+      "Sources/FabricComponents/Messages/InlineEditCover.swift"
+    ],
+    "call": "\\bInlineEditCover\\s*\\(",
+    "bypass": "\\bclass\\s+InlineEditCover\\b"
+  },
+  {
+    "name": "SearchFilterDividerView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchFilterDividerView.swift"
+    ],
+    "call": "\\b(?:SearchFilterDividerView|SearchFilterDivider)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchFilterDividerView\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchResultsDocumentView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultsDocumentView.swift"
+    ],
+    "call": "\\b(?:SearchResultsDocumentView|SearchPageDocumentView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultsDocumentView\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchResultLinkContent",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultLinkContent.swift"
+    ],
+    "call": "\\bSearchResultLinkContent\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultLinkContent\\w*\\s*[:{]"
+  },
+  {
+    "name": "AcknowledgementList",
+    "owners": [
+      "Sources/FabricComponents/Forms/AcknowledgementList.swift"
+    ],
+    "call": "\\bAcknowledgementList\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*AcknowledgementList\\b"
+  },
+  {
+    "name": "LabeledFormGroup",
+    "owners": [
+      "Sources/FabricComponents/Forms/LabeledFormGroup.swift"
+    ],
+    "call": "\\b(?:LabeledFormGroup|FormGroupList)\\s*(?:\\(|\\{)",
+    "bypass": "\\bstruct\\s+(?:\\w*LabeledFormGroup)\\s*[<:{]"
+  },
+  {
+    "name": "SheetReviewRows",
+    "owners": [
+      "Sources/FabricComponents/Forms/SheetReviewRows.swift"
+    ],
+    "call": "\\bSheetReviewRows\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*SheetReviewRows\\b"
+  },
+  {
+    "name": "RoomRoleMemberPicker",
+    "owners": [
+      "Sources/FabricUI/Forms/Rooms/RoomRoleMemberPicker.swift"
+    ],
+    "call": "\\bRoomRoleMemberPicker\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*RoomRoleMemberPicker\\b"
+  },
+  {
+    "name": "AppKitSettingsValueLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsValueLayout.swift"
+    ],
+    "call": "\\bAppKitSettingsValueLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsValueLayout\\b"
+  },
+  {
+    "name": "AppKitSettingsPersonLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsPersonLayout.swift"
+    ],
+    "call": "\\bAppKitSettingsPersonLayout\\.install\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsPersonLayout\\b"
+  },
+  {
+    "name": "AppKitSettingsCardSection",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSettingsCardSection.swift"
+    ],
+    "call": "\\bAppKitSettingsCardSection\\.make\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitSettingsCardSection\\b"
+  },
+  {
+    "name": "AppKitRoomPhotoEditorLayout",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitRoomPhotoEditorLayout.swift"
+    ],
+    "call": "\\bAppKitRoomPhotoEditorLayout\\.make\\s*\\(",
+    "bypass": "class\\s+\\w+RoomPhotoEditorLayout\\s*[:{]"
+  },
+  {
+    "name": "AppKitNumberStepper",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitNumberStepper.swift"
+    ],
+    "call": "\\bAppKitNumberStepper\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitNumberStepper\\b"
+  },
+  {
+    "name": "AppKitPromptPicker",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitPromptPicker.swift"
+    ],
+    "call": "\\bAppKitPromptPicker\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitPromptPicker\\b"
+  },
+  {
+    "name": "SecretCodeCard",
+    "owners": [
+      "Sources/FabricComponents/Forms/SecretCodeCard.swift"
+    ],
+    "call": "\\bSecretCodeCard\\s*\\(",
+    "bypass": "struct\\s+\\w+(?:SecretCodeCard|SignInCodeCard)\\s*[:{]"
+  },
+  {
+    "name": "ShellPlacement",
+    "owners": [
+      "Sources/FabricComponents/Shell/ShellPlacement.swift",
+      "Sources/FabricUI/Shell/ShellRootController.swift"
+    ],
+    "call": "\\b(?:ShellPlacement|ShellRootController)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:ShellPlacement|ShellRootController)\\s*[:{]"
+  },
+  {
+    "name": "ToolbarBand",
+    "owners": [
+      "Sources/FabricComponents/Shell/ToolbarBand.swift",
+      "Sources/FabricUI/Shell/ToolbarBand.swift"
+    ],
+    "call": "\\b(?:ToolbarBand|ToolbarBandView)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:ToolbarBand|ToolbarBandView)\\s*[:{]"
+  },
+  {
+    "name": "ReferenceTextView",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReferenceWindowContent.swift"
+    ],
+    "call": "\\b(?:ReferenceTextView|ReferenceWindow\\.make)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+ReferenceTextView\\s*[:{]"
+  },
+  {
+    "name": "AvatarFace",
+    "owners": [
+      "Sources/FabricComponents/Pictures/AvatarFace.swift"
+    ],
+    "call": "\\bAvatar(?:Face|View)\\s*\\(",
+    "bypass": "\\bclass\\s+AvatarView\\s*:\\s*NSView\\b"
+  },
+  {
+    "name": "PortraitPileView",
+    "owners": [
+      "Sources/FabricComponents/Pictures/AvatarGroupViews.swift"
+    ],
+    "call": "\\b(?:PortraitPileView|MemberStackView|FacepileView)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:MemberStackView|FacepileView)\\s*:\\s*NSView\\b"
+  },
+  {
+    "name": "AvatarCountTile",
+    "owners": [
+      "Sources/FabricComponents/Pictures/AvatarGroupViews.swift"
+    ],
+    "call": "\\b(?:AvatarCountTile|CountTileView)\\s*\\(",
+    "bypass": "\\bclass\\s+CountTileView\\s*:\\s*NSView\\b"
+  },
+  {
+    "name": "MessageBodyInk",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageBodyInk.swift"
+    ],
+    "call": "\\bMessageBodyInk\\.",
+    "bypass": "\\benum\\s+MessageBodyInk\\b"
+  },
+  {
+    "name": "MessageMediaTile",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageMediaTile.swift"
+    ],
+    "call": "\\bMessageMediaTile\\.",
+    "bypass": "\\benum\\s+MessageMediaTile\\b"
+  },
+  {
+    "name": "MessagePicturePlayButton",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageMediaTile.swift"
+    ],
+    "call": "\\b(?:MessagePicturePlayButton|PicturePlayButton)\\s*\\(",
+    "bypass": "\\bclass\\s+MessagePicturePlayButton\\b"
+  },
+  {
+    "name": "ReactionPickerChrome",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionPickerChrome.swift"
+    ],
+    "call": "\\bReactionPickerChrome\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ReactionPickerChrome\\s*[:<{]"
+  },
+  {
+    "name": "ReactionPickerCategories",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionPickerChrome.swift"
+    ],
+    "call": "\\bReactionPickerCategories\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ReactionPickerCategories\\s*[:<{]"
+  },
+  {
+    "name": "ReactionPickerFooter",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionPickerChrome.swift"
+    ],
+    "call": "\\bReactionPickerFooter\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ReactionPickerFooter\\s*[:<{]"
+  },
+  {
+    "name": "ReactionEmojiGrid",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionEmojiGrid.swift"
+    ],
+    "call": "\\b(?:ReactionEmojiGrid|EmojiGridView)\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ReactionEmojiGrid\\s*[:<{]"
+  },
+  {
+    "name": "ReactionSearchField",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionSearchField.swift"
+    ],
+    "call": "\\bReactionSearchField\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*ReactionSearchField\\s*[:<{]"
+  },
+  {
+    "name": "DetailsMemberRowFace",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsMemberRowFace.swift"
+    ],
+    "call": "\\bDetailsMemberRowFace\\s*\\(",
+    "bypass": "\\bclass\\s+DetailsMemberRowFace\\s*:"
+  },
+  {
+    "name": "DetailsInlinePresence",
+    "owners": [
+      "Sources/FabricComponents/Details/DetailsMemberRowFace.swift"
+    ],
+    "call": "\\bDetailsInlinePresence\\.image\\s*\\(",
+    "bypass": "\\benum\\s+DetailsInlinePresence\\s*\\{"
+  },
+  {
+    "name": "MemberRequestActions",
+    "owners": [
+      "Sources/FabricComponents/Details/MemberRequestActions.swift"
+    ],
+    "call": "\\bMemberRequestActions\\s*\\(",
+    "bypass": "\\bclass\\s+MemberRequestActions\\s*:"
+  },
+  {
+    "name": "GallerySheetLayoutView",
+    "owners": [
+      "Sources/FabricComponents/Design/GallerySheetLayoutView.swift"
+    ],
+    "call": "\\bGallerySheetLayoutView\\s*\\(",
+    "bypass": "\\bclass\\s+(?:GallerySheetView|GalleryCellBackground|SpecimenHolder|Swatch)\\s*:"
+  },
+  {
+    "name": "CenteredStatusLine",
+    "owners": [
+      "Sources/FabricComponents/Shell/CenteredStatusLine.swift"
+    ],
+    "call": "\\bCenteredStatusLine\\s*\\(",
+    "bypass": "\\bclass\\s+(?:StatusLineController|CenteredStatusLine)\\s*[:{]"
+  },
+  {
+    "name": "ViewSlotController",
+    "owners": [
+      "Sources/FabricComponents/Shell/ViewSlotController.swift"
+    ],
+    "call": "\\bViewSlotController\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ViewSlotController\\w*\\s*[:{]"
+  },
+  {
+    "name": "ConversationTransitionCover",
+    "owners": [
+      "Sources/FabricComponents/Shell/ConversationTransitionCover.swift"
+    ],
+    "call": "\\b(?:ConversationTransitionCover|PaneCurtainView)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:ConversationTransitionCover\\w*|PaneCurtainView\\s*:\\s*NSImageView)\\b"
+  },
+  {
+    "name": "FloatingCardSurface",
+    "owners": [
+      "Sources/FabricComponents/Shell/FloatingCardGeometry.swift",
+      "Sources/FabricComponents/Shell/FloatingCardSurface.swift"
+    ],
+    "call": "\\b(?:FloatingCardSurface|FloatingCardView)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:\\w*FloatingCardSurface\\w*|CardEdgeOverlay)\\s*[:{]"
+  },
+  {
+    "name": "GroupCountGlyph",
+    "owners": [
+      "Sources/FabricComponents/Rows/GroupCountGlyph.swift"
+    ],
+    "call": "\\bGroupCountGlyph\\s*\\(",
+    "bypass": "\\bclass\\s+GroupCountGlyph\\b"
+  },
+  {
+    "name": "SectionCaretView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowAdornments.swift"
+    ],
+    "call": "\\bSectionCaretView\\s*\\(",
+    "bypass": "\\bclass\\s+SectionCaretView\\b"
+  },
+  {
+    "name": "SidebarDropLayerView",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowAdornments.swift"
+    ],
+    "call": "\\bSidebarDropLayerView\\s*\\(",
+    "bypass": "\\bclass\\s+SidebarDropLayerView\\b"
+  },
+  {
+    "name": "RowLabel",
+    "owners": [
+      "Sources/FabricComponents/Rows/SidebarRowAdornments.swift"
+    ],
+    "call": "\\bRowLabel\\s*\\(",
+    "bypass": "\\bclass\\s+RowLabel\\b"
+  },
+  {
+    "name": "MessageAccessibilityCell",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageAccessibilityCell.swift"
+    ],
+    "call": "\\b(?:MessageAccessibilityCell|TimelineMessageElement)\\s*\\(|:\\s*MessageAccessibilityCell\\b",
+    "bypass": "\\b(?:class|struct)\\s+MessageAccessibilityCell\\s*[:{]"
+  },
+  {
+    "name": "MessageCell",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageCellView.swift",
+      "Sources/FabricUI/Timeline/TimelineRowCell.swift"
+    ],
+    "call": "\\b(?:MessageCellView|TimelineRowCell)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+(?:MessageCellView|TimelineRowCell)\\s*[:{]"
+  },
+  {
+    "name": "ReferenceSourceStatus",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReferenceSourceStatusView.swift"
+    ],
+    "call": "\\bReferenceSourceStatusView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+ReferenceSourceStatusView\\s*[:{]"
+  },
+  {
+    "name": "DirectMessagesPalette",
+    "owners": [
+      "Sources/FabricComponents/Design/DirectMessagesPalette.swift"
+    ],
+    "call": "\\bDirectMessagesPalette\\s*\\.\\s*(?:color|drawSurface)\\s*\\(",
+    "bypass": "(?:class|enum|struct)\\s*\\w*DirectMessagesPalette\\w*\\s*[:{]"
+  },
+  {
+    "name": "CallKeypad",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallKeypadView.swift"
+    ],
+    "call": "\\bCallKeypadView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*KeypadView\\s*:"
+  },
+  {
+    "name": "MessageLinkPreview",
+    "owners": [
+      "Sources/FabricComponents/Messages/LinkPreviewLayout.swift",
+      "Sources/FabricComponents/Messages/MessageLinkPreview.swift"
+    ],
+    "call": "\\b(?:LinkPreviewLayout\\s*\\(|MessageLinkPreview\\s*\\()",
+    "bypass": "\\b(?:class|struct)\\s+(?:LinkPreviewLayout|MessageLinkPreview)\\s*[:{]"
+  },
+  {
+    "name": "MessageProfileAction",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageProfileAction.swift"
+    ],
+    "call": "\\b(?:MessageProfileAction|IntroProfileButtonView)\\s*\\(",
+    "bypass": "\\bclass\\s+MessageProfileAction\\b"
+  },
+  {
+    "name": "RowAccessibilityTarget",
+    "owners": [
+      "Sources/FabricComponents/Accessibility/RowAccessibilityTarget.swift"
+    ],
+    "call": "\\b(?:RowAccessibilityTarget|RowPressTarget)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:PressableView|RowPressTarget)\\s*:\\s*NSView\\b"
+  },
+  {
+    "name": "ReceiptReaderList",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReceiptReaderList.swift"
+    ],
+    "call": "\\b(?:ReceiptReaderList\\.(?:table|viewport|Cell))\\s*\\(",
+    "bypass": "\\bclass\\s+(?:SeenByTableView|SeenByRowView)\\b"
+  },
+  {
+    "name": "DeliveryFeedbackLayout",
+    "owners": [
+      "Sources/FabricComponents/Feedback/DeliveryFeedbackLayout.swift"
+    ],
+    "call": "\\bDeliveryFeedbackLayout\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*DeliveryFeedbackLayout\\s*[:{]"
+  },
+  {
+    "name": "TimelineViewport",
+    "owners": [
+      "Sources/FabricComponents/Messages/TimelineViewport.swift",
+      "Sources/FabricUI/Timeline/TimelineTableView.swift"
+    ],
+    "call": "\\b(?:TimelineTableSurface|TimelineTableView|TimelineResizeHost)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:TimelineTableSurface|TimelineTableView|TimelineResizeHost|TimelineContainerView)\\s*[:{]"
+  },
+  {
+    "name": "SkeletonPlaceholderRow",
+    "owners": [
+      "Sources/FabricComponents/Feedback/SkeletonPlaceholderRow.swift"
+    ],
+    "call": "\\b(?:SkeletonPlaceholderRow|makeDirectoryLoadingRow)\\s*\\(",
+    "bypass": "\\bclass\\s+(?:SkeletonRowView|SearchPageSkeletonCard)\\s*[:{]"
+  },
+  {
+    "name": "MemberPressTable",
+    "owners": [
+      "Sources/FabricComponents/Details/MemberPressTable.swift"
+    ],
+    "call": "\\bMemberPressTable\\s*\\(",
+    "bypass": "\\bclass\\s+MemberPressTable\\s*:"
+  },
+  {
+    "name": "DatePill",
+    "owners": [
+      "Sources/FabricComponents/Messages/DatePill.swift"
+    ],
+    "call": "\\b(?:DatePillView\\s*\\(|TimelineDatePill\\s*\\.\\s*makeView\\s*\\()",
+    "bypass": "\\b(?:struct|class)\\s+\\w*DatePill\\w*\\s*[:<{]"
+  },
+  {
+    "name": "FormSectionStack",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormSection.swift"
+    ],
+    "call": "\\b(?:FormSectionStack|PrefsSectionStack)\\s*(?:\\(|\\{)",
+    "bypass": "\\bstruct\\s+\\w*FormSectionStack\\s*[<:{]"
+  },
+  {
+    "name": "FormStatusAction",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormStatusAction.swift"
+    ],
+    "call": "\\bFormStatusAction\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormStatusAction\\s*[<:{]"
+  },
+  {
+    "name": "InlineCodeChip",
+    "owners": [
+      "Sources/FabricComponents/Messages/InlineCodeChip.swift"
+    ],
+    "call": "\\bInlineCodeChip\\s*\\.\\s*draw\\s*\\(",
+    "bypass": "\\b(?:struct|enum|class)\\s+InlineCodeChip\\b"
+  },
+  {
+    "name": "FormSheetHostingController",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormSheetHostingController.swift"
+    ],
+    "call": "\\bFormSheetHostingController\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*FormSheetHostingController\\s*[<:{]"
+  },
+  {
+    "name": "HostWindowReader",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormWindowBridge.swift"
+    ],
+    "call": "\\b(?:HostWindowReader|readFormWindow)\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*HostWindowReader\\s*[<:{]"
+  },
+  {
+    "name": "FormExplainedControl",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormExplainedControl.swift"
+    ],
+    "call": "\\bFormExplainedControl\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormExplainedControl\\s*[<:{]"
+  },
+  {
+    "name": "AppKitFormAccessoryRows",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormAccessoryRows.swift"
+    ],
+    "call": "\\bAppKitFormAccessoryRows\\.install(?:Reason|Request)\\s*\\(",
+    "bypass": "\\benum\\s+\\w*AppKitFormAccessoryRows\\s*[:{]"
+  },
+  {
+    "name": "FormLabelAccessoryRow",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormAccessoryRows.swift"
+    ],
+    "call": "\\bFormLabelAccessoryRow\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormLabelAccessoryRow\\s*[<:{]"
+  },
+  {
+    "name": "AppKitContentCardView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitContentCardView.swift"
+    ],
+    "call": "\\b(?:AppKitContentCardView\\s*\\(|class\\s+\\w+\\s*:\\s*AppKitContentCardView\\b)",
+    "bypass": "\\bclass\\s+\\w*AppKitContentCardView\\s*[:{]"
+  },
+  {
+    "name": "AppKitSheetTabsView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitSheetTabsView.swift"
+    ],
+    "call": "\\b(?:AppKitSheetTabsView\\s*\\(|class\\s+\\w+\\s*:\\s*AppKitSheetTabsView\\b)",
+    "bypass": "\\bclass\\s+\\w*AppKitSheetTabsView\\s*[:{]"
+  },
+  {
+    "name": "AppKitToastView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitToastView.swift"
+    ],
+    "call": "\\b(?:AppKitToastView\\s*\\(|class\\s+\\w+\\s*:\\s*AppKitToastView\\b)",
+    "bypass": "\\bclass\\s+\\w*AppKitToastView\\s*[:{]"
+  },
+  {
+    "name": "AppKitFormMetadataView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitFormMetadataView.swift"
+    ],
+    "call": "\\bAppKitFormMetadataView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitFormMetadataView\\s*[:{]"
+  },
+  {
+    "name": "CardPopoverFrame",
+    "owners": [
+      "Sources/FabricComponents/Forms/CardPopoverFrame.swift"
+    ],
+    "call": "\\bCardPopoverFrame\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*CardPopoverFrame\\s*[:{]"
+  },
+  {
+    "name": "AppKitPopoverListView",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitPopoverListView.swift"
+    ],
+    "call": "\\bAppKitPopoverListView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*AppKitPopoverListView\\s*[:{]"
+  },
+  {
+    "name": "AppKitMenuCardSurface",
+    "owners": [
+      "Sources/FabricComponents/Forms/AppKitMenuCardSurface.swift"
+    ],
+    "call": "\\bAppKitMenuCardSurface\\.(?:install|draw)\\s*\\(",
+    "bypass": "\\b(?:enum|struct|class)\\s+\\w*AppKitMenuCardSurface\\s*[:{]"
+  },
+  {
+    "name": "CallMenuStatusRow",
+    "owners": [
+      "Sources/FabricComponents/Calls/CallMenuStatusRow.swift"
+    ],
+    "call": "\\bCallMenuStatusRow\\s*\\.\\s*item\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*CallMenuStatusRow\\s*:"
+  },
+  {
+    "name": "AboutIdentityView",
+    "owners": [
+      "Sources/FabricComponents/Forms/ReferenceWindowContent.swift"
+    ],
+    "call": "\\bAboutIdentityView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+AboutIdentityView\\s*[:{]"
+  },
+  {
+    "name": "VoiceWaveformLayout",
+    "owners": [
+      "Sources/FabricComponents/Messages/VoiceWaveformLayout.swift",
+      "Sources/FabricComponents/Design/VoiceWaveformMetrics.swift"
+    ],
+    "call": "\\bVoiceWaveformLayout\\.",
+    "bypass": "\\benum\\s+VoiceWaveformLayout\\b"
+  },
+  {
+    "name": "FormActivityViewport",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormActivityTable.swift"
+    ],
+    "call": "\\bFormActivityViewport\\s*\\{",
+    "bypass": "\\bstruct\\s+\\w*FormActivityViewport\\b"
+  },
+  {
+    "name": "SearchFileLeadView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchFileLeadView.swift"
+    ],
+    "call": "\\bSearchFileLeadView\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*SearchFileLeadView\\w*\\s*[:{]"
+  },
+  {
+    "name": "ReactionsPopoverPlacement",
+    "owners": [
+      "Sources/FabricComponents/Messages/ReactionsPopoverPlacement.swift"
+    ],
+    "call": "\\bReactionsPopoverPlacement\\s*\\.(?:fit|edge)\\s*\\(",
+    "bypass": "\\b(?:struct|enum)\\s+\\w*ReactionsPopoverPlacement\\b"
+  },
+  {
+    "name": "TranscriptLoadState",
+    "owners": [
+      "Sources/FabricComponents/Feedback/TranscriptLoadStateView.swift"
+    ],
+    "call": "\\bTranscriptLoadStateView\\s*\\(",
+    "bypass": "\\bclass\\s+TranscriptLoadStateView\\s*:"
+  },
+  {
+    "name": "MessageBodyExpandButton",
+    "owners": [
+      "Sources/FabricComponents/Messages/MessageBodyExpandButton.swift"
+    ],
+    "call": "\\bMessageBodyExpandButton\\s*\\(",
+    "bypass": "\\bclass\\s+MessageBodyExpandButton\\b"
+  },
+  {
+    "name": "FormFileChoice",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormFileChoice.swift"
+    ],
+    "call": "\\bFormFileChoice\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormFileChoice\\b"
+  },
+  {
+    "name": "UnreadGroupHeader",
+    "owners": [
+      "Sources/FabricComponents/Rows/UnreadGroupHeaderView.swift",
+      "Sources/FabricComponents/Design/UnreadGroupMetrics.swift"
+    ],
+    "call": "\\bUnreadGroupHeaderView\\s*\\(",
+    "bypass": "\\bclass\\s+\\w*UnreadGroupHeaderView\\s*:"
   }
 ]

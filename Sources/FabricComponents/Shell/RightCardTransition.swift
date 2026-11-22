@@ -184,6 +184,12 @@ private final class RightCardPicture: NSView {
 
     /// The installed card layout owns the pointer.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// A picture of the card is no stop of the key loop; the card's own controls are.
+    override var acceptsFirstResponder: Bool { false }
+
+    /// Tab passes over the picture while it stands in for the card.
+    override var canBecomeKeyView: Bool { false }
 }
 
 /// Clips an unscaled image to the divider while the conversation changes width.

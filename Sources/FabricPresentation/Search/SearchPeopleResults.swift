@@ -1,4 +1,5 @@
 internal import FabricCore
+package import FabricSearch
 internal import Foundation
 
 /// The results page's People kind over the one people source of search (`SearchPeopleSource`, the suggestions panel's
@@ -63,8 +64,8 @@ nonisolated package struct SearchPeopleResults: SearchResultsSource {
     }
 
     /// `inner`'s popover values.
-    package func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async -> [SearchFacetValue] {
-        await inner.values(of: facet, typed: typed, for: request)
+    package func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchFacetValue] {
+        try await inner.values(of: facet, typed: typed, for: request)
     }
 
     /// `inner`'s orders.
@@ -75,6 +76,11 @@ nonisolated package struct SearchPeopleResults: SearchResultsSource {
     /// `inner`'s filters.
     package func filters() async -> SearchHonouredFilters {
         await inner.filters()
+    }
+
+    /// The message source owns the eligible rooms and the ongoing server request.
+    package func olderMessages(_ query: SearchQuery, using pager: ServerSearchPager?) async -> SearchOlderPage {
+        await inner.olderMessages(query, using: pager)
     }
 
     /// The words people are looked up by: the query's words when it holds no filter (People lists no filtered search,

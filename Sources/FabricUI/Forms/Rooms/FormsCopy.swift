@@ -11,6 +11,55 @@ nonisolated package enum FormsCopy {
     /// A sheet's Save Changes while another save of the room's settings still runs: the sheet keeps what was typed.
     package static let anotherSaveRuns = "Another change to this room is still being saved. Save again in a moment."
 
+    /// The slow read of one named administration section.
+    package static func adminReading(_ title: String) -> String { "Reading \(title.lowercased())…" }
+    /// A read that confirms the section has no content.
+    package static let adminSectionEmpty = "Nothing to show here."
+    /// A supported administration section that could not be read.
+    package static let adminSectionUnavailable = "Fabric couldn't read these settings."
+
+    /// The row's tone stays neutral while an unban waits for membership to change.
+    package static let unbanPending = "Unbanning…"
+    /// The Banned People footer while the next page waits.
+    package static let moreBansPending = "Loading more…"
+    /// The Banned People footer if its existing cursor could not be read.
+    package static let moreBansUnavailable = "Fabric couldn’t load more banned people."
+
+    /// The member-only field looks up names and Matrix IDs.
+    package static let findRoleMember = "Find a room member"
+    /// The eligible roster is being read for this field.
+    package static let readingRoleMembers = "Looking for eligible members…"
+    /// The known roster has no match for the typed text.
+    package static let noEligibleRoleMember = "No eligible room members match."
+    /// A room's roster could not be read.
+    package static let roleMemberReadFailed = "Fabric couldn’t read the room members."
+
+    /// The policy presenting the starting role of a member.
+    package static let permissionDefaultRole = "Default Role"
+    /// The grouped event permissions for the room’s name and picture.
+    package static let permissionNameAndPhoto = "Change Name and Photo"
+    /// The grouped policy's role when its two event thresholds differ.
+    package static let mixedPermission = "Mixed"
+    /// The overview's first edit question.
+    package static let permissionPickerHelp = "Choose a permission to change."
+    /// Names both thresholds under a mixed policy.
+    package static func permissionNameAndPhotoDetail(name: String, photo: String) -> String {
+        "Name: \(name). Photo: \(photo)."
+    }
+
+    /// While the requested listing is being written and checked against the server's answer.
+    package static func changingDirectoryVisibility(_ listed: Bool) -> String {
+        listed ? "Listing this conversation…" : "Removing this conversation from the directory…"
+    }
+
+    /// The first directory listing read failed.
+    package static let listingReadFailed = "Fabric couldn't read this conversation's directory visibility."
+    /// The listing is being read again from its server.
+    package static let listingReading = "Reading directory visibility…"
+
+    /// The request ended but the latest listing could not be read.
+    package static let listingReadBackFailed = "Fabric couldn't confirm the latest directory visibility."
+
     /// The close ×'s label.
     package static let close = "Close"
     /// Cancel.
@@ -23,12 +72,28 @@ nonisolated package enum FormsCopy {
     package static let create = "Create"
     /// Create's label while the room is created.
     package static let creatingLabel = "Creating…"
+    /// The submitted room has an empty invitee list.
+    package static let noInviteesSubmitted = "No one will be invited."
     /// Done.
     package static let done = "Done"
     /// Add.
     package static let add = "Add"
     /// Save Changes.
     package static let saveChanges = "Save Changes"
+
+    /// A permission menu choice that opens an integer field.
+    package static let customLevelOption = "Custom…"
+    /// The question title and accessible name of a custom permission field.
+    package static let customLevelTitle = "Custom Level"
+    /// Why the confirmed level cannot be written again as a change.
+    package static let customLevelUnchanged = "Enter a different level to make a change."
+    /// Why a well-formed level cannot change this room or person.
+    package static let customLevelNotAllowed = "Your role does not allow this level."
+    /// The inclusive bounds of the permission field.
+    package static func customLevelBounds(_ range: ClosedRange<Int64>) -> String {
+        "Enter a whole number from \(range.lowerBound) to \(range.upperBound)."
+    }
+
     /// Shown while the selected room setting is written.
     package static let savingSettings = "Saving changes…"
     /// Try Again.
@@ -137,15 +202,37 @@ nonisolated package enum FormsCopy {
     }
 
     /// The line under a join rule (3.17.2's table).
-    package static func joinRuleLine(_ rule: FormJoinRule, space: String?) -> String {
+    package static func joinRuleLine(_ rule: FormJoinRule, space: String?, moreSpaces: Bool = false) -> String {
         switch rule {
         case .invite: "People join when someone invites them."
-        case .restricted: space.map { "Members of \($0) can join without an invitation." } ?? "Members of the space can join without an invitation."
+        case .restricted:
+            moreSpaces ? "Members of the selected spaces can join without an invitation." :
+                space.map { "Members of \($0) can join without an invitation." } ?? "Members of the space can join without an invitation."
         case .knock: "Anyone can ask to join."
-        case .knockRestricted: space.map { "Members of \($0) can join. Anyone else can ask." } ?? "Members of the space can join. Anyone else can ask."
+        case .knockRestricted:
+            moreSpaces ? "Members of the selected spaces can join. Anyone else can ask." :
+                space.map { "Members of \($0) can join. Anyone else can ask." } ?? "Members of the space can join. Anyone else can ask."
         case .public: "Anyone who finds it can join."
         }
     }
+
+    /// The first allowed space and, when more were chosen, the remaining count.
+    package static func allowedSpaces(_ names: [String]) -> String? {
+        guard let first = names.first else { return nil }
+        return names.count == 1 ? first : "\(first) and \(names.count - 1) More"
+    }
+
+    /// The scoped fallback on a server that cannot create a room with a space rule.
+    package static func spaceRuleUnavailable(_ server: String, space: String) -> String {
+        let server = server.isEmpty ? "This server" : server
+        return "\(server) can't create conversations that only members of \(space) can join."
+    }
+
+    /// The action beside the allow list.
+    package static let addAllowedSpace = "Add a space"
+
+    /// The action on one selected space.
+    package static func removeAllowedSpace(_ name: String) -> String { "Remove \(name)" }
 
     // MARK: Add People (3.17.3)
 
@@ -263,6 +350,11 @@ nonisolated package enum FormsCopy {
     package static func joinAllQuestion(count: Int, space: String) -> String {
         let rooms = count == 1 ? "1 room" : "\(count) rooms"
         return space.isEmpty ? "Join \(rooms)?" : "Join \(rooms) in \(space)?"
+    }
+
+    /// The footer's live count after the person confirms Join All.
+    package static func joiningRooms(remaining: Int) -> String {
+        remaining == 1 ? "Joining 1 more room…" : "Joining \(remaining) more rooms…"
     }
 
     /// Join All's card while the space's remaining pages load.

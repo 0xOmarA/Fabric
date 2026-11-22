@@ -92,8 +92,6 @@ package final class WindowDetails {
     var guestMessageAvailability: [UserId: Bool] = [:]
     /// People in an outstanding direct chat lookup.
     var guestMessageReads: Set<UserId> = []
-    /// How many bans Room Settings' Banned People lists: one page, and one more for each Show More.
-    var bannedLimit = BannedPeople.pageStep
     /// The number of the newest load of Room Settings' window cards, the only one that draws (`loadRoomAdmin`).
     var adminLoads = 0
     /// Runs when a load of Room Settings' window cards has read and before it draws, with its number: a test's way to
@@ -469,7 +467,12 @@ extension MainWindowController {
     private func membersFeed(
         of model: MemberListModel, room: RoomId, facts: DetailsRoomFacts, sheet: DetailsSheetController, session: AccountSession
     ) -> DetailsMembersFeed {
-        let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler, clock: parts.time.continuous) {
+        let requestClock = parts.echoClock
+        let requestStyle = RelativeTimeStyle(formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
+        let feed = DetailsMembersFeed(
+            model: model, facts: memberFacts(facts, in: session), scheduler: scheduler, clock: parts.time.continuous,
+            requestTime: { requestStyle.listTime(of: $0, now: TimeFormatter.date(of: requestClock.now())) }
+        ) {
             [weak self, weak sheet, weak session] rows in
             guard let self, let sheet, let session else {
                 return
@@ -792,7 +795,6 @@ extension MainWindowController {
         details.earlierOffer = nil
         details.watch = nil
         details.settingsWatch = nil
-        details.bannedLimit = BannedPeople.pageStep
         details.personPage = nil
         details.memberships.removeAll()
         details.guestMessageAvailability.removeAll()

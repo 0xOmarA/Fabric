@@ -46,8 +46,7 @@ struct GuestWindowCompositionTests {
         open.window.showRoomInfo()
         await open.commandsSettled()
         let roomInfo = (open.window.inspector.shown as? RoomInfoController)?.buttons
-        open.scene.transport.answer(
-            .get, "/_matrix/client/v3/profile/\(AppScene.alice.rawValue)", status: 200, body: #"{"displayname":"Example person"}"#)
+        open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice"}"#)
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
         let profile = PersonPanelProbe.offers(in: open.window)
@@ -157,7 +156,7 @@ struct GuestWindowCompositionTests {
         transport.answer(.post, "/_matrix/client/v3/rooms/!inv:fabric.test/leave", status: 200, body: "{}")
         await open.waitUntilOwned()
         open.session.show(invited, anchor: .liveEnd, thread: .main)
-        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.accept, .decline] }
+        await open.scene.settle { open.window.pane.standingBar?.shown.invitation != nil }
         let offered = open.window.pane.standingBar?.shown
 
         // Act

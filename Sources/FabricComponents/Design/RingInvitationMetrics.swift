@@ -18,6 +18,10 @@ nonisolated package enum RingInvitationMetrics {
     package static let typeSize: CGFloat = 15
     /// Maximum number of lines in the invitation.
     static let lineCount = 2
+    /// The label's vertical clearance around the measured invitation lines.
+    static let textVerticalPadding: CGFloat = 2
+    /// The native label's horizontal inset on each side.
+    static let textSidePadding: CGFloat = 2
     /// Height of a response button.
     static let buttonHeight: CGFloat = 34
     /// Minimum width of a response button.
@@ -30,6 +34,14 @@ nonisolated package enum RingInvitationMetrics {
     package static let anchorGap: CGFloat = 8
     /// The screen fallback's separation from the visible edges.
     package static let screenInset: CGFloat = 16
+
+    /// Distance the card travels up from its resting anchor on entry.
+    private static let slideDistance: CGFloat = 12
+
+    /// Reduce Motion fades in at the anchor without moving the card.
+    package static func entryOffset(reducingMotion: Bool) -> CGFloat {
+        reducingMotion ? 0 : -slideDistance
+    }
 
     /// Stacks the first column above the existing card anchor, filling another column when necessary.
     package static func stackOffset(slot: Int, height: CGFloat, towardLeading: Bool) -> CGPoint {

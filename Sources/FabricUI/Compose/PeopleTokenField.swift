@@ -74,6 +74,11 @@ nonisolated package struct PersonSuggestion: Sendable, Equatable {
         self.photo = photo
     }
 
+    /// A suggestion projected from a display name in the local member index.
+    package init(user: UserId, displayName: UserText?, showsUserID: Bool, photo: MxcUri?) {
+        self.init(user: user, name: displayName?.revealForDisplay(), showsUserID: showsUserID, photo: photo)
+    }
+
     /// Suggestions for `people` in order, the user ID shown for every person whose name another suggestion shares
     /// (3.17.1: "the user ID in 13 pt `metaText` only when two suggestions share a name").
     package static func list(_ people: [(UserId, String?)]) -> [PersonSuggestion] {
@@ -184,8 +189,8 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     package private(set) var tokens: [PersonToken] = []
     /// The text being typed: a field that takes a value set through Accessibility as an edit, into the field editor
     /// while the field has the keyboard (step 3 gives it the keyboard), so the editor never writes its old text back over
-    /// it (`AccessibleTextField`).
-    package let input = AccessibleTextField(string: "")
+    /// it (`AccessibleTextField`). Its text and placeholder draw on the field editor's line (`PeopleTokenInput`).
+    package let input = PeopleTokenInput(string: "")
     /// Called after the typed text changes.
     package var onTextChange: ((String) -> Void)?
     /// Called after a chip is added or removed.
@@ -388,20 +393,34 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
 
     /// The placeholder shows only while there are no chips.
     private func applyPlaceholder() {
-        input.placeholderAttributedString = ComposerAccessoryText.plain(
+        input.placeholder = ComposerAccessoryText.plain(
             tokens.isEmpty ? placeholder : "", font: FormKit.inputFont, ink: FabricColor.color(.placeholder))
     }
 
     /// The frames of the chips and the input for `width`, and the height they take.
     private func arrangement(for width: CGFloat) -> (frames: [CGRect], input: CGRect, height: CGFloat) {
         let placement = PeopleTokenLayout.arrange(
-            chipWidths: chips.map { $0.fittingSize.width }, editorTextWidth: input.attributedStringValue.size().width, in: width)
+            chipWidths: chips.map { $0.fittingSize.width }, editorTextWidth: input.attributedStringValue.size().width,
+            editorHeight: editorHeight, in: width)
         return (placement.chips, placement.field, placement.height)
+    }
+
+    /// The input's native single-line height for its font, so typing, the caret and the placeholder share one line.
+    private var editorHeight: CGFloat {
+        let unbounded = CGRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        return ceil(input.cell?.cellSize(forBounds: unbounded).height ?? PeopleTokenLayout.height)
     }
 
     /// The height of the chips' lines at the current width.
     override package var intrinsicContentSize: NSSize {
         NSSize(width: NSView.noIntrinsicMetric, height: arrangement(for: max(bounds.width, 1)).height)
+    }
+
+    /// Labels align to the first recipient line even when tokens wrap the editor to a later line.
+    override package var firstBaselineOffsetFromTop: CGFloat {
+        /// The editor's frame on the first line, before any chip.
+        let frame = PeopleTokenLayout.arrange(chipWidths: [], editorTextWidth: 0, editorHeight: editorHeight, in: bounds.width).field
+        return input.alignmentRect(forFrame: frame).minY + input.firstBaselineOffsetFromTop
     }
 
     /// The number of chip lines at the current width.
@@ -432,6 +451,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     package func controlTextDidChange(_ notification: Notification) {
         lastSelected = false
         needsLayout = true
+        input.needsDisplay = true
         onTextChange?(input.stringValue)
     }
 
@@ -749,5 +769,29 @@ package final class SuggestionRowView: NSView {
     override package func accessibilityPerformPress() -> Bool {
         onClick?()
         return onClick != nil
+    }
+}
+
+/// The To field's input: its prompt and resting text drawn on the field editor's line by the kit's cell
+/// (`EditorLineFieldCell`), so the 18 pt prompt never hangs above the caret, the typed text or the To label (A114).
+package final class PeopleTokenInput: AccessibleTextField {
+    /// The prompt shown while the field holds nothing, also while it has the keyboard.
+    package var placeholder: NSAttributedString {
+        get { (cell as? EditorLineFieldCell)?.prompt ?? EditorLineFieldCell.noPrompt }
+        set {
+            (cell as? EditorLineFieldCell)?.prompt = newValue
+            needsDisplay = true
+        }
+    }
+
+    /// The cell that draws on the field editor's line.
+    override package class var cellClass: AnyClass? {
+        get { EditorLineFieldCell.self }
+        set {}
+    }
+
+    /// VoiceOver and other assistive clients still read the prompt the field shows.
+    override package func accessibilityPlaceholderValue() -> String? {
+        placeholder.length > 0 ? placeholder.string : nil
     }
 }

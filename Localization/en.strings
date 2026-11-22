@@ -29,6 +29,10 @@
 /* Body of a notification for a message whose text is withheld or that cannot be shown yet. */
 "notificationNewMessage" = "New message";
 
+/* Subtitle of a group message notification when more than one Fabric account is signed in. */
+/* @args sender:user, account:text */
+"notificationGroupSenderAndAccount" = "%1$@ · %2$@";
+
 /* First line of a notification body for a message encrypted by another user's device (a bridge): the sender is not confirmed, and whose session carried the message. */
 /* @args owner:user */
 "notificationUnconfirmedSenderVia" = "Unconfirmed sender, via %1$@";
@@ -98,6 +102,13 @@
 /* Body of the summary notification of a room that has several unread messages. */
 /* @args room:user, count:int */
 "roomSummary" = "New messages in %1$@: %2$d";
+
+/* Body of a catch-up summary when some of the new messages mentioned the user. */
+/* @args room:user, count:int, mentions:int */
+"roomSummaryWithMentions" = "New messages in %1$@: %2$d, including %3$d mentions";
+
+/* Additional line of a catch-up summary when more messages may be in a gap. */
+"roomSummaryMoreMessages" = "More messages";
 
 /* Body of the notification for a request to verify another of the account's own devices. */
 "verificationRequestOwnDevice" = "Another of your devices wants to verify";
@@ -595,6 +606,9 @@
 /* The camera button while the camera is off. */
 "callCameraOn" = "Turn On Camera";
 
+/* Help for a call's camera control when local capture is unavailable. */
+"callCameraUnavailable" = "The camera is unavailable";
+
 /* The screen share control while no share runs; the wording of the Conversation menu's item. */
 "callShareScreen" = "Share My Screen";
 
@@ -624,6 +638,22 @@
 
 /* The microphone menu's one entry: calls use the Mac's default microphone. */
 "callDefaultMicrophone" = "System default microphone";
+
+/* The audio output heading in the call's native More menu. */
+"callSpeakerSection" = "Speaker";
+
+/* The call's audio output follows the system's current choice. */
+"callDefaultSpeaker" = "System default speaker";
+
+/* Where the microphone and speaker used by calls can be changed. */
+"callAudioSettings" = "Change audio devices in System Settings → Sound";
+
+/* The saved camera is absent, so System Default is in use for the next call. */
+"callSavedCameraDisconnected" = "Saved camera is disconnected";
+
+/* A qualifier for cameras with the same display name. */
+/* @args name:user, number:int */
+"callNumberedCamera" = "%1$@ (%2$d)";
 
 /* Tooltip and accessibility label of the microphone control's chevron, which opens the microphone menu. */
 "callChooseMicrophone" = "Choose Microphone";
@@ -805,6 +835,9 @@
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
 
+/* A late call result kept for the conversation that already has a call. */
+"callExistingInConversation" = "A call is already in progress in this conversation";
+
 /* Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere. */
 "callInviteUnreadable" = "Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices";
 
@@ -828,6 +861,9 @@
 
 /* The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed. */
 "callShareFailed" = "Couldn't share your screen";
+
+/* Start a screen-sharing call: the system picker could not open. */
+"callScreenPickerUnavailable" = "Couldn't open the screen picker";
 
 /* The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9). */
 "callCameraFailed" = "Couldn't turn on the camera";
@@ -1375,6 +1411,15 @@
 /* Help menu item that opens Fabric's help. */
 "menuFabricHelp" = "Fabric Help";
 
+/* The Conversation submenu that holds the favourite conversations and the first one after them. */
+"menuGoToFavourite" = "Go to Favourite";
+
+/* View menu submenu that switches between signed-in accounts. */
+"menuAccount" = "Account";
+
+/* Help menu item that opens the keyboard shortcut reference. */
+"menuKeyboardShortcuts" = "Keyboard Shortcuts";
+
 /* Help menu item that exports Fabric's logs. */
 "menuExportLogs" = "Export Logs…";
 
@@ -1456,11 +1501,45 @@
 /* The Mentions view's header in the list pane (DESIGN.md 3.5.6). */
 "mentionsHeader" = "Mentions";
 
+/* The Unreads view's heading: every conversation's unread messages, in Slack's words. */
+"unreadsHeader" = "All unreads";
+
+/* VoiceOver's name of the Unreads view's list. */
+"unreadsListLabel" = "Unread messages";
+
+/* The Unreads view's empty state: nothing is unread. */
+"unreadsEmptyTitle" = "You're all caught up";
+
+/* The line under the Unreads view's empty state. */
+"unreadsEmptyLine" = "Messages you haven't read show up here, grouped by conversation.";
+
+/* The Unreads view could not read the messages on this Mac. */
+"unreadsLocalReadFailed" = "Couldn't read your unread messages.";
+
+/* How many messages of a conversation are unread, beside its name in the Unreads view. */
+/* @args count:int */
+"unreadsGroupCount" = "%1$d new";
+
+/* The Unreads view's action that marks one conversation read, in Slack's words. */
+"unreadsMarkRead" = "Mark as read";
+
+/* The caret that collapses a conversation's group in the Unreads view. */
+"unreadsCollapse" = "Collapse";
+
+/* The caret that opens a collapsed conversation's group in the Unreads view. */
+"unreadsExpand" = "Expand";
+
+/* View menu item that shows every conversation's unread messages. */
+"menuAllUnreads" = "All Unreads";
+
 /* The Mentions view's empty state title (DESIGN.md 3.5.6). */
 "mentionsEmptyTitle" = "No Mentions";
 
 /* The Mentions view's empty state line (DESIGN.md 3.5.6). */
 "mentionsEmptyLine" = "Messages that mention you appear here.";
+
+/* The Mentions view while its first read of the mentions on this Mac has not answered. */
+"mentionsLoading" = "Loading mentions…";
 
 /* VoiceOver's name for the Mentions view's list. */
 "mentionsListLabel" = "Mentions";
@@ -1473,6 +1552,9 @@
 
 /* The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6). */
 "mentionsOlderNone" = "No older mentions.";
+
+/* Inline notice when the Mentions list cannot read older or current mentions stored on this Mac. */
+"mentionsLocalReadFailed" = "Mentions couldn't be read on this Mac.";
 
 /* The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6). */
 "mentionsOlderEncryptedUnread" = "Older encrypted messages are checked for mentions once this Mac can read them.";
@@ -1554,7 +1636,7 @@
 "menuPreviousConversation" = "Previous Conversation";
 
 /* Conversation menu item that opens the first conversation after the pinned ones. */
-"menuFirstUnpinned" = "First Unpinned";
+"menuFirstUnpinned" = "First Conversation After Favourites";
 
 /* Conversation menu item that asks for a date and shows the conversation there. */
 "menuJumpToDate" = "Jump to Date…";
@@ -1722,6 +1804,12 @@
 /* The line under Lock Account. */
 "serverAdminLockLine" = "A locked account can't be used until it's unlocked.";
 
+/* Progress while the server settles a confirmed suspension change. */
+"serverAdminUpdatingSuspension" = "Updating suspension…";
+
+/* Progress while the server settles a confirmed lock change. */
+"serverAdminUpdatingLock" = "Updating lock…";
+
 /* The caption over a person's sessions in Server Administration. */
 "serverAdminSessions" = "Sessions";
 
@@ -1742,8 +1830,24 @@
 /* The button that closes Server Administration. */
 "serverAdminDone" = "Done";
 
-/* What is said when the server refuses an administration read or change. */
-"serverAdminRefused" = "Your server refused this. Only its administrators can do it, and not to another administrator.";
+/* The footer when the selected account is offline. */
+"serverAdminOffline" = "You’re offline. Reconnect to administer this account.";
+
+/* The target of the refused request is another administrator. */
+/* @args name:user, server:text */
+"serverAdminOtherAdministrator" = "You can’t suspend or lock %1$@’s account. Administrators of %2$@ can’t act on each other’s accounts.";
+
+/* An administration permission check confirmed that the active account lost its grant. */
+/* @args server:text */
+"serverAdminLostAccess" = "You’re no longer an administrator of %1$@.";
+
+/* The administration endpoint could not find an active target account. */
+/* @args name:user, server:text */
+"serverAdminInactiveSubject" = "%1$@ doesn’t have an active account on %2$@.";
+
+/* A failed read that may be tried again in Server Administration. */
+/* @args name:user */
+"serverAdminReadFailed" = "Couldn’t load %1$@’s account.";
 
 /* What is said when the server does not offer an administration action. */
 "serverAdminNotOffered" = "Your server doesn't offer this.";
@@ -2296,6 +2400,9 @@
 /* Title of the Files tab's empty Photos & Videos segment. */
 "filesTabNoPhotos" = "No Photos";
 
+/* Title of the Files tab's empty Photos & Videos segment with no filter. */
+"filesTabNoPhotosOrVideos" = "No Photos or Videos";
+
 /* Body of the Files tab's empty Photos & Videos segment. */
 "filesTabNoPhotosBody" = "Photos and videos shared here appear here.";
 
@@ -2533,7 +2640,7 @@
 
 /* Conversation menu item that opens one of the first nine pinned conversations; the argument is its place. */
 /* @args number:int */
-"menuGoToPinned" = "Go to Pinned %1$d";
+"menuGoToPinned" = "Favourite %1$d";
 
 /* Conversation menu item that verifies the person of the conversation; the argument is their name. */
 /* @args name:user */
@@ -2607,6 +2714,13 @@
 "composerReplyNotSent" = "Your reply from a notification wasn't sent. It's here, ready to send.";
 /* The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to). */
 "composerForwardNoDestination" = "The message wasn't forwarded because none of your conversations can take it right now.";
+
+/* Forward retry when the selected conversation is no longer eligible. */
+"forwardDestinationUnavailable" = "The message wasn't forwarded because the selected conversation can't take it right now.";
+
+/* The existing explanation and the confirmed destination of a failed forward in the sidebar. */
+/* @args reason:text, destination:text */
+"forwardFailureWithDestination" = "%1$@ The destination was %2$@.";
 
 /* Button that sends an unknown slash command as ordinary text. */
 "composerSendAsText" = "Send as Text";
@@ -3346,6 +3460,18 @@
 /* Date divider label for the day before the current day (DESIGN C45). */
 "timelineYesterday" = "Yesterday";
 
+/* D51 date divider menu. Jump back one week. */
+"timelineDateLastWeek" = "Last Week";
+
+/* D51 date divider menu. Jump back one month. */
+"timelineDateLastMonth" = "Last Month";
+
+/* D51 date divider menu. Jump to the start of the conversation. */
+"timelineDateBeginning" = "The Very Beginning";
+
+/* D51 date divider menu. Choose the date with the calendar. */
+"timelineDateSpecificDay" = "Jump to a Specific Date…";
+
 /* Failure line under a message the server refused or never answered (DESIGN 3.12). */
 "timelineNotDelivered" = "Not delivered";
 
@@ -3601,6 +3727,9 @@
 
 /* The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2). */
 "timelineReasonIdentityChangedUnknown" = "Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.";
+
+/* Review Devices after the selected message's holders changed. */
+"timelineReviewDevicesChanged" = "The people this message is waiting for have changed. Check its current status before reviewing devices.";
 
 /* The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2). */
 /* @args person:user */
@@ -4490,6 +4619,9 @@
 /* The message menu's item that copies a link to the message, in Slack's sentence case (DESIGN.md C65). */
 "messageMenuCopyLink" = "Copy link";
 
+/* The message menu's item that marks the conversation unread from this message, in Slack's words and sentence case. */
+"messageMenuMarkUnread" = "Mark unread";
+
 /* The message menu's item that sends a copy of the message to a conversation the user chooses, Slack's words (DESIGN.md C65). */
 "messageMenuForward" = "Forward message…";
 
@@ -4542,7 +4674,7 @@
 "reactionPickerFlags" = "Flags";
 
 /* The delete confirmation's title, Slack's words (DESIGN.md C68, `message-actions/036`). */
-"deleteModalTitle" = "Delete message";
+"deleteModalTitle" = "Delete message?";
 
 /* The delete confirmation's sentence, Slack's words (DESIGN.md C68, `message-actions/036`). */
 "deleteModalSentence" = "Are you sure you want to delete this message? This cannot be undone.";
@@ -4571,6 +4703,9 @@
 
 /* The More actions menu's last row while it reads who has seen the message, before the count is known (owner 2026-11-08). */
 "actionsMenuSeenByReading" = "Seen by";
+
+/* The same disabled Seen by row after reading the message's receipts fails (DESIGN 3.10, C-114). */
+"actionsMenuSeenByUnavailable" = "Read receipts unavailable";
 
 /* The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08). */
 "actionsMenuNotSeenYet" = "Not seen yet";
@@ -4610,6 +4745,9 @@
 
 /* Message action: reply. */
 "actionReply" = "Reply";
+
+/* Message action: mark the conversation unread from this message, the New line above it, until it is read again. */
+"actionMarkUnreadFromHere" = "Mark Unread from Here";
 
 /* Message action: add a reaction. */
 "actionReact" = "React";
@@ -4661,6 +4799,9 @@
 
 /* Room list line while the account's rooms are first being loaded. */
 "roomListLoading" = "Loading rooms…";
+
+/* The sidebar's conversation list when its first read of the conversations on this Mac failed; Try Again reads it again. */
+"roomListReadFailed" = "Conversations couldn't be loaded.";
 
 /* Room list section of pending invitations and requests to join (DESIGN.md 3.4.3). */
 "listSectionInvitations" = "Invitations";
@@ -4739,6 +4880,18 @@
 /* VoiceOver label of the list's capsule while the unread mentions lie above the visible rows. */
 "a11yUnreadMentionsAbove" = "Unread mentions above";
 
+/* Part of a conversation row's VoiceOver label while it holds an unsent draft (C-241). */
+"a11yRoomDraft" = "draft";
+
+/* The list's capsule while unread conversations, none of them with a mention, lie out of view (C-421, Slack's "Unread messages"). */
+"listUnreadMessages" = "Unread messages";
+
+/* VoiceOver label of the list's capsule while unread conversations without a mention lie below the visible rows. */
+"a11yUnreadMessagesBelow" = "Unread messages below";
+
+/* VoiceOver label of the list's capsule while unread conversations without a mention lie above the visible rows. */
+"a11yUnreadMessagesAbove" = "Unread messages above";
+
 /* List status line while Fabric catches up with what happened while it was away. */
 "listCatchingUp" = "Updating…";
 
@@ -4791,6 +4944,9 @@
 
 /* Accessibility label of the spaces rail. */
 "spacesRailLabel" = "Spaces";
+
+/* What VoiceOver reads for the placeholder tiles of the spaces rail while its first read has not answered. */
+"spacesRailLoading" = "Loading spaces…";
 
 /* Accessibility label of a room's member list. */
 "memberListLabel" = "Members";
@@ -5206,6 +5362,15 @@
 /* Sentence under the title of an empty results page while older history is still downloading. */
 "searchPageNothingYetHint" = "More results will appear as older messages finish downloading.";
 
+/* Title after an incomplete message search returns no results. */
+"searchPagePartialEmpty" = "No matches in the history searched";
+
+/* Sentence explaining the coverage of an incomplete message search. */
+"searchPagePartialEmptyHint" = "Search checked the messages available on this Mac. Some history hasn't been searched.";
+
+/* Why the explicit server search action is unavailable while the account is offline. */
+"searchPageOlderOffline" = "Go online to search older messages on the server.";
+
 /* Results page when a person filter names nobody (S7). */
 /* @args name:user */
 "searchPageNoPerson" = "No person named “%1$@”";
@@ -5253,6 +5418,9 @@
 
 /* Marker after an edited message on a result card. */
 "searchPageEdited" = "(edited)";
+
+/* Quiet mark after the last word of a message edited in place, in the conversation and its thread. */
+"timelineEdited" = "(edited)";
 
 /* Link after the two file cards of a result card when it has more files. */
 /* @args count:int */
@@ -5612,6 +5780,12 @@
 /* @args destination:text */
 "designToastForwarded" = "Forwarded to %1$@";
 
+/* Confirms a successful withdrawal after leaving the pending join request (DESIGN.md C70). */
+"designToastJoinRequestWithdrawn" = "Join request withdrawn";
+
+/* Confirms that the server took a declined invitation, after its room leaves the window (DESIGN.md C70). */
+"designToastInvitationDeclined" = "Invitation declined";
+
 /* The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page). */
 "designLockedHeadline" = "Your Account Is Locked";
 
@@ -5637,6 +5811,12 @@
 
 /* Dock menu item that opens the Mentions view; with several accounts it is a submenu of the accounts (DESIGN.md 3.28.2). */
 "dockShowAllMentions" = "Show All Mentions";
+
+/* The second line of a locked account in the Dock's Show All Mentions submenu, under its user ID (DESIGN.md 3.28.2). */
+"dockAccountLocked" = "Locked";
+
+/* The second line of an account whose store can't be read now, in the Dock's Show All Mentions submenu (DESIGN.md 3.28.2). */
+"dockAccountUnreadable" = "Can't be read right now";
 
 /* What VoiceOver adds after a Dock menu item that opens a submenu (DESIGN.md 3.28.3). */
 "dockSubmenuAnnouncement" = "menu";
@@ -6331,6 +6511,24 @@
 /* Members tab: the line under a pending invitation by email in the Invited group. */
 "detailsInvitedByEmail" = "Invited by email";
 
+/* The pending status when a third-party invitation has no readable inviter name. */
+"detailsPendingInvitation" = "Invitation pending";
+
+/* The Members row for an invitation whose inviter is known. */
+/* @args name:user */
+"detailsPendingInvitationBy" = "Pending · Invited by %1$@";
+
+/* The spoken first line of a member's request to join. */
+/* @args name:user */
+"detailsMemberAskedToJoin" = "%1$@ asked to join";
+
+/* The reason a person included in their request to join. */
+/* @args reason:user */
+"detailsMemberRequestReason" = "Reason: %1$@";
+
+/* The Members action while its invitation revocation awaits the server. */
+"detailsRevokingInvitation" = "Revoking…";
+
 /* Members tab: the button that revokes a pending invitation by email. */
 "detailsRevokeInvite" = "Revoke";
 
@@ -6338,8 +6536,9 @@
 /* @args name:text */
 "detailsRevokeInviteOf" = "Revoke the invitation of %1$@";
 
-/* The alert when a pending invitation by email could not be revoked. */
-"detailsRevokeInviteFailed" = "Fabric couldn't revoke this invitation.";
+/* The refusal to revoke a pending invitation shown by its display name. */
+/* @args name:user */
+"detailsRevokeInviteFailed" = "Fabric couldn't revoke the invitation for %1$@.";
 
 /* New Room: why the room was not created when its email invitees could not be looked up or invited. */
 "newRoomEmailInviteesUnavailable" = "Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them.";
@@ -6423,6 +6622,10 @@
 "settingsAnimatedImagesOn" = "On";
 /* Animation choice that keeps images still until played. */
 "settingsAnimatedImagesOff" = "Off";
+/* Under the animation choice while it follows the Mac and the Mac plays animated images. */
+"settingsAnimatedImagesSystemPlays" = "Animated images play now: Auto-play animated images is on in System Settings › Accessibility › Display.";
+/* Under the animation choice while it follows the Mac and the Mac keeps animated images still. */
+"settingsAnimatedImagesSystemStill" = "Animated images stay still now: Auto-play animated images is off in System Settings › Accessibility › Display.";
 
 /* The Settings pane list's row and pane title for messages and media. */
 "settingsPaneMessagesAndMedia" = "Messages & media";
@@ -6469,6 +6672,9 @@
 /* Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself. */
 /* @args megabytes:int */
 "settingsDownloadUpTo" = "Up to %1$d MB";
+
+/* Settings › Messages & Media: progress after the user confirms clearing downloaded files. */
+"settingsMediaCacheClearing" = "Clearing the media cache…";
 
 /* Settings › Messages & Media: the media cache line while its size is measured. */
 "settingsMediaCacheMeasuring" = "Measuring the media cache…";
@@ -6848,13 +7054,12 @@
 /* @args count:int */
 "pollChooseUpTo" = "Choose up to %1$d";
 
-/* The footer of an open poll: how many people voted. */
+/* The results footer: how many people voted. */
 /* @args count:int */
 "pollVoteCount" = "%1$d votes";
 
-/* The footer of an ended poll: how many people voted. */
-/* @args count:int */
-"pollEndedVoteCount" = "Poll ended · %1$d votes";
+/* The closed status under a finished poll's question. */
+"pollEnded" = "Poll ended";
 
 /* The footer of an open poll whose results are hidden until it ends (an undisclosed poll). */
 "pollResultsWhenEnded" = "Results show when the poll ends";
@@ -6873,6 +7078,15 @@
 
 /* The title of the popover listing a poll's voters. */
 "pollDetailsTitle" = "Poll Details";
+
+/* The Poll Details popover's progress after the loading grace. */
+"pollDetailsLoading" = "Loading votes…";
+
+/* The result when the store currently has no tally for the selected message. */
+"pollDetailsEmpty" = "Vote details aren't available yet.";
+
+/* A local read failed while opening the Poll Details popover. */
+"pollDetailsFailed" = "Couldn't load vote details.";
 
 /* The last group of a poll's Poll Details: the conversation's members who have not voted. */
 "pollDetailsNoVotes" = "No Votes";

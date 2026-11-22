@@ -176,7 +176,13 @@ extension MainWindowController {
             if case .existing = await links.directChat(with: user) { true } else { false }
         }
         field.focusEntered = { [weak self] previous in
-            self?.noteSearchFocus(from: previous)
+            guard let self else { return }
+            if let search = self.search, search.isOpen { search.page.closePopover() }
+            noteSearchFocus(from: previous)
+        }
+        field.onTextEdit = { [weak self] in
+            guard let search = self?.search, search.isOpen else { return }
+            search.page.closePopover()
         }
         field.onSubmit = { [weak self] text in
             self?.openSearch(text)
@@ -222,11 +228,16 @@ extension MainWindowController {
         let echo = parts.echoClock
         let now: @Sendable () -> Date = { TimeFormatter.date(of: echo.now()) }
         let resolver = surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: now)
+        let server: ServerSearchSession? = if session.capabilities.availability(of: .serverSearch) == .offered {
+            ServerSearchSession(readers: surface.readers, source: surface.serverSearch, plaintext: DecryptedPayloadSearchSource())
+        } else {
+            nil
+        }
         return SeamResultsSource(
             search: surface.messageSearch, resolver: resolver, directory: surface.searches.directory, readers: surface.readers,
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), locale: locale,
             title: { RoomListText.title($0, locale: locale) },
-            dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) })
+            dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) }, server: server)
     }
 
     /// What the owner's order's suggestions panel reads for `session` (3.6.2): the directories behind the
@@ -382,6 +393,7 @@ extension MainWindowController {
         guard let session, let search else {
             return
         }
+        search.page.closePopover()
         if !search.isOpen {
             search.parked = nil
             search.landing = nil

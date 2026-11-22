@@ -508,9 +508,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let collapsed = rows + [.poll(fields: fields, viewport: 0)]
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: collapsed, chipRows: chipRows) + ComposerLayout.lineHeight
             let viewport = ComposerPollChoiceList.viewportHeight(
-                fields: fields, target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed)
-            let fullHeight = ComposerPollChoiceList.contentHeight(fields: fields)
-            rows.append(.poll(fields: fields, viewport: viewport < fullHeight ? viewport : nil))
+                target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed)
+            rows.append(.poll(fields: fields, viewport: viewport))
         } else if formattingShown {
             // The poll editor hides the tools, Aa's bar with them (C44).
             rows.append(.formatting)
@@ -799,26 +798,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return ComposerMeasure(glassHeight: height.glass, textHeight: ComposerLayout.lineHeight, chipRows: chipRows)
         }
         statistics.textMeasures &+= 1
-        if !ComposerInlineCode.ranges(in: text, paragraph: NSRange(location: 0, length: text.length)).isEmpty {
-            let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
-            let minimum = ComposerLayout.lineHeight
-            let available = max(cardHeight * ComposerLayout.capShare - fixed, minimum)
-            let textHeight = min(max(view.laidOutHeight(width: textWidth).rounded(.up), minimum), available)
-            return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, chipRows: chipRows)
-        }
-        let lines = Self.lines(of: text, width: textWidth)
-        let height = ComposerLayout.glassHeight(lines: lines, fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
-        return ComposerMeasure(glassHeight: height.glass, textHeight: CGFloat(height.visibleLines) * ComposerLayout.lineHeight, chipRows: chipRows)
-    }
-
-    /// The 22 pt lines `text` takes at `width`.
-    private static func lines(of text: NSAttributedString, width: CGFloat) -> Int {
-        guard text.length > 0, width > 0 else {
-            return 1
-        }
-        let height = text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
-        let trailingBreak = text.string.last?.isNewline == true ? 1 : 0
-        return max(Int((height / ComposerLayout.lineHeight - 0.01).rounded(.up)) + trailingBreak, 1)
+        let height = ComposerLayout.glassHeight(
+            lineBottoms: view.lineBottoms(width: textWidth), fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
+        let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
+        return ComposerMeasure(glassHeight: height.glass, textHeight: height.glass - fixed, chipRows: chipRows)
     }
 
     /// Places the glass, its content and the strip.

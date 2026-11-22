@@ -49,7 +49,7 @@ package enum UnreadStart {
         guard let counted = try mainRow(room, in: snapshot), counted.tally.unread > 0 else {
             return nil
         }
-        let walk = try ScopeWalk.prepare(room: room, account: account, in: snapshot)
+        let walk = try ScopeWalk.prepare(room: room, account: account, markedUnread: .honoured, in: snapshot)
         guard let main = walk.main else {
             return nil
         }
@@ -83,6 +83,50 @@ package enum UnreadStart {
             }
             guard let last = page.last, page.count == MainItemsAfterQuery.pageSize else {
                 return nil
+            }
+            page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, last.key))
+        }
+    }
+
+    /// The unread messages of `room`'s main timeline for `account`, oldest first, at most `limit` of them (the Unreads
+    /// view): the events after the read position that the count counts, by the same position and rules as the New line
+    /// and the sidebar's number, so the view lists exactly what they say is unread. Empty when nothing is unread.
+    package static func unreadEvents(room: RoomNid, roomId: RoomId, account: UserId, limit: Int, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> [EventId]
+    {
+        guard limit > 0, let counted = try mainRow(room, in: snapshot), counted.tally.unread > 0 else {
+            return []
+        }
+        let walk = try ScopeWalk.prepare(room: room, account: account, markedUnread: .honoured, in: snapshot)
+        guard let main = walk.main else {
+            return []
+        }
+        // Where no term marks a position, every stored event the count counts is unread, as Jump to First Unread reads it.
+        let after: OrderKey
+        switch try ReadPosition.indexed(walk, in: snapshot) {
+        case .at(let at): after = at.key
+        case .beforeEverything: after = OrderKey(major: .min)
+        }
+        let facts = try AccountCountingFacts.read(account: account, in: snapshot)
+        let rules = try UnreadRules.prepare(
+            room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: snapshot),
+            facts: facts, plaintext: DecryptedRelationPlaintext(), in: snapshot)
+        var found: [EventId] = []
+        var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, after))
+        while true {
+            for item in page {
+                guard case .event(let event) = item.content, event.thread == .main, case .counted = try rules.counts(event, in: snapshot),
+                    case .interned(let id) = try snapshot.identifier(of: event.nid)
+                else {
+                    continue
+                }
+                found.append(id)
+                if found.count == limit {
+                    return found
+                }
+            }
+            guard let last = page.last, page.count == MainItemsAfterQuery.pageSize else {
+                return found
             }
             page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, last.key))
         }
@@ -154,6 +198,9 @@ extension ReadPosition {
     /// timeline after them, one read of the `event_room_sender` index.
     static func indexed(_ walk: ScopeWalk, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReadPositionResult {
         let bound = walk.bound(for: .main)
+        if walk.marked != nil, let bound {
+            return .at(bound)
+        }
         guard let main = walk.main, let own = walk.own else {
             return bound.map(ReadPositionResult.at) ?? .beforeEverything
         }

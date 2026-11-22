@@ -24,6 +24,25 @@ struct CallWindowLookTests {
         return (CallWindowController(room: facts.room, callViewController: controller) { _ in }, actions)
     }
 
+    /// Remote video stays live when the local device cannot send, even if the call negotiated a local track.
+    @Test func unavailableCameraShowsOffWhileRemoteVideoStaysLive() {
+        // Arrange
+        let streams = CallMediaFacts(negotiated: Self.offered, cameraTrack: true, remoteCamera: true, cameraUnavailable: true)
+        var available = streams
+        available.cameraUnavailable = false
+
+        // Act
+        let unavailable = CallWindowContent(.test(.connected(.good), camera: .unmuted, streams: streams))
+        let sendingWithoutPreview = CallWindowContent(.test(.connected(.good), camera: .unmuted, streams: available))
+
+        // Assert
+        #expect(unavailable.state(of: .camera)?.availability == .unavailable(.cameraUnavailable))
+        #expect(unavailable.state(of: .camera)?.reading == .off)
+        #expect(!unavailable.tiles.contains(.selfCamera) && unavailable.stage == .camera)
+        #expect(sendingWithoutPreview.state(of: .camera)?.reading == .on)
+        #expect(sendingWithoutPreview.tiles.contains(.selfCamera))
+    }
+
     /// On is Slack's near-white `callControlOn` fill under the dark glyph, off is the translucent `callControlOff` fill
     /// under the white glyph; held, each keeps the look of its state, on with its fill dimmed and off with its glyph in
     /// `disabledGlyph`: the microphone live, the camera off, a share running, and then the same row held.
@@ -49,10 +68,28 @@ struct CallWindowLookTests {
 
         // Assert
         #expect(live.map { $0?.fill } == [on, off, on])
-        #expect(live.map { $0?.ink } == [onInk, primaryInk, onInk])
+        let appearance = controller.view.effectiveAppearance
+        #expect(Self.resolved(live.map { $0?.ink }, in: appearance) == Self.resolved([.callControlOnGlyph, .onPrimary, .callControlOnGlyph], in: appearance))
         #expect(held.map { $0?.fill == on } == [false, false, false])
         #expect(held.map { $0?.fill == off } == [false, true, false])
-        #expect(held.map { $0?.ink } == [onInk, disabledInk, onInk])
+        #expect(Self.resolved(held.map { $0?.ink }, in: appearance) == Self.resolved([.callControlOnGlyph, .disabledGlyph, .callControlOnGlyph], in: appearance))
+    }
+
+    /// `colours` as sRGB components in `appearance`, where a dynamic colour resolves as it draws there.
+    static func resolved(_ colours: [NSColor?], in appearance: NSAppearance) -> [[Int]] {
+        var values: [[Int]] = []
+        appearance.performAsCurrentDrawingAppearance {
+            values = colours.map { colour in
+                guard let rgb = colour?.usingColorSpace(.sRGB) else { return [] }
+                return [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent].map { Int(($0 * 255).rounded()) }
+            }
+        }
+        return values
+    }
+
+    /// The roles' colours in sRGB components in `appearance`.
+    static func resolved(_ roles: [ColourRole], in appearance: NSAppearance) -> [[Int]] {
+        resolved(roles.map { FabricColor.color($0) }, in: appearance)
     }
 
     /// The large window's row is Slack's (`huddles/013`): 47 pt rounded squares 9 pt apart in a 60 pt band, 4 pt above
@@ -223,7 +260,7 @@ struct CallWindowLookTests {
             "\u{2068}Alice\u{2069} is inviting you to a voice call \u{00B7} Work", "\u{2068}Alice\u{2069} is inviting you to a video call",
         ])
         #expect(mirrors.map(\.text) == [
-            "Video call from \u{2068}Alice\u{2069}", "Screen sharing from \u{2068}Alice\u{2069}", "Voice call from \u{2068}Alice\u{2069}",
+            "Video call from \u{2068}Alice\u{2069}", "Screen sharing from \u{2068}Alice\u{2069}", "Voice call from \u{2068}Alice\u{2069} \u{00B7} Work",
             "Video call from \u{2068}Alice\u{2069}",
         ])
         #expect(RingKind.screenSharing.acceptSymbol == .headphones && RingKind.video.acceptSymbol == .headphones)

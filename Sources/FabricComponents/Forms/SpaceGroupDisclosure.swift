@@ -16,15 +16,23 @@ open class SpaceGroupDisclosure: NSView {
     private let focusRing: NSView
     /// Resolves the hover ink when the group moves between appearances.
     private let hoverInk: (NSAppearance) -> NSColor
+    /// Resolves the held fill when the group moves between appearances.
+    private let pressedInk: (NSAppearance) -> NSColor?
+    /// Remembers the pointer press until release or until it leaves the target.
+    private var pointerPress = ClickRelease()
     /// Whether the page currently puts hover over the header.
     package private(set) var isHovered = false
 
     /// Installs the grouped label content and its focus treatment.
-    package init(title: String, row: NSView, collapsed: Bool, focusRing: NSView, hoverInk: @escaping (NSAppearance) -> NSColor) {
+    package init(
+        title: String, row: NSView, collapsed: Bool, focusRing: NSView, hoverInk: @escaping (NSAppearance) -> NSColor,
+        pressedInk: @escaping (NSAppearance) -> NSColor?
+    ) {
         self.title = title
         self.isCollapsed = collapsed
         self.focusRing = focusRing
         self.hoverInk = hoverInk
+        self.pressedInk = pressedInk
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
@@ -105,23 +113,44 @@ open class SpaceGroupDisclosure: NSView {
     open func showHover(_ on: Bool) {
         guard on != isHovered else { return }
         isHovered = on
-        applyHover()
+        applyPointerFill()
     }
 
     /// Refreshes the hover colour in the new appearance.
     override public func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        applyHover()
+        applyPointerFill()
     }
 
-    /// Draws the hover pill only while it is active.
-    private func applyHover() {
-        layer?.backgroundColor = isHovered ? hoverInk(effectiveAppearance).cgColor : nil
+    /// Gives the held fill priority over hover while a click can still complete.
+    private func applyPointerFill() {
+        let ink = pointerPress.pressed ? pressedInk(effectiveAppearance) : (isHovered ? hoverInk(effectiveAppearance) : nil)
+        layer?.backgroundColor = ink?.cgColor
     }
 
-    /// A press toggles the group.
+    /// The click starts without changing the expanded state.
     override public func mouseDown(with event: NSEvent) {
-        onClick?()
+        pointerPress.press(inside: onClick != nil && contains(event))
+        applyPointerFill()
+    }
+
+    /// Dragging out cancels this click even if the pointer later returns.
+    override public func mouseDragged(with event: NSEvent) {
+        guard pointerPress.pressed && !contains(event) else { return }
+        pointerPress.press(inside: false)
+        applyPointerFill()
+    }
+
+    /// Activates the disclosure only when an eligible click ends inside the header.
+    override public func mouseUp(with event: NSEvent) {
+        let activated = pointerPress.release(inside: contains(event))
+        applyPointerFill()
+        if activated { onClick?() }
+    }
+
+    /// Maps the pointer event to the whole header's target.
+    private func contains(_ event: NSEvent) -> Bool {
+        bounds.contains(convert(event.locationInWindow, from: nil))
     }
 
     /// VoiceOver's press invokes the same change.

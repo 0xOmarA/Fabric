@@ -63,6 +63,30 @@ struct SearchPanelWindowTests {
         return panel.headerViews.map { SearchPanelWords.header($0.header) } + panel.noticeViews.map(\.words.stringValue) + rows
     }
 
+    /// A header tab chosen while the panel is open and unsubmitted, as an Accessibility press chooses one without moving
+    /// the keyboard, closes the panel and takes the keyboard out of the field; the typed text stays (C-366).
+    @Test func choosingATabClosesTheUnsubmittedPanel() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch()
+        await Self.type("budget", open, field)
+        let openBefore = !field.driver.panel.isHidden && field.focused
+        let tab = try #require([HeaderTab.threads, .pins, .files].first { open.window.header.shows($0) })
+
+        // Act
+        open.window.header.select(tab)
+        await field.driver.settled()
+        await open.scene.settled {}
+        let hidden = field.driver.panel.isHidden
+        let focused = field.focused
+        let text = field.field.stringValue
+        await open.close()
+
+        // Assert
+        #expect(openBefore)
+        #expect(hidden && !focused)
+        #expect(text == "budget")
+    }
+
     /// The focused, empty panel shows recent searches, recent conversations and keyboard hints.
     @Test func focusedEmptyPanelShowsRecentSearchesAndHints() async throws {
         // Arrange
@@ -359,10 +383,11 @@ struct SearchPanelWindowTests {
         let parts = (rows as [NSView]) + remove + clear
         let taking = parts.filter { $0.acceptsFirstMouse(for: nil) }.map { String(describing: Swift.type(of: $0)) }
         let hits = panel.rowViews.compactMap { row in row.hitTest(CGPoint(x: row.frame.minX + 40, y: row.frame.minY + 10)) }
+        let rows = panel.rowViews.count
         await open.close()
 
         // Assert
-        #expect(remove.count == 1 && clear.count == 1)
+        #expect(rows >= 2 && parts.count > rows * 2, "\(rows) rows, \(parts.count) parts: every row, its cross and Clear")
         #expect(taking.isEmpty, "\(taking)")
         #expect(hits.allSatisfy { !$0.acceptsFirstMouse(for: nil) })
     }

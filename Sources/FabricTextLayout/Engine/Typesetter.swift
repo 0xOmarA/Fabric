@@ -27,6 +27,8 @@ enum Typesetter {
                 stack.reserve(metrics.ruleHeight)
             case .text, .listItem, .tableRow:
                 lines(of: paragraph, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.lineHeight, into: &stack)
+            case .emojiOnly:
+                lines(of: paragraph, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.largeEmojiLineHeight, into: &stack)
             case .code:
                 // Slack's code box: 8 pt of padding inside its edge on every side; the paragraph's indent holds the
                 // leading one, the wrap width leaves the trailing one, and the paragraph's own height the top and bottom.
@@ -73,7 +75,8 @@ enum Typesetter {
                 case .leftToRight: indent
                 case .rightToLeft: max(Double(CTLineGetPenOffsetForFlush(shaped.line, 1, available)), 0)
                 }
-            stack.add(shaped.line, x: x, range: boundaries.snap(start..<lineEnd), lineHeight: lineHeight, offsets: shaped.offsets)
+            stack.add(shaped.line, x: x, range: boundaries.snap(start..<lineEnd), lineHeight: lineHeight,
+                      exactHeight: paragraph.format.role == .emojiOnly, offsets: shaped.offsets)
             start = lineEnd
         }
     }
@@ -126,12 +129,14 @@ private struct LineStack {
     /// Adds a line whose leading edge is at `x` below the content so far. A line shorter than `lineHeight` takes that
     /// height with the difference split evenly above and below its glyphs, as a CSS line height centres the text in
     /// its line box (Slack's 15 pt body on a 22 pt line).
-    mutating func add(_ line: CTLine, x: Double, range: TextRange, lineHeight: Double, offsets: LineTextOffsets?) {
+    mutating func add(_ line: CTLine, x: Double, range: TextRange, lineHeight: Double, exactHeight: Bool, offsets: LineTextOffsets?) {
         let metrics = CoreTextBridge.metrics(of: line)
         /// Whether the line contains at least one chip edge.
         let hasCode = offsets?.hasSpacer(in: line) ?? false
         /// The extra room above and below the line's typographic bounds.
-        let extra = max(lineHeight - metrics.height, hasCode ? 2 * (InlineCodeLayout.topPadding + InlineCodeLayout.border + InlineCodeLayout.lineClearance) : 0)
+        let reserved = lineHeight - metrics.height
+        let extra = exactHeight ? reserved
+            : max(reserved, hasCode ? 2 * (InlineCodeLayout.topPadding + InlineCodeLayout.border + InlineCodeLayout.lineClearance) : 0)
         lines.append(PreparedLine(
             line: line, origin: LayoutPoint(x: x, y: y + extra / 2 + metrics.ascent), range: range, metrics: metrics, padding: extra, offsets: offsets))
         y += metrics.height + extra

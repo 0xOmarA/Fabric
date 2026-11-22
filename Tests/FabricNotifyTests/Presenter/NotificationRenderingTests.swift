@@ -1,6 +1,7 @@
 import FabricCore
 @testable import FabricNotify
 import FabricRichText
+import FabricStore
 import FabricStringsBase
 import FabricSync
 import FabricVoIP
@@ -173,15 +174,14 @@ struct NotificationRenderingTests {
         #expect(rendered["translated"]?[12].body != baseline[12].body)
     }
 
-    /// The privacy table's titles: a group room titles with the room and subtitles with the sender, a two-member
-    /// room titles with the sender, texts naming no room title "Fabric", and user text arrives isolated and intact.
-    @Test func titlesFollowTheRoomShapeAndUserTextIsAnArgument() {
+    /// The privacy table's titles follow the account's conversation kind and isolate every supplied name.
+    @Test func titlesFollowTheConversationKindAndUserTextIsAnArgument() {
         // Arrange
         let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
 
         // Act
         let group = renderer.render(Self.texts[0])
-        let direct = renderer.render(Self.texts[1])
+        let direct = renderer.render(Self.texts[1], accountForSubtitle: nil, isDirect: true)
         let activity = renderer.render(.activity(Self.me))
         let health = renderer.render(.accountPaused(Self.me))
 
@@ -196,5 +196,72 @@ struct NotificationRenderingTests {
         #expect(activity.body == "New activity")
         #expect(health.title == "Fabric")
         #expect(health.body == "Fabric can't deliver new messages for \u{2068}@me:example.org\u{2069}. Open Fabric to fix this.")
+    }
+
+    /// The system summary keeps the mention subtotal and incomplete history independent, and honours private previews.
+    @Test(arguments: NotificationPrivacy.allCases)
+    func catchUpShowsMentionsAndUnfilledHistoryAtVisiblePrivacy(_ privacy: NotificationPrivacy) throws {
+        // Arrange
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let roomNid = try RoomNid(7)
+        let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
+        let builder = NotificationContentBuilder(account: account, user: Self.me.user, storeTag: try StoreTag("a1b2c3d4"), privacy: privacy, vocabulary: words)
+        let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
+        let counts = [
+            SummaryCount(messages: 8, mentions: 3, more: .unfilledGap),
+            SummaryCount(messages: 8, mentions: 1, more: .none),
+            SummaryCount(messages: 8, mentions: 0, more: .unfilledGap),
+            SummaryCount(messages: 8, mentions: 0, more: .none),
+        ]
+
+        // Act
+        let requests = try counts.map { try builder.summary(room: Self.lounge, roomNid: roomNid, generation: 1, count: $0) }
+        let rendered = requests.map { renderer.render($0.text) }
+
+        // Assert
+        #expect(requests.allSatisfy { $0.sound == .none && $0.interruption == .passive })
+        switch privacy {
+        case .hidden:
+            #expect(rendered.allSatisfy { $0.title == "Fabric" && $0.subtitle == nil && $0.body == "New activity" })
+        case .full, .senderOnly:
+            let headline = "New messages in \u{2068}Lounge\u{2069}: 8"
+            #expect(rendered.allSatisfy { $0.title == "\u{2068}Lounge\u{2069}" && $0.subtitle == nil })
+            #expect(rendered.map(\.body) == [
+                headline + ", including 3 mentions\nMore messages", headline + ", including 1 mention",
+                headline + "\nMore messages", headline,
+            ])
+        }
+    }
+
+    /// Account qualifiers distinguish otherwise identical message subtitles at either visible privacy level.
+    @Test(arguments: NotificationPrivacy.allCases)
+    func messageSubtitlesIdentifyTheAccountWhileHiddenPreviewsStayGeneric(_ privacy: NotificationPrivacy) throws {
+        // Arrange
+        let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
+        let other = try UserId("@other:example.org")
+        let group = NotificationText.message(room: Self.lounge, sender: Self.bob, preview: .text(UserText("A note")))
+        let direct = NotificationText.newMessage(room: Self.direct, sender: Self.bob)
+
+        // Act
+        let groupText = group.shown(at: privacy, account: Self.me)
+        let directText = direct.shown(at: privacy, account: Self.me)
+        let first = renderer.render(groupText, accountForSubtitle: Self.me.user)
+        let second = renderer.render(groupText, accountForSubtitle: other)
+        let directNotice = renderer.render(directText, accountForSubtitle: Self.me.user, isDirect: true)
+        let single = renderer.render(groupText)
+
+        // Assert
+        #expect(first.body == single.body && first.title == single.title)
+        switch privacy {
+        case .hidden:
+            #expect(first == second && second == directNotice)
+            #expect(first.title == "Fabric" && first.subtitle == nil && first.body == "New activity")
+        case .full, .senderOnly:
+            #expect(first.subtitle == "\u{2068}Bob\u{2069} · \u{2068}@me:example.org\u{2069}")
+            #expect(second.subtitle == "\u{2068}Bob\u{2069} · \u{2068}@other:example.org\u{2069}")
+            #expect(directNotice.title == "\u{2068}Bob\u{2069}" && directNotice.subtitle == "\u{2068}@me:example.org\u{2069}")
+            #expect(single.subtitle == "\u{2068}Bob\u{2069}" && renderer.render(directText, accountForSubtitle: nil, isDirect: true).subtitle == nil)
+            #expect(first.body == (privacy == .full ? "\u{2068}A note\u{2069}" : "New message"))
+        }
     }
 }

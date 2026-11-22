@@ -1,12 +1,9 @@
 import AppKit
 import FabricComponents
-import FabricTestScratch
-import FabricTestScratchTesting
 import Testing
 
 /// Covers the room Settings card's value, action tint and read-only rows.
 @MainActor
-@Suite(.scratchDirectory)
 struct RoomSettingsCardGalleryTests {
     /// The card shows the current link state on its own row and keeps a read-only note inside the same card.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
@@ -48,9 +45,7 @@ struct RoomSettingsCardGalleryTests {
         }
         let size = CGSize(width: 472, height: card.fittingSize.height)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        let name = "fabric-forms-2-settings-\(appearance)-\(readOnly).png"
-        try png.write(to: TestScratch.folder().appending(path: name))
+        try FrameGalleryPicture.write(bitmap, named: "fabric-forms-2-settings-\(appearance)-\(readOnly)")
 
         // Assert
         #expect(editable.bounds.height >= 76 && summary.bounds.height >= 54)

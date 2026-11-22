@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricComponents
 package import FabricPresentation
 package import FabricRuntime
 package import FabricUI
@@ -78,6 +79,17 @@ package protocol WindowPrompting: AnyObject {
     @discardableResult
     func askForText(
         _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt
+    /// Asks for one value, using `validation` to explain invalid text before the question can close.
+    @discardableResult
+    func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        validating validation: @escaping @MainActor (String) -> String?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt
+    /// Asks for exactly one member of the room before opening the role question.
+    @discardableResult
+    func chooseRoleMember(
+        _ question: Confirmation, picker: RoomRoleMemberPicker, on window: NSWindow?, answer: @escaping @MainActor (PersonSuggestion?) -> Void
     ) -> ShownPrompt
 }
 
@@ -186,6 +198,30 @@ extension WindowPrompting {
         return .gone
     }
 
+    /// Asks through an existing test or headless presenter and handles only a valid answer.
+    @discardableResult
+    package func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        validating validation: @escaping @MainActor (String) -> String?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
+        askForText(question, placeholder: placeholder, initial: initial, on: window) { result in
+            if case .confirmed(let text) = result, validation(text) != nil {
+                answer(.cancelled)
+            } else {
+                answer(result)
+            }
+        }
+    }
+
+    /// A presenter without a member picker does not select a room member.
+    @discardableResult
+    package func chooseRoleMember(
+        _ question: Confirmation, picker: RoomRoleMemberPicker, on window: NSWindow?, answer: @escaping @MainActor (PersonSuggestion?) -> Void
+    ) -> ShownPrompt {
+        answer(nil)
+        return .gone
+    }
+
     /// Opens no link (askers that draw no field).
     @discardableResult
     package func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt {
@@ -228,6 +264,14 @@ nonisolated package struct ConfirmationOption: Sendable, Equatable {
     }
 }
 
+/// How a question with a menu treats its original option.
+nonisolated package enum OptionPromptBehavior: Sendable, Equatable {
+    /// The initial choice already has meaning and can be confirmed.
+    case choose
+    /// The initial choice is the saved value. One option opens an additional prompt directly.
+    case edit(alternate: Int)
+}
+
 /// A question that confirms or cancels one command.
 nonisolated package struct Confirmation: Sendable, Equatable {
     /// The question.
@@ -241,20 +285,34 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     package let destructive: Bool
     /// Which button Return presses: Cancel for a question whose safe answer is no.
     package let defaultButton: PromptDefaultButton
+    /// Whether the confirming action reaches outside this Mac.
+    package let reach: FirstClickReach
     /// The line under the question's field, when it asks with one; empty for none.
     package let fieldLine: String
+    /// Whether the original selection can be confirmed.
+    package let optionBehavior: OptionPromptBehavior
+    /// The bounds of a native stepper beside a numeric field, when the question has one.
+    package let stepperRange: ClosedRange<Int64>?
+    /// A wider measurement for a choice prompt that starts a form.
+    package let chooserWidth: CGFloat?
 
     /// A question from its texts.
     package init(
         message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
-        fieldLine: String = ""
+        reach: FirstClickReach = .others,
+        fieldLine: String = "", optionBehavior: OptionPromptBehavior = .choose, stepperRange: ClosedRange<Int64>? = nil,
+        chooserWidth: CGFloat? = nil
     ) {
         self.message = message
         self.detail = detail
         self.confirmTitle = confirmTitle
         self.destructive = destructive
         self.defaultButton = defaultButton
+        self.reach = reach
         self.fieldLine = fieldLine
+        self.optionBehavior = optionBehavior
+        self.stepperRange = stepperRange
+        self.chooserWidth = chooserWidth
     }
 }
 
@@ -386,7 +444,7 @@ package final class SheetPrompts: WindowPrompting {
     static func words(of question: Confirmation) -> PromptQuestion {
         PromptQuestion(
             title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: AppCopy.cancel, destructive: question.destructive,
-            defaultButton: question.defaultButton, fieldLine: question.fieldLine)
+            defaultButton: question.defaultButton, reach: question.reach, fieldLine: question.fieldLine)
     }
 
     /// Begins `sheet` on `window` through the window's sheets, its presses ending it there, once the window is brought
@@ -498,19 +556,18 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
-        let conversations = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 26), pullsDown: false)
-        conversations.font = FormKit.bodyFont
-        // Items are added one by one: two conversations may share a name, which `addItems(withTitles:)` would merge.
-        for choice in choices {
-            conversations.menu?.addItem(NSMenuItem(title: choice.name, action: nil, keyEquivalent: ""))
-        }
-        conversations.setVoiceOverLabel(AppCopy.forwardQuestion)
+        // Nothing is chosen until the user picks a conversation; Forward waits for it (B-76).
+        let picker = AppKitPromptPicker(
+            ConversationChoice.display(choices), placeholder: AppCopy.forwardChoose, label: AppCopy.forwardQuestion, font: FormKit.bodyFont,
+            caption: FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 0))
         let sheet = PromptSheet(
             question: PromptQuestion(title: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirm: AppCopy.forwardConfirm, cancel: AppCopy.cancel),
-            chooser: conversations)
+            control: picker, focus: picker.popUp)
         _ = sheet.view
+        sheet.confirmButton?.isEnabled = false
+        picker.onSelection = { [weak sheet] index in sheet?.confirmButton?.isEnabled = choices.indices.contains(index) }
         return begin(sheet, on: window) { response in
-            let index = conversations.indexOfSelectedItem
+            let index = picker.selectedIndex
             guard response == .alertFirstButtonReturn, choices.indices.contains(index) else {
                 answer(.cancelled)
                 return
@@ -577,12 +634,20 @@ extension SheetPrompts {
             question: PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkApply(), cancel: AppCopy.cancel, reach: .onlyHere),
             fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: text.isEmpty ? 0 : 1)
         _ = sheet.view
+        let validate = { (text: String) in (try? LinkURL(text)) == nil ? L10n.composerLinkInvalid() : nil }
+        var rejectedAddress = false
         sheet.confirms = { sheet in
-            guard (try? LinkURL(address.field.stringValue)) != nil else {
-                sheet.showError(L10n.composerLinkInvalid())
-                return false
+            guard let refusal = validate(address.field.stringValue) else {
+                return true
             }
-            return true
+            rejectedAddress = true
+            sheet.showError(refusal)
+            return false
+        }
+        address.onChange = { [weak sheet] text in
+            if rejectedAddress {
+                sheet?.updateFieldError(validate(text))
+            }
         }
         for box in [words, address] {
             box.onReturn = { [weak sheet] in

@@ -79,6 +79,34 @@ struct ChangePasswordSheetTests {
         #expect(withPassword == [.password, .newPassword, .newPassword], "\(withPassword)")
     }
 
+    /// Native editors reject changes while the user is waiting and can edit again on refusal.
+    @Test(arguments: [false, true]) func passwordSubmissionLocksEveryVisibleNativeField(asksCurrent: Bool) throws {
+        // Arrange
+        let account = SettingsAccount(
+            key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@sender:example.org"), displayName: nil, access: .member)
+        let facts = AccountFormFacts(
+            account: account, server: "example.org", displayName: "Sender", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil,
+            password: .change, signOut: true, createAccount: false, signOutAll: false, deactivate: false, asksCurrentPassword: asksCurrent)
+        let model = AccountFormModel(facts: facts) { _ in }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+
+        // Act
+        let available: [[Bool]] = [PasswordSheetState.sending, .editing(newPassword: "Use a stronger password.", other: nil)].map { state in
+            model.showPasswordSheet(state)
+            let host = NSHostingView(rootView: ChangePasswordSheet(model: model))
+            window.contentView = host
+            host.setFrameSize(host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            return Self.descendants(of: host).compactMap { ($0 as? NSSecureTextField)?.isEnabled }
+        }
+        window.close()
+
+        // Assert
+        let count = asksCurrent ? 3 : 2
+        #expect(available == [Array(repeating: false, count: count), Array(repeating: true, count: count)])
+    }
+
     /// The content types of the sheet's secure fields over `facts`, top to bottom.
     static func secureFields(of facts: AccountFormFacts) -> [NSTextContentType?] {
         let host = NSHostingView(rootView: ChangePasswordSheet(model: AccountFormModel(facts: facts) { _ in }))

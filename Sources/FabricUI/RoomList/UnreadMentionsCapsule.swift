@@ -2,7 +2,7 @@ package import AppKit
 package import FabricComponents
 internal import FabricStrings
 
-/// Supplies sidebar-specific copy, symbols and actions to the capsule.
+/// The unread mentions capsule with the app's design roles.
 extension UnreadMentionsCapsule {
     /// Creates the shared capsule with the app's design roles and native keyboard button.
     package convenience init() {

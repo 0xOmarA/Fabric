@@ -6,7 +6,7 @@ internal import FabricStrings
 internal import FabricSync
 package import Foundation
 
-/// Maps shared access marks to their native sidebar symbols.
+/// The access rule's glyph in the sidebar.
 extension RoomAccessGlyph {
     /// The glyph shown beside this access rule in the sidebar and Mentions.
     package var sidebarSymbol: SymbolName { self == .open ? .number : .lock }
@@ -42,6 +42,7 @@ nonisolated package enum RoomListText {
         case .redacted: L10n.timelineRedacted()
         case .media: L10n.roomPreviewAttachment()
         case .outgoing: L10n.timelineSending()
+        case .waitingSuspended: L10n.timelineWaitingSuspended()
         case .invitation(let inviter): InviterText.invitedYou(inviter)
         case .requestSent: L10n.listRowRequestSent()
         case .event(let line): Self.line(line)

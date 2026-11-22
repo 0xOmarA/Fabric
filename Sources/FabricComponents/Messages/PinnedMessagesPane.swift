@@ -171,11 +171,14 @@ package final class PinnedMessageCard: NSView {
     private let colours: (NSAppearance) -> (fill: NSColor, border: NSColor)
     /// A resolving message shows a C38 placeholder inside the same card.
     package var placeholder: NSView? {
-        didSet {
-            oldValue?.removeFromSuperview()
-            if let replacement = placeholder { addSubview(replacement) }
-            needsLayout = true
-        }
+        didSet { replacePlaceholder(oldValue) }
+    }
+
+    /// Swaps the shown placeholder for the current one and lays the card out again.
+    private func replacePlaceholder(_ oldValue: NSView?) {
+        oldValue?.removeFromSuperview()
+        if let placeholder { addSubview(placeholder) }
+        needsLayout = true
     }
 
     /// Installs the message, whose measured frame is provided by the host.

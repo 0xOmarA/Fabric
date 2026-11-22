@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricStrings
 
 /// The main window (DESIGN.md 3.3.1): full-size content under a transparent titlebar, a hidden title, the compact
@@ -46,6 +46,16 @@ package final class ShellWindow: NSWindow {
     package var holdsSheet: @MainActor () -> Bool = { false }
     /// The main window's diagnostic observations, installed by the app role or supplied by a test.
     private var movementLog: WindowMovementLog?
+
+    /// The conversation picture currently covering interactive controls.
+    package weak var conversationCover: ConversationTransitionCover?
+
+    /// Defers focus into the incoming conversation until its controls can be seen.
+    @discardableResult
+    override package func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        guard conversationCover?.deferFocus(responder) != true else { return false }
+        return super.makeFirstResponder(responder)
+    }
 
     /// Whether a sheet or alert is up on the window (DESIGN.md 3.29.2's "Under a sheet"): the window's views then answer
     /// no menu item, since the sheet is what the person works in.
@@ -111,7 +121,9 @@ package final class ShellWindow: NSWindow {
         change()
     }
 
-    /// Restores the shell's content width and height after AppKit proposes a larger window for the two cards.
+    /// A refused frame still left AppKit's current-size constraints at the size it asked for, and they hold the content
+    /// view at that size (B-63: the title bar laid out 724 pt wide in a 472 pt window, Help outside it). They return to
+    /// the window's own size, and the window's views are laid out for it at once, so the shell fits its panes to it.
     func keepContentAtFrameSize() {
         guard let content = contentView, let close = standardWindowButton(.closeButton),
             let frameView = content.ancestorShared(with: close) else { return }

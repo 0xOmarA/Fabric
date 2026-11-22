@@ -174,6 +174,7 @@ struct SidebarListTests {
     /// A row with alerts hidden never turns Bold, whatever its counts; an unread row with alerts on does; a held row
     /// never does; the selected row is Regular on the pill even while unread, and shows no count, as Slack's open
     /// conversation.
+    /// A room shows a count pill only for mentions (C-420); a direct message would show its unread count.
     @Test func mutedRowsNeverTurnBold() throws {
         // Arrange
         let cases: [(RoomListItem, Bool, RowNameWeight)] = [
@@ -201,7 +202,7 @@ struct SidebarListTests {
         // Assert
         #expect(weights == cases.map(\.2))
         #expect(fonts[4] == fonts[0] && fonts[5] == fonts[0] && fonts[3] != fonts[0], "\(fonts)")
-        #expect(counts == ["2", nil, nil, "4", nil, nil, nil], "\(counts)")
+        #expect(counts == ["2", nil, nil, nil, nil, nil, nil], "\(counts)")
     }
 
     /// A room the account asked to join (own membership `knock`) sits in Invitations after the invitations, whatever
@@ -292,6 +293,7 @@ struct SidebarListTests {
     /// the row view itself never fades, so the selection pill keeps its colour. A muted mention's "@ 2" pill stays
     /// opaque, and goes while the row is selected, as every selected row's count does; a row with alerts on draws at
     /// full opacity.
+    /// A mention: rooms show no count pill for plain unread messages (C-420).
     @Test func mutedRowsDimEverythingButThePillUnlessSelected() throws {
         // Arrange
         let muted = CGFloat(FabricTheme.current.listMuted.value(in: .light))
@@ -301,7 +303,7 @@ struct SidebarListTests {
             (try Self.item("Muted selected", badge: .highlight(.exact(2)), alerts: .hidden), true, 1, nil),
             (try Self.item("Held", standing: .held(.removed)), false, muted, nil),
             (try Self.item("Held selected", standing: .held(.removed)), true, 1, nil),
-            (try Self.item("Plain", badge: .notify(.exact(3))), false, 1, 1),
+            (try Self.item("Plain", badge: .highlight(.exact(3))), false, 1, 1),
         ]
 
         // Act
@@ -350,6 +352,7 @@ struct SidebarListTests {
             try Self.item("Count", badge: .notify(.exact(5))),
             try Self.item("Invite", section: .invites),
             try Self.item("Mention", badge: .highlight(.exact(1))),
+            try Self.item("Direct count", badge: .notify(.exact(5)), direct: true),
         ]
 
         // Act
@@ -361,11 +364,11 @@ struct SidebarListTests {
         }
 
         // Assert
-        #expect(marks.map(\.0) == [true, false, true, false, true])
-        #expect(marks.map { $0.3?.digits } == ["2", nil, "5", nil, "1"])
-        #expect(marks.map { $0.3?.at } == [false, nil, false, nil, false])
-        #expect(marks.map(\.1) == [nil, nil, nil, .invitation, nil])
-        #expect(marks.map { $0.2 == nil } == [false, false, true, true, true])
+        #expect(marks.map(\.0) == [true, false, false, false, true, true])
+        #expect(marks.map { $0.3?.digits } == ["2", nil, nil, nil, "1", "5"])
+        #expect(marks.map { $0.3?.at } == [false, nil, nil, nil, false, false])
+        #expect(marks.map(\.1) == [nil, nil, nil, .invitation, nil, nil])
+        #expect(marks.map { $0.2 == nil } == [false, false, true, true, true, true])
         #expect(marks.compactMap(\.2).allSatisfy { abs($0 - 8) <= 0.5 }, "\(marks.map(\.2))")
     }
 
@@ -431,9 +434,9 @@ struct SidebarListTests {
         let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 68))
 
         // Act
-        standard.configure(try Self.item("Weekend Climbing", badge: .notify(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
+        standard.configure(try Self.item("Weekend Climbing", badge: .highlight(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
         standard.layoutSubtreeIfNeeded()
-        room.configure(try Self.item("Design", badge: .notify(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
+        room.configure(try Self.item("Design", badge: .highlight(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
         direct.configure(try Self.item("Ava", direct: true), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
         section.appearance = NSAppearance(named: .darkAqua)
         section.configure(SidebarHeader(section: .rooms, collapsed: false, first: false, count: 3))
@@ -491,8 +494,8 @@ struct SidebarListTests {
         }
 
         // Act
-        room.configure(try Self.item("Design", badge: .notify(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
-        standard.configure(try Self.item("Weekend Climbing", badge: .notify(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
+        room.configure(try Self.item("Design", badge: .highlight(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
+        standard.configure(try Self.item("Weekend Climbing", badge: .highlight(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
         section.configure(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 3))
         lightSection.configure(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 3))
         header.show(ListHeaderContent(title: "example.org", topic: nil, filter: nil))
@@ -744,7 +747,7 @@ struct SidebarListTests {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
         let text = "Sam: bring the extra rope for the second pitch, and the long slings too"
-        let counted = try Self.item("Weekend Climbing", badge: .notify(.exact(3)), preview: .text(UserText(text)))
+        let counted = try Self.item("Weekend Climbing", badge: .highlight(.exact(3)), preview: .text(UserText(text)))
         let quiet = try Self.item("Bob Martinez", direct: true, preview: .text(UserText("Sounds good, talk soon")))
 
         // Act
@@ -1137,8 +1140,8 @@ struct SidebarListTests {
     /// its name, Slack's thin `chevron.down` 9 pt after its text (7 after the label) that opens the space menu and the
     /// topic's first line, at 66 pt; a space without one at 50 pt, chevron included; the DMs view "Direct messages" at
     /// 50 pt with no chevron and no Filter, its Unread switch (Slack's 27 x 17 pt) 12 pt before New Message with its
-    /// label 7 pt before it in Slack's 12 pt Bold (sidebar/011), the label kept in a 260 pt pane where the title
-    /// truncates instead, as Slack's header name does, and the whole title in a 340 pt one.
+    /// label 7 pt before it in Slack's 12 pt Bold (sidebar/011). At 200 pt the title uses the rail's short label,
+    /// which leaves enough space for both controls, and the full name remains available to VoiceOver.
     @Test func listHeaderShowsScopeNameAndTopic() {
         // Arrange
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 66))
@@ -1165,15 +1168,17 @@ struct SidebarListTests {
         let hit = header.hitTest(pane.convert(NSPoint(x: header.titleFrame.midX, y: header.titleFrame.midY), from: header)) === header.scopeButton
         header.show(ListHeaderContent(title: "Book Club", topic: nil, filter: nil, kind: .space))
         let bare = read()
+        header.frame.size.width = 200
         header.show(ListHeaderContent(title: "Direct messages", topic: nil, filter: nil, kind: .directMessages))
         let dms = read()
+        let spoken = header.spokenTitle
         let switchFrame = header.unreadSwitch.frame
         let newMessage = header.newMessage.frame
         let narrow = (header.titleTruncated, header.switchLabelShown)
         let narrowTitle = header.titleFrame
         let labelFont = header.switchLabelFont
         header.frame.size.width = 340
-        header.layoutSubtreeIfNeeded()
+        let expanded = read()
         let wide = (header.titleTruncated, header.switchLabelShown)
 
         // Assert
@@ -1182,9 +1187,10 @@ struct SidebarListTests {
         #expect(chevronGap == 7)
         #expect(!homePressed && !pressed && opened == 2 && hit)
         #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 50 && bare.chevron)
-        #expect(dms.title == "Direct messages" && dms.height == 50 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
+        #expect(dms.title == "DMs" && dms.height == 50 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
+        #expect(spoken == "Direct messages" && expanded.title == "Direct messages")
         #expect(switchFrame.size == ListSwitch.size && newMessage.minX - switchFrame.maxX == 12 && abs(switchFrame.midY - newMessage.midY) <= 1)
-        #expect(narrow == (true, true) && wide == (false, true))
+        #expect(narrow == (false, true) && wide == (false, true))
         #expect(narrowTitle.maxX <= switchFrame.minX - 7)
         #expect(labelFont?.fontName == "Lato-Bold" && labelFont?.pointSize == 12, "\(String(describing: labelFont))")
     }

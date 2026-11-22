@@ -62,6 +62,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var directConversationExists: ((UserId) async -> Bool)?
     /// Return on the query row: search the query and its filters.
     package var onSubmit: (String) -> Void = { _ in }
+    /// The field's text was edited, including when it already had the keyboard.
+    package var onTextEdit: () -> Void = {}
     /// A conversation suggestion was chosen.
     package var onOpenConversation: (RoomId) -> Void = { _ in }
     /// "Open #room:server" was chosen.
@@ -178,6 +180,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         canMessage = { _ in false }
         directConversationExists = nil
         onSubmit = { _ in }
+        onTextEdit = {}
         onOpenConversation = { _ in }
         onOpenAddress = { _ in }
         onOpenLink = { _ in }
@@ -197,6 +200,15 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Shows the query in the field with the caret at the end.
     package func show(text: String) {
         driver.showQuery(text)
+    }
+
+    /// Another destination won while the field had the keyboard and its suggestions were open, unsubmitted: the
+    /// keyboard leaves the field, which closes the panel as any focus change does, and the typed text stays (C-366).
+    package func giveWay() {
+        guard focused, let window, isField(window.firstResponder) else {
+            return
+        }
+        window.makeFirstResponder(nil)
     }
 
     /// Clears the query and closes the panel.
@@ -252,6 +264,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Reads the edited value and updates suggestions.
     package func controlTextDidChange(_ obj: Notification) {
         focused = true
+        onTextEdit()
         driver.textChanged()
     }
 

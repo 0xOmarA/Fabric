@@ -60,6 +60,38 @@ struct AgentAsksPressTests {
         #expect(rows.contains { $0.contains("Room 1,") })
     }
 
+    /// Selecting a fresh filter replaces the old page and its Show More button with one waiting line.
+    @Test(arguments: DesignAppearance.allCases)
+    func changingAppShowsOnlyTheWaitingState(appearance: DesignAppearance) {
+        // Arrange
+        DrawnTextReader.enable()
+        let entry = AgentActivityEntry(
+            id: 14, at: nil, app: "First App", account: "Test Account", action: "Read Messages",
+            conversation: "Previously visible room", result: "Done")
+        let apps = [AgentActivityApp(id: "first", name: "First App"), AgentActivityApp(id: "second", name: "Second App")]
+        let known = AgentAppRow(id: "second", name: "Second App", status: AgentsCopy.canRead)
+        var facts = AgentsFacts(access: .known(true), apps: .listed([known]), helperPath: DesignScene.agentHelperPath)
+        facts.activity = AgentActivityFacts(filter: "first", apps: apps, rows: .listed([entry], more: true))
+        let oldPage = Self.window(AgentActivitySheet(model: AgentsPaneModel(facts: facts) { _ in }))
+        oldPage.appearance = appearance.appearance
+
+        // Act
+        facts.activity = AgentActivityFacts(filter: "second", apps: Array(apps.prefix(1)), rows: .reading)
+        let waiting = Self.window(AgentActivitySheet(model: AgentsPaneModel(facts: facts) { _ in }))
+        waiting.appearance = appearance.appearance
+        let oldLabels = Self.labels(in: oldPage)
+        let waitingLabels = Self.labels(in: waiting)
+        oldPage.close()
+        waiting.close()
+
+        // Assert
+        #expect(oldLabels.contains { $0.contains("Previously visible room") })
+        #expect(oldLabels.contains(AgentActivityCopy.showMore))
+        #expect(waitingLabels.contains(AgentActivityCopy.reading), "\(waitingLabels)")
+        #expect(waitingLabels.contains("Second App"), "\(waitingLabels)")
+        #expect(!waitingLabels.contains { $0.contains("Previously visible room") || $0 == AgentActivityCopy.showMore })
+    }
+
     /// `view` in a borderless window that is never shown, laid out.
     static func window(_ view: some View) -> NSWindow {
         let host = NSHostingView(rootView: view.frame(width: 720, height: 600))
@@ -70,7 +102,8 @@ struct AgentAsksPressTests {
         return window
     }
 
-    /// Every label, title and value VoiceOver reaches in `window`'s SwiftUI content, in tree order.
+    /// Every label, title and value VoiceOver reaches in `window`'s SwiftUI content, in tree order, then the texts its
+    /// SwiftUI content draws.
     static func labels(in window: NSWindow) -> [String] {
         guard let root = window.contentView else {
             return []
@@ -94,6 +127,8 @@ struct AgentAsksPressTests {
             }
             pending.insert(contentsOf: ((node.accessibilityChildren?() ?? nil) ?? []).map { $0 as AnyObject }, at: 0)
         }
-        return labels
+        // Plain SwiftUI text reaches the element walk only while an assistive client is running; the drawn-text reader
+        // reads it in every process.
+        return labels + DrawnTextReader.strings(of: window).filter { !labels.contains($0) }
     }
 }

@@ -169,6 +169,7 @@ final class DesignScene {
             switch presenter {
             case .quiet: QuietPresenter()
             case .denied: DeniedPresenter()
+            case .held(let presenter): presenter
             }
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(wire), presenter: notifications,
@@ -270,7 +271,7 @@ final class DesignScene {
     /// Launches the app role and signs Noor in through the window's sign-in form with her password, then settles until
     /// the window shows her account and `example.org` holds her device's keys, so peers encrypt for it. `atItsForm` is
     /// called with the form showing the server's methods, just before the password is submitted.
-    func signIn(atItsForm: (SignInSurface) async throws -> Void = { _ in }) async throws -> AccountSession {
+    func signIn(keepingFirstRun: Bool = false, atItsForm: (SignInSurface) async throws -> Void = { _ in }) async throws -> AccountSession {
         launch()
         let composition = composition
         try await settle("the sign-in form") { [milestones] in milestones.index(of: "firstFrame") != nil && composition.signIn != nil }
@@ -290,6 +291,9 @@ final class DesignScene {
         let user = try UserId(Self.noor.userID)
         let model = worlds.org.model
         try await settle("Noor's device keys on example.org") { model.devices(of: user).contains { $0.hasKeys } }
+        if !keepingFirstRun {
+            await finishFirstRunForSignedInScene()
+        }
         return session
     }
 
@@ -312,7 +316,15 @@ final class DesignScene {
         guard let session = composition.window?.session else {
             throw DesignSceneFailure.notSignedIn
         }
+        await finishFirstRunForSignedInScene()
         return session
+    }
+
+    /// Signed-in fixtures dismiss onboarding explicitly before rendering the account's other surfaces.
+    func finishFirstRunForSignedInScene() async {
+        await operate("scene.finishFirstRun") { [composition] in
+            composition.window?.firstRun?.finished()
+        }
     }
 
     /// The users of the accounts the registry holds that the runtime owns.
@@ -983,7 +995,7 @@ struct DesignSceneEnding {
         DesignSceneEnd(
             launched: launched, phase: phase, sleepers: time.sleepers.map { "\($0.label ?? "?") on \($0.clock)" },
             busyTasks: time.activity.snapshot?.busy ?? 0, liveTasks: time.activity.snapshot?.live ?? 0,
-            openFiles: Self.openFiles(in: census.snapshot()), report: "\(time.report)")
+            openFiles: Self.openFiles(in: census.snapshot()), report: "\(time.report)\ncontinuous now: \(time.continuous.now.offset)")
     }
 
     /// The census's open files, where any is still open: the files the app opened and never closed (uploads, downloads
@@ -1071,6 +1083,8 @@ enum DesignScenePresenter {
     case quiet
     /// Denied in System Settings: the health tier "notifications not authorized".
     case denied
+    /// Waits for an explicit fixture answer, without asking macOS.
+    case held(HeldFirstRunPermission)
 }
 
 /// Where a scene's account stores live.

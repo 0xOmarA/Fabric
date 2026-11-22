@@ -35,6 +35,32 @@ struct TranscriptOverlayGalleryTests {
         try Self.write(wide, name: "typing", appearance: appearance)
     }
 
+    /// B-105: Mark as Read shows a face under the pointer, around words that stay where they rest.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func markAsReadShowsAHoverFace(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let unread = UnreadSinceBar(markReadTitle: "Mark as Read", font: .systemFont(ofSize: 13), ink: .labelColor)
+        unread.show(text: "12 new messages since 9:14 AM")
+        let size = CGSize(width: 350, height: 28)
+
+        // Act
+        let rest = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in unread })
+        let restFrame = unread.markRead.frame
+        unread.markRead.hovered = true
+        let hover = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in unread })
+        let face = unread.markRead.frame
+        let edge = (x: Int((face.minX + 3) * 2), y: Int(size.height))
+        let restPixel = rest.colorAt(x: edge.x, y: edge.y)?.usingColorSpace(.deviceRGB)
+        let hoverPixel = hover.colorAt(x: edge.x, y: edge.y)?.usingColorSpace(.deviceRGB)
+
+        // Assert
+        try Self.write(hover, name: "unread-mark-read-hover", appearance: appearance)
+        #expect(face == restFrame)
+        #expect(face.maxX - 8 == size.width - UnreadSinceBar.padding)
+        #expect(face.minY >= 3 && face.maxY <= size.height - 3)
+        #expect(restPixel != nil && hoverPixel != nil && restPixel != hoverPixel)
+    }
+
     /// The linked-message overlay reserves a retry slot only for failed requests.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func linkedMessageStatesOfferRetryOnlyAfterFailure(_ appearance: ComponentGalleryAppearance) throws {

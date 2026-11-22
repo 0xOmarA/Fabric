@@ -31,7 +31,7 @@ struct FirstRunRecoveryCheckGalleryTests {
         let waiting = ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view }
         let waitingFrames = [box.frame, primary.frame, rest.frame]
         let waitingSpinners = Self.spinners(in: view)
-        let waitingSpinnerIsInPrimary = waitingSpinners.first?.isDescendant(of: primary) == true
+        let spinnerInPrimary = waitingSpinners.first?.isDescendant(of: primary)
         let statusVisible = view.rows.flatMap(\.views).contains { ($0 as? NSTextField)?.stringValue == view.page.notice?.sentence }
         let enabledWhileWaiting = view.leadingButton?.isEnabled
         let checkIsRunning = view.page.footer.trailing?.isRunning
@@ -50,7 +50,7 @@ struct FirstRunRecoveryCheckGalleryTests {
         #expect(view.field(.recoveryKey) === field && view.trailingButton === primary)
         #expect(statusVisible)
         #expect(readySpinners.isEmpty && Self.spinners(in: view).isEmpty)
-        #expect(waitingSpinners.count == 1 && waitingSpinnerIsInPrimary)
+        #expect(waitingSpinners.count == 1 && spinnerInPrimary == true)
         #expect(enabledBefore && enabledWhileWaiting == false)
         #expect(checkIsRunning == true)
         #expect(view.leadingButton === rest && rest.isEnabled)
