@@ -40,6 +40,8 @@ nonisolated package protocol SearchResultsSource: Sendable {
     /// The quick toggles and filter popovers the engine answering can honour (the seam's `abilities`): the page offers
     /// no other, since a filter the engine cannot answer is never shown (the lead's rule of 2026-11-18 20:45).
     func filters() async -> SearchHonouredFilters
+    /// Continues an explicitly requested search of older messages from a query offered by this source.
+    func olderMessages(_ query: SearchQuery, using pager: ServerSearchPager?) async -> SearchOlderPage
 }
 
 extension SearchResultsSource {
@@ -52,6 +54,21 @@ extension SearchResultsSource {
     package func filters() async -> SearchHonouredFilters {
         .every
     }
+
+    /// A source without server history never offers a request.
+    package func olderMessages(_ query: SearchQuery, using pager: ServerSearchPager?) async -> SearchOlderPage {
+        .finished
+    }
+}
+
+/// What an explicit request to search older messages produced.
+nonisolated package enum SearchOlderPage: Sendable {
+    /// Results of this page and the same pager for the following page, if any.
+    case results([SearchResultItem], more: ServerSearchPager?)
+    /// No eligible room remains or the search has already finished.
+    case finished
+    /// The server refused the page, keeping its position for Retry.
+    case failed(ServerSearchFailure, retry: ServerSearchPager?)
 }
 
 /// The quick toggles and filter popovers a source's engine can honour.
@@ -161,11 +178,13 @@ nonisolated package struct SearchResultsPage: Sendable, Equatable {
 
     /// Whether a result was matched by name outside the retained mention history.
     package let olderMention: Bool
+    /// A first message page may offer to extend the search to older unencrypted history.
+    package let olderQuery: SearchQuery?
 
     /// A page of these parts.
     package init(
         items: [SearchResultItem], ranked: SearchRankingBound = .everyMatch, unresolved: [SearchUnresolvedFilter] = [], next: SearchPageCursor? = nil,
-        coverage: SearchCoverageFacts? = nil, olderMention: Bool = false
+        coverage: SearchCoverageFacts? = nil, olderMention: Bool = false, olderQuery: SearchQuery? = nil
     ) {
         self.items = items
         self.ranked = ranked
@@ -173,6 +192,7 @@ nonisolated package struct SearchResultsPage: Sendable, Equatable {
         self.next = next
         self.coverage = coverage
         self.olderMention = olderMention
+        self.olderQuery = olderQuery
     }
 }
 

@@ -5183,6 +5183,15 @@
 /* Sentence under the title of an empty results page while older history is still downloading. */
 "searchPageNothingYetHint" = "More results will appear as older messages finish downloading.";
 
+/* Title after an incomplete message search returns no results. */
+"searchPagePartialEmpty" = "No matches in the history searched";
+
+/* Sentence explaining the coverage of an incomplete message search. */
+"searchPagePartialEmptyHint" = "Search checked the messages available on this Mac. Some history hasn't been searched.";
+
+/* Why the explicit server search action is unavailable while the account is offline. */
+"searchPageOlderOffline" = "Go online to search older messages on the server.";
+
 /* Results page when a person filter names nobody (S7). */
 /* @args name:user */
 "searchPageNoPerson" = "No person named “%1$@”";
