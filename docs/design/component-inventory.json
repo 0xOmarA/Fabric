@@ -741,7 +741,8 @@
       "Sources/FabricComponents/Media/MediaViewerPane.swift",
       "Sources/FabricComponents/Media/MediaViewerContent.swift",
       "Sources/FabricComponents/Media/MediaViewerPictureView.swift",
-      "Sources/FabricComponents/Media/MediaViewerZoom.swift"
+      "Sources/FabricComponents/Media/MediaViewerZoom.swift",
+      "Sources/FabricComponents/Media/MediaViewerPlayButton.swift"
     ],
     "call": "\\b(?:class\\s+MediaViewerView:\\s*MediaViewerPane|MediaViewerView\\s*\\()",
     "bypass": "\\bclass\\s+\\w*MediaViewer(?:ImageView|PictureView|ProgressBar|Pane)\\s*:"

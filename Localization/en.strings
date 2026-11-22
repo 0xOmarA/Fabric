@@ -945,6 +945,9 @@
 /* The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once. */
 "mediaTilePlay" = "Play";
 
+/* VoiceOver action and tooltip for the inline animation control. */
+"mediaTileStopAnimation" = "Stop Animation";
+
 /* The Try Again button of a picture row's tile whose picture could not be loaded. */
 "mediaTileTryAgain" = "Try Again";
 
