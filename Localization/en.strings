@@ -4584,6 +4584,9 @@
 /* The More actions menu's last row while it reads who has seen the message, before the count is known (owner 2026-11-08). */
 "actionsMenuSeenByReading" = "Seen by";
 
+/* The same disabled Seen by row after reading the message's receipts fails (DESIGN 3.10, C-114). */
+"actionsMenuSeenByUnavailable" = "Read receipts unavailable";
+
 /* The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08). */
 "actionsMenuNotSeenYet" = "Not seen yet";
 
