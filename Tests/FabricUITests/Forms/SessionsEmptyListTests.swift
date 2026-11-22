@@ -21,13 +21,9 @@ struct SessionsEmptyListTests {
 
         // Act
         let host = NSHostingView(rootView: SessionsView(model: model, open: { _ in }))
-        // VoiceOver reads a view in a window; a host outside one builds no accessibility tree.
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        host.frame = CGRect(x: 0, y: 0, width: 520, height: 400)
         host.layoutSubtreeIfNeeded()
         let labels = Self.labels(under: host)
-        window.close()
 
         // Assert
         #expect(labels.contains(SessionsCopy.noSessions), "\(labels)")
