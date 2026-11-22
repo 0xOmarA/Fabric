@@ -1160,6 +1160,14 @@
     "bypass": "\\bclass\\s+ThreadPanelState\\s*:"
   },
   {
+    "name": "TranscriptLoadState",
+    "owners": [
+      "Sources/FabricComponents/Feedback/TranscriptLoadStateView.swift"
+    ],
+    "call": "\\bTranscriptLoadStateView\\s*\\(",
+    "bypass": "\\bclass\\s+TranscriptLoadStateView\\s*:"
+  },
+  {
     "name": "DetailsScrollView",
     "owners": [
       "Sources/FabricComponents/Details/DetailsScrollView.swift"

@@ -287,6 +287,10 @@ takes its side insets from the adjoining conversation's header.
 heading at the transcript's margins. The first 150 ms are clear. The header keeps Close
 available and waits for the root before offering the root link or its menu.
 
+`TranscriptLoadStateView` is what a conversation's transcript says while it has no row: "Loading messages…"
+beside the kit's arc after the clear 150 ms, or the shared inline notice with Try Again when the read or fetch
+failed. It sits in the middle of the transcript at C38's card measure, and only Retry takes clicks.
+
 `ThreadReplyPlacement` fits the measured transcript and editor. When the root announces
 existing replies, the editor and its drop target wait for the first prepared screen. After
 the shared 150 ms delay, the loading surface can fill the spare space beneath the root. The
