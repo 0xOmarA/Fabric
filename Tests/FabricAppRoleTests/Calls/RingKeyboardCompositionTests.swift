@@ -54,10 +54,22 @@ struct RingKeyboardCompositionTests {
     @Test func answerAndDeclineCallWorkFromAnywhere() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[1])
         let window = open.window
         let calls = open.session.calls
         let room = open.rooms[0]
+        let other = open.rooms[1]
+        let engine = open.scene.callMedia.engine
+        let transport = open.scene.transport
+        let firstRoom = "/_matrix/client/v3/rooms/\(room.rawValue)/send/"
+        let answerPrefix = firstRoom + "m.call.answer/"
+        let hangupPrefix = firstRoom + "m.call.hangup/"
+        let declinePrefix = "/_matrix/client/v3/rooms/\(other.rawValue)/send/m.call.reject/"
+        transport.answer(.put, pathPrefix: answerPrefix, status: 200, body: #"{"event_id":"$answer:fabric.test"}"#)
+        transport.answer(.put, pathPrefix: firstRoom + "m.call.candidates/", status: 200, body: #"{"event_id":"$candidates:fabric.test"}"#)
+        transport.answer(.put, pathPrefix: hangupPrefix, status: 200, body: #"{"event_id":"$hangup:fabric.test"}"#)
+        transport.answer(.put, pathPrefix: declinePrefix, status: 200, body: #"{"event_id":"$declined:fabric.test"}"#)
         let windowMenu = try #require(window.menuBar.menu.items.compactMap(\.submenu).first { $0.title == L10n.menuWindow() })
         let answer = try #require(windowMenu.items.first { $0.action == FabricMenuAction.answerCall.selector })
         let decline = try #require(windowMenu.items.first { $0.action == FabricMenuAction.declineCall.selector })
@@ -65,9 +77,10 @@ struct RingKeyboardCompositionTests {
         let ring = { (call: String, room: RoomId) async throws in
             await calls.registry.receive(
                 try CallShellCompositionTests.aliceInvite(call: call), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
-            await open.scene.settle { calls.coordinator.ringingRooms == [room] }
+            await open.scene.settle {
+                calls.coordinator.ringingRooms == [room] && window.router.validateMenuItem(decline)
+            }
         }
-        let other = open.rooms[1]
 
         // Act
         try await ring("first-call", room)
@@ -75,17 +88,26 @@ struct RingKeyboardCompositionTests {
         _ = await open.scene.rest()
         let ringing = (window.router.validateMenuItem(answer), window.router.validateMenuItem(decline))
         window.router.perform(.answerCall, sender: answer)
-        await open.scene.settle { calls.coordinator.window(for: room) != nil && calls.coordinator.ringingRooms.isEmpty }
+        await open.scene.settle {
+            calls.coordinator.window(for: room) != nil && calls.coordinator.ringingRooms.isEmpty && !engine.prepared.isEmpty
+        }
+        let prepared = try #require(engine.prepared.last)
+        await calls.registry.deliver(.gatheringComplete, from: prepared)
+        await transport.waitForRequests(1, .put, prefix: answerPrefix)
+        _ = await open.scene.rest()
         let answered = (window: calls.coordinator.window(for: room) != nil, shown: open.session.shownRoom)
         await calls.registry.hangUp(in: room)
+        await transport.waitForRequests(1, .put, prefix: hangupPrefix)
         await open.scene.settle { !calls.hasActiveCall }
         try await ring("second-call", other)
         window.router.perform(.declineCall, sender: decline)
+        await transport.waitForRequests(1, .put, prefix: declinePrefix)
         await open.scene.settle { calls.coordinator.ringingRooms.isEmpty }
         let declined = (
             ringing: calls.coordinator.ringingRooms, panel: calls.coordinator.ringPanel(for: other) == nil,
             window: calls.coordinator.window(for: other) == nil
         )
+        let declinesSent = transport.requests(.put, under: declinePrefix).count
         let afterwards = (window.router.validateMenuItem(answer), window.router.validateMenuItem(decline))
         await open.close()
 
@@ -95,7 +117,7 @@ struct RingKeyboardCompositionTests {
         #expect(idle == (false, false))
         #expect(ringing == (true, true))
         #expect(answered.window && answered.shown == open.rooms[1])
-        #expect(declined.ringing.isEmpty && declined.panel && declined.window)
+        #expect(declinesSent == 1 && declined.ringing.isEmpty && declined.panel && declined.window)
         #expect(afterwards == (false, false))
     }
 
