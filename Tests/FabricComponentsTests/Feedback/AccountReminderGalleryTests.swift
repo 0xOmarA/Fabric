@@ -120,6 +120,7 @@ struct AccountReminderGalleryTests {
     }
 
     /// Native cell tracking draws a held face on the permission band's Close control before it dismisses anything.
+    /// Each stage captures the band's actual pixels from an area beside the Close glyph.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func closeShowsTheNativeHeldFaceBeforeRelease(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -143,7 +144,6 @@ struct AccountReminderGalleryTests {
             actionButton: action, dismissButton: close, look: { _ in style }, link: {}, close: { dismissals += 1 })
         let cell = try #require(close.cell)
 
-        /// Captures the actual band pixels from an area beside the centre glyph.
         func capture(_ stage: String) throws -> (red: Int, frame: CGRect, face: ButtonFaceState) {
             let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: 48), appearance: appearance) { _ in banner })
             try FrameGalleryPicture.write(bitmap, named: "account-reminder-close-\(stage)-\(appearance)")
