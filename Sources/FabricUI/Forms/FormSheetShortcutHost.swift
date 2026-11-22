@@ -1,6 +1,5 @@
 package import AppKit
 internal import FabricComponents
-internal import SwiftUI
 
 /// A sheet button's command, availability and action for the current form state.
 @MainActor
