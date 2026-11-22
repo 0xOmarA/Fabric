@@ -3,6 +3,7 @@ import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
