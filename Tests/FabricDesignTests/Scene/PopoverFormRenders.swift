@@ -57,7 +57,8 @@ struct PopoverFormRenders {
                 let groups = [PopoverListGroup(title: "Tuesday", count: rows.count, rows: rows),
                               PopoverListGroup(title: "No Votes", count: 0, rows: [])]
                 let controller = PopoverListController(content: PopoverListContent(title: "Poll Details", groups: groups))
-                let list = try #require(controller.view as? AppKitPopoverListView)
+                let rendered = controller.view.subviews.compactMap { $0 as? AppKitPopoverListView }
+                let list = try #require(rendered.first)
                 let size = list.frame.size
                 let window = NSWindow(contentRect: list.frame, styleMask: .borderless, backing: .buffered, defer: true)
                 window.isReleasedWhenClosed = false

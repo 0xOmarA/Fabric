@@ -50,6 +50,26 @@ open class ProgressArcView: NSView {
     /// The animation's key.
     package static let animationKey = "fabric.spinner.turn"
 
+    /// Resolves a measured arc's weight, angle and edge allowance.
+    package struct Arc {
+        /// The stroke's line width.
+        package let stroke: CGFloat
+        /// The fraction of a turn the visible line occupies.
+        package let fraction: CGFloat
+        /// The distance from the view boundary to the centre of the stroke.
+        package let inset: CGFloat
+
+        /// The dimensions of the supplied indicator variant.
+        package init(stroke: CGFloat, fraction: CGFloat, inset: CGFloat) {
+            self.stroke = stroke
+            self.fraction = fraction
+            self.inset = inset
+        }
+
+        /// The ordinary animated or reduced-motion progress indicator.
+        package static let standard = Arc(stroke: ProgressArcView.lineWidth, fraction: ProgressArcView.sweep, inset: ProgressArcView.lineWidth / 2)
+    }
+
     /// The host resolves the stroke colour for the current appearance.
     package var ink: (NSAppearance) -> NSColor {
         didSet { updateColour() }
@@ -68,12 +88,18 @@ open class ProgressArcView: NSView {
     private var mounted = false
     /// The side.
     private let sideLength: CGFloat
+    /// The measured arc used by this placement.
+    private let arc: Arc
 
-    /// A measured spinner, with or without a background ring.
-    package init(side: CGFloat = ProgressArcView.side, variant: Variant = .compact, animates: Bool, ink: @escaping (NSAppearance) -> NSColor) {
+    /// A measured spinner, with a supplied compact arc or the scaled sign-in background ring.
+    package init(
+        side: CGFloat = ProgressArcView.side, variant: Variant = .compact, animates: Bool, arc: Arc = .standard,
+        ink: @escaping (NSAppearance) -> NSColor
+    ) {
         sideLength = side
         self.variant = variant
         self.animates = animates
+        self.arc = arc
         self.ink = ink
         trackLayer = variant == .tracked ? CAShapeLayer() : nil
         super.init(frame: NSRect(x: 0, y: 0, width: side, height: side))
@@ -114,11 +140,12 @@ open class ProgressArcView: NSView {
     override public func layout() {
         super.layout()
         let width = strokeWidth
-        let radius = max(0, (min(bounds.width, bounds.height) - width) / 2)
+        let inset = variant == .tracked ? width / 2 : arc.inset
+        let radius = max(0, min(bounds.width, bounds.height) / 2 - inset)
         let centre = CGPoint(x: bounds.midX, y: bounds.midY)
         let path = CGMutablePath()
         let start = isFlipped ? -CGFloat.pi / 2 : CGFloat.pi / 2
-        let sweep = variant == .tracked ? 1 : Self.sweep
+        let sweep = variant == .tracked ? 1 : arc.fraction
         path.addArc(center: centre, radius: radius, startAngle: start, endAngle: start + 2 * .pi * sweep, clockwise: false)
         shapeLayer.frame = bounds
         shapeLayer.lineWidth = width
@@ -128,9 +155,9 @@ open class ProgressArcView: NSView {
         trackLayer?.path = path
     }
 
-    /// The original compact stroke is fixed. The tracked ring scales with the placement.
+    /// The compact stroke uses its placement metrics. The tracked ring scales with the placement.
     private var strokeWidth: CGFloat {
-        variant == .tracked ? max(Self.trackMinimumStroke, bounds.width * Self.trackStrokeRatio) : Self.lineWidth
+        variant == .tracked ? max(Self.trackMinimumStroke, bounds.width * Self.trackStrokeRatio) : arc.stroke
     }
 
     /// A tracked spinner stops when the host takes it out of a window.

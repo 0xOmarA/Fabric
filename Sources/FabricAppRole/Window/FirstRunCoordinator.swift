@@ -3,18 +3,21 @@ internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
+internal import FabricSync
 package import FabricUI
 internal import os
 
 /// First run after a sign-in on this Mac (DESIGN 3.23; `end_to_end_encryption.md`: clients "SHOULD encourage users to
 /// cross-sign their devices ... when logging in a new device" and "SHOULD encourage users to set up their Secret
-/// Storage"): once the account's security overview says where it stands, the window shows the pages that apply as a
-/// sheet. An account that has an identity gets Verify This Mac (another device, or its recovery key); one without
-/// recovery gets Keep Your Messages Safe, whose Set Up Recovery makes the recovery key and shows it; every account gets Get
-/// Notified and Done. Each button runs the account's own security action, the one Settings › Privacy & Security runs,
+/// Storage"): when the account's security overview is ready, the window shows the applicable steps in the existing
+/// sign-in surface, or in a sheet after Add Account. An account with an identity gets Verify This Mac, using another
+/// device or its recovery key. An account without recovery gets Keep Your Messages Safe to create and show its key.
+/// Every account gets Get Notified and Done. Each button runs the account's own security action, the one Settings › Privacy & Security runs,
 /// so a key entered here cross-signs this Mac, takes the backup key from secret storage and restores history exactly as
 /// it does there. The recovery key passes through here only to the page, the pasteboard and the file the user chooses,
 /// and never reaches a log.
+///
+/// When the first security read fails, the independent steps remain available and the notification page offers Retry.
 ///
 /// ```swift
 /// window.firstRun = FirstRunCoordinator(window: window, session: session)
@@ -26,6 +29,8 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private weak var window: MainWindowController?
     /// The account just signed in.
     private let session: AccountSession
+    /// The same cover that held step one of an accountless sign-in.
+    private weak var inline: SignInContainer?
 
     /// The account the pages are for.
     package var account: AccountKey {
@@ -50,18 +55,23 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private var started = false
     /// Whether the user skipped Verify This Mac while its request was being sent: the request is withdrawn once it exists.
     private var skippedAsking = false
+    /// The overview's completed-read count when this first run asked for a retry.
+    private var securityRetryRead: Int?
+    /// Whether a skeleton without security documents already prompted a fresh local read.
+    private var recheckedAfterFirstSync = false
     /// Whether first run ended.
     package private(set) var ended = false
     /// The next turn's re-read.
     private let tasks = ModelTasks()
 
     /// First run of `session`'s account in `window`.
-    package init(window: MainWindowController, session: AccountSession) {
+    package init(window: MainWindowController, session: AccountSession, inline: SignInContainer? = nil) {
         self.window = window
         self.session = session
+        self.inline = inline
     }
 
-    /// Waits for the account's security overview, then shows the pages.
+    /// Follows the account's security overview and presents the available pages.
     package func start() {
         guard !started else {
             return
@@ -77,12 +87,8 @@ package final class FirstRunCoordinator: FirstRunHandling {
         }
         let security = session.settings.security
         let actions = session.settings.securityActions
-        let (identity, recovery, readiness, state) = withObservationTracking {
-            () -> (OwnIdentityState, SecretStorageState, SecretStorageReadiness, SecurityActionState) in
-            switch security.content {
-            case .loaded(let overview), .failedKeeping(let overview, _): (overview.identity, overview.recovery, overview.recoveryReadiness, actions.state)
-            case .loading, .failed: (.loading, .notLoaded, .waitingForIdentity, actions.state)
-            }
+        let (content, state, freshness) = withObservationTracking {
+            (security.content, actions.state, session.listModel.freshness)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self] in
@@ -90,12 +96,48 @@ package final class FirstRunCoordinator: FirstRunHandling {
                 }
             }
         }
+        let overview: SecurityOverview?
+        let failed: Bool
+        switch content {
+        case .loaded(let current):
+            overview = current
+            failed = false
+        case .failedKeeping(let current, _):
+            overview = current
+            failed = true
+        case .loading:
+            overview = nil
+            failed = false
+        case .failed:
+            overview = nil
+            failed = true
+        }
+        let guest = session.capabilities.current.tokenAccess != .member
+        if !guest, !recheckedAfterFirstSync, freshness == .live, case .notLoaded? = overview?.recovery {
+            recheckedAfterFirstSync = true
+            security.reread()
+        }
+        let plan = overview.flatMap { self.plan(for: $0, guest: guest) }
         if controller == nil {
-            present(identity: identity, recovery: recovery, readiness: readiness)
+            if let plan {
+                present(plan)
+            } else if guest {
+                present(independentPlan(guest: true))
+            } else if failed {
+                present(independentPlan(guest: false), securityReadFailed: true)
+            }
         }
         guard let controller else {
             return
         }
+        if let plan {
+            securityRetryRead = nil
+            controller.securityOverviewResolved(plan)
+        } else if let retry = securityRetryRead, security.statistics.applications > retry {
+            securityRetryRead = nil
+            controller.securityOverviewFailed()
+        }
+        let identity = overview?.identity ?? .loading
         if identity == .verified {
             controller.thisMacVerified()
         }
@@ -109,19 +151,25 @@ package final class FirstRunCoordinator: FirstRunHandling {
         finish(state, on: controller)
     }
 
-    /// Shows the pages once the overview says whether this Mac is verified and whether recovery exists.
-    private func present(identity: OwnIdentityState, recovery: SecretStorageState, readiness: SecretStorageReadiness) {
-        guard case .loaded(let setup) = recovery, let window else {
-            return
+    /// The steps the account can use when the overview cannot confirm its security capabilities.
+    private func independentPlan(guest: Bool) -> FirstRunPlan {
+        FirstRunPlan(
+            user: session.surface.account.userId.rawValue, hasIdentityWithOtherDevices: false,
+            hasRecovery: false, isGuest: guest, canSetUpRecovery: false)
+    }
+
+    /// Limits the plan to security choices confirmed by the account's current overview.
+    private func plan(for overview: SecurityOverview, guest: Bool) -> FirstRunPlan? {
+        guard case .loaded(let setup) = overview.recovery else {
+            return nil
         }
-        let guest = session.capabilities.current.tokenAccess != .member
         // Verify This Mac only where one of its ways can work: another device that can verify this one, or recovery to
         // enter. Without either (a new account while this Mac is still publishing its own identity, or an account whose
         // devices all signed out) the page could do nothing, and the foot's reminder leads to This Mac's row instead.
         let unverified: Bool
         let canAsk: Bool
-        switch identity {
-        case .loading: return
+        switch overview.identity {
+        case .loading: return nil
         case .thisDeviceUnverified(let options):
             unverified = !options.verifiers.isEmpty || setup == .configured
             canAsk = !options.verifiers.isEmpty
@@ -135,11 +183,33 @@ package final class FirstRunCoordinator: FirstRunHandling {
         // Set Up Recovery writes with the identity's keys. Where another device published the identity and this Mac does
         // not hold it, it can only fail until this Mac is verified: Keep Your Messages Safe then comes only after Verify
         // This Mac, which the plan already skips with it.
-        let plan = FirstRunPlan(
+        return FirstRunPlan(
             user: session.surface.account.userId.rawValue, hasIdentityWithOtherDevices: unverified, hasRecovery: setup == .configured, isGuest: guest,
-            canAskAnotherDevice: canAsk, canSetUpRecovery: unverified || readiness != .identityNotHeld)
+            canAskAnotherDevice: canAsk, canSetUpRecovery: unverified || overview.recoveryReadiness != .identityNotHeld)
+    }
+
+    /// Shows the available steps in the account's first-run host.
+    private func present(_ plan: FirstRunPlan, securityReadFailed: Bool = false) {
+        guard let window else {
+            return
+        }
         let made = FirstRunController(plan: plan, appIcon: NSApplication.shared.applicationIconImage, options: window.parts.displayOptions)
         made.handler = self
+        if securityReadFailed {
+            made.securityOverviewFailed()
+        }
+        if let inline {
+            guard window.signInPage === inline,
+                let presentation = session.ui.own(.firstRun, close: { [weak self] in self?.close() })
+            else {
+                close()
+                return
+            }
+            controller = made
+            self.presentation = presentation
+            inline.show(made, back: nil, advances: true, motion: window.parts.displayOptions.options.motion)
+            return
+        }
         let holder = SheetWindow(contentViewController: made)
         // A sheet on the account's window, registered with its scope: it ends with the account (a sign-out, a removal)
         // as the account's other sheets do, and is laid out off screen where the window is.
@@ -198,6 +268,13 @@ package final class FirstRunCoordinator: FirstRunHandling {
     }
 
     // MARK: FirstRunHandling
+
+    /// Asks the account's existing overview query to read again.
+    package func retrySecurityOverview() {
+        let security = session.settings.security
+        securityRetryRead = security.statistics.applications
+        security.reread()
+    }
 
     /// Asks the account's other devices; the Verify window opens with the flow.
     package func verifyWithAnotherDevice() {
@@ -284,6 +361,10 @@ package final class FirstRunCoordinator: FirstRunHandling {
         // The pages and whatever secret they held go with the sheet, and the window lets first run go.
         controller?.forgetSecrets()
         controller = nil
+        if let inline {
+            inline.removeForm()
+            window?.finishFirstRun(in: inline)
+        }
         if let window, window.firstRun === self {
             window.firstRun = nil
         }

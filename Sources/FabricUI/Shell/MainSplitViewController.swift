@@ -1,31 +1,7 @@
 package import AppKit
+internal import FabricCore
 internal import FabricComponents
 internal import FabricPresentation
-
-/// The split view of the main window (DESIGN.md 3.3.3, 2.9.6): a clear divider 0 pt thick whose drag area covers the
-/// 8 pt gutter, so the field shows between the list pane and the cards and nothing of the divider is drawn.
-package final class ShellSplitView: NSSplitView {
-    /// Whether AppKit is tracking a mouse gesture in the split view.
-    fileprivate private(set) var isTrackingDivider = false
-    /// Called after AppKit finishes tracking the gesture.
-    fileprivate var dividerTrackingEnded: () -> Void = {}
-
-    /// The divider takes no width: the gutters are the cards' insets.
-    override package var dividerThickness: CGFloat {
-        0
-    }
-
-    /// Nothing is drawn for a divider.
-    override package func drawDivider(in rect: NSRect) {}
-
-    /// Lets AppKit track the divider, then saves the width reached by the drag.
-    override package func mouseDown(with event: NSEvent) {
-        isTrackingDivider = true
-        super.mouseDown(with: event)
-        isTrackingDivider = false
-        dividerTrackingEnded()
-    }
-}
 
 /// Who collapsed the list pane, which decides whether closing the right card brings it back (3.3.3).
 nonisolated package enum ListPaneCollapse: Sendable, Hashable {
@@ -142,7 +118,7 @@ package final class MainSplitViewController: NSSplitViewController {
         conversationItem = NSSplitViewItem(viewController: conversation)
         rightCardItem = NSSplitViewItem(viewController: right)
         super.init(nibName: nil, bundle: nil)
-        let split = ShellSplitView()
+        let split = RightCardPlacement.ClearSplitView()
         split.dividerTrackingEnded = { [weak self] in
             guard let self, let previousWidth = self.rightCardWidthBeforeDrag else {
                 return
@@ -225,7 +201,7 @@ package final class MainSplitViewController: NSSplitViewController {
         guard dividerIndex == splitViewItems.count - 2, isRightCardShown, !rightCardStacked else {
             return proposedPosition
         }
-        if (splitView as? ShellSplitView)?.isTrackingDivider == true, rightCardWidthBeforeDrag == nil {
+        if (splitView as? RightCardPlacement.ClearSplitView)?.isTrackingDivider == true, rightCardWidthBeforeDrag == nil {
             rightCardWidthBeforeDrag = rightCardItem.viewController.view.frame.width - trailingGutter
         }
         let width = splitView.bounds.width

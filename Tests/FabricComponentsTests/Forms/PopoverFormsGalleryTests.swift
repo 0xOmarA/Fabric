@@ -52,6 +52,63 @@ struct PopoverFormsGalleryTests {
         #expect(details.allSatisfy { $0.frame.width >= ceil($0.attributedStringValue.size().width) + 4 })
     }
 
+    /// Progress, an empty result and a retry remain below the same title.
+    @Test(arguments: ComponentGalleryAppearance.allCases, FeedbackState.allCases)
+    func feedbackKeepsTheTitle(appearance: ComponentGalleryAppearance, state: FeedbackState) throws {
+        // Arrange
+        let type = NSFont.systemFont(ofSize: 13)
+        let look = AppKitPopoverListView.Look(fonts: (.boldSystemFont(ofSize: 13.5), type, type, type),
+                                              body: .labelColor, metadata: .secondaryLabelColor)
+        let label = NSTextField(labelWithString: state.caption)
+        label.alignment = .center
+        let status = NSView()
+        status.addSubview(label)
+        label.frame = CGRect(x: 12, y: state == .retry ? 49 : 18, width: 276, height: 20)
+        if state == .retry {
+            let button = ContentButtonView(.title("Try Again", .systemFont(ofSize: 13, weight: .semibold)),
+                                           metrics: .init(height: 26, radius: 6, padding: 12, outlineWidth: 0)) { _, _, _ in
+                ContentButtonColours(fill: .controlBackgroundColor, ink: .labelColor)
+            }
+            let width = button.intrinsicContentSize.width
+            button.frame = CGRect(x: (300 - width) / 2, y: 12, width: width, height: 26)
+            status.addSubview(button)
+        }
+        let height: CGFloat = state == .retry ? 84 : 56
+        let list = AppKitPopoverListView(title: "Poll Details", groups: [], look: look, feedback: .init(view: status, height: height))
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: list.frame.size, appearance: appearance) { _ in
+            FormGalleryBackdrop.show(behind: list, appearance: appearance)
+            return list
+        })
+        try FrameGalleryPicture.write(bitmap, named: "poll-feedback-\(appearance)-\(state)")
+
+        // Assert
+        #expect(list.frame.size == CGSize(width: 300, height: 36 + height))
+        #expect(status.isDescendant(of: list) && !list.scroll.isDescendant(of: list) && list.lines.isEmpty)
+        #expect(status.frame.maxY < list.heading.frame.minY)
+        #expect(status.subviews.compactMap { $0 as? NSButton }.map(\.title) == (state == .retry ? ["Try Again"] : []))
+    }
+
+    /// The three content states while there are no voting groups to display.
+    nonisolated enum FeedbackState: CaseIterable, Sendable {
+        /// Votes are being read.
+        case waiting
+        /// No tally is available.
+        case empty
+        /// The read failed and can be repeated.
+        case retry
+
+        /// The words shown in this state.
+        var caption: String {
+            switch self {
+            case .waiting: "Reading votes…"
+            case .empty: "No votes to show."
+            case .retry: "Couldn’t load votes."
+            }
+        }
+    }
+
     /// Standard mode has the shadow margin and increased contrast can drop that shadow without refitting.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func clippedCardKeepsItsMargin(appearance: ComponentGalleryAppearance) throws {

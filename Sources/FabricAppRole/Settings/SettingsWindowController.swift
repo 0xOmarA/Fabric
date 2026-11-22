@@ -496,7 +496,15 @@ package final class SettingsPanes {
                         guard parts.screenReader.state == .running, let view = parts.settingsWindow()?.contentView else { return }
                         parts.poster.announce(words, priority: .medium, from: view)
                     })
-                return SettingsPaneViews.devices(accountSettings.sessions, confirm: confirmInSettings, signInCode: code, open: parts.openURL)
+                let ui = models.session.ui
+                return SettingsPaneViews.devices(
+                    accountSettings.sessions, confirm: { [weak ui] question, answer in
+                        guard let ui, ui.isLive else {
+                            answer(false)
+                            return
+                        }
+                        ui.confirm(Self.settingsConfirmation(question), on: parts.settingsWindow()) { answer($0 == .confirmed) }
+                    }, signInCode: code, open: parts.openURL)
             case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
             }
         case .notifications:
@@ -537,7 +545,7 @@ package final class SettingsPanes {
                 storage(), accounts: storageFigures(), keepAll: { [weak self] key, keep in self?.keepAllEncryptedHistory(keep, for: key) },
                 remeasure: { [weak self] key in self?.remeasure(key) },
                 warning: window.storageWarning(), bannerActions: window.bannerActions,
-                confirm: confirmInSettings,
+                confirm: confirmDamagedStoreRemoval,
                 picture: { [weak self] key in
                     guard let session = self?.openSessions().first(where: { $0.surface.key == key }) else {
                         return (nil, nil)
@@ -549,12 +557,16 @@ package final class SettingsPanes {
         }
     }
 
-    /// Asks through the window's existing prompt presenter so the pane remains visible behind the confirmation.
-    private func confirmInSettings(_ question: PromptQuestion, _ answer: @escaping @MainActor (Bool) -> Void) {
-        let confirmation = Confirmation(
+    /// Asks before removing an app-wide damaged UI store file from this Mac.
+    private func confirmDamagedStoreRemoval(_ question: PromptQuestion, _ answer: @escaping @MainActor (Bool) -> Void) {
+        window.prompts.confirm(Self.settingsConfirmation(question), on: window.settingsWindow()) { answer($0 == .confirmed) }
+    }
+
+    /// Carries the pane's complete prompt into the window's presenter.
+    private static func settingsConfirmation(_ question: PromptQuestion) -> Confirmation {
+        Confirmation(
             message: question.title, detail: question.detail, confirmTitle: question.confirm,
             destructive: question.destructive, defaultButton: question.defaultButton, reach: question.reach)
-        window.prompts.confirm(confirmation, on: window.settingsWindow()) { answer($0 == .confirmed) }
     }
 
     /// Storage's figures: each listed account with its store's own report (`StorageReport`: the space the store uses and

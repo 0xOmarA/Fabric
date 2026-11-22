@@ -211,8 +211,9 @@ extension TimelineViewController {
     private func applyPointer(_ place: PointerPlace, afterLinger: Bool = false) {
         if place == .nothing, !afterLinger, let id = hoveredItem, hoveredRow?.hovering == true, !hoverBar.isHidden {
             guard hoverExit == nil else { return }
-            hoverExit = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: MotionToken.hoverBarLinger.duration)
+            let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
+            hoverExit = tasks.spawnCancellable { [weak self] in
+                try? await clock.sleep(for: MotionToken.hoverBarLinger.duration)
                 guard !Task.isCancelled, let self else { return }
                 hoverExit = nil
                 guard hoveredItem == id, pointerOver == .nothing, menuItem == nil else { return }
@@ -556,6 +557,7 @@ extension TimelineViewController {
         if let showsSeenBy {
             showsSeenBy(sheet)
         } else {
+            sheet.fit(to: FormKit.window(of: view))
             presentSheet(sheet)
         }
     }

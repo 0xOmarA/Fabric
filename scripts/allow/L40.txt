@@ -7,6 +7,7 @@ Sources/FabricAppRole/Composition/QuitConfirmation.swift:askToQuit  # owned: the
 Sources/FabricAppRole/Composition/QuitConfirmation.swift:askToQuitLosingActs  # app: Quit's question about acts still being saved, which names no account and shows nothing of one; the app quits or stays after it
 Sources/FabricAppRole/Dock/MainWindowController+Dock.swift:bringForward  # app: the main window, brought forward by a Dock item
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:idle  # app: the benchmark driver's own main window and cover window
+Sources/FabricAppRole/Settings/SettingsWindowController.swift:confirmDamagedStoreRemoval  # app: the shared UI store's damaged files belong to this Mac and the question names no account
 Sources/FabricAppRole/Settings/SettingsWindowController.swift:clearMediaCache  # app: Clear Media Cache asks about every opened account's cache and names none of them
 Sources/FabricAppRole/Window/AccountUIScope.swift:open  # scope: the account's windows, registered before they show and closed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:reopen  # scope: brings back a window the scope already holds, while the account is signed in
@@ -16,7 +17,6 @@ Sources/FabricAppRole/Window/AccountUIScope.swift:confirm  # scope: the account'
 Sources/FabricAppRole/Window/AccountUIScope.swift:inform  # scope: the account's messages, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:chooseReaction  # scope: the account's reaction choice, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:chooseConversation  # scope: the account's Forward… chooser, dismissed when it leaves
-Sources/FabricAppRole/Window/MainWindowController+Calls.swift:shareEnded  # app: a screen share the Mac refused, which offers System Settings and names nothing of an account
 Sources/FabricAppRole/Window/MainWindowController+Commands.swift:openHelp  # app: the Help window
 Sources/FabricAppRole/Window/MainWindowController+Drafts.swift:keepDraftsBeforeQuit  # app: the quit question about a draft the file refuses, which names no account and asks only whether the app may quit
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:showSettingsWindow  # app: the Settings window, whose account rows follow the registry (SettingsPanes.showAccounts)

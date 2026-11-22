@@ -11,9 +11,8 @@ internal import FabricComponents
 /// filled button's white title is 15 pt Semibold, as Slack's reads lighter than its Bold "Cancel". A message has one
 /// green OK and no close × (`states/058`); Escape closes it as OK does.
 ///
-/// Return presses the confirming button, except a destructive one, which only a deliberate click confirms (HIG
-/// Alerts); Escape, the close × and Cancel cancel. A press ends the sheet through `onEnd` with the response the
-/// window's sheets answer: `.alertFirstButtonReturn` to confirm, `.cancel` otherwise.
+/// Return presses the selected safe default. A destructive action requires an explicit press. Escape, the close ×
+/// and Cancel cancel. `onEnd` receives `.alertFirstButtonReturn` to confirm or `.cancel` to dismiss.
 ///
 /// ```swift
 /// let sheet = PromptSheet(question: PromptQuestion(title: "Leave this room?", detail: "", confirm: "Leave", cancel: "Cancel"))
@@ -23,7 +22,7 @@ package final class PromptSheet: FormSheetController {
     /// The sheet's width.
     package static let width: CGFloat = 480
 
-    /// The footer's buttons, leading to trailing: Cancel (none for a message), then the confirming button.
+    /// The footer's buttons, in their displayed order.
     package private(set) var buttons: [FormButton] = []
     /// The confirming button: the question's, OK for a message.
     package private(set) var confirmButton: FormButton?
@@ -297,7 +296,7 @@ package final class PromptSheet: FormSheetController {
         return [label]
     }
 
-    /// Cancel outlined, then the confirming button filled: green, or red where it destroys something.
+    /// Places the safe default last and keeps destructive confirmations red.
     private func footer(_ question: PromptQuestion) {
         let title = question.confirm
         let destructive = question.destructive
@@ -310,7 +309,9 @@ package final class PromptSheet: FormSheetController {
             // Open Link and the like open something on this Mac only, yet a click that only brings Fabric forward from
             // another app must not open a page either: it refuses the first click unless the question says otherwise.
             confirm.refusesFirstClick = question.reach == .others
-            let cancel = FormKit.dialogFilledButton(question.cancel, style: .green)
+            let cancel = destructive
+                ? FormKit.dialogButton(question.cancel, style: .outlined)
+                : FormKit.dialogFilledButton(question.cancel, style: .green)
             cancel.target = self
             cancel.action = #selector(cancelPressed)
             cancel.keyEquivalent = "\r"

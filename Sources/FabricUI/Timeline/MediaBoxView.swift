@@ -1,5 +1,7 @@
 package import AppKit
+package import FabricComponents
 package import FabricMedia
+internal import FabricCore
 internal import FabricPresentation
 internal import FabricProtocol
 internal import FabricStrings
@@ -36,17 +38,17 @@ package final class MediaBoxView: NSView {
         }
     }
     /// The glyph over the tile.
-    private let glyph = NSImageView()
+    private let glyph = MessageMediaTile.glyph()
     /// The file's name, or why there is no picture.
-    private let title = NSTextField(labelWithString: "")
+    private let title = MessageMediaTile.label(font: FabricFont.font(.fileName))
     /// The size of a picture waiting for Load.
-    private let detail = NSTextField(labelWithString: "")
+    private let detail = MessageMediaTile.label(font: FabricFont.font(.fileName))
     /// Video's play affordance. The tile's existing click target opens the viewer.
     private let play = VideoPlayMark()
     /// The duration badge over a video tile.
-    private let duration = NSTextField(labelWithString: "")
+    private let duration = MessageMediaTile.badge(font: FabricFont.font(.listCountTile), ink: FabricColor.color(.viewerText))
     /// The video's file size, shown while the tile has no picture of the video.
-    private let videoSize = NSTextField(labelWithString: "")
+    private let videoSize = MessageMediaTile.badge(font: FabricFont.font(.listCountTile), ink: FabricColor.color(.viewerText))
     /// Load or Try Again; it fetches, so it refuses the click that only brings Fabric forward.
     package let action = MediaTileButton()
     /// What a press of `action` does.
@@ -70,28 +72,12 @@ package final class MediaBoxView: NSView {
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 8
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
-        layer?.borderWidth = 1
-        layer?.contentsGravity = .resizeAspect
-        picture.contentsGravity = .resize
-        picture.cornerCurve = .continuous
-        picture.masksToBounds = true
-        picture.borderWidth = 1
-        picture.isHidden = true
-        layer?.insertSublayer(picture, at: 0)
+        MessageMediaTile.install(on: layer, picture: picture)
         setAccessibilityElement(false)
         for label in [title, detail] {
-            label.alignment = .center
-            label.lineBreakMode = .byTruncatingMiddle
-            label.maximumNumberOfLines = 2
             label.hideFromVoiceOver()
             addSubview(label)
         }
-        title.font = FabricFont.font(.fileName)
-        detail.font = FabricFont.font(.fileName)
-        glyph.imageScaling = .scaleProportionallyDown
         addSubview(glyph)
         action.bezelStyle = .push
         action.controlSize = .small
@@ -105,14 +91,7 @@ package final class MediaBoxView: NSView {
         play.isHidden = true
         addSubview(play)
         for badge in [duration, videoSize] {
-            badge.font = FabricFont.font(.listCountTile)
-            badge.textColor = .white
-            badge.alignment = .center
-            badge.lineBreakMode = .byTruncatingTail
-            badge.wantsLayer = true
-            badge.layer?.cornerRadius = 9
             badge.hideFromVoiceOver()
-            badge.isHidden = true
             addSubview(badge)
         }
         show(box: nil, shown: .placeholder, name: "")
@@ -239,25 +218,25 @@ package final class MediaBoxView: NSView {
             action.isHidden = true
         case .placeholder:
             layer?.contents = nil
-            glyph.image = FabricSymbol.image(SymbolUse(.photoFill, 20))
+            glyph.image = FabricSymbol.image(SymbolUse(.photoFill, MessageMediaTile.photoGlyph))
             title.stringValue = name
             detail.stringValue = ""
             action.isHidden = true
         case .needsLoad(let size):
             layer?.contents = nil
-            glyph.image = FabricSymbol.image(SymbolUse(.photoFill, 20))
+            glyph.image = FabricSymbol.image(SymbolUse(.photoFill, MessageMediaTile.photoGlyph))
             title.stringValue = name
             detail.stringValue = size
             action.title = L10n.mediaTileLoad()
-            action.image = FabricSymbol.image(SymbolUse(.arrowDownToLine, 11))
+            action.image = FabricSymbol.image(SymbolUse(.arrowDownToLine, MessageMediaTile.actionGlyph))
             action.isHidden = false
         case .failed(let failure):
             layer?.contents = nil
-            glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 18))
+            glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, MessageMediaTile.failureGlyph))
             title.stringValue = failure.words
             detail.stringValue = ""
             action.title = L10n.mediaTileTryAgain()
-            action.image = FabricSymbol.image(SymbolUse(.arrowClockwise, 11))
+            action.image = FabricSymbol.image(SymbolUse(.arrowClockwise, MessageMediaTile.actionGlyph))
             action.isHidden = !failure.canRetry
         }
         action.imagePosition = .imageLeading
@@ -288,64 +267,18 @@ package final class MediaBoxView: NSView {
         duration.isHidden = duration.stringValue.isEmpty
         videoSize.isHidden = showsImage || videoSize.stringValue.isEmpty
 
-        let inset: CGFloat = 6
-        let badgeHeight: CGFloat = 18
-        let badgeSpace = duration.isHidden && videoSize.isHidden ? 0 : badgeHeight + inset
-        play.centre(in: NSRect(x: 0, y: badgeSpace, width: bounds.width, height: max(bounds.height - badgeSpace, 0)))
-        let both = !duration.isHidden && !videoSize.isHidden
-        let available = max(both ? (bounds.width - 3 * inset) / 2 : bounds.width - 2 * inset, 0)
-        let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
-        for badge in [duration, videoSize] where !badge.isHidden {
-            let width = min(ceil(badge.intrinsicContentSize.width) + 12, available)
-            let atRight = (badge === duration) != rightToLeft
-            badge.frame = NSRect(x: atRight ? bounds.width - inset - width : inset, y: inset, width: width, height: badgeHeight)
-        }
+        MessageMediaTile.placeVideo(in: bounds, play: play, duration: duration, size: videoSize, rightToLeft: userInterfaceLayoutDirection == .rightToLeft)
     }
 
     /// The tile's parts, centred.
     private func layoutTile() {
-        // The play circle sits 6 pt inside the bottom trailing corner; the view is not flipped, so the bottom is y = 6.
-        let side = PicturePlayButton.side
-        playButton.frame = NSRect(x: bounds.maxX - 6 - side, y: 6, width: side, height: side)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        picture.frame = pictureFrame ?? .zero
-        picture.cornerRadius = min(8, (min(picture.frame.width, picture.frame.height) / 2).rounded(.down))
-        CATransaction.commit()
+        MessageMediaTile.placeAnimationControl(playButton, in: bounds)
+        MessageMediaTile.place(picture: picture, in: pictureFrame ?? .zero)
         switch shown {
         case .picture, .preview, .animation: return
         case .placeholder, .needsLoad, .failed: break
         }
-        let inset: CGFloat = 8
-        let width = max(bounds.width - 2 * inset, 0)
-        let roomy = bounds.width >= Self.wordsWidth && bounds.height >= Self.wordsHeight
-        let showsButton = !action.isHidden
-        title.isHidden = !roomy || title.stringValue.isEmpty
-        detail.isHidden = !roomy || detail.stringValue.isEmpty
-        glyph.isHidden = !roomy && showsButton
-        action.imagePosition = roomy ? .imageLeading : .imageOnly
-        var parts: [(NSView, CGFloat)] = []
-        if !glyph.isHidden {
-            parts.append((glyph, 22))
-        }
-        if !title.isHidden {
-            parts.append((title, min(ceil(title.sizeThatFits(NSSize(width: width, height: 40)).height), 34)))
-        }
-        if !detail.isHidden {
-            parts.append((detail, ceil(detail.sizeThatFits(NSSize(width: width, height: 20)).height)))
-        }
-        if showsButton {
-            parts.append((action, 22))
-        }
-        let gap: CGFloat = 6
-        let total = parts.map(\.1).reduce(0, +) + gap * CGFloat(max(parts.count - 1, 0))
-        // The view is not flipped (its layer's picture keeps its orientation), so the first part goes at the top.
-        var top = bounds.height - max((bounds.height - total) / 2, 0)
-        for (view, height) in parts {
-            let viewWidth = view === action ? min(ceil(action.fittingSize.width), width) : width
-            view.frame = NSRect(x: ((bounds.width - viewWidth) / 2).rounded(), y: (top - height).rounded(), width: viewWidth, height: height)
-            top -= height + gap
-        }
+        MessageMediaTile.placePlaceholder(in: bounds, glyph: glyph, title: title, detail: detail, action: action)
     }
 
     /// Where the picture is drawn while it shows: its own size (the box's `pictureWidth` × `pictureHeight`, scaled as the
@@ -367,34 +300,21 @@ package final class MediaBoxView: NSView {
         } else {
             available = bounds.size
         }
-        let fit = min(available.width / CGFloat(image.width), available.height / CGFloat(image.height))
-        let size = CGSize(
-            width: min((CGFloat(image.width) * fit).rounded(), bounds.width), height: min((CGFloat(image.height) * fit).rounded(), bounds.height))
-        // The view is not flipped: its top is its maxY.
-        let x = userInterfaceLayoutDirection == .rightToLeft ? bounds.maxX - size.width : bounds.minX
-        return NSRect(x: x, y: bounds.maxY - size.height, width: size.width, height: size.height)
+        return MessageMediaTile.pictureFrame(
+            imageSize: CGSize(width: image.width, height: image.height), available: available, in: bounds,
+            rightToLeft: userInterfaceLayoutDirection == .rightToLeft)
     }
-
-    /// The smallest box that shows words.
-    static let wordsWidth: CGFloat = 120
-    /// The smallest box height that shows words.
-    static let wordsHeight: CGFloat = 80
 
     /// The tile's fill behind everything but a picture or a preview, and the 1 pt hairline edge (DESIGN C42); a drawn
     /// picture carries the edge itself and the box around it is clear, so a small picture stands alone.
     package override func updateLayer() {
-        let showsPicture = showsImage
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = showsPicture ? nil : FabricColor.color(.tileFill).cgColor
-            layer?.borderColor = showsPicture ? nil : FabricColor.color(.hairline).cgColor
-            layer?.borderWidth = showsPicture ? 0 : 1
-            picture.borderColor = FabricColor.color(.hairline).cgColor
-            glyph.contentTintColor = FabricColor.color(.metaText)
-            title.textColor = FabricColor.color(.metaText)
-            detail.textColor = FabricColor.color(.metaText)
-            let dim = FabricColor.color(.mediaDim).cgColor
-            duration.layer?.backgroundColor = dim
-            videoSize.layer?.backgroundColor = dim
+        MessageMediaTile.apply(
+            to: layer, picture: picture, glyph: glyph, labels: [title, detail], badges: [duration, videoSize],
+            showsPicture: showsImage, appearance: effectiveAppearance
+        ) {
+            MessageMediaTile.Palette(
+                fill: FabricColor.color(.tileFill), border: FabricColor.color(.hairline),
+                metadata: FabricColor.color(.metaText), badge: FabricColor.color(.mediaDim))
         }
     }
 
@@ -499,40 +419,22 @@ package final class MediaBoxView: NSView {
 /// The play circle over an animated picture kept still (DESIGN C42): 24 pt of `mediaDim` with `play.fill` in white. It
 /// plays the picture here only, so it takes the first click; VoiceOver reaches it as the row's Play action, not as a
 /// stop of its own.
-package final class PicturePlayButton: KeyStopButton {
-    /// The circle's side.
-    package static let side: CGFloat = 24
+package final class PicturePlayButton: MessagePicturePlayButton {
+    /// Connects the action to the window's existing pointer treatment.
+    private let pointerHand = PointerHand()
 
     /// A play circle.
     init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
-        isBordered = false
-        wantsLayer = true
-        layer?.cornerRadius = Self.side / 2
-        image = FabricSymbol.image(SymbolUse(.playFill, 11))
-        imagePosition = .imageOnly
-        title = ""
-        contentTintColor = FabricColor.color(.viewerText)
-        toolTip = L10n.mediaTilePlay()
+        super.init(
+            image: FabricSymbol.image(SymbolUse(.playFill, Self.glyph)), ink: FabricColor.color(.viewerText),
+            tooltip: L10n.mediaTilePlay(), fill: { FabricColor.color(.mediaDim) })
+        KeyStopButton.installShellInput(on: self, pointerHand: pointerHand)
         hideFromVoiceOver()
     }
 
     /// Built in code only.
     package required init?(coder: NSCoder) {
         nil
-    }
-
-    /// The circle's fill.
-    override package var wantsUpdateLayer: Bool {
-        true
-    }
-
-    /// Fills the circle with `mediaDim`.
-    override package func updateLayer() {
-        super.updateLayer()
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(.mediaDim).cgColor
-        }
     }
 }
 

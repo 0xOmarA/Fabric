@@ -5,7 +5,13 @@ package import FabricCore
 /// Supplies Poll Details with account portraits and the system popover's dismissal. The kit owns its list and title.
 package final class PopoverListController: NSViewController {
     /// What the list shows.
-    package let content: PopoverListContent
+    package private(set) var content: PopoverListContent
+    /// The status that stands in for the groups.
+    private var feedback: AppKitPopoverListView.Feedback?
+    /// The shared list or status mounted inside the retained popover.
+    private var presented: AppKitPopoverListView?
+    /// The popover grows in place as its content changes.
+    package var resize: ((NSSize) -> Void)?
     /// The account's media source for the people listed here.
     private weak var avatars: (any RoomAvatarImages)?
     /// The picture views in row order, kept so closing the list ends their subscriptions.
@@ -15,7 +21,7 @@ package final class PopoverListController: NSViewController {
     /// Hears once that the popover closed, however it closed.
     package var onClose: (() -> Void)?
     /// Each line as laid out in the list's scrolling part, top first (tests read them).
-    package var lines: [PopoverListLine] { (view as? AppKitPopoverListView)?.lines ?? [] }
+    package var lines: [PopoverListLine] { presented?.lines ?? [] }
 
     /// A list of `content`, requesting each person's picture from `avatars`.
     package init(content: PopoverListContent, avatars: (any RoomAvatarImages)? = nil) {
@@ -34,9 +40,33 @@ package final class PopoverListController: NSViewController {
         AppKitPopoverListView.size(rowCounts: content.groups.map { $0.rows.count })
     }
 
-    /// Binds the account portraits and semantic type to the shared list.
+    /// The current size includes the status when it replaces the groups.
+    package var presentationSize: NSSize {
+        AppKitPopoverListView.size(rowCounts: content.groups.map { $0.rows.count }, feedbackHeight: feedback?.height)
+    }
+
+    /// Replaces the displayed state while the same popover stays mounted.
+    package func show(_ content: PopoverListContent, feedback: (view: NSView, height: CGFloat)? = nil) {
+        self.content = content
+        self.feedback = feedback.map { AppKitPopoverListView.Feedback(view: $0.view, height: $0.height) }
+        guard isViewLoaded else { return }
+        releaseAvatars()
+        avatarViews.removeAll()
+        presented?.removeFromSuperview()
+        render(in: view)
+        resize?(presentationSize)
+    }
+
+    /// Places the current state in the retained popover root.
     override package func loadView() {
-        let groups = content.groups.map { group in
+        let root = NSView(frame: NSRect(origin: .zero, size: presentationSize))
+        render(in: root)
+        view = root
+    }
+
+    /// Binds the account portraits and semantic type to the shared list.
+    private func render(in root: NSView) {
+        let groups = (feedback == nil ? content.groups : []).map { group in
             AppKitPopoverListView.Group(title: group.title, count: group.count, rows: group.rows.map { person in
                 let avatar = AvatarView(side: AppKitPopoverListView.avatarSide, surface: .card)
                 let fallback: AvatarContent = (try? UserId(person.user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown
@@ -49,9 +79,11 @@ package final class PopoverListController: NSViewController {
             fonts: (FabricFont.font(.popoverTitle), FabricFont.font(.popoverGroup),
                     FabricFont.font(.popoverRow), FabricFont.font(.popoverDetail)),
             body: FabricColor.color(.bodyText), metadata: FabricColor.color(.metaText))
-        let list = AppKitPopoverListView(title: content.title, groups: groups, look: look)
+        let list = AppKitPopoverListView(title: content.title, groups: groups, look: look, feedback: feedback)
+        root.setFrameSize(list.frame.size)
         preferredContentSize = list.frame.size
-        view = list
+        root.addSubview(list)
+        presented = list
     }
 
     /// Escape closes the popover.
@@ -67,12 +99,18 @@ package final class PopoverListController: NSViewController {
 
     /// Tells the owner once that the list closed.
     package func closed() {
-        for avatar in avatarViews {
-            avatar.show(.personNotKnown)
-        }
+        releaseAvatars()
+        resize = nil
         let close = onClose
         onClose = nil
         close?()
+    }
+
+    /// Ends media interest before replacing or dismissing the rows.
+    private func releaseAvatars() {
+        for avatar in avatarViews {
+            avatar.show(.personNotKnown)
+        }
     }
 }
 

@@ -148,4 +148,48 @@ struct InviteAcceptTests {
         #expect(refused?.line == refused?.shown)
         #expect(refused.map { $0.line != AppCopy.invitedLine && $0.line != L10n.timelineWaitingJoin() && !$0.line.isEmpty } == true)
     }
+
+    /// Selecting an invitation keeps Search closed; accepting puts the keyboard in the joined conversation.
+    @Test func selectingAndAcceptingAnInvitationKeepsFocusInTheConversation() async throws {
+        // Arrange
+        let invited = try RoomId("!sidebar-invite:example.org")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: invited, name: "Members only", in: account.key)
+        }
+        let transport = open.scene.transport
+        let joins = ["/_matrix/client/v3/rooms/\(invited.rawValue)/join", "/_matrix/client/v3/join/\(invited.rawValue)"]
+        joins.forEach { transport.hold(.post, $0) }
+        await open.waitUntilOwned()
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let window = try #require(open.window.window as? ShellWindow)
+        window.keyboardNavigation = { true }
+        let oldComposer = try #require(open.window.pane.composer?.textView)
+        try #require(window.makeFirstResponder(oldComposer))
+
+        // Act
+        open.session.open(invited, origin: .pointer)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
+        let pendingFocus = window.firstResponder === open.session.list.table
+        let pendingSearch = open.window.searchField.focused || !open.window.searchField.driver.panel.isHidden
+        let bar = try #require(open.window.pane.standingBar)
+        try #require(window.makeFirstResponder(bar.acceptButton))
+        bar.accept(nil)
+        let waitingFocus = window.firstResponder === open.session.list.table
+        await open.scene.settle { joins.contains { transport.count(.post, $0) == 1 } }
+        let join = joins.first { transport.count(.post, $0) == 1 } ?? joins[0]
+        transport.answerOnce(.post, join, status: 200, body: #"{"room_id":"!sidebar-invite:example.org"}"#)
+        try await open.scene.join([SceneRoom(room: invited, name: "Members only")], in: open.session.surface.key)
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        await open.scene.settle { open.window.pane.standingBar?.isHidden == true }
+        let composer = open.window.pane.composer?.textView
+        let acceptedFocus = composer != nil && window.firstResponder === composer
+        let acceptedSearch = open.window.searchField.focused || !open.window.searchField.driver.panel.isHidden
+        await open.close()
+
+        // Assert
+        #expect(pendingFocus && waitingFocus)
+        #expect(acceptedFocus)
+        #expect(!pendingSearch && !acceptedSearch)
+    }
+
 }

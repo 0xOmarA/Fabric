@@ -20,10 +20,11 @@ open class ComposerSendAction: ContentButtonView {
             metrics: ContentButtonMetrics(
                 height: ComposerToolbarMetrics.sendSize.height, radius: ComposerToolbarMetrics.sendRadius,
                 padding: 0, outlineWidth: 0, fixedWidth: ComposerToolbarMetrics.sendSize.width),
-            reach: .shared
-        ) { appearance, _, _ in
-            palette(appearance, false)
-        }
+            reach: .shared,
+            palette: ContentButtonPalette { appearance, _, _ in
+                palette(appearance, false)
+            }
+        )
         setButtonType(.momentaryChange)
         refresh()
     }

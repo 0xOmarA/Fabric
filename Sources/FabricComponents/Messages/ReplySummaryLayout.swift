@@ -38,7 +38,7 @@ nonisolated package struct ReplySummaryLayout {
     /// The size of the chevron after View Thread (DESIGN C53).
     package static let cueChevronSide: CGFloat = 10
     /// The gap between the cue and its symbol.
-    private static let chevronGap: CGFloat = 4
+    private static let cueToChevron: CGFloat = 4
     /// The dot leading an unread count.
     private static let unreadDot: CGFloat = 8
     /// The gap from the unread dot to the count.
@@ -110,7 +110,7 @@ nonisolated package struct ReplySummaryLayout {
         let end = hoverWidth - Self.leadingInset - Self.hoverTrailingInset
         let chevronStart = end - chevronSize.width
         chevron = chevronSize.width > 0 && chevronStart >= lastX ? centre(chevronStart, chevronSize) : nil
-        let cueEnd = chevron == nil ? end : chevronStart - Self.chevronGap
+        let cueEnd = chevron == nil ? end : chevronStart - Self.cueToChevron
         let cueStart = max(lastX, cueEnd - cueSize.width)
         let cueWidth = cueEnd - cueStart
         cue = cueWidth > 0 ? centre(cueStart, CGSize(width: cueWidth, height: cueSize.height)) : nil

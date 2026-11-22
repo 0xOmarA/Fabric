@@ -1,5 +1,6 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
+internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
 
@@ -104,20 +105,34 @@ package final class EmojiPicker {
 @MainActor
 package final class EmojiPickerView: NSView, NSTextFieldDelegate {
     /// The card's width (DESIGN 2.5 `reactionPicker`).
-    package static let width: CGFloat = 344
+    package static let width = ReactionPickerChromeLayout.size.width
     /// The card's height.
-    package static let height: CGFloat = 420
-    /// The category strip's height.
-    static let stripHeight: CGFloat = 40
-    /// The footer's height.
-    static let footerHeight: CGFloat = 40
+    package static let height = ReactionPickerChromeLayout.size.height
 
     /// The search field.
-    package let searchField = FirstClickTextField()
+    package let searchField = ReactionSearchField()
     /// The grid.
     package let grid = EmojiGridView()
     /// The grid's scroll view.
     package let scroll = NSScrollView()
+    /// The shared card and field borders behind the native controls.
+    private let chrome = ReactionPickerChrome(
+        searchSymbol: FabricSymbol.image(SymbolUse(.magnifyingglass, ReactionPickerChromeLayout.searchSymbolSize))) {
+        ReactionPickerChrome.Ink(
+            fill: FabricColor.color(.menuCardFill), edge: FabricColor.color(.hairline), searchEdge: FabricColor.color(.controlEdge),
+            symbol: FabricColor.color(.metaText))
+    }
+    /// The native category selection and mark.
+    package let categoryStrip = EmojiPickerView.makeCategories()
+    /// The current 24 pt preview, name and generated shortcode.
+    package let footer = ReactionPickerFooter(
+        glyphFont: FabricFont.emoji(size: ReactionPickerFooter.glyphPointSize),
+        nameFont: FabricFont.font(size: ReactionPickerFooter.namePointSize, weight: .semibold, design: .standard),
+        shortcodeFont: FabricFont.font(size: ReactionPickerFooter.shortcodePointSize, weight: .regular, design: .standard),
+        nameInk: FabricColor.color(.bodyText), shortcodeInk: FabricColor.color(.metaText))
+    /// The canonical shortcodes also used by the composer, indexed by the same normalized key as the grid.
+    private static let shortcodes = Dictionary(
+        EmojiTable.entries.map { (EmojiCatalog.bare($0.emoji), $0.shortcode) }, uniquingKeysWith: { first, _ in first })
     /// The observation of the grid scrolling, which re-decides the hovered emoji under a still pointer.
     private var scrollObservation: NotificationObservation?
     /// Where the pointer is, in window coordinates; a test sets it, else the window's pointer.
@@ -136,21 +151,23 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
         identifier = NSUserInterfaceItemIdentifier("fabric.emoji-picker")
         wantsLayer = true
         shadow = MenuCardLayout.shadow()
-        searchField.isBordered = false
-        searchField.drawsBackground = false
-        searchField.focusRingType = .none
-        searchField.font = FabricFont.font(size: 15, weight: .regular, design: .standard)
-        searchField.textColor = FabricColor.color(.bodyText)
-        searchField.placeholderAttributedString = NSAttributedString(
-            string: L10n.reactionPickerSearch(),
-            attributes: [.font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText)])
+        addSubview(chrome)
+        addSubview(categoryStrip)
+        addSubview(footer)
+        categoryStrip.onChoose = { [weak self] title in self?.showSection(title) }
+        searchField.style(
+            placeholder: L10n.reactionPickerSearch(),
+            font: FabricFont.font(size: ReactionPickerChromeLayout.searchPointSize, weight: .regular, design: .standard),
+            ink: FabricColor.color(.bodyText), placeholderInk: FabricColor.color(.metaText))
         searchField.delegate = self
         // An Accessibility confirm (VoiceOver, Voice Control, any client by process id) chooses as Return does, from the
         // words the field holds however they got there. AppKit's own confirm of a field being edited sent no action and
         // answered no (row K6: "thumbs" and Confirm reacted with nothing), so the field answers it itself.
         searchField.target = self
         searchField.action = #selector(searchConfirmed(_:))
-        searchField.onConfirm = { [weak self] in self?.chooseFirstFound() }
+        searchField.onConfirm = { [weak self] in
+            TimelineMessageElement.afterAnswering { self?.chooseFirstFound() }
+        }
         searchField.setVoiceOverLabel(L10n.reactionPickerSearch())
         addSubview(searchField)
         scroll.drawsBackground = false
@@ -158,7 +175,7 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
         scroll.documentView = grid
         addSubview(scroll)
         grid.onChoose = { [weak self] key in self?.onChoose(key) }
-        grid.onHover = { [weak self] _ in self?.needsDisplay = true }
+        grid.onPreview = { [weak self] shown in self?.showPreview(shown) }
         grid.show(sections(for: ""))
         // A scroll (wheel, momentum, a section chosen in the strip, a search) moves the emoji under a pointer that may
         // not have: the hovered emoji is the one under it now, or none (`ListPointerLight`'s rule for the lists).
@@ -199,6 +216,22 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
             point = nil
         }
         grid.pointerIsAt(point)
+        showVisibleCategory()
+    }
+
+    /// Selects the category that owns the first complete heading in the viewport.
+    private func showVisibleCategory() {
+        let isSearching = !searchField.stringValue.trimmingCharacters(in: .whitespaces).isEmpty
+        categoryStrip.showActive(isSearching ? nil : grid.visibleSection(in: scroll.contentView.bounds))
+    }
+
+    /// Supplies the readable display name and actual composer shortcode to the footer.
+    private func showPreview(_ entry: ReactionEmojiGrid.Emoji?) {
+        footer.show(entry.map {
+            ReactionPickerFooter.Content(
+                glyph: $0.key, name: EmojiNames.titleCased(EmojiNames.shortName(of: $0.key) ?? $0.name),
+                shortcode: Self.shortcodes[EmojiCatalog.bare($0.key)])
+        })
     }
 
     /// The sections shown for `query`: the found emoji under "Search results" while searching; otherwise Frequently used
@@ -207,19 +240,24 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
         let catalog = EmojiCatalog.shared
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty {
-            return [EmojiGridView.Section(title: L10n.reactionPickerResults(), emoji: catalog.search(trimmed))]
+            return [EmojiGridView.Section(title: L10n.reactionPickerResults(), emoji: catalog.search(trimmed).map(Self.presentation))]
         }
-        let frequent = frequentlyUsed.map { EmojiCatalog.Emoji(key: $0, name: catalog.name(of: $0) ?? $0) }
-        let categories = catalog.sections.map { EmojiGridView.Section(title: Self.title(of: $0.category), emoji: $0.emoji) }
+        let frequent = frequentlyUsed.map { ReactionEmojiGrid.Emoji(key: $0, name: catalog.name(of: $0) ?? $0) }
+        let categories = catalog.sections.map { EmojiGridView.Section(title: Self.title(of: $0.category), emoji: $0.emoji.map(Self.presentation)) }
         return (frequent.isEmpty ? [] : [EmojiGridView.Section(title: L10n.reactionPickerFrequentlyUsed(), emoji: frequent)]) + categories
+    }
+
+    /// Projects only the key and display name the native grid needs.
+    private static func presentation(_ entry: EmojiCatalog.Emoji) -> ReactionEmojiGrid.Emoji {
+        .init(key: entry.key, name: entry.name)
     }
 
     /// Searches for `query`, as typing in the field does.
     package func search(_ query: String) {
         searchField.stringValue = query
-        grid.show(sections(for: query))
+        grid.show(sections(for: query), previewsFirst: !query.trimmingCharacters(in: .whitespaces).isEmpty)
         scroll.contentView.scroll(to: .zero)
-        needsDisplay = true
+        showVisibleCategory()
     }
 
     /// The sections shown.
@@ -249,109 +287,52 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
     /// The strip's symbols: Frequently used, then each category's (DESIGN 2.8, "Picker categories").
     static let stripSymbols: [SymbolName] = [.clock, .fabricFaceSmiling, .leaf, .forkKnife, .sportscourt, .car, .lightbulb, .heart, .flag]
 
-    /// The strip's cells' frames.
-    private var stripCells: [NSRect] {
-        let count = CGFloat(Self.stripSymbols.count)
-        let cell = (bounds.width - 16) / count
-        return (0..<Self.stripSymbols.count).map { NSRect(x: 8 + CGFloat($0) * cell, y: 4, width: cell, height: Self.stripHeight - 8) }
+    /// Makes the native row of equally placed icon buttons.
+    private static func makeCategories() -> ReactionPickerCategories {
+        let titles = [L10n.reactionPickerFrequentlyUsed()] + EmojiCatalog.Category.allCases.map(Self.title(of:))
+        let items = zip(titles, stripSymbols).map { title, symbol in
+            StripItem(id: title, title: title, image: FabricSymbol.image(SymbolUse(symbol, ReactionPickerChromeLayout.categorySymbolSize)))
+        }
+        return ReactionPickerCategories(
+            items: items, icon: FabricColor.color(.metaText), tint: FabricColor.color(ThemeColourRole.tabUnderline),
+            underlineHeight: FabricMetric[.tabUnderline])
     }
 
-    /// The search field's box.
-    private var searchBox: NSRect {
-        NSRect(x: 12, y: Self.stripHeight + 12, width: bounds.width - 24, height: 36)
-    }
-
-    /// Lays out the field and the grid.
+    /// Lays out the native components using the same frames the card draws.
     package override func layout() {
         super.layout()
-        let box = searchBox
-        searchField.frame = NSRect(x: box.minX + 34, y: box.midY - 10, width: box.width - 44, height: 20)
-        let top = box.maxY + 8
-        scroll.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top - Self.footerHeight, 0))
+        let layout = ReactionPickerChromeLayout(bounds: bounds)
+        chrome.frame = bounds
+        categoryStrip.frame = layout.categories
+        footer.frame = layout.footer
+        searchField.frame = layout.search
+        scroll.frame = layout.scroll
         grid.frame.size.width = scroll.contentSize.width
         grid.relayout()
+        showVisibleCategory()
     }
 
-    /// Draws the card, the strip, the field's box and the footer.
-    package override func draw(_ dirtyRect: NSRect) {
-        let radius: CGFloat = 8
-        let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
-        FabricColor.color(.menuCardFill).setFill()
-        card.fill()
-        let quiet = FabricColor.color(.metaText)
-        for (index, cell) in stripCells.enumerated() {
-            guard let image = FabricSymbol.image(SymbolUse(Self.stripSymbols[index], 15)) else {
-                continue
-            }
-            let size = image.size
-            let frame = NSRect(x: cell.midX - size.width / 2, y: cell.midY - size.height / 2, width: size.width, height: size.height)
-            let tinted = NSImage(size: size, flipped: false) { rect in
-                image.draw(in: rect)
-                quiet.set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            tinted.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        }
-        FabricColor.color(.hairline).setFill()
-        NSRect(x: 0, y: Self.stripHeight, width: bounds.width, height: 1).fill()
-        let box = NSBezierPath(roundedRect: searchBox.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
-        FabricColor.color(.controlEdge).setStroke()
-        box.lineWidth = 1
-        box.stroke()
-        if let glass = FabricSymbol.image(SymbolUse(.magnifyingglass, 14)) {
-            let size = glass.size
-            let frame = NSRect(x: searchBox.minX + 12, y: searchBox.midY - size.height / 2, width: size.width, height: size.height)
-            let tinted = NSImage(size: size, flipped: false) { rect in
-                glass.draw(in: rect)
-                quiet.set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            tinted.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        }
-        let footer = NSRect(x: 0, y: bounds.height - Self.footerHeight, width: bounds.width, height: Self.footerHeight)
-        FabricColor.color(.hairline).setFill()
-        NSRect(x: 0, y: footer.minY, width: bounds.width, height: 1).fill()
-        if let hovered = grid.hovered {
-            let emoji = NSAttributedString(string: hovered.key, attributes: [.font: FabricFont.emoji(size: 22)])
-            let size = emoji.size()
-            emoji.draw(at: NSPoint(x: 12, y: footer.midY - size.height / 2))
-            let name = NSAttributedString(
-                string: ":" + hovered.name.replacingOccurrences(of: " ", with: "_") + ":",
-                attributes: [.font: FabricFont.font(size: 13, weight: .bold, design: .standard), .foregroundColor: FabricColor.color(.bodyText)])
-            let nameSize = name.size()
-            name.draw(at: NSPoint(x: 12 + size.width + 8, y: footer.midY - nameSize.height / 2))
-        }
-        FabricColor.color(.hairline).setStroke()
-        card.lineWidth = 1
-        card.stroke()
-    }
-
-    /// The category strip takes the first click from another app, as the grid and the search field do.
+    /// The card takes the first click, like its native field and buttons.
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
     }
 
-    /// A click on the strip scrolls the grid to its section.
-    package override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        guard let index = stripCells.firstIndex(where: { $0.contains(point) }) else {
-            return
-        }
+    /// Reveals the chosen section, clearing a search whose results hid it.
+    private func showSection(_ title: String) {
         search("")
-        let title = index == 0 ? L10n.reactionPickerFrequentlyUsed() : Self.title(of: EmojiCatalog.Category.allCases[index - 1])
         if let y = grid.top(of: title) {
             scroll.contentView.scroll(to: NSPoint(x: 0, y: min(y, max(grid.frame.height - scroll.contentSize.height, 0))))
             scroll.reflectScrolledClipView(scroll.contentView)
         }
+        showVisibleCategory()
     }
 
     /// Typing searches.
     package func controlTextDidChange(_ notification: Notification) {
-        grid.show(sections(for: searchField.stringValue))
+        let query = searchField.stringValue
+        grid.show(sections(for: query), previewsFirst: !query.trimmingCharacters(in: .whitespaces).isEmpty)
         scroll.contentView.scroll(to: .zero)
-        needsDisplay = true
+        showVisibleCategory()
     }
 
     /// Escape closes the picker choosing none; Return chooses the first emoji shown.
@@ -388,308 +369,26 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
     }
 }
 
-/// The picker's grid: each section's title, then its emoji in rows of eight 36 pt cells.
-@MainActor
-package final class EmojiGridView: NSView {
-    /// One titled run of emoji.
-    package struct Section: Sendable, Equatable {
-        /// The title.
-        package let title: String
-        /// The emoji.
-        package let emoji: [EmojiCatalog.Emoji]
+/// The native reaction grid in Fabric's locale and window.
+package final class EmojiGridView: ReactionEmojiGrid {
+    /// Supplies Fabric's fonts, colours and frame conversion to the kit grid.
+    package init() {
+        super.init(
+            label: L10n.emojiPickerLabel(), font: FabricFont.emoji(size:),
+            titleAttributes: {
+                [.font: FabricFont.font(size: ReactionEmojiGridLayout.titlePointSize, weight: .semibold, design: .standard),
+                    .foregroundColor: FabricColor.color(.metaText)]
+            },
+            selectionInk: { FabricColor.color(.rowHover) },
+            screenFrame: { view, rect in
+                guard let window = FormKit.window(of: view) else { return .zero }
+                return window.convertToScreen(view.convert(rect, to: nil))
+            })
     }
 
-    /// The columns.
-    static let columns = 8
-    /// A cell's side.
-    static let cell: CGFloat = 36
-    /// A section title's height.
-    static let titleHeight: CGFloat = 28
-    /// The grid's leading inset.
-    static let inset: CGFloat = 12
-
-    /// The sections shown.
-    package private(set) var sections: [Section] = []
-    /// Each section's title top.
-    private var tops: [CGFloat] = []
-    /// The emoji's accessibility elements, built once per layout and kept while the grid shows them: an assistive
-    /// application asks each element for its role, name, frame and actions after it was listed, so an element made
-    /// afresh for each listing is gone by then and reads as nothing (an empty grid to VoiceOver).
-    private var cellElements: [EmojiCellElement] = []
-    /// The emoji under the pointer.
-    package private(set) var hovered: EmojiCatalog.Emoji?
-    /// Hears an emoji chosen.
-    var onChoose: (String) -> Void = { _ in }
-    /// Hears the hovered emoji change.
-    var onHover: (EmojiCatalog.Emoji?) -> Void = { _ in }
-    /// The pointer tracking area.
-    private var tracking: NSTrackingArea?
-
-    /// Drawn from the top.
-    package override var isFlipped: Bool {
-        true
-    }
-
-    /// Shows `sections`.
-    func show(_ sections: [Section]) {
-        self.sections = sections
-        hovered = nil
-        relayout()
-    }
-
-    /// Measures the sections and sizes the grid to them.
-    func relayout() {
-        var y: CGFloat = 0
-        tops = sections.map { section in
-            let top = y
-            let rows = (section.emoji.count + Self.columns - 1) / Self.columns
-            y += Self.titleHeight + CGFloat(rows) * Self.cell
-            return top
-        }
-        setFrameSize(NSSize(width: frame.width, height: y + 8))
-        cellElements = sections.enumerated().flatMap { index, section -> [EmojiCellElement] in
-            section.emoji.enumerated().map { position, emoji in
-                EmojiCellElement(
-                    grid: self, key: emoji.key, label: emoji.name,
-                    frame: NSRect(
-                        x: Self.inset + CGFloat(position % Self.columns) * Self.cell,
-                        y: tops[index] + Self.titleHeight + CGFloat(position / Self.columns) * Self.cell, width: Self.cell, height: Self.cell))
-            }
-        }
-        needsDisplay = true
-    }
-
-    /// The top of the section titled `title`.
-    func top(of title: String) -> CGFloat? {
-        sections.firstIndex { $0.title == title }.map { tops[$0] }
-    }
-
-    /// The emoji at `point`, if one is there.
-    package func emoji(at point: NSPoint) -> EmojiCatalog.Emoji? {
-        for (index, section) in sections.enumerated() {
-            let gridTop = tops[index] + Self.titleHeight
-            let rows = (section.emoji.count + Self.columns - 1) / Self.columns
-            guard point.y >= gridTop, point.y < gridTop + CGFloat(rows) * Self.cell else {
-                continue
-            }
-            let column = Int((point.x - Self.inset) / Self.cell)
-            let row = Int((point.y - gridTop) / Self.cell)
-            let position = row * Self.columns + column
-            guard column >= 0, column < Self.columns, section.emoji.indices.contains(position) else {
-                return nil
-            }
-            return section.emoji[position]
-        }
-        return nil
-    }
-
-    /// Draws the titles and the visible rows of emoji.
-    package override func draw(_ dirtyRect: NSRect) {
-        let titleAttributes: [NSAttributedString.Key: Any] = [
-            .font: FabricFont.font(size: 13, weight: .bold, design: .standard), .foregroundColor: FabricColor.color(.metaText),
-        ]
-        let emojiFont = FabricFont.emoji(size: 22)
-        for (index, section) in sections.enumerated() {
-            let top = tops[index]
-            let rows = (section.emoji.count + Self.columns - 1) / Self.columns
-            guard top <= dirtyRect.maxY, top + Self.titleHeight + CGFloat(rows) * Self.cell >= dirtyRect.minY else {
-                continue
-            }
-            NSAttributedString(string: section.title, attributes: titleAttributes).draw(at: NSPoint(x: Self.inset + 2, y: top + 7))
-            for (position, emoji) in section.emoji.enumerated() {
-                let cell = NSRect(
-                    x: Self.inset + CGFloat(position % Self.columns) * Self.cell, y: top + Self.titleHeight + CGFloat(position / Self.columns) * Self.cell,
-                    width: Self.cell, height: Self.cell)
-                guard cell.intersects(dirtyRect) else {
-                    continue
-                }
-                if emoji == hovered {
-                    FabricColor.color(.rowHover).setFill()
-                    NSBezierPath(roundedRect: cell.insetBy(dx: 2, dy: 2), xRadius: 6, yRadius: 6).fill()
-                }
-                let glyph = NSAttributedString(string: emoji.key, attributes: [.font: emojiFont])
-                let size = glyph.size()
-                glyph.draw(at: NSPoint(x: cell.midX - size.width / 2, y: cell.midY - size.height / 2))
-            }
-        }
-    }
-
-    /// Tracks the pointer for the hover fill and the footer.
-    package override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    /// The pointer moved over the grid.
-    package override func mouseMoved(with event: NSEvent) {
-        pointerIsAt(event.locationInWindow)
-    }
-
-    /// The pointer left the grid.
-    package override func mouseExited(with event: NSEvent) {
-        pointerIsAt(nil)
-    }
-
-    /// The pointer is at `point` (window coordinates), or off the grid: the emoji under it where it shows (inside the
-    /// grid's visible part) is the hovered one, else none. Its own moves and the picker's scroll both decide through
-    /// here, so an emoji the grid scrolled away from a still pointer loses its fill.
-    package func pointerIsAt(_ point: CGPoint?) {
-        let under = point.flatMap { point -> EmojiCatalog.Emoji? in
-            let local = convert(point, from: nil)
-            guard visibleRect.contains(local) else {
-                return nil
-            }
-            return emoji(at: local)
-        }
-        guard under != hovered else {
-            return
-        }
-        hovered = under
-        needsDisplay = true
-        onHover(under)
-    }
-
-    /// A press on an emoji chooses it on release.
-    package override func mouseDown(with event: NSEvent) {}
-
-    /// The first click from another app chooses an emoji at once, as the message box and the sidebar rows take theirs
-    /// (owner, 2026-11-13: a person arriving from another app had to click twice).
-    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
-    }
-
-    /// The release chooses the emoji under it.
-    package override func mouseUp(with event: NSEvent) {
-        if let emoji = emoji(at: convert(event.locationInWindow, from: nil)) {
-            onChoose(emoji.key)
-        }
-    }
-
-    /// The grid reads as a list of emoji to VoiceOver; each emoji is a button named by its name: the same elements on
-    /// every listing until the grid shows other emoji.
-    package override func accessibilityChildren() -> [Any]? {
-        cellElements
-    }
-
-    /// The grid is an element itself, so the emoji it lists are served under it, the parent each of them names; a grid
-    /// that was no element had its emoji listed by the scroll area around it, which they did not name.
-    package override func isAccessibilityElement() -> Bool {
-        true
-    }
-
-    /// A group of emoji.
-    package override func accessibilityRole() -> NSAccessibility.Role? {
-        .group
-    }
-
-    /// Named as the composer's grid is.
-    package override func accessibilityLabel() -> String? {
-        L10n.emojiPickerLabel()
-    }
+    /// The picker constructs the grid in code.
+    package required init?(coder: NSCoder) { nil }
 }
 
-/// One emoji of the grid as an accessibility element: a button named by the emoji's name, pressed to choose it.
-/// `NSAccessibilityElement` is not main-actor isolated, so neither is this subclass; assistive applications call it on
-/// the main thread, where pressing reaches the grid.
-package nonisolated final class EmojiCellElement: NSAccessibilityElement {
-    /// The grid.
-    private weak var grid: EmojiGridView?
-    /// The emoji.
-    private let key: String
-    /// Where the grid draws the emoji, in the grid's own coordinates (flipped: from its top).
-    package let rect: NSRect
-
-    /// The element of `key` named `label`, drawn at `frame` in `grid`.
-    init(grid: EmojiGridView, key: String, label: String, frame: NSRect) {
-        self.grid = grid
-        self.key = key
-        rect = frame
-        super.init()
-        setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-        setAccessibilityLabel(label)
-        setAccessibilityParent(grid)
-    }
-
-    /// The emoji's frame on the screen, where the grid draws it now: converted by the grid itself, which is flipped and
-    /// scrolls. A frame handed over in the parent's space was read from the grid's bottom, so after a search a client's
-    /// press and VoiceOver's outline landed on the section title above the emoji (row A16: a real click on 👍 chose
-    /// nothing).
-    override package func accessibilityFrame() -> NSRect {
-        let grid = grid
-        let rect = rect
-        return MainActor.assumeIsolated {
-            guard let grid, let window = FormKit.window(of: grid) else {
-                return .zero
-            }
-            return window.convertToScreen(grid.convert(rect, to: nil))
-        }
-    }
-
-    /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed"
-    /// around controls that work.
-    override package func isAccessibilityEnabled() -> Bool {
-        true
-    }
-
-    /// Pressing the emoji chooses it.
-    package override func accessibilityPerformPress() -> Bool {
-        let grid = grid
-        let key = key
-        return MainActor.assumeIsolated {
-            grid?.onChoose(key)
-            return grid != nil
-        }
-    }
-}
-
-/// The picker's search field: a field that carries a value set through Accessibility into its editor
-/// (`AccessibleTextField`), and that takes the first click from another app, so a person arriving from another app types
-/// at once (owner, 2026-11-13).
-package final class FirstClickTextField: AccessibleTextField {
-    /// What an Accessibility confirm does, when the field's owner gives it something to do.
-    var onConfirm: (@MainActor () -> Void)?
-
-    /// A confirm has something to do while the owner gave it something, or the field has an action.
-    override package var confirms: Bool {
-        onConfirm != nil || super.confirms
-    }
-
-    /// The first click from another app reaches the field.
-    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
-    }
-
-    /// An Accessibility confirm (VoiceOver, Voice Control, any client's AXConfirm) does what Return does, once the
-    /// request has been answered (`TimelineMessageElement.afterAnswering`): choosing closes the picker, and a request
-    /// whose element went away while it waited is reported as failed although it acted.
-    package override func accessibilityPerformConfirm() -> Bool {
-        guard let onConfirm else {
-            return super.accessibilityPerformConfirm()
-        }
-        TimelineMessageElement.afterAnswering(onConfirm)
-        return true
-    }
-
-    /// A request from an assistive application out of process, as AppKit hands it over: Confirm does what Return does
-    /// (`accessibilityPerformConfirm`); every other request goes on as AppKit's. AppKit sends a client's AXConfirm here,
-    /// and for a text field being edited it neither sent the field's action nor called `accessibilityPerformConfirm`, so
-    /// "thumbs" and Confirm chose nothing (row K6). Deprecated with AppKit's method, which it overrides.
-    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request; overridden, never called")
-    nonisolated override package func accessibilityPerformAction(_ action: NSAccessibility.Action) {
-        let confirmed = action == .confirm && MainActor.assumeIsolated { onConfirm != nil && accessibilityPerformConfirm() }
-        if !confirmed {
-            super.accessibilityPerformAction(action)
-        }
-    }
-
-    /// Confirm is offered while the field has something to do on it.
-    package override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
-        selector == #selector(accessibilityPerformConfirm) ? onConfirm != nil || super.isAccessibilitySelectorAllowed(selector) : super.isAccessibilitySelectorAllowed(selector)
-    }
-}
+/// The reaction grid's native accessibility cell.
+package typealias EmojiCellElement = ReactionEmojiCellElement

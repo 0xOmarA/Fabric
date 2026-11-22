@@ -9,7 +9,7 @@ package final class AppKitPopoverListView: NSView {
     /// Height of the title row.
     private static let titleRow: CGFloat = 36
     /// Height of a compact heading or person.
-    private static var rowHeight: CGFloat { CompactListRowVariant.poll.height }
+    package static var rowHeight: CGFloat { CompactListRowVariant.poll.height }
     /// Side of the portrait used by the compact row.
     package static let avatarSide = CompactListRowVariant.pictureSide
     /// Space under each group, including the last.
@@ -51,6 +51,20 @@ package final class AppKitPopoverListView: NSView {
         }
     }
 
+    /// Content shown while the list loads, is empty, or can retry a failed read.
+    package struct Feedback {
+        /// The existing form status and available action.
+        let view: NSView
+        /// The measure below the fixed title.
+        package let height: CGFloat
+
+        /// Keeps the status in the same popover as its results.
+        package init(view: NSView, height: CGFloat) {
+            self.view = view
+            self.height = height
+        }
+    }
+
     /// A displayed person and the portrait supplied by the account.
     package struct Person {
         /// Name used for the row and its accessible label.
@@ -85,14 +99,17 @@ package final class AppKitPopoverListView: NSView {
     }
 
     /// Size for a list of groups with the given visible row counts.
-    package static func size(rowCounts: [Int]) -> NSSize {
-        NSSize(width: width, height: min(titleRow + listHeight(rowCounts: rowCounts), tallest))
+    package static func size(rowCounts: [Int], feedbackHeight: CGFloat? = nil) -> NSSize {
+        if let feedbackHeight {
+            return NSSize(width: width, height: titleRow + feedbackHeight)
+        }
+        return NSSize(width: width, height: min(titleRow + listHeight(rowCounts: rowCounts), tallest))
     }
 
     /// Arranges a fixed title and a scrolling document of groups.
-    package init(title: String, groups: [Group], look: Look) {
+    package init(title: String, groups: [Group], look: Look, feedback: Feedback? = nil) {
         let rowCounts = groups.map { $0.rows.count }
-        let size = Self.size(rowCounts: rowCounts)
+        let size = Self.size(rowCounts: rowCounts, feedbackHeight: feedback?.height)
         heading = NSTextField(labelWithString: title)
         heading.font = look.fonts.title
         heading.textColor = look.body
@@ -107,6 +124,13 @@ package final class AppKitPopoverListView: NSView {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         super.init(frame: NSRect(origin: .zero, size: size))
+        addSubview(heading)
+        if let feedback {
+            feedback.view.frame = scroll.frame
+            addSubview(feedback.view)
+            return
+        }
+        guard !groups.isEmpty else { return }
         let height = Self.listHeight(rowCounts: rowCounts)
         let document = FlippedFormDocumentView(frame: NSRect(x: 0, y: 0, width: Self.width, height: height))
         document.translatesAutoresizingMaskIntoConstraints = false
@@ -119,7 +143,6 @@ package final class AppKitPopoverListView: NSView {
             document.topAnchor.constraint(equalTo: clip.topAnchor),
             document.heightAnchor.constraint(equalToConstant: height),
         ])
-        addSubview(heading)
         addSubview(scroll)
     }
 

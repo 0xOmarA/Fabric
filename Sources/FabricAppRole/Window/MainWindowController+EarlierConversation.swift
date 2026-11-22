@@ -28,7 +28,7 @@ extension MainWindowController {
                 if self.details.room == room {
                     self.closeDetails()
                 }
-                session.show(earlier, anchor: Self.anchor(of: target), thread: .main)
+                session.show(earlier, anchor: Self.anchor(of: target), thread: .main, focusConversation: true)
             case .refused(let refusal):
                 ui.inform(GuestCopy.joinRefusal(refusal), on: self.window)
             case .notRecorded:

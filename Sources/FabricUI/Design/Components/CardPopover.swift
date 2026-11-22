@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricCore
 internal import FabricPresentation
 
 /// Shows a `CardPopoverFrame` beside the view that opened it, as Slack shows its cards and popovers: in a borderless

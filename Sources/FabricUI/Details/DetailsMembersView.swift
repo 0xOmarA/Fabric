@@ -9,9 +9,8 @@ internal import FabricStrings
 /// Typing in the field asks `onFind` for the members it finds. Member rows are 60 pt with
 /// 28 pt side insets: the 36 pt avatar, the name in 15 pt Bold with "(you)", the seal and the presence dot after it as
 /// Slack's member list sets them on one line (the status message is the row's tooltip and VoiceOver reads it), the role
-/// trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
-/// role moving before it, as the pointer moves over a row (a tracking area over the visible rows, and again as the list
-/// scrolls under a still pointer), with the pointing hand; the row the keyboard selected shows the same fill and its ⋯.
+/// trailing and aligned before the reserved 26 pt ⋯ slot. Hover adds the fill and button, also when the list scrolls
+/// under a still pointer. The row the keyboard selected shows the same fill and ⋯.
 /// The ⋯ and a right-click on a member open the member menu `memberMenu` builds. A click or Return on a member sends
 /// `.member`. Members' photos come from `avatars`
 /// as their rows appear. A long list is paged: when a row within `pagingMargin` of the last loaded one appears and more
@@ -49,6 +48,8 @@ package final class DetailsMembersView: DetailsMembersSurface {
     package private(set) var rows: [DetailsMemberListRow] = []
     /// The row whose hover is shown, if any.
     package private(set) var hoveredRow: Int?
+    /// Invitation actions awaiting the server in this Members view.
+    private var revokingInvitations: Set<String> = []
     /// Asks for the next page of members.
     package var onNearEnd: (@MainActor () -> Void)?
     /// Where members' photos come from; none draws monograms only.
@@ -175,6 +176,35 @@ package final class DetailsMembersView: DetailsMembersSurface {
         if let pointer {
             hover(at: pointer)
         }
+    }
+
+    /// Holds the named invitation's action until its state write resolves or the invitation disappears.
+    package func beginRevokingInvitation(_ token: String) -> String? {
+        guard let (row, invite) = invitationRow(token), invite.revocable, revokingInvitations.insert(token).inserted else {
+            return nil
+        }
+        updateRevokingInvitation(atRow: row, pending: true)
+        return invite.name
+    }
+
+    /// Restores Revoke after the server refuses the write.
+    package func endRevokingInvitation(_ token: String) {
+        guard revokingInvitations.remove(token) != nil, let (row, _) = invitationRow(token) else { return }
+        updateRevokingInvitation(atRow: row, pending: false)
+    }
+
+    /// Finds the invitation this sheet actually shows, independently of the table's reuse.
+    private func invitationRow(_ token: String) -> (Int, DetailsPendingInvite)? {
+        for (row, item) in rows.enumerated() {
+            if case .pendingInvite(let invite) = item, invite.id == token { return (row, invite) }
+        }
+        return nil
+    }
+
+    /// Updates the native control in place. Rows created on scroll know the same state.
+    private func updateRevokingInvitation(atRow row: Int, pending: Bool) {
+        let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? DetailsPendingInviteCell
+        cell?.showRevoking(pending)
     }
 
     /// Applies list feedback independently of row identity and scrolling.
@@ -527,9 +557,11 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
         case .header(let kind, let count):
             return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, placement: .heading)
         case .pendingInvite(let invite):
-            return DetailsPendingInviteCell(invite: invite) { [weak self] in
+            let cell = DetailsPendingInviteCell(invite: invite) { [weak self] in
                 self?.command(.revokeInvite(invite.id))
             }
+            cell.showRevoking(revokingInvitations.contains(invite.id))
+            return cell
         case .member(let member):
             let cell = DetailsMemberCell(member: member) { [weak self] in
                 self?.command(.member(member.id))
@@ -658,19 +690,19 @@ package final class DetailsLineCell: DetailsListLabel {
 
 /// A member row (3.13.5).
 final class DetailsMemberCell: NSView {
+    /// The component that fits the live row's portrait, identity and accessory slots.
+    private let face: DetailsMemberRowFace
     /// The member.
     private(set) var member: DetailsMember
     /// How many times the cell was given a member: once when made, once more for each `update(_:)` (tests count the rows
     /// a change drew again).
     private(set) var configurationCount = 1
     /// The avatar.
-    private let avatar = AvatarView(side: DetailsMetrics.memberAvatar, surface: .card)
-    /// The name, "(you)", the seal and the presence.
-    private let name = detailsLabel("", font: DetailsType.memberName)
+    private let avatar: AvatarView
     /// The role.
-    private let role = detailsLabel("", font: DetailsType.meta)
+    private let role: NSTextField
     /// The hover ⋯ button.
-    let more = DetailsPillButton(symbol: .ellipsis, title: nil)
+    let more: DetailsPillButton
     /// Whether the row is hovered: the ⋯ shows.
     var isHovered = false {
         didSet { needsLayout = true }
@@ -690,30 +722,41 @@ final class DetailsMemberCell: NSView {
     /// Shows the ⋯'s menu under it (`NSMenu.popUp`).
     var present: @MainActor (NSMenu, CGPoint, NSView) -> Void = { _, _, _ in }
     /// The area over the seal after a verified member's name, carrying its tooltip ("Ava Chen is verified", 3.14.5).
-    let sealTip = NSView()
+    let sealTip: NSView
     /// The element VoiceOver reads and presses for the member (`RowPressTarget`): its press opens the member, as a click
     /// does; the ⋯ beside it is a button of its own.
     let pressTarget = RowPressTarget()
     /// What VoiceOver reads for the member ("Ava Chen, you, Away, Admin").
     private(set) var spoken = ""
     /// Approve and Decline on a person asking to join, as the member's answers allow.
-    let requestButtons = DetailsRequestButtons()
+    let requestButtons: DetailsRequestButtons
     /// What Approve (true) and Decline (false) do.
     var answer: @MainActor (Bool) -> Void = { _ in }
 
     /// A row of `member` whose ⋯ calls `menu`.
     init(member: DetailsMember, menu: @escaping @MainActor () -> Void) {
+        let avatar = AvatarView(side: DetailsMetrics.memberAvatar, surface: .card)
+        let role = detailsLabel("", font: DetailsType.meta)
+        let more = DetailsPillButton(symbol: .ellipsis, title: nil, size: .member)
+        let sealTip = NSView()
+        let requestButtons = DetailsRequestButtons()
         self.member = member
         self.openMenu = menu
+        self.avatar = avatar
+        self.role = role
+        self.more = more
+        self.sealTip = sealTip
+        self.requestButtons = requestButtons
+        face = DetailsMemberRowFace(
+            inset: DetailsMetrics.sideInset, portrait: avatar, name: detailsLabel("", font: DetailsType.memberName),
+            detail: detailsLabel("", font: DetailsType.memberCoverage), time: detailsLabel("", font: DetailsType.memberCoverage),
+            role: role, more: more, sealTip: sealTip, actions: requestButtons, fitActions: requestButtons.place)
         super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.memberRow))
+        addSubview(face)
         avatar.show(member.avatar)
         more.target = self
         more.action = #selector(moreClicked(_:))
         requestButtons.onAnswer = { [weak self] approve in self?.answer(approve) }
-        for view in [avatar, name, role, more, requestButtons, sealTip] as [NSView] {
-            addSubview(view)
-        }
-        sealTip.setAccessibilityElement(false)
         pressTarget.install(in: self)
         pressTarget.role = .cell
         pressTarget.read = { [weak self] in self?.spoken }
@@ -737,10 +780,20 @@ final class DetailsMemberCell: NSView {
     private func describe() {
         toolTip = member.detail
         role.stringValue = member.role ?? ""
+        face.memberDetail.stringValue = member.request?.reason ?? ""
+        face.memberTime?.stringValue = member.request?.time ?? ""
+        if let request = member.request {
+            toolTip = request.line
+        }
         requestButtons.show(member.answers, name: member.name)
         more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
         sealTip.toolTip = member.isVerified ? L10n.trustPersonVerified(name: UserText(member.name)) : nil
+        if let request = member.request {
+            let reason = request.reason.map { L10n.detailsMemberRequestReason(reason: UserText($0)) }
+            spoken = [L10n.detailsMemberAskedToJoin(name: UserText(member.name)), reason, request.time].compactMap { $0 }.joined(separator: ", ")
+            return
+        }
         spoken = ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : [])
             + (member.hasDeviceWithoutKeys ? [L10n.trustMemberHasUnverifiedDevice()] : []) + member.spokenDetail
             + [member.role].compactMap { $0 }).joined(separator: ", ")
@@ -751,9 +804,13 @@ final class DetailsMemberCell: NSView {
         nil
     }
 
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
+    /// Uses the member face's top-down coordinates.
+    override var isFlipped: Bool { true }
+
+    /// Resolves the native identity colours again when the card's appearance changes.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
     }
 
     /// The ⋯ button: the member menu under it, or the person page where no menu is offered.
@@ -762,7 +819,7 @@ final class DetailsMemberCell: NSView {
             openMenu()
             return
         }
-        present(menu, CGPoint(x: 0, y: more.isFlipped ? more.bounds.maxY + 4 : -4), more)
+        present(menu, CGPoint(x: 0, y: more.isFlipped ? more.bounds.maxY + DetailsMemberRowMetrics.menuGap : -DetailsMemberRowMetrics.menuGap), more)
     }
 
     /// A right-click (or a control-click) on the member opens the member menu (3.13.5).
@@ -775,107 +832,34 @@ final class DetailsMemberCell: NSView {
         avatar.show(.photo(image))
     }
 
-    /// The name with "(you)" in its own Bold ink, the seal in `accent`, and the presence after them, as Slack's member
-    /// list sets them: an 8 pt `presenceOnline` dot, or a ring for Away.
-    private func nameString(in appearance: DesignAppearance) -> NSAttributedString {
-        let ink = FabricColor.resolved(.nameText, in: appearance).color
-        let string = NSMutableAttributedString(string: member.name, attributes: [.font: DetailsType.memberName, .foregroundColor: ink])
-        if member.isYou {
-            string.append(NSAttributedString(string: " \(L10n.detailsYou())", attributes: [.font: DetailsType.memberName, .foregroundColor: ink]))
-        }
-        if member.isVerified, let seal = FabricSymbol.image(SymbolUse(.checkmarkSealFill, 13)) {
-            let attachment = NSTextAttachment()
-            attachment.image = seal
-            attachment.bounds = CGRect(x: 0, y: -2, width: 14, height: 14)
-            string.append(NSAttributedString(string: " "))
-            string.append(NSAttributedString(attachment: attachment))
-            string.addAttribute(.foregroundColor, value: FabricColor.resolved(.accent, in: appearance).color, range: NSRange(location: string.length - 1, length: 1))
-        }
-        if case .presence(let mark)? = member.presence?.mark {
-            let attachment = NSTextAttachment()
-            attachment.image = Self.presenceImage(mark, in: appearance)
-            attachment.bounds = CGRect(x: 0, y: 0, width: 8, height: 8)
-            string.append(NSAttributedString(string: "  ", attributes: [.font: DetailsType.memberName]))
-            string.append(NSAttributedString(attachment: attachment))
-        }
-        return string
-    }
-
-    /// Slack's presence after a name: a filled `side` pt circle in `presenceOnline`, or a 1.6 pt `metaText` ring, with
-    /// `leading` pt of clear space before it.
-    static func presenceImage(_ mark: PresenceMark, in appearance: DesignAppearance, side: CGFloat = 8, leading: CGFloat = 0) -> NSImage {
-        let online = FabricColor.resolved(.presenceOnline, in: appearance).color
-        let away = FabricColor.resolved(.metaText, in: appearance).color
-        return NSImage(size: CGSize(width: leading + side, height: side), flipped: false) { _ in
-            let rect = CGRect(x: leading, y: 0, width: side, height: side)
-            switch mark {
-            case .online:
-                online.setFill()
-                NSBezierPath(ovalIn: rect).fill()
-            case .away:
-                away.setStroke()
-                let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 0.8, dy: 0.8))
-                ring.lineWidth = 1.6
-                ring.stroke()
-            }
-            return true
-        }
-    }
-
-    /// The avatar at the 24 pt inset, the name on its one line 12 pt after it, centred on the row, the role trailing
-    /// (before the ⋯ while hovered).
+    /// Applies the room identity, notice and semantic colours before the kit fits their row.
     override func layout() {
-        super.layout()
         let appearance = DesignAppearance(effectiveAppearance)
-        let inset = DetailsMetrics.sideInset
-        let side = DetailsMetrics.memberAvatar
-        avatar.frame = CGRect(x: inset, y: (bounds.height - side) / 2, width: side, height: side)
-        let showsMore = isHovered || isFocused
-        more.isHidden = !showsMore
-        var trailing = bounds.width - inset
-        if showsMore {
-            let moreSide = DetailsMetrics.memberMore
-            more.frame = CGRect(x: trailing - moreSide, y: (bounds.height - moreSide) / 2, width: moreSide, height: moreSide)
-            trailing = more.frame.minX - 10
+        let ink = FabricColor.resolved(.nameText, in: appearance).color
+        let detail = FabricColor.resolved(.metaText, in: appearance).color
+        let suffix = member.isYou ? L10n.detailsYou() : nil
+        let seal = member.isVerified ? FabricSymbol.image(SymbolUse(.checkmarkSealFill, DetailsMemberRowMetrics.sealGlyph)) : nil
+        let presence: (online: Bool, ink: NSColor)? = if case .presence(let mark)? = member.presence?.mark {
+            (mark == .online, FabricColor.resolved(mark == .online ? .presenceOnline : .metaText, in: appearance).color)
+        } else {
+            nil
         }
-        trailing = requestButtons.place(trailing: trailing, rowHeight: bounds.height)
-        role.textColor = FabricColor.resolved(.metaText, in: appearance).color
-        role.sizeToFit()
-        role.isHidden = role.stringValue.isEmpty
-        if !role.isHidden {
-            role.frame = CGRect(x: trailing - role.frame.width, y: (bounds.height - role.frame.height) / 2, width: role.frame.width, height: role.frame.height)
-            trailing = role.frame.minX - 12
-        }
-        let leading = avatar.frame.maxX + 12
-        name.attributedStringValue = nameString(in: appearance)
-        name.sizeToFit()
-        let width = max(trailing - leading, 0)
-        name.frame = CGRect(x: leading, y: ((bounds.height - name.frame.height) / 2).rounded(), width: min(name.frame.width, width), height: name.frame.height)
-        placeSealTip()
+        face.showName(member.name, suffix: suffix, font: DetailsType.memberName, ink: ink,
+                      seal: seal.map { ($0, FabricColor.resolved(.accent, in: appearance).color) }, presence: presence)
+        face.memberDetail.textColor = detail
+        face.memberTime?.textColor = detail
+        role.textColor = detail
+        more.isHidden = !isHovered && !isFocused
+        face.frame = bounds
+        face.needsLayout = true
+        super.layout()
     }
 
-    /// Lays the seal's tooltip area over the seal the name draws (the name's words, "(you)" and a space before it); none
-    /// for a person not verified or a seal cut off by a short row.
-    private func placeSealTip() {
-        guard member.isVerified else {
-            sealTip.isHidden = true
-            return
-        }
-        var before = member.name
-        if member.isYou {
-            before += " \(L10n.detailsYou())"
-        }
-        let width = NSAttributedString(string: before + " ", attributes: [.font: DetailsType.memberName]).size().width
-        // A label's words start 2 pt in (its line fragment padding).
-        let seal = CGRect(x: name.frame.minX + 2 + width, y: name.frame.minY, width: 14, height: name.frame.height).integral
-        sealTip.isHidden = seal.maxX > name.frame.maxX + 0.5
-        sealTip.frame = seal
-    }
-
-    /// Colours follow the appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
+    /// Resolves the palette before the kit draws a dot or ring in the shared inline slot.
+    static func presenceImage(_ mark: PresenceMark, in appearance: DesignAppearance,
+                              side: CGFloat = DetailsMemberRowMetrics.presence, leading: CGFloat = 0) -> NSImage {
+        let ink = FabricColor.resolved(mark == .online ? .presenceOnline : .metaText, in: appearance).color
+        return DetailsInlinePresence.image(filled: mark == .online, ink: ink, side: side, leading: leading)
     }
 }
 

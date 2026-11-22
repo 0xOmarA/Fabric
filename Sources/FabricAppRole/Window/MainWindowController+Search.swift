@@ -176,7 +176,13 @@ extension MainWindowController {
             if case .existing = await links.directChat(with: user) { true } else { false }
         }
         field.focusEntered = { [weak self] previous in
-            self?.noteSearchFocus(from: previous)
+            guard let self else { return }
+            if let search = self.search, search.isOpen { search.page.closePopover() }
+            noteSearchFocus(from: previous)
+        }
+        field.onTextEdit = { [weak self] in
+            guard let search = self?.search, search.isOpen else { return }
+            search.page.closePopover()
         }
         field.onSubmit = { [weak self] text in
             self?.openSearch(text)
@@ -382,6 +388,7 @@ extension MainWindowController {
         guard let session, let search else {
             return
         }
+        search.page.closePopover()
         if !search.isOpen {
             search.parked = nil
             search.landing = nil

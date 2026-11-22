@@ -51,7 +51,7 @@ nonisolated package enum TimelineRowMetrics {
     /// Space above a failed message's line.
     package static let failureAbove: CGFloat = 4
     /// A failed message's line.
-    package static let failureHeight: CGFloat = 16
+    package static let failureHeight = DeliveryFeedbackLayout.lineHeight
     /// A quiet system row: removals, calls, collapsed runs of membership changes: 8 pt above and below a 20 pt line
     /// (`messages/013`, `008`). A single room change is a sender row (`TimelineRowKind.roomChange`).
     package static let compactHeight: CGFloat = 36
@@ -152,12 +152,17 @@ nonisolated package enum TimelineRowMetrics {
         }
     }
 
+    /// The C40 sender line scales with the sender and timestamp fonts.
+    package static func nameLineHeight(at scale: TranscriptScale) -> CGFloat {
+        ceil(headerHeight * scale.factor)
+    }
+
     /// The top of a message row's content: below the name row on a run's first row, at the top on a continuation, and
     /// below a rich reply's quote when it shows one.
-    package static func contentTop(of item: TimelineItem) -> CGFloat {
+    package static func contentTop(of item: TimelineItem, scale: TranscriptScale = .standard) -> CGFloat {
         let quote = drawsInteractions(item) ? RowInteractionsLayout.quoteHeight(of: item.content.reply) : 0
         switch item.placement.run {
-        case .first: return runTop + headerHeight + headerToBody + quote
+        case .first: return runTop + nameLineHeight(at: scale) + headerToBody + quote
         case .continuation: return continuationTop + quote
         }
     }
@@ -178,56 +183,62 @@ nonisolated package enum TimelineRowMetrics {
     /// Measures the row and its reaction strip at the column width used by the text.
     package static func measure(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
-        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil
+        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard
     ) -> TimelineRowMeasurement {
         let reactions = reactionLayout(of: item, textWidth: textWidth)
         let interactions = interactionsHeight(of: item, reactions: reactions)
-        let blocks = interactions + (failed(item) ? failureAbove + failureHeight : 0)
+        let blocks = interactions + failureBlock(of: item, textWidth: textWidth)
         let measured = heightOfRow(
             of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys,
-            blocks: blocks, interactions: interactions)
+            blocks: blocks, interactions: interactions, scale: scale)
         return TimelineRowMeasurement(height: measured, textWidth: textWidth, blocksHeight: blocks, reactions: reactions)
     }
 
     /// Reports the row height without retaining its placement geometry.
     package static func height(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
-        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil
+        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard
     ) -> CGFloat {
-        measure(of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys).height
+        measure(of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys, scale: scale).height
     }
 
     /// The body and the measured footer together give the row's total height.
     private static func heightOfRow(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState, locale: Locale, previews: CGFloat,
-        historyKeys: HistoryKeysLine?, blocks: CGFloat, interactions: CGFloat
+        historyKeys: HistoryKeysLine?, blocks: CGFloat, interactions: CGFloat, scale: TranscriptScale
     ) -> CGFloat {
         switch kind(of: item) {
         case .message:
-            return eventHeight(of: item, body: CGFloat(textHeight) + previews, blocks: blocks)
+            return eventHeight(of: item, body: CGFloat(textHeight) + previews, blocks: blocks, scale: scale)
         case .echo:
             if case .outgoing(let echo) = item.content, case .notice(let title, let text) = SendingState(echo) {
-                return eventHeight(of: item, body: TimelineRowLines.noticeHeight(title: title, text: text, textWidth: textWidth), blocks: blocks)
+                return eventHeight(of: item, body: TimelineRowLines.noticeHeight(title: title, text: text, textWidth: textWidth), blocks: blocks, scale: scale)
             }
             guard case .outgoing(let echo) = item.content, let media = echo.media else {
-                return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks)
+                return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks, scale: scale)
             }
             let text: CGFloat = media == .file ? 0 : CGFloat(textHeight)
-            return eventHeight(of: item, body: text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, blocks: blocks)
+            return eventHeight(of: item, body: text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, blocks: blocks, scale: scale)
         case .notice:
             let history = historyKeys.map { TranscriptNoticeLayout.historyGap + TimelineRowLines.historyLayout($0, width: textWidth).height } ?? 0
-            return eventHeight(of: item, body: noticeHeight + history, blocks: blocks)
+            return eventHeight(of: item, body: noticeHeight + history, blocks: blocks, scale: scale)
         case .roomChange:
-            return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks)
+            return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks, scale: scale)
         case .media(let box):
-            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth).height, blocks: blocks)
+            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth).height, blocks: blocks, scale: scale)
         case .file:
-            return eventHeight(of: item, body: mediaAbove + fileCardHeight, blocks: blocks)
+            let height: CGFloat
+            if case .location(let item) = item.content, let location = LocationCard(item) {
+                height = TimelineRowLines.locationCardHeight(location, textWidth: textWidth, locale: locale)
+            } else {
+                height = fileCardHeight
+            }
+            return eventHeight(of: item, body: mediaAbove + height, blocks: blocks, scale: scale)
         case .poll:
             guard case .poll(let poll) = item.content else {
-                return eventHeight(of: item, body: noticeHeight, blocks: blocks)
+                return eventHeight(of: item, body: noticeHeight, blocks: blocks, scale: scale)
             }
-            return eventHeight(of: item, body: mediaAbove + PollCard.height(of: poll, textWidth: textWidth), blocks: blocks)
+            return eventHeight(of: item, body: mediaAbove + PollCard.height(of: poll, textWidth: textWidth), blocks: blocks, scale: scale)
         case .compact:
             if case .call(let call) = item.content, isCallStart(call) {
                 // A call's start is Slack's call row: its 36 pt tile from the avatar's top, as a run's first row.
@@ -248,8 +259,8 @@ nonisolated package enum TimelineRowMetrics {
 
     /// The height of a message row whose body is `body` tall: the top of its content, the body, the blocks under it
     /// and the bottom space; a run's first row is at least as tall as its avatar.
-    private static func eventHeight(of item: TimelineItem, body: CGFloat, blocks: CGFloat) -> CGFloat {
-        let height = contentTop(of: item) + body + blocks + runBottom
+    private static func eventHeight(of item: TimelineItem, body: CGFloat, blocks: CGFloat, scale: TranscriptScale) -> CGFloat {
+        let height = contentTop(of: item, scale: scale) + body + blocks + runBottom
         switch item.placement.run {
         case .first: return max(height, avatarTop + avatarSide + runBottom)
         case .continuation: return height
@@ -268,7 +279,7 @@ nonisolated package enum TimelineRowMetrics {
         if case .tooLate = echo.deleteRefused {
             return true
         }
-        if let wait = echo.heldAct?.wait, wait != .held {
+        if SendingState.transcriptWait(for: echo) != nil {
             return true
         }
         return SendingState(echo).isFailure
@@ -291,8 +302,19 @@ nonisolated package enum TimelineRowMetrics {
     }
 
     /// The height of the blocks under a message's body, including its failure state.
-    static func blocksHeight(of item: TimelineItem, reactions: ReactionLayout?) -> CGFloat {
-        interactionsHeight(of: item, reactions: reactions) + (failed(item) ? failureAbove + failureHeight : 0)
+    static func blocksHeight(of item: TimelineItem, reactions: ReactionLayout?, textWidth: CGFloat) -> CGFloat {
+        interactionsHeight(of: item, reactions: reactions) + failureBlock(of: item, textWidth: textWidth)
+    }
+
+    /// Fits any visible failure actions into the row's footer measure.
+    private static func failureBlock(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
+        guard failed(item) else { return 0 }
+        var failure = SendingFixes.heldWords(of: item)
+        if case .outgoing(let echo) = item.content, case .failure(let words) = SendingState(echo) {
+            failure = words
+        }
+        let height = failure.map { TimelineRowLines.deliveryLayout($0, fixes: SendingFixes.of(item), width: textWidth).height } ?? failureHeight
+        return failureAbove + height
     }
 
     /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's under its 36 pt

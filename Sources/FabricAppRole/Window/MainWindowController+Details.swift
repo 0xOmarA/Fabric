@@ -467,7 +467,12 @@ extension MainWindowController {
     private func membersFeed(
         of model: MemberListModel, room: RoomId, facts: DetailsRoomFacts, sheet: DetailsSheetController, session: AccountSession
     ) -> DetailsMembersFeed {
-        let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler, clock: parts.time.continuous) {
+        let requestClock = parts.echoClock
+        let requestStyle = RelativeTimeStyle(formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
+        let feed = DetailsMembersFeed(
+            model: model, facts: memberFacts(facts, in: session), scheduler: scheduler, clock: parts.time.continuous,
+            requestTime: { requestStyle.listTime(of: $0, now: TimeFormatter.date(of: requestClock.now())) }
+        ) {
             [weak self, weak sheet, weak session] rows in
             guard let self, let sheet, let session else {
                 return

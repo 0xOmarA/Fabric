@@ -948,10 +948,16 @@ private final class ViewerFailureVeil: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-/// A view whose own area takes no clicks, so the arrows' row lets clicks between the arrows reach the picture and the
-/// backdrop.
+/// A view whose own area leaves clicks to its surroundings, including the media viewer's space between arrows.
 @MainActor
 package final class PassThroughView: NSView {
+    /// Carries a native tooltip over content that already provides its own accessibility.
+    package static func tooltip(frame: NSRect) -> PassThroughView {
+        let view = PassThroughView(frame: frame)
+        view.setAccessibilityElement(false)
+        return view
+    }
+
     /// Only the installed child controls take clicks.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)

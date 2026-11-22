@@ -408,7 +408,8 @@ final class GroupHeaderView: SpaceGroupDisclosure, RoomRowsHoverable {
         hoverElement = .group(title)
         super.init(
             title: title, row: row, collapsed: collapsed, focusRing: KeyFocusRingView(radius: SpaceBrowserLayout.groupRadius),
-            hoverInk: { FabricColor.resolved(.rowHover, in: DesignAppearance($0)).color })
+            hoverInk: { FabricColor.resolved(.rowHover, in: DesignAppearance($0)).color },
+            pressedInk: { ContentButtonLook.fill(of: .plain, in: .pressed, appearance: DesignAppearance($0)) })
         pointerHand.install(on: self) { [weak self] in self?.onClick != nil }
     }
 

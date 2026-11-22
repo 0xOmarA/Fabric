@@ -11,6 +11,11 @@ nonisolated package enum SetupResetPages {
     /// Password that differs.
     package static func page(_ state: PasswordResetState, media: ResetMedia, server: SetupServer, context: SetupContext, mismatch: Bool) -> SetupPage {
         switch state {
+        case .askingContact(.notOffered) where context.withdrawnResetServer == server.name:
+            return SetupPage(
+                header: .serverTile(server), title: SetupCopy.resetTitle,
+                parts: [.notice(.weather(SetupCopy.resetNotOffered(server.name), []))],
+                footer: SetupFooter(leading: SetupFooterButton(SetupCopy.backButton, action: .back), trailing: nil))
         case .askingContact(let notice):
             return contactPage(media: media, server: server, notice: notice, busy: false, context: context)
         case .requesting:

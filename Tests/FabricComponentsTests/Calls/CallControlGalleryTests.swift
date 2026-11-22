@@ -27,20 +27,28 @@ struct CallControlGalleryTests {
         // Arrange
         let main = ActionButtonView()
         let chevron = ActionButtonView()
-        let plate = CallSplitControl(shape: .large, main: main, chevron: chevron, chevronImage: nil) { _ in
+        let chevronSymbol = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
+        let plate = CallSplitControl(shape: .large, main: main, chevron: chevron, chevronImage: chevronSymbol) { _ in
             CallSplitColours(onPlate: .lightGray, offPlate: .darkGray, stage: .black, onInk: .black,
                              offInk: .white, disabledInk: .gray, pressed: .black.withAlphaComponent(0.24))
         }
 
         // Act
-        plate.showFace(isOn: state == .on, enabled: state != .disabled, image: nil)
         plate.setPressed(state == .pressed, .main)
         plate.setPressed(state == .menuPressed, .chevron)
         plate.setOpen(state == .menu || state == .menuPressed, .chevron)
         let frames = try [CallSplitControl.Shape.large, .small].map { shape in
             plate.shape = shape
             let size = CGSize(width: plate.width, height: shape.side)
-            _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in plate })
+            let camera = NSImage(systemSymbolName: state == .on ? "video.fill" : "video.slash.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: shape.glyphSize, weight: .medium))
+            plate.showFace(isOn: state == .on, enabled: state != .disabled, image: camera)
+            let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in plate })
+            if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"], state == .on || state == .disabled {
+                let png = try #require(bitmap.representation(using: .png, properties: [:]))
+                let name = "call-camera-\(state)-\(shape)-\(appearance.appearance.rawValue).png"
+                try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: name))
+            }
             return (shape, size, main.frame, chevron.frame)
         }
 

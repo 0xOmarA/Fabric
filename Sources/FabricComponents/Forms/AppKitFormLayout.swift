@@ -159,7 +159,7 @@ package enum AppKitFormLayout {
             close.widthAnchor.constraint(equalToConstant: closeTarget),
             close.heightAnchor.constraint(equalToConstant: closeTarget),
             close.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -inset + closeOverhang),
-            close.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            centreClose(close, on: title),
         ])
         if let height {
             surface.heightAnchor.constraint(equalToConstant: height).isActive = true
@@ -170,6 +170,11 @@ package enum AppKitFormLayout {
         for view in body.arrangedSubviews {
             view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
+    }
+
+    /// Aligns the close control with the title's centre line.
+    package static func centreClose(_ close: NSView, on title: NSView) -> NSLayoutConstraint {
+        close.centerYAnchor.constraint(equalTo: title.centerYAnchor)
     }
 
     /// Pins a step at the leading edge and leaves the actions together at the trailing edge.
@@ -202,6 +207,23 @@ package enum AppKitFormLayout {
         line.spacing = 8
         line.translatesAutoresizingMaskIntoConstraints = false
         return line
+    }
+
+    /// Places the progress sign in the existing primary action while preserving its spoken title.
+    package static func installPendingIndicator(_ indicator: NSView, in action: NSButton, label: String) {
+        action.title = ""
+        action.setAccessibilityLabel(label)
+        action.cell?.setAccessibilityLabel(label)
+        action.toolTip = label
+        indicator.translatesAutoresizingMaskIntoConstraints = false
+        action.addSubview(indicator)
+        let side = FormFeedbackStyle.progressSide
+        NSLayoutConstraint.activate([
+            indicator.widthAnchor.constraint(equalToConstant: side),
+            indicator.heightAnchor.constraint(equalToConstant: side),
+            indicator.centerXAnchor.constraint(equalTo: action.centerXAnchor),
+            indicator.centerYAnchor.constraint(equalTo: action.centerYAnchor),
+        ])
     }
 
     /// Publishes a fitting size only when the current body asks for a different one.

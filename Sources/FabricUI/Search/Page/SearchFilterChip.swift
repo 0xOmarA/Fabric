@@ -1,6 +1,6 @@
 package import FabricSearch
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricPresentation
 
 /// What a chip of the filter row is (S13).
@@ -224,15 +224,14 @@ package final class SearchFilterChip: NSButton {
 }
 
 /// The 1 pt `hairline` between In and the toggles, 20 pt tall, 8 pt each side (`search/022`).
-package final class SearchFilterDivider: NSView {
-    /// Draws the line.
-    override package func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.hairline).setFill()
-        CGRect(x: (bounds.width - 1) / 2, y: 0, width: 1, height: bounds.height).fill()
+package final class SearchFilterDivider: SearchFilterDividerView {
+    /// Uses the kit's measured line and the search page's current palette.
+    package init() {
+        super.init(stroke: SearchPageMetrics.filterDividerStroke) { appearance in
+            FabricColor.resolved(.hairline, in: DesignAppearance(appearance)).color
+        }
     }
 
-    /// Not read by VoiceOver.
-    override package func isAccessibilityElement() -> Bool {
-        false
-    }
+    /// The page supplies the line's design roles.
+    package required init?(coder: NSCoder) { nil }
 }
