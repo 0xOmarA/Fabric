@@ -53,6 +53,7 @@ package enum SpaceBrowserLayout {
             rule.trailingAnchor.constraint(equalTo: band.trailingAnchor),
             action.centerYAnchor.constraint(equalTo: band.centerYAnchor),
             action.trailingAnchor.constraint(equalTo: column.trailingAnchor),
+            action.leadingAnchor.constraint(greaterThanOrEqualTo: column.leadingAnchor),
         ])
         if let windowSize {
             root.widthAnchor.constraint(equalToConstant: windowSize.width).isActive = true

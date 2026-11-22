@@ -34,7 +34,10 @@ package final class MediaBoxView: NSView {
     /// What the picture layer draws.
     private var drawn: CGImage? {
         didSet {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
             picture.contents = drawn
+            CATransaction.commit()
         }
     }
     /// The glyph over the tile.
@@ -53,7 +56,7 @@ package final class MediaBoxView: NSView {
     package let action = MediaTileButton()
     /// What a press of `action` does.
     package var onAction: () -> Void = {}
-    /// The play circle over an animated picture kept still by the person's settings: one press plays it once (C42).
+    /// The play circle over an animated picture kept still by the person's settings: one press toggles playback (C42).
     package let playButton = PicturePlayButton()
     /// What animated pictures play by: the window's clocks, settings and focus.
     package var tileAnimations: TileAnimationContext? {
@@ -272,7 +275,9 @@ package final class MediaBoxView: NSView {
 
     /// The tile's parts, centred.
     private func layoutTile() {
-        MessageMediaTile.placeAnimationControl(playButton, in: bounds)
+        MessageMediaTile.placeAnimationControl(
+            playButton, in: bounds, picture: pictureFrame, rightToLeft: userInterfaceLayoutDirection == .rightToLeft)
+        player?.refresh()
         MessageMediaTile.place(picture: picture, in: pictureFrame ?? .zero)
         switch shown {
         case .picture, .preview, .animation: return
@@ -323,30 +328,33 @@ package final class MediaBoxView: NSView {
         onAction()
     }
 
-    /// The play circle was pressed: the picture plays once.
+    /// The inline control toggles playback.
     @objc private func playPressed(_ sender: NSButton) {
-        playOnce()
+        togglePlayback()
     }
 
-    /// Plays the animated picture kept still once (the circle, Return on the selected message, the Play action); false
-    /// when there is none to play.
+    /// Toggles inline playback from the circle, Return or VoiceOver. Returns whether the tile handled it.
     @discardableResult
-    package func playOnce() -> Bool {
-        guard let player, player.decision == .still else {
-            return false
-        }
-        player.playOnce()
-        return true
+    package func togglePlayback() -> Bool {
+        player?.togglePlayback() == true
     }
 
-    /// The image the picture shows now: the still picture, or the animation's current frame (tests read it).
+    /// The image the layer draws now, read in-app by the acceptance runner.
     package var drawnImage: CGImage? {
-        picture.isHidden ? nil : drawn
+        guard let drawn, !picture.isHidden, picture.contents as AnyObject? === drawn else {
+            return nil
+        }
+        return drawn
     }
 
-    /// Whether the play circle shows.
+    /// Whether the inline playback control shows.
     package var offersPlay: Bool {
         !playButton.isHidden
+    }
+
+    /// The playback action the tile offers to assistive clients.
+    var playbackAction: String {
+        player?.playingManually == true ? L10n.mediaTileStopAnimation() : L10n.mediaTilePlay()
     }
 
     /// Restarts the shown animation with the current playback context.
@@ -356,6 +364,7 @@ package final class MediaBoxView: NSView {
         }
         player?.stop()
         player = nil
+        drawn = animation.first.image
         startPlaying(animation)
     }
 
@@ -368,10 +377,20 @@ package final class MediaBoxView: NSView {
         let player = TileAnimationPlayer(
             animation, context: tileAnimations, conditions: { [weak self] in self?.conditions() },
             show: { [weak self] frame in self?.drawn = frame },
-            decided: { [weak self] decision in self?.playButton.isHidden = decision != .still })
+            decided: { [weak self] decision in self?.showPlaybackControl(for: decision) })
         self.player = player
         player.refresh()
-        playButton.isHidden = player.decision != .still
+    }
+
+    /// Shows Play or Stop exactly when the inline control can be used.
+    private func showPlaybackControl(for decision: AnimationDecision) {
+        let manual = player?.playingManually == true
+        playButton.isHidden = decision != .still && !manual
+        let title = playbackAction
+        if playButton.toolTip != title {
+            playButton.image = FabricSymbol.image(SymbolUse(manual ? .stopFill : .playFill, 11))
+            playButton.toolTip = title
+        }
     }
 
     /// The conditions of this box now: visible while in a window, not hidden and not scrolled out of its clip view.
@@ -417,8 +436,7 @@ package final class MediaBoxView: NSView {
 }
 
 /// The play circle over an animated picture kept still (DESIGN C42): 24 pt of `mediaDim` with `play.fill` in white. It
-/// plays the picture here only, so it takes the first click; VoiceOver reaches it as the row's Play action, not as a
-/// stop of its own.
+/// toggles playback here, so it takes the first click. VoiceOver reaches it through the row's action.
 package final class PicturePlayButton: MessagePicturePlayButton {
     /// Connects the action to the window's existing pointer treatment.
     private let pointerHand = PointerHand()

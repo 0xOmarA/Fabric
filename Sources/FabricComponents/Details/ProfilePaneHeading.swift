@@ -63,6 +63,8 @@ open class ProfilePaneHeading: NSView {
         addSubview(heading)
         addSubview(glass)
         addSubview(contextKind)
+        contextLink.cell?.lineBreakMode = .byTruncatingTail
+        contextLabel.lineBreakMode = .byTruncatingTail
         addSubview(contextLink)
         addSubview(contextLabel)
         contextRule.wantsLayer = true

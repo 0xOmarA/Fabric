@@ -89,19 +89,20 @@ package enum ImageDecoder {
     /// The image source over `input`. A file at most `fileThreshold` bytes long is read into memory first;
     /// a larger one, or one whose size cannot be read, is read by ImageIO from disk, so an unknown size never
     /// loads an arbitrarily large file whole. A file ImageIO cannot open is a storage failure, not a format.
-    static func makeSource(_ input: ImageInput) throws(MediaFailure) -> CGImageSource {
+    static func makeSource(_ input: ImageInput, cache: Bool? = nil) throws(MediaFailure) -> CGImageSource {
+        let options = cache.map { [kCGImageSourceShouldCache: $0] as CFDictionary }
         switch input {
         case .data(let data):
-            return try source(over: data)
+            return try source(over: data, options: options)
         case .file(let url):
             switch (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
             case .some(let size) where size <= fileThreshold:
                 guard let data = try? Data(contentsOf: url) else {
                     throw .storage(.io)
                 }
-                return try source(over: data)
+                return try source(over: data, options: options)
             case .some, .none:
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, options) else {
                     throw .storage(.io)
                 }
                 return source
@@ -110,8 +111,8 @@ package enum ImageDecoder {
     }
 
     /// The image source over bytes in memory.
-    private static func source(over data: Data) throws(MediaFailure) -> CGImageSource {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+    private static func source(over data: Data, options: CFDictionary?) throws(MediaFailure) -> CGImageSource {
+        guard let source = CGImageSourceCreateWithData(data as CFData, options) else {
             throw .unsupportedFormat(.unrecognized)
         }
         return source

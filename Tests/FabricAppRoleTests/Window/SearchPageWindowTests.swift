@@ -684,10 +684,10 @@ struct SearchPageWindowTests {
         _ = rows.textLayout.prepareNow(normalRow, in: key)
         let normal = try #require(rows.textLayout.preparedText(of: item, in: key, width: width))
         let match = (marked.attributedString.string as NSString).range(of: "message")
-        try #require(match.location != NSNotFound)
+        try #require(match.location != NSNotFound && match.location < normal.attributedString.length)
         let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
-        let markedFont = marked.attributedString.attribute(fontKey, at: match.location, effectiveRange: nil) as? NSFont
-        let plainFont = normal.attributedString.attribute(fontKey, at: match.location, effectiveRange: nil) as? NSFont
+        let markedFont = unsafe marked.attributedString.attribute(fontKey, at: match.location, effectiveRange: nil) as? NSFont
+        let plainFont = unsafe normal.attributedString.attribute(fontKey, at: match.location, effectiveRange: nil) as? NSFont
         let semibold = markedFont.map { Typeface.font(weight: .semibold, slant: .upright, size: $0.pointSize) }
         await open.close()
 
