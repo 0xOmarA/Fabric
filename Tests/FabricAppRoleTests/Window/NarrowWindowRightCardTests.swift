@@ -34,12 +34,6 @@ struct NarrowWindowRightCardTests {
         window.layoutIfNeeded()
         await open.scene.settle { controller.timeline.displayed.contains { $0.id == .item(.event(Self.root)) } }
         let before = window.frame
-        let split = controller.split
-        let list = controller.shell.listPane.view
-        let geometry = {
-            "window \(split.windowWidth), split \(split.splitView.bounds.width), list \(list.frame) visible \(list.visibleRect), collapse \(split.listCollapse)"
-        }
-        let beforeLayout = geometry()
         var resizes: [NSRect] = []
         let observation = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
             resizes.append(window.frame)
@@ -61,12 +55,10 @@ struct NarrowWindowRightCardTests {
             list: controller.split.listItem.isCollapsed)
         let stacked = parts.card && parts.conversation && parts.list
         let cardWidth = controller.shell.rightCard.card.frame.width
-        let openLayout = geometry()
         controller.closeThread()
         await open.scene.settle { !controller.split.isRightCardShown }
         window.layoutIfNeeded()
         let after = window.frame
-        let closedLayout = geometry()
         let home = !controller.split.conversationItem.isCollapsed && controller.split.listItem.isCollapsed
         let reported = resizes
         withExtendedLifetime(observation) {}
