@@ -3,10 +3,11 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSearch
-import FabricUI
 import Foundation
 import Observation
 import Testing
+
+@testable import FabricUI
 
 /// The results page's views (DESIGN.md 3.6.8, the results page being built; spec S13 to S17, C4 to C10): the exact
 /// words of every line, the marks a card draws, Show More, what VoiceOver reads, the first click, and the row writing
