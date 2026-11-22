@@ -63,6 +63,25 @@ struct StorageSettingsModelTests {
         #expect(model.state == listed)
     }
 
+    /// While a file is recovered or removed, its own row says so and the other rows keep their place (C-271).
+    @Test func theRunningOperationIsSaidInItsFilesRow() {
+        // Arrange
+        let recovering = StorageActivity.recovering(Self.first)
+        let removing = StorageActivity.removing(Self.second)
+
+        // Act
+        let recoveringRow = StoragePane.progress(of: recovering, on: Self.first)
+        let otherRow = StoragePane.progress(of: recovering, on: Self.second)
+        let removingRow = StoragePane.progress(of: removing, on: Self.second)
+        let idleRow = StoragePane.progress(of: .idle, on: Self.first)
+
+        // Assert
+        #expect(recoveringRow == StorageCopy.recovering)
+        #expect(otherRow == nil)
+        #expect(removingRow == StorageCopy.removing)
+        #expect(idleRow == nil)
+    }
+
     /// A listing that never answers ends at its limit, not a second before: the pane says it took too long and lists
     /// nothing, and the late answer changes nothing.
     @Test func aListingThatHangsEndsAtItsLimit() async {
