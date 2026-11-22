@@ -162,7 +162,7 @@ struct CallShellCompositionTests {
         await open.close()
 
         // Assert
-        #expect(prompts.informations == ["Couldn't share your screen"])
+        #expect(prompts.informations == ["Couldn't open the screen picker"])
         #expect(prompts.confirmations.map(\.message) == ["Fabric can't share your screen"])
         #expect(prompts.confirmations.map(\.confirmTitle) == ["Open System Settings"])
         #expect(!placedBeforeShare)
