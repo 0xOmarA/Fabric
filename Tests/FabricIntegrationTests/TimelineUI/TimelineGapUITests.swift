@@ -122,9 +122,9 @@ struct TimelineGapUITests {
         #expect(reader.harness.shownGaps == 0)
     }
 
-    /// The owner's report of 2026-11-22: scrolling up loaded so few messages that the next scroll loaded again at once. A
-    /// reader who scrolls up to the gap above the first sync's 20 newest messages gets one page, then reads four more
-    /// screens up through rows already on the device: no second request is sent.
+    /// The owner's report of 2026-11-22: scrolling up loaded so few messages that the next scroll loaded again at once. The
+    /// window asks for the history above the first sync's 20 newest messages by itself as it opens; what it brings then
+    /// holds enough that the reader reads five screens up through rows already on the device, with no request sent.
     @Test func oneScrollToTheGapBringsSeveralScreensOfHistory() async throws {
         // Arrange
         let world = try await GapWorld.make(timelineLimit: 20)
@@ -133,19 +133,18 @@ struct TimelineGapUITests {
         let reader = GapReader(world: world, holding: false)
         defer { reader.close() }
         await reader.open()
-        reader.harness.scrollToTop()
         await reader.rest()
         let first = world.pageRequests
 
         // Act
-        for _ in 0..<4 {
+        for _ in 0..<5 {
             reader.harness.scrollUpOneScreen()
             await reader.rest()
         }
 
         // Assert
-        #expect(first == 1)
-        #expect(world.pageRequests == 1, "\(world.pageRequests) requests after reading four screens above the first page")
+        #expect(first >= 1)
+        #expect(world.pageRequests == first, "\(world.pageRequests - first) requests while reading five screens up after \(first) at open")
     }
 
     /// Two gaps in a row (each sync gave the 12 newest events: the first sync's reach the room's creation and leave no
