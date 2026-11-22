@@ -91,6 +91,40 @@ struct RoomBrowserCompositionTests {
         #expect(joins == 0 && knocks == 0)
     }
 
+    /// A click on a result's name, away from View, previews the room as View does (3.16.1, B-88): the window's hit test
+    /// at the name reaches the row, and the press and release the row hears there open the preview without joining.
+    @Test func aClickOnAResultsNameShowsItsPreview() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = try #require(open.window.window)
+        open.window.perform(.joinRoom)
+        let directory = try #require(open.window.directoryPage)
+        let row = try await Self.firstResult(in: directory, open: open)
+        window.contentView?.layoutSubtreeIfNeeded()
+        let name = CGPoint(x: min(120, row.bounds.width / 3), y: row.bounds.midY)
+        let point = row.convert(name, to: nil)
+
+        // Act
+        let hit = window.contentView?.hitTest(point)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)
+            if let event, let hit {
+                if type == .leftMouseDown { hit.mouseDown(with: event) } else { hit.mouseUp(with: event) }
+            }
+        }
+        let preview = open.window.roomPreviewPage
+        if let preview { await Self.waitForOffer(in: preview, open: open) }
+        let joins = open.scene.transport.count(.post, Self.joinPath)
+        await open.close()
+
+        // Assert
+        #expect(hit === row)
+        #expect(preview != nil)
+        #expect(joins == 0)
+    }
+
     /// Only a recorded join replaces the preview and moves the keyboard.
     @Test func joinStaysInThePreviewUntilMembershipAndThenFocusesTheComposer() async throws {
         // Arrange

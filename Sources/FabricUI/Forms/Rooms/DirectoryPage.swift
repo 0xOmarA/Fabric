@@ -602,12 +602,15 @@ package struct RoomRowContent {
 /// `metaText` line with Joined, the member count and the topic, a 12.5 pt caption line when the outcome has one, and
 /// the buttons at the trailing end. While its page's hover (`RoomRowsHover`) puts the pointer on it, it fills
 /// `rowHover` and its outcome button (Join, Ask to Join, Ask Again) turns green. 64 pt, 82 pt with a caption. A click
-/// on the row itself does nothing, so it keeps the arrow; its buttons show the hand.
+/// on the row itself does what Return does (3.16.1: an unjoined row's click is View, a joined row's opens it) and shows
+/// the hand where it does something; a row whose click only takes focus keeps the arrow.
 package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// The titles of the row's trailing buttons, leading first (tests and diagnostics).
     package let trailingTitles: [String]
     /// The trailing buttons VoiceOver offers as the row's actions.
     private let actionButtons: [NSButton]
+    /// The trailing controls, which take their own clicks.
+    private let controls: [NSView]
     /// What the page's hover knows the row by: its room.
     package let hoverElement: RoomRowsHover.Element
     /// The buttons that turn green while the row is hovered or holds keyboard focus.
@@ -618,7 +621,9 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// room or showing a world-readable room's preview; nil where the row only takes focus. Never Join or Ask to Join:
     /// those are the row's buttons', which the person reaches with Tab and presses, so nothing another person sees
     /// starts from Return on a row.
-    package var onActivate: (() -> Void)?
+    package var onActivate: (() -> Void)? {
+        didSet { FormKit.window(of: self)?.invalidateCursorRects(for: self) }
+    }
     /// ↑ and ↓ on the row: the page moves keyboard focus and answers whether it did.
     package var onStep: ((RowStep) -> Bool)?
     /// The 2 pt `focusRing` ring, inset 2 pt with a 6 pt radius, shown while the row holds keyboard focus (3.16.6).
@@ -630,6 +635,7 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     package init(_ content: RoomRowContent) {
         trailingTitles = content.trailing.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty }
         actionButtons = content.trailing.compactMap { $0 as? NSButton }.filter { !$0.title.isEmpty }
+        controls = content.trailing.filter { $0 is NSControl }
         hoverElement = .room(content.id)
         litWithRow = content.litWithRow
         super.init(fill: nil, edge: nil, radius: 0)
@@ -696,6 +702,34 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// The row is a keyboard stop (3.16.6): Tab and ↑ ↓ reach it, and a click on it moves keyboard focus to it.
     override package var acceptsFirstResponder: Bool {
         true
+    }
+
+    /// A point on the row's avatar, name or lines is the row's own; its buttons keep their clicks.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else {
+            return nil
+        }
+        return controls.contains { hit === $0 || hit.isDescendant(of: $0) } ? hit : self
+    }
+
+    /// A click on the row's body, away from its buttons (which take their own clicks), moves keyboard focus to it.
+    override package func mouseDown(with event: NSEvent) {
+        FormKit.window(of: self)?.makeFirstResponder(self)
+    }
+
+    /// The click ends inside the row: it does what Return does (3.16.1); a release outside the row does nothing.
+    override package func mouseUp(with event: NSEvent) {
+        guard let onActivate, bounds.contains(convert(event.locationInWindow, from: nil)) else {
+            return
+        }
+        onActivate()
+    }
+
+    /// The hand over a row whose click opens something.
+    override package func resetCursorRects() {
+        if onActivate != nil {
+            addCursorRect(bounds, cursor: .pointingHand)
+        }
     }
 
     /// Keyboard focus arrived: the ring shows and the outcome button turns green, as under the pointer.
