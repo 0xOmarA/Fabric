@@ -4643,7 +4643,7 @@
 "reactionPickerFlags" = "Flags";
 
 /* The delete confirmation's title, Slack's words (DESIGN.md C68, `message-actions/036`). */
-"deleteModalTitle" = "Delete message";
+"deleteModalTitle" = "Delete message?";
 
 /* The delete confirmation's sentence, Slack's words (DESIGN.md C68, `message-actions/036`). */
 "deleteModalSentence" = "Are you sure you want to delete this message? This cannot be undone.";

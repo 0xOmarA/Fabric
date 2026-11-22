@@ -111,6 +111,6 @@ private final class ConfirmationSample: NSView {
     /// Uses the kit's drawing and appearance roles.
     override func draw(_ dirtyRect: NSRect) {
         parts.draw(
-            in: bounds, heading: "Delete message", question: question, fonts: fonts, fill: .windowBackgroundColor, ink: .labelColor)
+            in: bounds, heading: "Delete message?", question: question, fonts: fonts, fill: .windowBackgroundColor, ink: .labelColor)
     }
 }
