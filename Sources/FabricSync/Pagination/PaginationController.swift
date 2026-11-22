@@ -7,7 +7,7 @@ package import FabricStore
 ///
 /// | Rule | How |
 /// |------|-----|
-/// | One request per room and direction | A demand for a room and direction already loading waits for that load's result. |
+/// | One request per room and direction | A demand for a room and direction already loading waits for that load's result; when that load was for another gap, the demand then asks for its own. |
 /// | `to`-bounded | Every page is bounded by the gap's other side when it has one (`GapTarget.plan`). |
 /// | Progress required | A page whose `end` repeats a token this demand already used, with an empty chunk, counts against the gap; the third makes it `unavailable` (`PageExchange`). |
 /// | Empty chunks continue under budget | A demand sends at most 10 requests, empty pages included, then waits for the next scroll. |
@@ -88,7 +88,8 @@ package actor PaginationController {
     }
 
     /// Pages into `target` for `demand`, one load per room and direction: a demand for a room and direction already
-    /// loading waits for that load's result.
+    /// loading waits for that load's result, which is its own when the load was for the same gap; after a load of another
+    /// gap it pages its own gap.
     private func fill(_ target: GapTarget, for demand: PaginationDemand) async -> PaginationResult {
         if case .unavailable = target.record.fill {
             return .unavailable(target.gap)
@@ -98,10 +99,27 @@ package actor PaginationController {
         }
         let key = PaginationKey(room: target.room, direction: target.plan(preferring: DemandProfile.direction(of: demand)).direction)
         guard case .leading = flights.lead(key) else {
-            return await TrackedContinuation.wait { resumer in
+            let flying = states[key]
+            let joined = await TrackedContinuation.wait { resumer in
                 flights.wait(for: key, resumer)
                 resumeJoinWatches()
             }
+            // The room's request in flight was for another gap: its answer is not this demand's, which asks for its own
+            // gap now (the owner's report of 2026-11-22, "Load missing messages" that loaded nothing).
+            guard case .loading(let other) = flying, other != target.gap else {
+                return joined
+            }
+            let gap = target.gap
+            let reread: GapTarget?
+            do {
+                reread = try await readers.read { snapshot throws(StoreFailure) in try GapTargets.read(gap, in: snapshot) }.value
+            } catch {
+                return .storeFailed(error)
+            }
+            guard let reread else {
+                return .nothingToFill
+            }
+            return await fill(reread, for: demand)
         }
         states[key] = .loading(target.gap)
         let result = await run(demand, from: target, key: key)
