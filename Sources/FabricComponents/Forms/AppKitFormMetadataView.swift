@@ -1,5 +1,18 @@
 package import AppKit
 
+/// The supported widths of the administration form when hosted over a person or a room.
+nonisolated package enum ServerAdministrationLayout {
+    /// The ordinary sheet width.
+    package static let preferredWidth: CGFloat = 480
+    /// The narrow form still fits the title and switch column.
+    package static let minimumWidth: CGFloat = 320
+
+    /// Fits the placement without allowing a wider window to stretch a row.
+    package static func width(in available: CGFloat) -> CGFloat {
+        min(Self.preferredWidth, max(Self.minimumWidth, available))
+    }
+}
+
 /// A device connection with optional metadata and complete native tooltips for clipped values.
 package final class AppKitFormMetadataView: NSView {
     /// A metadata line's pitch under a Details title.

@@ -208,6 +208,27 @@ struct SideListsTests {
         ])
     }
 
+    /// Spaces whose initials would read alike are told apart (A99): numbered names take their first letter and number,
+    /// others the first letter and the initial of the word where they part; a space no other shares keeps Slack's
+    /// initials, and an emoji or a group no token tells apart keeps its own face.
+    @Test func spacesWithTheSameInitialsAreToldApartOnTheRail() {
+        // Arrange
+        let locale = Locale(identifier: "en_US_POSIX")
+        let names = [
+            "Paper Workshop 01", "Paper Workshop 02", "Paper Workshop 11", "Design Team Alpha", "Design Team Beta", "Research", "Paper Workshop",
+            "🚀 Launch", "🚀 Liftoff", "Same Name", "Same Name",
+        ]
+
+        // Act
+        let faces = SpaceTileInitials.faces(of: names.map { (name: $0, roomID: "!xyz:example.org") }, locale: locale)
+
+        // Assert
+        #expect(faces == [
+            .initials("P01"), .initials("P02"), .initials("P11"), .initials("DA"), .initials("DB"), .initials("R"), .initials("PW"),
+            .emoji("🚀"), .emoji("🚀"), .initials("SN"), .initials("SN"),
+        ])
+    }
+
     /// The rail's Mentions count (DESIGN.md 3.5.3) never holds up the first frame: the region's first frame shows the
     /// spaces while the count is still unknown, its query not yet started; at the frames after it the count arrives,
     /// counting the rooms with a mention and leaving out the one whose alerts are hidden.
@@ -511,9 +532,9 @@ struct SideListsTests {
         await store.release()
     }
 
-    /// The region gives back each tile's photo subscription when it builds its tiles again (a space renamed) and when it
-    /// goes, so no photo interest outlives its tile. The window lets go of the region inside an autorelease pool, so
-    /// dropping the last reference frees it at once.
+    /// A renamed space keeps its tile and the photo it asked for (C-144), and the region gives back every photo
+    /// subscription when it goes, so no photo interest outlives its tile. The window lets go of the region inside an
+    /// autorelease pool, so dropping the last reference frees it at once.
     @Test func spacePhotosAreGivenBackOnRebuildAndWhenTheRegionGoes() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -549,9 +570,46 @@ struct SideListsTests {
 
         // Assert
         #expect(firstAsked == 2)
-        #expect(afterRebuild == (4, 2))
+        #expect(afterRebuild == (2, 0))
         #expect(freed)
-        #expect(released == 4)
+        #expect(released == 2)
+    }
+
+    /// A data-only change to one space keeps every tile (C-144): the tile of another space holding the keyboard stays
+    /// the same view, keeps the keyboard, and the region does not scroll back to the chosen space.
+    @Test func renamingASpaceKeepsTheOtherTilesAndTheKeyboard() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let first = try RoomId("!first:example.org"), second = try RoomId("!second:example.org"), third = try RoomId("!third:example.org")
+        try await store.joinAll([
+            ListsRoom(room: first, name: "Alpha", kind: .space), ListsRoom(room: second, name: "Beta", kind: .space),
+            ListsRoom(room: third, name: "Gamma", kind: .space),
+        ])
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let rail = SpacesRailViewController(
+            scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), account: ListsStore.me, choose: { _ in })
+        let window = Self.window(for: rail)
+        await frames.run { rail.displayed.count == 3 && scheduler.state == .paused }
+        let tileOf = { (space: RoomId) in rail.tiles.first { $0.kind == .space(space) } }
+        let focusedTile = try #require(tileOf(third))
+        let firstTile = try #require(tileOf(first))
+        let focused = window.makeFirstResponder(focusedTile)
+
+        // Act
+        try await store.sync(
+            [],
+            state: [ListsMessage("$rename", in: first, from: ListsStore.alice, type: "m.room.name", content: #"{"name":"Alpine"}"#, at: 1_700_000_001_000, stateKey: "")])
+        await frames.run { (0..<3).contains { rail.title(at: $0) == "Alpine" } }
+        await frames.run { scheduler.state == .paused }
+        let renamed = tileOf(first)
+
+        // Assert
+        #expect(tileOf(third) === focusedTile && renamed === firstTile)
+        #expect(renamed?.toolTip == "Alpine" && renamed?.accessibilityLabel() == "Alpine")
+        #expect(!focused || window.firstResponder === focusedTile)
+        window.close()
+        await store.release()
     }
 
     /// Zoe's photo.

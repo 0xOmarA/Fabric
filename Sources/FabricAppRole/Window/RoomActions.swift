@@ -150,23 +150,13 @@ nonisolated package struct RoomActions: Sendable {
         try await edit(room, [.remove(.favourite), .add(.lowPriority, nil)])
     }
 
-    /// A Tags › item: tags the room with the user tag `tag` (`u.` names, `room_tagging.md`), with no order.
-    func addTag(_ room: RoomId, _ tag: TagName) async throws(CommandSubmitFailure) {
-        try await edit(room, [.add(tag, nil)])
-    }
-
-    /// A Tags › item: removes the user tag `tag`.
-    func removeTag(_ room: RoomId, _ tag: TagName) async throws(CommandSubmitFailure) {
-        try await edit(room, [.remove(tag)])
-    }
-
     /// Remove from Low Priority: removes `m.lowpriority`.
     package func removeFromLowPriority(_ room: RoomId) async throws(CommandSubmitFailure) {
         try await edit(room, [.remove(.lowPriority)])
     }
 
-    /// A drag between the sidebar's sections (DESIGN.md 3.4.7): `patches` of `room`'s tags in order, each on the tag
-    /// document's lane, as the menu's tag edits are.
+    /// A drag between the sidebar's sections (DESIGN.md 3.4.7) or a Tags › press: `patches` of `room`'s tags in order,
+    /// each on the tag document's lane.
     package func editTags(_ room: RoomId, _ patches: [TagPatch]) async throws(CommandSubmitFailure) {
         try await edit(room, patches)
     }

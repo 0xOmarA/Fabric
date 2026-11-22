@@ -40,6 +40,10 @@ package final class SearchResultsPageController: NSViewController {
     package var messageRows: SearchPageRows? {
         didSet {
             followPhotos()
+            if let media = messageRows?.media {
+                // A picture that arrives grows its card's row from the waiting tile, as a person's photo does.
+                media.onTile = { [weak self] _, _ in self?.relayout() }
+            }
         }
     }
     /// Opens a link or pill of a result's message, in its conversation, as the transcript does.
@@ -102,6 +106,9 @@ package final class SearchResultsPageController: NSViewController {
     private var displayedRequest: SearchPageRequest?
     /// The rows of the other kinds.
     private(set) var rows: [NSView] = []
+    /// The Files kind's rows with the event that carries each file, in the page's order: their leads show the file's
+    /// picture as its conversation has it (C-62).
+    package private(set) var fileRows: [(event: EventId, row: SearchPageFileCard)] = []
     /// The skeleton cards while loading.
     package private(set) var skeletons: [SkeletonPlaceholderRow] = []
     /// The quiet line after the last result when only the newest matches were ranked.
@@ -709,8 +716,18 @@ package final class SearchResultsPageController: NSViewController {
         rankedLine.isHidden = line == nil
         rankedLine.stringValue = line ?? ""
         rows.forEach { $0.removeFromSuperview() }
-        rows = items.compactMap { item in SearchPageRow.make(item) }
+        let sharedStyle = RelativeTimeStyle(formatter: TimeFormatter(calendar: model.calendar, locale: locale))
+        var files: [(event: EventId, row: SearchPageFileCard)] = []
+        rows = items.compactMap { item in
+            let row = SearchPageRow.make(item, now: model.now, style: sharedStyle)
+            if case .file(let hit) = item, let card = row as? SearchPageFileCard {
+                files.append((hit.event, card))
+            }
+            return row
+        }
+        fileRows = files
         rows.forEach(document.addSubview)
+        showFilePictures()
         _ = kind
     }
 
@@ -830,7 +847,9 @@ package final class SearchResultsPageController: NSViewController {
             _ = layout.prepareNow(row, in: key)
             full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
         }
-        guard let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) else {
+        // A picture or file without a caption has no text to measure: its row is the media alone, as in Pins.
+        let textless = full == nil && layout.textRow(for: item, width: layoutWidth, highlighting: words) == nil
+        guard let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) ?? (textless ? 0 : nil) else {
             card.showRow(nil, height: 0, cut: false, marks: [])
             return card.height(forWidth: width)
         }
@@ -862,13 +881,24 @@ package final class SearchResultsPageController: NSViewController {
         return words
     }
 
-    /// The media of the cards' rows follow where they are on the page.
+    /// The media of the cards' rows and the Files rows follow where they are on the page.
     func followMedia() {
         guard let messageRows else {
             return
         }
-        let frames = cards.compactMap { card in model.items[card.result.record.event].map { RowFrame(item: $0, rect: card.frame) } }
+        let items = model.items
+        let frames = cards.compactMap { card in items[card.result.record.event].map { RowFrame(item: $0, rect: card.frame) } }
+            + fileRows.compactMap { file in items[file.event].map { RowFrame(item: $0, rect: file.row.frame) } }
         messageRows.media.viewportChanged(frames: frames, viewport: document.visibleRect)
+        showFilePictures()
+    }
+
+    /// Each Files row shows its file's picture once its conversation's media has it, and its glyph until then (C-62).
+    func showFilePictures() {
+        let items = model.items
+        for file in fileRows {
+            file.row.showPicture(items[file.event].flatMap { messageRows?.media.image(for: $0.id) })
+        }
     }
 
     /// The link of the candidate at `index`.
@@ -1503,8 +1533,9 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             y += height + SearchPageMetrics.cardGap
         }
         for row in page.rows {
-            row.frame = CGRect(x: left, y: y, width: column, height: 46)
-            y += 46
+            let height = SearchPageRow.height(of: row)
+            row.frame = CGRect(x: left, y: y, width: column, height: height)
+            y += height + SearchPageRow.gap(after: row)
         }
         if !page.rankedLine.isHidden {
             y += 4
@@ -1611,19 +1642,41 @@ package final class SearchArcSpinner: ProgressArcView {
     package required init?(coder: NSCoder) { nil }
 }
 
-/// The rows of the Files, Conversations and People kinds: the next piece of the page draws them as 3.6.3 says.
+/// The rows of the Files, Conversations and People kinds. A file is DESIGN 3.6.3's 52 pt row: its 36 pt lead, its name
+/// and "sender · conversation · date"; the next piece of the page draws the others as 3.6.3 says.
 enum SearchPageRow {
-    /// A row for `item`, when it is not a message.
+    /// A file row's height.
+    static let fileHeight: CGFloat = 52
+    /// The space under a file row.
+    static let fileGap: CGFloat = 6
+    /// Another kind's row height.
+    static let otherHeight: CGFloat = 46
+
+    /// A row for `item`, when it is not a message; a file's date is written for `now` in `style`.
     @MainActor
-    static func make(_ item: SearchResultItem) -> NSView? {
+    static func make(_ item: SearchResultItem, now: Date, style: RelativeTimeStyle) -> NSView? {
         let label = searchLabel(FabricFont.font(size: 14, weight: .semibold, design: .standard))
         switch item {
         case .message: return nil
-        case .file(let file): label.stringValue = file.file.name
+        case .file(let file):
+            let line = [file.sender.name, file.roomName, style.resultTime(of: file.sent, now: now)].joined(separator: " · ")
+            return SearchPageFileCard(file: file.file, shared: line)
         case .conversation(let conversation): label.stringValue = conversation.conversation.name
         case .person(let person): label.stringValue = person.name
         }
         label.textColor = FabricColor.color(.bodyText)
         return label
+    }
+
+    /// The height `row` is laid out at.
+    @MainActor
+    static func height(of row: NSView) -> CGFloat {
+        row is SearchPageFileCard ? fileHeight : otherHeight
+    }
+
+    /// The space laid out under `row`.
+    @MainActor
+    static func gap(after row: NSView) -> CGFloat {
+        row is SearchPageFileCard ? fileGap : 0
     }
 }

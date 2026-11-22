@@ -362,6 +362,28 @@ struct DockCompositionTests {
         #expect(last == .item(.outgoing(behind.transaction)))
     }
 
+    /// A Not Delivered press whose store read ends after the person chose another destination opens nothing: the
+    /// newer destination keeps the window (C-223).
+    @Test func aLateNotDeliveredReadNeverOverridesANewerDestination() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, syncJitter: .none)
+        await open.waitUntilOwned()
+        let window = open.window
+        let account = open.account.key
+        let pressed = window.startNavigation()
+        window.navigate(to: .room(account, .room(open.rooms[1]), via: []))
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+
+        // Act
+        window.showUndelivered(open.rooms[0], of: account, message: nil, navigation: pressed)
+        _ = await open.scene.rest()
+        let shown = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(shown == open.rooms[1])
+    }
+
     /// A failed thread reply opens its thread (3.28.2): the conversation's oldest failed item is an in-room verification
     /// event, which has no row and so is passed over, and the reply is the message the red state counts, so the window
     /// shows the reply's thread, where its row is, not the main timeline.

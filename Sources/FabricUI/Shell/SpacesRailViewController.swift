@@ -40,7 +40,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     /// Where space photos come from, while its owner holds it.
     private weak var avatars: (any RoomAvatarImages)?
     /// The photo subscriptions of the shown tiles.
-    private var photoTokens: [MediaInterestToken] = []
+    private var photoTokens: [RoomId: (uri: MxcUri, token: MediaInterestToken)] = [:]
     /// The observations of a live scroll's start and end: the region follows a trackpad freely, then settles on a whole
     /// pitch.
     private var liveScroll: [NotificationObservation] = []
@@ -281,9 +281,9 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     /// Gives the photo subscriptions back to their source while it is alive.
     private func releasePhotos() {
         if let avatars {
-            photoTokens.forEach(avatars.release)
+            photoTokens.values.forEach { avatars.release($0.token) }
         }
-        photoTokens = []
+        photoTokens = [:]
     }
 
     /// Draws `tile` at the region's contrast.
@@ -291,40 +291,85 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         tile.contrast = contrast
     }
 
-    /// Enables `tile`, or disables it and draws it disabled.
+    /// Enables `tile`, or disables it and draws it disabled without its mark.
     private func applyEnabled(to tile: RailTileButton) {
         tile.isEnabled = isEnabled
+        tile.hidesMarks = !isEnabled
         tile.alphaValue = isEnabled ? 1 : RailView.lockedAlpha
     }
 
-    /// One tile per shown space, in order: the monogram at once, the photo when it is decoded.
+    /// One tile per shown space, in order: the monogram at once, the photo when it is decoded. A space shown before keeps
+    /// its tile (C-144): its title, mark and photo change in place, so keyboard focus and the region's scroll stay where
+    /// they were; the tile of a space that goes passes the keyboard to the nearest tile left. The chosen tile is scrolled
+    /// into view only when the spaces or their order changed.
     private func rebuildTiles() {
-        tiles.forEach { $0.removeFromSuperview() }
-        releasePhotos()
+        let before = tiles
+        let focusWindow = isViewLoaded ? FormKit.window(of: view) : nil
+        let focusedIndex = focusWindow.flatMap { window in before.firstIndex { window.firstResponder === $0 } }
+        var kept: [RoomId: RailTileButton] = [:]
+        for tile in before {
+            if case .space(let id) = tile.kind {
+                kept[id] = tile
+            }
+        }
+        let titles = displayed.indices.map { title(at: $0) ?? "" }
+        let faces = SpaceTileInitials.faces(of: zip(titles, displayed).map { (name: $0, roomID: $1.id.rawValue) }, locale: locale)
         tiles = displayed.enumerated().map { index, item in
-            let tile = RailTileButton(kind: .space(item.id))
+            let tile = kept.removeValue(forKey: item.id) ?? makeTile(for: item.id)
             tile.contrast = contrast
-            let title = title(at: index) ?? ""
-            tile.show(space: item.id, name: title, label: title, locale: locale)
-            if let uri = item.avatar, let avatars {
-                let pixels = Int((tile.bounds.width * 2).rounded())
-                photoTokens.append(avatars.subscribe(uri, pixels: pixels) { [weak tile] image in tile?.show(photo: image) })
+            let samePhoto = item.avatar != nil && photoTokens[item.id]?.uri == item.avatar
+            tile.show(space: item.id, name: titles[index], label: titles[index], locale: locale, face: faces[index], keepingPhoto: samePhoto)
+            if !samePhoto {
+                subscribePhoto(of: tile, space: item.id, uri: item.avatar)
             }
             tile.isChosen = item.id == chosen
             tile.spaceMark = item.mark
-            tile.target = self
-            tile.action = #selector(tileClicked(_:))
             tile.menu = spaceMenu(item.id)
             applyEnabled(to: tile)
-            document.addSubview(tile)
             return tile
+        }
+        for (id, gone) in kept {
+            releasePhoto(of: id)
+            gone.removeFromSuperview()
         }
         if let chosen, !displayed.contains(where: { $0.id == chosen }) {
             self.chosen = nil
         }
         layoutTiles()
-        revealChosen()
+        if let focusedIndex, let focusWindow, !tiles.contains(before[focusedIndex]), !tiles.isEmpty {
+            focusWindow.makeFirstResponder(tiles[min(focusedIndex, tiles.count - 1)])
+        }
+        if before.map(\.kind) != tiles.map(\.kind) {
+            revealChosen()
+        }
         tilesChanged()
+    }
+
+    /// A new tile for `space`, clicking through the region and placed in its document.
+    private func makeTile(for space: RoomId) -> RailTileButton {
+        let tile = RailTileButton(kind: .space(space))
+        tile.target = self
+        tile.action = #selector(tileClicked(_:))
+        document.addSubview(tile)
+        return tile
+    }
+
+    /// Asks for `uri` as `space`'s photo on `tile`, giving back the photo it asked for before; none without `uri`.
+    private func subscribePhoto(of tile: RailTileButton, space: RoomId, uri: MxcUri?) {
+        releasePhoto(of: space)
+        guard let uri, let avatars else {
+            return
+        }
+        let pixels = Int((tile.bounds.width * 2).rounded())
+        let token = avatars.subscribe(uri, pixels: pixels) { [weak tile] image in tile?.show(photo: image) }
+        photoTokens[space] = (uri: uri, token: token)
+    }
+
+    /// Gives back `space`'s photo subscription, if any.
+    private func releasePhoto(of space: RoomId) {
+        if let held = photoTokens.removeValue(forKey: space) {
+            avatars?.release(held.token)
+        }
     }
 
     /// Frames the document and the tiles: each tile centred in its pitch, so the region, sized to whole pitches, shows

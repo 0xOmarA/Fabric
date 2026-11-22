@@ -386,7 +386,6 @@ struct RoomFormsCompositionTests {
         await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
         let stayedWhileWaiting = open.session.shownRoom == invited && window.toasts.showing == nil
         open.scene.transport.answerOnce(.post, path, status: 200, body: "{}")
-        try await open.scene.leave(invited, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
         await open.scene.settle { open.session.shownRoom == active && window.header.content?.name == "Room 0" }
         let room = open.session.shownRoom
         let name = window.header.content?.name

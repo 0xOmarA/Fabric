@@ -67,9 +67,9 @@ enum EventReads {
         return RoomLabel(row.name)
     }
 
-    /// The room's directness from its summary.
-    static func isDirect(room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        try txn.query(SummaryNameQuery.ofRoom, room).first?.directness == .direct
+    /// The room's directness from its summary, from a ledger write or a poster read.
+    static func isDirect<T: RoomStateQuerying & ~Copyable>(room: RoomNid, in store: borrowing T) throws(StoreFailure) -> Bool {
+        try store.query(SummaryNameQuery.ofRoom, room).first?.directness == .direct
     }
 
     /// The content of a room state event, `nil` when absent or invalid.

@@ -38,14 +38,19 @@ package final class SidebarEmptyFilterView: ContentStateView {
     private let target: Target?
 
     /// Shows a short message and, when available, a way to act on it.
-    package init(heading: NSAttributedString, command: Command?, buttonAppearance: NSAppearance?) {
-        let label = NSTextField(labelWithString: heading.string)
-        label.attributedStringValue = heading
-        label.maximumNumberOfLines = 1
-        // The host's paragraph style wraps, and it outranks the label's own break mode. Wrapping with a truncated last
-        // line agrees with it and still ends a long scope name with an ellipsis instead of dropping its last words.
-        label.lineBreakMode = .byWordWrapping
-        label.cell?.truncatesLastVisibleLine = true
+    package init(heading: NSAttributedString, command: Command?, buttonAppearance: NSAppearance?, wrapsHeading: Bool = false) {
+        let label: NSTextField
+        if wrapsHeading {
+            label = ContentStateView.makeLabel(heading, lines: 0)
+        } else {
+            label = NSTextField(labelWithString: heading.string)
+            label.attributedStringValue = heading
+            label.maximumNumberOfLines = 1
+            // The host's paragraph style wraps, and it outranks the label's own break mode. Wrapping with a truncated last
+            // line agrees with it and still ends a long scope name with an ellipsis instead of dropping its last words.
+            label.lineBreakMode = .byWordWrapping
+            label.cell?.truncatesLastVisibleLine = true
+        }
         label.toolTip = heading.string
         if let command {
             let target = Target(command.perform)

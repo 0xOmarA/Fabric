@@ -286,6 +286,38 @@ struct ComposerFieldGalleryTests {
         #expect(chip.accessibilityLabel() == "Video")
     }
 
+    /// A landscape photo fills the square chip edge to edge, cropped, with no bars above or below it.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func photoChipFillsItsSquareWithALandscapePicture(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let font = NSFont.systemFont(ofSize: 13)
+        let remove = ComposerIconAction(image: nil, ink: .white, label: "Remove", tooltip: nil)
+        let style = ComposerAttachmentChipStyle(
+            colours: (.white, .black, .gray, .black), ink: (.black, .darkGray, .white), fonts: (font, font, font), glyphs: (nil, nil, nil))
+        let chip = ComposerAttachmentChip(
+            name: "sketch.png", detail: "Photo", spoken: "Photo", visual: true, video: false, image: nil, remove: remove, style: style)
+        let size = CGSize(width: 60, height: 60)
+        let landscape = NSImage(size: CGSize(width: 320, height: 240), flipped: false) { rect in
+            NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).setFill()
+            rect.fill()
+            return true
+        }
+
+        // Act
+        chip.showImage(landscape)
+        let rendered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in chip })
+        try writeComponentGallery(rendered, named: "attachment-photo-fill-\(appearance)")
+        let scale = rendered.pixelsWide / Int(size.width)
+        let samples = [4, 30, 56].map { rendered.colorAt(x: 30 * scale, y: $0 * scale)?.usingColorSpace(.sRGB) }
+
+        // Assert
+        #expect(chip.thumbnail === landscape)
+        for (y, sample) in zip([4, 30, 56], samples) {
+            let colour = try #require(sample)
+            #expect(colour.redComponent > 0.8 && colour.greenComponent < 0.4, "row \(y) pt is \(colour)")
+        }
+    }
+
     /// Eleven 32 pt tabs keep the last target and its underline reachable in a 344 pt picker.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func packStripRevealsTheEntireSelectedTab(appearance: ComponentGalleryAppearance) throws {
@@ -392,14 +424,14 @@ struct ComposerFieldGalleryTests {
         host.passesThrough = { $0.y > 70 }
 
         // Act
-        let fit = PeopleTokenLayout.arrange(chipWidths: [100, 90], editorTextWidth: 10, in: 160)
+        let fit = PeopleTokenLayout.arrange(chipWidths: [100, 90], editorTextWidth: 10, editorHeight: 24, in: 160)
         input.frame = fit.field
         let rendered = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
 
         // Assert
         #expect(rendered.pixelsWide == 320)
         #expect(fit.chips == [CGRect(x: 0, y: 0, width: 100, height: 32), CGRect(x: 0, y: 34, width: 90, height: 32)])
-        #expect(input.frame == CGRect(x: 0, y: 74, width: 160, height: 20))
+        #expect(input.frame == CGRect(x: 0, y: 72, width: 160, height: 24))
         #expect(fit.height == 100 && PeopleTokenLayout.lines(for: fit.height) == 3)
         #expect(host.hitTest(NSPoint(x: 40, y: 80)) == nil)
     }

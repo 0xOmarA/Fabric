@@ -261,9 +261,9 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     @objc package func nextUnreadConversation(_ sender: Any?) { deliver(.nextUnreadConversation, sender) }
     /// Conversation › Previous Unread ⌥⇧↑. Hands it to its registered responder.
     @objc package func previousUnreadConversation(_ sender: Any?) { deliver(.previousUnreadConversation, sender) }
-    /// Conversation › Go to Pinned 1 to 9 ⌘1 to ⌘9, the item's tag naming the pin's place. Hands it to its registered responder.
+    /// Conversation › Go to Favourite › Favourite 1 to 9 ⌘1 to ⌘9, the item's tag naming the pin's place. Hands it to its registered responder.
     @objc package func goToPinned(_ sender: Any?) { deliver(.goToPinned, sender) }
-    /// Conversation › First Unpinned ⌥⌘1. Hands it to its registered responder.
+    /// Conversation › Go to Favourite › First Conversation After Favourites ⌥⌘1. Hands it to its registered responder.
     @objc package func goToFirstUnpinned(_ sender: Any?) { deliver(.goToFirstUnpinned, sender) }
     /// Conversation › Jump to Latest ⌘↓. Hands it to its registered responder.
     @objc package func jumpToLatest(_ sender: Any?) { deliver(.jumpToLatest, sender) }
@@ -293,6 +293,8 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     @objc package func declineCall(_ sender: Any?) { deliver(.declineCall, sender) }
     /// Help › Fabric Help. Hands it to its registered responder.
     @objc package func showFabricHelp(_ sender: Any?) { deliver(.showFabricHelp, sender) }
+    /// Routes the existing shortcut reference.
+    @objc package func showKeyboardShortcuts(_ sender: Any?) { deliver(.showKeyboardShortcuts, sender) }
     /// Help › Export Logs…. Hands it to its registered responder.
     @objc package func exportLogs(_ sender: Any?) { deliver(.exportLogs, sender) }
     /// Help › Report a Problem…. Hands it to its registered responder.

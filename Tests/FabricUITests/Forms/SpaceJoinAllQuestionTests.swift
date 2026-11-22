@@ -123,6 +123,43 @@ struct SpaceJoinAllQuestionTests {
         #expect(askAfter)
     }
 
+    /// The inline question takes focus and hides its covered page from VoiceOver, then restores both.
+    @Test func joinAllQuestionHoldsTabAndRestoresThePriorKeyView() async throws {
+        // Arrange
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: [Self.child("review")], nextBatch: nil)) }
+        let gateways = ScriptedRoomGateways(script)
+        let model = SpaceExplorerModel(space: Self.space, browser: gateways, time: ManualTimeSource().timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Design", topic: nil)
+        let window = Self.window(page)
+        defer { window.close() }
+        await model.settled()
+        Self.apply(page)
+        let opener = try #require(Self.button(FormsCopy.joinAll, in: page.view))
+        window.makeFirstResponder(opener)
+
+        // Act
+        Self.press(opener)
+        Self.apply(page)
+        let card = try #require(page.question)
+        let held = page.questionHoldsFocus
+        let join = try #require(card.joinButton)
+        let startedOnCancel = window.firstResponder === card.cancelButton
+        let visibleToAX = page.view.accessibilityChildren()?.compactMap { $0 as? NSView }
+        let routedTab = page.routeQuestionKey(escape: false) && window.firstResponder === join
+        let routedBackTab = page.routeQuestionKey(escape: false) && window.firstResponder === card.cancelButton
+        let cancelled = page.routeQuestionKey(escape: true)
+        Self.apply(page)
+
+        // Assert
+        #expect(held && startedOnCancel)
+        #expect(visibleToAX == [card])
+        #expect(routedTab && routedBackTab && cancelled)
+        #expect(page.question == nil && !page.questionHoldsFocus)
+        #expect(window.firstResponder === opener)
+        #expect(!gateways.asked.contains { $0.hasPrefix("join ") })
+    }
+
     /// Cancel while Join All loads the space's pages stops the loading: the card goes, nothing is joined, no further
     /// page is asked for, and the page that answers afterwards is thrown away, so the list still shows the first page.
     @Test func cancelWhileFindingEveryRoomJoinsNothingAndStopsLoading() async throws {

@@ -2,6 +2,7 @@ package import AppKit
 package import FabricComponents
 package import FabricCore
 internal import FabricPlatform
+internal import FabricProtocol
 package import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
@@ -830,9 +831,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let text = stateText(line, role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, alignment: .center)
         let heading = NSMutableAttributedString(attributedString: text)
         heading.addAttribute(.foregroundColor, value: sidebarPalette.color(.listMeta, in: appearance), range: NSRange(location: 0, length: heading.length))
-        let tone = PaneTone.listPane(in: appearance)
+        let tone = sidebarPalette.paneTone(in: appearance)
         let status = SidebarEmptyFilterView(
-            heading: heading, command: command, buttonAppearance: tone.controlAppearance(contrast: appearance))
+            heading: heading, command: command, buttonAppearance: tone.controlAppearance(contrast: appearance), wrapsHeading: filter.tag != nil)
         showEmptyView(status, as: kind)
     }
 
@@ -852,6 +853,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// The action available below the short message, if one applies to the scope.
     private func emptyFilterCommand(unjoined: Int, appearance: DesignAppearance) -> SidebarEmptyFilterView.Command? {
+        if scope != .directMessages, filter.tag != nil {
+            return .init(pushTitle: L10n.searchPageClearFilters()) { [weak self] in self?.setFilter(SidebarFilter()) }
+        }
         if case .space(let space, _, _) = scope, unjoined > 0, let explore = exploreUnjoined(space) {
             let count = unjoined.formatted(.number.locale(environment.locale))
             let words = unjoined == 1 ? "+ \(count) more conversation to join" : "+ \(count) more conversations to join"
@@ -916,6 +920,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// The Filter menu over `tags`, the account's user tags by display name.
     package func filterMenu(tags: [String]) -> NSMenu {
+        var choices = Set(tags)
+        if let selectedTag = filter.tag { choices.insert(selectedTag) }
+        let tags = choices.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let menu = NSMenu()
         let unread = NSMenuItem(title: L10n.menuUnreadFilter(), action: #selector(toggleUnreadFilter(_:)), keyEquivalent: "")
         unread.target = self
@@ -971,6 +978,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
     private func reloadRows() {
+        let sectionBefore = selectedSection
+        let selectedWasVisible = selectedRoom.flatMap(row(of:)).map { table.rows(in: table.visibleRect).contains($0) } ?? false
         let next = layoutRows()
         let diff = ListDiffer.diff(from: rows, to: next)
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
@@ -1018,10 +1027,26 @@ package final class RoomListViewController: NSViewController, FrameClient {
         if footerHeight > 0, isViewLoaded { frameList() }
         restoringSelection = .idle
         restoreSelection()
+        if selectedWasVisible, let sectionBefore, let selectedSection, selectedSection != sectionBefore {
+            revealSelectedRow(in: selectedSection)
+        }
         showKeyboardFocus()
         rowsMovedUnderThePointer()
         updateMentionsCapsule()
         loadMoreIfNeeded()
+    }
+
+    /// The open conversation's row moved to `section` (starred, moved to Low Priority, tagged): its section's header and
+    /// the row come into view together, so the row the person was looking at stays on screen (B-106). The scroll is
+    /// immediate, which is also what Reduce Motion asks for.
+    private func revealSelectedRow(in section: SidebarSectionID) {
+        guard let selectedRoom, let index = row(of: selectedRoom) else {
+            return
+        }
+        if let header = rows.firstIndex(where: { $0.id == .header(section) }) {
+            table.scrollRowToVisible(header)
+        }
+        table.scrollRowToVisible(index)
     }
 
     /// The row under `point` (window coordinates) for the hover: the row the layout puts there, where a click would land
@@ -1038,8 +1063,21 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .outsideWindow:
             break
         }
-        let index = table.row(at: table.convert(point, from: nil))
-        return rows.indices.contains(index) ? rows[index].id : nil
+        let local = table.convert(point, from: nil)
+        let index = table.row(at: local)
+        guard rows.indices.contains(index), isOnFace(of: index, at: local) else {
+            return nil
+        }
+        return rows[index].id
+    }
+
+    /// Whether `point` (table coordinates) is on the drawn part of row `index`: any point of a room's row, only the
+    /// heading of a section header and not the gap above it (B-110).
+    private func isOnFace(of index: Int, at point: NSPoint) -> Bool {
+        guard case .header(let header) = rows[index] else {
+            return true
+        }
+        return SidebarSectionHeaderView.face(of: table.rect(ofRow: index), first: header.first).contains(point)
     }
 
     /// Shows the hover look on the loaded row the hover is on and on no other, and the pointing hand while one is.
@@ -1209,8 +1247,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
         else {
             return
         }
-        table.scrollRowToVisible(row)
+        let clearance = mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
+        table.scrollToVisible(Self.revealRect(ofRow: table.rect(ofRow: row), clearing: clearance))
         updateMentionsCapsule()
+    }
+
+    /// The rect to scroll into view so the whole row `row` (flipped table coordinates) shows above the floating
+    /// capsule: the row extended down by the capsule's height and its gap to the list's foot, so the jump never lands
+    /// under its own button (B-107).
+    package static func revealRect(ofRow row: NSRect, clearing clearance: CGFloat) -> NSRect {
+        NSRect(x: row.minX, y: row.minY, width: row.width, height: row.height + max(clearance, 0))
     }
 
     /// Selects the selected row, or none.
@@ -1343,6 +1389,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard rows.indices.contains(index), case .header(let header) = rows[index] else {
             return
         }
+        if let event = NSApplication.shared.currentEvent, Self.pointerEvents.contains(event.type),
+           !isOnFace(of: index, at: table.convert(event.locationInWindow, from: nil)) {
+            return
+        }
         toggle(header.section)
     }
 
@@ -1410,10 +1460,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
-    /// The user tags the Filter menu lists, by display name: the listed rows' (in the whole account the model loads
-    /// the first rooms of every tag, so every tag is among them).
+    /// The user tags of the whole account, independent of whether the current space matches them.
     private var filterTags: [String] {
-        Set(displayed.flatMap { $0.userTags.map(\.displayName) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        model?.accountTags.map(\.displayName) ?? displayed.flatMap { $0.userTags.map(\.displayName) }
     }
 
     /// Records accessibility focus on a row.
@@ -1591,18 +1640,29 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// Section headers are never selected: a click collapses them, and Up and Down put the keyboard cursor on them
     /// without selecting them (`step(_:)`); any other selecting key moves past them.
     package func tableView(_ tableView: NSTableView, selectionIndexesForProposedSelection proposed: IndexSet) -> IndexSet {
+        Self.selection(proposing: proposed, rows: rows, selected: tableView.selectedRowIndexes, during: NSApplication.shared.currentEvent?.type)
+    }
+
+    /// Every event of a pointer press, its press, drag and release: the table's click tracking proposes a header on any
+    /// of them, and none may move the selection off the open conversation (B-111).
+    private static let pointerEvents: Set<NSEvent.EventType> = [
+        .leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown, .rightMouseDragged, .rightMouseUp,
+        .otherMouseDown, .otherMouseDragged, .otherMouseUp,
+    ]
+
+    /// The selection the table takes for `proposed` during an `event` of that type: a room's row as proposed; for a
+    /// header, the current `selected` rows when a pointer press proposed it (the press only folds the section), else the
+    /// nearest room past the header in the key's direction.
+    package static func selection(proposing proposed: IndexSet, rows: [SidebarRow], selected: IndexSet, during event: NSEvent.EventType?) -> IndexSet {
         guard let index = proposed.first, rows.indices.contains(index), rows[index].item == nil else {
             return proposed
         }
-        switch NSApplication.shared.currentEvent?.type {
-        case .leftMouseDown?, .rightMouseDown?, .otherMouseDown?:
-            return tableView.selectedRowIndexes
-        default:
-            break
+        if let event, pointerEvents.contains(event) {
+            return selected
         }
-        let forward = index > tableView.selectedRow
+        let forward = index > (selected.first ?? -1)
         let candidates = forward ? Array(rows.indices.suffix(from: index + 1)) : Array(rows.indices.prefix(index).reversed())
-        return candidates.first { rows[$0].item != nil }.map { IndexSet(integer: $0) } ?? tableView.selectedRowIndexes
+        return candidates.first { rows[$0].item != nil }.map { IndexSet(integer: $0) } ?? selected
     }
 
     /// The type-select string of a row: its title; headers take none.

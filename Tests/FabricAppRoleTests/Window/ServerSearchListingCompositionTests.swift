@@ -44,11 +44,14 @@ struct ServerSearchListingCompositionTests {
         }
         await open.waitUntilOwned()
         let search = try #require(open.window.search)
+        let page = search.page
+        page.model.choose(.messages)
 
         // Act
-        await open.scene.settled { search.search(for: "fossilrecord") }
-        let page = search.page
-        await page.model.settled()
+        search.search(for: "fossilrecord")
+        await open.scene.settle {
+            if case .shown(let shown) = page.model.state { shown.request.text == "fossilrecord" } else { false }
+        }
         page.refresh()
         let empty = (page.emptyTitle.stringValue, page.emptyHint.stringValue, page.cards.isEmpty)
         let offer = page.document.subviews.compactMap { $0 as? NSButton }.first {
@@ -57,7 +60,7 @@ struct ServerSearchListingCompositionTests {
         let enabled = offer?.isEnabled == true
         let localRequests = open.scene.transport.count(.post, Self.searchPath)
         offer?.performClick(nil)
-        await page.model.settled()
+        await open.scene.settle { page.model.server != .searching }
         page.refresh()
         let results = page.cards.map(\.result)
         let requests = open.scene.transport.requests(.post, Self.searchPath)

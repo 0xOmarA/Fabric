@@ -201,6 +201,12 @@ open class ContentButtonView: ActionButtonView {
     /// The layer group installed the first time the placement displays a focus ring.
     private var focusLayers: (fill: CAShapeLayer, ring: CAShapeLayer, halo: ComponentFocusHaloLayer)?
 
+    /// AppKit's cell can report tracking directly, without highlighting its button view.
+    override open class var cellClass: AnyClass? {
+        get { NativeHeldButtonCell.self }
+        set {}
+    }
+
     /// The visible button face excludes the focus decoration.
     package var faceBounds: CGRect {
         let inset = showsExteriorFocus ? Self.focusOutset : 0
@@ -245,6 +251,7 @@ open class ContentButtonView: ActionButtonView {
             toolTip = label
         }
         setDefaultAction(purpose == .defaultAction)
+        (cell as? NativeHeldButtonCell)?.heldDidChange = { [weak self] held in self?.setTrackingPress(held) }
         setFrameSize(intrinsicContentSize)
         applyLook()
     }
@@ -295,10 +302,15 @@ open class ContentButtonView: ActionButtonView {
         }
     }
 
-    /// AppKit tells the component when the pointer is down inside the native tracking button.
+    /// Also accepts a highlight sent through the view, as with direct keyboard and accessibility activation.
     override public func highlight(_ flag: Bool) {
         super.highlight(flag)
-        let pressed = flag && isEnabled
+        setTrackingPress(flag)
+    }
+
+    /// Mirrors the current native tracking state before its action can run.
+    private func setTrackingPress(_ held: Bool) {
+        let pressed = held && isEnabled
         guard pressed != isTrackingPress else {
             return
         }

@@ -38,7 +38,7 @@ package enum NewMessageHeader {
             title.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -inset),
             title.centerYAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight / 2),
             recipientLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: inset),
-            recipientLabel.centerYAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight + recipientHeight / 2),
+            recipientLabel.firstBaselineAnchor.constraint(equalTo: recipients.firstBaselineAnchor),
             recipients.leadingAnchor.constraint(equalTo: recipientLabel.trailingAnchor, constant: recipientGap),
             recipients.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
             recipients.topAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight + line),

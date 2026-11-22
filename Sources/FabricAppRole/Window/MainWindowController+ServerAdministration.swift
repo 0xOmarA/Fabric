@@ -61,7 +61,9 @@ extension MainWindowController {
             person: name, server: session.surface.account.userId.server.rawValue, suspend: .absent,
             lock: .absent, devices: nil, problem: nil)
         content.offline = session.health.isOffline
-        let sheet = ServerAdministrationSheet(content: content, parentHeight: holder?.contentLayoutRect.height ?? AppKitFormViewport.defaultParentHeight)
+        let sheet = ServerAdministrationSheet(
+            content: content, parentHeight: holder?.contentLayoutRect.height ?? AppKitFormViewport.defaultParentHeight,
+            parentWidth: holder?.contentLayoutRect.width ?? ServerAdministrationLayout.preferredWidth)
         sheet.onSwitch = { [weak self, weak sheet] action, on in
             guard let self, let sheet else {
                 return
@@ -141,6 +143,10 @@ extension MainWindowController {
                     guard let self, let sheet, let session, self.hasAdministration(sheet, in: session), sheet.readGeneration == read else {
                         return false
                     }
+                    if case .status(_, .failed(.notAnAdministrator)) = reading {
+                        await self.recheckAdministrationGrant(of: user, in: sheet, session: session, retainingValues: false)
+                        return false
+                    }
                     return self.showAdministrationReading(reading, in: sheet, now: TimeFormatter.date(of: clock.now()))
                 }
             case .read(.notOffered):
@@ -164,7 +170,7 @@ extension MainWindowController {
     /// Publishes each read under this sheet’s tracked activity.
     nonisolated private static func administrationReadings(
         of user: UserId, granted: Set<ModerationKind>, moderation: AdminModeration,
-        publish: @escaping @MainActor @Sendable (AdministrationReading) -> Bool
+        publish: @escaping @MainActor @Sendable (AdministrationReading) async -> Bool
     ) async {
         await withTrackedTaskGroup(in: Activity.current, of: AdministrationReading.self) { group in
             if granted.contains(.suspend) {
@@ -196,10 +202,9 @@ extension MainWindowController {
             switch failure {
             case .connection:
                 if content.state(for: action) == .reading { content.setState(.absent, for: action) }
-                content.problem = Self.sentence(of: failure)
+                content.problem = L10n.serverAdminReadFailed(name: UserText(content.person))
                 content.retryRead = true
             default:
-                if failure == .notAnAdministrator { details.administered = [] }
                 Self.recordReadFailure(failure, in: &content)
                 keepReading = false
             }
@@ -211,6 +216,54 @@ extension MainWindowController {
         }
         sheet.content = content
         return keepReading
+    }
+
+    /// Separates another administrator from a revoked grant, using one fresh capability reply or the last known grant.
+    private func recheckAdministrationGrant(of user: UserId, in sheet: ServerAdministrationSheet, session: AccountSession, retainingValues: Bool) async {
+        let previous = details.administered
+        let generation = sheet.beginRead()
+        var content = sheet.content
+        content.checkingAccess = true
+        Self.finishAdministrationReads(in: &content)
+        content.devices = nil
+        sheet.content = content
+        let refreshed = await session.settings.moderation.refreshAvailability(for: user)
+        guard hasAdministration(sheet, in: session), sheet.readGeneration == generation else { return }
+
+        let offered: Set<ModerationKind>
+        switch refreshed {
+        case .read(.offered(let kinds)): offered = kinds
+        case .read(.notOffered(.factsUnknown)), .failed: offered = previous
+        case .read(.notOffered): offered = []
+        }
+        details.administered = offered
+        content = sheet.content
+        content.checkingAccess = false
+        if offered.isEmpty {
+            Self.recordReadFailure(.notAnAdministrator, in: &content)
+        } else {
+            content.problem = L10n.serverAdminOtherAdministrator(name: UserText(content.person), server: content.server)
+            content.commandsRefused = true
+            if !retainingValues { Self.clearAdministration(in: &content) }
+        }
+        sheet.content = content
+    }
+
+    /// Finishes incomplete reads and drops values the server has never confirmed.
+    private static func finishAdministrationReads(in content: inout ServerAdministrationContent) {
+        content.readingActions.removeAll()
+        content.readingSessions = false
+        if content.suspend == .reading { content.suspend = .absent }
+        if content.lock == .reading { content.lock = .absent }
+    }
+
+    /// Removes values the current sheet can no longer show after a definitive read refusal.
+    private static func clearAdministration(in content: inout ServerAdministrationContent) {
+        finishAdministrationReads(in: &content)
+        content.suspend = .absent
+        content.lock = .absent
+        content.devices = nil
+        content.pendingActions.removeAll()
     }
 
     /// The current session and active sheet both still own this result.
@@ -228,21 +281,13 @@ extension MainWindowController {
 
     /// Keeps known state for a failed refresh. Definitive access denials remove the old controls and details.
     private static func recordReadFailure(_ failure: AdminFailure, in content: inout ServerAdministrationContent) {
-        content.problem = sentence(of: failure)
-        content.readingSessions = false
-        content.readingActions.removeAll()
-        switch failure {
-        case .connection(.offline), .connection(.noAnswer), .connection(.serverUnavailable), .connection(.unreadableAnswer):
+        finishAdministrationReads(in: &content)
+        if case .connection = failure {
+            content.problem = L10n.serverAdminReadFailed(name: UserText(content.person))
             content.retryRead = true
-        case .notAnAdministrator, .notOffered, .inactiveSubject, .notSupportedByServer:
-            content.lock = .absent
-            content.suspend = .absent
-            content.devices = nil
-            content.pendingActions.removeAll()
-        default:
-            content.lock = .absent
-            content.suspend = .absent
-            content.pendingActions.removeAll()
+        } else {
+            content.problem = sentence(of: failure, in: content)
+            clearAdministration(in: &content)
         }
     }
 
@@ -251,7 +296,7 @@ extension MainWindowController {
     /// switch goes back; otherwise the change runs (`administer`).
     private func askToAdminister(_ action: ServerAdministrationAction, on: Bool, user: UserId, name: String, sheet: ServerAdministrationSheet) {
         guard let session, hasAdministration(sheet, in: session), !session.health.isOffline, !sheet.content.checkingAccess, !sheet.content.retryRead,
-              !sheet.content.pendingActions.contains(action), !sheet.content.readingActions.contains(action),
+              !sheet.content.commandsRefused, !sheet.content.pendingActions.contains(action), !sheet.content.readingActions.contains(action),
               case .shown(let current) = sheet.content.state(for: action), current != on else {
             return
         }
@@ -280,7 +325,7 @@ extension MainWindowController {
     /// Runs one confirmed change while the affected control retains its last server value.
     private func administer(_ action: ServerAdministrationAction, on: Bool, user: UserId, sheet: ServerAdministrationSheet, session: AccountSession) {
         guard hasAdministration(sheet, in: session), !session.health.isOffline, !sheet.content.checkingAccess, !sheet.content.retryRead,
-              !sheet.content.pendingActions.contains(action), !sheet.content.readingActions.contains(action),
+              !sheet.content.commandsRefused, !sheet.content.pendingActions.contains(action), !sheet.content.readingActions.contains(action),
               case .shown(let current) = sheet.content.state(for: action), current != on else { return }
         var content = sheet.content
         content.problem = nil
@@ -306,19 +351,31 @@ extension MainWindowController {
             case .notPermittedByServer:
                 content.setState(.absent, for: action)
                 content.problem = L10n.serverAdminNotOffered()
+            case .failed(.notAnAdministrator):
+                sheet.content = content
+                if !content.checkingAccess, !content.commandsRefused {
+                    await self.recheckAdministrationGrant(of: user, in: sheet, session: session, retainingValues: true)
+                }
+                return
+            case .failed(.inactiveSubject):
+                content.problem = Self.sentence(of: .inactiveSubject, in: content)
+                content.commandsRefused = true
+                _ = sheet.beginRead()
+                Self.finishAdministrationReads(in: &content)
+                content.devices = nil
             case .failed(let failure):
-                content.problem = Self.sentence(of: failure)
+                content.problem = Self.sentence(of: failure, in: content)
             }
             sheet.content = content
         }
     }
 
     /// What the sheet says for `failure`.
-    private static func sentence(of failure: AdminFailure) -> String {
+    private static func sentence(of failure: AdminFailure, in content: ServerAdministrationContent) -> String {
         switch failure {
-        case .notAnAdministrator: L10n.serverAdminRefused()
+        case .notAnAdministrator: L10n.serverAdminLostAccess(server: content.server)
         case .notSupportedByServer, .notOffered: L10n.serverAdminNotOffered()
-        case .inactiveSubject: "This account is no longer active."
+        case .inactiveSubject: L10n.serverAdminInactiveSubject(name: UserText(content.person), server: content.server)
         case .connection(let notice): RoomAdminCopy.failure(.connection(notice))
         }
     }

@@ -120,6 +120,7 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuUnreadFilter, .showUnread, MenuKeyEquivalent("7", [.command, .control]), trace: .feature("Mark as Unread"))),
             .item(.fabric(.menuPeopleFilter, .showPeople, MenuKeyEquivalent("8", [.command, .control]), trace: .feature("Direct messages, New Message"))),
             .item(.fabric(.menuMentionsFilter, .showMentions, MenuKeyEquivalent("9", [.command, .control]), trace: .feature("Mentions list"))),
+            .accounts,
             .separator,
             .item(.fabric(.menuThreads, .showThreads, nil, trace: .feature("Threads and the thread list"))),
             .separator,
@@ -161,10 +162,7 @@ nonisolated package enum MenuLayout {
                 .fabric(
                     .menuPreviousUnread, .previousUnreadConversation, MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option, .shift]),
                     trace: .windowAndNavigation)),
-        ] + PinnedShortcut.allCases.map { pin in
-            .item(MenuItemSpec(title: .pinned(pin), key: MenuKeyEquivalent(String(pin.rawValue), [.command]), action: .fabric(.goToPinned, tag: pin.rawValue), trace: .feature("Favourites and low priority")))
-        } + [
-            .item(.fabric(.menuFirstUnpinned, .goToFirstUnpinned, MenuKeyEquivalent("1", [.command, .option]), trace: .feature("Favourites and low priority"))),
+            .submenu(favourites),
             .separator,
             .item(.fabric(.menuJumpToLatest, .jumpToLatest, MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.command]), trace: .windowAndNavigation)),
             .item(.fabric(.menuJumpToFirstUnread, .jumpToFirstUnread, MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift]), trace: .feature("Read marker"))),
@@ -177,6 +175,18 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuLeaveConversation, .leaveConversation, nil, trace: .windowAndNavigation)),
             .item(.fabric(.menuForgetConversation, .forgetConversation, nil, trace: .feature("Forget a conversation the account left"))),
             .item(.fabric(.menuRemoveFromList, .removeFromList, nil, trace: .feature("Forget a conversation the account left"))),
+        ])
+
+    /// The live Favourites section, with the first conversation after it as the final choice.
+    private static let favourites = MenuSpec(
+        title: .menuGoToFavourite, role: .favourites,
+        entries: PinnedShortcut.allCases.map { pin in
+            .item(MenuItemSpec(title: .pinned(pin), key: MenuKeyEquivalent(String(pin.rawValue), [.command]),
+                               action: .fabric(.goToPinned, tag: pin.rawValue), trace: .feature("Favourites and low priority")))
+        } + [
+            .separator,
+            .item(.fabric(.menuFirstUnpinned, .goToFirstUnpinned, MenuKeyEquivalent("1", [.command, .option]),
+                          trace: .feature("Favourites and low priority"))),
         ])
 
     /// Format.
@@ -216,6 +226,7 @@ nonisolated package enum MenuLayout {
         title: .menuHelp, role: .help,
         entries: [
             .item(.fabric(.menuFabricHelp, .showFabricHelp, nil, trace: .windowAndNavigation)),
+            .item(.fabric(.menuKeyboardShortcuts, .showKeyboardShortcuts, nil, trace: .windowAndNavigation)),
             .separator,
             .item(.fabric(.menuExportLogs, .exportLogs, nil, trace: .feature("Health tiers, quit sheet, export logs"))),
             .item(.fabric(.menuReportProblem, .reportProblem, nil, trace: .feature("Health tiers, quit sheet, export logs"))),
@@ -248,6 +259,8 @@ nonisolated package enum MenuRole: Sendable, Hashable {
     case view
     /// Conversation.
     case conversation
+    /// Conversation › Go to Favourite.
+    case favourites
     /// Format.
     case format
     /// Window.
@@ -268,6 +281,8 @@ nonisolated package indirect enum MenuEntry: Sendable {
     case services
     /// Conversation › Tags ›, whose items W14.4 fills when the submenu opens.
     case tags
+    /// The native submenu for switching signed-in accounts.
+    case accounts
     /// A separator.
     case separator
 }

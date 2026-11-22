@@ -236,7 +236,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The current height remains the row's measurement while the editor changes size.
     var inlineEditHeightChange: InlineEditHeightChange?
     /// The current opening or closing row transition.
-    var inlineEditHeightTask: Task<Void, Never>?
+    var inlineEditHeightTask: ModelTask?
     /// A passive capture retiring after the native inline editor is gone.
     var fadingInlineEdit: InlineEditDeparture?
     /// The table height and footer geometry of each shown row.
@@ -356,6 +356,24 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var repeatedRowsReported = false
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
     package let jumpStatus = TimelineJumpStatusView(retryTitle: L10n.timelineJumpTryAgain(), ink: FabricColor.color(.metaText))
+    /// What the conversation's transcript says while it has no row to show: its messages loading, or why they could not
+    /// be loaded, with Retry (`TranscriptLoadState`).
+    package let loadState = TranscriptLoadStateView(
+        font: FabricFont.font(.prefsDescription), ink: FabricColor.color(.fixed(.metaText)), arcInk: { _ in FabricColor.color(.fixed(.metaText)) })
+    /// C38's clear first 150 ms before the waiting line shows.
+    let loadStateDelay = ModelTasks()
+    /// The load state the transcript's model asks for, which `loadState` shows once its delay has passed.
+    var wantedLoadState = TranscriptLoadState.hidden
+    /// Whether messages the model cannot bring itself may still arrive (the account is a member and sync delivers them):
+    /// the host turns it off while the conversation shows an invitation or another standing in place of its composer,
+    /// so a transcript with nothing to bring does not say it is loading.
+    package var expectsArrivals = true {
+        didSet {
+            if expectsArrivals != oldValue, let model {
+                updateLoadState(of: model)
+            }
+        }
+    }
     /// The custom rotors, retained for the table.
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.
@@ -453,6 +471,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         container.addSubview(stickyDate)
         jumpStatus.retry.target = self
         jumpStatus.retry.action = #selector(retryJump(_:))
+        container.addSubview(loadState)
         container.addSubview(jumpStatus)
         installHoverBar(in: container)
         view = container
@@ -497,6 +516,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let pinned = resized && isPinnedToLiveEdge
         scrollView.frame = frame
         jumpStatus.frame = frame
+        loadState.frame = frame
         if pinned {
             scrollView.tile()
             scrollToLiveEdge()
@@ -725,6 +745,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         defer {
             updateJumpStatus(of: model)
+            updateLoadState(of: model)
             followNewestBeyond(model)
             if openingRoot != nil {
                 requestFrame()

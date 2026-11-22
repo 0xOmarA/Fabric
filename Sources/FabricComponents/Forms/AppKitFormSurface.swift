@@ -4,7 +4,7 @@ public import AppKit
 open class AppKitFormSurface: NSView {
     /// The appearance-dependent colours of the plate, edge and focus halo.
     package var colours: (NSAppearance) -> (fill: NSColor?, edge: NSColor?, focus: NSColor?) {
-        didSet { needsDisplay = true }
+        didSet { paint() }
     }
     /// The edge's width.
     package var edgeWidth: CGFloat = ComponentSlackFocus.edge {
@@ -43,6 +43,7 @@ open class AppKitFormSurface: NSView {
         wantsLayer = true
         layer?.addSublayer(edgeLayer)
         translatesAutoresizingMaskIntoConstraints = false
+        paint()
     }
 
     /// Surfaces are never decoded from archives.
@@ -82,6 +83,12 @@ open class AppKitFormSurface: NSView {
 
     /// Paints the plate, edge and optional focus halo.
     override open func updateLayer() {
+        paint()
+    }
+
+    /// Sets the layers' colours and shapes now, so the surface's layers carry its colours before its first display, as
+    /// every reader of a layer (a capture's sidecar, a test) expects of a view whose palette is known.
+    private func paint() {
         let colours = colours(effectiveAppearance)
         let surface = bounds.insetBy(dx: focusHaloOutset, dy: focusHaloOutset)
         if focusHaloOutset > 0 {
@@ -119,6 +126,7 @@ open class AppKitFormSurface: NSView {
     /// Repaints in the new appearance.
     override open func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        paint()
         needsDisplay = true
     }
 }

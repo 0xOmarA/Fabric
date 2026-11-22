@@ -71,7 +71,7 @@ struct FilesTabCompositionTests {
         #expect(documentCount == "1 Document")
     }
 
-    /// A room with no media shows the Photos & Videos empty state ("No Photos") once its history is read, and the
+    /// A room with no media shows the Photos & Videos empty state ("No Photos or Videos") once its history is read, and the
     /// Documents empty state in that segment; the count reads zero.
     @Test func filesTabOfARoomWithoutMediaShowsItsEmptyStates() async throws {
         // Arrange
@@ -93,9 +93,36 @@ struct FilesTabCompositionTests {
         await open.close()
 
         // Assert
-        #expect(photosTitle == L10n.filesTabNoPhotos())
+        #expect(photosTitle == L10n.filesTabNoPhotosOrVideos())
         #expect(documentsTitle == L10n.filesTabNoDocuments())
         #expect(count == "0 Documents")
+    }
+
+    /// A room whose only file is a document opens Files on Documents with that document, never first on an empty
+    /// Photos & Videos (C-404); the person's own choice of segment is kept afterwards.
+    @Test func filesTabOfARoomWithOnlyADocumentOpensOnDocuments() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: Self.media.filter { $0.id == "$report:fabric.test" })
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
+        let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
+
+        // Act
+        _ = filesTab.accessibilityPerformPress()
+        await open.scene.settle { window.filesTab?.shownEntries.count == 1 }
+        let tab = try #require(window.filesTab)
+        await tab.model.settled()
+        let opened = (tab.segment, tab.segments.selectedSegment, tab.shownEntries.map(\.id.rawValue), tab.stateView == nil)
+        tab.choose(FilesTabSegment.photosAndVideos)
+        await open.scene.settle { (window.filesTab?.stateView as? TextStateView) != nil }
+        await tab.model.settled()
+        let chosen = (tab.segment, (tab.stateView as? TextStateView)?.titleLabel?.stringValue)
+        await open.close()
+
+        // Assert
+        #expect(opened.0 == .documents && opened.1 == 1 && opened.2 == ["$report:fabric.test"] && opened.3)
+        #expect(chosen.0 == .photosAndVideos && chosen.1 == L10n.filesTabNoPhotosOrVideos())
     }
 
     /// Opening the Files tab of a room of 40 photos asks the media repository only for the tiles the grid has on screen,
