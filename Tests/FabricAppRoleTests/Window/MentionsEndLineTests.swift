@@ -30,7 +30,7 @@ struct MentionsEndLineTests {
         await open.scene.settle { server.asked == 1 }
 
         // Act
-        let waiting = (empty: list.showsEmptyState, rows: list.table.numberOfRows, line: list.endCell?.line.stringValue)
+        let waiting = (empty: list.showsEmptyState, rows: list.table.numberOfRows, line: list.endLine)
         server.answer(.stored(OlderMentionsPage(reported: 0, added: 0, next: .end)))
         await open.scene.settle { list.older == .none }
         let ended = (empty: list.showsEmptyState, line: list.endLine)

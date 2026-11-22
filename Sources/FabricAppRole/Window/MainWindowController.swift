@@ -1327,6 +1327,13 @@ package final class MainWindowController: NSWindowController {
         ticket == navigationTicket
     }
 
+    /// A destination the person chose in another account (a person's profile) supersedes every navigation still
+    /// pending, the first Home visit's newest conversation included, without the search and thread changes a
+    /// navigation to a conversation makes (`startNavigation()`).
+    func supersedePendingNavigation() {
+        navigationTicket += 1
+    }
+
     /// Takes down the question and the notice an older link left, before a newer one is read.
     func dropLinkSheets() {
         linkQuestion?.dismiss()
