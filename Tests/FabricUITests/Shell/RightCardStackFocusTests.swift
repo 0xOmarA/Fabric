@@ -20,6 +20,8 @@ import Testing
         split.conversationItem.viewController.view.addSubview(conversation)
         KeyViewLoop.link([conversation, search], replacing: [])
         window.setContentSize(NSSize(width: 1440, height: 800))
+        // The shell gives the split its window's width at each layout; the 1100 pt list rule reads it.
+        split.windowWidth = 1440
         window.layoutIfNeeded()
         return window
     }
@@ -52,6 +54,7 @@ import Testing
 
         // Act
         window.setContentSize(NSSize(width: 760, height: 480))
+        split.windowWidth = 760
         split.fitPanes(width: 760)
         window.layoutIfNeeded()
         let focused = window.firstResponder as? NSView
@@ -76,6 +79,7 @@ import Testing
 
         // Act
         window.setContentSize(NSSize(width: 760, height: 480))
+        split.windowWidth = 760
         split.fitPanes(width: 760)
         window.layoutIfNeeded()
         let responder = window.firstResponder
