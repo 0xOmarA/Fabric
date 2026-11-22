@@ -370,26 +370,30 @@ extension DesignScene {
     /// corpus's peers, copies its data root and Keychain, launches the app over them and settles until its list is live.
     /// Then `body` runs with the scene and the corpus, whose session is the shown account's and whose manifest is what
     /// the template seeded; `beforeLaunch` runs on the scene just before its app launches (a presence on its worlds).
+    /// Tests of live theme drawing can give the clone the process-wide `runningTheme`.
     static func run<Value>(
-        seeding recipe: CorpusRecipe, presenter: DesignScenePresenter = .quiet, launch: CloneLaunch = .live,
+        seeding recipe: CorpusRecipe, presenter: DesignScenePresenter = .quiet, launch: CloneLaunch = .live, runningTheme: RunningTheme = RunningTheme(),
         beforeLaunch: (DesignScene) async throws -> Void = { _ in }, _ body: (DesignScene, DesignCorpus) async throws -> Value
     ) async throws -> DesignRun<Value> {
         let template = try await DesignCorpusTemplate.template(.seeded(recipe))
-        return try await run(cloning: template, presenter: presenter, launch: launch, beforeLaunch: beforeLaunch) { scene, session in
+        return try await run(
+            cloning: template, presenter: presenter, launch: launch, runningTheme: runningTheme, beforeLaunch: beforeLaunch
+        ) { scene, session in
             try await body(scene, try await DesignCorpus(scene: scene, session: session, forking: template.corpus))
         }
     }
 
-    /// `run(seeding:presenter:beforeLaunch:_:)` for the recipe of `parts` with its defaults.
+    /// Runs the recipe formed from `parts` with its defaults.
     static func run<Value>(
-        seeding parts: [CorpusPart], presenter: DesignScenePresenter = .quiet, beforeLaunch: (DesignScene) async throws -> Void = { _ in },
+        seeding parts: [CorpusPart], presenter: DesignScenePresenter = .quiet, runningTheme: RunningTheme = RunningTheme(),
+        beforeLaunch: (DesignScene) async throws -> Void = { _ in },
         _ body: (DesignScene, DesignCorpus) async throws -> Value
     ) async throws -> DesignRun<Value> {
-        try await run(seeding: CorpusRecipe(parts: parts), presenter: presenter, beforeLaunch: beforeLaunch, body)
+        try await run(seeding: CorpusRecipe(parts: parts), presenter: presenter, runningTheme: runningTheme, beforeLaunch: beforeLaunch, body)
     }
 
     /// A scene cloned from the template of `recipe` (signed in, the guest, the unverified Mac), as
-    /// `run(seeding:presenter:beforeLaunch:_:)` clones a seeded one.
+    /// a seeded scene clones its own recipe.
     static func run<Value>(
         cloning recipe: DesignTemplateRecipe, presenter: DesignScenePresenter = .quiet, handOff: @escaping DesignHandOff = { $0 },
         launch: CloneLaunch = .live, beforeLaunch: (DesignScene) async throws -> Void = { _ in },
@@ -405,16 +409,19 @@ extension DesignScene {
     /// are forks of the template's, its data root (`root`, the template's own unless an image of it is named) and Keychain
     /// are copies; `beforeLaunch` runs on it, then the app launches over them, shows the template's account without a
     /// sign-in, and settles as `launch` says (`launchClone(_:)`). Then `body` runs with the scene and the shown account's
-    /// session, and the scene ends as `run(presenter:storage:handOff:_:)` ends one.
+    /// session, and the scene ends as `run(presenter:storage:handOff:_:)` ends one. The clone keeps its own theme store
+    /// unless a test requests the process-wide running theme.
     static func run<Value>(
         cloning template: DesignTemplate, root: URL? = nil, presenter: DesignScenePresenter = .quiet, handOff: @escaping DesignHandOff = { $0 },
-        launch: CloneLaunch = .live, beforeLaunch: (DesignScene) async throws -> Void = { _ in },
+        launch: CloneLaunch = .live, runningTheme: RunningTheme = RunningTheme(), beforeLaunch: (DesignScene) async throws -> Void = { _ in },
         _ body: (DesignScene, AccountSession) async throws -> Value
     ) async throws -> DesignRun<Value> {
         let time = ManualTimeSource()
         await time.advance(by: template.offset)
         return try await run(composing: {
-            try DesignScene(presenter: presenter, storage: template.storage, handOff: handOff, time: time, template: template, root: root)
+            try DesignScene(
+                presenter: presenter, storage: template.storage, handOff: handOff, time: time, template: template,
+                root: root, runningTheme: runningTheme)
         }) { scene in
             try await beforeLaunch(scene)
             let session = try await scene.launchClone(launch)

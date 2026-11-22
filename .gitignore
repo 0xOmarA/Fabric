@@ -9,5 +9,16 @@ DerivedData/
 __pycache__/
 *.sqlite-shm
 *.sqlite-wal
+# Captured command output never belongs in the repository (tests write their logs into scratch folders).
+*.log
+# Python bytecode (the folder is already ignored; the file pattern covers a cache written elsewhere).
+*.py[cod]
+# Backup copies left by "sed -i -e" on macOS and by other editors and merge tools.
+*-e
+*~
+*.orig
+*.rej
+*.bak
+*.swp
 /Benchmarks/
 /docs/design/ui-coherence-audit/

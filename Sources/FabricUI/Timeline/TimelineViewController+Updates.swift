@@ -74,6 +74,7 @@ extension TimelineViewController {
         // Until the model shows rows of its window (a thread card shows its root alone while they are read), the view
         // follows its last row as a new window's does.
         shownHoldsNewest = model.holdsNewestRows || model.rows.isEmpty
+        let previewChanges = reconcilePreviews(in: target, context: context)
         var nextMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
         nextMeasurements.reserveCapacity(target.count)
         for item in target {
@@ -115,7 +116,7 @@ extension TimelineViewController {
         let introChanged = context.intro != previousContext.intro
         let changed = IndexSet(displayed.indices.filter { index in
             historyKeysMoved.contains(displayed[index].id) || (introChanged && Self.showsIntro(displayed[index]))
-        }).union(IndexSet(plan.updates))
+        }).union(IndexSet(plan.updates)).union(previewChanges)
         if !changed.isEmpty {
             table.noteHeightOfRows(withIndexesChanged: changed)
             table.placeRowViews(afterUpdate: true)
@@ -225,16 +226,17 @@ extension TimelineViewController {
         let previousContext = rowContext
         let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         rowContext = context
-        if !historyKeysMoved.isEmpty, let width = layoutWidth, let model {
-            // The line about history from before this Mac moved, came or went: its rows take their new heights, the reading
-            // place kept.
+        let previewChanges = reconcilePreviews(in: displayed, context: context)
+        let changed = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) }).union(previewChanges)
+        if !changed.isEmpty, let width = layoutWidth, let model {
+            // History or allowed previews changed. Install the new bands before restoring the reading place.
             let before = captureAnchor(model: model)
-            let rows = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
-            for index in rows {
+            for index in changed {
                 rowMeasurements[displayed[index].id] = measure(of: displayed[index], width: width, key: model.key)
             }
-            reconfigure(rows: rows)
-            table.noteHeightOfRows(withIndexesChanged: rows)
+            table.noteHeightOfRows(withIndexesChanged: changed)
+            table.placeRowViews(afterUpdate: true)
+            reconfigure(rows: changed)
             restore(before, keeping: .unchangedRow)
         }
         followPreviews()
@@ -388,9 +390,9 @@ extension TimelineViewController {
     }
 
     /// Whether the conversation is being resized live: its view says so (a split view's divider dragged), or its root
-    /// view was told a live resize started (the window's edge dragged; `TimelineContainerView.liveResizing`).
+    /// view was told a live resize started (the window's edge dragged; `TimelineResizeHost.liveResizing`).
     var isInLiveResize: Bool {
-        view.inLiveResize || (view as? TimelineContainerView)?.liveResizing == true
+        view.inLiveResize || (view as? TimelineResizeHost)?.liveResizing == true
     }
 
     /// Lays out the exposed and retained rows at `width` to a fixed point, keeping one anchor through every pass.
@@ -486,6 +488,21 @@ extension TimelineViewController {
         let y = max(table.rowsHeight - clip.bounds.height, 0)
         clip.scroll(to: NSPoint(x: 0, y: y))
         scrollView.reflectScrolledClipView(clip)
+    }
+
+    /// Scrolls one viewport on a Page key from the composer, preserving the reading position on subsequent updates.
+    package func scrollPage(_ direction: ReadingDirection) -> Bool {
+        guard let model, isViewLoaded, !view.isHiddenOrHasHiddenAncestor else {
+            return false
+        }
+        let viewport = scrollView.contentView.bounds
+        guard viewport.height > 0 else {
+            return false
+        }
+        model.keepOpeningPosition()
+        let offset = direction == .up ? -viewport.height : viewport.height
+        scroll(toY: viewport.minY + offset)
+        return true
     }
 
     /// Scrolls so `row`'s top meets the viewport's top, as near as the rows allow, and reports the new viewport; false

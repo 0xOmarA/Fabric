@@ -73,6 +73,7 @@ nonisolated package enum SettingsCopy {
         switch kind {
         case .notifications: L10n.settingsPaneNotifications()
         case .appearance: L10n.settingsPaneAppearance()
+        case .accessibility: L10n.settingsPaneAccessibility()
         case .messagesAndMedia: L10n.settingsPaneMessagesAndMedia()
         case .calls: L10n.settingsPaneCalls()
         case .privacyAndSecurity: L10n.settingsPanePrivacyAndSecurity()
@@ -87,6 +88,7 @@ nonisolated package enum SettingsCopy {
         switch kind {
         case .notifications: .bell
         case .appearance: .paintbrush
+        case .accessibility: .accessibility
         case .messagesAndMedia: .textBubble
         case .calls: .video
         case .privacyAndSecurity: .lock

@@ -100,6 +100,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
     /// above the top.
     package let stickyDate: DatePillView = TimelineDatePill.makeView()
+    /// The last clip origin used to place the date; another origin starts a new linger.
+    private var stickyDateScrollTop: CGFloat?
+    /// Prevents an unchanged resting layout from immediately resurrecting the faded pill.
+    private var stickyDateLingerExpired = false
+    /// Applies an existing date jump in the window that owns this transcript.
+    package var onDatePillJump: (DatePillJump, TimelineModel) -> Void = { _, _ in }
     /// The day dividers whose pills are replaced by the sticky pill or covered by the unread bar.
     private var hiddenDividerPills = Set<TimelineRowID>()
     /// The root of the thread open beside this conversation, whose row takes Slack's highlight while it is open; the
@@ -120,6 +126,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
         }
     }
+    /// The account whose server publishes a usable support contact for resource-limited sends.
+    package var accountWithServerSupport: AccountKey? {
+        didSet {
+            if accountWithServerSupport != oldValue, isViewLoaded {
+                requestFrame()
+            }
+        }
+    }
+    /// Checks for published support when a shown message has a resource limit without an administrator link.
+    package var requestServerSupport: (TimelineKey) -> Void = { _ in }
     /// The presence of the one-to-one conversation's person, which the intro marks after their name (C29); the window
     /// sets it from the header's presence as each report arrives.
     package var introPresence: PresenceMark? {
@@ -135,7 +151,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// pointer first crossed into the transcript.
     var pointerOver: PointerPlace?
     /// Pending removal after the pointer leaves the row and action strip.
-    var hoverExit: Task<Void, Never>?
+    var hoverExit: ModelTask?
     /// Where the pointer was last reported, which the hover is decided again from when the message menu card goes.
     var pointerReport: PointerReport?
     /// The row views that took a hover look, weakly: the ones the hover takes it from again, never every loaded row.
@@ -416,13 +432,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.onKeyboardFocus = { [weak self] focus in
             self?.keyboardFocusChanged(focus)
         }
-        let container = TimelineContainerView()
+        let container = TimelineResizeHost()
         container.onEndLiveResize = { [weak self] in
             self?.requestFrame()
         }
         container.addSubview(scrollView)
         unreadInkCover.isHidden = true
         container.addSubview(unreadInkCover)
+        stickyDate.menuSource = { [weak self] in self?.datePillActions() ?? [] }
+        stickyDate.didCloseMenu = { [weak self] in self?.placeStickyDate() }
         container.addSubview(stickyDate)
         jumpStatus.retry.target = self
         jumpStatus.retry.action = #selector(retryJump(_:))
@@ -447,6 +465,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
         if scrolling {
+            stickyDateLingerExpired = false
+            stickyDate.cancelLinger()
             model?.keepOpeningPosition()
             loopAlarm.personActed()
         }
@@ -514,6 +534,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.model = model
         self.history = history
         if replaced {
+            resetStickyDate()
             showsFirstRows = false
             environment.media?.releaseAll()
             environment.inlineImages?.releaseAll()
@@ -582,6 +603,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Drops the shown timeline's rows, images, focus and visibility, and tells the attention publisher none is visible.
     private func clear() {
+        resetStickyDate()
         model = nil
         displayed = []
         rowMeasurements = [:]
@@ -692,13 +714,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 requestFrame()
             }
         }
+        let serverSupportAvailable = accountWithServerSupport == model.key.account
+        if !serverSupportAvailable, displayed != target, target.contains(where: { item in
+            guard case .outgoing(let echo) = item.content else { return false }
+            return SendingFixes.canUseServerSupport(echo)
+        }) {
+            requestServerSupport(model.key)
+        }
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
             introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies),
-            linkedRoom: model.key.room)
+            linkedRoom: model.key.room, serverSupportAvailable: serverSupportAvailable)
         guard let width = layoutWidth else {
             return
         }
@@ -1042,19 +1071,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return TranscriptScale.allCases.min { abs(Double($0.bodyPointSize) - points) < abs(Double($1.bodyPointSize) - points) } ?? .standard
     }
 
-    /// The link previews of `row` arrived, or one was hidden: the row takes its new height in one anchored update, so the
-    /// row the reader reads keeps its place (a card arriving above the viewport moves nothing in view) and a list pinned
-    /// to the newest message stays pinned.
+    /// The link preview of one row arrived, or one card was hidden.
     func previewsChanged(for row: TimelineRowID) {
-        guard let model, let width = layoutWidth, let index = index(of: row) else {
-            return
-        }
+        guard let index = index(of: row) else { return }
+        previewsChanged(in: IndexSet(integer: index))
+    }
+
+    /// Installs changed preview measurements together, keeping the reader's row or the pinned live end.
+    func previewsChanged(in indices: IndexSet) {
+        guard let model, let width = layoutWidth, !indices.isEmpty else { return }
         keepingReadingPlace(of: model) {
-            rowMeasurements[row] = measure(of: displayed[index], width: width, key: model.key)
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
-            reconfigure(rows: IndexSet(integer: index))
+            for index in indices {
+                let item = displayed[index]
+                rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
+            }
+            table.noteHeightOfRows(withIndexesChanged: indices)
+            table.placeRowViews(afterUpdate: true)
+            reconfigure(rows: indices)
         }
-        statistics.previewUpdates += 1
+        statistics.previewUpdates += indices.count
         rowHeightsChanged()
     }
 
@@ -1071,7 +1106,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
             previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale, columnWidth: CGFloat(width.points),
-            tile: mediaTile(of: item), measurement: measurement)
+            tile: mediaTile(of: item), measurement: measurement, motion: environment.options.options.motion)
     }
 
     /// The column whose height and child frames were installed for `row`.
@@ -1418,6 +1453,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
+    /// A changed conversation releases the old pill, its action and its clock.
+    private func resetStickyDate() {
+        stickyDateScrollTop = nil
+        stickyDateLingerExpired = false
+        stickyDate.show(.hidden)
+    }
+
     /// Places the sticky date pill for the topmost visible day, or hides it (DESIGN C45): it looks back from the first
     /// visible row to that day's divider and on to the next day's, so the work is the day's rows, never the list's. The
     /// divider's own row hides its pill while the sticky one shows its day. As Slack's, the pill floats over the rows
@@ -1428,6 +1470,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         let visible = scrollView.contentView.documentVisibleRect
+        if stickyDateScrollTop != visible.minY {
+            stickyDateScrollTop = visible.minY
+            stickyDateLingerExpired = false
+            stickyDate.cancelLinger()
+        }
         let first = table.rows(in: visible).location
         var placed: (separator: Int, top: CGFloat)?
         if displayed.indices.contains(first), let separator = displayed[...first].lastIndex(where: Self.isDaySeparator) {
@@ -1449,7 +1496,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
             let pill = stickyDate.measure(label: label, top: placed.top)
             let pillInTable = table.convert(pill.frame, from: stickyDate)
             let shows = isLiveScrolling || !visibleTextFrames(near: pillInTable).contains { $0.intersects(pillInTable) }
-            stickyDate.show(shows ? .sticky(pill) : .hidden)
+            if shows, !stickyDateLingerExpired {
+                showStickyDate(pill)
+            } else {
+                stickyDate.show(.hidden)
+            }
         } else {
             stickyDate.show(.hidden)
         }
@@ -1500,6 +1551,32 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return nil
         }
         return covered
+    }
+
+    /// Shares the measured date with the kit and follows its finite resting visibility.
+    private func showStickyDate(_ layout: DatePillLayout) {
+        let display = environment.options.options
+        let material: DatePillView.Material = if model.map(Self.offersDatePresets(in:)) != true {
+            .content
+        } else if display.transparency == .reduced {
+            .opaque
+        } else {
+            .glass
+        }
+        let seconds = display.motion == .reduced ? 0 : MotionToken.quick.seconds
+        stickyDate.showFloating(layout, material: material, fadeSeconds: seconds)
+        guard !isLiveScrolling else { return }
+        let clock = environment.clock
+        let lingerUntil = clock.now().advanced(by: MotionToken.datePillLinger.duration)
+        stickyDate.linger(
+            wait: { try await clock.sleep(until: lingerUntil) },
+            fade: { try await clock.sleep(until: clock.now().advanced(by: MotionToken.quick.duration)) },
+            fadeSeconds: seconds,
+            ended: { [weak self] in
+                guard let self else { return }
+                self.stickyDateLingerExpired = true
+                self.placeStickyDate()
+            })
     }
 
     /// The day dividers whose pills would show through or peek out above the unread bar.
@@ -1744,28 +1821,6 @@ nonisolated enum OriginalSeek: Sendable, Equatable {
     case byTheUser
     /// An update looks again.
     case again
-}
-
-/// The timeline's root view: it re-measures every row at the final width when a live resize ends (ES 1.8.5).
-final class TimelineContainerView: NSView {
-    /// Called when a live resize ends.
-    var onEndLiveResize: () -> Void = {}
-    /// Whether a live resize reached the view: from `viewWillStartLiveResize` until `viewDidEndLiveResize`, which AppKit
-    /// sends every view of a window resized by its edge. `inLiveResize` also answers for a split view's divider drag.
-    private(set) var liveResizing = false
-
-    /// Notes that a live resize started.
-    override func viewWillStartLiveResize() {
-        super.viewWillStartLiveResize()
-        liveResizing = true
-    }
-
-    /// Notes the end of a live resize and hands it to the controller.
-    override func viewDidEndLiveResize() {
-        super.viewDidEndLiveResize()
-        liveResizing = false
-        onEndLiveResize()
-    }
 }
 
 /// Counts of one timeline view, so tests check the update rules with numbers.

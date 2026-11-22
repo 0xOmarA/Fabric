@@ -429,12 +429,13 @@ package final class AppComposition {
     /// it. Without one the window says why: the store page when its store cannot be read (or when it left meanwhile, which
     /// the departure's `accountsChanged` then follows), or that the accounts cannot be read, waiting to show `awaited`.
     private func show(
-        _ account: AccountKey, of accounts: [RegisteredAccount], in window: MainWindowController, awaiting awaited: AwaitedContent, initialRoom: RoomId? = nil
+        _ account: AccountKey, of accounts: [RegisteredAccount], in window: MainWindowController, awaiting awaited: AwaitedContent,
+        initialRoom: RoomId? = nil, keepingSignIn inline: SignInContainer? = nil
     ) async -> AccountSession? {
         switch await openingSession(for: account) {
         case .opened(let session):
             // The window refuses a session whose account left (its UI scope is dead); it shows as a departed account's.
-            if window.show(session: session, initialRoom: initialRoom) {
+            if window.show(session: session, initialRoom: initialRoom, keepingSignIn: inline) {
                 return session
             }
             window.showStoreUnavailable(AppCopy.storeUnavailable, of: accounts.first { $0.key == account })
@@ -513,8 +514,13 @@ package final class AppComposition {
         guard let window, let process else {
             return
         }
-        if let flow = signIn, case .addAccount(let model)? = window.form?.kind, model === flow.model {
-            window.closeForm()
+        let inline = window.signInPage as? SignInContainer
+        if let flow = signIn {
+            if case .addAccount(let model)? = window.form?.kind, model === flow.model {
+                window.closeForm()
+            } else if inline === flow.controller {
+                flow.showCompletionProgress(for: account)
+            }
         }
         signIn = nil
         await signInFinished(account)
@@ -534,10 +540,10 @@ package final class AppComposition {
         // read left out is listed again. Showing the account lists the accounts again in Settings and names the search
         // field for them, as a change does (`MainWindowController.show(session:)`, and `showStatus(_:)` when it cannot).
         let rows = accountReads.apply(read) ? take(registered) : window.signedInAccounts
-        guard let session = await show(account, of: rows, in: window, awaiting: .account(account)) else {
+        guard let session = await show(account, of: rows, in: window, awaiting: .account(account), keepingSignIn: inline) else {
             return
         }
-        let firstRun = FirstRunCoordinator(window: window, session: session)
+        let firstRun = FirstRunCoordinator(window: window, session: session, inline: window.signInPage === inline ? inline : nil)
         window.firstRun = firstRun
         firstRun.start()
         parts.recording.record(.signedIn(account, session.surface.account.deviceId))
@@ -1075,6 +1081,7 @@ package final class AppComposition {
     /// which also gives the Dock back an account an older read left out), and every open session takes its row and the
     /// count of signed-in accounts.
     private func take(_ registered: [RegisteredAccount]) -> [RegisteredAccount] {
+        window?.explainRetiredReauthentication(in: registered)
         forgetDeparted(Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
         let rows = AppProcess.signedIn(registered)
         window?.signedInAccounts = rows

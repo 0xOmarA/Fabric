@@ -263,6 +263,8 @@ clear action and is also the layout for C69's weather line.
 `DetailsListLabel` aligns group headings and the 12.5 pt member coverage notice in the same column.
 `DetailsMembersSurface` keeps Find members and its inline state above the table on one clear field.
 `DetailsMemberActionRow` aligns the invitation tile with the member portraits.
+`MemberPressTable` holds the Members row and its More slot until release. The shared row plate
+shows its pressed fill while held. Moving the pointer out cancels the press.
 `DetailsMemberRowFace` fits the same portrait, name, secondary text and optional role for
 members, join requests and pending invitations. Its 26 pt More slot stays in layout at rest.
 `MemberRequestActions` keeps the available decisions 8 pt apart and passes their native actions
@@ -451,6 +453,8 @@ read. The opener owns temporary plaintext, selection checks and retry eligibilit
 
 ## Composer field and context
 
+`FlippedContainerView` gives the composer, its native pickers and the shell the same top-down coordinate system.
+
 `ComposerFieldChrome` wraps the native editor and its accessory views in one Liquid Glass container. The 8 pt plate
 takes a 1 pt inside outline. Pointer editing changes the outline role. Keyboard focus also draws a 4 pt outside halo.
 The placeholder passes clicks through and hides for text, marked text, a paragraph block or a replacement bar. Inline
@@ -520,9 +524,24 @@ carries the inline image and link help while leaving the message text reachable.
 lays out the loading, failed, picture and video states without taking over requests or playback. `MessagePicturePlayButton`
 draws the native play action for a still animation.
 
+## Transcript placement
+
+A message component measures its part at the text column width supplied by the
+transcript. One row measurement supplies the native table's height and the
+geometry for the row's text, decorations, and action targets. Intrinsic-size
+parts such as reactions, sender warnings, and previews take part in the same
+width pass.
+
+The viewport controller places and clips rows and overlays and restores the
+reading anchor after layout. Component updates supply their new measurements.
+The viewport keeps the same visible row and offset while reading, or the live
+end while following. A cold opening can choose the first unread row once unread
+state is known and before the reader scrolls or types. A receipt that moves the
+New line leaves a reader at the live end.
+
 ## How far the kit reaches
 
-On 21 November 2026, at develop `d572ae0143`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
+On 21 November 2026, at develop `671f188567`, the census found 556 view and controller types in `FabricUI` and `FabricAppRole`. It includes SwiftUI views and representables, AppKit views and controllers including window controllers, and the gallery views declared in those targets. Family ownership follows the declaring file, using explicit rules for the ten families. The unowned row keeps every declaration outside those rules visible.
 
 | Family | Catalogued component | Tokens only | By itself | Outside the catalogue |
 | --- | ---: | ---: | ---: | ---: |
@@ -550,13 +569,13 @@ The full output gives the qualified name, family, category, matched evidence and
 
 The design gallery seats its captions and samples with `GallerySheetLayoutView`. Cell backdrops, colour swatches and type specimens use `AppKitFormSurface` with circular corners, and the text size gallery displays the same example as Settings.
 
+`RowAccessibilityTarget` exposes the current row's role, name, value and actions. Its host owns input and passes the row's accessibility focus and disclosure state to the target.
+
 ### Views with no family assignment
 
 - `FabricAppRole.HelpWindowController` · by itself · `Sources/FabricAppRole/Window/HelpWindow.swift:12`
 - `FabricAppRole.SourceWindowController` · tokens only · `Sources/FabricAppRole/Window/SourceWindow.swift:15`
 - `FabricAppRole.StatusLineController` · by itself · `Sources/FabricAppRole/Window/MainWindowController+Commands.swift:890`
-- `FabricUI.PressableView` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:13`
-- `FabricUI.RowPressTarget` · by itself · `Sources/FabricUI/Accessibility/PressableView.swift:103`
 
 ## Detached and docked calls
 

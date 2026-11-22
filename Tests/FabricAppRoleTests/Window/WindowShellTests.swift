@@ -369,7 +369,7 @@ struct WindowShellTests {
         #expect(controller.shell.conversationCard.card.appliedRadii.topLeading == 6)
     }
 
-    /// Either store failure at the minimum size draws one headline and one reason, and its prescribed action.
+    /// A store error at the minimum size draws one heading, one reason and its prescribed action.
     @Test(arguments: [false, true])
     func storePageDrawsItsReasonOnce(newerVersion: Bool) throws {
         // Arrange
@@ -379,10 +379,11 @@ struct WindowShellTests {
         window.appearance = NSAppearance(named: newerVersion ? .aqua : .darkAqua)
         controller.present()
         window.setContentSize(NSSize(width: 760, height: 480))
+        var quits = 0
 
         // Act
         if newerVersion {
-            controller.showNewerVersionPage(quit: {})
+            controller.showNewerVersionPage { quits += 1 }
         } else {
             controller.showStoreUnavailable(AppCopy.storeUnavailable)
         }
@@ -390,12 +391,18 @@ struct WindowShellTests {
         let page = try #require(controller.storePage)
         let reason = newerVersion ? AppCopy.olderVersion : AppCopy.storeUnavailable
         let labels = Self.views(in: controller.pane.view).compactMap { $0 as? NSTextField }.filter { !$0.isHiddenOrHasHiddenAncestor }
+        let visibleReason = labels.filter { $0.stringValue == reason }.count
+        let visibleHeading = labels.filter { $0.stringValue == page.headlineLabel.stringValue }.count
+        let outsidePage = labels.filter { !$0.isDescendant(of: page) }.count
+        let action = page.primary?.title
+        if newerVersion { page.primary?.performClick(nil) }
+        controller.showStatus(AppCopy.noRoomSelected)
 
         // Assert
-        #expect(labels.filter { $0.stringValue == reason }.count == 1)
-        #expect(labels.filter { $0.stringValue == page.headlineLabel.stringValue }.count == 1)
-        #expect(labels.filter { !$0.isDescendant(of: page) }.isEmpty)
-        #expect(page.primary?.title == (newerVersion ? AppCopy.quit : AppCopy.openStorageSettings))
+        #expect(visibleReason == 1 && visibleHeading == 1 && outsidePage == 0)
+        #expect(action == (newerVersion ? AppCopy.quit : AppCopy.openStorageSettings))
+        #expect(quits == (newerVersion ? 1 : 0))
+        #expect(!controller.pane.body.isHiddenOrHasHiddenAncestor && controller.storePage == nil)
     }
 
     /// The full page of a store that cannot open follows Increase Contrast ([S31], 2.6): in a dark window with the

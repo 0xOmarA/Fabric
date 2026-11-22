@@ -24,17 +24,20 @@ package struct LayoutRequest: Sendable {
     package let names: any MentionNameLookup
     /// Which `details` blocks show their body.
     package let details: DetailsDisclosure
+    /// Locates emphasized search words in the rendered string by UTF-16 offsets.
+    let searchHighlights: (@Sendable (String) -> [Range<Int>])?
 
     /// A request.
     package init(
         document: RichDocument, width: LayoutWidth, style: StyleSheet, names: any MentionNameLookup,
-        details: DetailsDisclosure
+        details: DetailsDisclosure, searchHighlights: (@Sendable (String) -> [Range<Int>])? = nil
     ) {
         self.document = document
         self.width = width
         self.style = style
         self.names = names
         self.details = details
+        self.searchHighlights = searchHighlights
     }
 }
 

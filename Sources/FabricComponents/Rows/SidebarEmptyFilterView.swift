@@ -42,7 +42,10 @@ package final class SidebarEmptyFilterView: ContentStateView {
         let label = NSTextField(labelWithString: heading.string)
         label.attributedStringValue = heading
         label.maximumNumberOfLines = 1
-        label.lineBreakMode = .byTruncatingTail
+        // The host's paragraph style wraps, and it outranks the label's own break mode. Wrapping with a truncated last
+        // line agrees with it and still ends a long scope name with an ellipsis instead of dropping its last words.
+        label.lineBreakMode = .byWordWrapping
+        label.cell?.truncatesLastVisibleLine = true
         label.toolTip = heading.string
         if let command {
             let target = Target(command.perform)

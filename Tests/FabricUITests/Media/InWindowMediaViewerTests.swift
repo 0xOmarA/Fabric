@@ -964,8 +964,8 @@ final class ScriptedViewerSource: MediaViewerSource {
     private var waiting: [(progress: @MainActor (MediaViewerProgress) -> Void, answer: CheckedContinuation<Result<OpenedFile, MediaOpenFailure>, Never>)] = []
     /// The setting and clock used by tests of picture playback.
     var animationOptions: DisplayOptionsSource = .fixed(DisplayOptions())
-    /// A clock supplied by the test that advances a manual run.
-    var animationTime: TimeSource = .system
+    /// A clock supplied by the test that advances a manual run; a clock nobody advances until a test supplies its own.
+    var animationTime: TimeSource = ManualTimeSource().timeSource
     /// Whether a call is connected.
     var callConnected = false
     /// Controls whether players report readiness when asked or wait for the test.

@@ -948,7 +948,11 @@ package final class TimelineModel: Observable {
         let parameters = query.parameters
         let older = output.older == .stored && olderWindow(of: output, parameters: parameters) == nil
         let newer: Bool =
-            if case .notAtLiveEnd = output.liveEdge, output.storedAfter { newerWindow(of: output, parameters: parameters) == nil } else { false }
+            if case .notAtLiveEnd = output.liveEdge, output.storedAfter, case .main(_)? = output.cursors.last {
+                newerWindow(of: output, parameters: parameters) == nil
+            } else {
+                false
+            }
         return WindowEdges(older: older, newer: newer)
     }
 
@@ -1062,6 +1066,17 @@ package final class TimelineModel: Observable {
             return
         }
         askDateJump(DateJumpRequest(day: day, instant: instant, direction: direction), number: number)
+    }
+
+    /// Resolves D51's The Very Beginning from the first server timestamp, without applying a local time zone.
+    package func focusAtBeginning() {
+        dateJumps &+= 1
+        guard Self.offersJumpToDate(capabilities.current) else {
+            setDateJump(.notOffered)
+            return
+        }
+        let start = Date(timeIntervalSince1970: 0)
+        askDateJump(DateJumpRequest(day: start, instant: ServerInstant(milliseconds: 0), direction: .forward), number: dateJumps)
     }
 
     /// Reads again at the next frame (after a failure); a focused event still not placed is asked for again.
@@ -2172,7 +2187,7 @@ extension HistoryGap {
 
 /// The way a reader meets a gap: scrolling up toward older rows (the gap above what they read) or down toward newer ones
 /// (the gap below).
-package enum ReadingDirection: Sendable, Hashable {
+nonisolated package enum ReadingDirection: Sendable, Hashable {
     /// Toward older rows.
     case up
     /// Toward newer rows.

@@ -94,7 +94,7 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
 /// Keeps the utility window next to its invoking conversation on the same physical display.
 nonisolated enum SourceWindowPlacement {
     /// An inset from the conversation's trailing edge for a newly opened reader.
-    private static let conversationInset: CGFloat = 24
+    private static let conversationInset = FabricMetric[.space24]
 
     /// Clamps a prior origin or the new conversation-relative origin into the display's visible frame.
     static func frame(size: CGSize, near conversation: CGRect, display: CGRect, previous: CGPoint?) -> CGRect {

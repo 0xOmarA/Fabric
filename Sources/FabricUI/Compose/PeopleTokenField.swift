@@ -74,6 +74,11 @@ nonisolated package struct PersonSuggestion: Sendable, Equatable {
         self.photo = photo
     }
 
+    /// A suggestion projected from a display name in the local member index.
+    package init(user: UserId, displayName: UserText?, showsUserID: Bool, photo: MxcUri?) {
+        self.init(user: user, name: displayName?.revealForDisplay(), showsUserID: showsUserID, photo: photo)
+    }
+
     /// Suggestions for `people` in order, the user ID shown for every person whose name another suggestion shares
     /// (3.17.1: "the user ID in 13 pt `metaText` only when two suggestions share a name").
     package static func list(_ people: [(UserId, String?)]) -> [PersonSuggestion] {

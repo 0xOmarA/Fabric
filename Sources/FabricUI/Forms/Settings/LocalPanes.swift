@@ -45,12 +45,10 @@ nonisolated package enum LocalPaneCopy {
     package static let cameraHelp = "The camera your next call uses. Microphone and speakers follow System Settings › Sound."
     /// Calls › Permissions.
     package static let permissions = "Permissions"
-    /// Open Privacy Settings….
-    package static let openPrivacySettings = "Open Privacy Settings…"
     /// The screen share line.
     package static let screenShare = "macOS asks before your first screen share."
-    /// The microphone banner.
-    package static let microphoneBanner = "Fabric can't use your microphone, so calls can't send your voice."
+    /// The microphone warning above the controls that restore capture access.
+    package static let microphoneBanner = "Fabric can't use your microphone, so calls can't send your voice. See Permissions below."
     /// Logs.
     package static let logs = "Logs"
     /// Advanced › Message search.
@@ -78,6 +76,7 @@ nonisolated package enum LocalPaneCopy {
     package static func mediaCache(_ use: MediaCacheUse) -> String {
         switch use {
         case .measuring: L10n.settingsMediaCacheMeasuring()
+        case .clearing: L10n.settingsMediaCacheClearing()
         case .measured(let bytes): L10n.settingsMediaCacheUsage(size: size(bytes))
         case .unreadable: L10n.settingsMediaCacheUnreadable()
         }
@@ -98,6 +97,14 @@ nonisolated package enum LocalPaneCopy {
         case .allowed: "\(name): allowed"
         case .notAllowed: "\(name): not allowed"
         case .notAsked: "\(name): Fabric asks when a call first needs it"
+        }
+    }
+
+    /// Names the privacy destination before opening it.
+    package static func privacyAction(_ pane: CapturePrivacyPane) -> String {
+        switch pane {
+        case .camera: "Camera Privacy…"
+        case .microphone: "Microphone Privacy…"
         }
     }
 
@@ -128,15 +135,46 @@ struct AppearancePane: View {
     /// The pane.
     var body: some View {
         let values = model.values
-        VStack(alignment: .leading, spacing: 0) {
+        PrefsSectionStack {
             ThemeRows(model: themes)
-            PrefsSectionDivider()
             PrefsSection(LocalPaneCopy.textSize, description: LocalPaneCopy.textSizeDescription) {
                 PrefsTextSizeRow(
                     LocalPaneCopy.textSize, scale: Binding(get: { model.values.textScale }, set: { scale in model.change { $0.textScale = scale } }),
                     itemTitle: LocalPaneCopy.step)
                 PrefsExampleCard(SettingsCopy.example) { ExampleMessage(scale: values.textScale) }
             }
+        }
+    }
+}
+
+/// Settings › Accessibility, with a local animation choice or the Mac's setting.
+struct AccessibilityPane: View {
+    /// The app-wide rows.
+    let model: SettingsLocalModel
+
+    /// The animation choice in the display section.
+    var body: some View {
+        let choices = AnimatedImagePreference.allCases
+        PrefsSection(L10n.settingsAccessibilityDisplayOptions()) {
+            PrefsPopUpRow(
+                L10n.settingsAllowAnimatedImages(), items: choices.map(Self.title),
+                selection: Binding(
+                    get: { choices.firstIndex(of: model.values.animatedImagePreference) ?? choices.startIndex },
+                    set: { index in
+                        guard choices.indices.contains(index) else {
+                            return
+                        }
+                        model.change { $0.animatedImagePreference = choices[index] }
+                    }))
+        }
+    }
+
+    /// The name of the local choice in the menu.
+    private static func title(_ preference: AnimatedImagePreference) -> String {
+        switch preference {
+        case .system: L10n.settingsAnimatedImagesFollowSystem()
+        case .on: L10n.settingsAnimatedImagesOn()
+        case .off: L10n.settingsAnimatedImagesOff()
         }
     }
 }
@@ -161,7 +199,7 @@ struct MessagesAndMediaPane: View {
     /// The pane.
     var body: some View {
         let values = model.values
-        VStack(alignment: .leading, spacing: 0) {
+        PrefsSectionStack {
             PrefsSection(LocalPaneCopy.linkPreviews) {
                 switch model.facts.linkPreviews {
                 case .offered:
@@ -174,7 +212,6 @@ struct MessagesAndMediaPane: View {
                     PrefsText(LocalPaneCopy.linkPreviewsNotOffered, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 }
             }
-            PrefsSectionDivider()
             PrefsSection(LocalPaneCopy.media) {
                 PrefsPopUpRow(
                     LocalPaneCopy.downloadLabel, items: LocalPaneCopy.limits,
@@ -182,12 +219,15 @@ struct MessagesAndMediaPane: View {
                         get: { SettingsLocalPanes.limits.firstIndex(of: values.downloadLimit) ?? 1 },
                         set: { index in model.change { $0.downloadLimit = SettingsLocalPanes.limits[index] } }),
                     help: LocalPaneCopy.downloadHelp)
-                PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache), button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache))
-                if model.facts.mediaCacheNotCleared {
+                let clearing = model.facts.mediaCache == .clearing
+                PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache),
+                                button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache),
+                                placement: .trailingWhenFits)
+                    .disabled(clearing)
+                if model.facts.mediaCacheNotCleared, !clearing {
                     PrefsErrorLine(LocalPaneCopy.mediaCacheNotCleared, retry: model.actions.clearMediaCache).padding(.top, 6)
                 }
             }
-            PrefsSectionDivider()
             PrefsSection(LocalPaneCopy.typing) {
                 PrefsCheckboxRow(
                     LocalPaneCopy.correctSpelling, help: LocalPaneCopy.correctSpellingHelp,
@@ -197,18 +237,18 @@ struct MessagesAndMediaPane: View {
             case .notOffered:
                 EmptyView()
             case .noAccount:
-                PrefsSectionDivider()
                 PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             case .account(let contents):
-                PrefsSectionDivider()
-                if let accountPicker {
-                    accountPicker.padding(.bottom, 16)
-                }
-                switch contents {
-                case .waiting(let message):
-                    PrefsText(message, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                case .ready(let section):
-                    ActivityLinesSection(model: section)
+                VStack(alignment: .leading, spacing: 0) {
+                    if let accountPicker {
+                        accountPicker.padding(.bottom, 16)
+                    }
+                    switch contents {
+                    case .waiting(let message):
+                        PrefsText(message, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    case .ready(let section):
+                        ActivityLinesSection(model: section)
+                    }
                 }
             }
         }
@@ -227,33 +267,34 @@ struct CallsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             if facts.microphone == .notAllowed {
                 PrefsBannerRow(
-                    kind: .warning, text: BannerText(title: LocalPaneCopy.microphoneBanner, body: ""),
-                    action: StateAction(title: LocalPaneCopy.openPrivacySettings) { model.actions.openPrivacySettings(.microphone) })
+                    kind: .warning, text: BannerText(title: LocalPaneCopy.microphoneBanner, body: ""))
             }
-            PrefsSection(LocalPaneCopy.camera) {
-                PrefsPopUpRow(
-                    label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + CallCameraLabels.names(for: facts.cameras),
-                    selection: Binding(
-                        get: { CameraRow.index(of: model.values.camera, in: facts.cameras) },
-                        set: { index in model.change { $0.camera = CameraRow.camera(at: index, in: facts.cameras) } }),
-                    help: LocalPaneCopy.cameraHelp)
-            }
-            PrefsSectionDivider()
-            PrefsSection(LocalPaneCopy.permissions) {
-                VStack(alignment: .leading, spacing: 8) {
-                    permission(.camera, facts.camera)
-                    permission(.microphone, facts.microphone)
-                    PrefsText(LocalPaneCopy.screenShare, role: .prefsHelp, colour: .fixed(.metaText))
+            PrefsSectionStack {
+                PrefsSection(LocalPaneCopy.camera) {
+                    PrefsPopUpRow(
+                        label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + CallCameraLabels.names(for: facts.cameras),
+                        selection: Binding(
+                            get: { CameraRow.index(of: model.values.camera, in: facts.cameras) },
+                            set: { index in model.change { $0.camera = CameraRow.camera(at: index, in: facts.cameras) } }),
+                        help: LocalPaneCopy.cameraHelp)
+                }
+                PrefsSection(LocalPaneCopy.permissions) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        permission(.camera, facts.camera)
+                        permission(.microphone, facts.microphone)
+                        PrefsText(LocalPaneCopy.screenShare, role: .prefsHelp, colour: .fixed(.metaText))
+                    }
                 }
             }
         }
     }
 
-    /// One permission's status line, with Open Privacy Settings… while it is not allowed.
+    /// A denied permission offers its own System Settings destination.
     private func permission(_ pane: CapturePrivacyPane, _ state: CapturePermissionState) -> some View {
         PrefsStatusLine(
             LocalPaneCopy.permission(pane, state),
-            button: state == .notAllowed ? PrefsButton(LocalPaneCopy.openPrivacySettings) { model.actions.openPrivacySettings(pane) } : nil)
+            button: state == .notAllowed ? PrefsButton(LocalPaneCopy.privacyAction(pane)) { model.actions.openPrivacySettings(pane) } : nil,
+            placement: .trailingWhenFits)
     }
 }
 
@@ -286,7 +327,7 @@ struct AdvancedPane: View {
 
     /// The pane.
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        PrefsSectionStack {
             PrefsSection(LocalPaneCopy.messageSearch) {
                 let usesNewSearch = model.values.searchEngine == .searchFile
                 PrefsButtonRow([

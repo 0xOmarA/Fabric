@@ -2,16 +2,6 @@ package import AppKit
 
 /// Paints the quote, code and list decorations behind the native text editor (DESIGN 3.11.8).
 package enum ComposerDocumentMark {
-    /// The inline chip's inside edge, shared by the painter and its TextKit layout.
-    package static let inlineBorder: CGFloat = 1
-    /// The inset to either side of inline code.
-    package static let inlineHorizontalInset: CGFloat = 3
-    /// Padding above the inline code's ascender.
-    package static let inlineTopInset: CGFloat = 2
-    /// Padding below the inline code's descender.
-    package static let inlineBottomInset: CGFloat = 1
-    /// The inline chip has the same radius as the sent message's code chip.
-    private static let inlineRadius: CGFloat = 3
     /// Block code sits inside a one-point edge.
     private static let blockBorder: CGFloat = 1
     /// Block code has a wider corner than the inline chip.
@@ -20,11 +10,6 @@ package enum ComposerDocumentMark {
     /// Draws the block's full-width surface behind its laid-out code.
     package static func codeBlock(in rect: CGRect, fill: NSColor, edge: NSColor) {
         tile(in: rect, radius: blockRadius, border: blockBorder, fill: fill, edge: edge)
-    }
-
-    /// Draws the chip inside the bounds TextKit reserves for an inline code run.
-    package static func inlineCode(in rect: CGRect, fill: NSColor, edge: NSColor) {
-        tile(in: rect, radius: inlineRadius, border: inlineBorder, fill: fill, edge: edge)
     }
 
     /// Draws the bar beside consecutive quote lines.
@@ -107,8 +92,8 @@ package struct ComposerDocumentDecoration {
     private let marks: [ComposerDrawnMark]
     /// The fill and edge behind a code block.
     private let block: (fill: NSColor, edge: NSColor)
-    /// The fill and edge behind inline code.
-    private let inline: (fill: NSColor, edge: NSColor)
+    /// The measured inside edge and colours behind inline code.
+    private let inline: (fill: NSColor, edge: NSColor, border: CGFloat, radius: CGFloat)
     /// The bar beside a quotation.
     private let quote: NSColor
     /// The font and ink of bullets and numbers.
@@ -116,7 +101,8 @@ package struct ComposerDocumentDecoration {
 
     /// Keeps the document's geometry separate from the palette supplied by its host.
     package init(
-        marks: [ComposerDrawnMark], block: (fill: NSColor, edge: NSColor), inline: (fill: NSColor, edge: NSColor),
+        marks: [ComposerDrawnMark], block: (fill: NSColor, edge: NSColor),
+        inline: (fill: NSColor, edge: NSColor, border: CGFloat, radius: CGFloat),
         quote: NSColor, marker: (font: NSFont, ink: NSColor)
     ) {
         self.marks = marks
@@ -131,7 +117,8 @@ package struct ComposerDocumentDecoration {
         for mark in marks where mark.rect.intersects(dirtyRect) {
             switch mark.kind {
             case .codeBox: ComposerDocumentMark.codeBlock(in: mark.rect, fill: block.fill, edge: block.edge)
-            case .inlineCode: ComposerDocumentMark.inlineCode(in: mark.rect, fill: inline.fill, edge: inline.edge)
+            case .inlineCode:
+                InlineCodeChip.draw(in: mark.rect, border: inline.border, radius: inline.radius, fill: inline.fill, edge: inline.edge)
             case .quoteBar: ComposerDocumentMark.quote(in: mark.rect, ink: quote)
             case .marker(let text): ComposerDocumentMark.marker(text, in: mark.rect, font: marker.font, ink: marker.ink)
             }

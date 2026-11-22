@@ -42,6 +42,8 @@ final class RestrictionAlerts {
     private var cached: [AccountKey: ServerSupportListing] = [:]
     /// Accounts that most recently resolved to an offered contact or page.
     private var offered: Set<AccountKey> = []
+    /// An account's support document is checked once per shown scope for resource-limited sends.
+    private var limitSupportChecked: AccountKey?
 
 
     /// The alerts of `window`.
@@ -52,6 +54,7 @@ final class RestrictionAlerts {
     /// Leaving a scope invalidates its pending read and dismisses its alert. Returning preserves earlier accepted alerts.
     func shownScopeChanged() {
         scopeRevision &+= 1
+        limitSupportChecked = nil
         occurrences = occurrences.filter { $0.value.presented }
         tasks.cancelAll()
         dismissVisible()
@@ -150,8 +153,22 @@ final class RestrictionAlerts {
         }
     }
 
+    /// Reads published contacts on behalf of a resource-limited send without opening an alert.
+    func readSupportForResourceLimit(in session: AccountSession) {
+        let account = session.surface.key
+        guard limitSupportChecked != account, !offersSupport(for: account), session.ui.isLive else { return }
+        limitSupportChecked = account
+        let revision = scopeRevision
+        let directory = session.surface.links.directory
+        session.ui.spawn { [weak self, weak session] ui in
+            let support = await Self.supportListing(directory)
+            guard ui.isLive, let self, let session, window?.session === session, scopeRevision == revision, let support else { return }
+            publish(support.isOffered ? .known(support) : .absent, for: account)
+        }
+    }
+
     /// Opens the account's C67 support sheet, which refreshes its own directory.
-    func showSupport(for session: AccountSession, restriction: AccountRestriction) {
+    func showSupport(for session: AccountSession, restriction: AccountRestriction?) {
         guard let window, window.session === session, session.ui.isLive else {
             return
         }

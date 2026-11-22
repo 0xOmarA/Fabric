@@ -17,6 +17,10 @@ package final class MentionsListPane: NSView {
     package let scrollView = NSScrollView()
     /// The same neutral background as the other activity cards.
     private let field: ActivityCardField
+    /// An inline failure can sit over the retained local page.
+    private var notice: InlineNoticeView?
+    /// The space after the inline failure before the first retained result.
+    private static let noticeGap: CGFloat = 8
     /// The scrollable view and its alternate state.
     private let content: ListContentHost
 
@@ -47,6 +51,20 @@ package final class MentionsListPane: NSView {
         content.show(replacement)
     }
 
+    /// Puts the local-read notice under the heading with the same leading edge.
+    package func showInitialFailure(_ notice: InlineNoticeView) {
+        content.show(notice, sideInset: Self.headerInset)
+    }
+
+    /// Changes the inline notice while retaining the table, cursor and scroll document.
+    package func showNotice(_ next: InlineNoticeView?) {
+        guard notice !== next else { return }
+        notice?.removeFromSuperview()
+        notice = next
+        if let next { addSubview(next) }
+        needsLayout = true
+    }
+
     /// Keeps the same heading and field when the list's body is empty or loading.
     package override func layout() {
         super.layout()
@@ -54,7 +72,10 @@ package final class MentionsListPane: NSView {
         let height = max(bounds.height - Self.headerHeight, 0)
         let titleWidth = max(bounds.width - 2 * Self.headerInset, 0)
         heading.frame = CGRect(x: Self.headerInset, y: height + Self.headerBottom, width: titleWidth, height: Self.headingHeight)
-        content.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
+        let noticeHeight = notice?.height(forWidth: titleWidth) ?? 0
+        notice?.frame = CGRect(x: Self.headerInset, y: height - noticeHeight, width: titleWidth, height: noticeHeight)
+        let reserve = noticeHeight > 0 ? noticeHeight + Self.noticeGap : 0
+        content.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(height - reserve, 0))
     }
 }
 

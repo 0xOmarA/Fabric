@@ -185,10 +185,13 @@ package final class TabStripView: NSView {
     package var selectionFollowsHost = false
     /// A host can share its cursor across the controls mounted in its window.
     package var pointerChanged: ((Bool, AnyObject) -> Void)? {
-        didSet {
-            for tab in tabs.values {
-                tab.observePointer(pointerChanged)
-            }
+        didSet { shareHostPointer() }
+    }
+
+    /// Hands the host's pointer callback to every tab.
+    private func shareHostPointer() {
+        for tab in tabs.values {
+            tab.observePointer(pointerChanged)
         }
     }
 

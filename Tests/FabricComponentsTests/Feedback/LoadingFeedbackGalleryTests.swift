@@ -63,6 +63,48 @@ struct LoadingFeedbackGalleryTests {
         #expect(zip(layers, expected).allSatisfy { abs($0.0.opacity - $0.1) <= 0.001 })
     }
 
+    /// Search keeps its plate and line limits, while room lists retain their percentage widths.
+    @Test(arguments: SkeletonPlaceholderRow.Placement.allCases, ComponentGalleryAppearance.allCases)
+    func loadingRowsKeepTheirGeometryWhenTheColumnNarrows(
+        _ placement: SkeletonPlaceholderRow.Placement, _ appearance: ComponentGalleryAppearance
+    ) throws {
+        // Arrange
+        let dark = appearance == .dark || appearance == .increasedDark
+        let fill: NSColor = dark ? .windowBackgroundColor : .white
+        let ink: NSColor = dark ? NSColor(white: 0.39, alpha: 1) : NSColor(white: 0.8, alpha: 1)
+        let search = placement == .searchResult
+        let plate = search ? SearchResultPlateView(radius: 10, stroke: 1, selectedStroke: 1.5) { _, _ in
+            .init(fill: fill, tint: nil, edge: .separatorColor)
+        } : nil
+        let row = SkeletonPlaceholderRow(placement, plate: plate) { _ in ink }
+        let wide = CGSize(width: 520, height: placement.height)
+        row.frame.size = wide
+        row.layoutSubtreeIfNeeded()
+        let drawing = try #require(row.subviews.compactMap { $0 as? SkeletonPlaceholderView }.first)
+        let wideLayers = drawing.placeholderLayers
+        let wideBars = wideLayers.dropFirst().map(\.frame.width)
+
+        // Act
+        for width in [wide.width, 180] {
+            let size = CGSize(width: width, height: placement.height)
+            let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
+            try FrameGalleryPicture.write(bitmap, named: "loading-row-\(placement)-\(Int(width))-\(appearance)")
+        }
+        let narrowLayers = drawing.placeholderLayers
+        let narrowBars = narrowLayers.dropFirst().map(\.frame.width)
+
+        // Assert
+        #expect(row.frame.size == CGSize(width: 180, height: search ? 72 : 64))
+        #expect(wideBars == (search ? [210, 420] : [176, 308]))
+        #expect(narrowBars == (search ? [110, 110] : [40, 70]))
+        #expect(narrowLayers.map(\.frame.minY) == (search ? [14, 18, 36] : [14, 20, 36]))
+        #expect(narrowLayers.map(\.cornerRadius) == (search ? [6, 4, 4] : [8, 4, 4]))
+        #expect(narrowLayers.allSatisfy { $0.cornerCurve == (search ? .circular : .continuous) && $0.opacity == 1 })
+        #expect(wideLayers.map(ObjectIdentifier.init) == narrowLayers.map(ObjectIdentifier.init))
+        #expect(plate == nil || plate?.frame == row.bounds)
+        #expect(!row.isAccessibilityElement() && !drawing.isAccessibilityElement())
+    }
+
     /// Four distinctive stable values supplied by a host that resolves appearance outside the kit.
     private static func arcInk(_ appearance: ComponentGalleryAppearance) -> NSColor {
         switch appearance {

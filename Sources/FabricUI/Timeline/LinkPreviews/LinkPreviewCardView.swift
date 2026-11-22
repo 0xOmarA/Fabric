@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricAPI
 internal import FabricStrings
 
@@ -12,21 +13,15 @@ internal import FabricStrings
 /// with the role description "link preview"; pressing it opens the link as a click does. Its one child is the Hide
 /// Preview button's cell, which works whether or not the pointer is over the card. A press acts after the assistive
 /// application's call has answered, as the message's other parts do (`TimelineMessageElement.afterAnswering`).
-package final class LinkPreviewCardView: NSView, PointerFollowing {
-    /// The site's name.
-    private let site = NSTextField(labelWithString: "")
-    /// The title.
-    private let title = NSTextField(labelWithString: "")
-    /// The description.
-    private let summary = NSTextField(labelWithString: "")
-    /// The image.
-    package let picture = NSView()
+package final class LinkPreviewCardView: MessageLinkPreview, PointerFollowing {
     /// Hide Preview.
     package let hideButton = HidePreviewButton()
     /// The card shown.
     package private(set) var card: LinkPreviewCard?
     /// Its geometry.
     private var layoutShown: LinkPreviewCardLayout?
+    /// Changes whenever the displayed preview is replaced or cleared.
+    private var generation: UInt64 = 0
     /// Whether the card shows its hover: the pointer is over it where a click would reach it.
     package private(set) var hovering = false
     /// The hover tracking area.
@@ -40,33 +35,10 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
     package var onHide: () -> Void = {}
 
     /// An empty card.
-    package override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.cornerRadius = FabricMetric[.mediaRadius]
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
-        layer?.masksToBounds = true
-        for label in [site, title, summary] {
-            label.isEditable = false
-            label.isSelectable = false
-            label.drawsBackground = false
-            label.isBordered = false
-            label.cell?.truncatesLastVisibleLine = true
-            label.cell?.wraps = true
-            label.setAccessibilityElement(false)
-            addSubview(label)
-        }
-        site.maximumNumberOfLines = 1
-        title.maximumNumberOfLines = 2
-        summary.maximumNumberOfLines = 3
-        picture.wantsLayer = true
-        picture.layer?.cornerRadius = 6
-        picture.layer?.cornerCurve = .continuous
-        picture.layer?.masksToBounds = true
-        picture.layer?.contentsGravity = .resizeAspectFill
-        picture.setAccessibilityElement(false)
-        addSubview(picture)
+    package init(frame frameRect: NSRect = .zero) {
+        super.init(
+            frame: frameRect, radius: FabricMetric[.mediaRadius], hideControl: hideButton,
+            hideSymbol: { FabricSymbol.image(SymbolUse(.xmarkCircleFill, 15)) })
         let cell = HidePreviewCell()
         hideButton.cell = cell
         hideButton.isBordered = false
@@ -79,10 +51,9 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
         hideButton.onFocus = { [weak self] focused in
             self?.hideFocused = focused
         }
-        cell.press = { [weak self] in self?.hide(nil) }
+        cell.press = { [weak self] in self?.afterAnswering { $0.onHide() } ?? false }
         hideButton.toolTip = L10n.linkPreviewHide()
         hideButton.setVoiceOverLabel(L10n.linkPreviewHide())
-        addSubview(hideButton)
         setAccessibilityElement(true)
         setAccessibilityRole(.link)
         setAccessibilityRoleDescription(L10n.linkPreviewRole())
@@ -93,69 +64,30 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
         nil
     }
 
-    /// Frames run from the top.
-    package override var isFlipped: Bool {
-        true
-    }
-
-    /// The fill and edge live on the layer.
-    package override var wantsUpdateLayer: Bool {
-        true
-    }
-
     /// Shows `card` with its geometry `layout`.
     package func show(_ card: LinkPreviewCard, layout: LinkPreviewCardLayout) {
+        if self.card?.url != card.url {
+            generation &+= 1
+        }
         self.card = card
         layoutShown = layout
-        site.attributedStringValue = NSAttributedString(
-            string: card.site, attributes: LinkPreviewCardLayout.attributes(role: .linkPreviewSite, scale: layout.scale, colour: FabricColor.color(.metaText)))
-        title.isHidden = card.title == nil
-        title.attributedStringValue = NSAttributedString(
-            string: card.title ?? "", attributes: LinkPreviewCardLayout.attributes(role: .linkPreviewTitle, scale: layout.scale, colour: FabricColor.color(.link)))
-        summary.isHidden = card.summary == nil
-        summary.attributedStringValue = NSAttributedString(
-            string: card.summary ?? "",
-            attributes: LinkPreviewCardLayout.attributes(role: .linkPreviewDescription, scale: layout.scale, colour: FabricColor.color(.bodyText)))
-        picture.isHidden = card.image == nil
-        picture.layer?.contents = card.image?.image
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let ink = LinkPreviewInk(
+                site: attributed(card.site, role: .linkPreviewSite, scale: layout.scale, colour: .metaText),
+                title: card.title.map { attributed($0, role: .linkPreviewTitle, scale: layout.scale, colour: .link) },
+                summary: card.summary.map { attributed($0, role: .linkPreviewDescription, scale: layout.scale, colour: .bodyText) },
+                image: card.image?.image, fill: FabricColor.color(.cardBackground), edge: FabricColor.color(.hairline),
+                skeleton: FabricColor.color(.skeleton))
+            show(layout.geometry, ink: ink)
+        }
         setAccessibilityLabel(card.accessibilityName)
         toolTip = card.url.text
         needsLayout = true
-        needsDisplay = true
     }
 
-    /// Frames the parts from the layout; in a right-to-left language the card mirrors as the row does, the thumbnail and
-    /// the hide button at its leading (left) side.
-    package override func layout() {
-        super.layout()
-        guard let layoutShown else {
-            return
-        }
-        let mirror = { (frame: CGRect) -> CGRect in
-            guard self.userInterfaceLayoutDirection == .rightToLeft else {
-                return frame
-            }
-            return CGRect(x: self.bounds.width - frame.maxX, y: frame.minY, width: frame.width, height: frame.height)
-        }
-        site.frame = mirror(layoutShown.site)
-        title.frame = mirror(layoutShown.title ?? .zero)
-        summary.frame = mirror(layoutShown.summary ?? .zero)
-        picture.frame = mirror(layoutShown.image ?? .zero)
-        hideButton.frame = mirror(layoutShown.hide)
-    }
-
-    /// The direction changed: the parts are framed again.
-    package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
-        didSet { needsLayout = true }
-    }
-
-    /// The fill and the edge in the current appearance.
-    package override func updateLayer() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(.cardBackground).cgColor
-            layer?.borderColor = FabricColor.color(.hairline).cgColor
-            picture.layer?.backgroundColor = FabricColor.color(.skeleton).cgColor
-        }
+    /// The attributed content uses exactly the card's measured type.
+    private func attributed(_ text: String, role: TextRole, scale: TranscriptScale, colour: ColourRole) -> NSAttributedString {
+        LinkPreviewCardLayout.type(role, scale: scale, lineLimit: 1).labelled(text, colour: FabricColor.color(colour))
     }
 
     /// The appearance changed: the texts take their colours again.
@@ -269,7 +201,7 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
 
     /// Hide Preview's symbol shows while the card is hovered or the button has keyboard focus.
     private func showHideSymbol() {
-        hideButton.image = hovering || hideFocused ? FabricSymbol.image(SymbolUse(.xmarkCircleFill, 15)) : nil
+        updateHideControl(hovered: hovering, focused: hideFocused)
     }
 
     /// A click on the card acts on the first click from another app: the card is a link (the lead's list, 2026-11-13).
@@ -284,7 +216,7 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
     /// A click on the card, outside the hide button, opens the link; on its picture, the picture in the media viewer.
     package override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard bounds.contains(point), !hideButton.frame.contains(point) else {
+        guard isActionable, bounds.contains(point), !hideButton.frame.contains(point) else {
             return
         }
         if opensPicture(at: point), let openPicture = onOpenPicture {
@@ -312,29 +244,31 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
         return hit === hideButton || hit.isDescendant(of: hideButton) ? hit : self
     }
 
-    /// VoiceOver's press opens the link, once the press has answered.
-    package override func accessibilityPerformPress() -> Bool {
-        let open = onOpen
-        TimelineMessageElement.afterAnswering { open() }
-        return true
+    /// The current preview still has active targets in the transcript.
+    private var isActionable: Bool {
+        card != nil && !isHiddenOrHasHiddenAncestor
     }
 
-    /// Open Picture, while the card draws a picture the media viewer opens (C71): VoiceOver's way to the picture, which a
-    /// press does not reach (the press opens the link). It acts once the assistive application's call has answered.
+    /// VoiceOver opens the current link once the press has answered.
+    package override func accessibilityPerformPress() -> Bool {
+        afterAnswering { $0.onOpen() }
+    }
+
+    /// The picture remains a separate action while the preview is present.
     package override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        guard let openPicture = onOpenPicture else {
-            return nil
-        }
+        guard isActionable, onOpenPicture != nil else { return nil }
+        let generation = generation
         return [
-            NSAccessibilityCustomAction(name: L10n.actionOpenPicture()) {
-                TimelineMessageElement.afterAnswering { openPicture() }
-                return true
+            NSAccessibilityCustomAction(name: L10n.actionOpenPicture()) { [weak self] in
+                guard let self, self.generation == generation else { return false }
+                return afterAnswering { $0.onOpenPicture?() }
             }
         ]
     }
 
-    /// The card's one child: Hide Preview, as the element an assistive application reads for a button, its cell.
+    /// Hide Preview is available while the current card is present.
     package override func accessibilityChildren() -> [Any]? {
+        guard isActionable else { return [] }
         let hide = VoiceOverGroup.element(of: hideButton)
         hide.setAccessibilityParent(self)
         return [hide]
@@ -347,16 +281,30 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
 
     /// Forgets the card before the view shows another.
     package func clear() {
+        generation &+= 1
         card = nil
         layoutShown = nil
-        picture.layer?.contents = nil
+        onOpen = {}
+        onOpenPicture = nil
+        onHide = {}
+        clearPicture()
         setHovering(false)
     }
 
-    /// Hide Preview, once a press from an assistive application has answered (the row changes height).
+    /// Hide Preview rechecks the target after the current native request returns.
     @objc private func hide(_ sender: Any?) {
-        let hide = onHide
-        TimelineMessageElement.afterAnswering { hide() }
+        _ = afterAnswering { $0.onHide() }
+    }
+
+    /// Discards a deferred action if its preview was hidden or replaced before AppKit answers.
+    private func afterAnswering(_ action: @escaping @MainActor (LinkPreviewCardView) -> Void) -> Bool {
+        guard isActionable else { return false }
+        let generation = generation
+        TimelineMessageElement.afterAnswering { [weak self] in
+            guard let self, self.generation == generation, isActionable else { return }
+            action(self)
+        }
+        return true
     }
 }
 
@@ -364,12 +312,11 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
 /// its press does what a click does and says it went.
 private final class HidePreviewCell: NSButtonCell {
     /// What a press does: the card's Hide Preview.
-    var press: () -> Void = {}
+    var press: () -> Bool = { false }
 
     /// Hides the preview.
     override func accessibilityPerformPress() -> Bool {
         press()
-        return true
     }
 }
 

@@ -344,10 +344,10 @@ struct SecuritySettingsRenders {
 /// A read-only fixture for the real Sessions model and pane.
 struct DeviceListFixture: DeviceManaging {
     /// The result returned for the device list request.
-    let listing: DeviceListing
+    let listing: FabricPresentation.DeviceListing
 
     /// Lists the devices or reports the scripted read failure.
-    func list() async -> DeviceListing { listing }
+    func list() async -> FabricPresentation.DeviceListing { listing }
 
     /// The account management policy is unknown.
     func policy() async -> AccountManagementPolicy { .unknown }

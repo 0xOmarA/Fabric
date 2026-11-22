@@ -124,4 +124,32 @@ struct ClosedWindowsLetGoCompositionTests {
         // Assert
         #expect(kept == (true, true, true))
     }
+
+    /// First sign-in uses the existing controller and window for first run and the account that follows it.
+    @Test func inlineFirstRunReusesTheWindowAndReleasesItsCoverOnDone() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        let original = try #require(window.window)
+        let session = open.session
+        let signIn = SignInContainer()
+        window.showForm(signIn)
+        try #require(window.show(session: session, keepingSignIn: signIn))
+        let firstRun = FirstRunCoordinator(window: window, session: session, inline: signIn)
+        window.firstRun = firstRun
+
+        // Act
+        firstRun.start()
+        await open.scene.settle { firstRun.controller != nil }
+        let page = try #require(firstRun.controller)
+        let inOriginalWindow = original.contentView.map { page.view.isDescendant(of: $0) } == true
+        let mounted = signIn.form === page && inOriginalWindow && firstRun.shownSheet == nil
+        firstRun.finished()
+        let revealed = window.signInPage == nil && signIn.form == nil && window.session === session && window.window === original
+        await open.close()
+
+        // Assert
+        #expect(mounted)
+        #expect(revealed)
+    }
 }

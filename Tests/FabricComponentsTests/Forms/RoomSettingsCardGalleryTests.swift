@@ -45,9 +45,7 @@ struct RoomSettingsCardGalleryTests {
         }
         let size = CGSize(width: 472, height: card.fittingSize.height)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        let name = "fabric-forms-2-settings-\(appearance)-\(readOnly).png"
-        try png.write(to: FileManager.default.temporaryDirectory.appending(path: name))
+        try FrameGalleryPicture.write(bitmap, named: "fabric-forms-2-settings-\(appearance)-\(readOnly)")
 
         // Assert
         #expect(editable.bounds.height >= 76 && summary.bounds.height >= 54)

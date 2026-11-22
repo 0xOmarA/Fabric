@@ -18,6 +18,8 @@ nonisolated package enum CapturePermissionState: Sendable, Hashable {
 nonisolated package enum MediaCacheUse: Sendable, Hashable {
     /// Being measured.
     case measuring
+    /// The user confirmed a clear that is still in progress.
+    case clearing
     /// Measured, in bytes.
     case measured(Int64)
     /// The size could not be read.
@@ -29,6 +31,8 @@ nonisolated package enum MediaCacheUse: Sendable, Hashable {
 /// receipts, joins and leaves, the Return key, formatting, View Source) are left out until they work, by the window's
 /// own rule (owner decision 15). Spelling correction is one: every message box follows it.
 nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
+    /// Accessibility › Allow animated images and emoji.
+    package var animatedImagePreference: AnimatedImagePreference
     /// Appearance › Text size: the step nearest the window's text size.
     package var textScale: TranscriptScale
     /// Messages & Media › Download pictures automatically, in bytes (0: never), for originals in every kind of room.
@@ -49,7 +53,7 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Values of their parts, with optional settings at their shipped choices.
     package init(
         textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = true,
-        searchEngine: SearchEngineChoice = .shipped
+        searchEngine: SearchEngineChoice = .shipped, animatedImagePreference: AnimatedImagePreference = .system
     ) {
         self.textScale = textScale
         self.downloadLimit = downloadLimit
@@ -57,6 +61,7 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
         self.linkPreviews = linkPreviews
         self.correctsSpelling = correctsSpelling
         self.searchEngine = searchEngine
+        self.animatedImagePreference = animatedImagePreference
     }
 }
 
