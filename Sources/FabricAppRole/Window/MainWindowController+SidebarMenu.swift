@@ -58,17 +58,19 @@ extension MainWindowController {
             }
             return menu.items.isEmpty ? nil : menu
         }
-        menu.addItem(DetailsMenuItem(title: AppCopy.declineInvite) { [weak session, weak self] in
-            session?.declineInvite(room) { message in self?.session?.ui.inform(message, on: self?.window) }
-        })
-        if case .invitation = item.preview, AccountSession.canBlockInvitation(session.capabilities.current) {
-            menu.addItem(DetailsMenuItem(title: L10n.invitationBlock()) { [weak session] in session?.blockInviter(of: room) })
+        if session.canDeclineInvitation(in: room) {
+            menu.addItem(DetailsMenuItem(title: AppCopy.declineInvite) { [weak session, weak self] in
+                session?.declineInvite(room) { message in self?.session?.ui.inform(message, on: self?.window) }
+            })
+            if case .invitation = item.preview, AccountSession.canBlockInvitation(session.capabilities.current) {
+                menu.addItem(DetailsMenuItem(title: L10n.invitationBlock()) { [weak session] in session?.blockInviter(of: room) })
+            }
         }
-        if session.list.displayed.filter({ $0.section == .invites && $0.standing != .knocked }).count > 1 {
-            menu.addItem(.separator())
+        if session.canDeclineBulkInvitations, session.list.displayed.filter({ $0.section == .invites && $0.standing != .knocked }).count > 1 {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
             menu.addItem(DetailsMenuItem(title: L10n.invitationsDeclineAll()) { [weak session] in session?.declineAllInvitations() })
         }
-        return menu
+        return menu.items.isEmpty ? nil : menu
     }
 
     /// A room row's menu: joined, held (left, removed or banned) or knocked, each as 3.4.5 lists it.
