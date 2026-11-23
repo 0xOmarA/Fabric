@@ -443,8 +443,8 @@ def strip_node(app: kit.App) -> Optional[Dict[str, Any]]:
 
 
 def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, strip_expected: bool) -> List[str]:
-    """Opens `name` from the other room, scrolls its transcript to the end by real scroll events, and returns what is
-    wrong: the newest message (named by its text, `first_line`) not whole inside the transcript's visible frame, or its
+    """Opens `name` from the other room, scrolls its transcript to the end by real scroll events (for up to 90 s, until the
+    newest message stands still), and returns what is wrong: the newest message (named by its text, `first_line`) not whole inside the transcript's visible frame, or its
     bottom below the strip or the message box; with `strip_expected`, the strip not showing."""
     steps.wait_shows_anywhere(t, app, f"Other room", 30)
     app.select(f"role=AXCell;label=Other room")
@@ -452,7 +452,8 @@ def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, st
     app.select(f"role=AXCell;label={name}")
     steps.wait_open(t, app, name, 30)
     table = wait_seen(t, app, "the conversation's message table", lambda: transcript(app), 30)
-    wait_seen(t, app, f"the newest message “{first_line}”", lambda: b6.message_row(app, first_line), 60)
+    # The conversation opens at its first unread message (row B46), far above the newest one, whose row is then not
+    # loaded: the newest message is looked for after the real scrolling below, not before it.
     strip = None
     if strip_expected:
         try:
@@ -462,7 +463,8 @@ def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, st
                     f"nobody verified showed above the message box in 60 s"]
     area = scroll_area_of(app, table) or table
     last = None
-    for _ in range(8):
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
         app.scroll(f"path={area['path']}", by=600, times=20)
         time.sleep(1)
         now = frame(b6.message_row(app, first_line))
