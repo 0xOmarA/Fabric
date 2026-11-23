@@ -234,7 +234,8 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
 /// may name when it asks for left rooms (`read_messages`, `get_conversation`, 15.3, 15.4): its last known state.
 package struct RoomVisibilityReading: Sendable {
     /// The membership as the resolver names it, the store's own one: a knocked or banned room is never `left`, so a
-    /// tool that reads left rooms never reads it; absent for a room the store does not hold, which no tool may name.
+    /// tool that reads left rooms never reads it; absent for a room the store does not hold, or holds only because anyone
+    /// may read it without joining (owner 2026-11-22), which no tool may name.
     let membership: OwnMembership?
     /// Whether the room's state, or an invitation's stripped state, has `m.room.encryption`.
     let encrypted: Bool
@@ -264,8 +265,7 @@ package struct RoomVisibilityReading: Sendable {
         case .known(.knocked): membership = .knocked
         case .known(.left): membership = .left
         case .known(.banned): membership = .banned
-        case .known(.outsider): membership = .outsider
-        case .confirmedAbsent, .unknown, .unavailable: membership = nil
+        case .known(.outsider), .confirmedAbsent, .unknown, .unavailable: membership = nil
         }
         switch try facts.encryption(of: room, in: snapshot) {
         case .encrypted: return RoomVisibilityReading(membership: membership, encrypted: true)
