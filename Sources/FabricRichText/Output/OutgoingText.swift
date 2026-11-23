@@ -5,12 +5,16 @@ package import FabricProtocol
 /// (ES 1.7.6, C98).
 ///
 /// A document without formatting is sent as plain text: its visible text is the `body` and `format` is
-/// omitted. Otherwise links and mentions typed as text are detected, the document is serialised with
-/// `HTMLSerializer`, and the HTML is parsed back: when the parsed document's visible text equals the
-/// composer's, the message carries the HTML and a `body` from the export projection (pills as names, quotes
-/// as `> `, list items as `- ` or `1. `, every spoiler as the spec's `[Spoiler]` fallback, never its text); when it
-/// differs, the message is sent as plain text exactly as shown, except that each spoiler is its fallback there too (a
-/// spoiler is never sent without `formatted_body` carrying its hidden text in `body`, `instant_messaging.md` 308 to 343).
+/// omitted. Otherwise the line breaks that end a block are left out (an empty line typed before a quote or as a
+/// quote's last line: HTML reading drops a block's final `br`, and the gap between two blocks already shows it), links
+/// and mentions typed as text are detected, the document is serialised with `HTMLSerializer`, and the HTML is parsed
+/// back: when the parsed document's visible text equals the composer's, the message carries the HTML and a `body`
+/// from the export projection (pills as names, quotes as `> `, list items as `- ` or `1. `, every spoiler as the
+/// spec's `[Spoiler]` fallback, never its text); when it differs (a tab, which HTML collapses), the message is sent as
+/// plain text whose `body` is that same export projection, so a quote keeps its `> ` and a list its markers in what
+/// the other side receives and in what an edit opens (owner report 2026-11-23: a quote sent as plain text lost its
+/// `>`), and each spoiler is its fallback there too (a spoiler is never sent without `formatted_body` carrying its
+/// hidden text in `body`, `instant_messaging.md` 308 to 343).
 /// `m.mentions` always lists the pills' users and `room: true` for an `@room` pill, so receivers never fall
 /// back to matching the body. Fabric never sends reply fallbacks.
 ///
@@ -37,15 +41,14 @@ package struct OutgoingText: Sendable, Hashable {
             format = .plain(.noFormatting)
             return
         }
-        let linked = RichDocument(blocks: Self.linkified(draft.blocks))
+        let linked = RichDocument(blocks: Self.linkified(Self.withoutEndingBreaks(draft.blocks)))
         let html = HTMLSerializer.html(linked)
         let reparsed = RichContent.document(html: html)
-        guard Self.sameVisibleText(VisibleText.of(reparsed), visible) else {
-            body = VisibleText.of(SpoilerFallback.replacing(in: draft))
+        body = PlainProjection.text(of: linked, for: .outgoingBody, names: names).revealForDisplay()
+        guard Self.sameVisibleText(VisibleText.of(reparsed), VisibleText.of(linked)) else {
             format = .plain(.htmlWouldDiffer)
             return
         }
-        body = PlainProjection.text(of: linked, for: .outgoingBody, names: names).revealForDisplay()
         format = .html(FormattedBody(format: .customHTML, body: html))
     }
 
@@ -99,6 +102,25 @@ package struct OutgoingText: Sendable, Hashable {
     private static func sameVisibleText(_ parsed: String, _ composed: String) -> Bool {
         let spaced = { (text: String) in text.unicodeScalars.map { $0 == "\u{00A0}" ? " " : $0 } }
         return spaced(parsed) == spaced(composed)
+    }
+
+    /// `blocks` without the line breaks that end a paragraph's or heading's content, which reading the HTML would drop
+    /// (`InlineNormalizer`), inside quotes, list items and details too; a paragraph left empty is left out, as reading
+    /// drops an empty `p`.
+    private static func withoutEndingBreaks(_ blocks: [RichBlock]) -> [RichBlock] {
+        blocks.compactMap { block -> RichBlock? in
+            switch block {
+            case .paragraph(let content):
+                let trimmed = InlineNormalizer.dropFinalLineBreak(content)
+                return trimmed.isEmpty ? nil : .paragraph(trimmed)
+            case .heading(let level, let content): return .heading(level, InlineNormalizer.dropFinalLineBreak(content))
+            case .quote(let blocks): return .quote(withoutEndingBreaks(blocks))
+            case .list(let style, let items): return .list(style, items: items.map(withoutEndingBreaks))
+            case .details(let summary, let body):
+                return .details(summary: InlineNormalizer.dropFinalLineBreak(summary), body: withoutEndingBreaks(body))
+            case .table, .codeBlock, .rule, .maths: return block
+            }
+        }
     }
 
     /// Blocks with links and mentions detected in their text.

@@ -145,8 +145,9 @@ enum InlineNormalizer {
         }.reversed()
     }
 
-    /// `inlines` without the line breaks that end them, however deeply nested, so trailing `br`s add no line.
-    private static func dropFinalLineBreak(_ inlines: [RichInline]) -> [RichInline] {
+    /// `inlines` without the line breaks that end them, however deeply nested, so trailing `br`s add no line. Outgoing
+    /// text applies the same rule before it writes HTML (`OutgoingText`), so what it sends reads back unchanged.
+    static func dropFinalLineBreak(_ inlines: [RichInline]) -> [RichInline] {
         droppingTrailingBreaks(inlines).inlines
     }
 
