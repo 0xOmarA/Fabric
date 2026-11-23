@@ -20,7 +20,8 @@ frames, in screen points:
   picture (`App.in_app_picture`): a scroller knob down its trailing edge, and, as it opens and once scrolled to its end,
   a fade at the edge with more rows beyond it wherever a row's words lie under it (they are drawn fainter there than
   the menu's other rows) and none at the other edge (the lead's decision of 2026-11-24);
-- at 1200 a real click on the ⋯ (More actions) of the topmost and of the last message's hover bar opens the menu at
+- at 1200 a real click on the ⋯ (More actions) of the topmost and of the last message's hover bar, with the copy
+  brought forward (its hover bar answers the pointer only in the key window) and the front given back, opens the menu at
   that button: its trailing edge at the button's leading edge, level with the button's top (opening down) or its
   bottom (flipped up near the window's foot).
 What it cannot see: pixels other than those fades (a frame says where a view is, not what is drawn over it), and cards
@@ -44,6 +45,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import backends
 import kit
 import matrix
+import notify
 import rows_h as h
 import steps
 from kit import Fail, Row, row
@@ -370,11 +372,19 @@ def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
         if menu_cards():
             problems.append(f"{what}: a menu from the step before stays open after a click outside it")
             return
+        app.hover(f"role=AXCell;label={ROOM}")
+        time.sleep(0.5)
         app.hover(f"path={cell['path']}")
-        time.sleep(0.8)
         middle = frame_of(cell)[1] + frame_of(cell)[3] / 2
-        buttons = [n for n in app.tree() if kit.name_of(n).lower() == "more actions" and n.get("frame") and frame_of(n)[2] > 0]
-        button = min(buttons, key=lambda n: abs(frame_of(n)[1] + frame_of(n)[3] / 2 - middle)) if buttons else None
+
+        def more_button() -> Optional[Dict[str, Any]]:
+            buttons = [n for n in app.tree() if kit.name_of(n).lower() == "more actions" and n.get("frame") and frame_of(n)[2] > 0]
+            return min(buttons, key=lambda n: abs(frame_of(n)[1] + frame_of(n)[3] / 2 - middle)) if buttons else None
+        deadline = time.time() + 10
+        button = more_button()
+        while button is None and time.time() < deadline:
+            time.sleep(0.5)
+            button = more_button()
         if button is None:
             named = sorted({kit.name_of(n) for n in app.tree() if n["role"] in ("AXButton", "AXCell", "AXRadioButton")})[:40]
             problems.append(f"{what}: hovering the message shows no More actions button (buttons: {named})")
@@ -399,11 +409,21 @@ def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
         return [f"{size}: no message of {ROOM} is shown"]
     tag = "" if size.startswith("620") else "-" + size
     if size.startswith("1200"):
-        click_more("top")
-        capture(t, app, "after-2a-click-1200x800")
-        close_by_click()
-        click_more("last")
-        close_by_click()
+        # The hover bar answers the pointer only in the key window (B49), so the copy comes forward for these two clicks.
+        try:
+            front = notify.raise_app(app.pid)
+        except kit.MayNotComeForward as refusal:
+            problems.append(f"{size}: the copy may not come forward for the clicks on ⋯: {refusal}")
+            front = None
+        if front is not None:
+            try:
+                click_more("top")
+                capture(t, app, "after-2a-click-1200x800")
+                close_by_click()
+                click_more("last")
+                close_by_click()
+            finally:
+                notify.give_back(front)
     top_card = open_menu("top")
     capture(t, app, f"after-2a{tag}")
     if top_card is not None and size.startswith("620"):
