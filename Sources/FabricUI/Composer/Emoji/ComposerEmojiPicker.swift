@@ -161,7 +161,8 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
 
     /// The search field's keys: ↑ ↓ move the choice a row, ← → a cell once one is chosen, Return chooses, Escape closes.
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        handle(commandSelector)
+        guard !textView.hasMarkedText() else { return false }
+        return handle(commandSelector)
     }
 
     /// Carries out the search field's key `command`; whether the picker took it.
