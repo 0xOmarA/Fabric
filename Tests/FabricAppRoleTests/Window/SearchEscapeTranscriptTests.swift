@@ -38,12 +38,18 @@ struct SearchEscapeTranscriptTests {
         let search = try #require(controller.search)
         let target = try EventId("$m\(resultRoom)-20:fabric.test")
         await open.scene.settle { search.page.cards.contains { $0.result.record.event == target } }
+        #expect(
+            search.page.cards.contains { $0.result.record.event == target },
+            "\(search.page.cards.map(\.result.record.event.rawValue)) for \(search.page.model.text.text), state \(search.page.model.state)")
         if popover {
             let chip = try #require(search.page.chips.first { $0.role == .in })
             search.page.openFacet(.conversations, under: chip)
         }
         search.page.choose(target)
         await open.scene.settle { open.session.shownRoom == open.rooms[resultRoom] && !controller.timeline.displayed.isEmpty }
+        #expect(
+            !controller.timeline.displayed.isEmpty,
+            "shown \(String(describing: open.session.shownRoom)), transcript of \(String(describing: controller.timeline.model?.room)) with \(controller.timeline.displayed.count) rows, cover \(controller.paneCurtainShows), pane hidden \(controller.pane.view.isHidden)")
         let popoverShown = search.page.popover != nil
 
         // Act
