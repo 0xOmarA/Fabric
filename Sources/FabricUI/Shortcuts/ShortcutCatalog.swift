@@ -29,8 +29,8 @@ package enum ShortcutCatalog {
                 .replacingOccurrences(of: "&#92;", with: "\\")
             let pointer = matching.compactMap { bindings.pointerGesture(for: $0) }.first
             let shown = matching.isEmpty ? original : keyLabels(keys, pointer: pointer)
-            let name = matching.first.map(title) ?? source.title
-            return Row(id: "slack.\(source.id)", section: source.section, title: name, keys: shown, available: !matching.isEmpty)
+            let name = matching.first.map(title) ?? shownTitle(source.title)
+            return Row(id: "slack.\(source.id)", section: shownSection(source.section), title: name, keys: shown, available: !matching.isEmpty)
         }
         let further = commands.filter { $0.slackRows.isEmpty }.compactMap { command -> Row? in
             let keys = bindings.keys(for: command)
@@ -39,6 +39,25 @@ package enum ShortcutCatalog {
             return Row(id: command.id, section: L10n.shortcutsFurther(), title: title(command), keys: keyLabels(keys, pointer: pointer), available: true)
         }
         return published + further
+    }
+
+    /// A reference section as the panel heads it: the reference's own section names, never another app's name (A142).
+    package static func shownSection(_ section: String) -> String {
+        switch section {
+        case "Slack basics": "Basics"
+        case "Help article and linked keyboard guide": "More shortcuts"
+        default: section
+        }
+    }
+
+    /// A reference action as the panel names it when no Fabric command takes it: Fabric's name where the reference names
+    /// its own app (A142).
+    package static func shownTitle(_ title: String) -> String {
+        switch title {
+        case "Quit Slack": "Quit Fabric"
+        case "Reload the current Slack window": "Reload the current window"
+        default: title
+        }
     }
 
     /// The localized command name displayed in Settings.
