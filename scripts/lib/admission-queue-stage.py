@@ -50,24 +50,48 @@ class Limiter:
             if status != 3:
                 break
         if status:
-            subprocess.run((*self.command, "log", job, "--tail", "100"))
+            transcript = run(*self.command, "log", job, "--tail", "100", capture=True)
+            print(transcript, end="")
             final = run(*self.command, "status", job, capture=True)
             if re.search(r"\bdone exit=[1-9]\d*\b", final):
-                raise CheckFailed(f"{name} failed (job {job})")
+                raise CheckFailed(f"{name} failed (job {job})", transcript)
             raise RuntimeError(f"limiter did not finish {name} (job {job}): {final.strip()}")
 
 
 class CheckFailed(RuntimeError):
-    pass
+    def __init__(self, message, transcript=""):
+        super().__init__(message)
+        self.transcript = transcript
+
+    def missing_products(self):
+        return re.search(r"^test\.sh: (.*test targets without a bundle in |--prebuilt-only: the record does not hold )",
+                         self.transcript, re.MULTILINE) is not None
 
 
-def retry_suites(limiter, suites):
+def retry_suite(limiter, suite, identities):
+    command = ("scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b")
+    if identities:
+        filters = [value for identity in identities
+                   for value in ("--filter", rf"^{re.escape(identity)}(?:/[^/]+:[0-9]+:[0-9]+)?$")]
+        command = ("/usr/bin/env", "FABRIC_TEST_PROCESS_LIMIT=1", *command, "--", *filters)
+    limiter.job("test", suite, *command)
+
+
+def retry_suites(limiter, suites, selections=None):
     red = False
     for suite in suites:
+        identities = selections[suite] if selections else ()
         try:
-            limiter.job("test", suite, "scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b")
-        except CheckFailed:
-            red = True
+            retry_suite(limiter, suite, identities)
+        except CheckFailed as error:
+            if not error.missing_products():
+                red = True
+                continue
+            limiter.job("build", "retry-build", "scripts/prebuild.sh", "--scratch-path", ".build/b")
+            try:
+                retry_suite(limiter, suite, identities)
+            except CheckFailed:
+                red = True
     if red:
         raise CheckFailed("one or more retry suites failed")
 
@@ -195,6 +219,10 @@ def run_stage(stage, repo, checkout, candidate, out, tools, extra, env, limiter)
                 retry_suites(limiter, [suite])
             finally:
                 run(*command, "quiet", "off", "--by", owner)
+    elif stage in {"audit-retry", "audit-quiet-retry"}:
+        (plan,) = extra
+        selections = json.loads(plan)
+        retry_suites(limiter, selections, selections=selections)
     elif stage == "audit-tests":
         (plan,) = extra
         limiter.job("build", "audit-build", "scripts/prebuild.sh", "--scratch-path", ".build/b")

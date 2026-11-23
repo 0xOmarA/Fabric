@@ -139,6 +139,15 @@ struct SearchPageRedrawTests {
     /// A page drawing its cards with the window's text layout, over `conversations` conversations of one "pricing"
     /// message each, laid out 900 by 700.
     static func page(conversations: Int) throws -> SearchResultsPageController {
+        try page(texts: (0..<conversations).map { index in
+            "The pricing plan for region \(index) is ready for review, with the annual renewal terms and the support macros."
+        })
+    }
+
+    /// A page drawing its cards with the window's text layout, over one conversation for each of `texts`, each holding
+    /// that one message, newest first in the order given, laid out 900 by 700.
+    static func page(texts: [String]) throws -> SearchResultsPageController {
+        let conversations = texts.count
         let calendar = SearchPageViewTests.calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         let me = try UserId("@ava:example.org")
@@ -150,7 +159,7 @@ struct SearchPageRedrawTests {
         let messages = try rooms.enumerated().map { index, room in
             SearchStandInMessage(
                 event: try EventId("$pricing-\(index)"), room: room.room, sender: me, sent: today.addingTimeInterval(Double(-60 * index)),
-                text: "The pricing plan for region \(index) is ready for review, with the annual renewal terms and the support macros.")
+                text: texts[index])
         }
         let corpus = SearchStandInCorpus(me: me, people: [SearchStandInPerson(user: me, name: "Ava Chen")], rooms: rooms, messages: messages, calendar: calendar)
         let model = SearchPageModel(source: SearchStandInSource(corpus: corpus), today: { today }, calendar: calendar)

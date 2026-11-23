@@ -1231,6 +1231,11 @@ package final class TimelineRowView: TranscriptRowChrome {
         guard let address = sender.representedObject as? String else {
             return
         }
+        copyAddress(address)
+    }
+
+    /// Copies the address chosen from the message's links.
+    func copyAddress(_ address: String) {
         linkPasteboard.clearContents()
         linkPasteboard.setString(address, forType: .string)
     }

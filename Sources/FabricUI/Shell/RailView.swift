@@ -724,8 +724,37 @@ package final class RailView: NSView {
     /// Whether the space region shows under the tabs: while the account has spaces and the rail shows more than the
     /// account tile.
     package var showsSpaces: Bool {
-        hasSpaces && !showsOnlyTheAccount && spaceRegion.region != nil
+        hasSpaces && !spacesHiddenByShortcut && !showsOnlyTheAccount && spaceRegion.region != nil
     }
+    /// The workspace switcher visibility chosen for this window.
+    private var spacesHiddenByShortcut = false
+
+    /// Shows or hides the space tiles without changing the current space.
+    package func toggleSpacesForShortcut() {
+        spacesHiddenByShortcut.toggle()
+        spaceRegionChanged()
+    }
+
+    /// Whether the corresponding rail button is visible and accepts its normal action.
+    package func canOpenShortcutMenu(_ menu: NavigationShortcuts.RailMenu) -> Bool {
+        let button = shortcutMenuButton(menu)
+        return button.isEnabled && !button.isHiddenOrHasHiddenAncestor
+    }
+
+    /// Opens the popup through the owning rail button.
+    package func openShortcutMenu(_ menu: NavigationShortcuts.RailMenu) {
+        shortcutMenuButton(menu).performClick(nil)
+    }
+
+    /// The rail button behind a navigation menu command.
+    private func shortcutMenuButton(_ menu: NavigationShortcuts.RailMenu) -> RailTileButton {
+        switch menu {
+        case .account: accountTile
+        case .create: createTile
+        case .profile: profileTile
+        }
+    }
+
     /// The chosen tab: the list's view, or none while a space is the list's scope.
     package private(set) var chosenTab: RailTab? = .home
     /// Called when a tab is clicked; the window chooses the list's view and marks the tab that shows it.

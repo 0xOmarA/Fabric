@@ -154,6 +154,8 @@ struct FirstClickInventoryTests {
         "SetupSecureInput": "a set-up page's password field",
         "SetupTextInput": "a set-up page's text field",
         "SidebarListTable": "the native conversation list viewport",
+        "ShellSplitView": "the window's split view, its dividers",
+        "ShortcutRecorderButton": "starts recording a shortcut for this Mac",
         "SidebarSectionHeaderView": "a list section's header, folding it",
         "SlackModalButton": "decides: Delete Message's Delete refuses, its Cancel takes it",
         "StickerDisclosureButton": "the sticker picker's encryption line, showing or hiding the text under it",
@@ -300,6 +302,10 @@ struct FirstClickInventoryTests {
         "SignInCodeSheet.swift": (3, 0, "Get New Code authenticates this account only; Copy and Done act on this Mac"),
         "StorageSettingsView.swift": (2, 0, "Recover and Remove… act on this Mac's files only, with the shared native removal confirmation"),
         "ThemePane.swift": (11, 0, "Theme buttons act on this Mac's theme catalogue and files. Both retries repeat a local read or write."),
+        "SecurityEncryptionCard.swift": (3, 1, "the card's action button (set up, reset) refuses; Export Keys… and Import Keys… ask for a file first"),
+        "SettingsPreferences.swift": (1, 0, "Try Again reads the preferences again"),
+        "SettingsWindowContent.swift": (1, 0, "the Settings window's close ×"),
+        "ShortcutSettingsView.swift": (6, 0, "opening, cancelling and confirming a shortcut change affect only this Mac"),
     ]
 
     @Test func everySwiftUIButtonIsDecided() throws {

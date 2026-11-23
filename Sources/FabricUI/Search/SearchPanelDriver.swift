@@ -121,6 +121,7 @@ package final class SearchPanelDriver {
         reading = SearchTextReaderStandIn().read("", caret: 0)
         conversationPhotos.changed = { [weak self] in self?.refreshConversationBadges() }
         panel.rowClicked = { [weak self] index in self?.act(onRow: index) }
+        panel.chipClicked = { [weak self] chip in self?.act(onChip: chip) }
         panel.removeRecent = { [weak self] query in self?.forget(query) }
         panel.clearRecents = { [weak self] in self?.forgetAll() }
         panel.displayQuery = { [weak self] text in self?.display(text) ?? text }
@@ -390,6 +391,70 @@ package final class SearchPanelDriver {
         feeds = SearchPanelFeeds()
     }
 
+    /// The row a search shortcut would act on.
+    private var selectedShortcutRow: SearchPanelRow? {
+        guard !panel.isHidden, case .row(let index) = panel.selection, panel.content.rows.indices.contains(index) else { return nil }
+        return panel.content.rows[index]
+    }
+
+    /// The action of an enabled selected suggestion, excluding rows of unrelated kinds.
+    private func selectedShortcutAction(_ shortcut: SearchFieldShortcut) -> SearchPanelAction? {
+        guard let row = selectedShortcutRow else { return nil }
+        let action = SearchPanelRules.action(of: row, reading: reading, now: feeds.now(), calendar: feeds.calendar)
+        switch (shortcut, action) {
+        case (.applySuggestion, .write): return action
+        case (.openSuggestedConversation, .openConversation): return action
+        case (.openSuggestedProfile, .openProfile): return action
+        case (.openSuggestedMessage, .openMessage): return action
+        case (.openSuggestedAddress, .openAddress): return action
+        case (.openSuggestedLink, .openLink): return action
+        case (.messageSuggestedPerson, .message): return action
+        default: return nil
+        }
+    }
+
+    /// Whether a suggestion command is currently offered.
+    func enablesShortcut(_ action: SearchFieldShortcut) -> Bool {
+        switch action {
+        case .submit:
+            return panel.selection != .none || !queryInField().text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .clear:
+            return !queryInField().text.isEmpty || !panel.isHidden
+        case .dismiss, .next, .previous:
+            return !panel.isHidden
+        case .complete:
+            guard case .row(let index) = panel.selection, panel.content.rows.indices.contains(index) else { return false }
+            return SearchPanelRules.completes(panel.content.rows[index])
+        case .clearRecents:
+            return !panel.isHidden && panel.content.rows.contains {
+                if case .recentSearch = $0 { return true }
+                return false
+            }
+        case .removeRecent:
+            if case .recentSearch? = selectedShortcutRow { return true }
+            return false
+        default:
+            return selectedShortcutAction(action) != nil
+        }
+    }
+
+    /// Runs the normal keyboard or suggestion action.
+    func performShortcut(_ action: SearchFieldShortcut) {
+        switch action {
+        case .submit: confirm()
+        case .dismiss: _ = escape()
+        case .next: move(by: 1)
+        case .previous: move(by: -1)
+        case .complete: _ = complete()
+        case .clearRecents: forgetAll()
+        case .removeRecent:
+            if case .recentSearch(let query)? = selectedShortcutRow { forget(query) }
+        case .clear: break
+        default:
+            if let selected = selectedShortcutAction(action) { perform(selected) }
+        }
+    }
+
     // MARK: Keyboard
 
     /// A command of the field's editor; true when the panel took it.
@@ -458,7 +523,10 @@ package final class SearchPanelDriver {
         switch panel.selection {
         case .row(let index):
             act(onRow: index)
-        case .none, .chip:
+        case .chip(let index):
+            guard panel.content.chips.indices.contains(index) else { return }
+            act(onChip: panel.content.chips[index])
+        case .none:
             let text = reading.trimmed
             if !text.isEmpty {
                 perform(.run(text))
@@ -502,6 +570,12 @@ package final class SearchPanelDriver {
         perform(SearchPanelRules.action(of: rows[index], reading: reading, now: feeds.now(), calendar: feeds.calendar))
     }
 
+    /// Runs the same quick filter from its chip, Return, or its assigned shortcut.
+    package func act(onChip chip: SearchQuickFilter) {
+        guard let action = SearchPanelRules.action(of: chip, reading: reading, open: feeds.open()) else { return }
+        perform(action)
+    }
+
     /// Writes the open conversation's `in:` clause at the start of the text, a space and the caret after it (⌥⌘F, Q14,
     /// S21); false when no conversation is open.
     @discardableResult
@@ -514,6 +588,17 @@ package final class SearchPanelDriver {
         let text = clause + " " + rest
         write(SearchFieldEdit(text: text, caret: (clause as NSString).length + 1))
         return true
+    }
+
+    /// Removes the conversation filter while keeping any other filters and the search words.
+    package func removeConversationScope() {
+        let query = queryInField().text
+        let unscoped = SearchFilterText(query).removingAll(.in).text
+        guard query != unscoped else {
+            return
+        }
+        let text = unscoped.trimmingCharacters(in: .whitespaces)
+        write(SearchFieldEdit(text: text, caret: (text as NSString).length))
     }
 
     /// Carries out `action`.
@@ -741,4 +826,39 @@ private struct SearchPanelAskSources: Sendable {
     let use: any SearchUseSignals
     /// Recent searches.
     let recents: (any RecentSearchKeeping)?
+}
+
+
+/// The extra configurable actions of the search field.
+nonisolated enum SearchFieldShortcut: Equatable {
+    /// Submit the query or chosen suggestion.
+    case submit
+    /// Clear the field and results.
+    case clear
+    /// Dismiss the suggestions, keeping the query.
+    case dismiss
+    /// Move to the next suggestion.
+    case next
+    /// Move to the previous suggestion.
+    case previous
+    /// Complete the selected filter or value.
+    case complete
+    /// Remove every recent search.
+    case clearRecents
+    /// Remove Selected Recent Search in the search field.
+    case removeRecent
+    /// Apply Selected Search Filter in the search field.
+    case applySuggestion
+    /// Open Suggested Conversation in the search field.
+    case openSuggestedConversation
+    /// Open Suggested Profile in the search field.
+    case openSuggestedProfile
+    /// Open Suggested Message in the search field.
+    case openSuggestedMessage
+    /// Open Suggested Address in the search field.
+    case openSuggestedAddress
+    /// Open Suggested Matrix Link in the search field.
+    case openSuggestedLink
+    /// Message Suggested Person in the search field.
+    case messageSuggestedPerson
 }

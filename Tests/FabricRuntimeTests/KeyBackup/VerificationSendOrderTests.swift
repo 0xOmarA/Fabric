@@ -1,4 +1,6 @@
 import FabricCore
+import FabricJSON
+import FabricProtocol
 @testable import FabricE2EE
 import FabricStore
 import FabricTestScratchTesting
@@ -13,7 +15,8 @@ import Testing
 @Suite(.scratchDirectory)
 struct VerificationSendOrderTests {
     /// A new device scans its trusted device's code: the step queues `reciprocate`, then `done`, then a request per secret.
-    /// `done` waits for `reciprocate`, and every secret request waits for `done`.
+    /// `done` waits for `reciprocate` and for the flow's earlier `request`, which has not left in this test either, and
+    /// every secret request waits for `done`.
     @Test func aStepsMessagesWaitForTheOneBefore() async throws {
         // Arrange
         let device = try await SelfVerifyingDevice.make()
@@ -33,12 +36,53 @@ struct VerificationSendOrderTests {
         }
 
         // Assert
+        let request = try #require(queued.first { $0.type == "m.key.verification.request" })
         let reciprocate = try #require(queued.first { $0.type == "m.key.verification.start" })
         let done = try #require(queued.first { $0.type == "m.key.verification.done" })
         let secrets = queued.filter { $0.type == "m.secret.request" }
-        #expect(done.after == [reciprocate.id])
+        #expect(Set(done.after) == [request.id, reciprocate.id])
         #expect(!secrets.isEmpty)
         #expect(secrets.allSatisfy { $0.after == [done.id] })
+    }
+}
+
+extension VerificationSendOrderTests {
+    /// The flow's messages stay in order across steps too (a landing check of 2026-11-22: a lost start collision's
+    /// `accept` left before this device's own earlier `start` on a busy Mac, and the peer gave up): this device asks
+    /// `OLDDEV` (the request is queued and has not left), `OLDDEV` answers ready, and the person starts emoji
+    /// verification in a later step. The `start` waits for the attempt of the `request`, which a later step never knew of
+    /// before.
+    @Test func aLaterStepsMessageWaitsForAnEarlierStepsMessageStillToLeave() async throws {
+        // Arrange
+        let device = try await SelfVerifyingDevice.make()
+        let id = try FlowID("orderacrosssteps")
+        let service = device.service
+        let own = device.core.own
+        let ready: JSONValue = [
+            "from_device": .string(SelfVerifyingDevice.trustedDevice.rawValue), "methods": ["m.sas.v1"], "transaction_id": .string(id.rawValue),
+        ]
+
+        // Act
+        _ = try await device.core.write { txn throws(StoreFailure) in try service.start(.ownDevice(SelfVerifyingDevice.trustedDevice), id: id, in: &txn) }
+        try await device.core.write { txn throws(StoreFailure) in try service.receive(toDevice: .ready, sender: own.user, content: ready, in: &txn) }
+        _ = try await device.core.write { txn throws(StoreFailure) in try service.perform(.startSas, on: id, in: &txn) }
+        let queued = try await device.core.read { snapshot throws(StoreFailure) -> [QueuedMessage] in
+            try snapshot.query(SendIntents.all, SendToDeviceKind.id.rawValue).map { row throws(StoreFailure) in
+                guard case .found(let payload) = try IntentRecords.payload(of: row.id, as: SendToDeviceKind.self, in: snapshot),
+                    case .plaintext(let type, _) = payload.message
+                else {
+                    return QueuedMessage(id: row.id, type: "", after: [])
+                }
+                let after = try snapshot.query(SendDependencies.of, row.id.bytes).filter { $0.kind == 2 }.map(\.target)
+                return QueuedMessage(id: row.id, type: type.rawValue, after: after)
+            }
+        }
+
+        // Assert
+        let request = try #require(queued.first { $0.type == "m.key.verification.request" })
+        let start = try #require(queued.first { $0.type == "m.key.verification.start" })
+        #expect(start.after == [request.id])
+        #expect(request.after.isEmpty)
     }
 }
 

@@ -24,9 +24,8 @@ struct FilesTabAccessibilityTests {
         // Arrange
         let (open, tab) = try await FilesTabPointerTests.filesTab()
         let window = open.window
-        let application = try #require(AccessibilityElement(NSApplication.shared))
-        let announced = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
-        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        let announced = AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
         _ = await open.scene.rest()
         let shown = tab.shownEntries
         let last = try #require(shown.last)

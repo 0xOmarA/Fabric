@@ -403,7 +403,7 @@ package final class MainWindowController: NSWindowController {
         let echoClock = parts.echoClock
         linkPreviewSource = WindowLinkPreviews(support: LinkPreviewServerSupport(store: parts.preferences) { echoClock.now() })
         settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
-        let window = ShellWindow(size: Self.initialSize)
+        let window = ShellWindow(size: Self.initialSize, shortcuts: ShortcutDispatcher(bindings: parts.shortcutBindings))
         window.title = AppCopy.windowTitle
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
@@ -546,19 +546,22 @@ package final class MainWindowController: NSWindowController {
         window.typing = { event in
             typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
+        registerComposerShortcuts(in: window)
         window.keyEquivalents = { [weak self] event in
             guard let self else {
                 return .notHandled
             }
-            return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
+            if self.answerUndoSend(event) == .handled { return .handled }
+            return self.answerHiddenKey(event)
         }
-        window.regionKeys = { [weak self] direction in
-            self?.cycleRegions(direction) ?? .notHandled
-        }
+        installNavigationShortcuts(on: window)
         window.keyViewRegions = { [weak self] in
             self?.keyViewRegions() ?? []
         }
+        installSearchShortcuts(in: window.shortcuts)
+        installCallShortcuts(in: window.shortcuts)
         configureShell()
+        registerMessageShortcuts(in: window)
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
             delivery: .duringPost

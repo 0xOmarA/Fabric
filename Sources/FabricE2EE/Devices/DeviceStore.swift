@@ -58,6 +58,18 @@ package enum DeviceStore {
                 DeviceRelist.relist, Parameters(device.signedJSON, user, device.id.rawValue),
                 effect: .changes([.trust: [scope]]))
             return stored.listing == .listed ? .unchanged : .relisted
+        case .found(let stored) where stored.listing != .listed:
+            // The server stopped listing this ID and now lists it with other keys: a new device under a reused ID (a
+            // re-login that keeps its device ID). The old device is gone, so nothing is substituted; other clients forget
+            // a deleted device and take the new one as new. Its keys replace the old ones and every share the old device
+            // held goes, so the new one is planned like any new device, from the next message on (the owner's report 9,
+            // 2026-11-22: before, it stayed refused for good, and no message from Fabric reached it).
+            try txn.execute(
+                DeviceReplace.replace,
+                Parameters(device.ed25519.bytes, device.curve25519.bytes, device.signedJSON, user, device.id.rawValue),
+                effect: .changes([.trust: [scope]]))
+            try txn.execute(DeviceSharesForget.forget, Parameters(user, device.id.rawValue), effect: .bookkeeping)
+            return .replacedAfterDeletion
         case .found(let stored):
             if case .none = stored.conflict {
                 try txn.execute(
@@ -96,8 +108,11 @@ package enum DeviceUpsert: Sendable, Equatable {
     case unchanged
     /// Listed again after being deleted, with the same keys.
     case relisted
-    /// Listed with other keys: refused, the first keys kept, the device marked `serverChangedKeys`.
+    /// Listed with other keys while listed: refused, the first keys kept, the device marked `serverChangedKeys`.
     case keysChanged
+    /// Listed with other keys after the server had stopped listing it: a new device under a reused ID, stored with its
+    /// new keys and no share of the old device's.
+    case replacedAfterDeletion
 }
 
 /// A device as stored.
@@ -247,6 +262,42 @@ private enum DeviceRelist: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE device SET signed_json = ?, listing = 1 WHERE user_nid = ? AND device_id = ?" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Gives a deleted device's ID the keys of the new device listed under it, listed and with no conflict, first seen now.
+private enum DeviceReplace: StoreStatement {
+    /// The update.
+    case replace
+
+    /// The new keys and signed bytes, the user and the device ID.
+    typealias Bindings = Parameters<[UInt8], [UInt8], [UInt8], UserNid, String>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        UPDATE device SET ed25519 = ?, curve25519 = ?, signed_json = ?, listing = 1, conflict = 1,
+          first_seen_seq = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+        WHERE user_nid = ? AND device_id = ?
+        """
+    }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Forgets every share of one device ID, so a new device under it is planned as new.
+private enum DeviceSharesForget: StoreStatement {
+    /// The delete.
+    case forget
+
+    /// The user and the device ID.
+    typealias Bindings = Parameters<UserNid, String>
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM key_share WHERE user_nid = ? AND device_id = ?" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

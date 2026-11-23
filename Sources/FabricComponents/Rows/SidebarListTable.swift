@@ -13,6 +13,8 @@ open class SidebarListTable: NSTableView {
     /// Told of Return (3.4.10): opens the conversation under the cursor, or collapses or
     /// expands the section whose header has it; answers whether the key did something.
     package var onOpenKey: () -> Bool = { false }
+    /// Gives the application's current key assignments first refusal while the list owns keyboard focus.
+    package var onShortcutKey: (NSEvent) -> Bool = { _ in false }
     /// Update, the list's action that puts it in its current order; nil offers none. Answered through the getter, which
     /// is what an outside client (VoiceOver) asks: a list set on the table never reached one (lint L44).
     package var onUpdateOrder: (() -> Void)?
@@ -155,6 +157,7 @@ open class SidebarListTable: NSTableView {
     public override func keyDown(with event: NSEvent) {
         isMovingKeyboardCursor = true
         defer { isMovingKeyboardCursor = false }
+        if onShortcutKey(event) { return }
         if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
             let handled: Bool =
                 switch event.specialKey {

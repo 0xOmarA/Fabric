@@ -45,13 +45,43 @@ extension CryptoIngest {
         return summary
     }
 
+    /// Another person's device asks for the key of a session of this account (`m.room_key_request`): a device the key was
+    /// already sent to has lost it, or cannot read the Olm message that carried it, and the specification has it ask the
+    /// sender (`end_to_end_encryption.md` lines 1862 to 1878). Its channel is repaired as an undecryptable message from it
+    /// would (`ChannelRepair`, at most once an hour per device): a new Olm session, and its shares of the active sessions set
+    /// back to where they began and sent again. A device the key never went to gets nothing here: the request names no
+    /// share of its, so asking cannot let a device in (the owner's report 9 of 2026-11-22: a colleague could not read).
+    private func askedAgain(
+        for session: FabricCore.MegolmSessionId, by requester: DeviceId, of user: UserId, context: IngestContext, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        guard case .interned(let nid) = try txn.lookup(user),
+            try KeyShareStore.rows(of: session, in: txn).contains(where: { row in
+                guard row.user == nid, row.device == requester else {
+                    return false
+                }
+                switch row.progress {
+                case .encrypted, .sent: return true
+                case .pending, .withheld, .withheldRetrying: return false
+                }
+            }),
+            case .found(let stored) = try DeviceStore.device(requester, of: nid, in: txn), stored.listing == .listed
+        else {
+            Log.crypto.info("a key request from another person's device names no key sent to it; nothing is sent")
+            return
+        }
+        let decision = try repair.trigger(peer: stored.curve25519, user: user, at: context.serverTime, in: &txn)
+        Log.crypto.notice(
+            "device \(requester.rawValue, privacy: .public) of \(user.rawValue, privacy: .public) asked again for a key it was sent: \(cases: decision)"
+        )
+    }
+
     /// Applies one well-formed event.
     private func apply(
         _ event: ToDeviceEvent, own: OwnDeviceKeys, account: StoredOlmAccount, context: IngestContext,
         summary: inout ToDeviceSummary, waiting: inout WaitingSessions, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         guard event.type.rawValue == OlmEnvelope.encryptedType else {
-            try applyPlaintext(event, summary: &summary, in: &txn)
+            try applyPlaintext(event, context: context, summary: &summary, in: &txn)
             return
         }
         guard let content = try? EncryptedEventContent(json: event.content.view), case .olm(let olm) = content.payload else {
@@ -143,12 +173,19 @@ extension CryptoIngest {
     }
 
     /// Routes a plaintext event by type.
-    private func applyPlaintext(_ event: ToDeviceEvent, summary: inout ToDeviceSummary, in txn: inout WriteTransaction)
+    private func applyPlaintext(_ event: ToDeviceEvent, context: IngestContext, summary: inout ToDeviceSummary, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
         switch event.type.rawValue {
+        case "m.room_key_request" where event.sender != device.user:
+            guard let request = try? RoomKeyRequestContent(json: event.content.view), request.action == .request, let body = request.body else {
+                summary.ignored += 1
+                return
+            }
+            summary.plaintext += 1
+            try askedAgain(for: body.sessionId, by: request.requestingDeviceId, of: event.sender, context: context, in: &txn)
         case "m.room_key_request":
-            guard event.sender == device.user, let request = try? RoomKeyRequestContent(json: event.content.view),
+            guard let request = try? RoomKeyRequestContent(json: event.content.view),
                 request.requestingDeviceId != device.device
             else {
                 summary.ignored += 1

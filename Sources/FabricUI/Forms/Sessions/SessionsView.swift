@@ -3,7 +3,7 @@ internal import FabricComponents
 package import FabricAccount
 internal import FabricAPI
 package import FabricCore
-internal import Foundation
+package import Foundation
 internal import SwiftUI
 
 /// The sentences of Settings → Accounts → Sessions.
@@ -126,8 +126,6 @@ struct SessionsView: View {
     @State private var codeHadResult = false
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
-    /// The chosen device.
-    @State private var chosen: DeviceId?
     /// The name being typed.
     @State private var newName = ""
     /// Whether the rename sheet's Save was pressed and its answer is awaited.
@@ -175,6 +173,11 @@ struct SessionsView: View {
             } else if activity == .idle, !codeHadResult {
                 codeRequested = false
             }
+        }
+        .onChange(of: model.renameSheetDevice.value) { _, device in
+            guard let device, case .listed(let sessions) = model.state.listing else { return }
+            newName = sessions.first { $0.id == device }?.name?.revealForDisplay() ?? ""
+            renameFailure = nil
         }
         .onChange(of: model.state.activity) { _, activity in
             guard renameSent, activity == .idle else {
@@ -270,7 +273,7 @@ struct SessionsView: View {
     /// device's sign-out as the pointer does.
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
-        let current = DeviceChoice.current(chosen, in: ids)
+        let current = DeviceChoice.current(model.chosenDevice.value, in: ids)
         return Group {
             if let empty = Self.emptyCard(for: sessions) {
                 // A finished read with no session says so and offers to read again; loading has its own look (C-332).
@@ -292,8 +295,8 @@ struct SessionsView: View {
         .focusable()
         .onMoveCommand { direction in
             switch direction {
-            case .up: chosen = DeviceChoice.moved(from: current, in: ids, by: -1)
-            case .down: chosen = DeviceChoice.moved(from: current, in: ids, by: 1)
+            case .up: model.chosenDevice.value = DeviceChoice.moved(from: current, in: ids, by: -1)
+            case .down: model.chosenDevice.value = DeviceChoice.moved(from: current, in: ids, by: 1)
             default: break
             }
         }
@@ -318,20 +321,18 @@ struct SessionsView: View {
         let content = DeviceRowContent(session, verified: session.isVerified, now: model.now)
         return DeviceRowLabel(content, selected: isChosen)
             .prefsCardRow(chosen: isChosen, variant: .securityDevice)
-            .onTapGesture { chosen = session.id }
+            .onTapGesture { model.chosenDevice.value = session.id }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
             .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
-            .accessibilityAction { chosen = session.id }
+            .accessibilityAction { model.chosenDevice.value = session.id }
     }
 
     /// Rename… and the chosen device's sign-out, at their natural width, 8 pt apart.
     @ViewBuilder private func buttons(_ sessions: [DeviceSession]) -> some View {
-        if let session = sessions.first(where: { $0.id == DeviceChoice.current(chosen, in: sessions.map(\.id)) }) {
+        if let session = sessions.first(where: { $0.id == DeviceChoice.current(model.chosenDevice.value, in: sessions.map(\.id)) }) {
             HStack(spacing: PrefsButtonRow.spacing) {
                 Button(SessionsCopy.rename) {
-                    newName = session.name?.revealForDisplay() ?? ""
-                    renameFailure = nil
                     model.renameSheetDevice.value = session.id
                 }
                 .buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.rename)
@@ -361,13 +362,9 @@ struct SessionsView: View {
         }
     }
 
-    /// Opens the confirmation only when the model accepted this device's sign-out request.
+    /// Opens the confirmation for the same device as the keyboard route.
     private func askToSignOut(_ device: DeviceId) {
-        model.requestSignOut(of: [device])
-        guard case .confirmingSignOut(let devices) = model.state.activity, case .listed(let sessions) = model.state.listing else { return }
-        confirm(SessionsCopy.signOutQuestion(devices, in: sessions)) { confirmed in
-            if confirmed { model.confirmSignOut() } else { model.cancelSignOut() }
-        }
+        model.askToSignOut(device, confirm: confirm)
     }
 
     /// Sends the typed name and keeps the sheet busy until the server answers.
@@ -400,6 +397,64 @@ extension LoginTokenActivity {
     }
 }
 
+/// Adapts the selected Devices row to the Settings shortcut dispatcher.
+extension SessionsModel {
+    /// Opens the current device's confirmation when the model accepts the request.
+    package func askToSignOut(_ device: DeviceId, confirm: PresentSettingsConfirmation) {
+        requestSignOut(of: [device])
+        guard case .confirmingSignOut(let devices) = state.activity, case .listed(let sessions) = state.listing else { return }
+        confirm(SessionsCopy.signOutQuestion(devices, in: sessions)) { confirmed in
+            if confirmed { self.confirmSignOut() } else { self.cancelSignOut() }
+        }
+    }
+
+    /// The enabled Devices control, using the same selected row and confirmation as the pane.
+    package func shortcutAction(
+        _ shortcut: SessionSettingsShortcut, open: @escaping (URL) -> Void, confirm: @escaping PresentSettingsConfirmation
+    ) -> (() -> Void)? {
+        switch (shortcut, state.activity, state.listing) {
+        case (.retry, _, .failed): return { [weak self] in self?.load() }
+        case (.confirmSignOut, .confirmingSignOut, .listed): return { [weak self] in self?.confirmSignOut() }
+        case (.cancelSignOut, .confirmingSignOut, .listed): return { [weak self] in self?.cancelSignOut() }
+        case (.stopSignOut, .signingOut, .listed) where state.notice == .signOutStillWaiting:
+            return { [weak self] in self?.stopSignOut() }
+        case (_, .idle, .listed(let sessions)):
+            return selectedDeviceShortcut(shortcut, in: sessions, open: open, confirm: confirm)
+        default:
+            return nil
+        }
+    }
+
+    /// Resolves a control that acts on the selected row of an idle Devices card.
+    private func selectedDeviceShortcut(
+        _ shortcut: SessionSettingsShortcut, in sessions: [DeviceSession], open: @escaping (URL) -> Void, confirm: @escaping PresentSettingsConfirmation
+    ) -> (() -> Void)? {
+        let ids = sessions.map(\.id)
+        let current = DeviceChoice.current(chosenDevice.value, in: ids)
+        guard let session = sessions.first(where: { $0.id == current }) else { return nil }
+        switch shortcut {
+        case .previous, .next:
+            let step = if case .previous = shortcut { -1 } else { 1 }
+            return { [weak self] in self?.chosenDevice.value = DeviceChoice.moved(from: current, in: ids, by: step) }
+        case .rename:
+            guard renameSheetDevice.value == nil else { return nil }
+            return { [weak self] in self?.renameSheetDevice.value = session.id }
+        case .signOut:
+            guard !session.isCurrent, availability(of: .removeOtherDevices) == .offered else { return nil }
+            switch signOutRoute(for: session.id) {
+            case .native: return { [weak self] in self?.askToSignOut(session.id, confirm: confirm) }
+            case .accountPage(let link): return { open(link.url) }
+            case .unknown, .unavailable: return nil
+            }
+        case .skipOld:
+            guard case .oldSessionOfThisMac = session.origin else { return nil }
+            return { [weak self] in self?.declineOldSessions() }
+        default:
+            return nil
+        }
+    }
+}
+
 /// Rename Device (3.24.3): a [C67] sheet with the name's field, focused and holding the device's name, the help line that
 /// device names are visible to people you talk to, Cancel and Save. Save sends the name and the sheet stays, busy, until
 /// the server answered: it closes once the name is saved and says why under the field when it was not, keeping what was
@@ -420,7 +475,10 @@ struct RenameDeviceSheet: View {
 
     /// The sheet.
     var body: some View {
-        FormSheet(SessionsCopy.renameTitle, close: close) {
+        FormSheet(SessionsCopy.renameTitle, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelDeviceRename, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.saveDeviceName, enabled: canSave, perform: save),
+        ]) {
             LabeledSheetField(SessionsCopy.nameField) {
                 PrefsTextField(
                     label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $name, focused: $focused, takesFocus: true,

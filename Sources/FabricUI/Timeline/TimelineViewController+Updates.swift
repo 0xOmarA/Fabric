@@ -186,6 +186,7 @@ extension TimelineViewController {
             model.followedLatestForSend()
         }
         applyingUpdate = false
+        applyUnreadKeyboardFocus()
         viewportChanged()
         onApplied()
     }

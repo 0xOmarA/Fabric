@@ -85,7 +85,7 @@ struct WindowShellTests {
         #expect(MainToolbar.identifiers(for: .hidden).isEmpty)
     }
 
-    /// The window's root is the field holding exactly the rail and the split view; the split's items are the list pane
+    /// The root field holds the rail, split view and keyboard resize handle. The split's items are the list pane
     /// (a plain item, never the system's sidebar, 260 pt by default, 200 to 420), the conversation card (at least 400 pt)
     /// and the right card (collapsed; at least 320 pt plus the trailing gutter), every one
     /// without a titlebar separator, and the divider takes no width. The right card's numbers: DESIGN.md 2.10,
@@ -107,9 +107,8 @@ struct WindowShellTests {
         let field = try #require(window.contentView as? FieldView)
 
         // Assert
-        #expect(field.subviews.count == 2)
-        #expect(field.subviews.first === controller.shell.rail)
-        #expect(field.subviews.last === split.view)
+        let shellViews: [NSView] = [controller.shell.rail, split.view, controller.shell.sidebarDivider]
+        #expect(field.subviews.map(ObjectIdentifier.init) == shellViews.map(ObjectIdentifier.init))
         #expect(split.splitViewItems.map(\.behavior) == [.default, .default, .default])
         #expect(split.listItem.canCollapse && split.listItem.canCollapseFromWindowResize)
         let listPane = split.listItem.viewController.view

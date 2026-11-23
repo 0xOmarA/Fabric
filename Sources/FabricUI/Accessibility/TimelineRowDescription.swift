@@ -3,6 +3,7 @@ package import FabricMedia
 package import FabricPresentation
 package import FabricRichText
 internal import FabricE2EE
+internal import FabricStore
 internal import FabricStrings
 internal import FabricTextLayout
 internal import FabricWork
@@ -482,51 +483,60 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
+        L10nResolver.main.render(titleKey, arguments: [])
+    }
+
+    /// The localized action identity shared by menus and shortcut settings.
+    var titleKey: L10nKey {
         switch self {
-        case .reply: L10n.actionReply()
-        case .react: L10n.actionReact()
-        case .viewReactions: L10n.actionViewReactions()
-        case .replyInThread: L10n.actionReplyInThread()
-        case .edit: L10n.actionEdit()
-        case .copy: L10n.actionCopy()
-        case .copyLink: L10n.actionCopyLink()
-        case .forward: L10n.actionsMenuForward()
-        case .pin: L10n.actionsMenuPin()
-        case .unpin: L10n.actionsMenuUnpin()
-        case .delete: L10n.actionDelete()
-        case .viewSource: L10n.actionViewSource()
-        case .report: L10n.messageMenuReport()
-        case .loadMissing: L10n.timelineGapLoad()
-        case .tryAgain: L10n.timelineFixTryAgain()
-        case .sendNow: L10n.timelineFixSendNow()
-        case .sendUnencrypted: L10n.timelineFixSendUnencrypted()
-        case .sendAsFile: L10n.timelineFixSendAsFile()
-        case .learnMore: L10n.timelineFixLearnMore()
-        case .contactAdministrator: L10n.timelineFixContactAdministrator()
-        case .contactServerSupport: L10n.menuContactServerSupport()
-        case .reviewDevices: L10n.timelineFixReviewDevices()
-        case .sendAnyway: L10n.timelineFixSendAnyway()
-        case .deleteUnsent: L10n.timelineFixDeleteMessage()
-        case .showMessage: L10n.timelineShowMessage()
-        case .openEncryptionSettings: L10n.timelineEncryptionSettings()
-        case .explainUnreadable: L10n.timelineUndecryptableWhy()
-        case .restoreFromRecoveryKey: L10n.timelineRestoreFromRecoveryKey()
-        case .importKeys: L10n.timelineImportKeys()
-        case .setUpRecovery: L10n.timelineSetUpRecovery()
-        case .verifyThisMac: L10n.timelineVerifyThisMac()
-        case .saveToFile: L10n.actionSaveToFile()
-        case .open: L10n.actionOpen()
-        case .cancelUpload: L10n.actionCancelUpload()
-        case .dismissNotice: L10n.timelineFixDismiss()
-        case .openInMaps: L10n.actionOpenInMaps()
-        case .endPoll: L10n.actionEndPoll()
-        case .pollDetails: L10n.actionPollDetails()
-        case .markUnreadFromHere: L10n.actionMarkUnreadFromHere()
+        case .reply: .actionReply
+        case .react: .actionReact
+        case .viewReactions: .actionViewReactions
+        case .replyInThread: .actionReplyInThread
+        case .edit: .actionEdit
+        case .copy: .actionCopy
+        case .copyLink: .actionCopyLink
+        case .forward: .actionsMenuForward
+        case .pin: .actionsMenuPin
+        case .unpin: .actionsMenuUnpin
+        case .delete: .actionDelete
+        case .viewSource: .actionViewSource
+        case .report: .messageMenuReport
+        case .loadMissing: .timelineFixTryAgain
+        case .tryAgain: .timelineFixTryAgain
+        case .sendNow: .timelineFixSendNow
+        case .sendUnencrypted: .timelineFixSendUnencrypted
+        case .sendAsFile: .timelineFixSendAsFile
+        case .learnMore: .timelineFixLearnMore
+        case .contactAdministrator: .timelineFixContactAdministrator
+        case .reviewDevices: .timelineFixReviewDevices
+        case .sendAnyway: .timelineFixSendAnyway
+        case .deleteUnsent: .timelineFixDeleteMessage
+        case .showMessage: .timelineShowMessage
+        case .openEncryptionSettings: .timelineEncryptionSettings
+        case .explainUnreadable: .timelineUndecryptableWhy
+        case .restoreFromRecoveryKey: .timelineRestoreFromRecoveryKey
+        case .importKeys: .timelineImportKeys
+        case .setUpRecovery: .timelineSetUpRecovery
+        case .verifyThisMac: .timelineVerifyThisMac
+        case .saveToFile: .actionSaveToFile
+        case .open: .actionOpen
+        case .cancelUpload: .actionCancelUpload
+        case .dismissNotice: .timelineFixDismiss
+        case .openInMaps: .actionOpenInMaps
+        case .endPoll: .actionEndPoll
+        case .pollDetails: .actionPollDetails
+        case .contactServerSupport: .menuContactServerSupport
+        case .markUnreadFromHere: .actionMarkUnreadFromHere
         }
     }
 
     /// `available(for:capabilities:room:forwarding:thread:)` with the parts of `context`.
     package static func available(for item: TimelineItem, in context: TimelineRowContext) -> [TimelineRowAction] {
+        if case .gap(let gap) = item.content {
+            // The gap's button, as the row shows it: Try Again after its own request failed in this process too.
+            return TimelineRowLines.gapOffersLoading(gap, context: context) ? [.loadMissing] : []
+        }
         let actions = available(
             for: item, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread,
             linkedRoom: context.linkedRoom, serverSupportAvailable: context.serverSupportAvailable)
@@ -666,8 +676,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .fromUnverifiedDevice:
             // Nothing that would read, answer, copy or show the hidden content: its source is its content.
             return [.showMessage, .copyLink]
-        case .gap:
-            return [.loadMissing]
+        case .gap(let gap):
+            // Try Again, only for a gap whose history failed to load; any other gap the app fills by itself.
+            return gap.fill == .retrying ? [.loadMissing] : []
         case .outgoing(let echo):
             // The echo's own fixes; a held reaction, edit or deletion of it offers its fixes on its line, not here.
             if let fixes = SendingFixes(

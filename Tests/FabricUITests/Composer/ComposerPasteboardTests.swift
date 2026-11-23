@@ -77,6 +77,48 @@ struct ComposerPasteboardTests {
         #expect(harness.actions.offeredFiles == [long])
     }
 
+    /// Command-V links selected text to a plain URL on a private pasteboard.
+    @Test func pastingURLLinksSelectedText() {
+        // Arrange
+        let pasteboard = TestPasteboard()
+        pasteboard.board.clearContents()
+        pasteboard.board.setString("https://example.org", forType: .string)
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.pasteboardForReading = { pasteboard.board }
+        keyboard.type("read this")
+        keyboard.select(NSRange(location: 5, length: 4))
+
+        // Act
+        let handled = keyboard.shortcut("v", keyCode: 9, [.command])
+
+        // Assert
+        #expect(handled)
+        #expect(keyboard.view.string == "read this")
+        #expect(keyboard.view.formatsCoveringSelection().contains(.link))
+        #expect(keyboard.sent.html?.contains("href=\"https://example.org\"") == true)
+    }
+
+    /// Slack's Paste and Match Style chord reads the plain text even when the private board contains HTML.
+    @Test func pasteAndMatchStyleUsesSlackKeys() {
+        // Arrange
+        let pasteboard = TestPasteboard()
+        pasteboard.board.clearContents()
+        pasteboard.board.setString("<strong>plain words</strong>", forType: .html)
+        pasteboard.board.setString("plain words", forType: .string)
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.pasteboardForReading = { pasteboard.board }
+
+        // Act
+        let handled = keyboard.shortcut("v", keyCode: 9, [.command, .shift])
+
+        // Assert
+        #expect(handled)
+        #expect(keyboard.document == RichDocument(blocks: [.paragraph([.text("plain words")])]))
+        #expect(keyboard.actions.htmlToParse.isEmpty)
+    }
+
     /// RTF is mapped onto the composer's subset: bold stays bold, fonts and colours go.
     @Test func rtfIsMappedOntoTheSubset() throws {
         // Arrange
