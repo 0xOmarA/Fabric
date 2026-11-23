@@ -47,6 +47,9 @@ struct SearchEscapeTranscriptTests {
         }
         search.page.choose(target)
         await open.scene.settle { open.session.shownRoom == open.rooms[resultRoom] && !controller.timeline.displayed.isEmpty }
+        #expect(
+            !controller.timeline.displayed.isEmpty,
+            "shown \(String(describing: open.session.shownRoom)), transcript of \(String(describing: controller.timeline.model?.room)) with \(controller.timeline.displayed.count) rows, cover \(controller.paneCurtainShows), pane hidden \(controller.pane.view.isHidden)")
         let popoverShown = search.page.popover != nil
 
         // Act
