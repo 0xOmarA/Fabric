@@ -261,8 +261,17 @@ def card_target(app: kit.App, row: Dict[str, Any], text: str) -> Optional[Dict[s
 
 
 def one_reply(node: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """`node` when its label gives the thread one reply ("1 reply", or the app's "1 replies in thread")."""
-    return node if node and re.search(r"\b1 repl", plain(node.get("description"))) else None
+    """`node` when its label gives the thread one reply, none of it new ("1 reply", or the app's "1 replies in
+    thread"): a thread the person does not follow, or one they have read (the owner's report R18, DESIGN.md "New
+    replies")."""
+    words = plain(node.get("description")) if node else ""
+    return node if re.search(r"\b1 repl", words) and not re.search(r"\bnew repl", words) else None
+
+
+def one_new_reply(node: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """`node` when its label says the thread has one reply the person has not read: "1 new reply", which a thread
+    they follow shows until they open it (the owner's report R18, DESIGN.md "New replies")."""
+    return node if node and re.search(r"\b1 new reply\b", plain(node.get("description"))) else None
 
 
 def say_replies(t: Row, app: kit.App) -> None:
@@ -343,13 +352,13 @@ def b6(t: Row) -> None:
     reply_b_text = f"bob in the thread {secrets.token_hex(3)}"
     reply_b = send_in_thread(bob, room, root_b, root_b, reply_b_text)
     try:
-        shown = t.wait("bob's root to read “1 reply” in the conversation",
-                       lambda: one_reply(message_row(app, root_b_text)), 30)
+        shown = t.wait("bob's root to read “1 new reply” in the conversation (alice follows the thread: she wrote its root)",
+                       lambda: one_new_reply(message_row(app, root_b_text)), 30)
     except kit.Fail:
         say_replies(t, app)
         raise
     t.note(f"bob's thread reply {reply_b} gave his root the label “{shown.get('description')}”")
-    bar = node_with(app, "1 repl", role="AXButton")
+    bar = node_with(app, "1 new repl", role="AXButton")
     t.note(f"the replies bar as a button of its own: {'“' + bar.get('description', '') + '”' if bar else 'not exposed'}")
     t.check(message_row(app, root_b_text) is not None and message_row(app, reply_b_text) is None,
             "the conversation shows bob's root and not his thread reply as a message of its own")
@@ -365,7 +374,7 @@ def b6(t: Row) -> None:
                         "header's Threads tab opens nothing")
         marked_before = False
     else:
-        if not re.search(r"\b1 repl", plain(listed["text"])):
+        if not re.search(r"\b1 (new )?repl", plain(listed["text"])):
             problems.append(f"the thread list's row for bob's thread gives no reply count of 1: “{listed['text']}”")
         if not any(root_a_text in r["text"] for r in thread_list_rows(app)):
             problems.append("the thread list does not list the thread alice started")
@@ -400,6 +409,13 @@ def b6(t: Row) -> None:
         problems.append(f"no read receipt of alice's covering bob's reply reached the server within 45 s of opening "
                         f"the thread (alice's receipts the server shows: {seen or 'none'}), with the copy's stand-in "
                         f"person attending its window")
+    try:
+        t.wait("bob's root to read “1 reply” again once alice has read his thread",
+               lambda: one_reply(message_row(app, root_b_text)), 30)
+    except kit.Fail:
+        row_b = message_row(app, root_b_text)
+        problems.append(f"bob's root still does not read “1 reply” after alice opened his thread: "
+                        f"“{plain(row_b.get('description')) if row_b else 'no row'}”")
     unread_after = thread_count(server_thread_unread(alice, room), root_b)
     t.note(f"the server counts {unread_after} unread notification(s) for alice in bob's thread after it was opened")
     if not (unread_before and unread_after == 0):
