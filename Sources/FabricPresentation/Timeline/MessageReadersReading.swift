@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricStore
 package import FabricSync
+internal import Foundation
 internal import os
 
 /// Who has read a message of one timeline (owner 2026-11-08: the Seen by row of the More actions menu; spec
