@@ -305,6 +305,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package private(set) var showsFirstRows = false
     /// Called once the list draws its model's first rows after `show` handed it a new model.
     package var firstRowsShown: () -> Void = {}
+    /// Called when the list's count of message rows (`messageRowCount`) goes from none to some or from some to none, and
+    /// once for the first rows after `show` handed it a new model, with the room and the count: the suite report's
+    /// measure of how long a conversation takes to show its messages and whether shown messages vanish.
+    package var messageRowsChanged: (RoomId, Int) -> Void = { _, _ in }
+    /// The count of message rows last passed to `messageRowsChanged` for the model shown; nil before its first.
+    private var reportedMessageRows: Int?
     /// The window edge whose button was pressed last, until the update that moves the window on keeps the reader's
     /// place by it (`restore`).
     var pressedEdge: WindowEdge?
@@ -595,6 +601,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             cancelInlineEditHeight()
             cancelInlineDeparture()
             resetStickyDate()
+            reportedMessageRows = nil
             showsFirstRows = false
             environment.media?.releaseAll()
             environment.inlineImages?.releaseAll()
@@ -867,6 +874,35 @@ package final class TimelineViewController: NSViewController, FrameClient {
         apply(target, context: context, width: width, model: model)
         if openingRoot == nil {
             noteFirstRows(of: model)
+        }
+        noteMessageRows(of: model)
+    }
+
+    /// Passes the count of message rows to `messageRowsChanged` when it crosses zero, or for the model's first rows.
+    private func noteMessageRows(of model: TimelineModel) {
+        let count = Self.messageRowCount(of: displayed)
+        let crossed: Bool =
+            switch reportedMessageRows {
+            case nil: count > 0
+            case let reported?: (reported == 0) != (count == 0)
+            }
+        guard crossed else {
+            return
+        }
+        reportedMessageRows = count
+        messageRowsChanged(model.room, count)
+    }
+
+    /// The rows of `items` that show a message: text, media, a location, a poll, a call, a removed message or one that
+    /// cannot be read yet.
+    static func messageRowCount(of items: [TimelineItem]) -> Int {
+        items.reduce(0) { count, item in
+            switch item.content {
+            case .message, .media, .location, .poll, .call, .redacted, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice, .outgoing:
+                count + 1
+            case .windowEdge, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
+                count
+            }
         }
     }
 

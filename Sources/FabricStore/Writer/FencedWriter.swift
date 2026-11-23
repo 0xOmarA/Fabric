@@ -22,6 +22,8 @@ package actor FencedWriter {
     package nonisolated let generation: OwnershipGeneration
     /// The writer's queue (see `StoreExecutors.swift`).
     nonisolated let queue: StoreQueue
+    /// Live commits ahead of background history (`WriteUrgency`).
+    package nonisolated let urgency = WriteUrgency()
     /// The writer connection.
     private let connection: SQLiteConnection
     /// The lease's lock as a grant to write the store: the checkpoint connections open under it, so none opens once the

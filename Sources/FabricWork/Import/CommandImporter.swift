@@ -246,6 +246,9 @@ package actor CommandImporter {
         let build = build
         let trace = TraceID.random()
         let wallNow = wallClock.reading()
+        // A person's send or action goes before queued history pages (`WriteUrgency`).
+        let urgent = writer.urgency.begin()
+        defer { urgent.end() }
         return try await writer.write(.commandImport(trace), context: context.context(on: time)) { txn throws(StoreFailure) in
             var tombstoned = Set(try txn.query(TombstoneQuery.all, NoBindings()))
             for target in withdrawing where !tombstoned.contains(target.bytes) {

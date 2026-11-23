@@ -68,10 +68,14 @@ package struct PageExchange: Sendable {
         return ReceivedPage(plan: plan, response: received.value, receivedAt: received.receivedAt)
     }
 
-    /// Commits a received page in its own transaction with origin `.pagination(trace, purpose)`.
+    /// Commits a received page in its own transaction with origin `.pagination(trace, purpose)`; a page of the background
+    /// history sync (`searchBackfill`) first lets an announced live commit go (`WriteUrgency`).
     func commit(_ page: ReceivedPage, used: [PaginationToken], purpose: PaginationPurpose, trace: TraceID) async throws(StoreFailure)
         -> PageCommit
     {
+        if case .searchBackfill = purpose {
+            await writer.urgency.yield()
+        }
         let context = CommitContext(attention: .none, now: now, receivedAt: page.receivedAt)
         return try await writer.write(.pagination(trace, purpose), context: context) { txn throws(StoreFailure) in
             try record(page, used: used, trace: trace, in: &txn)
