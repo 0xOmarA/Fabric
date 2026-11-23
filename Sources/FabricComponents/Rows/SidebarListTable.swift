@@ -195,8 +195,10 @@ open class SidebarListTable: NSTableView {
     public override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
         if accepted {
-            let type = NSApplication.shared.currentEvent?.type
-            focusedByPointer = type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown
+            let pointer: Set<NSEvent.EventType> = [
+                .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp,
+            ]
+            focusedByPointer = NSApplication.shared.currentEvent.map { pointer.contains($0.type) } ?? false
             hasKeyboardFocus = true
             onFocusChanged(true)
         }
