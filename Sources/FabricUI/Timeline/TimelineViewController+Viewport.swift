@@ -126,9 +126,11 @@ extension TimelineViewController {
 
     /// Fills `gap` through the account's pagination controller for a reader going `reading`, one request at a time (a
     /// thread's gap through `/relations`, DC 8.5); the pages arrive as commits and the window updates through the model
-    /// like any other change, keeping the row the reader reads where it was.
-    func requestGap(_ gap: HistoryGap, reading: ReadingDirection = .up, retrying: Bool = false) {
-        guard let model, let history, !gapRequests.values.contains(where: { if case .loading = $0 { true } else { false } }),
+    /// like any other change, keeping the row the reader reads where it was. A gap the person `pressed` is asked for
+    /// even while another gap of the window loads (the controller pages a room's gaps one after another): a press never
+    /// does nothing (the owner's report of 2026-11-22).
+    func requestGap(_ gap: HistoryGap, reading: ReadingDirection = .up, retrying: Bool = false, pressed: Bool = false) {
+        guard let model, let history, pressed || !gapRequests.values.contains(where: { if case .loading = $0 { true } else { false } }),
             gapRequests[gap] == nil, let target = try? VisibleItemTarget(TimelineModel.pageTarget)
         else {
             return
@@ -300,7 +302,7 @@ extension TimelineViewController: TimelineRowHandling {
             case .loading, .none:
                 retrying = gap.fill == .retrying
             }
-            requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying)
+            requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying, pressed: true)
         case .pollDetails:
             // The window opens the popover, springing from the poll's answers.
             let row = shownRowView(of: item.id) as? TimelineRowView
