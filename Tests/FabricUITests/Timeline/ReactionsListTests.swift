@@ -115,6 +115,39 @@ struct ReactionsListTests {
         #expect(anchor === row.pills, "the list springs from \(String(describing: anchor))")
     }
 
+    /// C-415: View reactions on a message scrolled out of view brings it into view first and the list springs from its
+    /// pills, which the list fits beside inside the window; from the whole list it would have no room and never open.
+    @Test func viewReactionsOnAMessageOutOfViewBringsItIntoView() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Reactions", members: [ListsStore.alice, ListsStore.bob])
+        let later = (1...40).map { n in
+            ListsMessage("$later-\(n)", in: Self.room, from: ListsStore.bob, body: "later note \(n)", at: 1_700_000_200_000 + Int64(n) * 1_000)
+        }
+        try await store.sync(Self.events() + later)
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        await window.run { model.backward == .idle && window.scheduler.state == .paused }
+        _ = MessageContextMenuTests.hostInTheMainWindowsField(window)
+        window.layout()
+        let presented = PresentedReactions()
+        window.timeline.presentReactions = presented.record
+        let item = try #require(TimelineItem.row(.item(.event(try EventId("$message"))), in: window.timeline.displayed))
+        let index = try #require(window.timeline.displayed.firstIndex { $0.id == item.id })
+        let hiddenBefore = !window.timeline.scrollView.contentView.documentVisibleRect.intersects(window.timeline.table.rect(ofRow: index))
+
+        // Act
+        window.timeline.perform(.viewReactions, on: item)
+        let row = window.timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
+        let anchor = presented.anchor
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(hiddenBefore)
+        #expect(row != nil && anchor === row?.pills, "the list springs from \(String(describing: anchor))")
+    }
+
     /// VoiceOver reaches the same list without a pointer: each pill's View Reactions action opens it from the pills.
     @Test func aPillsAccessibilityActionOpensTheList() async throws {
         // Arrange
