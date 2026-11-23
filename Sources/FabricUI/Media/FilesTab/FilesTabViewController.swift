@@ -263,6 +263,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Draws the model's content: the items, the count, the footer and the state.
     private func redraw() {
         let content = model.content
+        let selected = grid.selectionIndexPaths.first.map(\.item).flatMap { shownEntries.indices.contains($0) ? shownEntries[$0].id : nil }
         shownEntries = content.entries
         entries = Dictionary(content.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         standIns = standIns.filter { id, element in entries[id] == element.entry }
@@ -270,6 +271,13 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         snapshot.appendSections([0])
         snapshot.appendItems(content.entries.map(\.id))
         dataSource?.apply(snapshot, animatingDifferences: false)
+        // The selected file stays selected through a redraw, where it is still listed (the keyboard's place, rule 4).
+        if let selected, let index = content.entries.firstIndex(where: { $0.id == selected }) {
+            let path = IndexPath(item: index, section: 0)
+            if grid.selectionIndexPaths != [path] {
+                grid.selectionIndexPaths = [path]
+            }
+        }
         countLabel.stringValue = count(content)
         let footer = FilesTabFooter(content: content, backward: model.backward)
         if openingMoved(after: FilesTabState(content: content, footer: footer, loadingShown: loadingShown)) {
@@ -587,6 +595,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                 menu.addItem(share)
             }
             let item = NSMenuItem(title: action.name, action: #selector(mediaMenuChosen(_:)), keyEquivalent: "")
+            if let command = SearchCallFileShortcuts.fileActions.first(where: { $0.1 == action })?.0 {
+                ShortcutBindings.shared.showKey(for: command, in: item)
+            }
             item.target = self
             item.representedObject = FilesMenuPick(entry: entry, action: action)
             if action.usesOriginal { original.apply(to: item) }
@@ -788,6 +799,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         let menu = NSMenu()
         for filter in FilesTabVisualFilter.allCases {
             let item = NSMenuItem(title: filter.label, action: #selector(filterChosen(_:)), keyEquivalent: "")
+            if let command = SearchCallFileShortcuts.fileFilters.first(where: { $0.1 == filter })?.0 {
+                ShortcutBindings.shared.showKey(for: command, in: item)
+            }
             item.target = self
             item.representedObject = FilesTabVisualFilter.allCases.firstIndex(of: filter)
             item.state = filter == visualFilter ? .on : .off
@@ -812,6 +826,62 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Asks the model to look through older messages.
     @objc private func loadOlder() {
         model.loadOlder()
+    }
+
+    /// Gives the tab's controls shortcuts while the tab is displayed.
+    package func installShortcuts(in window: ShellWindow) {
+        let shortcuts = window.shortcuts
+        let inTab = { [weak self, weak window] in
+            guard let self, let window else { return false }
+            return FormKit.window(of: self.view) === window && !self.view.isHiddenOrHasHiddenAncestor && MediaViewer.showing(in: window) == nil
+        }
+        for (command, segment) in SearchCallFileShortcuts.fileSegments {
+            shortcuts.register(command, isInScope: inTab, isEnabled: { [weak self] in self?.segment != segment },
+                               perform: { [weak self] in self?.choose(segment) })
+        }
+        for (command, filter) in SearchCallFileShortcuts.fileFilters {
+            shortcuts.register(command, isInScope: inTab, isEnabled: { [weak self] in self?.segment == .photosAndVideos },
+                               perform: { [weak self] in self?.choose(filter) })
+        }
+        for (command, action) in SearchCallFileShortcuts.fileActions {
+            shortcuts.register(command, isInScope: inTab, isEnabled: { [weak self] in
+                guard let self, let entry = self.selectedEntry else { return false }
+                return self.menuActions(for: entry).contains(action)
+            }, perform: { [weak self] in
+                guard let self, let entry = self.selectedEntry else { return }
+                self.perform(action, on: entry)
+            })
+        }
+        shortcuts.register(SearchCallFileShortcuts.fileMoreActions, isInScope: inTab,
+                           isEnabled: { [weak self] in self?.selectedEntry != nil }, perform: { [weak self] in
+            guard let self, let entry = selectedEntry else { return }
+            perform(.more, on: entry, from: gridArea)
+        })
+        shortcuts.register(SearchCallFileShortcuts.shareFile, isInScope: inTab, isEnabled: { [weak self] in
+            guard let self, let entry = selectedEntry else { return false }
+            return actions.shareItem(entry)?.submenu != nil
+        }, perform: { [weak self] in
+            guard let self, let entry = selectedEntry, let menu = actions.shareItem(entry)?.submenu else { return }
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: gridArea.bounds.maxY), in: gridArea)
+        })
+        shortcuts.register(SearchCallFileShortcuts.openFile, isInScope: inTab, isEnabled: { [weak self] in self?.selectedEntry != nil },
+                           perform: { [weak self] in self?.openSelection() })
+        shortcuts.register(SearchCallFileShortcuts.loadOlderFiles, isInScope: inTab, isEnabled: { [weak self] in self?.olderButton.isHidden == false },
+                           perform: { [weak self] in self?.loadOlder() })
+        shortcuts.register(SearchCallFileShortcuts.fileFilterMenu, isInScope: inTab, isEnabled: { [weak self] in self?.filterButton.isHidden == false },
+                           perform: { [weak self] in self?.showFilterMenu() })
+        shortcuts.register(SearchCallFileShortcuts.retryFiles, isInScope: inTab, isEnabled: { [weak self] in
+            if case .failed? = self?.model.content { return true }
+            return false
+        }, perform: { [weak self] in self?.model.refresh() })
+    }
+
+    /// The selected item whose context menu would be offered now.
+    private var selectedEntry: GalleryEntry? {
+        guard let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index) else {
+            return nil
+        }
+        return shownEntries[index]
     }
 
     /// Opens the selected item.

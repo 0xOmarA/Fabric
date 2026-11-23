@@ -45,25 +45,34 @@ package struct ToDeviceOutbox: Sendable {
     /// Queues plaintext `messages` of `type`; returns the intent IDs in order.
     @discardableResult
     package func sendPlaintext(
-        type: EventType, messages: [PlaintextToDevice], dependencies: [IntentDependency] = [], in txn: inout WriteTransaction
+        type: EventType, messages: [PlaintextToDevice], dependencies: [IntentDependency] = [], ordering: [UInt8] = [],
+        in txn: inout WriteTransaction
     ) throws(StoreFailure) -> [IntentID] {
         let largest = messages.map { $0.content.encoded().count + 200 }.max() ?? 1
         let size = max(1, min(Self.devicesPerRequest, Self.bytesPerRequest / largest))
         return try chunks(messages, size: size).map { chunk throws(StoreFailure) in
-            try insert(.plaintext(type: type, messages: chunk), dependencies: dependencies, in: &txn)
+            try insert(.plaintext(type: type, messages: chunk), dependencies: dependencies, ordering: ordering, in: &txn)
         }
     }
 
-    /// Inserts one intent whose ID is its batch.
+    /// The live intents whose idempotency key starts with the ordering prefix `ordering` (`sendPlaintext`'s), oldest
+    /// first: the messages of one ordered conversation (a verification flow) that have not left yet.
+    package static func liveSends(ordering: [UInt8], in txn: borrowing WriteTransaction) throws(StoreFailure) -> [IntentID] {
+        let prefix = IdempotencyKey(kind: SendToDeviceKind.id, natural: ordering).bytes
+        return try txn.query(OrderedSendsQuery.live, Parameters(Int64(prefix.count), prefix)).map(\.id)
+    }
+
+    /// Inserts one intent whose ID is its batch; its idempotency key is `ordering` followed by its ID, so
+    /// `liveSends(ordering:in:)` finds it while it is live.
     private func insert(
-        _ message: ToDeviceMessage, dependencies: [IntentDependency], in txn: inout WriteTransaction
+        _ message: ToDeviceMessage, dependencies: [IntentDependency], ordering: [UInt8] = [], in txn: inout WriteTransaction
     ) throws(StoreFailure) -> IntentID {
         let id = IntentID.random()
         let trace = TraceID.random()
         _ = try creator.insert(
             NewIntent<SendToDeviceKind>(
                 id: id, payload: SendToDevicePayload(batch: id, trace: trace, message: message, stage: .planned),
-                key: IdempotencyKey(kind: SendToDeviceKind.id, natural: id.bytes), source: .internalWork,
+                key: IdempotencyKey(kind: SendToDeviceKind.id, natural: ordering + id.bytes), source: .internalWork,
                 dependencies: dependencies, trace: trace),
             in: &txn)
         return id
@@ -73,4 +82,27 @@ package struct ToDeviceOutbox: Sendable {
     private func chunks<Item>(_ items: [Item], size: Int) -> [[Item]] {
         stride(from: 0, to: items.count, by: size).map { Array(items[$0..<min($0 + size, items.count)]) }
     }
+}
+
+/// The live to-device intents whose idempotency key starts with a prefix, oldest first.
+private enum OrderedSendsQuery: StoreQuery {
+    /// Pending, awaiting observation or parked.
+    case live
+
+    /// The prefix's length and bytes.
+    typealias Bindings = Parameters<Int64, [UInt8]>
+    /// One header.
+    typealias Row = IntentHeader
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
+               park_reason, terminal_reason, created_commit, trace
+        FROM intent WHERE substr(idempotency_key, 1, ?1) = ?2 AND state IN (1, 2, 3) ORDER BY created_commit, intent_id
+        """
+    }
+
+    /// `work`, whose table it reads.
+    var module: SchemaModuleID { WorkModule.id }
 }

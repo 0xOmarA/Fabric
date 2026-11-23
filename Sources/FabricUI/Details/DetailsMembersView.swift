@@ -893,10 +893,9 @@ final class DetailsMemberCell: NSView {
 /// height centred on the field, the placeholder in `bodyText` at 85 percent (Slack's measures #3B3B3B at its darkest,
 /// darker than `metaText`) and the typed text in `bodyText`.
 package final class DetailsFindField: MemberLookupField {
-    /// Gives the kit field the native searching cell and the details palette.
+    /// Gives the kit field its lookup cell and the details palette.
     package init() {
-        let searchCell = DetailsFindFieldCell(textCell: "")
-        super.init(editorFont: DetailsType.row, editorCell: searchCell, palette: { native in
+        super.init(editorFont: DetailsType.row, palette: { native in
             let appearance = DesignAppearance(native)
             let ink = FabricColor.resolved(.bodyText, in: appearance)
             return MemberLookupField.Palette(
@@ -906,7 +905,6 @@ package final class DetailsFindField: MemberLookupField {
         }) { ink in
             FabricSymbol.image(SymbolUse(.magnifyingglass, DetailsHeaderTokens.membersSearchGlyph)).map { BandSearchField.tinted($0, ink) }
         }
-        searchCell.field = self
         identifier = NSUserInterfaceItemIdentifier("fabric.details.findMembers")
     }
 
@@ -914,33 +912,3 @@ package final class DetailsFindField: MemberLookupField {
     package required init?(coder: NSCoder) { nil }
 }
 
-/// The find field's cell: the text after the magnifier, one line high and centred, and no search button.
-final class DetailsFindFieldCell: AccessibleSearchFieldCell {
-    /// The text between the glyph and the cancel button.
-    override func searchTextRect(forBounds rect: NSRect) -> NSRect {
-        let font = font ?? DetailsType.row
-        let line = (font.ascender - font.descender + font.leading).rounded(.up)
-        return MemberLookupFieldMetrics.editorFrame(in: rect, lineHeight: line, cancel: cancelButtonRect(forBounds: rect))
-    }
-
-    /// The editor of a click sits where the placeholder is drawn.
-    override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
-        super.edit(withFrame: searchTextRect(forBounds: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, event: event)
-    }
-
-    /// The editor of focus moved into the field sits where the placeholder is drawn.
-    override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
-        super.select(
-            withFrame: searchTextRect(forBounds: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
-    }
-
-    /// No search button: the field draws the glyph.
-    override func searchButtonRect(forBounds rect: NSRect) -> NSRect {
-        .zero
-    }
-
-    /// The cancel button, 16 pt, 10 pt from the trailing edge.
-    override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
-        MemberLookupFieldMetrics.cancelFrame(in: rect)
-    }
-}

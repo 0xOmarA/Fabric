@@ -55,6 +55,22 @@ package enum SetupEditorLine {
         return (height(of: font) / 2 + font.ascender - font.capHeight / 2) / 2
     }
 
+    /// The top, on the 2× pixel grid, of a line of `font` whose capitals and insertion point belong in the middle of a
+    /// box whose middle is `middle`: of the two grid positions around the exact one (`centre(of:secure:)`), the one
+    /// that keeps the farther of the two from `middle` nearer, so neither strays half a point; for a secure field the
+    /// bullets' middle, half the x-height above the baseline, takes the capitals' place.
+    package static func top(of font: NSFont, secure: Bool, middle: CGFloat) -> CGFloat {
+        let exact = middle - centre(of: font, secure: secure)
+        let baseline = measure.defaultBaselineOffset(for: font)
+        let capitals = secure ? baseline - font.xHeight / 2 : baseline - font.capHeight / 2
+        let caret = height(of: font) / 2
+        let candidates = [(exact * 2).rounded(.down) / 2, (exact * 2).rounded(.up) / 2]
+        return candidates.min { first, second in
+            let worst = { (top: CGFloat) in max(abs(top + capitals - middle), abs(top + caret - middle)) }
+            return worst(first) < worst(second)
+        } ?? halfPoint(exact)
+    }
+
     /// Aligns a frame to the 2× pixel grid.
     package static func halfPoint(_ value: CGFloat) -> CGFloat {
         (value * 2).rounded() / 2

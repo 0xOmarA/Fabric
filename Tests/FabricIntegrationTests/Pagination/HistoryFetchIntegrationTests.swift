@@ -489,18 +489,74 @@ struct HistoryFetchIntegrationTests {
         }
     }
 
+    /// People: once every conversation has its recent messages, the sync asks for the whole member list of conversations
+    /// whose list is partial (marked so here, as a lazily loaded large room's is), at most two at a time, and never before
+    /// the recent pages (five rooms, so some pages start after others ended); a room asked is not asked again, and the
+    /// next rooms follow once the first asks are no longer new. Fails if members were asked before the recent tier ended,
+    /// more than two at once, or a room twice.
+    @Test func memberListsFollowTheRecentPagesTwoAtATime() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            var rooms: [RoomId] = []
+            for name in ["People One", "People Two", "People Three", "People Four", "People Five"] {
+                let room = try await fixture.sharedRoom(name: name)
+                try await fixture.bobSends(30, prefix: name, in: room)
+                rooms.append(room)
+            }
+            try await fixture.syncer.sync(limit: 5)
+            let marked = rooms
+            try await fixture.write { txn throws(StoreFailure) in
+                for room in marked {
+                    if case .interned(let nid) = try txn.lookup(room) {
+                        try txn.execute(PartialMembersWrite.mark, nid, effect: .bookkeeping)
+                    }
+                }
+            }
+            let partial = try await fixture.read { snapshot throws(StoreFailure) in try HistoryMemberPlan.read(in: snapshot) }.partial
+            let log = Shared<[String]>([])
+            let controller = fixture.controller
+            let fetch = HistoryFetch(
+                parts: Self.parts(
+                    fixture,
+                    paging: { demand in
+                        if case .historyFetch(let room) = demand {
+                            log.withLock { $0.append("page \(room.rawValue)") }
+                        }
+                        return await controller.paginate(demand)
+                    },
+                    loadMembers: { room in log.withLock { $0.append("members \(room.rawValue)") } }))
+
+            // Act
+            _ = try await Self.drainToEnd(fetch, fixture)
+            let first = log.withLock { $0 }
+            await fixture.net.advance(by: .seconds(6), step: .seconds(1))
+            _ = try await Self.drainToEnd(fetch, fixture)
+            let second = log.withLock { $0 }
+            let firstMembers = first.filter { $0.hasPrefix("members ") }
+            let lastPage = first.lastIndex { $0.hasPrefix("page ") } ?? -1
+            let firstAsk = first.firstIndex { $0.hasPrefix("members ") } ?? -1
+            let allMembers = second.filter { $0.hasPrefix("members ") }
+
+            // Assert
+            #expect(Set(partial) == Set(rooms))
+            #expect(firstMembers.count == 2, "\(first)")
+            #expect(firstAsk > lastPage, "\(first)")
+            #expect(allMembers.count == 4 && Set(allMembers).count == 4, "\(second)")
+        }
+    }
+
     // MARK: - Support
 
     /// The fetch's parts over the fixture: its readers, the controller (or `paging`), a Mac on mains, a disk (unknown free
     /// space unless given), the manual clocks.
     static func parts(
         _ fixture: HistoryFixture, board: HistorySyncBoard? = nil, disk: any HistoryFetchDisk = FixedDisk(free: nil),
-        paging: (@Sendable (PaginationDemand) async -> PaginationResult?)? = nil
+        paging: (@Sendable (PaginationDemand) async -> PaginationResult?)? = nil, loadMembers: (@Sendable (RoomId) async -> Void)? = nil
     ) -> HistoryFetchParts {
         let controller = fixture.controller
         return HistoryFetchParts(
             readers: fixture.readers, paging: paging ?? { await controller.paginate($0) }, power: MainsPower(), disk: disk, time: fixture.time,
-            board: board)
+            board: board, loadMembers: loadMembers)
     }
 
     /// Runs `fetch.drain()` as a tracked root, moving the clocks a page's pace at a time until it returns.
@@ -631,6 +687,21 @@ private enum EvictionGapWrite: StoreStatement {
     var sql: StaticString {
         "UPDATE timeline_gap SET cause = 6 WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1)"
     }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Marks a room's member list partial, not loaded yet (`member_coverage` 1, `UnknownReason.notYetLoaded`), as a lazily
+/// loaded large room's is after its first sync.
+private enum PartialMembersWrite: StoreStatement {
+    /// The update.
+    case mark
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }

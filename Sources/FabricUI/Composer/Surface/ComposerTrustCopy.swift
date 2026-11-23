@@ -8,6 +8,8 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
     package let sentence: String
     /// Whether Review Devices… is offered (someone's identity changed).
     package let offersReview: Bool
+    /// Whether Verify This Mac… is offered (this Mac is not verified, so some people's clients hide what is sent here).
+    package let offersVerifyThisMac: Bool
     /// Whether the person can close the row: the one line about devices their owners have not verified. A changed
     /// identity and devices Fabric could not get keep their rows.
     package let closable: Bool
@@ -18,7 +20,11 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
     /// The people Show Devices… lists: those with devices they have not verified; empty for the other rows.
     package let showsPeople: [UserId]
 
-    /// The words of `trust`: a changed identity first, since it holds the user's messages; then devices Fabric could not
+    /// What a close of the line about this Mac covers: no device of anyone's, this Mac's line itself.
+    package static let thisMacCover = "this-mac"
+
+    /// The words of `trust`: a changed identity first, since it holds the user's messages; then this Mac not verified, which
+    /// keeps what is sent here from everyone whose client hides messages from unverified devices; then devices Fabric could not
     /// get, which may miss what is sent; then devices their owner has not verified; then devices whose keys failed the check,
     /// which only their owner can fix; nil when it is quiet.
     package init?(_ trust: ConversationTrust) {
@@ -29,9 +35,23 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
             default: sentence = L10n.composerTrustIdentityChangedMany(count: trust.changed.count)
             }
             offersReview = true
+            offersVerifyThisMac = false
             closable = false
             help = nil
             covers = []
+            showsPeople = []
+            return
+        }
+        if trust.thisMacUnverified {
+            // Every person here whose client follows the specification hides what is sent from this Mac until it is
+            // verified (`end_to_end_encryption.md` lines 68 to 71). Closing it lasts until the next launch only, in every
+            // conversation (the lead's decision of 2026-11-22).
+            sentence = L10n.composerTrustThisMacUnverified()
+            offersReview = false
+            offersVerifyThisMac = true
+            closable = true
+            help = L10n.composerTrustThisMacUnverifiedHelp()
+            covers = [Self.thisMacCover]
             showsPeople = []
             return
         }
@@ -42,6 +62,7 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
             default: sentence = L10n.composerTrustUnreadDevicesMany(count: trust.unreadDevices.count)
             }
             offersReview = false
+            offersVerifyThisMac = false
             closable = false
             help = nil
             covers = []
@@ -61,6 +82,7 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
             // Only the other person can fix it (by signing in again on that device), and closing the line would hide devices
             // that cannot read.
             offersReview = false
+            offersVerifyThisMac = false
             closable = false
             help = nil
             covers = []
@@ -75,6 +97,7 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
         default: sentence = L10n.composerTrustUnsignedMany(first: first.name, second: trust.unsigned[1].name, count: trust.unsigned.count - 2)
         }
         offersReview = false
+        offersVerifyThisMac = false
         closable = true
         help = L10n.composerTrustUnsignedHelp()
         covers = Set(trust.unsigned.flatMap { owner in owner.deviceIDs.map { "\(owner.user.rawValue)|\($0.rawValue)" } })

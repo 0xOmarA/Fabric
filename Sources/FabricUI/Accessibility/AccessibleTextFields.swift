@@ -57,6 +57,11 @@ package class AccessibleSecureField: AccessibleSecureFieldView {
 package class AccessibleSecureFieldCell: SecureEntryCell {
     /// Keeps diagnostics in the application's structured log.
     override package func record(_ event: SecureEntryEvent, by route: ClientTextRoute) {
+        Self.log(event, by: route)
+    }
+
+    /// Writes a client's typing route and disposition to the application's log, never the text.
+    package static func log(_ event: SecureEntryEvent, by route: ClientTextRoute) {
         switch event {
         case .missingField:
             Log.ui.notice("secure field: a client's text came by \(cases: route) to a cell without its field")

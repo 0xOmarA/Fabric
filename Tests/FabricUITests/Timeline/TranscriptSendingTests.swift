@@ -72,6 +72,8 @@ struct TranscriptSendingTests {
             ])
         #expect(fixes[0].reasons == ["Your server didn't respond, so this message wasn't sent."])
         #expect(fixes[1].reasons == ["You are not allowed to do that here."])
+        let unknown = try #require(SendingFixes(try Self.echoItem("unknown", phase: .failed(.rejected(try ErrorCode("M_UNKNOWN")))), server: "example.org"))
+        #expect(unknown.inline == .tryAgain && unknown.actions.first == .tryAgain)
         let refused = try Self.echoItem("refused", phase: phases[1])
         #expect(SendingState(refused) == .failure("Not delivered · You are not allowed to do that here."))
         #expect(fixes[2].reasons.map(Self.withoutIsolates) == ["You've reached a limit on your account at example.org.", "Your server says this limit can be raised."])
@@ -294,28 +296,37 @@ struct TranscriptSendingTests {
         #expect(fixColours == [FabricColor.color(.link), FabricColor.color(.link)])
     }
 
-    /// The gap row's four states: ready offers "Load missing messages" as a button; loading spins its spinner beside
-    /// "Loading messages…" and offers nothing; offline says so without a button or spinner; failed offers to try again.
-    @Test func gapRowShowsItsFourStates() throws {
+    /// The gap row's states (owner 2026-11-22: nobody is asked to load missing messages): a gap nothing failed on spins
+    /// beside "Loading messages…" and offers no button, before its request starts as while it loads, since the app fills
+    /// it by itself; offline says so without a button or spinner; a gap whose request failed, in this process or as
+    /// stored, offers Try Again. Fails if an idle gap offered a button (the old "Load missing messages") or a failed one
+    /// offered none.
+    @Test func gapRowShowsItsStates() throws {
         // Arrange
         let gap = HistoryGap.room(try GapID(7))
         let row = TimelineItem(id: .item(.gap(try GapID(7))), content: .gap(GapItem(gap: gap, fill: .idle)))
-        let contexts = [
-            TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Self.locale),
-            TimelineRowContext(backward: .idle, gaps: [gap: .loading(gap)], freshness: .live, names: NoMentionNames(), locale: Self.locale),
-            TimelineRowContext(backward: .idle, freshness: .offline, names: NoMentionNames(), locale: Self.locale),
-            TimelineRowContext(backward: .idle, gaps: [gap: .failing(gap, .connectivity)], freshness: .live, names: NoMentionNames(), locale: Self.locale),
+        let stored = TimelineItem(id: .item(.gap(try GapID(7))), content: .gap(GapItem(gap: gap, fill: .retrying)))
+        let live = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Self.locale)
+        let shownRows = [
+            (row, live),
+            (row, TimelineRowContext(backward: .idle, gaps: [gap: .loading(gap)], freshness: .live, names: NoMentionNames(), locale: Self.locale)),
+            (row, TimelineRowContext(backward: .idle, freshness: .offline, names: NoMentionNames(), locale: Self.locale)),
+            (row, TimelineRowContext(backward: .idle, gaps: [gap: .failing(gap, .connectivity)], freshness: .live, names: NoMentionNames(), locale: Self.locale)),
+            (stored, live),
         ]
 
         // Act
-        let views = contexts.map { Self.rowView(showing: row, context: $0) }
+        let views = shownRows.map { Self.rowView(showing: $0.0, context: $0.1) }
         let shown = views.map { view in (button: view.gapButtonTitle, line: view.drawnLines.first { $0.style == .summary }?.text, spins: view.gapSpinnerSpins) }
+        let actions = shownRows.map { TimelineRowAction.available(for: $0.0, in: $0.1) }
 
         // Assert
-        #expect(shown[0].button == "Load missing messages" && shown[0].line == nil && !shown[0].spins)
+        #expect(shown[0].button == nil && shown[0].line == "Loading messages…" && shown[0].spins)
         #expect(shown[1].button == nil && shown[1].line == "Loading messages…" && shown[1].spins)
         #expect(shown[2].button == nil && shown[2].line == "Offline" && !shown[2].spins)
         #expect(shown[3].button == "Try Again" && shown[3].line == "Couldn't load messages." && !shown[3].spins)
+        #expect(shown[4].button == "Try Again" && shown[4].line == "Couldn't load messages." && !shown[4].spins)
+        #expect(actions == [[], [], [], [.loadMissing], [.loadMissing]])
     }
 
     /// While the New line is above the visible rows, the unread pill counts the messages after it, and it goes for good

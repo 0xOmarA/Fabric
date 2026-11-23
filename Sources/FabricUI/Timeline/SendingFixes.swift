@@ -62,7 +62,10 @@ nonisolated package struct SendingFixes: Equatable {
             let review: [TimelineRowAction] = echo.heldBy.isEmpty ? [] : [.reviewDevices]
             self.init(reasons: [Self.held(by: echo.heldBy)], fixes: review, then: [.sendAnyway, .deleteUnsent])
         case .failed(.rejected(let code)):
-            self.init(reasons: [Self.refusalReason(code)], fixes: [], then: [.deleteUnsent] + copy)
+            // Sending again cannot pass a refusal that judged the message itself (C-401); any other refusal, an
+            // M_UNKNOWN or a code Fabric does not know, may pass on a retry and keeps Try Again first (owner row A17).
+            let retry: [TimelineRowAction] = Self.refusalIsDefinitive(code) ? [] : [.tryAgain]
+            self.init(reasons: [Self.refusalReason(code)], fixes: retry, then: [.deleteUnsent] + copy)
         case .failed(.userLimited(let limit)):
             let raisable = limit.upgrade == .raisable ? [L10n.timelineReasonUserLimitRaisable()] : []
             let learnMore: [TimelineRowAction] = Self.learnMoreURL(of: echo) == nil ? [] : [.learnMore]
@@ -115,6 +118,15 @@ nonisolated package struct SendingFixes: Equatable {
             self.init(reasons: [title, text], fixes: [.dismissNotice], then: [])
         case .sent:
             return nil
+        }
+    }
+
+    /// Whether the server's refusal judged the message itself, so the same send can never pass: not allowed here, too
+    /// large, or malformed. Unknown and unrecognized codes are not definitive.
+    static func refusalIsDefinitive(_ code: ErrorCode) -> Bool {
+        switch MatrixErrorKind.payloadFree(code: code.rawValue) ?? .unrecognizedCode(code) {
+        case .forbidden, .guestAccessForbidden, .tooLarge, .badJson, .notJson, .invalidParam, .missingParam, .unsupportedRoomVersion: true
+        default: false
         }
     }
 

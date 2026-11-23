@@ -197,6 +197,23 @@ struct StoragePane: View {
     var confirm: PresentSettingsConfirmation = { _, answer in answer(false) }
     /// The photo address and media source, scoped to each account.
     var picture: (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
+    /// The damaged-file button taking the keyboard, if any.
+    @FocusState private var focusedButton: FileButton?
+
+    /// The two controls on a damaged file's row.
+    private enum FileButton: Hashable {
+        /// The file whose drafts can be recovered.
+        case recover(String)
+        /// The file whose removal can be proposed.
+        case remove(String)
+
+        /// The file's displayed name.
+        var file: String {
+            switch self {
+            case .recover(let name), .remove(let name): return name
+            }
+        }
+    }
 
     /// The pane.
     var body: some View {
@@ -229,6 +246,8 @@ struct StoragePane: View {
                 }
             }
         }
+        .onChange(of: focusedButton) { _, button in model.focusedFile.value = button?.file }
+        .onDisappear { model.focusedFile.value = nil }
     }
 
     /// Whether the damaged section is drawn: while a file is kept, the list is being read, or an outcome is shown.
@@ -262,18 +281,23 @@ struct StoragePane: View {
                     PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                     Spacer(minLength: 8)
                     Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
-                    Button(StorageCopy.remove) { askToRemove(file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
+                        .focused($focusedButton, equals: .recover(file.name))
+                    Button(StorageCopy.remove) { model.askToRemove(file, confirm: confirm) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
+                        .focused($focusedButton, equals: .remove(file.name))
                 }
             }
         }
     }
 
-    /// Opens the question for the file the model is prepared to remove.
-    private func askToRemove(_ file: DamagedUIFile) {
-        model.requestRemoval(of: file)
-        guard model.state.activity == .confirmingRemoval(file) else { return }
+}
+
+extension StorageSettingsModel {
+    /// Opens the same removal question from a pointer or a shortcut.
+    package func askToRemove(_ file: DamagedUIFile, confirm: PresentSettingsConfirmation) {
+        requestRemoval(of: file)
+        guard state.activity == .confirmingRemoval(file) else { return }
         confirm(StorageCopy.removalQuestion(file)) { confirmed in
-            if confirmed { model.confirmRemoval() } else { model.cancelRemoval() }
+            if confirmed { self.confirmRemoval() } else { self.cancelRemoval() }
         }
     }
 }

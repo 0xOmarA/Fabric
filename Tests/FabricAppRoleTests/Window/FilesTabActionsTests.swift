@@ -198,6 +198,7 @@ struct FilesTabActionsTests {
         await open.scene.settle { tab.litItems == [ids[0]] }
         let onFocus = tab.litItems
         let focusedOn = "\(tookFocus) \(window.firstResponder.map { "\(type(of: $0))" } ?? "nil") \(open.window.paneCurtainShows)"
+            + " \(tab.grid.visibleItems().count) tiles realized, selection \(tab.grid.selectionIndexPaths.map(\.item)), grid \(tab.grid.frame.size)"
         window.sendEvent(right)
         await open.scene.settle { tab.litItems == [ids[1]] }
         let afterArrow = (tab.grid.selectionIndexPaths.first?.item, tab.litItems)

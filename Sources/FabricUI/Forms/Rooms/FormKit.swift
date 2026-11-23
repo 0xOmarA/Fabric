@@ -687,6 +687,14 @@ package final class FormWeatherLine: NSStackView {
 /// footer holding the step ("Step 1 of 3", 14 pt `metaText`) at the leading end and the buttons at the trailing end.
 /// Its height follows the body; its width is fixed.
 package final class FormSheetView: FormSurfaceView {
+    /// Gives the current form controls a chance to handle assigned keys.
+    package var shortcut: (NSEvent) -> Bool = { _ in false }
+
+    /// AppKit offers equivalents to the current form before going through its default route.
+    override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        shortcut(event) || super.performKeyEquivalent(with: event)
+    }
+
     /// The title.
     package let titleLabel: NSTextField
     /// The close ×, which cancels as Escape does.

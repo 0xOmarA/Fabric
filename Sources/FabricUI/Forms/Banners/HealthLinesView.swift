@@ -376,6 +376,7 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         case .offline: Artwork(glyph: symbol(.wifiSlash), tint: palette.meta)
         case .weather: Artwork(glyph: symbol(.exclamationmarkTriangle), tint: palette.meta)
         case .attention: Artwork(glyph: symbol(.exclamationmarkTriangleFill, opaqueTint: palette == .listPane), tint: .fixed(.warningGlyph))
+        case .syncing: Artwork(glyph: symbol(.arrowTriangle2Circlepath), tint: palette.meta)
         }
     }
 

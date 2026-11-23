@@ -21,9 +21,8 @@ struct ExportLogsAccessibilityTests {
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
         window.present()
-        let application = try #require(AccessibilityElement(NSApplication.shared))
-        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
-        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
         window.router.perform(.exportLogs, sender: nil)
         let sheet = try #require(window.exportSheet)
         let host = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 260), styleMask: [.titled], backing: .buffered, defer: true)

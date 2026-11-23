@@ -139,10 +139,8 @@ def open_details(t: Row, app: App, name: str) -> None:
     """Selects the room `name` in the list and opens its Details sheet (View > Show Details)."""
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 20, role="AXTextArea", label="Message")
-    header = t.wait("the conversation header", lambda: app.find(role="AXGroup", exact="Conversation header"), 15)
-    chip = t.wait(f"the header's title “{name}”", lambda: next(
-        (n for n in app.tree() if n["path"].startswith(header["path"] + "/") and n["role"] == "AXButton"
-         and name in (n.get("title"), n.get("description"))), None), 15)
+    t.wait("the conversation header", lambda: app.find(role="AXGroup", exact="Conversation header"), 15)
+    chip = t.wait(f"the header's title “{name}”", lambda: steps.header_title(app.tree(), name), 15)
     app.press(f"path={chip['path']}")
     try:
         app.wait_for("the Details sheet's About tab", 10, role="AXRadioButton", exact="About")

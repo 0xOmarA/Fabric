@@ -25,28 +25,23 @@ struct SettingsRenders {
     /// the whole of Notifications (its keyword area) and Privacy & security (its encryption groups).
     static let wholeForm = DesignSize(width: 780, height: 1_480)
 
-    /// Each Advanced search choice saves itself through the composed window.
-    @Test func advancedSearchButtonsSaveBothChoices() async throws {
+    /// Mistake: Advanced offering the earlier search (the owner's report 7 of 2026-11-22: "Earlier search should not be
+    /// an option to users"): neither button, nor its section, is in the composed window.
+    @Test func advancedOffersNoSearchChoice() async throws {
         // Arrange
         DrawnTextReader.enable()
 
         // Act
         let run = try await DesignScene.run(cloning: .signedIn) { scene, _ in
             let window = try await Self.open(.advanced, in: scene)
-            let controller = try #require(scene.composition.window)
-            let preferences = controller.parts.preferences
             window.contentView?.layoutSubtreeIfNeeded()
-            let earlier = try #require(AgentsPanePressTests.element(labelled: LocalPaneCopy.earlierSearch, in: window))
-            await scene.operate("scene.chooseEarlierSearch") { _ = AgentsPanePressTests.press(earlier) }
-            try await scene.settle("the earlier search choice was saved") { preferences.searchEngine == .blindIndex }
-            window.contentView?.layoutSubtreeIfNeeded()
-            let new = try #require(AgentsPanePressTests.element(labelled: LocalPaneCopy.newSearch, in: window))
-            await scene.operate("scene.chooseNewSearch") { _ = AgentsPanePressTests.press(new) }
-            return preferences.searchEngine
+            return ["Use Earlier Search", "Use New Search", "Earlier search", "New search", "Message search"].filter { label in
+                AgentsPanePressTests.element(labelled: label, in: window) != nil
+            }
         }
 
         // Assert
-        #expect(run.value == .searchFile)
+        #expect(run.value == [])
     }
 
     /// Every pane and tab with one account, light and dark, with Account information, Notifications and Privacy &
@@ -104,7 +99,7 @@ struct SettingsRenders {
         }
 
         // Assert
-        #expect(run.value.count == 30)
+        #expect(run.value.count == 32)
         for render in run.value {
             #expect(FileManager.default.fileExists(atPath: render.output.png.path))
             #expect(render.width == 780, "\(render.output.sidecar.render)")
@@ -320,11 +315,13 @@ struct SettingsRenders {
         case .notifications: "notifications"
         case .appearance: "appearance"
         case .messagesAndMedia: "messages-and-media"
+        case .shortcuts: "shortcuts"
         case .accessibility: "accessibility"
         case .calls: "calls"
         case .privacyAndSecurity: "privacy-and-security"
         case .agents: "agents"
         case .storage: "storage"
+        case .sync: "sync"
         case .advanced: "advanced"
         }
     }

@@ -23,6 +23,27 @@ struct ComposerAlertsTests {
         #expect(file.buttons.map(\.title) == [L10n.composerSendAsFile(), L10n.composerCancel()])
     }
 
+    /// The open prompt updates its key equivalent and can recover the platform choice on clear.
+    @Test func openPromptButtonsFollowLocalAssignments() throws {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let alert = ComposerAlerts.unknownCommandAlert("example", bindings: bindings)
+        let confirm = try #require(alert.buttons.first { $0.title == L10n.composerSendAsText() })
+        let platformKey = confirm.keyEquivalent
+        let platformModifiers = confirm.keyEquivalentModifierMask
+        let custom = MenuKeyEquivalent("y", [.control, .option, .command])
+        let command = ComposerShortcuts.sendUnknownCommand
+
+        // Act
+        let assignment = bindings.set([custom], for: command)
+        let newKey = MenuKeyEquivalent(confirm.keyEquivalent, MenuModifiers(confirm.keyEquivalentModifierMask))
+        _ = bindings.set([], for: command)
+
+        // Assert
+        #expect(assignment == .available && newKey == custom)
+        #expect(confirm.keyEquivalent == platformKey && confirm.keyEquivalentModifierMask == platformModifiers)
+    }
+
     /// The composer reports a caret rectangle once laid out in a window, at the caret's line. The two lines are one
     /// committed insertion: the caret's place, not the typing, is the subject.
     @Test func caretRectFollowsTheCaret() throws {

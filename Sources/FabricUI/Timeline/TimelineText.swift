@@ -81,7 +81,7 @@ nonisolated package enum TimelineText {
 
     /// One display decision for the gap's words, spinner and remedy.
     nonisolated enum GapState: Sendable, Equatable {
-        /// A history request is running.
+        /// History is filling automatically or a request is already running.
         case loading
         /// No connection to make the request.
         case offline
@@ -89,8 +89,6 @@ nonisolated package enum TimelineText {
         case unavailable
         /// An attempt failed but a retry is possible.
         case failed
-        /// Ready to request missing history.
-        case ready
 
         /// How the row speaks its current state.
         var words: String {
@@ -99,7 +97,6 @@ nonisolated package enum TimelineText {
             case .offline: L10n.timelineGapOffline()
             case .unavailable: L10n.timelineGapUnavailable()
             case .failed: L10n.timelineGapFailed()
-            case .ready: L10n.timelineGapLoad()
             }
         }
     }
@@ -113,7 +110,7 @@ nonisolated package enum TimelineText {
         case (_, .offline, _): .offline
         case (.failing(let failing, _), _, _) where failing == gap.gap: .failed
         case (_, _, .retrying): .failed
-        case (_, _, .idle): .ready
+        case (_, _, .idle): .loading
         }
     }
 

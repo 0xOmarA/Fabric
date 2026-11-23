@@ -199,6 +199,27 @@ def plain_name(text: str) -> str:
     return text.translate(BIDI_MARKS).strip()
 
 
+def is_title_of(node: Dict[str, Any], name: str) -> bool:
+    """Whether `node` is the conversation header's title button of `name`. It reads the name first, then the kind and
+    whether the conversation is encrypted ("Plans, Private channel, Encrypted", ConversationHeaderView since C-383,
+    2026-11-21); before that it read the name alone. Direction marks around the name are ignored."""
+    if node.get("role") != "AXButton":
+        return False
+    for text in (node.get("title"), node.get("description")):
+        spoken = plain_name(text or "")
+        if spoken == plain_name(name) or spoken.startswith(plain_name(name) + ", "):
+            return True
+    return False
+
+
+def header_title(nodes: List[Dict[str, Any]], name: str) -> Optional[Dict[str, Any]]:
+    """The title button of `name` inside the conversation header among `nodes`, or None."""
+    header = next((n for n in nodes if n["role"] == "AXGroup" and HEADER in (n.get("title"), n.get("description"))), None)
+    if header is None:
+        return None
+    return next((n for n in nodes if n["path"].startswith(header["path"] + "/") and is_title_of(n, name)), None)
+
+
 class Conversation:
     """One read of the open conversation: the name its header gives, the path of its transcript (the table "Messages"
     outside a thread card), and every text inside that table."""

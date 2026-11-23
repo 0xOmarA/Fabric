@@ -84,7 +84,7 @@ struct SecuritySettingsSlotsTests {
         let account = SettingsAccount(key: Self.account, userId: try UserId("@fixture:example.org"), displayName: nil, access: .member)
         let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions) { _ in }
-        let card = EncryptionCard(model: model, guest: false) { _ in }
+        let card = EncryptionCard(model: model, guest: false)
 
         // Act
         let idle = actions.isBusy

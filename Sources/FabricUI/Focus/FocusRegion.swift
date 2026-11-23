@@ -1,5 +1,5 @@
 /// The regions of the main window that F6 and ⇧F6 move keyboard focus between (DESIGN.md 3.0, 3.3.6, 3.29.8), in their
-/// order: the rail, the list, the conversation card, the right card and the composer.
+/// order: the rail, the list, its divider, the conversation card, the right card and the composer.
 ///
 /// A region that cannot take focus now (the right card while it is closed, the list and the conversation under a locked
 /// account's page, the composer of an invite) is passed over, and the cycle wraps at either end.
@@ -12,6 +12,8 @@ nonisolated package enum FocusRegion: Int, Sendable, Hashable, CaseIterable {
     case rail
     /// The list pane.
     case list
+    /// The keyboard handle of the sidebar divider.
+    case sidebarDivider
     /// The conversation card: its header and transcript.
     case conversation
     /// The right card: a thread, a profile or another of its contents.

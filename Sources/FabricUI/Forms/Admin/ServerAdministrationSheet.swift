@@ -140,9 +140,6 @@ package final class ServerAdministrationSheet: FormSheetController {
     /// Whether the viewport also holds the person, the switches and their lines, because the sheet would otherwise
     /// leave the sessions too little room or pass the parent's limit (a narrow or short parent).
     package private(set) var scrollsWholeBody = false
-    /// The least room the sessions keep before everything above them scrolls with them: a device's caption and its
-    /// first connection's address, activity and agent lines.
-    private static let leastSessionsHeight: CGFloat = 96
     /// Identifies the newest complete request for this particular sheet.
     package private(set) var readGeneration: UInt64 = 0
 
@@ -255,7 +252,7 @@ package final class ServerAdministrationSheet: FormSheetController {
     /// the viewport (from `below`); nil when the sessions keep their least room and the sheet keeps the parent's limit.
     private func crowdedSplit(of body: [NSView], in sheet: FormSheetView) -> (above: Int, below: Int)? {
         if let place = body.firstIndex(where: { $0 === sessions }) {
-            let least = min(Self.leastSessionsHeight, sessions.naturalHeight)
+            let least = min(AdministrationMetrics.leastSessionsHeight, sessions.naturalHeight)
             return sessions.visibleHeight < least ? (place, place + 1) : nil
         }
         guard body.count > 1, sheet.fittingSize.height > AppKitFormViewport.formHeight(inParent: parentHeight) else {

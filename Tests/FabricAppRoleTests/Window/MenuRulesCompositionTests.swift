@@ -197,8 +197,8 @@ struct MenuRulesCompositionTests {
     }
 
     /// `goToFavouriteFollowsTheFavouritesSection` (3.29.3): eleven favourites give nine Go to Favourite items, titled with
-    /// the first nine conversations of the Favourites section in its order, with ⌘1 to ⌘9; ⌘1 opens the first. With
-    /// three favourites the items hold three, ⌘4 beeps and opens nothing, and ⌥⌘1 opens the first row after Favourites.
+    /// the first nine conversations in Favourites order. These actions are unbound by default.
+    /// With three favourites the fourth action is unavailable and the first unpinned action still opens its row.
     @Test func goToFavouriteFollowsTheFavouritesSection() async throws {
         // Arrange
         let many = try await OpenWindow.launch(rooms: 12) { scene, account in
@@ -226,15 +226,8 @@ struct MenuRulesCompositionTests {
             }
         }
         await few.scene.settle { few.window.favouriteRows.count == 3 }
-        let window = try #require(few.window.window)
         let fewItems = try MenuItemsCompositionTests.entries(.goToPinned, in: few)
-        let shownBefore = few.session.shownRoom
-        let fourth = try #require(ConversationMenuTests.key("4", [.command], in: window))
-        let afterFavourites = try #require(ConversationMenuTests.key("1", [.command, .option], in: window))
-        let fourthAnswer = few.window.answerHiddenKey(fourth)
-        let shownAfterFourth = few.session.shownRoom
-        let beeps = few.scene.sounds.played
-        let afterFavouritesAnswer = few.window.answerHiddenKey(afterFavourites)
+        let fourthAvailable = few.window.canPerform(.goToFavourite(.four))
         let unpinned = try MenuItemsCompositionTests.entry(.goToFirstUnpinned, in: few)
         few.window.router.perform(.goToFirstUnpinned, sender: unpinned.item)
         let openedAfterFavourites = few.session.shownRoom
@@ -243,23 +236,32 @@ struct MenuRulesCompositionTests {
         // Assert
         let titles = manyItems.map(\.item.title)
         let keys = manyItems.map { MenuKeyEquivalent(of: $0.item) }
-        let numbered = (1...9).map { MenuKeyEquivalent(String($0), [.command]) }
         let allEnabled = manyItems.allSatisfy(\.enabled)
         #expect(titles == Array(section.prefix(9)))
-        #expect(keys == numbered)
+        #expect(keys.allSatisfy { $0 == nil })
         #expect(allEnabled)
         #expect(openedByFirst == firstFavourite)
         #expect(fewItems.count == 3)
-        #expect(fourthAnswer == .handled)
-        #expect(shownAfterFourth == shownBefore)
-        #expect(beeps == [.beep])
-        #expect(afterFavouritesAnswer == .notHandled)
+        #expect(!fourthAvailable)
         #expect(openedAfterFavourites == few.rooms[0])
     }
 
-    /// `keyOfAHiddenItemBeepsOrExplains` (3.29.5) past its first case: ⌘R over a held conversation, ⌘T in an
-    /// announcement room where the user may send no reaction, ⇧⌘T on a server below v1.6, and ⌥⌘M for a full account
-    /// over a held conversation each beep and send nothing; ⌘R where Reply is shown and enabled is left to the menu.
+    /// Installs one menu assignment for the duration of an in-process hidden-key check.
+    static func answerHiddenCommand(
+        _ command: ShortcutCommand, key: String, in controller: MainWindowController
+    ) throws -> KeyEquivalentAnswer {
+        let window = try #require(controller.window)
+        let bindings = ShortcutBindings.shared
+        let saved = bindings.keys(for: command)
+        defer { bindings.set(saved, for: command) }
+        let chord = MenuKeyEquivalent(key, [.command, .option, .control])
+        try #require(bindings.set([chord], for: command) == .available)
+        let event = try #require(MenuReachabilityTests.keyDown(chord, in: window))
+        return controller.answerHiddenKey(event)
+    }
+
+    /// Custom keys for unavailable Reply, Reaction, Jump to Date and Alerts beep and send nothing.
+    /// Reply's key yields to the menu where its item is enabled.
     /// "Nothing sent" is read against the store once sign-in's own work (the identity gate's confirmation, the key
     /// upload, the backup version's read) has ended or parked, so only what the keys start can differ.
     @Test func keysOfHiddenItemsBeepAndSendNothing() async throws {
@@ -269,11 +271,6 @@ struct MenuRulesCompositionTests {
         let open = try await OpenWindow.launch(rooms: 3, messages: 1, state: [2: [announcements]]) { scene, account in
             try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: nil, in: account.key)
         }
-        let window = try #require(open.window.window)
-        let reply = try #require(ConversationMenuTests.key("r", [.command], in: window))
-        let react = try #require(ConversationMenuTests.key("t", [.command], in: window))
-        let jump = try #require(ConversationMenuTests.key("t", [.command, .shift], in: window))
-        let alerts = try #require(ConversationMenuTests.key("m", [.command, .option], in: window))
         await open.waitUntilOwned()
         let settled = await open.scene.rest()
         try await open.showRoomWithRows(open.rooms[0])
@@ -281,14 +278,14 @@ struct MenuRulesCompositionTests {
         let before = try await open.scene.intentKinds(of: open.account.key)
 
         // Act
-        let replyWhereShown = open.window.answerHiddenKey(reply)
+        let replyWhereShown = try Self.answerHiddenCommand(WindowShortcuts.replyEllipsis, key: "ꜵ", in: open.window)
         try await open.show(open.rooms[1], expecting: .held)
-        let replyOverHeld = open.window.answerHiddenKey(reply)
-        let alertsOverHeld = open.window.answerHiddenKey(alerts)
-        let jumpOnAnOldServer = open.window.answerHiddenKey(jump)
+        let replyOverHeld = try Self.answerHiddenCommand(WindowShortcuts.replyEllipsis, key: "ꜵ", in: open.window)
+        let alertsOverHeld = try Self.answerHiddenCommand(WindowShortcuts.hideAlerts, key: "ꜻ", in: open.window)
+        let jumpOnAnOldServer = try Self.answerHiddenCommand(WindowShortcuts.jumpToDate, key: "ꜹ", in: open.window)
         await Self.showJoined(open.rooms[2], in: open)
         open.selectFirstMessage()
-        let reactInAnnouncements = open.window.answerHiddenKey(react)
+        let reactInAnnouncements = try Self.answerHiddenCommand(WindowShortcuts.tapback, key: "ꜷ", in: open.window)
         let after = try await open.scene.intentKinds(of: open.account.key)
         let played = open.scene.sounds.played
         let explained = open.window.statistics.fullAccountExplanations

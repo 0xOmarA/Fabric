@@ -48,8 +48,8 @@ struct BackupKeyReminderTests {
 
     /// The person closes the line; the app is quit and opened again over the same preferences, and the line stays closed
     /// while this Mac still lacks the key, also while the account's state is still loading. Once the key came here the
-    /// close is forgotten, so when this Mac lacks the key again (a new backup) the line shows again. The same holds for
-    /// "This Mac isn't verified". Another account's close is its own.
+    /// close is forgotten, so when this Mac lacks the key again (a new backup) the line shows again. Another account's close
+    /// is its own. ("This Mac isn't verified" is closed for the launch only: the next test.)
     @Test func aClosedReminderStaysClosedAcrossLaunchesUntilItsStateChanges() throws {
         // Arrange
         let kept = MemoryClosedReminders()
@@ -79,6 +79,32 @@ struct BackupKeyReminderTests {
         #expect(otherAccount == [.backupKeyNotHere])
         #expect(forgotten.isEmpty, "the close was kept after the state changed")
         #expect(afterChange == [.backupKeyNotHere], "the line did not come back once the state changed again")
+    }
+
+    /// "This Mac isn't verified" closes for this launch only (the lead's decision of 2026-11-22, the owner's report 9): until
+    /// the Mac is verified some people may not see what is sent from it, so after a relaunch the line is back, with words
+    /// that say both what it cannot read and what others may not see; and nothing is written to keep it closed.
+    @Test func aClosedUnverifiedMacLineComesBackAtTheNextLaunch() throws {
+        // Arrange
+        let kept = MemoryClosedReminders()
+        let options = VerificationOptions(verifiers: [try DeviceId("PHONE")], recovery: .configured)
+        let unverified = Self.facts(.thisDeviceUnverified(options), keys: .backupKeyNotHeld)
+        let first = HealthBannerModel(time: ManualTimeSource().timeSource, reminders: kept, account: "a")
+        first.update(unverified)
+
+        // Act
+        first.dismiss(.thisMacUnverified)
+        let afterClose = first.tiers.lines
+        let relaunched = HealthBannerModel(time: ManualTimeSource().timeSource, reminders: kept, account: "a")
+        relaunched.update(unverified)
+        let afterRelaunch = relaunched.tiers.lines
+        let line = HealthLine.of(.thisMacUnverified, wording: HealthWording(server: "example.org", user: "@you:example.org"))
+
+        // Assert
+        #expect(afterClose.isEmpty)
+        #expect(afterRelaunch == [.thisMacUnverified], "the closed line stayed closed after a relaunch")
+        #expect(kept.closed(of: "a").isEmpty)
+        #expect(line.text == "This Mac isn't verified, so it can't read your earlier encrypted messages, and some people won't see what you send from it.")
     }
 
     /// An account without key storage keeps one reminder at the foot, the existing one (Set Up Recovery… on a verified
