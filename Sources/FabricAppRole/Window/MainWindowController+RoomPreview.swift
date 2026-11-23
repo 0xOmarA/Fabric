@@ -26,12 +26,11 @@ extension MainWindowController {
             mayJoin: session.capabilities.availability(of: .joinRoom) == .offered, mayKnock: session.capabilities.availability(of: .knock) == .offered)
         let page = RoomPreviewPageController(model: model, photos: session.avatars, offers: offers, placement: .window(CGSize(width: 640, height: 560)))
         page.close = { [weak self] in self?.closeForm() }
-        page.join = { [weak self, weak session] preview in
+        page.join = { [weak self, weak session, weak page] preview in
             guard let self, let session else {
                 return
             }
-            self.closeForm()
-            self.joinPreviewed(preview.summary.id, via: via, guests: preview.summary.guestsCanJoin, in: session)
+            self.joinPreviewed(preview.summary.id, via: via, guests: preview.summary.guestsCanJoin, in: session, from: page)
         }
         page.askToJoin = { [weak self, weak session] preview, message in
             guard let self, let session else {
@@ -43,7 +42,7 @@ extension MainWindowController {
         present(.roomPreview(model), titled: L10n.roomPreviewTitle(), in: session.ui, controller: page)
         model.open(target, via: via)
         if intent == .join {
-            askOnFirstAnswer(of: model, offers: offers, via: via, in: session)
+            askOnFirstAnswer(of: model, page: page, offers: offers, via: via, in: session)
         }
     }
 
@@ -52,16 +51,18 @@ extension MainWindowController {
     /// offers Ask to Join, nothing where it offers neither (needs an invitation, banned, already in it) or the preview
     /// failed. Nothing is sent unless the person confirms; Cancel leaves the preview with its bar. A preview closed or
     /// replaced meanwhile asks nothing.
-    private func askOnFirstAnswer(of model: RoomPreviewModel, offers: RoomPreviewOffers, via: [ServerName], in session: AccountSession) {
+    private func askOnFirstAnswer(
+        of model: RoomPreviewModel, page: RoomPreviewPageController, offers: RoomPreviewOffers, via: [ServerName], in session: AccountSession
+    ) {
         let state = withObservationTracking {
             model.state
-        } onChange: { [weak self, weak model, weak session] in
+        } onChange: { [weak self, weak model, weak page, weak session] in
             MainActor.assumeIsolated {
-                self?.tasks.onNextTurn { [weak self, weak model, weak session] in
-                    guard let self, let model, let session else {
+                self?.tasks.onNextTurn { [weak self, weak model, weak page, weak session] in
+                    guard let self, let model, let page, let session else {
                         return
                     }
-                    self.askOnFirstAnswer(of: model, offers: offers, via: via, in: session)
+                    self.askOnFirstAnswer(of: model, page: page, offers: offers, via: via, in: session)
                 }
             }
         }
@@ -72,12 +73,15 @@ extension MainWindowController {
             guard let form, case .roomPreview(let shown) = form.kind, shown === model else {
                 return
             }
-            askToJoinLinked(preview, offer: offers.offer(for: preview.action), via: via, on: form.window, in: session)
+            askToJoinLinked(preview, offer: offers.offer(for: preview.action), via: via, on: form.window, page: page, in: session)
         }
     }
 
     /// The question of an `action=join` link over its preview's sheet `sheet`, for the bar's `offer`.
-    private func askToJoinLinked(_ preview: UnjoinedRoomPreview, offer: RoomPreviewOffer, via: [ServerName], on sheet: NSWindow, in session: AccountSession) {
+    private func askToJoinLinked(
+        _ preview: UnjoinedRoomPreview, offer: RoomPreviewOffer, via: [ServerName], on sheet: NSWindow, page: RoomPreviewPageController,
+        in session: AccountSession
+    ) {
         let summary = preview.summary
         let name = UserText(RoomPreviewText.name(of: summary))
         let card = Self.cardLine(of: summary)
@@ -87,12 +91,11 @@ extension MainWindowController {
             let question = Confirmation(
                 message: L10n.joinLinkTitle(room: name), detail: joinDetail(lines: [card].compactMap(\.self), of: session, asking: false),
                 confirmTitle: L10n.joinLinkJoin())
-            session.ui.confirm(question, on: sheet) { [weak self, weak session] answer in
+            session.ui.confirm(question, on: sheet) { [weak self, weak session, weak page] answer in
                 guard case .confirmed = answer, let self, let session else {
                     return
                 }
-                self.closeForm()
-                self.joinPreviewed(summary.id, via: via, guests: summary.guestsCanJoin, in: session)
+                self.joinPreviewed(summary.id, via: via, guests: summary.guestsCanJoin, in: session, from: page)
             }
         case .askToJoin:
             statistics.joinLinkSheets += 1
@@ -133,25 +136,48 @@ extension MainWindowController {
         return (lines + [asking ? L10n.knockLinkAskingAs(user: user) : L10n.joinLinkJoiningAs(user: user)]).joined(separator: "\n")
     }
 
-    /// Joins the previewed `room` through `via` and shows it once the store records the join; a refusal is said, worded
-    /// for the account's access.
-    func joinPreviewed(_ room: RoomId, via: [ServerName], guests: Bool, in session: AccountSession) {
+    /// Joins the previewed `room` through `via` and shows it once the store records the join. While the preview `page`
+    /// is still shown it stays, saying Joining… and then any refusal under its Join (DESIGN.md 3.21.1–2); a refusal of
+    /// a preview already closed is said on the window, worded for the account's access.
+    func joinPreviewed(_ room: RoomId, via: [ServerName], guests: Bool, in session: AccountSession, from page: RoomPreviewPageController? = nil) {
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
         let account = session.surface.key
         let known: KnownGuestAccess = guests ? .canJoin : .otherOrUnknown
-        session.ui.spawn { [weak self] ui in
-            switch await links.join(room, via: via, access: access, known: known) {
+        page?.show(.joining)
+        session.ui.spawn { [weak self, weak page] ui in
+            let outcome = await links.join(room, via: via, access: access, known: known)
+            guard let self else {
+                return
+            }
+            let shownPage = page.flatMap { self.isShowingForm($0) ? $0 : nil }
+            switch outcome {
             case .joined:
-                self?.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+                if shownPage != nil {
+                    self.closeForm()
+                }
+                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
             case .refused(let refusal):
-                ui.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
+                if let shownPage {
+                    shownPage.show(.refused(refusal))
+                } else {
+                    ui.inform(GuestCopy.joinRefusal(refusal), on: self.window)
+                }
             case .notRecorded:
-                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                if let shownPage {
+                    shownPage.show(.refused(RoomAdminCopy.failure(.storage), retry: true))
+                } else {
+                    ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
+                }
             case .stoppedWaiting:
-                break
+                page?.show(.none)
             }
         }
+    }
+
+    /// Whether `page` is the form the window shows now.
+    private func isShowingForm(_ page: NSViewController) -> Bool {
+        form?.window.contentViewController === page
     }
 
     /// Asks to join the previewed `room` through `via` with `message` as the request's reason (none when blank).

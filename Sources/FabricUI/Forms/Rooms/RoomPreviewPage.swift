@@ -5,6 +5,7 @@ internal import FabricCore
 internal import FabricJSON
 package import FabricPresentation
 internal import FabricStrings
+internal import FabricWork
 package import FabricSync
 
 /// The room preview (DESIGN.md 3.15.3, 3.15.8) of a room the account has not joined, over `RoomPreviewModel`: the
@@ -54,6 +55,24 @@ package final class RoomPreviewPageController: NSViewController {
     private var follower: FormFollower?
     /// What the body shows, as words: the card's lines, then each message line or the one line (tests and VoiceOver).
     package private(set) var shownLines: [String] = []
+    /// Where the account's Join from this preview stands, as the window reports it.
+    package private(set) var attempt: RoomPreviewJoinAttempt = .none
+    /// The footer's line for `attempt`: Joining… with its spinner, or the refusal; nil with no attempt.
+    private var attemptLine: NSView?
+
+    /// Shows where the Join from this preview stands (DESIGN.md 3.21.1–2): the preview stays while the join is
+    /// unsettled and keeps a refusal under the attempted Join.
+    package func show(_ attempt: RoomPreviewJoinAttempt) {
+        self.attempt = attempt
+        guard isViewLoaded else {
+            return
+        }
+        if case .showing(let preview) = model.state {
+            showFooter(offers.offer(for: preview.action))
+        } else {
+            showFooter(nil)
+        }
+    }
 
     /// A page over `model`, drawing the room's picture from `photos`, offering what `offers` allows.
     package init(model: RoomPreviewModel, photos: (any RoomAvatarImages)?, offers: RoomPreviewOffers, placement: DirectoryPlacement = .page) {
@@ -262,6 +281,7 @@ package final class RoomPreviewPageController: NSViewController {
     /// not known.
     private func showFooter(_ offer: RoomPreviewOffer?) {
         actionButton.isHidden = true
+        actionButton.isEnabled = true
         caption.isHidden = true
         switch offer {
         case .join?:
@@ -276,7 +296,42 @@ package final class RoomPreviewPageController: NSViewController {
         case .nothing?, nil:
             break
         }
+        showAttempt(joinable: offer == .join && join != nil)
     }
+
+    /// The footer's account of the attempted Join: Joining… with a spinner beside the held button, or the refusal with
+    /// Try Again in the button's place when the same request may succeed.
+    private func showAttempt(joinable: Bool) {
+        attemptLine?.removeFromSuperview()
+        attemptLine = nil
+        guard joinable else {
+            return
+        }
+        let line: NSView
+        switch attempt {
+        case .none:
+            return
+        case .joining:
+            let sentence = FormKit.label(L10n.timelineWaitingJoin(), font: FormKit.metaFont, ink: .metaText)
+            line = AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(side: Self.joiningSpinnerSide), sentence: sentence)
+            actionButton.isEnabled = false
+        case .refused(let text, let retry):
+            line = FormWeatherLine(text)
+            actionButton.title = FormsCopy.tryAgain
+            actionButton.isHidden = !retry
+        }
+        line.translatesAutoresizingMaskIntoConstraints = false
+        band.addSubview(line)
+        NSLayoutConstraint.activate([
+            line.centerYAnchor.constraint(equalTo: band.centerYAnchor),
+            line.leadingAnchor.constraint(equalTo: column.leadingAnchor),
+            line.trailingAnchor.constraint(lessThanOrEqualTo: actionButton.leadingAnchor, constant: -12),
+        ])
+        attemptLine = line
+    }
+
+    /// The side of the footer's Joining… spinner (DESIGN.md 3.21.1).
+    private static let joiningSpinnerSide: CGFloat = 14
 
     /// The join sheet's room card at the preview's size: a 48 pt picture, the name in 15 pt Bold, then the address and
     /// member count.
@@ -484,6 +539,34 @@ nonisolated package enum RoomPreviewText {
                 return nil
             }
             return RoomPreviewMessage(sender: names[sender] ?? sender, body: body)
+        }
+    }
+}
+
+/// Where a Join from the room preview stands, as the window reports it to the page.
+package enum RoomPreviewJoinAttempt: Equatable {
+    /// No Join was pressed, or its account is over.
+    case none
+    /// The join is sent and the account's membership is not settled.
+    case joining
+    /// The server refused it: the sentence, and whether the same request may succeed when tried again.
+    case refused(String, retry: Bool)
+
+    /// The refusal of `refusal`: a room's access rule, a ban or a guest refusal offers no Try Again, since the same
+    /// request would be refused again; a failure to reach the room does.
+    package static func refused(_ refusal: JoinRefusal) -> RoomPreviewJoinAttempt {
+        .refused(GuestCopy.joinRefusal(refusal), retry: offersRetry(refusal))
+    }
+
+    /// Whether the same join may succeed when tried again after `refusal`.
+    private static func offersRetry(_ refusal: JoinRefusal) -> Bool {
+        guard case .notGuestSpecific = refusal.guest else {
+            return false
+        }
+        switch refusal.reason {
+        case .rejected(let code): return code.rawValue != "M_FORBIDDEN"
+        case .notPermittedByServer, .cancelled: return false
+        case .gaveUp, .localFault, .concurrentEditing, .preconditionFailed, .notConfirmed: return true
         }
     }
 }

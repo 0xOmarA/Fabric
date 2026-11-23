@@ -124,6 +124,78 @@ struct RoomLinksCompositionTests {
         #expect(open.scene.milestones.milestones.dropFirst(agreed.milestones).contains(.navigated(.room(open.account.key, room))))
     }
 
+    /// The preview's Join keeps the preview and its room while the server has not answered (DESIGN.md 3.21.1): the
+    /// footer shows Joining… in place of a usable Join, and the window shows neither another conversation nor a notice.
+    @Test func previewJoinKeepsThePreviewWhileTheServerHasNotAnswered() async throws {
+        // Arrange
+        let open = try await Self.previewOfElsewhere(joinAnswer: nil)
+        let preview = Self.preview(in: open)
+        let mark = LinkMark(open)
+
+        // Act
+        preview?.actionButton.performClick(nil)
+        await open.scene.settle { open.scene.transport.count(.post, Self.elsewhereJoin) == 1 }
+        let shownPreview = Self.preview(in: open)
+        let attempt = preview?.attempt
+        let usable = preview?.actionButton.isEnabled
+        let shown = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(shownPreview === preview)
+        #expect(attempt == .joining)
+        #expect(usable == false)
+        #expect(shown != (try RoomId("!elsewhere:a.example")))
+        #expect(open.scene.prompts.informations.count == mark.notices)
+    }
+
+    /// A join the room's rules refuse is said under the attempted Join in the same preview (DESIGN.md 3.21.2), with no
+    /// Try Again, since the same request would be refused again, and no notice over another conversation.
+    @Test func previewJoinRefusalStaysInThePreviewWithoutTryAgain() async throws {
+        // Arrange
+        let open = try await Self.previewOfElsewhere(joinAnswer: (403, #"{"errcode":"M_FORBIDDEN","error":"You are not invited to this room."}"#))
+        let preview = Self.preview(in: open)
+        let mark = LinkMark(open)
+
+        // Act
+        preview?.actionButton.performClick(nil)
+        await open.scene.settle {
+            if case .refused? = preview?.attempt { true } else { open.scene.prompts.informations.count > mark.notices }
+        }
+        let shownPreview = Self.preview(in: open)
+        let attempt = preview?.attempt
+        let retry = preview?.actionButton.isHidden == false
+        await open.close()
+
+        // Assert
+        #expect(shownPreview === preview)
+        #expect(attempt == .refused(RoomAdminCopy.failure(.connection(.refused(.forbidden))), retry: false))
+        #expect(!retry)
+        #expect(open.scene.prompts.informations.count == mark.notices)
+    }
+
+    /// The join path of the previewed room.
+    static let elsewhereJoin = "/_matrix/client/v3/join/!elsewhere:a.example"
+
+    /// A window showing the preview of `!elsewhere:a.example`, its Join offered, whose server answers the join with
+    /// `joinAnswer` (status and body), or holds it unanswered when nil. The scene's clock is never advanced.
+    static func previewOfElsewhere(joinAnswer: (Int, String)?) async throws -> OpenWindow {
+        let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource(), syncJitter: .none) { scene, account in
+            if let (status, body) = joinAnswer {
+                scene.transport.answer(.post, Self.elsewhereJoin, status: status, body: body)
+            }
+            scene.transport.answer(
+                .get, "/_matrix/client/v1/room_summary/!elsewhere:a.example", status: 200,
+                body: #"{"room_id":"!elsewhere:a.example","name":"Elsewhere","num_joined_members":4,"world_readable":false,"guest_can_join":false,"join_rule":"public"}"#)
+            try await scene.recordFacts(versions: ["v1.15"], of: account.key)
+        }
+        await open.waitUntilOwned()
+        open.scene.prompts.confirmation = .confirmed
+        open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example?via=a.example", in: open.account.key))
+        await open.scene.settle { Self.preview(in: open)?.actionButton.isHidden == false }
+        return open
+    }
+
     /// A permalink to an event of a room the account is not in keeps its `via`: the question comes first, the join it
     /// queues is sent through the link's servers in the link's order (as `via`, the server advertising v1.12), and once the store records the join the window
     /// shows the room's timeline anchored on the linked event rather than at its live end. On the scene's clock, never
