@@ -755,7 +755,7 @@ CREATE TABLE sync_position (
 
 CREATE TABLE room_meta (
   room_nid               INTEGER PRIMARY KEY,
-  own_membership         INTEGER NOT NULL,  -- OwnMembership: 1 joined, 2 invited, 3 knocked, 4 left, 5 banned
+  own_membership         INTEGER NOT NULL,  -- OwnMembership: 1 joined, 2 invited, 3 knocked, 4 left, 5 banned, 6 outsider
   membership_epoch       INTEGER NOT NULL,  -- +1 on each transition into joined, invited or knocked (9.1)
   room_epoch             INTEGER NOT NULL,  -- backbone 6.3; +1 on repair, membership epoch change, continuity loss
   live_state             INTEGER NOT NULL,  -- LiveState: 1 sealed, 2 continuous
@@ -3189,6 +3189,10 @@ package enum OwnMembership: Int64, PersistedCode {
     case left = 4
     /// Banned.
     case banned = 5
+    /// Never joined: a world-readable, unencrypted public room of the own server's directory, stored so search covers
+    /// it (`OutsiderRooms`, `PublicHistoryReading`; owner 2026-11-22). In no list, notifies nothing, refuses every send,
+    /// shares no keys; a join moves it to `joined` through the rows below.
+    case outsider = 6
 }
 ```
 
