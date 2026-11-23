@@ -60,6 +60,10 @@ package struct FormSheet<Content: View, Footer: View>: View {
             .firstClick(size == .verification ? .others : .onlyHere)
             .keyboardShortcut(size == .verification ? .cancelAction : nil)
             .disabled(!allowsClose)
+            // A step that cannot be left draws no close control: a live-looking × that does nothing is never shown. It
+            // keeps its place, so the title does not move when the step ends (C-168).
+            .opacity(allowsClose ? 1 : 0)
+            .accessibilityHidden(!allowsClose)
         } content: {
             content
         } footer: {
