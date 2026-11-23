@@ -8,8 +8,9 @@ the account eight times, so the Mentions view holds more cards than fit. In a li
 sizes, for Home, DMs, Mentions and View › All Unreads, it reads from outside (Accessibility, by process id) the foot's
 lines and the list's rows with their frames: the top of the foot is the top of the highest frame among the foot's words
 ("Syncing history", its "Open Settings…", "N more…", the unverified Mac's line, offline); no row's visible part (its
-frame within its scroll area) and no list scroll area may reach below it (a list ending more than 16 pt above it
-is noted, not failed). Accessibility reports a list's scroll area cut at the foot's top whatever is drawn under the
+frame within its scroll area) and no list scroll area may reach below it, nor end more than 16 pt above it plus the
+band of the list's capsule when one shows ("Unread mentions below" or "Unread messages below", 3.4.8): a wider band
+is empty space between the list and the notices. Accessibility reports a list's scroll area cut at the foot's top whatever is drawn under the
 foot (it read so on copies where critic A photographed Mentions cards under the notice), so the row cannot see a list
 drawn under the foot by its frame alone: FootNoticeClearanceCompositionTests is that proof. Then the list is scrolled to its end with
 wheel events posted to the copy's own process, and the last drawn row must show whole above the foot. What it cannot
@@ -25,6 +26,7 @@ in-process).
 from __future__ import annotations
 
 import json
+import re
 import time
 from http.server import BaseHTTPRequestHandler
 from typing import Any, Dict, List, Optional, Tuple
@@ -47,8 +49,11 @@ MENTIONS = 8
 FOOT_WORDS = ("Syncing history", "Open Settings…", " more…", "This Mac isn't verified", "This Mac isn’t verified", "Offline · ",
               "Can't reach", "Can’t reach", "Catching up", "Notifications are off for Fabric", "Turn On…")
 LIST_ROLES = ("AXRow", "AXCell")
-# The most a list may end above the foot's top: its rule and the rule's breathing space (9 pt), with room for rounding.
+# The most a list may end above the foot's top: its rule and the rule's breathing space (9 pt), with room for rounding;
+# with the list's capsule showing, its band (the capsule and 8 pt above and below it) on top of that.
 BAND = 16
+CAPSULE = re.compile(r"^Unread (mentions|messages) (below|above)")
+CAPSULE_GAP = 8
 # How long the proxy holds each history page the app asks for, so the sync runs through both launches.
 PAGE_HOLD = 2.0
 
@@ -79,7 +84,8 @@ def parent(path: str) -> str:
 def foot(tree: List[Dict[str, Any]]) -> Optional[Tuple[float, float, float, str]]:
     """The foot's top (screen y, from the top), its left and right edges, and its words, from the frames of its lines."""
     nodes = [(n, frame(n)) for n in tree if any(w in label(n) for w in FOOT_WORDS)]
-    nodes = [(n, f) for n, f in nodes if f]
+    # The list pane is at most 420 pt wide: the window's own banner along its foot is not the pane's foot.
+    nodes = [(n, f) for n, f in nodes if f and f[2] <= 424]
     if not nodes:
         return None
     top = min(f[1] for _, f in nodes)
@@ -123,8 +129,11 @@ def measure(t: Row, app: kit.App, where: str, problems: List[str]) -> int:
     if not found:
         problems.append(f"{where}: no list rows over the foot's columns")
         return 0
-    # The "Unread mentions" capsule floats over its own band at the list's foot (3.4.8): rows end above it by design.
-    capsule = any(label(n).startswith("Unread mentions") and frame(n) and left <= frame(n)[0] <= right for n in tree)  # type: ignore[index]
+    # The list's capsule ("Unread mentions below", or "Unread messages below" when the rows out of view are only unread)
+    # floats over its own band at the list's foot (3.4.8): rows end above it by design, so the band may hold it.
+    capsules = [frame(n) for n in tree if n["role"] == "AXButton" and CAPSULE.match(label(n)) and frame(n)
+                and left <= frame(n)[0] <= right]  # type: ignore[index]
+    allowed = BAND + max((c[3] + 2 * CAPSULE_GAP for c in capsules if c), default=0)
     count = 0
     shapes: List[str] = []
     for area, rows in found:
@@ -135,9 +144,10 @@ def measure(t: Row, app: kit.App, where: str, problems: List[str]) -> int:
                       f"{len(rows)} rows, lowest row ends {lowest:.0f}")
         if af[1] + af[3] > top + 0.5:
             problems.append(f"{where}: the list {area['path']} ends at {af[1] + af[3]:.0f}, under the foot's top {top:.0f} ({words})")
-        elif top - (af[1] + af[3]) > BAND and not capsule:
-            t.note(f"{where}: the list {area['path']} ends at {af[1] + af[3]:.0f}, {top - (af[1] + af[3]):.0f} pt above the "
-                   f"foot's top {top:.0f} ({words}); evidence only")
+        elif top - (af[1] + af[3]) > allowed:
+            problems.append(f"{where}: the list {area['path']} ends at {af[1] + af[3]:.0f}, leaving an empty band of "
+                            f"{top - (af[1] + af[3]):.0f} pt above the foot's top {top:.0f} ({words}; "
+                            f"{'a capsule shows' if capsules else 'no capsule shows'}, {allowed:.0f} pt allowed)")
         for r in rows:
             span = visible(frame(r) or (0, 0, 0, 0), af)
             if span is None:
