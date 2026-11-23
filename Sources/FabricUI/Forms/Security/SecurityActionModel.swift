@@ -68,6 +68,9 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     /// Puts a recovery key on the pasteboard as a secret: marked, and taken off after its time (the window's
     /// `SecretCopies`); nothing until the window that shows the key sets it.
     package var copySecret: (String) -> Void = { _ in }
+    /// Saves a recovery key to a file the person chooses and hears how it ended (C-235); cancelled until the window that
+    /// shows the key sets it.
+    package var saveSecret: (String, @escaping @MainActor (RecoveryKeySave) -> Void) -> Void = { _, ended in ended(.cancelled) }
     /// How many results were thrown away because their action ended already (tests and diagnostics): the late answer
     /// of an action that timed out.
     package private(set) var discardedResults = 0

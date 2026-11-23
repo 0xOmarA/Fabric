@@ -132,6 +132,7 @@ package final class SettingsAccountModels {
         }
         let actions = session.settings.securityActions
         actions.copySecret = parts.copySecret
+        actions.saveSecret = { [parts] key, ended in RecoveryKeyFile.save(key, with: parts.chooser, on: parts.settingsWindow(), ended: ended) }
         let made = PrivacyPaneModel(
             facts: privacyFacts(), security: session.settings.security, securityActions: actions, capabilities: session.capabilities
         ) { [weak self] action in self?.perform(action) }

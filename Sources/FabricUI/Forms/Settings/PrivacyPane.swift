@@ -1078,6 +1078,24 @@ package struct EncryptionGroupRow: View {
     }
 }
 
+/// What the strip says under a recovery key after Save to File…: first run's words for a verified save or a failure,
+/// nothing before a save or after a cancelled panel.
+enum RecoveryKeySaveWords {
+    /// The line after `outcome`.
+    static func line(after outcome: RecoveryKeySave?) -> String? {
+        switch outcome {
+        case .saved(let name): SetupCopy.recoveryKeySaved(to: name)
+        case .failed(let name): SetupCopy.recoveryKeyNotSaved(to: name)
+        case .cancelled, nil: nil
+        }
+    }
+
+    /// Whether `outcome` is a failed save, said in the error colour.
+    static func failed(_ outcome: RecoveryKeySave?) -> Bool {
+        if case .failed = outcome { true } else { false }
+    }
+}
+
 /// The status strip above the encryption card: the confirmation with what the action loses and Cancel and Continue,
 /// "Working…" with Slack's spinner, or the result with Done.
 private struct EncryptionStatusStrip: View {
@@ -1085,6 +1103,8 @@ private struct EncryptionStatusStrip: View {
     let status: EncryptionStatus
     /// The running action's model.
     let actions: SecurityActionModel
+    /// How the last Save to File… of the shown key ended.
+    @State private var saved: RecoveryKeySave?
 
     /// The strip, nothing while idle.
     var body: some View {
@@ -1116,7 +1136,14 @@ private struct EncryptionStatusStrip: View {
                     RecoveryKeyCard(key: key, label: SetupCopy.recoveryKeyLabel) { appearance, increased in
                         RecoveryKeyPalette.palette(in: appearance, contrast: increased ? .increased : .standard)
                     }
-                    PrefsButtonRow([PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) }])
+                    // Copy and Save to File…, as first run offers them, with the save's verified result (C-235).
+                    PrefsButtonRow([
+                        PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) },
+                        PrefsButton(SetupCopy.saveKey) { actions.saveSecret(key) { saved = $0 } },
+                    ])
+                    if let line = RecoveryKeySaveWords.line(after: saved) {
+                        PrefsText(line, role: .prefsHelp, colour: .fixed(RecoveryKeySaveWords.failed(saved) ? .inputError : .metaText))
+                    }
                     RecoveryKeyConfirmation(key: key, actions: actions)
                 } else if let followUp {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway, reach: .others) { actions.begin(followUp) }])

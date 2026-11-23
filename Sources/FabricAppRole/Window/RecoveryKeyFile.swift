@@ -1,4 +1,8 @@
+package import AppKit
 package import Foundation
+package import FabricUI
+internal import FabricCore
+internal import os
 
 /// Save to File… of the recovery key (DESIGN 3.14): the key is treated as saved only once the file holds it on disk.
 /// The file is the person's own, in the place they chose, to copy where they keep it: it carries no data protection
@@ -12,6 +16,30 @@ package import Foundation
 /// do throws(RecoveryKeyFileFailure) { try RecoveryKeyFile.write(key, to: url) } catch { say(error) }
 /// ```
 package enum RecoveryKeyFile {
+    /// The name the save panel suggests.
+    package static let suggestedName = "Fabric Recovery Key.txt"
+
+    /// Asks `chooser` for a destination on `window`, writes `key` there and tells `ended` how it went: saved only once
+    /// the file holds the key on disk (first run and Settings alike).
+    @MainActor
+    package static func save(
+        _ key: String, with chooser: any FileChoosing, on window: NSWindow?, ended: @escaping @MainActor (RecoveryKeySave) -> Void
+    ) {
+        chooser.chooseExportDestination(suggestedName: suggestedName, on: window) { url in
+            guard let url else {
+                ended(.cancelled)
+                return
+            }
+            do throws(RecoveryKeyFileFailure) {
+                try write(key, to: url)
+                ended(.saved(url.lastPathComponent))
+            } catch {
+                Log.ui.error("the recovery key file could not be saved: \(cases: error)")
+                ended(.failed(url.lastPathComponent))
+            }
+        }
+    }
+
     /// Writes `key` and a line break to `url`, flushes it to disk and reads it back.
     package static func write(_ key: String, to url: URL) throws(RecoveryKeyFileFailure) {
         let data = Data((key + "\n").utf8)
