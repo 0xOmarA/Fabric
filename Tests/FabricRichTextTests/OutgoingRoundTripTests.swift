@@ -60,9 +60,35 @@ struct OutgoingRoundTripTests {
         SentRow(
             "a quote holding characters HTML escapes", typed: "> a < b & c > d", body: "> a < b & c > d",
             html: "<blockquote>a &lt; b &amp; c &gt; d</blockquote>"),
+        // Tabs (pasted with a table row or a line of code): outside code HTML draws a tab as one space, so the message
+        // keeps its formatting, the HTML holds the tab, the body keeps it, and the transcript reads one space, as for
+        // the same message from another client; inside a code block the tab is kept everywhere.
         SentRow(
-            "a quote holding a pasted tab, which HTML would collapse",
-            document: RichDocument(blocks: [.quote([.paragraph([.text("a\tb")])])]), body: "> a\tb", html: nil),
+            "a quote holding a pasted tab", document: RichDocument(blocks: [.quote([.paragraph([.text("a\tb")])])]),
+            body: "> a\tb", html: "<blockquote>a\tb</blockquote>", read: ("<blockquote>a b</blockquote>", "> a b")),
+        SentRow(
+            "a tab at the start of a quoted line",
+            document: RichDocument(blocks: [.quote([.paragraph([.text("\tindented")])])]),
+            body: "> \tindented", html: "<blockquote>&nbsp;indented</blockquote>",
+            read: ("<blockquote>\u{00A0}indented</blockquote>", "> \u{00A0}indented")),
+        SentRow(
+            "a table row pasted into a quote, with bold",
+            document: RichDocument(blocks: [.quote([.paragraph([.styled(.bold, [.text("name")]), .text("\tvalue\tmore")])])]),
+            body: "> name\tvalue\tmore", html: "<blockquote><strong>name</strong>\tvalue\tmore</blockquote>",
+            read: ("<blockquote><strong>name</strong> value more</blockquote>", "> name value more")),
+        SentRow(
+            "a list item holding a tab", document: RichDocument(blocks: [.list(.bulleted, items: [[.paragraph([.text("a\tb")])]])]),
+            body: "- a\tb", html: "<ul><li>a\tb</li></ul>", read: ("<ul><li>a b</li></ul>", "- a b")),
+        SentRow(
+            "a space and a tab in bold", typed: "**a \tb**", body: "a \tb", html: "<strong>a &nbsp;b</strong>",
+            read: ("<strong>a \u{00A0}b</strong>", "a \u{00A0}b")),
+        SentRow(
+            "inline code holding a tab", document: RichDocument(blocks: [.paragraph([.styled(.code, [.text("a\tb")])])]),
+            body: "a\tb", html: "<code>a\tb</code>", read: ("<code>a b</code>", "a b")),
+        SentRow(
+            "a code block holding tabs", typed: "```\n\tindented\nx\ty", body: "```\n\tindented\nx\ty\n```",
+            html: "<pre><code>\tindented\nx\ty</code></pre>"),
+        SentRow("a tab in plain text", typed: "a\tb", body: "a\tb", html: nil),
         SentRow(
             "a quote typed inside a quote stays literal text in it", typed: "> > inner", body: "> > inner",
             html: "<blockquote>&gt; inner</blockquote>"),
@@ -129,10 +155,10 @@ struct OutgoingRoundTripTests {
         let formatted: FormattedBody? = if case .text(let message) = content.kind { message.formatted } else { nil }
         #expect(content.body == row.body, "body of \(row.name)")
         #expect(formatted?.body == row.html, "formatted_body of \(row.name)")
-        #expect(formatted.map { _ in HTMLSerializer.html(transcript) } == row.html, "transcript structure of \(row.name)")
+        #expect(formatted.map { _ in HTMLSerializer.html(transcript) } == row.readHTML, "transcript structure of \(row.name)")
         #expect(
             PlainProjection.text(of: transcript, for: .outgoingBody, names: NoMentionNames()).revealForDisplay()
-                == (row.html == nil ? VisibleText.of(transcript) : row.body), "transcript of \(row.name) reads as sent")
+                == (row.html == nil ? VisibleText.of(transcript) : row.readBody), "transcript of \(row.name) reads as sent")
     }
 }
 
@@ -153,22 +179,34 @@ struct SentRow: Sendable, CustomTestStringConvertible {
     let body: String
     /// The `formatted_body` sent, nil for plain text.
     let html: String?
+    /// The HTML of the transcript's reading of the event: `html`, except where HTML draws a tab as a space.
+    let readHTML: String?
+    /// The body the transcript's reading projects to: `body`, except where HTML draws a tab as a space.
+    let readBody: String
 
-    /// A row whose document is what typing `typed` into the box makes.
-    init(_ name: String, typed: String, settings: ShortcutSettings = .standard, body: String, html: String?) {
+    /// A row whose document is what typing `typed` into the box makes; `read` is what the transcript reads back when it
+    /// differs from what was sent (a tab drawn as a space).
+    init(
+        _ name: String, typed: String, settings: ShortcutSettings = .standard, body: String, html: String?,
+        read: (html: String, body: String)? = nil
+    ) {
         self.name = name
         draft = MarkdownShortcuts.document(typing: typed, settings: settings)
         self.body = body
         self.html = html
+        readHTML = read?.html ?? html
+        readBody = read?.body ?? body
     }
 
     /// A row whose document the box makes with keys typing cannot express in one string (an empty last quoted line, a
     /// pasted tab, a pill).
-    init(_ name: String, document: RichDocument, body: String, html: String?) {
+    init(_ name: String, document: RichDocument, body: String, html: String?, read: (html: String, body: String)? = nil) {
         self.name = name
         draft = document
         self.body = body
         self.html = html
+        readHTML = read?.html ?? html
+        readBody = read?.body ?? body
     }
 
     /// The row's name in test output.
