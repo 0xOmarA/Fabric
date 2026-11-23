@@ -2,6 +2,7 @@ import AppKit
 import FabricCore
 import FabricPlatform
 import FabricPresentation
+import FabricTestTime
 import SwiftUI
 import Testing
 
@@ -59,6 +60,39 @@ struct PrivacyPaneReadingTests {
     }
 }
 
+/// A recovery key the account's storage refuses stays in Enter Recovery Key's sheet, which says why under the field
+/// and keeps what was typed, and the pane's strip is cleared rather than covering the encryption card (C-232).
+@MainActor
+struct RefusedKeyEntryTests {
+    /// Continue with a key the storage refuses: the sheet stays, says why, and the strip goes back to rest.
+    @Test func aRefusedRecoveryKeyStaysInItsSheet() async throws {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+        let gateway = ScriptedSecurityGateway(returning: .refused(.recoveryInputWrong))
+        let actions = SecurityActionModel(
+            account: try AccountKey(String(repeating: "c", count: 32)), gateway: gateway, stages: UIAStageModel(time: time), time: time)
+        var closed = 0
+        let sheet = await Hosted(SecurityInputSheetView(sheet: .enterRecovery, actions: actions, chooser: PanelFileChooser()) { closed += 1 })
+        _ = await sheet.labels { $0.contains(SecurityCopy.confirm) }
+        let refusal = SecurityCopy.result(.refused(.recoveryInputWrong))
+
+        // Act
+        let typed = sheet.setSecureField(to: "correct horse battery staple")
+        _ = await sheet.labels { _ in sheet.enabled(SecurityCopy.confirm) }
+        let pressed = sheet.press(SecurityCopy.confirm)
+        await actions.settled()
+        let labels = await sheet.labels { $0.contains(refusal) }
+        sheet.close()
+
+        // Assert
+        #expect(typed && pressed)
+        #expect(gateway.calls.count == 1)
+        #expect(closed == 0)
+        #expect(labels.contains(refusal), "\(labels)")
+        #expect(actions.state == .idle)
+    }
+}
+
 /// A view hosted in a window of its own that is never shown, read as VoiceOver reads it.
 @MainActor
 private struct Hosted {
@@ -102,6 +136,16 @@ private struct Hosted {
     /// pressed.
     func press(_ name: String) -> Bool {
         nodes().first { $0.role == "AXButton" && $0.labels.contains(name) }?.perform("AXPress") ?? false
+    }
+
+    /// Whether the button named `name` is enabled.
+    func enabled(_ name: String) -> Bool {
+        nodes().first { $0.role == "AXButton" && $0.labels.contains(name) }?.enabled ?? false
+    }
+
+    /// Sets the first secure field's value through Accessibility, as a password manager fills it; whether it took it.
+    func setSecureField(to text: String) -> Bool {
+        nodes().first { $0.subrole == "AXSecureTextField" }?.set("AXValue", to: text) ?? false
     }
 
     /// Closes the window.
