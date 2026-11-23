@@ -124,8 +124,10 @@ package final class WindowDetails {
     var images: [DetailsPhotoKey: CGImage] = [:]
     /// The server ACL Room Settings' Blocked Servers last showed, which an edit is judged against before it is asked.
     var shownACL: ServerACLDisplay?
-    /// The blocked servers being unblocked, whose rows Blocked Servers leaves out until the server answered.
+    /// The blocked servers being unblocked, whose rows Blocked Servers marks as such until the server answered.
     var unblocking: Set<String> = []
+    /// The rooms whose upgrade was confirmed and waits for the server: Upgrade Conversation says so, offering nothing.
+    var upgrading: Set<RoomId> = []
     /// The Set Policy Server sheet shown, if any.
     package internal(set) var policySheet: PolicyServerSheet?
     /// Follows the room's members while the Set Policy Server sheet shows.
