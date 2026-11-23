@@ -339,13 +339,16 @@ package struct PrefsSecureInput: View {
     let content: NSTextContentType?
     /// The most it takes and who hears of a larger entry (a recovery key field); nil takes any length.
     let limit: EntryLimit?
+    /// The words the empty field shows, saying what it takes; nil shows none.
+    let placeholder: String?
 
-    /// A secure field for `text`, labelled `label`, taking at most `limit`.
-    package init(_ label: String, text: Binding<String>, content: NSTextContentType? = nil, limit: EntryLimit? = nil) {
+    /// A secure field for `text`, labelled `label`, taking at most `limit`, showing `placeholder` while empty.
+    package init(_ label: String, text: Binding<String>, content: NSTextContentType? = nil, limit: EntryLimit? = nil, placeholder: String? = nil) {
         self.label = label
         _text = text
         self.content = content
         self.limit = limit
+        self.placeholder = placeholder
     }
 
     /// The field: AppKit's secure field inside Slack's chrome, since SwiftUI's `SecureField` never hands a value set
@@ -353,7 +356,7 @@ package struct PrefsSecureInput: View {
     /// left a sheet's Continue disabled with the password filled in.
     package var body: some View {
         FocusedTextInput { focus in
-            PrefsSecureField(label: label, text: $text, content: content, limit: limit, focused: focus)
+            PrefsSecureField(label: label, text: $text, content: content, limit: limit, focused: focus, placeholder: placeholder)
                 .prefsField(focused: focus.wrappedValue)
         }
     }
@@ -380,6 +383,8 @@ struct PrefsSecureField: NSViewRepresentable {
 
     /// Whether the text shows as bullets; false draws it in the clear, in the chrome's body font.
     var secure = true
+    /// The words the empty field shows; nil shows none.
+    var placeholder: String?
 
     /// The field.
     func makeNSView(context: Context) -> NSTextField {
@@ -393,6 +398,10 @@ struct PrefsSecureField: NSViewRepresentable {
         }
         context.coordinator.configureChrome(
             for: field, font: secure ? Self.secretFont : FabricFont.font(.prefsBody), ink: FabricColor.color(.bodyText))
+        if let placeholder {
+            field.placeholderAttributedString = NSAttributedString(
+                string: placeholder, attributes: [.font: FabricFont.font(.prefsBody), .foregroundColor: FabricColor.color(.metaText)])
+        }
         field.contentType = content
         field.cell?.isScrollable = true
         context.coordinator.install(on: field, label: label, value: text, sendsCommands: false)

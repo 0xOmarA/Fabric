@@ -214,7 +214,8 @@ package struct SecurityInputSheetView: View {
             }
             LabeledSheetField(
                 SecurityCopy.recoveryKeyField, secure: $secret, content: .password,
-                limit: EntryLimit(characters: EntryLimit.recoveryCharacters) { entry in refused = entry }
+                limit: EntryLimit(characters: EntryLimit.recoveryCharacters) { entry in refused = entry },
+                placeholder: SecurityCopy.recoveryKeyPlaceholder
             )
             if let shown = Self.refusal(refused, secret: secret) {
                 PrefsText(shown, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))

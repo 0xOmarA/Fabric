@@ -53,6 +53,8 @@ nonisolated package enum SecurityCopy {
     package static let passphrasesDiffer = "The passphrases don't match."
     /// Label of the recovery key field.
     package static let recoveryKeyField = "Recovery key"
+    /// The recovery key field's words while empty (DESIGN 3.14.11).
+    package static let recoveryKeyPlaceholder = "Recovery key or passphrase"
     /// Label of the field for the older recovery key a repair may need.
     package static let olderRecoveryKeyField = "Older recovery key or passphrase"
     /// What the older key's field is for.

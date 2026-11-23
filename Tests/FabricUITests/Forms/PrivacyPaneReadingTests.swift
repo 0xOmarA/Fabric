@@ -93,6 +93,33 @@ struct RefusedKeyEntryTests {
     }
 }
 
+/// Enter Recovery Key's field says what it takes while empty (DESIGN 3.14.11, C-234).
+@MainActor
+struct RecoveryKeyFieldTests {
+    /// The empty secure field shows "Recovery key or passphrase".
+    @Test func theRecoveryKeyFieldSaysWhatItTakes() async throws {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+        let actions = SecurityActionModel(
+            account: try AccountKey(String(repeating: "d", count: 32)), gateway: ScriptedSecurityGateway(returning: .cancelledByUser),
+            stages: UIAStageModel(time: time), time: time)
+        let sheet = await Hosted(SecurityInputSheetView(sheet: .enterRecovery, actions: actions, chooser: PanelFileChooser()) {})
+
+        // Act
+        let fields = Self.views(under: sheet.host).compactMap { $0 as? NSSecureTextField }
+        sheet.close()
+
+        // Assert
+        #expect(fields.count == 1)
+        #expect(fields.first?.placeholderAttributedString?.string == SecurityCopy.recoveryKeyPlaceholder)
+    }
+
+    /// Every view under `root`, depth first.
+    private static func views(under root: NSView) -> [NSView] {
+        root.subviews.flatMap { [$0] + views(under: $0) }
+    }
+}
+
 /// A view hosted in a window of its own that is never shown, read as VoiceOver reads it.
 @MainActor
 private struct Hosted {

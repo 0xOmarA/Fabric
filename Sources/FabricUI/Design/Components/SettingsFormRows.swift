@@ -40,9 +40,12 @@ struct LabeledSheetField<Content: View>: View {
 /// The same sheet row with the native secure control and its matching spoken label.
 extension LabeledSheetField where Content == PrefsSecureInput {
     /// Keeps the secure field's content type and any existing limit and validation.
-    init(_ title: String, secure text: Binding<String>, content: NSTextContentType, limit: EntryLimit? = nil, validation: PrefsErrorLine? = nil) {
+    init(
+        _ title: String, secure text: Binding<String>, content: NSTextContentType, limit: EntryLimit? = nil, validation: PrefsErrorLine? = nil,
+        placeholder: String? = nil
+    ) {
         self.init(title, validation: validation) {
-            PrefsSecureInput(title, text: text, content: content, limit: limit)
+            PrefsSecureInput(title, text: text, content: content, limit: limit, placeholder: placeholder)
         }
     }
 }
