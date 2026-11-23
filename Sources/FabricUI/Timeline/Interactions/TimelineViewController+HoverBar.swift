@@ -343,6 +343,11 @@ extension TimelineViewController {
     /// by item and measured by the table, so a reload of the rows (a restyle, an update) keeps the bar over its message.
     func placeHoverBar() {
         guard let hoveredItem else { return }
+        guard !selectionDragging else {
+            // A selection drag runs over the messages: the strip would cover what it selects (B-130).
+            hideHoverBar()
+            return
+        }
         guard let index = displayed.firstIndex(where: { $0.id == hoveredItem }) else {
             hideHoverBar()
             return
