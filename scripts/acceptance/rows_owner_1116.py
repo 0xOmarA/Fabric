@@ -498,6 +498,20 @@ def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, st
     return problems
 
 
+def choose_sharing(t: Row, app: kit.App, choice: str) -> None:
+    """Chooses `choice` in Settings › Privacy & Security's "Send message keys to" and closes Settings."""
+    from rows_d7 import close_settings, settings_window
+    name = kit.plist_value(t.bundle, "CFBundleName")
+    app.menu(f"{name}/Settings…")
+    window = t.wait("the Settings window", lambda: settings_window(app), 25)
+    pane = app.wait_for("the Privacy & Security settings row", 20, role="AXCell", label="Privacy", within=window)
+    app.press(f"path={pane['path']}")
+    popup = app.wait_for("the choice of the devices that get message keys", 30, role="AXPopUpButton", label="Send message keys to")
+    app.in_app_menu(f"path={popup['path']}", choice, "the devices that get message keys")
+    t.note(f"Settings › Privacy & Security: message keys go to “{choice}”")
+    close_settings(t, app)
+
+
 @row("B28", "The end of a conversation can be reached: the newest message shows whole above the message box, without "
             "and with the strip about unverified devices", unlocked=True)
 def b28(t: Row) -> None:
@@ -506,6 +520,10 @@ def b28(t: Row) -> None:
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, server, alice)
     wait_seen(t, app, "the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    # Since 01ad71ae75 (11-19) the default sends message keys to every device, so a device its owner has not verified
+    # reads what is sent and the strip says nothing of it; under the narrower choice the strip still names it, which
+    # step 2 needs.
+    choose_sharing(t, app, "Devices Their Owners Verified")
     tag = secrets.token_hex(2)
     name = f"Deep room {tag}"
     room = bob.create_room(name, invite=[alice.user_id])
