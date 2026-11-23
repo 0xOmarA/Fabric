@@ -33,9 +33,11 @@ from kit import Fail, Row, row
 PICTURES = kit.WORK / "d14"
 LIGHT = ["-NSRequiresAquaSystemAppearance", "YES"]
 DARK = ["-AppleInterfaceStyle", "Dark"]
-LINE = "This Mac isn't verified, so people whose apps hide messages from unverified devices won't see what you send here."
+LINE = "This Mac isn't verified, so some people may not see what you send from it."
 FOOT = "and some people won't see what you send from it"
-MENU = "Some people may not see this: it was sent from this Mac, which isn't verified"
+MENU = "Some people may not see this message"
+WIDTHS = ((760, 480), (1180, 760), (1680, 1000))
+FOOT_SENTENCE = "This Mac isn't verified, so it can't read your earlier encrypted messages, and some people won't see what you send from it."
 SKIP_COST = "If you skip this for now, people whose apps hide messages from unverified devices won't see what you send"
 
 
@@ -52,6 +54,50 @@ def composer_path(app: kit.App) -> Optional[str]:
 def line_shown(app: kit.App) -> bool:
     """Whether the line about this Mac shows."""
     return any(LINE in text for text in app.texts())
+
+
+def node_with(app: kit.App, text: str, role: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """The first element that reads `text` (as its title, label, description or value) and has a frame."""
+    for node in app.tree():
+        words = " ".join(str(node.get(k) or "") for k in ("title", "label", "description", "value"))
+        if text in words and node.get("frame") and (role is None or node.get("role") == role):
+            return node
+    return None
+
+
+def check_widths(t: Row, app: kit.App, mode: str) -> None:
+    """At each of the critic's widths (A124, A129): the line above the box wraps rather than being cut (two lines tall at
+    760), its Verify This Mac… and close lie inside the window, and the foot's reminder is tall enough for its whole
+    sentence; a picture of each width is kept for a person's eye."""
+    for width, height in WIDTHS:
+        t.note(f"{mode}: window resized to {width} x {height}: {app.resize(width, height)}")
+        line = t.wait(f"{mode} {width}: the line above the box", lambda: node_with(app, LINE, "AXStaticText"), 30)
+        window = next((n for n in app.tree() if n.get("role") == "AXWindow" and n.get("frame")), None)
+        link = node_with(app, "Verify This Mac…")
+        x, y, w, h = line["frame"]
+        wx, wy, ww, wh = window["frame"] if window else (0, 0, 1e9, 1e9)
+        t.check(width > 800 or h >= 30, f"{mode} {width}: the line is whole: {'wrapped' if h >= 30 else 'on one line'} ({w:.0f} x {h:.0f} pt)")
+        t.check(link is not None and link["frame"][0] + link["frame"][2] <= wx + ww,
+                f"{mode} {width}: Verify This Mac… lies inside the window ({link and link['frame']}, window {window and window['frame']})")
+        # The sidebar's foot (narrow); the window's wide bottom banner says the same sentence on one line.
+        foot = next((n for n in app.tree() if FOOT_SENTENCE in " ".join(str(n.get(k) or "") for k in ("title", "label", "description", "value"))
+                     and n.get("frame") and n["frame"][2] < 400), None)
+        if foot is not None:
+            t.check(foot["frame"][3] >= 42, f"{mode} {width}: the foot reminder takes {foot['frame'][3]:.0f} pt, room for its whole sentence")
+        else:
+            t.note(f"{mode} {width}: no foot reminder shown at this width (another notice holds the foot, or it is closed)")
+        # The window's bottom band draws a shorter copy of its sentence when the full one does not fit; Accessibility
+        # still reads the full sentence, so the drawn text is read in the app (the critic's A133: at 760 the band was cut
+        # after "…encrypted messages, and…").
+        band = next((n for n in app.tree() if n.get("identifier") == "notificationsBanner"), None)
+        if band is not None:
+            drawn = [field.get("text", "") for field in app.marks(f"path={band['path']}", f"{mode} {width}: the window's foot band")]
+            sentence = next((text for text in drawn if "Mac isn't verified" in text), "")
+            t.check(sentence and not sentence.endswith("…") and "won't see what you send" in sentence,
+                    f"{mode} {width}: the window's foot band draws a whole sentence that keeps what others won't see: “{sentence}”")
+        else:
+            t.note(f"{mode} {width}: no window foot band shown at this width")
+        picture(t, app, f"{mode}-{width}")
 
 
 def picture(t: Row, app: kit.App, mode: str) -> Path:
@@ -137,7 +183,11 @@ def d14(t: Row) -> None:
     t.wait("the message on the server, encrypted", lambda: any(
         e.get("type") == "m.room.encrypted" and e.get("sender") == alice.user_id for e in bob.messages(room)), 45)
     t.check(menu_says(t, app, text, MENU, name), "the sent message's menu says some people may not see it")
+    t.check(not steps.shows_anywhere(app, "more person can't read this"),
+            "the menu never counts the account itself as one more person who can't read the message")
     picture(t, app, "light")
+    check_widths(t, app, "light")
+    path = t.wait("the composer surface", lambda: composer_path(app), 30)
     app.press(f"role=AXButton;exact=Close;within={path}")
     t.wait("the line to close", lambda: not line_shown(app), 15)
     d7.quit_app(t, app)
@@ -147,6 +197,7 @@ def d14(t: Row) -> None:
     d.open_room_by_name(t, app, name)
     t.wait("the line back after a relaunch", lambda: line_shown(app), 60)
     picture(t, app, "dark")
+    check_widths(t, app, "dark")
 
     # 3. Verify This Mac… on the line: the phone verifies the Mac (as D9), and every word of it goes.
     path = t.wait("the composer surface", lambda: composer_path(app), 30)

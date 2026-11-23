@@ -22,7 +22,7 @@ package final class NotificationsBannerView: AccountReminderView {
         self.link = linkButton
         self.close = closeButton
         super.init(
-            sentence: content.sentence, glyph: content.glyph, font: Self.font,
+            sentence: content.sentence, shortSentence: content.shortSentence, glyph: content.glyph, font: Self.font,
             glyphFont: FabricFont.font(size: Self.glyphSize, weight: .regular, design: .standard),
             actionButton: linkButton, dismissButton: closeButton,
             look: { native in

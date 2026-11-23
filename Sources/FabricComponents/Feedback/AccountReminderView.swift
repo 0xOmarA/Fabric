@@ -42,6 +42,9 @@ open class AccountReminderView: NSView {
 
     /// The resolved full sentence, including when the visible copy is shorter.
     private let text: String
+    /// A complete shorter sentence shown, whole, when the full one does not fit (never a sentence cut mid-reason: the
+    /// critic's A129); nil cuts the full sentence at a whole word as before.
+    private let shortText: String?
     /// The decorative bell or lock.
     package let bell = NSTextField(labelWithString: "")
     /// The visible sentence.
@@ -65,13 +68,14 @@ open class AccountReminderView: NSView {
 
     /// Creates a foot band with already-resolved copy and the two permitted actions.
     package init(
-        sentence text: String, glyph: String, font: NSFont, glyphFont: NSFont,
+        sentence text: String, shortSentence: String? = nil, glyph: String, font: NSFont, glyphFont: NSFont,
         actionButton: NSButton, dismissButton: NSButton,
         look: @escaping (NSAppearance) -> AccountReminderLook,
         observe: @escaping (@escaping () -> Void) -> (() -> Void) = { _ in {} },
         link: @escaping () -> Void, close: @escaping () -> Void
     ) {
         self.text = text
+        self.shortText = shortSentence
         self.actionButton = actionButton
         self.dismissButton = dismissButton
         self.look = look
@@ -138,15 +142,23 @@ open class AccountReminderView: NSView {
         actionButton.frame = CGRect(x: linkX, y: ((height - linkSize.height) / 2).rounded(), width: linkSize.width, height: linkSize.height)
     }
 
-    /// The full sentence or its longest fitting prefix of whole words followed by an ellipsis.
+    /// The full sentence; else the short sentence, whole, when there is one and it fits; else the longest fitting prefix
+    /// of whole words of the shortest sentence followed by an ellipsis.
     private func sentenceFitting(width: CGFloat) -> String {
-        let full = text
+        var full = text
         guard let measure = sentenceLabel.cell?.copy() as? NSCell else {
             return full
         }
         measure.stringValue = full
         guard ceil(measure.cellSize.width) > width else {
             return full
+        }
+        if let shortText {
+            measure.stringValue = shortText
+            if ceil(measure.cellSize.width) <= width {
+                return shortText
+            }
+            full = shortText
         }
         var shown = "…"
         full.enumerateSubstrings(in: full.startIndex..<full.endIndex, options: [.byWords, .localized, .substringNotRequired]) { _, word, _, stop in

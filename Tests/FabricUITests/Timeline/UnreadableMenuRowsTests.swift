@@ -37,7 +37,7 @@ struct UnreadableMenuRowsTests {
     }
 
     /// A message sent from this Mac while it is not verified (the owner's report 9): the first row says some people may not
-    /// see it, and its fix says verifying this Mac makes their apps show it; the row is not clickable.
+    /// see it, in a short title, with the reason under it; with no way to verify given it is informative only.
     @Test func aMessageFromAnUnverifiedMacSaysSomePeopleMayNotSeeIt() {
         // Arrange
         let people = [Self.person("me", .sentFromUnverifiedMac), Self.person("bob", .unsignedDevices(1))]
@@ -46,10 +46,32 @@ struct UnreadableMenuRowsTests {
         let rows = MessageMenuReceipts.rows(of: people)
 
         // Assert
-        #expect(rows.first.map { Self.plain($0.title) } == "Some people may not see this: it was sent from this Mac, which isn't verified")
-        #expect(rows.first?.subtitle == "Verify this Mac in Settings › Privacy & security, and their apps show it.")
+        #expect(rows.first.map { Self.plain($0.title) } == "Some people may not see this message")
+        #expect(rows.first?.subtitle == "This Mac isn't verified. Choose to verify it.")
         #expect(rows.first?.isEnabled == false)
         #expect(rows.count == 2)
+    }
+
+    /// The same row with a way to verify (the critic's A125): an ordinary working item, drawn in the menu's ink rather than
+    /// dimmed, whose choice starts verifying this Mac.
+    @Test func theUnverifiedMacRowIsAWorkingItemThatStartsVerifying() {
+        // Arrange
+        var verifies = 0
+        let people = [Self.person("me", .sentFromUnverifiedMac)]
+
+        // Act
+        let rows = MessageMenuReceipts.rows(of: people) { verifies += 1 }
+        let row = rows.first
+        let target = row?.target as? VerifyThisMacTarget
+        target?.choose(row)
+
+        // Assert
+        #expect(rows.count == 1, "the account itself is never counted as one more person: \(rows.map(\.title))")
+        #expect(row?.isEnabled == true)
+        #expect(row?.action == #selector(VerifyThisMacTarget.choose(_:)))
+        #expect(target != nil)
+        #expect(row.map { Self.plain($0.title) } == "Some people may not see this message")
+        #expect(verifies == 1)
     }
 
     /// Each reason has its sentence and its fix under it, the row is not clickable, and VoiceOver hears both.

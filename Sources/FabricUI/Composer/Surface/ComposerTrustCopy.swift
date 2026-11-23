@@ -10,6 +10,10 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
     package let offersReview: Bool
     /// Whether Verify This Mac… is offered (this Mac is not verified, so some people's clients hide what is sent here).
     package let offersVerifyThisMac: Bool
+
+    /// Whether the sentence wraps instead of being cut: the line about this Mac, whose every word must show at every
+    /// window width (the critic's A124).
+    package var wraps: Bool { offersVerifyThisMac }
     /// Whether the person can close the row: the one line about devices their owners have not verified. A changed
     /// identity and devices Fabric could not get keep their rows.
     package let closable: Bool

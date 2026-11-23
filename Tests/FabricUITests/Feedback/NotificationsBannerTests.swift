@@ -80,6 +80,32 @@ struct NotificationsBannerTests {
         #expect(content.glyph == (permission == nil ? "\u{1F512}" : "\u{1F514}"))
     }
 
+    /// "This Mac isn't verified" along the window's foot (the critic's A129, seen at a 760 pt window): where its full
+    /// sentence fits it shows whole; where it does not, the short sentence shows whole, never a sentence cut before what it
+    /// says about sending.
+    @Test func theUnverifiedMacBandShowsAWholeSentenceAtEveryWidth() throws {
+        // Arrange
+        let content = try #require(NotificationsBannerContent.of(.thisMacUnverified))
+        let banner = NotificationsBannerView(content: content, options: DisplayOptionsSource.fixed(.standard)) {} close: {}
+        banner.appearance = NSAppearance(named: .darkAqua)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1680, height: 48), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = banner
+        defer { window.close() }
+
+        // Act
+        let shown = [1680, 1180, 760].map { width -> String in
+            window.setContentSize(NSSize(width: CGFloat(width) - 130, height: 48))
+            banner.layoutSubtreeIfNeeded()
+            return banner.sentence.stringValue
+        }
+
+        // Assert
+        #expect(shown[0] == content.sentence)
+        #expect(shown.allSatisfy { !$0.hasSuffix("…") }, "\(shown)")
+        #expect(shown[2] == "This Mac isn't verified, so some people won't see what you send.")
+    }
+
     /// Catches a banner or action retaining standard contrast when the option changes after the view is mounted.
     @Test func mountedBannerFollowsContrastChanges() throws {
         // Arrange

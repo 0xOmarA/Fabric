@@ -2971,6 +2971,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages, and clients that hide messages from unverified devices hide what is sent from it.
     case bannerThisMacUnverified
 
+    /// The window's foot banner of an unverified Mac when its full sentence does not fit a narrow window: the half that says others may not see what is sent, whole.
+    case bannerThisMacUnverifiedShort
+
     /// The link of the foot banner of an unverified Mac, which starts verifying it.
     case bannerVerifyThisMac
 
@@ -12140,6 +12143,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("This Mac isn't verified, so it can't read your earlier encrypted messages, and some people won't see what you send from it."),
             ])
+        case .bannerThisMacUnverifiedShort:
+            return L10nTemplate(segments: [
+                .literal("This Mac isn't verified, so some people won't see what you send."),
+            ])
         case .bannerVerifyThisMac:
             return L10nTemplate(segments: [
                 .literal("Verify…"),
@@ -13005,7 +13012,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .composerTrustThisMacUnverified:
             return L10nTemplate(segments: [
-                .literal("This Mac isn't verified, so people whose apps hide messages from unverified devices won't see what you send here."),
+                .literal("This Mac isn't verified, so some people may not see what you send from it."),
             ])
         case .composerTrustThisMacUnverifiedHelp:
             return L10nTemplate(segments: [
@@ -13178,11 +13185,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .actionsMenuUnreadableThisMacUnverified:
             return L10nTemplate(segments: [
-                .literal("Some people may not see this: it was sent from this Mac, which isn't verified"),
+                .literal("Some people may not see this message"),
             ])
         case .actionsMenuUnreadableThisMacUnverifiedFix:
             return L10nTemplate(segments: [
-                .literal("Verify this Mac in Settings › Privacy & security, and their apps show it."),
+                .literal("This Mac isn't verified. Choose to verify it."),
             ])
         case .actionsMenuUnreadableListedWronglyOne:
             return L10nTemplate(segments: [
@@ -27958,6 +27965,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func bannerThisMacUnverified(resolver: L10nResolver = .main) -> String {
         resolver.render(.bannerThisMacUnverified, arguments: [])
+    }
+
+    /// The window's foot banner of an unverified Mac when its full sentence does not fit a narrow window: the half that says others may not see what is sent, whole.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerThisMacUnverifiedShort(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerThisMacUnverifiedShort, arguments: [])
     }
 
     /// The link of the foot banner of an unverified Mac, which starts verifying it.

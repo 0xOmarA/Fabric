@@ -116,11 +116,11 @@ package final class MessageMenuReceipts {
 
     /// Puts the rows of `people`, who cannot read the message, under the delivery row; nothing when everyone can or the
     /// section has no delivery row.
-    package func showUnreadable(_ people: [UnreadablePerson]) {
+    package func showUnreadable(_ people: [UnreadablePerson], verifyThisMac: (() -> Void)? = nil) {
         guard let menu, let delivery, unreadable.isEmpty, let index = menu.items.firstIndex(of: delivery) else {
             return
         }
-        unreadable = Self.rows(of: people)
+        unreadable = Self.rows(of: people, verifyThisMac: verifyThisMac)
         for (offset, item) in unreadable.enumerated() {
             menu.insertItem(item, at: index + 1 + offset)
         }
@@ -128,10 +128,27 @@ package final class MessageMenuReceipts {
 
     /// The rows of `people`: one per person and reason with what the user can do under it, at most `namedUnreadable`
     /// people, then the count of the others.
-    package static func rows(of people: [UnreadablePerson]) -> [NSMenuItem] {
+    package static func rows(of people: [UnreadablePerson], verifyThisMac: (() -> Void)? = nil) -> [NSMenuItem] {
         var named: [UserId] = []
         var rows: [NSMenuItem] = []
         for person in people {
+            // A message sent from this unverified Mac: one short row, drawn as a working item in the menu's ordinary ink
+            // (never a dim disabled one), its reason under it, and choosing it starts verifying this Mac (the critic's A125).
+            if case .sentFromUnverifiedMac = person.reason {
+                let words = Self.words(of: person)
+                let target = VerifyThisMacTarget(perform: verifyThisMac)
+                let item = MessageMenu.styledItem(title: words.title, symbol: .exclamationmarkShield, action: #selector(VerifyThisMacTarget.choose(_:)))
+                item.target = target
+                // The menu holds its items, and an item holds its target only weakly: the represented object keeps it.
+                item.representedObject = target
+                item.subtitle = words.fix
+                item.isEnabled = verifyThisMac != nil
+                item.setAccessibilityLabel(words.title + ". " + words.fix)
+                rows.append(item)
+                // The row speaks of this account itself: never counted among the "more" people below.
+                named.append(person.user)
+                continue
+            }
             if !named.contains(person.user) {
                 guard named.count < namedUnreadable else {
                     continue
@@ -455,5 +472,21 @@ package final class SeenByShowAll: NSObject {
         self.sender = sender
         self.action = action
         self.target = target
+    }
+}
+
+/// What the message menu's row about a message sent from this unverified Mac does when chosen: starts verifying this Mac.
+package final class VerifyThisMacTarget: NSObject {
+    /// The start of the verification; nil leaves the row informative only.
+    private let perform: (() -> Void)?
+
+    /// A target that runs `perform`.
+    package init(perform: (() -> Void)?) {
+        self.perform = perform
+    }
+
+    /// The row was chosen.
+    @objc package func choose(_ sender: Any?) {
+        perform?()
     }
 }

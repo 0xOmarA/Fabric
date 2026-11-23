@@ -105,6 +105,7 @@ struct BackupKeyReminderTests {
         #expect(afterRelaunch == [.thisMacUnverified], "the closed line stayed closed after a relaunch")
         #expect(kept.closed(of: "a").isEmpty)
         #expect(line.text == "This Mac isn't verified, so it can't read your earlier encrypted messages, and some people won't see what you send from it.")
+        #expect(line.wrapsFullText, "the foot gives both halves of the sentence room (the critic's A129)")
     }
 
     /// An account without key storage keeps one reminder at the foot, the existing one (Set Up Recovery… on a verified
