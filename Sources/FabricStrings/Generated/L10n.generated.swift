@@ -1651,6 +1651,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button that withdraws a person's invitation.
     case moderationCancelInvitationConfirm
 
+    /// A refused withdrawal of a person's invitation, before the reason it was refused.
+    case moderationRefusedCancelInvitation
+
+    /// A refused removal of a person from the conversation, before the reason it was refused.
+    case moderationRefusedRemove
+
+    /// A refused ban of a person, before the reason it was refused.
+    case moderationRefusedBan
+
+    /// A refused lifting of a person's ban, before the reason it was refused.
+    case moderationRefusedUnban
+
     /// The button that leaves a person's invitation as it is, in the question before withdrawing it (DESIGN 3.13.3).
     case moderationKeepInvitation
 
@@ -10225,6 +10237,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .moderationCancelInvitationConfirm:
             return L10nTemplate(segments: [
                 .literal("Cancel Invitation"),
+            ])
+        case .moderationRefusedCancelInvitation:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't cancel "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s invitation."),
+            ])
+        case .moderationRefusedRemove:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't remove "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .moderationRefusedBan:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't ban "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .moderationRefusedUnban:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't lift "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s ban."),
             ])
         case .moderationKeepInvitation:
             return L10nTemplate(segments: [
@@ -24354,6 +24390,42 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func moderationCancelInvitationConfirm(resolver: L10nResolver = .main) -> String {
         resolver.render(.moderationCancelInvitationConfirm, arguments: [])
+    }
+
+    /// A refused withdrawal of a person's invitation, before the reason it was refused.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRefusedCancelInvitation(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRefusedCancelInvitation, arguments: [.user(name)])
+    }
+
+    /// A refused removal of a person from the conversation, before the reason it was refused.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRefusedRemove(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRefusedRemove, arguments: [.user(name)])
+    }
+
+    /// A refused ban of a person, before the reason it was refused.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRefusedBan(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRefusedBan, arguments: [.user(name)])
+    }
+
+    /// A refused lifting of a person's ban, before the reason it was refused.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRefusedUnban(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRefusedUnban, arguments: [.user(name)])
     }
 
     /// The button that leaves a person's invitation as it is, in the question before withdrawing it (DESIGN 3.13.3).

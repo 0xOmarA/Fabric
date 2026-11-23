@@ -647,7 +647,9 @@ extension MainWindowController {
             let presentation = tab.adminActions as? RoomAdminCardsPresentation,
             presentation.bans?.members.contains(where: { $0.user == user }) == true
         else { return }
-        moderate(user, .unban, reason: UserText(""), in: room, started: {
+        let banned = presentation.bans?.members.first { $0.user == user }
+        let name: UserText? = if case .known(let known)? = banned?.name { known } else { nil }
+        moderate(user, .unban, reason: UserText(""), in: room, name: name, started: {
             self.showBannedPeople(presentation, in: tab, room: room, session: session)
         }) { [weak self, weak session] accepted in
             guard let self else { return }

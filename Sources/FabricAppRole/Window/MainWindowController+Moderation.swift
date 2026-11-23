@@ -117,7 +117,7 @@ extension MainWindowController {
             guard case .confirmed(let reason) = answer, let self else {
                 return
             }
-            self.moderate(user, moderation, reason: UserText(reason), in: room)
+            self.moderate(user, moderation, reason: UserText(reason), in: room, name: UserText(name), invitation: invitation)
         }
     }
 
@@ -128,9 +128,10 @@ extension MainWindowController {
     /// change the server refused is then taken off the room's lane (`FailedIntentDismissal`). A Settings row can hear
     /// whether the server took the change or the attempt ended without applying it.
     func moderate(
-        _ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId,
+        _ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId, name: UserText? = nil, invitation: Bool = false,
         started: (@MainActor () -> Void)? = nil, completed: (@MainActor (Bool) -> Void)? = nil
     ) {
+        let person = name ?? UserText(user.rawValue)
         guard let session else {
             completed?(false)
             return
@@ -163,7 +164,7 @@ extension MainWindowController {
                         self?.readMembership(of: user, in: room, session: session)
                     }
                     if case .failed(let failure) = result {
-                        ui.inform(RoomAdminCopy.failure(failure), on: self?.detailsQuestionWindow)
+                        ui.inform(Self.refusal(moderation, of: person, invitation: invitation, because: RoomAdminCopy.failure(failure)), on: self?.detailsQuestionWindow)
                         // Said once: the failed change leaves the room's lane, so it holds no later change of the room.
                         await dismissal.dismiss(intent)
                     }
@@ -173,7 +174,11 @@ extension MainWindowController {
                 self?.details.pendingModerations.remove(subject)
                 switch error {
                 case .notPermitted(let refused, let denial):
-                    ui.inform(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence, on: self?.detailsQuestionWindow)
+                    ui.inform(
+                        Self.refusal(
+                            moderation, of: person, invitation: invitation,
+                            because: SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence),
+                        on: self?.detailsQuestionWindow)
                 case .notRecorded(let failure):
                     Log.ui.error("a moderation could not be recorded: \(cases: failure)")
                     ui.inform(RoomAdminCopy.failure(.storage), on: self?.detailsQuestionWindow)
@@ -205,6 +210,19 @@ extension MainWindowController {
                 message: L10n.moderationUnbanQuestion(name: name), detail: L10n.moderationUnbanDetail(),
                 confirmTitle: L10n.moderationUnbanConfirm())
         }
+    }
+
+    /// What a refused `moderation` of `person` says: the action and the person first, then `reason`, the server's or the
+    /// rules' sentence, so the alert never shows a reason alone with nothing naming what was refused (C-425).
+    package static func refusal(_ moderation: Moderation, of person: UserText, invitation: Bool, because reason: String) -> String {
+        let refused =
+            switch moderation {
+            case .kick where invitation: L10n.moderationRefusedCancelInvitation(name: person)
+            case .kick: L10n.moderationRefusedRemove(name: person)
+            case .ban: L10n.moderationRefusedBan(name: person)
+            case .unban: L10n.moderationRefusedUnban(name: person)
+            }
+        return refused + " " + reason
     }
 
     /// The line under the reason field of Remove and Ban: "The reason is not encrypted." unless the conversation is known
