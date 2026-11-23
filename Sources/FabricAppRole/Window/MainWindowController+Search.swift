@@ -753,6 +753,11 @@ extension MainWindowController {
         showSearchResult(destination, beside: true)
         session?.showsPreview = false
         search.previewing = false
+        // The conversation shown again replaced the view that had the keyboard (its composer): the results keep it, so
+        // the arrows go on through them and Escape leaves search for the place it started from (rule 5, B-70).
+        if let window, window.firstResponder === window || window.firstResponder == nil {
+            window.makeFirstResponder(search.page.document)
+        }
         search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
         if case .event(_, _, let event, _) = destination {
             timeline.flashSearchResult(event, marks: marks ?? search.marks(of: event))
