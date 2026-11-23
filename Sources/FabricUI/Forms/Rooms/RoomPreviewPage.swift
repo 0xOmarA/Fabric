@@ -190,9 +190,11 @@ package final class RoomPreviewPageController: NSViewController {
             subtitle.stringValue = ""
             views.append(Self.spinner())
             showFooter(nil)
-        case .failed(_, let failure):
+        case .failed(let target, let failure):
+            // The lookup failed before any summary: the address or ID it was for stays under the title (C-299).
             titleLabel.stringValue = L10n.roomPreviewTitle()
-            subtitle.stringValue = ""
+            subtitle.stringValue = target.rawValue
+            lines.append(target.rawValue)
             let line = Self.words(failure)
             views.append(retryLine(line))
             lines.append(line)
@@ -360,12 +362,14 @@ package final class RoomPreviewPageController: NSViewController {
         return spinner
     }
 
-    /// The line of a summary that could not be had.
-    private static func words(_ failure: RoomPreviewFailure) -> String {
+    /// The line of a summary that could not be had: the lookup's own failure, a server out of reach told apart from one
+    /// that refused, never the line about the room's messages (C-299).
+    static func words(_ failure: RoomPreviewFailure) -> String {
         switch failure {
         case .notFound: L10n.roomPreviewNotFound()
         case .notAllowed: L10n.roomPreviewNotAllowed()
-        case .unavailable, .refused: L10n.roomPreviewMessagesUnavailable()
+        case .unavailable: L10n.roomPreviewLookupUnreachable()
+        case .refused: L10n.roomPreviewLookupRefused()
         }
     }
 

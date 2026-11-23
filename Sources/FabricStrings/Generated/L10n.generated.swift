@@ -6300,6 +6300,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The room preview sheet: the line when the server refuses to show the room.
     case roomPreviewNotAllowed
 
+    /// The room preview: the line when the server could not be reached to look the conversation up (C-299).
+    case roomPreviewLookupUnreachable
+
+    /// The room preview: the line when the server answered the conversation's lookup with a refusal (C-299).
+    case roomPreviewLookupRefused
+
     /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
     case roomPreviewRecentMessages
 
@@ -17113,6 +17119,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomPreviewNotAllowed:
             return L10nTemplate(segments: [
                 .literal("You can't preview this conversation"),
+            ])
+        case .roomPreviewLookupUnreachable:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't reach the server to look up this conversation"),
+            ])
+        case .roomPreviewLookupRefused:
+            return L10nTemplate(segments: [
+                .literal("The server didn't answer the lookup of this conversation"),
             ])
         case .roomPreviewRecentMessages:
             return L10nTemplate(segments: [
@@ -37238,6 +37252,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewNotAllowed(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewNotAllowed, arguments: [])
+    }
+
+    /// The room preview: the line when the server could not be reached to look the conversation up (C-299).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewLookupUnreachable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewLookupUnreachable, arguments: [])
+    }
+
+    /// The room preview: the line when the server answered the conversation's lookup with a refusal (C-299).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewLookupRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewLookupRefused, arguments: [])
     }
 
     /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
