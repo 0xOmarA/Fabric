@@ -36,9 +36,10 @@ package final class SearchResultsPageController: NSViewController {
     package var escaped: () -> Void = {}
     /// Opens a conversation chosen in the menu of Show Conversations.
     package var openedConversation: (RoomId) -> Void = { _ in }
-    /// Pops a menu up under a view: AppKit's pop-up by default, replaced by tests, which cannot run its loop.
-    package var popsMenu: (NSMenu, NSView) -> Void = { menu, view in
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: view.bounds.height + 4), in: view)
+    /// Pops a menu up in a view, its top-leading corner at a point of the view: AppKit's pop-up by default, replaced by
+    /// tests, which cannot run its loop.
+    package var popsMenu: (NSMenu, NSView, CGPoint) -> Void = { menu, view, point in
+        menu.popUp(positioning: nil, at: point, in: view)
     }
     /// Told each time a pass of the cards' text layout ended and the page was laid out again (tests count them).
     package var textLaidOut: () -> Void = {}
@@ -1265,7 +1266,7 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Pops `menu` up under `chip`.
     private func pop(_ menu: NSMenu, under view: NSView) {
-        popsMenu(menu, view)
+        popsMenu(menu, view, CGPoint(x: 0, y: view.bounds.height + 4))
     }
 
     /// Opens the people or conversations popover under `chip` (S13), writing `modifier` (From's `from:` and In's `in:`
@@ -1424,12 +1425,22 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
+    /// Pops `menu` up under the note's link `link`, its leading edge at the link's and 4 pt below its last line, as a
+    /// pop-up button's menu opens under its button (B-127); under the whole note when the link is not laid out.
+    private func popUnderNoteLink(_ menu: NSMenu, link: String) {
+        guard let range = note.links.first(where: { $0.link == link })?.range, let line = note.rects(of: range).last else {
+            pop(menu, under: note)
+            return
+        }
+        popsMenu(menu, note, CGPoint(x: line.minX, y: line.maxY + 4))
+    }
+
     /// A link of the coverage note.
     private func followNote(_ link: String) {
         if link == Self.noteLink(.tryAgain) {
             model.retry()
         } else if link == Self.noteLink(.showConversations) {
-            pop(incompleteMenu(), under: note)
+            popUnderNoteLink(incompleteMenu(), link: link)
         }
     }
 

@@ -230,7 +230,8 @@ struct SearchPageViewTests {
     }
 
     /// Mistake: Show Conversations doing nothing (the owner's report 12 of 2026-11-22), a list without the reason or
-    /// what the person can do, a conversation left out, or a chosen conversation not opened.
+    /// what the person can do, a conversation left out, a chosen conversation not opened, or the menu opening at the
+    /// note's start instead of under the link (B-127).
     @Test func showConversationsListsEveryIncompleteConversationAndOpensTheChosenOne() async throws {
         // Arrange
         let page = try Self.loadedPage()
@@ -248,10 +249,15 @@ struct SearchPageViewTests {
             ])
         page.refresh()
         var popped: [NSMenu] = []
-        page.popsMenu = { menu, _ in popped.append(menu) }
+        var places: [(NSView, CGPoint)] = []
+        page.popsMenu = { menu, view, point in
+            popped.append(menu)
+            places.append((view, point))
+        }
         var opened: [RoomId] = []
         page.openedConversation = { opened.append($0) }
         let link = try #require(page.note.links.first { $0.link.hasSuffix("show-conversations") })
+        let linkLine = try #require(page.note.rects(of: link.range).last)
 
         // Act
         page.note.follow(link.link)
@@ -272,6 +278,9 @@ struct SearchPageViewTests {
             ])
         #expect(menu.items.filter(\.isEnabled).compactMap { $0.representedObject as? RoomId } == [short, fresh, locked])
         #expect(opened == [locked])
+        #expect(places.first?.0 === page.note)
+        #expect(linkLine.minX > 0, "the link starts its line, so the place below cannot tell it from the note's start")
+        #expect(places.first?.1 == CGPoint(x: linkLine.minX, y: linkLine.maxY + 4))
     }
 
     /// Mistake: the ranking bound left unsaid, said in the coverage note, or in other words (O9; the lead's decision of
