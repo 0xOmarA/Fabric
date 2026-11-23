@@ -60,9 +60,14 @@ open class ComposerSendAction: ContentButtonView {
     }
 
     /// Native accessibility answers whether Send was available at press time, before the action empties the editor.
+    /// The send runs on the next turn of the main queue: sending empties the editor and turns Send off, and AppKit
+    /// reads the element again before it answers the assistive client, so a send inside the press was answered as
+    /// unsupported (AXError -25205) although the message went out (row B30, 2026-11-23).
     override public func accessibilityPerformPress() -> Bool {
         guard isEnabled, isAccessibilityEnabled() else { return false }
-        performClick(nil)
+        DispatchQueue.main.async { [weak self] in
+            self?.performClick(nil)
+        }
         return true
     }
 
