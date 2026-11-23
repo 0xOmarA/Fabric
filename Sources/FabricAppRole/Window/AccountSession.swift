@@ -240,6 +240,8 @@ package final class AccountSession {
     private var ownProfileListening: OwnProfileRegistration?
     /// The shown conversation's typing line, which follows who else is typing in it (C59).
     package private(set) var shownTyping: ShownTyping?
+    /// How far the history of every conversation is on this Mac, as Settings › Sync and the window's status show it.
+    package let syncPage: SyncPageWatch
 
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
     /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
@@ -249,6 +251,9 @@ package final class AccountSession {
         activityLines firstActivityLines: ActivityLinesRead? = nil
     ) {
         tasks = ModelTasks(census: surface.feed.census)
+        syncPage = SyncPageWatch(
+            source: LeaseSyncPageSource(owner: surface.owner, readers: surface.readers, locale: services.locale, time: surface.time),
+            census: surface.feed.census)
         activityLines = SessionActivityLines(readers: surface.readers, feed: surface.feed, tasks: tasks, first: firstActivityLines)
         standingTasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
