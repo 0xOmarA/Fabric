@@ -8,6 +8,9 @@ nonisolated package enum HealthLineMetrics {
     static let progressHeight: CGFloat = 36
     /// The space below the final visible row.
     package static let footerBottom: CGFloat = 8
+    /// The list pane height from which the footer shows two notices whole; below it the second becomes "N more…" (a
+    /// 1280 × 800 window gives the list about 750 pt, where two three-line notices took 170 pt of it).
+    package static let wholeNoticesListHeight: CGFloat = 820
     /// The centre of the glyph column between 16 and 34 pt.
     static let glyphCentre: CGFloat = 25
     /// The size of a symbol or native waiting spinner in the glyph column.

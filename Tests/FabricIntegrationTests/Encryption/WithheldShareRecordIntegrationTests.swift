@@ -16,7 +16,8 @@ import Testing
 struct WithheldShareRecordIntegrationTests {
     /// Bob signs his laptop and not his phone. Alice's first message withholds its key from the phone (`m.unverified`)
     /// and the record names the phone; the session then rotates, and the record of the first session still names the
-    /// phone, whose refused share the replaced session keeps for the catch-up (EI 1.18). Bob signs the phone: Alice's next
+    /// phone, whose refused share the replaced session keeps for the catch-up (EI 1.18), beside the laptop's share it was
+    /// sent, kept for a week in case the laptop asks for the key again. Bob signs the phone: Alice's next
     /// message shares the current session with it from the first message it was refused, and the next syncs catch it up
     /// on the replaced session too, from its first message (a sync batch queues the replaced session's completion, which
     /// the engine then runs). The phone decrypts all three messages, and no record names it
@@ -80,7 +81,7 @@ struct WithheldShareRecordIntegrationTests {
             await phone.stop()
             #expect(recordedFirst == refusedPhone)
             #expect(second.encrypted.session.sessionId != first.encrypted.session.sessionId)
-            #expect(sharesOfFirst == [phoneAccount.deviceID.rawValue: 4])
+            #expect(sharesOfFirst == [phoneAccount.deviceID.rawValue: 4, bob.deviceID.rawValue: 3])
             #expect(firstAfterRotation == refusedPhone)
             #expect(recordedSecond == refusedPhone)
             #expect(third.encrypted.session.sessionId == second.encrypted.session.sessionId)

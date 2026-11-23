@@ -4698,8 +4698,11 @@ another room (`HistoryFetch.inFlightLimit`; the pagination class's fourth slot s
 the window's `visible` pages first); it does not wait for the app's other requests. At most ten page starts a second on
 mains, five on battery or an unknown source, none in Low Power Mode or on a battery below half (`HistoryFetchPace`; the
 app's reading, `SystemHistoryFetchPower`, knows only Low Power Mode until a target may import IOKit, so it runs at five a
-second), none below 5 GB free on the account's volume (`HistoryFetch.diskFloor`, `SystemHistoryFetchDisk`); none while a call
-is active in the account (`AccountCalls` reports it to `HistorySyncBoard.setCallActive`); a 429 holds
+second), none below 5 GB free on the account's volume (`HistoryFetch.diskFloor`, `SystemHistoryFetchDisk`); on a limited
+connection (Low Data Mode or an expensive path such as a phone's hotspot, read from the process's one path monitor,
+`WorkspaceSystemEvents.cost()`) one page at a time and only the recent tier and rooms asked for, older history paused
+(`limitedConnection`); none while a call is active in the account (`AccountCalls` reports it to
+`HistorySyncBoard.setCallActive`); a 429 holds
 the page at admission for the server's whole `retry_after` (`RateLimitGate`). A failed page backs its room off 30 s,
 doubling to an hour, and after six failures in a row the room waits for the next launch or a Retry. Its live state
 (asked rooms, failures, pages in flight, running, paused and why, complete) is the account runtime's `HistorySyncBoard`

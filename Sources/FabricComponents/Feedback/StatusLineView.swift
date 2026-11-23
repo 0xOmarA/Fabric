@@ -65,6 +65,8 @@ open class StatusLineView: NSView {
     private let image: Glyph
     /// The already-resolved font used by the measure and label.
     private let font: NSFont
+    /// The complete explanation may grow beyond the usual two-line limit.
+    private let wrapsFullText: Bool
     /// Fraction of completed work, if the host has a measurement.
     private let progress: Double?
     /// Resolves native appearance and current colours.
@@ -89,7 +91,7 @@ open class StatusLineView: NSView {
     /// A measured line from resolved presentation inputs. Account state and operation handlers stay with the host.
     package init(
         text: String, accessibilityLabel: String? = nil, placement: Placement = .line, glyph image: Glyph,
-        attributes: [NSAttributedString.Key: Any], font: NSFont, progress: Double? = nil,
+        attributes: [NSAttributedString.Key: Any], font: NSFont, progress: Double? = nil, wrapsFullText: Bool = false,
         button: NSButton? = nil, dismissButton: NSButton? = nil,
         look: @escaping (NSAppearance) -> StatusLineLook,
         reducesMotion: @escaping () -> Bool = { false },
@@ -99,6 +101,7 @@ open class StatusLineView: NSView {
         self.placement = placement
         self.image = image
         self.font = font
+        self.wrapsFullText = wrapsFullText
         self.progress = progress
         self.button = button
         self.dismissControl = dismissButton
@@ -108,7 +111,7 @@ open class StatusLineView: NSView {
         self.onAction = action
         self.onDismiss = dismiss
         glyph = Self.makeGlyph(image)
-        label = Self.makeLabel(text, attributes: attributes)
+        label = Self.makeLabel(text, attributes: attributes, wrapsFullText: wrapsFullText)
         bar = progress.map { _ in (track: Self.barPart(), fill: Self.barPart()) }
         super.init(frame: CGRect(x: 0, y: 0, width: HealthLineMetrics.initialWidth, height: Self.height))
         addSubview(glyph)
@@ -283,7 +286,8 @@ open class StatusLineView: NSView {
         } else if button == nil, label.attributedStringValue.size().width.rounded(.up) + metrics.textCellPadding > textWidth {
             let twoLines = (2 * NSLayoutManager().defaultLineHeight(for: font)).rounded(.up)
             result.label.origin.y = metrics.wrappedInset
-            result.label.size.height = min(wrappedTextHeight(width: textWidth), twoLines)
+            let wrapped = wrappedTextHeight(width: textWidth)
+            result.label.size.height = wrapsFullText ? wrapped : min(wrapped, twoLines)
             result.glyph.origin.y = firstLineGlyphY(label: result.label, glyph: glyphFrame, font: font)
             result.height = result.label.maxY + metrics.wrappedInset
         }
@@ -296,7 +300,7 @@ open class StatusLineView: NSView {
     }
 
     /// A label with the C36 wrapping and accessibility behaviour.
-    private static func makeLabel(_ text: String, attributes: [NSAttributedString.Key: Any]) -> NSTextField {
+    private static func makeLabel(_ text: String, attributes: [NSAttributedString.Key: Any], wrapsFullText: Bool) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         var attributes = attributes
         let paragraph = NSMutableParagraphStyle()
@@ -304,10 +308,10 @@ open class StatusLineView: NSView {
         attributes[.paragraphStyle] = paragraph
         label.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
         label.lineBreakMode = .byWordWrapping
-        label.maximumNumberOfLines = 2
+        label.maximumNumberOfLines = wrapsFullText ? 0 : 2
         label.usesSingleLineMode = false
         label.cell?.wraps = true
-        label.cell?.truncatesLastVisibleLine = true
+        label.cell?.truncatesLastVisibleLine = !wrapsFullText
         hideDecorative(label)
         return label
     }
