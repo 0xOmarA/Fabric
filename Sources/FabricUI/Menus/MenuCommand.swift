@@ -31,6 +31,8 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case directMessages
     /// View › Mentions, the rail's Mentions tab and the Dock menu's Mentions: the list pane shows the account's mentions.
     case mentions
+    /// View › All Unreads: the list pane shows every conversation's unread messages, grouped by conversation.
+    case allUnreads
     /// View › Show Sidebar.
     case toggleSidebar
     /// View › Show Details, and a click on the title chip.
@@ -121,18 +123,26 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case forgetConversation
 }
 
-/// One of the Filter menu's spaces reached from the View menu, by place.
+/// A joined top-level space, by its position in the rail.
 nonisolated package enum SpaceSlot: Int, Sendable, Hashable, CaseIterable {
-    /// The first space, ⌃⌘2.
+    /// The first space.
     case one = 1
-    /// The second, ⌃⌘3.
+    /// The second space.
     case two
-    /// The third, ⌃⌘4.
+    /// The third space.
     case three
-    /// The fourth, ⌃⌘5.
+    /// The fourth space.
     case four
-    /// The fifth, ⌃⌘6.
+    /// The fifth space.
     case five
+    /// The sixth space.
+    case six
+    /// The seventh space.
+    case seven
+    /// The eighth space.
+    case eight
+    /// The ninth space.
+    case nine
 }
 
 /// Who carries out the shell's commands: the window's controller, installed by the composition root.

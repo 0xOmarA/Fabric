@@ -78,6 +78,7 @@ extension MainWindowController {
         guard let focused = window?.firstResponder as? NSView else {
             return nil
         }
+        if focused === shell.sidebarDivider { return .sidebarDivider }
         if focused.isDescendant(of: pane.composerSurface) {
             return .composer
         }
@@ -142,6 +143,7 @@ extension MainWindowController {
             targets[.list] = drawn(mentionsList.keyboardTarget)
         } else if let session, let rows = drawn(session.list.table) {
             targets[.list] = stops ? drawn(session.list.header.filter).flatMap(Self.takingFocus) ?? rows : rows
+            targets[.sidebarDivider] = drawn(shell.sidebarDivider)
         }
         if let browserTarget = directoryPage?.keyboardTarget ?? roomPreviewPage?.keyboardTarget ?? spaceBrowserPage?.keyboardTarget {
             targets[.conversation] = drawn(browserTarget)
@@ -231,7 +233,7 @@ extension MainWindowController {
                 focus.register(view, as: .rightCard, in: window)
             }
             owner = .rightCard
-        case .rail:
+        case .rail, .sidebarDivider:
             owner = nil
         }
         if let owner, focus.focus(owner) == .focused, window?.firstResponder === view {

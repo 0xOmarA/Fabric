@@ -265,18 +265,39 @@ package struct AgentActivitySheet: View {
             leading: AnyView(
                 Button(AgentsCopy.clearHistory) { model.perform(.ask(.clearHistory)) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .accessibilityLabel(AgentsCopy.clearHistory).disabled(facts.entries.allSatisfy(\.isReset))),
-            close: { model.perform(.closeActivity) }
+            close: { model.perform(.closeActivity) }, shortcuts: shortcutActions(facts)
         ) {
             PrefsPopUpRow(AgentActivityCopy.app, items: [AgentActivityCopy.allApps] + apps.map(\.name), selection: filter(facts.filter, apps: apps))
-            table(facts)
-            if model.facts.changeFailed {
-                PrefsStatusLine(AgentsCopy.changeFailed)
+            FormActivityViewport {
+                table(facts)
+                if model.facts.changeFailed {
+                    PrefsStatusLine(AgentsCopy.changeFailed)
+                }
             }
         } footer: {
             Button(AgentActivityCopy.done) { model.perform(.closeActivity) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(AgentActivityCopy.done)
         }
         .agentsConfirmation(model) { $0 == .clearHistory }
+    }
+
+    /// Commands of the controls that the current activity page offers.
+    private func shortcutActions(_ facts: AgentActivityFacts) -> [SheetShortcutAction] {
+        let canClear = !facts.entries.allSatisfy(\.isReset)
+        let common = [
+            SheetShortcutAction(SearchCallFileShortcuts.closeActivityHistory) { model.perform(.closeActivity) },
+            SheetShortcutAction(SearchCallFileShortcuts.clearActivityHistory, enabled: canClear) { model.perform(.ask(.clearHistory)) },
+        ]
+        switch facts.rows {
+        case .reading:
+            return common
+        case .unreadable:
+            return common + [SheetShortcutAction(SearchCallFileShortcuts.retryActivityHistory) { model.perform(.filterActivity(facts.filter)) }]
+        case .listed(let entries, let more) where more && !entries.isEmpty:
+            return common + [SheetShortcutAction(SearchCallFileShortcuts.loadOlderActivity) { model.perform(.moreActivity) }]
+        case .listed:
+            return common
+        }
     }
 
     /// The current filter stays named while its app list is still arriving or the selected app was removed.

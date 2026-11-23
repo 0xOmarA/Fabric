@@ -32,6 +32,36 @@ extension MainWindowController {
 
     // MARK: A room's menu
 
+    /// Builds the same menu a contextual click on the keyboard's row would use.
+    func sidebarShortcutMenu() -> NSMenu? {
+        guard let row = session?.list.rowUnderShortcutCursor else { return nil }
+        return sidebarMenu(for: row)
+    }
+
+    /// Identifies a contextual item and displays its current assignment.
+    private func identify(_ item: NSMenuItem, as action: NavigationShortcuts.SidebarAction) -> NSMenuItem {
+        item.identifier = NSUserInterfaceItemIdentifier(action.command.id)
+        Self.applyShortcut(action.command, to: item)
+        return item
+    }
+
+    /// The live menu item behind a sidebar command, including an item in its Tags submenu.
+    func sidebarShortcutItem(_ action: NavigationShortcuts.SidebarAction) -> NSMenuItem? {
+        guard let menu = sidebarShortcutMenu() else { return nil }
+        let items = menu.items.flatMap { [$0] + ($0.submenu?.items ?? []) }
+        return items.first { $0.identifier?.rawValue == action.command.id && !$0.isHidden && $0.isEnabled }
+    }
+
+    /// Runs the existing contextual action through its normal target.
+    func performSidebarShortcut(_ action: NavigationShortcuts.SidebarAction) {
+        guard let item = sidebarShortcutItem(action) else { return }
+        if let submenu = item.submenu {
+            session?.list.openShortcutMenu(submenu)
+        } else if let selector = item.action {
+            NSApp.sendAction(selector, to: item.target, from: item)
+        }
+    }
+
     /// An invitation row's menu (hostile-input B17), which is also the row's VoiceOver actions: Decline; Block…, which
     /// asks, then ignores whoever sent the invitation and declines it, where the invitation names its inviter and the
     /// account may ignore people; and, while the section lists more than one invitation, Decline All Invitations…, which
@@ -59,16 +89,18 @@ extension MainWindowController {
             return menu.items.isEmpty ? nil : menu
         }
         if session.canDeclineInvitation(in: room) {
-            menu.addItem(DetailsMenuItem(title: AppCopy.declineInvite) { [weak session, weak self] in
+            menu.addItem(identify(DetailsMenuItem(title: AppCopy.declineInvite) { [weak session, weak self] in
                 session?.declineInvite(room) { message in self?.session?.ui.inform(message, on: self?.window) }
-            })
+            }, as: .decline))
             if case .invitation = item.preview, AccountSession.canBlockInvitation(session.capabilities.current) {
-                menu.addItem(DetailsMenuItem(title: L10n.invitationBlock()) { [weak session] in session?.blockInviter(of: room) })
+                menu.addItem(identify(
+                    DetailsMenuItem(title: L10n.invitationBlock()) { [weak session] in session?.blockInviter(of: room) }, as: .block))
             }
         }
         if session.canDeclineBulkInvitations, session.list.displayed.filter({ $0.section == .invites && $0.standing != .knocked }).count > 1 {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
-            menu.addItem(DetailsMenuItem(title: L10n.invitationsDeclineAll()) { [weak session] in session?.declineAllInvitations() })
+            menu.addItem(identify(
+                DetailsMenuItem(title: L10n.invitationsDeclineAll()) { [weak session] in session?.declineAllInvitations() }, as: .declineAll))
         }
         return menu.items.isEmpty ? nil : menu
     }
@@ -88,13 +120,17 @@ extension MainWindowController {
             if tags {
                 let favourite = item.favourite
                 first.append(
-                    DetailsMenuItem(title: favourite ? L10n.headerRemoveFromFavourites() : L10n.headerAddToFavourites()) { [weak self] in
+                    identify(DetailsMenuItem(title: favourite ? L10n.headerRemoveFromFavourites() : L10n.headerAddToFavourites()) { [weak self] in
                         self?.setFavourite(room, to: !favourite, in: session)
-                    })
+                    }, as: .favourite))
             }
             let commands = sidebarCommands(of: item, session: session)
             first += commands.filter { !$0.kind.destructive }.map { command in
-                DetailsMenuItem(title: command.kind.menuTitle) { command.perform() }
+                let menuItem = DetailsMenuItem(title: command.kind.menuTitle) { command.perform() }
+                switch command.kind {
+                case .hideAlerts, .showAlerts: return identify(menuItem, as: .alerts)
+                default: return menuItem
+                }
             }
             groups.append(first)
             if tags {
@@ -104,13 +140,13 @@ extension MainWindowController {
                 }
                 let tagsItem = NSMenuItem(title: L10n.menuTags(), action: nil, keyEquivalent: "")
                 tagsItem.submenu = tagsMenu(of: room, in: session)
-                groups.append([lowItem, tagsItem])
+                groups.append([identify(lowItem, as: .lowPriority), identify(tagsItem, as: .tagMenu)])
             }
             groups.append([copyLinkItem(room, session: session), viewDetailsItem(room, session: session)])
             if let command = commands.first(where: { $0.kind == .leave }) {
                 let leave = DetailsMenuItem(title: command.kind.menuTitle) { command.perform() }
                 leave.drawsAsDestructive()
-                groups.append([leave])
+                groups.append([identify(leave, as: .leave)])
             }
         case .held:
             // A held row is a removal or a ban (DC 10.5). Forget where the account may forget and the server did not
@@ -133,7 +169,8 @@ extension MainWindowController {
                 }
             }
             last.drawsAsDestructive()
-            groups = [[copyLinkItem(room, session: session)], [last]]
+            let command: NavigationShortcuts.SidebarAction = account.availability(of: .forget) == .offered && !account.policy.forgetsOnLeave ? .forget : .remove
+            groups = [[copyLinkItem(room, session: session)], [identify(last, as: command)]]
         case .knocked:
             let cancel = DetailsMenuItem(title: L10n.sidebarCancelRequest()) { [weak self, weak session] in
                 guard let session else {
@@ -141,30 +178,30 @@ extension MainWindowController {
                 }
                 self?.cancelRequest(room, in: session)
             }
-            groups = [[cancel], [copyLinkItem(room, session: session)]]
+            groups = [[identify(cancel, as: .cancelRequest)], [copyLinkItem(room, session: session)]]
         }
         return Self.menu(of: groups)
     }
 
     /// Copy Link to Conversation for `room`.
     private func copyLinkItem(_ room: RoomId, session: AccountSession) -> NSMenuItem {
-        DetailsMenuItem(title: L10n.menuCopyConversationLink()) { [weak self, weak session] in
+        identify(DetailsMenuItem(title: L10n.menuCopyConversationLink()) { [weak self, weak session] in
             guard let session else {
                 return
             }
             self?.copyLink(of: room, in: session)
-        }
+        }, as: .copyLink)
     }
 
     /// View Details for `room`: the conversation shown with its details open, as Slack's View channel details.
     private func viewDetailsItem(_ room: RoomId, session: AccountSession) -> NSMenuItem {
-        DetailsMenuItem(title: L10n.sidebarViewDetails()) { [weak self, weak session] in
+        identify(DetailsMenuItem(title: L10n.sidebarViewDetails()) { [weak self, weak session] in
             guard let self, let session else {
                 return
             }
             session.open(room, origin: .pointer)
             self.openDetails(of: room, in: session, shownOnly: false)
-        }
+        }, as: .details)
     }
 
     // MARK: A section's menu
@@ -191,28 +228,46 @@ extension MainWindowController {
                 self?.setRead(room, to: true, in: session)
             }
         }
-        return Self.menu(of: [[markAll]])
+        return Self.menu(of: [[identify(markAll, as: .readSection)]])
     }
 
     // MARK: Tags
 
-    /// The Tags › submenu of `room`: the account's user tags as the list knows them, by name, each checked where the
-    /// room has it and toggling it; then New Tag…, which asks for a name and tags the room with it.
+    /// The tags `room` carries and the account's tag choices: the shown conversation's stored tags when `room` is it,
+    /// else its list row's, so a room outside the sidebar's current space still shows its own checks (C-268).
+    private func userTagFacts(of room: RoomId, in session: AccountSession) -> (known: [UserTag], applied: Set<TagName>) {
+        let applied: Set<TagName>
+        if session === self.session, room == session.shownRoom, case .joined(let read) = conversation {
+            applied = read.tags.names
+        } else {
+            applied = Set(session.listModel.content.items.first { $0.id == room }?.userTags.map(\.name) ?? [])
+        }
+        let carried = applied.compactMap { name -> UserTag? in
+            if case .user(let tag) = name.meaning { return tag }
+            return nil
+        }
+        return (session.listModel.accountTags + carried, applied)
+    }
+
+    /// The Tags › submenu of `room`: every user tag of the account, whatever space or page the sidebar shows, by name,
+    /// each checked where the room has it and toggling it; then New Tag…, which asks for a name and tags the room.
     func tagsMenu(of room: RoomId, in session: AccountSession) -> NSMenu {
         let menu = NSMenu(title: L10n.menuTags())
-        let items = session.listModel.content.items
-        let own = Set(items.first { $0.id == room }?.userTags.map(\.name) ?? [])
-        var known: [TagName: String] = [:]
-        for tag in items.flatMap(\.userTags) where known[tag.name] == nil {
-            known[tag.name] = tag.displayName
+        let facts = userTagFacts(of: room, in: session)
+        let own = facts.applied
+        var keys: [String: [TagName]] = [:]
+        for tag in facts.known where !(keys[tag.displayName] ?? []).contains(tag.name) {
+            keys[tag.displayName, default: []].append(tag.name)
         }
-        for (name, title) in known.sorted(by: { $0.value.localizedStandardCompare($1.value) == .orderedAscending }) {
-            let tagged = own.contains(name)
+        for (title, names) in keys.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {
+            let carried = names.filter(own.contains)
+            let tagged = !carried.isEmpty
+            let patches: [TagPatch] = tagged ? carried.map(TagPatch.remove) : [.add(Self.preferredKey(of: names), nil)]
             let item = DetailsMenuItem(title: title) { [weak self, weak session] in
                 guard let session else {
                     return
                 }
-                self?.setTag(name, on: room, to: !tagged, in: session)
+                self?.editTags(of: room, patches, in: session)
             }
             item.state = tagged ? .on : .off
             menu.addItem(item)
@@ -221,12 +276,12 @@ extension MainWindowController {
             menu.addItem(.separator())
         }
         menu.addItem(
-            DetailsMenuItem(title: L10n.menuNewTag()) { [weak self, weak session] in
+            identify(DetailsMenuItem(title: L10n.menuNewTag()) { [weak self, weak session] in
                 guard let session else {
                     return
                 }
                 self?.askNewTag(for: room, in: session)
-            })
+            }, as: .newTag))
         return menu
     }
 
@@ -257,22 +312,24 @@ extension MainWindowController {
             guard case .confirmed(let name) = answer, !name.isEmpty, let session else {
                 return
             }
-            self?.setTag(.unknown("u.\(name)"), on: room, to: true, in: session)
+            self?.editTags(of: room, [.add(.unknown("u.\(name)"), nil)], in: session)
         }
     }
 
     // MARK: Acting on a room
 
-    /// Adds or removes the user tag `tag` of `room`.
-    func setTag(_ tag: TagName, on room: RoomId, to tagged: Bool, in session: AccountSession) {
+    /// The key a Tags › item adds for one shown name: the `u.` key where the account has one, else the name it has, so
+    /// pressing the item never adds a second key the room's section would merge with the first (C-267).
+    private static func preferredKey(of names: [TagName]) -> TagName {
+        names.first { $0.wireValue.hasPrefix("u.") } ?? names[0]
+    }
+
+    /// Applies one Tags › press to `room` as one edit: every key behind the shown name removed, or the preferred key added.
+    func editTags(of room: RoomId, _ patches: [TagPatch], in session: AccountSession) {
         let actions = session.actions
         session.ui.spawn { [weak self] ui in
             do {
-                if tagged {
-                    try await actions.addTag(room, tag)
-                } else {
-                    try await actions.removeTag(room, tag)
-                }
+                try await actions.editTags(room, patches)
             } catch {
                 Log.ui.error("a tag change could not be recorded: \(cases: error)")
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)

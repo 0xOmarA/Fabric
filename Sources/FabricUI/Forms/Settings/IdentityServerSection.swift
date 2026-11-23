@@ -329,7 +329,12 @@ struct IdentityServerSheet: View {
     var body: some View {
         let state = model.identityServerSheet ?? .entering(problem: nil)
         let checking = state == .checking
-        FormSheet(L10n.identityServerSheetTitle(), size: .compact, leading: checking ? AnyView(progress) : nil, close: close) {
+        let canUse = !checking && !address.trimmingCharacters(in: .whitespaces).isEmpty
+        let use = { model.perform(.identityServer(.use(address))) }
+        FormSheet(L10n.identityServerSheetTitle(), size: .compact, leading: checking ? AnyView(progress) : nil, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelIdentityServer, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.useIdentityServer, enabled: canUse, perform: use),
+        ]) {
             PrefsTextInput(L10n.identityServerAddressPlaceholder(), text: $address).disabled(checking)
             if case .entering(.some(let problem)) = state {
                 PrefsErrorLine(problem)
@@ -337,9 +342,9 @@ struct IdentityServerSheet: View {
         } footer: {
             Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(AccountFormCopy.cancel)
-            Button(L10n.identityServerUse()) { model.perform(.identityServer(.use(address))) }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
+            Button(L10n.identityServerUse(), action: use).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.identityServerUse())
-                .disabled(checking || address.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(!canUse)
         }
     }
 
@@ -360,27 +365,6 @@ struct IdentityServerSheet: View {
     }
 }
 
-/// The sheet Server Settings show: the terms sheet while the identity server's terms are asked (over the Identity
-/// Server sheet when its check asked), else the Identity Server sheet.
-struct IdentityServerSheets: View {
-    /// The form.
-    let model: AccountFormModel
-
-    /// The sheet.
-    var body: some View {
-        if let leave = model.identityServerLeave {
-            IdentityServerLeaveSheet(model: model, state: leave)
-        } else if let terms = model.termsSheet {
-            IdentityTermsSheet(
-                terms: terms, agree: { model.perform(.identityServer(.agreeTerms)) }, decline: { model.perform(.identityServer(.declineTerms)) }
-            )
-            .id(terms)
-        } else {
-            IdentityServerSheet(model: model)
-        }
-    }
-}
-
 /// The question before leaving an identity server that may find the account (3.24.4, [C67], 420 pt): the addresses it
 /// may find the account by, each with a box, checked, that stops it there first; Continue stops the checked ones, then
 /// switches; a stop that fails says so and nothing switches; Cancel changes nothing.
@@ -394,7 +378,11 @@ struct IdentityServerLeaveSheet: View {
 
     /// The sheet.
     var body: some View {
-        FormSheet(L10n.identityServerLeaveTitle(), size: .compact, allowsClose: !state.stopping, close: close) {
+        let leave = { model.perform(.identityServer(.leave(stopping: state.pendingAddresses.filter { !kept.contains($0) }))) }
+        FormSheet(L10n.identityServerLeaveTitle(), size: .compact, allowsClose: !state.stopping, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.keepIdentityServer, enabled: !state.stopping, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.leaveIdentityServer, enabled: !state.stopping, perform: leave),
+        ]) {
             PrefsText(L10n.identityServerLeaveBody(server: state.server), role: .prefsBody, colour: .fixed(.bodyText))
             VStack(alignment: .leading, spacing: PrefsRadioGroup.spacing) {
                 ForEach(state.addresses, id: \.self) { address in
@@ -424,7 +412,7 @@ struct IdentityServerLeaveSheet: View {
         } footer: {
             Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(AccountFormCopy.cancel).disabled(state.stopping)
-            Button(AccountFormCopy.continueTitle) { model.perform(.identityServer(.leave(stopping: state.pendingAddresses.filter { !kept.contains($0) }))) }
+            Button(AccountFormCopy.continueTitle, action: leave)
                 .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(AccountFormCopy.continueTitle).disabled(state.stopping)
         }

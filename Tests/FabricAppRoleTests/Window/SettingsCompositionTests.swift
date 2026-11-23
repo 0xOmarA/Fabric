@@ -213,23 +213,24 @@ struct SettingsCompositionTests {
         #expect(notCleared)
     }
 
-    /// Settings › Messages & Media › Typing › Correct spelling automatically (the owner's report of 2026-11-18): on at
-    /// first; turned off, the conversation's box stops correcting and replacing text at once and keeps its underline,
-    /// the thread's box shares the one choice, the choice is kept in the window's preferences and a window built again
-    /// over them (a relaunch) starts with it off; Edit › Spelling and Grammar › Correct Spelling Automatically in a box
-    /// turns it back on and the Settings row follows. The app's user defaults keep it across a new reading of them.
+    /// Settings › Messages & Media › Typing › Correct spelling automatically (the owner's reports of 2026-11-18 and
+    /// report 8 of 2026-11-22): off at first; turned on, the conversation's box corrects and replaces text at once, the
+    /// thread's box shares the one choice, the choice is kept in the window's preferences and a window built again over
+    /// them (a relaunch) starts with it on; Edit › Spelling and Grammar › Correct Spelling Automatically in a box turns
+    /// it back off and the Settings row follows. The app's user defaults read it off when nothing is stored and keep an
+    /// existing person's stored choice, on or off.
     @Test func spellingCorrectionAppliesToEveryBoxAndIsKept() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.openSettings(.messagesAndMedia)
         let local = try #require(open.window.settings?.panes.local)
         let box = try #require(open.window.pane.composerSurface.composer?.textView)
-        let shownFirst = local.values.correctsSpelling
+        let shownFirst = (local.values.correctsSpelling, box.isAutomaticSpellingCorrectionEnabled, box.isAutomaticTextReplacementEnabled)
         let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "spelling")))
 
         // Act
-        local.change { $0.correctsSpelling = false }
+        local.change { $0.correctsSpelling = true }
         let applied = (box.isAutomaticSpellingCorrectionEnabled, box.isAutomaticTextReplacementEnabled, box.isContinuousSpellCheckingEnabled)
         let kept = open.scene.preferences.composerSpelling.correctsAutomatically
         let shared = open.window.threadCard.composerSurface.formatting.spelling === open.window.pane.composerSurface.formatting.spelling
@@ -237,48 +238,25 @@ struct SettingsCompositionTests {
         let afterRelaunch = relaunched.parts.formatting.spelling.choices.correctsAutomatically
         relaunched.close()
         box.toggleAutomaticSpellingCorrection(nil)
-        let backOn = (box.isAutomaticSpellingCorrectionEnabled, local.values.correctsSpelling)
+        let backOff = (box.isAutomaticSpellingCorrectionEnabled, local.values.correctsSpelling)
         let stored = DefaultsWindowPreferences(defaults: defaults)
         let fresh = stored.composerSpelling
+        defaults.set(true, forKey: "FabricComposerCorrectsSpelling")
+        let existingOn = DefaultsWindowPreferences(defaults: defaults).composerSpelling.correctsAutomatically
         stored.composerSpelling.correctsAutomatically = false
         let reread = DefaultsWindowPreferences(defaults: defaults).composerSpelling
         await open.close()
 
         // Assert
-        #expect(shownFirst)
-        #expect(applied == (false, false, true))
-        #expect(!kept)
+        #expect(shownFirst == (false, false, false))
+        #expect(applied == (true, true, true))
+        #expect(kept)
         #expect(shared)
-        #expect(!afterRelaunch)
-        #expect(backOn == (true, true))
-        #expect(fresh == .standard)
+        #expect(afterRelaunch)
+        #expect(backOff == (false, false))
+        #expect(fresh == ComposerSpellingChoices(correctsAutomatically: false, underlinesMisspellings: true, checksGrammar: true))
+        #expect(existingOn)
         #expect(reread == ComposerSpellingChoices(correctsAutomatically: false, underlinesMisspellings: true, checksGrammar: true))
-    }
-
-    /// Advanced keeps both choices in the window's preferences. The running process keeps the engine it launched with.
-    @Test func advancedKeepsBothSearchChoicesForTheNextLaunch() async throws {
-        // Arrange
-        let time = ManualTimeSource()
-        let engines = try SeamResultsPageWindowTests.launchEngines(time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines)
-        await open.scene.settled { open.window.openSettings(.advanced) }
-        let settings = try #require(open.window.settings)
-        let local = settings.panes.local
-        let defaultChoice = local.values.searchEngine
-
-        // Act
-        local.change { $0.searchEngine = .blindIndex }
-        let storedEarlier = open.scene.preferences.searchEngine
-        let active = open.composition.process?.environment.search.choice
-        local.change { $0.searchEngine = .searchFile }
-        let storedNew = open.scene.preferences.searchEngine
-        await open.close()
-
-        // Assert
-        #expect(defaultChoice == .searchFile)
-        #expect(storedEarlier == .blindIndex)
-        #expect(storedNew == .searchFile)
-        #expect(active == .searchFile)
     }
 
     /// Settings › Messages & Media's automatic download limit is the limit the window's rows and galleries fetch under,

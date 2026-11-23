@@ -991,7 +991,7 @@ struct DesignSceneEnding {
         DesignSceneEnd(
             launched: launched, phase: phase, sleepers: time.sleepers.map { "\($0.label ?? "?") on \($0.clock)" },
             busyTasks: time.activity.snapshot?.busy ?? 0, liveTasks: time.activity.snapshot?.live ?? 0,
-            openFiles: Self.openFiles(in: census.snapshot()), report: "\(time.report)")
+            openFiles: Self.openFiles(in: census.snapshot()), report: "\(time.report)\ncontinuous now: \(time.continuous.now.offset)")
     }
 
     /// The census's open files, where any is still open: the files the app opened and never closed (uploads, downloads

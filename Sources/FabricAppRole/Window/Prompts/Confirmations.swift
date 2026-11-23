@@ -296,12 +296,31 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     /// A wider measurement for a choice prompt that starts a form.
     package let chooserWidth: CGFloat?
 
+    /// The answers that have named commands in this question.
+    nonisolated package enum ShortcutContext: Sendable, Equatable {
+        /// Removing a damaged local file in Settings.
+        case damagedFileRemoval
+        /// Signing out a device from the open account's Devices pane.
+        case deviceSignOut
+
+        /// The configurable commands of the native answer buttons.
+        var commands: (cancel: ShortcutCommand, confirm: ShortcutCommand) {
+            switch self {
+            case .damagedFileRemoval: (SearchCallFileShortcuts.cancelDamagedRemoval, SearchCallFileShortcuts.confirmDamagedRemoval)
+            case .deviceSignOut: (SearchCallFileShortcuts.cancelDeviceSignOut, SearchCallFileShortcuts.confirmDeviceSignOut)
+            }
+        }
+    }
+
+    /// The scoped commands of this question, when it has them.
+    package let shortcuts: ShortcutContext?
+
     /// A question from its texts.
     package init(
         message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
         reach: FirstClickReach = .others,
         fieldLine: String = "", optionBehavior: OptionPromptBehavior = .choose, stepperRange: ClosedRange<Int64>? = nil,
-        chooserWidth: CGFloat? = nil
+        chooserWidth: CGFloat? = nil, shortcuts: ShortcutContext? = nil
     ) {
         self.message = message
         self.detail = detail
@@ -313,6 +332,7 @@ nonisolated package struct Confirmation: Sendable, Equatable {
         self.optionBehavior = optionBehavior
         self.stepperRange = stepperRange
         self.chooserWidth = chooserWidth
+        self.shortcuts = shortcuts
     }
 }
 
@@ -437,6 +457,9 @@ package final class SheetPrompts: WindowPrompting {
     package static func sheet(asking question: Confirmation) -> PromptSheet {
         let sheet = PromptSheet(question: words(of: question))
         _ = sheet.view
+        if let commands = question.shortcuts?.commands {
+            sheet.registerAnswerShortcuts(cancel: commands.cancel, confirm: commands.confirm)
+        }
         return sheet
     }
 
@@ -556,13 +579,16 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
+        // Nothing is chosen until the user picks a conversation; Forward waits for it (B-76).
         let picker = AppKitPromptPicker(
-            ConversationChoice.display(choices), label: AppCopy.forwardQuestion, font: FormKit.bodyFont,
+            ConversationChoice.display(choices), placeholder: AppCopy.forwardChoose, label: AppCopy.forwardQuestion, font: FormKit.bodyFont,
             caption: FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 0))
         let sheet = PromptSheet(
             question: PromptQuestion(title: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirm: AppCopy.forwardConfirm, cancel: AppCopy.cancel),
-            control: picker)
+            control: picker, focus: picker.popUp)
         _ = sheet.view
+        sheet.confirmButton?.isEnabled = false
+        picker.onSelection = { [weak sheet] index in sheet?.confirmButton?.isEnabled = choices.indices.contains(index) }
         return begin(sheet, on: window) { response in
             let index = picker.selectedIndex
             guard response == .alertFirstButtonReturn, choices.indices.contains(index) else {

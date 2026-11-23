@@ -1,18 +1,17 @@
 internal import FabricCore
 internal import FabricE2EE
+internal import FabricStore
 internal import FabricSync
+internal import FabricWork
 
 extension AccountRuntime {
-    /// The lease's history fetch for search (`docs/research/search-coverage.md` 2.2), app only: the lease's own
-    /// `PaginationController` (the one the window's timelines use, so the two never page a room at once), the
-    /// coordinator's quiet signal for this account, this Mac's power, and the homeserver's time for the age bands (zero
-    /// while unknown, which puts every room in the first band, ordered by use).
+    /// The lease's history sync (`HistoryFetch`), app only: the lease's own `PaginationController` (the one the window's
+    /// timelines use, so the two never page a room at once), this Mac's power, the free space of the account's volume, the
+    /// lease's progress board, and the account's commands for member lists.
     nonisolated func historyFetchLoop() -> HistoryFetchLoop {
         let sender = environment.network.sender
-        let control = environment.network.control
         let time = environment.time
-        let account = account
-        let clock = context.homeserverClock
+        let commands = submitter
         let parts = HistoryFetchParts(
             readers: readers,
             paging: { demand in
@@ -22,13 +21,15 @@ extension AccountRuntime {
                 }
                 return await controller.paginate(demand)
             },
-            quiet: { await control.untilForegroundQuiet(of: account) },
-            power: SystemHistoryFetchPower(), time: time,
-            serverNow: {
-                if case .known(let instant) = clock.now() {
-                    return instant
+            power: SystemHistoryFetchPower(), disk: SystemHistoryFetchDisk(folder: context.store.paths.directory), time: time, board: historySync,
+            loadMembers: { room in
+                // The same command the member list submits when it is opened (`AccountMemberLoading`): a read, which nobody
+                // else sees.
+                do {
+                    _ = try await commands.submit(try Command(LoadMembersCommand(room: room), lane: .independent, origin: .ui))
+                } catch {
+                    Log.search.error("the history sync's request for a room's members was not recorded: \(cases: error)")
                 }
-                return ServerInstant(milliseconds: 0)
             })
         return HistoryFetchLoop(fetch: HistoryFetch(parts: parts), wakeups: owner.drainWakeups, time: time)
     }

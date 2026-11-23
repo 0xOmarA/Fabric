@@ -231,6 +231,8 @@ struct SearchPageWindowTests {
     }
 
     /// A stored result appears fully measured, with one spoken name, date and encryption state.
+    /// Choosing a card shows its conversation beside the page, which then stands narrower than over the sidebar
+    /// (C-388): each card keeps its place in the list and its height, its row already laid out at the first frame.
     @Test(arguments: [false, true])
     func theFirstVisibleResultAlreadyHasItsTranscriptLayout(late: Bool) async throws {
         // Arrange
@@ -257,7 +259,7 @@ struct SearchPageWindowTests {
         page.model.itemReader = HeldSearchItems(reader: reader, gate: gate)
 
         // Act
-        await open.scene.settled { search.search(for: "message") }
+        search.search(for: "message")
         await open.scene.settle { gate.heldCount == 1 }
         let waiting = page.cards.isEmpty
         if late {
@@ -295,7 +297,7 @@ struct SearchPageWindowTests {
         // Assert
         #expect(waiting)
         #expect(prepared && firstFrames.allSatisfy { !$0.isEmpty })
-        #expect(firstFrames == lastFrames)
+        #expect(firstFrames.map { [$0.minY, $0.height] } == lastFrames.map { [$0.minY, $0.height] }, "\(firstFrames) \(lastFrames)")
         #expect(label == "Room 0, Alice Liddell, \(date), \(first.result.record.text), not encrypted")
         #expect(spoken == [label].compactMap { $0 })
     }
@@ -386,6 +388,43 @@ struct SearchPageWindowTests {
         return item
     }
 
+    /// The content of a PDF file message whose body is only its file name, which counts as no caption.
+    static let captionlessFileContent =
+        #"{"msgtype":"m.file","body":"spacing-notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":120}}"#
+
+    /// A file without a caption is drawn by the conversation's row, its file tile, like every other stored result.
+    /// Mistake: the card's own drawing of the file's name (another card layout in the same list), because the row had
+    /// no text to measure.
+    @Test func aCaptionlessFileResultDrawsItsMessageAsTheConversationDoes() async throws {
+        // Arrange
+        let room = try RoomId("!room1:fabric.test")
+        let event = try EventId("$notes:fabric.test")
+        let body = "spacing-notes.pdf"
+        let content = Self.captionlessFileContent
+        let message = SceneMessage(room: room, id: event.rawValue, type: "m.room.message", content: content, timestamp: 1_700_000_200_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 0, extra: [message], state: Self.privateRooms, time: ManualTimeSource())
+        let window = try #require(open.window.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        let corpus = try Self.corpus(rooms: [room], messages: [(event, room, body)])
+
+        // Act
+        let page = try await Self.usePage(in: open, corpus: corpus, query: "spacing") { page in
+            guard let card = page.cards.first, page.model.items[event] != nil else { return false }
+            card.layoutSubtreeIfNeeded()
+            return card.drawsRow
+        }
+        let card = page.cards.first
+        let drawsRow = card?.drawsRow
+        let rowHeight = card?.row.frame.height ?? 0
+        let read = page.model.items[event] != nil
+        await open.close()
+
+        // Assert
+        #expect(read)
+        #expect(drawsRow == true)
+        #expect(rowHeight > 0)
+    }
+
     /// OWNER 2026-11-18, item 1. Mistake: a result's text drawn on its own (a mention as the person's name and address
     /// in plain text, a web address that is not a link, a click on it going to the message). The result is drawn by the
     /// timeline's row: the mention is one pill naming the person, never the words its sender wrapped the link in; the
@@ -393,6 +432,7 @@ struct SearchPageWindowTests {
     /// anywhere else chooses the result. The result is in a conversation the window does not show, whose member Alice is
     /// named there: only the page can teach its pill her name. Wait for the card's own layout, since prepared text
     /// arrives before AppKit places the row and its text view.
+    /// The first Home visit opens the newest conversation, the result's (A61); the window shows none instead.
     @Test func aResultDrawsItsMessageAsTheConversationDoes() async throws {
         // Arrange
         let room = try RoomId("!room1:fabric.test")
@@ -404,6 +444,8 @@ struct SearchPageWindowTests {
         let open = try await OpenWindow.launch(rooms: 2, messages: 0, extra: [message], state: Self.privateRooms, time: ManualTimeSource()) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: room, of: account.key)
         }
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let window = try #require(open.window.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
         let corpus = try Self.corpus(rooms: [room], messages: [(event, room, body)])
@@ -550,9 +592,11 @@ struct SearchPageWindowTests {
     }
 
     /// Waiting, empty and failed lookups each tell the reader what is visible and what they can do.
+    /// The account directory answers the empty message search so the only held response is the facet lookup.
     @Test func aFacetDistinguishesWaitingEmptyAndFailedLookups() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource())
+        open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
         let delay = ClockFreeLatch()
         defer { delay.open() }
         let source = HeldFacetSearch(first: delay, person: AppScene.alice)
@@ -627,10 +671,12 @@ struct SearchPageWindowTests {
     }
 
     /// A pending older edit may neither leave its actions enabled nor replace the already displayed newer answer.
+    /// The account directory returns no people when the initial query has no messages.
     @Test(arguments: [SearchFilterFacet.people, .conversations])
     func aLateFacetReplyCannotReplaceChoicesForTheCurrentEdit(facet: SearchFilterFacet) async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource())
+        open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
         let delay = ClockFreeLatch()
         defer { delay.open() }
         let source = HeldFacetSearch(first: delay, person: AppScene.alice)

@@ -9,7 +9,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PopoverFormRenders {
-    /// The card preserves its inside edge, clipped content and appearance-dependent shadow.
+    /// The card preserves its inside edge, clipped content and appearance-dependent shadow. Offscreen the window's
+    /// appearance never reports Increase Contrast, so set C gives the card the display options' contrast, as a host does.
     @Test func cardRetainsItsSurfaceInEveryAppearance() throws {
         // Arrange
         DrawnTextReader.enable()
@@ -21,6 +22,7 @@ struct PopoverFormRenders {
             for appearance in set.appearances {
                 let content = AskToJoinPopoverController { _ in }
                 let popover = CardPopover(content: content)
+                popover.contrast = set.contrast == .high ? .increased : .standard
                 let window = FormsRenderFixtures.cardWindow(popover)
                 defer { window.close() }
                 let output = try render(window, state: "card", appearance: appearance, contrast: set.contrast, size: popover.size, into: folder)

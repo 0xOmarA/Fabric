@@ -328,7 +328,7 @@ struct SecuritySettingsRenders {
         let account = SettingsAccount(key: key, userId: try UserId("@fixture:example.org"), displayName: nil, access: guest ? .guest : .member)
         let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions, encryptionRead: read) { _ in }
-        return EncryptionCard(model: model, guest: guest) { _ in }
+        return EncryptionCard(model: model, guest: guest)
     }
 
     /// This Mac, a verified phone seen two days ago and an unverified laptop seen five hours ago.

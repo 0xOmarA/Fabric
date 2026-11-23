@@ -1,5 +1,5 @@
 internal import FabricCore
-internal import FabricSearch
+package import FabricSearch
 internal import FabricStore
 internal import Foundation
 
@@ -60,10 +60,12 @@ struct OwnerSearchMoveWorld: SearchMoveWorld {
     let attention: AttentionSource
     /// The process's clocks.
     let time: TimeSource
+    /// Where the power is read.
+    var power: SearchMovePowerReading = .system
 
     /// The conditions now.
     func conditions() async -> SearchMoveConditions {
-        SearchMoveConditions(power: Self.power(), sinceInput: sinceInput(), searching: false)
+        SearchMoveConditions(power: power.reading(), sinceInput: sinceInput(), searching: false)
     }
 
     /// Waits `recheck`, after which the conditions may have changed.
@@ -96,8 +98,8 @@ struct OwnerSearchMoveWorld: SearchMoveWorld {
         return attention.idleSource.idleNow()
     }
 
-    /// The power as the move reads it.
-    static func power() -> SearchMovePower {
+    /// This Mac's power as the move reads it.
+    static func systemPower() -> SearchMovePower {
         let process = ProcessInfo.processInfo
         if process.isLowPowerModeEnabled {
             return .lowPower
@@ -106,6 +108,24 @@ struct OwnerSearchMoveWorld: SearchMoveWorld {
         case .serious, .critical: return .thermallyLimited
         case .nominal, .fair: return .battery
         @unknown default: return .battery
+        }
+    }
+}
+
+/// Where the search move reads the power: this Mac's Low Power Mode and thermal state in every production composition
+/// root; a fixed reading in a process a test builds, so the move's pace never depends on how warm the machine that runs
+/// the tests is (a loaded Mac's serious thermal state held the move for good).
+package enum SearchMovePowerReading: Sendable, Equatable {
+    /// `ProcessInfo`'s Low Power Mode and thermal state.
+    case system
+    /// Always this reading.
+    case fixed(SearchMovePower)
+
+    /// The reading now.
+    func reading() -> SearchMovePower {
+        switch self {
+        case .system: OwnerSearchMoveWorld.systemPower()
+        case .fixed(let power): power
         }
     }
 }

@@ -18,10 +18,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct WindowFocusOrderTests {
-    /// With a conversation shown and the right card open on its members, F6 from the composer visits the rail's account
-    /// tile, the list, the transcript, the right card and the composer again, and ⇧F6 the same regions backwards; with
-    /// the right card closed F6 passes over it. Each F6 is a key-down sent to the window, which no view sees.
-    @Test func f6CyclesTheFiveRegions() async throws {
+    /// Region commands reach the account tile, list, sidebar divider, transcript, right card and composer.
+    /// The backward command reverses the order and a closed right card is skipped.
+    @Test func focusShortcutsCycleTheVisibleRegions() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
@@ -32,8 +31,8 @@ struct WindowFocusOrderTests {
         window.makeFirstResponder(composer)
 
         // Act
-        let forward = try Self.press(.forward, times: 5, in: window, reading: open.window)
-        let backward = try Self.press(.backward, times: 5, in: window, reading: open.window)
+        let forward = try Self.press(.forward, times: 6, in: window, reading: open.window)
+        let backward = try Self.press(.backward, times: 6, in: window, reading: open.window)
         let railFocus = try Self.press(.forward, times: 1, in: window, reading: open.window)
         let railResponder = window.firstResponder
         let listFocus = try Self.press(.forward, times: 1, in: window, reading: open.window)
@@ -41,19 +40,44 @@ struct WindowFocusOrderTests {
         let listOwner = open.window.focus.current
         open.window.split.showRightCard(false)
         window.makeFirstResponder(composer)
-        let withoutRightCard = try Self.press(.forward, times: 4, in: window, reading: open.window)
+        let withoutRightCard = try Self.press(.forward, times: 5, in: window, reading: open.window)
         await open.close()
 
         // Assert
         #expect(rightCardOpen)
-        #expect(forward == [.rail, .list, .conversation, .rightCard, .composer])
-        #expect(backward == [.rightCard, .conversation, .list, .rail, .composer])
+        #expect(forward == [.rail, .list, .sidebarDivider, .conversation, .rightCard, .composer])
+        #expect(backward == [.rightCard, .conversation, .sidebarDivider, .list, .rail, .composer])
         #expect(railFocus == [.rail])
         #expect(railResponder === open.window.shell.rail.accountTile)
         #expect(listFocus == [.list])
         #expect(listResponder === open.session.list.table)
         #expect(listOwner == .roomList)
-        #expect(withoutRightCard == [.rail, .list, .conversation, .composer])
+        #expect(withoutRightCard == [.rail, .list, .sidebarDivider, .conversation, .composer])
+    }
+
+    /// With Mentions in the list pane's place, F6 from the rail lands on the Mentions list's own target, never on the
+    /// Home list it replaced, and the window's region targets name that same view (C-229).
+    @Test func f6LandsOnTheMentionsListWhenItReplacedHome() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.perform(.mentions)
+        await open.scene.settle { open.window.mentionsList != nil }
+        let window = try #require(open.window.window)
+        let mentions = try #require(open.window.mentionsList)
+        window.makeFirstResponder(open.window.shell.rail.accountTile)
+
+        // Act
+        let regions = try Self.press(.forward, times: 1, in: window, reading: open.window)
+        let responder = window.firstResponder
+        let target = open.window.regionTargets()[.list]
+        await open.close()
+
+        // Assert
+        #expect(regions == [.list])
+        #expect(responder === mentions.keyboardTarget)
+        #expect(target === mentions.keyboardTarget)
+        #expect(responder !== open.session.list.table)
     }
 
     /// With no conversation shown, F6 from the list passes over the conversation card and the composer, which draw no
@@ -67,11 +91,11 @@ struct WindowFocusOrderTests {
         window.makeFirstResponder(open.session.list.table)
 
         // Act
-        let visited = try Self.press(.forward, times: 2, in: window, reading: open.window)
+        let visited = try Self.press(.forward, times: 3, in: window, reading: open.window, functionKey: true)
         await open.close()
 
         // Assert
-        #expect(visited == [.rail, .list])
+        #expect(visited == [.sidebarDivider, .rail, .list])
     }
 
     /// While an input method has marked text in the composer, F6 and ⇧F6 are the input method's (the Japanese one
@@ -90,13 +114,13 @@ struct WindowFocusOrderTests {
 
         // Act
         let ((forward, backward), beeps) = try AppKitBeeps.expecting {
-            (try Self.press(.forward, times: 1, in: window, reading: open.window), try Self.press(.backward, times: 1, in: window, reading: open.window))
+            (try Self.press(.forward, times: 1, in: window, reading: open.window, functionKey: true), try Self.press(.backward, times: 1, in: window, reading: open.window, functionKey: true))
         }
         let responder = window.firstResponder
         let marked = composer.hasMarkedText() ? composer.markedRange() : nil
         let text = composer.string
         composer.unmarkText()
-        let committed = try Self.press(.forward, times: 1, in: window, reading: open.window)
+        let committed = try Self.press(.forward, times: 1, in: window, reading: open.window, functionKey: false)
         await open.close()
 
         // Assert
@@ -191,7 +215,10 @@ struct WindowFocusOrderTests {
         #expect(otherTabs.allSatisfy { tab in !forward.contains { $0 === tab } })
         #expect(buttons.count > 20)
         #expect(missed.isEmpty, "\(missed.map { "\(type(of: $0)) \($0.toolTip ?? "")" })")
-        #expect(forward.dropLast().map(ObjectIdentifier.init) == backward.dropLast().reversed().map(ObjectIdentifier.init))
+        #expect(
+            forward.dropLast().map(ObjectIdentifier.init) == backward.dropLast().reversed().map(ObjectIdentifier.init),
+            "\(forward.map { type(of: $0) }) vs \(backward.map { type(of: $0) })"
+        )
         #expect(withoutNavigation.last === composer)
         #expect(withoutNavigation.allSatisfy { !($0 is NSButton) }, "\(withoutNavigation.map { type(of: $0) })")
     }
@@ -212,7 +239,7 @@ struct WindowFocusOrderTests {
 
         // Act
         var stops: [NSResponder?] = []
-        for _ in 0..<5 {
+        for _ in 0..<6 {
             _ = try Self.press(.forward, times: 1, in: window, reading: open.window)
             stops.append(window.firstResponder)
         }
@@ -227,15 +254,17 @@ struct WindowFocusOrderTests {
         await open.close()
 
         // Assert
-        #expect(stops.count == 5)
-        #expect(stops[0] === open.window.shell.rail.accountTile)
-        #expect(stops[1] === open.session.list.header.filter)
-        #expect(stops[2] === open.window.header.star)
-        #expect((stops[3] as? NSView).map { $0 is KeyStopButton && $0.isDescendant(of: rightHeader) } == true, "\(String(describing: stops[3]))")
-        #expect(stops[4] === composer)
+        #expect(stops.count == 6)
+        #expect((stops.first ?? nil) === open.window.shell.rail.accountTile)
+        #expect((stops.dropFirst().first ?? nil) === open.session.list.header.filter)
+        #expect((stops.dropFirst(2).first ?? nil) === open.window.shell.sidebarDivider)
+        #expect((stops.dropFirst(3).first ?? nil) === open.window.header.star)
+        let rightStop = stops.dropLast().last ?? nil
+        #expect((rightStop as? NSView).map { $0 is KeyStopButton && $0.isDescendant(of: rightHeader) } == true)
+        #expect((stops.last ?? nil) === composer)
         #expect(backToCard == [.rightCard])
         #expect(cardOwner == .rightCard)
-        #expect(cardStop === stops[3])
+        #expect(cardStop === rightStop)
         #expect(closed)
         #expect(afterEscape === composer)
         #expect(ownerAfterEscape == .mainComposer(open.rooms[0]))
@@ -370,9 +399,9 @@ struct WindowFocusOrderTests {
         let collapsed = try Self.press(.forward, times: 3, in: window, reading: open.window)
         open.window.perform(.toggleSidebar)
         try await open.show(try RoomId("!invite:fabric.test"), expecting: .invited)
-        await open.scene.settle { open.window.pane.standing != .composer }
+        await open.scene.settle { open.window.pane.standing != .composer && !open.window.paneCurtainShows }
         window.makeFirstResponder(open.session.list.table)
-        let invite = try Self.press(.forward, times: 3, in: window, reading: open.window)
+        let invite = try Self.press(.forward, times: 4, in: window, reading: open.window)
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
         AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: open.scene.transport)
         await open.scene.settle { open.window.lockedSlots.state == LockedAccountState.locked }
@@ -381,7 +410,7 @@ struct WindowFocusOrderTests {
 
         // Assert
         #expect(collapsed == [.rail, .conversation, .composer])
-        #expect(invite == [.conversation, .rail, .list])
+        #expect(invite == [.sidebarDivider, .conversation, .rail, .list])
         #expect(locked == [.rail, .rail])
     }
 
@@ -456,7 +485,9 @@ struct WindowFocusOrderTests {
         window.sendEvent(enter)
         let expandedAfterReturn = !list.collapsed.contains(section)
         let listFocusAfterReturn = window.firstResponder === list.table
-        await open.scene.settle { !open.window.timeline.displayed.isEmpty }
+        await open.scene.settle {
+            open.window.timeline.displayed.contains { $0.id == .item(.event(ThreadCardEntryCompositionTests.root)) } && !open.window.paneCurtainShows
+        }
         let timeline = open.window.timeline
         let root = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(ThreadCardEntryCompositionTests.root)) })
         open.window.focus.focus(.timeline(open.rooms[0]))
@@ -519,13 +550,18 @@ struct WindowFocusOrderTests {
         return section
     }
 
-    /// The enabled buttons the window draws under `root`.
+    /// The enabled buttons the window draws under `root`, outside any control that is one stop of the loop.
     static func buttons(under root: NSView) -> [NSButton] {
         root.subviews.flatMap { view -> [NSButton] in
             guard !view.isHidden else {
                 return []
             }
             let own: [NSButton] = (view as? NSButton).map { $0.isEnabled && $0.frame.width > 0 && $0.frame.height > 0 ? [$0] : [] } ?? []
+            // A control other than a button (the transcript's table) is one stop with everything in it, as the loop
+            // takes it (`KeyViewLeaf`, 3.32.5): what it holds is reached by its own keys, not by Tab.
+            guard view is NSButton || !(view is NSControl) else {
+                return own
+            }
             return own + buttons(under: view)
         }
     }
@@ -581,16 +617,21 @@ struct WindowFocusOrderTests {
             characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: 48)
     }
 
-    /// Presses F6 (or ⇧F6) `times` times, reading the focused region after each.
-    static func press(_ direction: FocusDirection, times: Int, in window: NSWindow, reading controller: MainWindowController) throws -> [FocusRegion?] {
-        let modifiers: NSEvent.ModifierFlags = direction == .forward ? [.function] : [.function, .shift]
-        let f6 = String(UnicodeScalar(UInt32(NSF6FunctionKey)).map(Character.init) ?? " ")
+    /// Presses a region command `times` times and reads the region after each. F6 exercises input method handling.
+    static func press(
+        _ direction: FocusDirection, times: Int, in window: NSWindow, reading controller: MainWindowController, functionKey: Bool = false
+    ) throws -> [FocusRegion?] {
+        let forward = direction == .forward
+        let modifiers: NSEvent.ModifierFlags = functionKey ? (forward ? [.function] : [.function, .shift]) : [.command, .control, .function, .numericPad]
+        let code = functionKey ? NSF6FunctionKey : (forward ? NSRightArrowFunctionKey : NSLeftArrowFunctionKey)
+        let character = String(UnicodeScalar(UInt32(code)).map(Character.init) ?? " ")
+        let keyCode: UInt16 = functionKey ? 97 : (forward ? 124 : 123)
         var visited: [FocusRegion?] = []
         for _ in 0..<times {
             let event = try #require(
                 NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber, context: nil,
-                    characters: f6, charactersIgnoringModifiers: f6, isARepeat: false, keyCode: 97))
+                    characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode))
             window.sendEvent(event)
             visited.append(controller.focusedRegion)
         }

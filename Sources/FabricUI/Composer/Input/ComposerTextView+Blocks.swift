@@ -1,4 +1,4 @@
-package import AppKit
+internal import AppKit
 package import FabricComponents
 internal import FabricRichText
 internal import FabricStrings
@@ -96,19 +96,6 @@ extension ComposerTextView {
         }
     }
 
-    /// Slack's key for Add Link…, ⇧⌘U, while this box has the keyboard: the one format key the menu bar also gives to
-    /// another item (Conversation › Mark as Read and Mark as Unread), so the box takes it before the menu bar does, as
-    /// Slack's box does, and everywhere else it marks the conversation (DESIGN.md 3.29.8's one exception to "one key, one
-    /// meaning"). Every other format key is its Format menu item's, which reaches this box through the responder chain.
-    /// Not while an input method composes, and not in a box that takes no text.
-    override package func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard event.type == .keyDown, isEditable, holdsFocus, !hasMarkedText(), ComposerFormat(keyEvent: event) == .link else {
-            return super.performKeyEquivalent(with: event)
-        }
-        applyFormat(.link, sender: self)
-        return true
-    }
-
     /// The Format menu's items show the formats on at the selection as checked, as the bar shows them pressed; the
     /// Spelling and Grammar items show the app's choices; Smart Quotes and Smart Dashes are unavailable, since a message
     /// box never substitutes them (they corrupt code).
@@ -124,7 +111,7 @@ extension ComposerTextView {
         ]
         if let format = formats[action] {
             item.state = formatsCoveringSelection().contains(format) ? .on : .off
-            return isEditable
+            return isEditable && !hasMarkedText()
         }
         let choices = spelling.choices
         switch action {

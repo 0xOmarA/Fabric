@@ -148,6 +148,14 @@ package final class AppKitFormViewport: NSScrollView {
     /// The body height measured by the hosting form.
     package var visibleHeight: CGFloat { heightRule?.constant ?? 0 }
 
+    /// The rows' own height, before the parent's limit applies.
+    package var naturalHeight: CGFloat { preferredTableHeight ?? ((column?.fittingSize.height ?? 0) + 2 * fieldHalo) }
+
+    /// The most height a form takes in a parent window whose content is `height` tall.
+    package static func formHeight(inParent height: CGFloat) -> CGFloat {
+        floor(height * parentFraction)
+    }
+
     /// The mounted rows in the submitted order.
     package var rows: [NSView] { column?.arrangedSubviews ?? [] }
 
@@ -178,8 +186,7 @@ package final class AppKitFormViewport: NSScrollView {
     /// Fits short results naturally and keeps the final row reachable when the body exceeds the available height.
     package func fit(inParent height: CGFloat) {
         guard let heightRule else { return }
-        let available = max(0, floor(height * Self.parentFraction) - sheetChromeHeight)
-        let naturalHeight = preferredTableHeight ?? ((column?.fittingSize.height ?? 0) + 2 * fieldHalo)
+        let available = max(0, Self.formHeight(inParent: height) - sheetChromeHeight)
         let nextHeight = min(available, naturalHeight)
         if nextHeight != heightRule.constant {
             heightRule.constant = nextHeight

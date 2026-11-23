@@ -96,6 +96,8 @@ nonisolated package enum SearchCaretPlace: Sendable, Hashable {
     case modifierValue(SearchPanelModifier, value: String, range: Range<Int>)
     /// The clause at the caret is a modifier Fabric does not have (Q13, S8).
     case missing(SearchMissingModifier)
+    /// The date clause at the caret names no calendar interval (S7).
+    case unreadableDate(String)
     /// The clause at the caret is a term ending in `*` with fewer than three letters before it (M15, S9).
     case prefixTooShort
 }
@@ -618,6 +620,8 @@ nonisolated package enum SearchPanelRules {
             return values(of: modifier, value: value, inputs: inputs, label: label)
         case .missing(let missing):
             return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, notice: .missing(missing), rows: [])], footer: false)
+        case .unreadableDate(let value):
+            return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, notice: .unreadableDate(value), rows: [])], footer: false)
         case .prefixTooShort:
             return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, notice: .prefixTooShort, rows: [])], footer: false)
         case .modifierName(let modifiers, _):
@@ -628,6 +632,12 @@ nonisolated package enum SearchPanelRules {
         case .words:
             return typing(reading: reading, inputs: inputs)
         }
+    }
+
+    /// The explicitly opened filter list, with the rebuilt panel's available modifier rows.
+    package static func filterList(inputs: SearchPanelInputs) -> SearchPanelContent {
+        let rows = SearchPanelModifier.allCases.filter { offersSuggestions(for: $0, inputs: inputs) }.map(SearchPanelRow.modifier)
+        return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: .filterList, rows: rows)], footer: true)
     }
 
     /// The modifier completions that can narrow to a person or conversation.

@@ -2,8 +2,8 @@ package import FabricCore
 package import FabricStore
 
 /// The history fetch as a supervised loop of the app's lease (`docs/research/search-coverage.md` 2.2): it drains the
-/// fetch at once, then on every commit and every recovery of the network (the drain's wakeups), and when the earliest
-/// failed room's backoff ends. The background agent never runs it.
+/// fetch at once, then on every commit and every recovery of the network (the drain's wakeups), on every Retry or ask
+/// of the progress board, and when the earliest failed room's backoff ends. The background agent never runs it.
 ///
 /// When the fetch has finished (no joined room has a gap it may page) or is paused for power, the loop holds no timer:
 /// it waits for the next commit. Its only timer is a failed room's backoff, which ends at the room's sixth failure.
@@ -32,6 +32,7 @@ package struct HistoryFetchLoop: SupervisedLoop {
     /// Drains on every wakeup until cancelled.
     package func run(liveness: LivenessReporter) async throws(LoopExit) {
         let commits = wakeups.subscribe()
+        let asks = fetch.wakeups()
         let triggers = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let sink = triggers.continuation
         let clock = OpenedClock.continuous(of: time)
@@ -40,6 +41,11 @@ package struct HistoryFetchLoop: SupervisedLoop {
         await withTrackedDiscardingTaskGroup(in: time.activity) { group in
             group.addTask("historyFetch.wakeups") {
                 for await _ in commits {
+                    _ = sink.yield(())
+                }
+            }
+            group.addTask("historyFetch.asks") {
+                for await _ in asks {
                     _ = sink.yield(())
                 }
             }

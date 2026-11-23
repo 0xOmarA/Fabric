@@ -49,6 +49,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private let tasks = ModelTasks()
     /// The shown segment.
     package private(set) var segment = FilesTabSegment.photosAndVideos
+    /// How far the tab is in choosing its first segment before the person picks one (C-404).
+    private var opening = FilesTabOpening.photosAndVideos
     /// The filter of Photos & Videos.
     package private(set) var visualFilter = FilesTabVisualFilter.all
     /// The switch.
@@ -261,6 +263,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Draws the model's content: the items, the count, the footer and the state.
     private func redraw() {
         let content = model.content
+        let selected = grid.selectionIndexPaths.first.map(\.item).flatMap { shownEntries.indices.contains($0) ? shownEntries[$0].id : nil }
         shownEntries = content.entries
         entries = Dictionary(content.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         standIns = standIns.filter { id, element in entries[id] == element.entry }
@@ -268,8 +271,18 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         snapshot.appendSections([0])
         snapshot.appendItems(content.entries.map(\.id))
         dataSource?.apply(snapshot, animatingDifferences: false)
+        // The selected file stays selected through a redraw, where it is still listed (the keyboard's place, rule 4).
+        if let selected, let index = content.entries.firstIndex(where: { $0.id == selected }) {
+            let path = IndexPath(item: index, section: 0)
+            if grid.selectionIndexPaths != [path] {
+                grid.selectionIndexPaths = [path]
+            }
+        }
         countLabel.stringValue = count(content)
         let footer = FilesTabFooter(content: content, backward: model.backward)
+        if openingMoved(after: FilesTabState(content: content, footer: footer, loadingShown: loadingShown)) {
+            return
+        }
         statusLabel.stringValue = footer.text
         olderButton.isHidden = !footer.offersOlder
         showState(FilesTabState(content: content, footer: footer, loadingShown: loadingShown))
@@ -329,7 +342,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Where the one bar the grid shows goes (C51's rule: over the hovered or the keyboard-selected item): the item
     /// whose bar holds the keyboard focus, so a focused button never hides under it; else the hover's answer; else, while
-    /// the grid holds the focus, its selected item, so the bar's actions are on the Tab key's way.
+    /// the grid holds the focus, its selected item, so the bar's actions are on the Tab key's way. The grid reports
+    /// taking focus inside `becomeFirstResponder`, before the window points its `firstResponder` at the grid.
     private func barTarget() -> FilesHoverTarget? {
         let responder = FormKit.window(of: view)?.firstResponder as? NSView
         if let button = responder as? FilesBarButton,
@@ -340,7 +354,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         if let current = hover.current {
             return current
         }
-        guard responder === grid, let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index) else {
+        guard responder === grid || grid.focused,
+            let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index)
+        else {
             return nil
         }
         return .item(shownEntries[index].id)
@@ -582,6 +598,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                 menu.addItem(share)
             }
             let item = NSMenuItem(title: action.name, action: #selector(mediaMenuChosen(_:)), keyEquivalent: "")
+            if let command = SearchCallFileShortcuts.fileActions.first(where: { $0.1 == action })?.0 {
+                ShortcutBindings.shared.showKey(for: command, in: item)
+            }
             item.target = self
             item.representedObject = FilesMenuPick(entry: entry, action: action)
             if action.usesOriginal { original.apply(to: item) }
@@ -642,7 +661,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                 case (.photosAndVideos, .photos):
                     TextStateView(title: MediaStrings.noPhotos, body: MediaStrings.onlyPhotosBody, appearance: appearance)
                 case (.photosAndVideos, .all):
-                    TextStateView(title: MediaStrings.noPhotos, body: MediaStrings.noPhotosBody, appearance: appearance)
+                    TextStateView(title: MediaStrings.noPhotosOrVideos, body: MediaStrings.noPhotosBody, appearance: appearance)
                 case (.documents, _): TextStateView(title: MediaStrings.noDocuments, body: MediaStrings.noDocumentsBody, appearance: appearance)
                 }
         case .failed:
@@ -702,8 +721,14 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         choose(all[segments.selectedSegment])
     }
 
-    /// Shows `segment` (tests and the switch).
+    /// Shows `segment` (tests and the switch); the person's choice ends the tab's own first choice.
     package func choose(_ segment: FilesTabSegment) {
+        opening = .settled
+        show(segment)
+    }
+
+    /// Shows `segment` in the switch and asks the model for its files.
+    private func show(_ segment: FilesTabSegment) {
         guard segment != self.segment else {
             return
         }
@@ -713,8 +738,34 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         applyFilter()
     }
 
+    /// Until the person picks, an empty Photos & Videos looks at Documents once and opens it when it holds files, so
+    /// the tab never first answers that the room has nothing (C-404). The look is not drawn: the empty Photos & Videos
+    /// state shows only after Documents also turned out empty. True when this redraw is part of that look.
+    private func openingMoved(after state: FilesTabState) -> Bool {
+        switch (opening, state) {
+        case (.photosAndVideos, .empty) where visualFilter == .all:
+            opening = .lookingAtDocuments(after: model.answers)
+            show(.documents)
+            return true
+        case (.lookingAtDocuments(let asked), _) where model.answers == asked:
+            return true
+        case (.lookingAtDocuments, .empty), (.lookingAtDocuments, .failed):
+            opening = .settled
+            show(.photosAndVideos)
+            return true
+        case (.lookingAtDocuments, .waiting), (.lookingAtDocuments, .loading):
+            return true
+        case (.photosAndVideos, .grid), (.photosAndVideos, .failed), (.photosAndVideos, .empty), (.lookingAtDocuments, .grid):
+            opening = .settled
+            return false
+        case (.photosAndVideos, .waiting), (.photosAndVideos, .loading), (.settled, _):
+            return false
+        }
+    }
+
     /// Shows `filter` in Photos & Videos (tests and the menu).
     package func choose(_ filter: FilesTabVisualFilter) {
+        opening = .settled
         visualFilter = filter
         refreshFilterButton()
         applyFilter()
@@ -751,6 +802,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         let menu = NSMenu()
         for filter in FilesTabVisualFilter.allCases {
             let item = NSMenuItem(title: filter.label, action: #selector(filterChosen(_:)), keyEquivalent: "")
+            if let command = SearchCallFileShortcuts.fileFilters.first(where: { $0.1 == filter })?.0 {
+                ShortcutBindings.shared.showKey(for: command, in: item)
+            }
             item.target = self
             item.representedObject = FilesTabVisualFilter.allCases.firstIndex(of: filter)
             item.state = filter == visualFilter ? .on : .off
@@ -775,6 +829,62 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Asks the model to look through older messages.
     @objc private func loadOlder() {
         model.loadOlder()
+    }
+
+    /// Gives the tab's controls shortcuts while the tab is displayed.
+    package func installShortcuts(in window: ShellWindow) {
+        let shortcuts = window.shortcuts
+        let inTab = { [weak self, weak window] in
+            guard let self, let window else { return false }
+            return FormKit.window(of: self.view) === window && !self.view.isHiddenOrHasHiddenAncestor && MediaViewer.showing(in: window) == nil
+        }
+        for (command, segment) in SearchCallFileShortcuts.fileSegments {
+            shortcuts.register(command, isInScope: inTab, isEnabled: { [weak self] in self?.segment != segment },
+                               perform: { [weak self] in self?.choose(segment) })
+        }
+        for (command, filter) in SearchCallFileShortcuts.fileFilters {
+            shortcuts.register(command, isInScope: inTab, isEnabled: { [weak self] in self?.segment == .photosAndVideos },
+                               perform: { [weak self] in self?.choose(filter) })
+        }
+        for (command, action) in SearchCallFileShortcuts.fileActions {
+            shortcuts.register(command, isInScope: inTab, isEnabled: { [weak self] in
+                guard let self, let entry = self.selectedEntry else { return false }
+                return self.menuActions(for: entry).contains(action)
+            }, perform: { [weak self] in
+                guard let self, let entry = self.selectedEntry else { return }
+                self.perform(action, on: entry)
+            })
+        }
+        shortcuts.register(SearchCallFileShortcuts.fileMoreActions, isInScope: inTab,
+                           isEnabled: { [weak self] in self?.selectedEntry != nil }, perform: { [weak self] in
+            guard let self, let entry = selectedEntry else { return }
+            perform(.more, on: entry, from: gridArea)
+        })
+        shortcuts.register(SearchCallFileShortcuts.shareFile, isInScope: inTab, isEnabled: { [weak self] in
+            guard let self, let entry = selectedEntry else { return false }
+            return actions.shareItem(entry)?.submenu != nil
+        }, perform: { [weak self] in
+            guard let self, let entry = selectedEntry, let menu = actions.shareItem(entry)?.submenu else { return }
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: gridArea.bounds.maxY), in: gridArea)
+        })
+        shortcuts.register(SearchCallFileShortcuts.openFile, isInScope: inTab, isEnabled: { [weak self] in self?.selectedEntry != nil },
+                           perform: { [weak self] in self?.openSelection() })
+        shortcuts.register(SearchCallFileShortcuts.loadOlderFiles, isInScope: inTab, isEnabled: { [weak self] in self?.olderButton.isHidden == false },
+                           perform: { [weak self] in self?.loadOlder() })
+        shortcuts.register(SearchCallFileShortcuts.fileFilterMenu, isInScope: inTab, isEnabled: { [weak self] in self?.filterButton.isHidden == false },
+                           perform: { [weak self] in self?.showFilterMenu() })
+        shortcuts.register(SearchCallFileShortcuts.retryFiles, isInScope: inTab, isEnabled: { [weak self] in
+            if case .failed? = self?.model.content { return true }
+            return false
+        }, perform: { [weak self] in self?.model.refresh() })
+    }
+
+    /// The selected item whose context menu would be offered now.
+    private var selectedEntry: GalleryEntry? {
+        guard let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index) else {
+            return nil
+        }
+        return shownEntries[index]
     }
 
     /// Opens the selected item.
@@ -886,6 +996,16 @@ final class FilesMenuPick: NSObject {
         self.entry = entry
         self.action = action
     }
+}
+
+/// Where the Files tab is in choosing its first segment (C-404).
+enum FilesTabOpening {
+    /// Showing Photos & Videos, its first read not yet ended.
+    case photosAndVideos
+    /// Photos & Videos was empty; Documents is being read, not yet drawn. Answers up to the count are the old segment's.
+    case lookingAtDocuments(after: Int)
+    /// The first segment is chosen, by the tab or the person.
+    case settled
 }
 
 /// The two segments of the Files tab.

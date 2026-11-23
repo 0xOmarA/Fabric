@@ -69,7 +69,7 @@ final class RuntimeUnit: Sendable {
         host: any HostIdentitySource = FixedHost(), signals unitSignals: UnitSignals = .loopback,
         bindings: any BindingSource = StoreBindingReader(profile: .host), systemEvents: any SystemEvents = NoSystemEvents(),
         grantPresence: any AgentGrantPresence = NoAgentGrants(), search: SearchEngineChoice = .blindIndex,
-        searchEngine: (any SearchFileEngineMaking)? = nil, historyFetch: HistoryFetchChoice = .shipped
+        searchEngine: (any SearchFileEngineMaking)? = nil, historyFetch: HistoryFetchChoice = .suiteDefault
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {

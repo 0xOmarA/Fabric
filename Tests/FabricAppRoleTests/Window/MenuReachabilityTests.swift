@@ -50,8 +50,7 @@ struct MenuReachabilityTests {
         "Jump to Date…": "the scene's server does not advertise v1.6",
         "Forget Conversation…": "a joined conversation",
         "Remove from List…": "a joined conversation",
-        "Space 2": "one space", "Space 3": "one space", "Space 4": "one space", "Space 5": "one space",
-    ]
+    ].merging(Dictionary(uniqueKeysWithValues: SpaceSlot.allCases.dropFirst().map { ("Space \($0.rawValue)", "one space") })) { first, _ in first }
 
     /// With a one-to-one conversation shown beside nine favourites, a space, a Low Priority conversation, an own message
     /// and a step back in the history, from the composer, the transcript, the list and the rail: every Fabric item of the
@@ -256,7 +255,7 @@ struct MenuReachabilityTests {
     static let viewItems: Set<String> = [
         "Fabric › Settings…", "View › Show Sidebar", "View › Hide Sidebar", "View › Use Compact Rows", "View › Bigger", "View › Smaller",
         "View › Actual Size", "Window › Fabric", "Window › Call Window", "Help › Fabric Help", "Help › Export Logs…", "Help › Report a Problem…",
-        "Help › Contact Server Support…",
+        "Help › Contact Server Support…", "Help › Keyboard Shortcuts",
     ]
 
     /// The shown Fabric items of `entries` that reach something other than the window's router (an item still open
@@ -280,11 +279,8 @@ struct MenuReachabilityTests {
             entries.filter { !$0.hidden && $0.enabled && $0.action?.routing == .registered && $0.action.map(messageItems.contains) == false }.map(\.path))
     }
 
-    /// Every key of a shown, enabled item of the window reaches its item from the composer, the transcript, the list and
-    /// the rail: no view and no shell handler takes it first (`performKeyEquivalent(with:)` of the window answers
-    /// nothing), so AppKit hands it to the menu, whose item reaches its target. No two shown items share a key, but the
-    /// one pair DESIGN.md 3.29.8 names: ⇧⌘U, which the composer takes for Add Link… while it has the keyboard, so from the
-    /// composer both items with that key (Add Link… and Mark as Read or Unread) are the composer's, and nothing else is.
+    /// The composer takes its formatting keys first. This sweep checks the remaining menu equivalents from the
+    /// composer, transcript, list and rail. Scoped actions have their own tests, since they can change the focus here.
     @Test func everyMenuKeyReachesItsItem() async throws {
         // Arrange
         let open = try await RichWindow.launch()
@@ -293,7 +289,7 @@ struct MenuReachabilityTests {
         let owners = try RichWindow.focusOwners(of: open)
 
         // Act
-        var taken: [String] = []
+        var unexpected: [String] = []
         var keyed: [MenuSweep.Entry] = []
         for (name, view) in owners {
             window.makeFirstResponder(view)
@@ -305,17 +301,28 @@ struct MenuReachabilityTests {
                 if name == "composer" {
                     keyed.append(entry)
                 }
+                let registered = (entry.item.representedObject as? String).map { (window as? ShellWindow)?.shortcuts.canPerform($0) == true } ?? false
+                if registered || (name == "composer" && entry.action == .insertComposerLink) { continue }
                 if window.performKeyEquivalent(with: event) {
-                    taken.append("\(name): \(entry.path) \(key)")
+                    let shared = key == ReservedShortcuts.sharedWithTheMessageBox
+                    let composerOwnsKey = name == "composer" && (entry.action?.routing == .focusedText || shared)
+                    if !composerOwnsKey {
+                        unexpected.append("\(name): \(entry.path) \(key)")
+                    }
                 }
             }
         }
+        let composerView = try #require(owners.first { $0.0 == "composer" }?.1)
+        let addLink = try #require(keyed.first { $0.action == .insertComposerLink })
+        let linkKey = try #require(MenuKeyEquivalent(of: addLink.item))
+        let linkEvent = try #require(Self.keyDown(linkKey, in: window))
+        try #require(window.makeFirstResponder(composerView))
+        let tookAddLink = window.performKeyEquivalent(with: linkEvent)
         await open.close()
 
         // Assert
-        let shared = ReservedShortcuts.sharedWithTheMessageBox.description
-        #expect(taken.allSatisfy { $0.hasPrefix("composer: ") && $0.hasSuffix(" \(shared)") }, "\(taken)")
-        #expect(taken.contains { $0.contains("Add Link") }, "\(taken)")
+        #expect(unexpected.isEmpty, "\(unexpected)")
+        #expect(tookAddLink)
         let keys = keyed.compactMap { MenuKeyEquivalent(of: $0.item) }.filter { $0 != ReservedShortcuts.sharedWithTheMessageBox }
         #expect(keys.count == Set(keys).count)
         #expect(keys.count > 30)
@@ -439,7 +446,7 @@ struct MenuReachabilityTests {
         await open.close()
 
         // Assert
-        #expect(targets.count == 9)
+        #expect(targets.count == 10, "every app-wide action, Help › Keyboard Shortcuts included")
         #expect(targets.allSatisfy { $0 === delegate })
         #expect(enabled)
         #expect(settingsEnabled)

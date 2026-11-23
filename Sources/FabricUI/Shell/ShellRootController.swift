@@ -37,6 +37,8 @@ package final class ShellRootController: NSViewController {
     package let rightCard: CardHostController
     /// The split view of the list pane and the two cards.
     package let split: MainSplitViewController
+    /// The keyboard focus stop above the split view’s pointer-controlled divider.
+    package let sidebarDivider = SidebarResizeHandle()
     /// The layout applied last.
     package private(set) var layout = CardLayout.floating
     /// The presentation of the split's trailing divider.
@@ -64,20 +66,100 @@ package final class ShellRootController: NSViewController {
     /// The banner along the bottom of the list pane and the cards (DESIGN.md 3.20.2, Slack's permission banner,
     /// `states/038`): the split view stops above it, and it runs from the list pane's leading edge to the window's
     /// trailing gutter with `cardGutter` of field above and below it (none edge to edge), above the docked call bar.
+    /// When the last banner closes, it eases out under the window's foot while the split view grows into its room, so
+    /// the composer moves with it rather than jumping (B-98); under Reduce Motion, or in a window not on screen, it goes
+    /// at once.
     package var footBanner: NSView? {
         didSet {
             guard footBanner !== oldValue else {
                 return
             }
-            oldValue?.removeFromSuperview()
-            footBanner.map(field.addSubview)
-            field.needsLayout = true
-            viewIfLoaded?.needsLayout = true
+            replaceFootBanner(oldValue)
         }
+    }
+    /// Takes `previous` away, easing it out when it was the last banner, and mounts the current one.
+    private func replaceFootBanner(_ previous: NSView?) {
+        endFootBandExit()
+        if footBanner == nil, let previous, animatesFootBandExit {
+            beginFootBandExit(of: previous, at: MediaClock.now())
+        } else {
+            previous?.removeFromSuperview()
+        }
+        footBanner.map(field.addSubview)
+        field.needsLayout = true
+        viewIfLoaded?.needsLayout = true
+    }
+    /// Whether a closing banner eases out: nil follows the window (on screen and not Reduce Motion); tests set it.
+    package var footBandExitAnimates: Bool?
+    /// The banner easing out after the last one closed, since when on the media clock, and the link that steps it.
+    private var footBandExit: (banner: NSView, start: CFTimeInterval, link: CADisplayLink?)?
+    /// How much of the foot band's shelf shows while a closing banner eases out; 1 at rest.
+    package private(set) var footBandReveal: CGFloat = 1
+    /// When the closing banner's exit began, while it runs (tests step it from there).
+    package var footBandExitStart: CFTimeInterval? {
+        footBandExit?.start
     }
     /// The foot banner's height.
     package static var footBannerHeight: CGFloat {
         NotificationsBannerView.height
+    }
+    /// How long a closing banner takes to ease out: the shell's standard motion, as the list pane collapsing.
+    package static let footBandExitDuration = MotionToken.standard.seconds
+
+    /// Whether a banner closing now eases out.
+    private var animatesFootBandExit: Bool {
+        if let footBandExitAnimates {
+            return footBandExitAnimates
+        }
+        guard isViewLoaded, options.options.motion != .reduced, let window = AppKitFormWindow.containing(field) else {
+            return false
+        }
+        return window.isVisible
+    }
+
+    /// Keeps `banner` in the field and steps its exit at the display's frames from `start`.
+    private func beginFootBandExit(of banner: NSView, at start: CFTimeInterval) {
+        let link = isViewLoaded ? field.displayLink(target: self, selector: #selector(footBandFrame(_:))) : nil
+        link?.add(to: .main, forMode: .common)
+        footBandExit = (banner: banner, start: start, link: link)
+        footBandReveal = 1
+    }
+
+    /// One display frame of a closing banner's exit.
+    @objc private func footBandFrame(_ link: CADisplayLink) {
+        advanceFootBandExit(at: MediaClock.now())
+    }
+
+    /// Lays the shell out for the closing banner's exit at `now` on the media clock: the shelf eases out, and the exit
+    /// ends once its time is over.
+    package func advanceFootBandExit(at now: CFTimeInterval) {
+        guard let exit = footBandExit else {
+            return
+        }
+        let progress = min(max((now - exit.start) / Self.footBandExitDuration, 0), 1)
+        guard progress < 1 else {
+            endFootBandExit()
+            return
+        }
+        let remaining = 1 - progress
+        footBandReveal = remaining * remaining * remaining
+        viewIfLoaded?.needsLayout = true
+        viewIfLoaded?.layoutSubtreeIfNeeded()
+    }
+
+    /// Ends a closing banner's exit at once: the banner goes and the split view has the band's room.
+    private func endFootBandExit() {
+        guard let exit = footBandExit else {
+            return
+        }
+        footBandExit = nil
+        exit.link?.invalidate()
+        if exit.banner !== footBanner {
+            exit.banner.removeFromSuperview()
+        }
+        footBandReveal = 1
+        field.needsLayout = true
+        viewIfLoaded?.needsLayout = true
     }
     /// Whether the window is in full screen, which the window controller sets from the window's notifications.
     package var isFullScreen = false {
@@ -154,6 +236,7 @@ package final class ShellRootController: NSViewController {
         field.addSubview(rail)
         addChild(split)
         field.addSubview(split.view)
+        field.addSubview(sidebarDivider)
         view = field
     }
 
@@ -170,8 +253,8 @@ package final class ShellRootController: NSViewController {
         let gutter = layout == .edgeToEdge ? 0 : FabricMetric[.cardGutter]
         let placement = WindowFieldSurface.ShellPlacement(
             in: bounds, toolbar: band, railWidth: railWidth, gutter: gutter, rightToLeft: rightToLeft,
-            accountNoticeHeight: footBanner == nil ? 0 : Self.footBannerHeight,
-            callStripHeight: dockBar == nil ? 0 : Self.dockBarHeight)
+            accountNoticeHeight: footBanner == nil && footBandExit == nil ? 0 : Self.footBannerHeight,
+            callStripHeight: dockBar == nil ? 0 : Self.dockBarHeight, accountNoticeReveal: footBanner == nil ? footBandReveal : 1)
         rail.frame = placement.rail
         let widthChanged = split.view.frame.width != placement.split.width || split.trailingGutter != gutter
         split.trailingGutter = gutter
@@ -180,7 +263,7 @@ package final class ShellRootController: NSViewController {
         if widthChanged {
             split.fitRightCardWidth()
         }
-        if let notice = placement.accountNotice { footBanner?.frame = notice }
+        if let notice = placement.accountNotice { (footBanner ?? footBandExit?.banner)?.frame = notice }
         if let call = placement.callStrip { dockBar?.frame = call }
         placeCards()
     }
@@ -214,7 +297,20 @@ package final class ShellRootController: NSViewController {
         let stacked = split.rightCardStacked
         rightCard.card.placement = CardPlacement(
             layout: layout, isLeadingPane: stacked && !listShown, isTrailingPane: true, follows: stacked ? (listShown ? .listPane : .field) : .card)
+        placeSidebarDivider(shown: listShown)
         contentLeadingChanged(conversationLeading, field.bounds.width)
+    }
+
+    /// Places the focus stop over the existing drag gutter, without changing its hit testing.
+    private func placeSidebarDivider(shown: Bool) {
+        sidebarDivider.isHidden = !shown
+        guard shown else { return }
+        let pane = listPane.view.convert(listPane.view.bounds, to: field)
+        let edge = field.userInterfaceLayoutDirection == .rightToLeft ? pane.minX : pane.maxX
+        let reach = MainSplitViewController.dragReach
+        let gutter = split.view.frame
+        sidebarDivider.frame = CGRect(x: edge - reach, y: gutter.minY, width: reach * 2, height: gutter.height)
+        sidebarDivider.setAccessibilityValue(Int(pane.width.rounded()))
     }
 
     /// How far from the window's leading edge the conversation card starts: after the list pane, or after the rail

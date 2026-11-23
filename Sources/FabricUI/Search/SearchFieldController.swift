@@ -149,6 +149,22 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
     }
 
+    /// Registers the field's current suggestions and quick filters.
+    package func installShortcuts(in dispatcher: ShortcutDispatcher) {
+        let inField = { [weak self] in self?.focused == true && self?.field.isEnabled == true }
+        for (command, action) in SearchCallFileShortcuts.searchFieldCommands {
+            dispatcher.register(command, isInScope: inField, isEnabled: { [weak self] in self?.driver.enablesShortcut(action) == true },
+                                perform: { [weak self] in
+                if action == .clear { self?.escape() } else { self?.driver.performShortcut(action) }
+            })
+        }
+        for (command, chip) in SearchCallFileShortcuts.searchChips {
+            dispatcher.register(command, isInScope: inField,
+                                isEnabled: { [weak self] in self?.driver.canApplyShortcutFilter(chip) == true },
+                                perform: { [weak self] in self?.driver.applyShortcutFilter(chip) })
+        }
+    }
+
     /// Names the account in the placeholder: "Search all of example.org", or the full user ID when two signed-in
     /// accounts share the server.
     package func name(server: String, user: String?) {
@@ -200,6 +216,15 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Shows the query in the field with the caret at the end.
     package func show(text: String) {
         driver.showQuery(text)
+    }
+
+    /// Another destination won while the field had the keyboard and its suggestions were open, unsubmitted: the
+    /// keyboard leaves the field, which closes the panel as any focus change does, and the typed text stays (C-366).
+    package func giveWay() {
+        guard focused, let window, isField(window.firstResponder) else {
+            return
+        }
+        window.makeFirstResponder(nil)
     }
 
     /// Clears the query and closes the panel.

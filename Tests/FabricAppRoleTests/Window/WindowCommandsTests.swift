@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 @testable import FabricAppRole
 import FabricCore
+import FabricPlatform
 import FabricJSON
 import FabricPresentation
 import FabricRuntime
@@ -83,6 +84,8 @@ struct WindowCommandsTests {
     @Test func nextRoomFollowsTheDrawnRowsNotTheStoredOrder() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, space: "Club", spaceChildren: [0])
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let space = try RoomId("!space:fabric.test")
         let stored = open.session.list.displayed.map(\.id)
         let drawn = open.session.list.rows.compactMap { $0.item?.id }
@@ -116,6 +119,8 @@ struct WindowCommandsTests {
                 try RoomId("!room0:fabric.test"), type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.1},"u.work":{}}}"#, in: account.key)
             try await scene.syncRoomAccountData(try RoomId("!room1:fabric.test"), type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.2}}}"#, in: account.key)
         }
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let list = open.session.list
         await open.scene.settle { list.rows.contains { $0.id == .header(.userTag("work")) } && list.rows.count == 8 }
         let drawn: [SidebarRowID?] = list.rows.filter { $0.item != nil }.map(\.id)
@@ -740,7 +745,41 @@ struct WindowCommandsTests {
         // Assert
         #expect(open.window.statistics.helpOpened == 1)
         #expect(lines.contains { $0.hasSuffix("⇧⌘U") })
-        #expect(lines.contains { $0.hasSuffix("⌥⌘F") })
+        #expect(lines.contains { $0.hasSuffix("⌘F") })
+    }
+
+    /// Rebinding Help changes the menu path that opens the real shortcut panel.
+    @Test func helpFollowsItsAssignedAndRestoredKeys() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let command = WindowShortcuts.fabricHelp
+        let bindings = ShortcutBindings.shared
+        let saved = bindings.keys(for: command)
+        defer { bindings.set(saved, for: command) }
+        let defaultKey = try #require(command.defaultKeys.first)
+        let changed = MenuKeyEquivalent("h", [.command, .control, .option, .shift])
+
+        // Act
+        let assigned = bindings.set([changed], for: command)
+        let stale = try SearchCallShortcutTests.press(defaultKey, in: open.window)
+        let before = open.window.statistics.helpOpened
+        let rebound = try SearchCallShortcutTests.press(changed, in: open.window)
+        let after = open.window.statistics.helpOpened
+        let shown = open.window.help?.window?.title
+        bindings.set([], for: command)
+        let cleared = try SearchCallShortcutTests.press(changed, in: open.window)
+        let afterClear = open.window.statistics.helpOpened
+        bindings.set(command.defaultKeys, for: command)
+        let restored = try SearchCallShortcutTests.press(defaultKey, in: open.window)
+        let afterReset = open.window.statistics.helpOpened
+        await open.close()
+
+        // Assert
+        #expect(assigned == .available)
+        #expect(!stale && before == 0)
+        #expect(rebound && after == 1 && shown == "Fabric Help")
+        #expect(!cleared && afterClear == 1)
+        #expect(restored && afterReset == 2)
     }
 
     /// View › Show Sidebar ⌃⌘S works with focus in the list. AppKit sends the item's action up the responder chain from
@@ -902,15 +941,18 @@ struct OpenWindow {
     /// the store should hold, launches and waits until the runtime started. The account is a guest when `access` says so,
     /// its tokens issued through `api`; the process runs on the clocks of `time` (a source the test keeps when it passes
     /// one, else the scene's own; only the test moves either), its sync engines backing off with `syncJitter`.
+    /// `attention` can make the input idle source stand in for a person who has stopped typing.
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
         extra: [SceneMessage] = [], access: TokenAccess = .member, api: CredentialAPI = .legacy, refresh: RefreshTokenGrant = .notIssued,
         state: [Int: [SceneState]] = [:],
         time: ManualTimeSource? = nil, syncJitter: SyncJitter = .none, systemEvents: any SystemEvents = NoSystemEvents(),
         registration: RegistrationSetup = .skipped, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
-        search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex), prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex), attention: AttentionReading = .observed,
+        prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
-        let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration, search: search)
+        let scene = try AppScene(
+            time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration, attention: attention, search: search)
         let account = try await scene.signIn(access: access, api: api, refresh: refresh)
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")
@@ -974,7 +1016,13 @@ struct OpenWindow {
     /// that composer runs as tracked work of the scene, and the scene rests only once the send has ended.
     func showRoomWithRows(_ room: RoomId) async throws {
         await openRoom(room)
-        await scene.settle { !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities) }
+        await scene.settle {
+            window.timeline.model?.room == room && !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities)
+                && !window.paneCurtainShows
+        }
+        #expect(
+            window.timeline.model?.room == room && !window.timeline.displayed.isEmpty,
+            "the transcript shows \(String(describing: window.timeline.model?.room)) with \(window.timeline.displayed.count) rows, the session \(String(describing: session.shownRoom))")
     }
 
     /// Opens `room` as the keyboard does, inside a scene operation, so its composer's sends are tracked work of the scene

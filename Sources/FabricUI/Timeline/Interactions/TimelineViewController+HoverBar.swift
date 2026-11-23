@@ -64,13 +64,14 @@ extension TimelineViewController {
     package func pointerMoved(in row: TimelineRowView, to point: CGPoint) {
         let report = PointerReport(point: point, crossing: nil)
         pointerReport = report
-        let place = pointerPlace(at: point, crossing: nil)
+        let reach = clickReach(at: point)
+        let place = pointerPlace(at: point, crossing: nil, reach: reach)
         guard place != pointerOver else {
             return
         }
         pointerOver = place
         if menuItem == nil {
-            applyPointer(place)
+            applyPointer(place, lingers: reach != .elsewhere)
         }
     }
 
@@ -80,10 +81,11 @@ extension TimelineViewController {
     /// do, `message-actions/015`).
     private func pointerCrossed(_ crossing: PointerCrossing, at point: CGPoint) {
         pointerReport = PointerReport(point: point, crossing: crossing)
-        let place = pointerPlace(at: point, crossing: crossing)
+        let reach = clickReach(at: point)
+        let place = pointerPlace(at: point, crossing: crossing, reach: reach)
         pointerOver = place
         if menuItem == nil {
-            applyPointer(place)
+            applyPointer(place, lingers: reach != .elsewhere)
         }
     }
 
@@ -157,8 +159,12 @@ extension TimelineViewController {
     /// the point, which settles a point on the edge of what it crossed: entering the bar or a row puts the pointer in
     /// it, leaving one puts it out of it.
     func pointerPlace(at point: CGPoint, crossing: PointerCrossing?) -> PointerPlace {
-        let reach = clickReach(at: point)
-        guard reach != .elsewhere else {
+        pointerPlace(at: point, crossing: crossing, reach: clickReach(at: point))
+    }
+
+    /// `pointerPlace(at:crossing:)` for a point whose click reach is already known.
+    private func pointerPlace(at point: CGPoint, crossing: PointerCrossing?, reach: ClickReach) -> PointerPlace {
+        guard reach != .elsewhere, reach != .outside else {
             return .nothing
         }
         if crossing == .enteredBar || (crossing != .leftBar && reach == .bar) {
@@ -183,7 +189,7 @@ extension TimelineViewController {
         let hit: NSView
         switch view.windowHit(at: point) {
         case .outsideWindow: return .list
-        case .nothing: return .elsewhere
+        case .nothing: return .outside
         case .view(let found): hit = found
         }
         if !hoverBar.isHidden, hit.isDescendant(of: hoverBar) {
@@ -207,9 +213,11 @@ extension TimelineViewController {
 
     /// Gives the hover to what the pointer is over: the bar's row or the row under it takes the hover look and the bar,
     /// and every other row loses its hover look; over nothing, every row loses it, and the bar goes with its row's. A
-    /// keyboard-selected row's bar, which no pointer hover gave, stays.
-    private func applyPointer(_ place: PointerPlace, afterLinger: Bool = false) {
-        if place == .nothing, !afterLinger, let id = hoveredItem, hoveredRow?.hovering == true, !hoverBar.isHidden {
+    /// keyboard-selected row's bar, which no pointer hover gave, stays. The bar lingers (`hoverBarLinger`) after the
+    /// pointer leaves the row and the bar, but not when something that takes the click lies under the pointer (a scrim,
+    /// a pill: `lingers` false), since nothing under it is hovered.
+    private func applyPointer(_ place: PointerPlace, afterLinger: Bool = false, lingers: Bool = true) {
+        if place == .nothing, lingers, !afterLinger, let id = hoveredItem, hoveredRow?.hovering == true, !hoverBar.isHidden {
             guard hoverExit == nil else { return }
             let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
             hoverExit = tasks.spawnCancellable { [weak self] in
@@ -525,10 +533,25 @@ extension TimelineViewController {
         guard let box = sender.representedObject as? SeenByShowAll, let model else {
             return
         }
-        let event = box.event
-        let excluded = box.sender
+        showSeenBy(box.event, excluding: box.sender, count: box.count, model: model)
+    }
+
+    /// Opens the same reader sheet from a focused message.
+    func showSeenBy(_ event: EventId, excluding user: UserId?) {
+        guard let model else { return }
+        tasks.spawn { [weak self, weak model] in
+            guard let model else { return }
+            guard let readers = await model.readerOrder(of: event, excluding: user), let self, self.model === model else {
+                return
+            }
+            self.showSeenBy(event, excluding: user, count: readers.count, model: model)
+        }
+    }
+
+    /// Presents the reader sheet for the given message.
+    private func showSeenBy(_ event: EventId, excluding excluded: UserId?, count: Int?, model: TimelineModel) {
         let sheet = SeenBySheetController(
-            count: box.count, times: model.formatter, today: rowContext.today, photos: environment.people?.images ?? [:],
+            count: count, times: model.formatter, today: rowContext.today, photos: environment.people?.images ?? [:],
             source: SeenBySheetController.Source(
                 order: { await model.readerOrder(of: event, excluding: excluded) }, names: { readers in await model.named(readers) },
                 changes: { model.receiptChanges() }))
@@ -685,8 +708,10 @@ enum ClickReach {
     case bar
     /// The list: a row or anything inside the scroll view.
     case list
-    /// Something else: an overlay, a pill, nothing of the timeline.
+    /// Something else that takes the click: an overlay, a pill, another part of the window.
     case elsewhere
+    /// Nothing of the window: the pointer left it, so nothing covers the list and the bar may linger.
+    case outside
 }
 
 /// What the pointer is over, for the hover.

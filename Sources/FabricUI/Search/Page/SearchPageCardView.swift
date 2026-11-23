@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 internal import FabricCore
+internal import FabricPlatform
 package import FabricPresentation
 package import Foundation
 internal import FabricStrings
@@ -174,7 +175,7 @@ nonisolated private struct ExcerptTypography {
 /// name, the context and the time; the body with its marks and Show More; the files; the replies line.
 package final class SearchPageCardView: NSView {
     /// The surface shared with attachments and loading results.
-    private let plate = searchResultPlate()
+    private let plate = searchResultPlate(onDraw: { SuiteRows.noteDraw("search-result-card") })
     /// The hit.
     package let result: SearchMessageResult
     /// The sender's avatar.
@@ -624,15 +625,18 @@ package final class SearchPageCardView: NSView {
     }
 }
 
-/// A file under a card's text, as `search/022` draws it: a 36 pt glyph (a document's or a picture's), the name and
-/// "Shared by … on …".
+/// A file under a card's text, as `search/022` draws it, and a file of the Files results (DESIGN 3.6.3): a 36 pt lead
+/// (the picture the conversation shows for it once there is one, else a document's or a picture's glyph), the name and
+/// its second line ("Shared by … on …" under a card, "sender · conversation · date" in the Files results).
 package final class SearchPageFileCard: NSView {
     /// The attachment variant of the common result plate.
     private let plate = searchResultPlate(attachment: true)
     /// The file.
     package let file: SearchAttachment
-    /// The glyph.
-    private let glyph = DecorativeImageView()
+    /// The lead: the file's picture or its glyph.
+    package let lead: SearchFileLeadView
+    /// The glyph of the file's kind, shown while there is no picture.
+    private let glyph: NSImage
     /// The name.
     private let name = searchLabel(FabricFont.font(size: 13.5, weight: .semibold, design: .standard))
     /// "Shared by … on …".
@@ -641,15 +645,19 @@ package final class SearchPageFileCard: NSView {
     /// A card of `file`, shared as `sharedBy` says.
     package init(file: SearchAttachment, shared sharedBy: String) {
         self.file = file
+        glyph = FabricSymbol.image(SymbolUse(file.kind == .visual ? .photoFill : .docTextFill, SearchFileLeadView.glyphSide)) ?? NSImage()
+        lead = SearchFileLeadView(.glyph(glyph)) { appearance in
+            let look = DesignAppearance(appearance)
+            return SearchFileLeadView.Look(
+                glyph: FabricColor.resolved(.metaText, in: look).color, edge: FabricColor.resolved(.hairline, in: look).color)
+        }
         super.init(frame: .zero)
         addSubview(plate)
-        glyph.image = FabricSymbol.image(SymbolUse(file.kind == .visual ? .photoFill : .docTextFill, 22))
-        glyph.contentTintColor = FabricColor.color(.metaText)
         name.stringValue = file.name
         name.textColor = FabricColor.color(.bodyText)
         shared.stringValue = sharedBy
         shared.textColor = FabricColor.color(.metaText)
-        addSubview(glyph)
+        addSubview(lead)
         addSubview(name)
         addSubview(shared)
         setAccessibilityElement(true)
@@ -657,16 +665,24 @@ package final class SearchPageFileCard: NSView {
         setAccessibilityLabel("\(file.name), \(sharedBy)")
     }
 
+    /// Shows the file's picture as its conversation has it (C-62), or the glyph again when there is none.
+    package func showPicture(_ image: CGImage?) {
+        let content: SearchFileLeadView.Content = image.map { .picture($0) } ?? .glyph(glyph)
+        guard content != lead.content else { return }
+        lead.show(content)
+    }
+
     /// Cards are built in code only.
     package required init?(coder: NSCoder) {
         nil
     }
 
-    /// Places the glyph and the name.
+    /// Places the lead and the name.
     override package func layout() {
         super.layout()
         plate.frame = bounds
-        glyph.frame = CGRect(x: 10, y: (bounds.height - 36) / 2, width: 36, height: 36)
+        let side = SearchFileLeadView.side
+        lead.frame = CGRect(x: 10, y: (bounds.height - side) / 2, width: side, height: side)
         name.frame = CGRect(x: 56, y: bounds.height / 2 - 18, width: max(bounds.width - 66, 0), height: 18)
         shared.frame = CGRect(x: 56, y: bounds.height / 2 + 1, width: max(bounds.width - 66, 0), height: 16)
     }

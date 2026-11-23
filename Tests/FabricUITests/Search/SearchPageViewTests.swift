@@ -3,10 +3,11 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSearch
-import FabricUI
 import Foundation
 import Observation
 import Testing
+
+@testable import FabricUI
 
 /// The results page's views (DESIGN.md 3.6.8, the results page being built; spec S13 to S17, C4 to C10): the exact
 /// words of every line, the marks a card draws, Show More, what VoiceOver reads, the first click, and the row writing
@@ -226,6 +227,51 @@ struct SearchPageViewTests {
         ])
         #expect(offline.allSatisfy { !$0.spinner && $0.link == nil })
         #expect(online.last?.spinner == true)
+    }
+
+    /// Mistake: Show Conversations doing nothing (the owner's report 12 of 2026-11-22), a list without the reason or
+    /// what the person can do, a conversation left out, or a chosen conversation not opened.
+    @Test func showConversationsListsEveryIncompleteConversationAndOpensTheChosenOne() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+        let march = try #require(Self.calendar.date(from: DateComponents(year: 2024, month: 3, day: 12)))
+        let short = try RoomId("!short:example.org")
+        let fresh = try RoomId("!fresh:example.org")
+        let locked = try RoomId("!locked:example.org")
+        page.model.coverage = SearchCoverageFacts(
+            downloading: SearchShortHistory(oldest: march, conversations: 2), waitingForKeys: SearchUnreadMessages(messages: 12, conversations: 1),
+            incomplete: [
+                SearchIncompleteConversation(room: locked, name: "launch-plans", limit: .waitingForKeys(messages: 12)),
+                SearchIncompleteConversation(room: short, name: "design-review", limit: .searchedBack(to: march)),
+                SearchIncompleteConversation(room: fresh, name: "Ava Chen", limit: .notDownloaded),
+            ])
+        page.refresh()
+        var popped: [NSMenu] = []
+        page.popsMenu = { menu, _ in popped.append(menu) }
+        var opened: [RoomId] = []
+        page.openedConversation = { opened.append($0) }
+        let link = try #require(page.note.links.first { $0.link.hasSuffix("show-conversations") })
+
+        // Act
+        page.note.follow(link.link)
+        let menu = try #require(popped.first)
+        let chosen = try #require(menu.items.first { $0.title == "launch-plans" })
+        page.incompleteChosen(chosen)
+
+        // Assert
+        #expect(popped.count == 1)
+        #expect(
+            menu.items.map { $0.isSeparatorItem ? "—" : Self.plain($0.title) } == [
+                "Still Downloading", "Older messages are searched as they arrive.", "design-review", "Ava Chen", "—",
+                "Can't Be Read Yet", "Verify this Mac or enter your recovery key to read them.", "launch-plans",
+            ])
+        #expect(
+            menu.items.compactMap { $0.subtitle.map(Self.plain) } == [
+                "Searched back to March 2024", "History not downloaded", "12 messages can't be read yet",
+            ])
+        #expect(menu.items.filter(\.isEnabled).compactMap { $0.representedObject as? RoomId } == [short, fresh, locked])
+        #expect(opened == [locked])
     }
 
     /// Mistake: the ranking bound left unsaid, said in the coverage note, or in other words (O9; the lead's decision of
@@ -485,6 +531,41 @@ struct SearchPageViewTests {
         #expect(has == ["Link", "File", "Image", "Video", "Audio", "Poll", "Location", "Pinned", "Reaction"])
         #expect(filesTitles == ["Date", "Has", "With…", "Mentions…", "Type", "Direct Messages Only"])
         #expect(written == .with)
+    }
+
+    /// C-62: the Files kind lists each file as a file row (its 36 pt lead, its name and "sender · conversation · date")
+    /// and reads each file's message from the store, so a row's lead shows the picture its conversation has. Mistake:
+    /// the bare name labels, or no read of the files' messages, so no row could ever show a picture.
+    @Test func filesAreFileRowsWhoseMessagesAreRead() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+        let (asks, continuation) = AsyncStream.makeStream(of: [EventId].self)
+        page.model.itemReader = AskedSearchItems(asks: continuation)
+        let picture = try #require(try SearchFileLeadGalleryPicture.make())
+
+        // Act
+        page.model.choose(SearchResultKind.files)
+        await Self.until { if case .shown(let shown) = page.model.state { shown.request.kind == .files } else { false } }
+        page.refresh()
+        continuation.finish()
+        var asked: [EventId] = []
+        for await events in asks {
+            asked += events
+        }
+        let files: [SearchFileHit] =
+            if case .shown(let shown) = page.model.state { shown.items.compactMap { if case .file(let hit) = $0 { hit } else { nil } } } else { [] }
+        let first = try #require(page.fileRows.first)
+        let glyphFirst = first.row.lead.showsPicture
+        first.row.showPicture(picture)
+
+        // Assert
+        #expect(!files.isEmpty)
+        #expect(page.rows.count == files.count && page.rows.allSatisfy { $0 is SearchPageFileCard })
+        #expect(page.fileRows.map(\.event) == files.map(\.event))
+        #expect(Set(files.map(\.event)).isSubset(of: Set(asked)))
+        #expect(first.row.shared.stringValue.hasPrefix("\(files[0].sender.name) · \(files[0].roomName) · "))
+        #expect(!glyphFirst && first.row.lead.showsPicture)
     }
 
     /// The real window's check (2026-11-19: Find Next changed nothing an assistive application could read). Mistake: the
@@ -825,5 +906,34 @@ struct SearchPageViewTests {
                 }
             }
         }
+    }
+}
+
+/// Hears which messages the results page asks its store for, and holds none of them.
+private struct AskedSearchItems: SearchMessageItemReading {
+    /// Where each ask's events go.
+    let asks: AsyncStream<[EventId]>.Continuation
+
+    /// Records the asked events; nothing is on this Mac.
+    func items(of records: [SearchPageRecord]) async -> [EventId: SearchMessageItem] {
+        asks.yield(records.map(\.event))
+        return [:]
+    }
+}
+
+/// A decoded file picture for the page's file rows: one colour, drawn by the component gallery.
+@MainActor
+private enum SearchFileLeadGalleryPicture {
+    /// A 36 pt orange picture.
+    static func make() throws -> CGImage? {
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 36, height: 36), appearance: .light) { _ in
+            let fill = NSBox()
+            fill.boxType = .custom
+            fill.borderWidth = 0
+            fill.fillColor = NSColor(srgbRed: 0.92, green: 0.45, blue: 0.1, alpha: 1)
+            fill.titlePosition = .noTitle
+            return fill
+        })
+        return bitmap.cgImage
     }
 }

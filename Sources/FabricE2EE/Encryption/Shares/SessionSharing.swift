@@ -128,10 +128,21 @@ struct SessionSharing {
     /// Logs what a send's shares came to, once they are ready: how many devices get the key and how many do not, by
     /// reason, with no user or device named.
     func logTally(of share: ShareContext, in txn: borrowing WriteTransaction) throws(StoreFailure) {
-        let tally = SendShareTally(
-            rows: try KeyShareStore.rows(of: share.session, in: txn), records: try WithheldShareRecord.devices(of: share.session, in: txn),
-            index: MessageIndex(share.nextIndex))
+        let records = try WithheldShareRecord.devices(of: share.session, in: txn)
+        let index = MessageIndex(share.nextIndex)
+        let tally = SendShareTally(rows: try KeyShareStore.rows(of: share.session, in: txn), records: records, index: index)
         Log.crypto.info("a send's key shares: \(tally.line, privacy: .public)")
+        // Each device left out, named, so the account's own exported log tells why a person could not read a message (the
+        // owner's report 9 of 2026-11-22); user and device IDs only, never content.
+        for record in records where record.counts(against: index) {
+            guard case .interned(let user) = try txn.identifier(of: record.user) else {
+                continue
+            }
+            let device = if case .device(let id) = record.target { id.rawValue } else { "every device" }
+            Log.crypto.notice(
+                "device \(device, privacy: .public) of \(user.rawValue, privacy: .public) got no key for this message: \(record.reason.logName, privacy: .public)"
+            )
+        }
     }
 
     /// The policy outcome of `session`: every device its key is withheld from, and every deferred recipient.
@@ -248,7 +259,7 @@ extension KeyRefusalReason {
         case .noChannelYet: "no encrypted channel"
         case .deviceListPending: "devices still arriving"
         case .serverUnreachable: "server not answering"
-        case .listedWrongly: "listed wrongly by the server"
+        case .listedWrongly: "its keys don't check out"
         }
     }
 }

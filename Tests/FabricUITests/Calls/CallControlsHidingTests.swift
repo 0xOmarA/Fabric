@@ -44,8 +44,8 @@ struct CallControlsHidingTests {
             owner.mouseMoved(with: event)
         }
 
-        /// The opacity each part of the chrome is drawn at, read from its layer: the control row, the bands, the title,
-        /// the size button and the status pill.
+        /// The opacity each part of the chrome is drawn at, as the controller sets it (`alphaValue`, which a layer-backed
+        /// part shows as its layer's opacity): the control row, the bands, the title, the size button and the status pill.
         func drawnOpacities() throws -> [Float] {
             let stage = try #require(controller.view as? CallStageView)
             let leave = controller.leave
@@ -53,7 +53,7 @@ struct CallControlsHidingTests {
             let bands = stage.subviews.filter { $0 is CallBandView }
             let title = try #require(renderedCallSubview(CallTitleView.self, in: stage))
             let pill = try #require(renderedCallSubview(CallStatusPill.self, in: stage))
-            return try ([row] + bands + [title, controller.sizeButton, pill]).map { try #require($0.layer?.opacity) }
+            return ([row] + bands + [title, controller.sizeButton, pill]).map { Float($0.alphaValue) }
         }
 
         /// The one opacity the chrome is drawn at, or nil when its parts differ.

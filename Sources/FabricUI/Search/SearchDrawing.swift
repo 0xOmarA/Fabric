@@ -55,10 +55,10 @@ func searchLabel(_ font: NSFont, lines: Int = 1) -> NSTextField {
 
 /// The backing plate for a result, its attachment, or its loading placeholder.
 @MainActor
-func searchResultPlate(attachment: Bool = false) -> SearchResultPlateView {
+func searchResultPlate(attachment: Bool = false, onDraw: @escaping () -> Void = {}) -> SearchResultPlateView {
     SearchResultPlateView(
         radius: attachment ? SearchPageMetrics.fileCardRadius : SearchPageMetrics.cardRadius, stroke: SearchPageMetrics.cardStroke,
-        selectedStroke: SearchPageMetrics.cardSelectedStroke
+        selectedStroke: SearchPageMetrics.cardSelectedStroke, onDraw: onDraw
     ) { appearance, state in
         let look = DesignAppearance(appearance)
         let tint: ColourRole? = switch state {

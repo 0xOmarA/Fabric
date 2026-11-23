@@ -16,6 +16,47 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FilesTabCompositionTests {
+    /// Changed assignments reach the Files tab and each segment or media filter in its own window.
+    @Test func liveAssignmentsOpenTheFilesTabAndApplyItsFilters() async throws {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let open = try await OpenWindow.launch(rooms: 1, extra: Self.media) { scene, _ in
+            scene.parts.shortcutBindings = bindings
+        }
+        let room = try #require(open.rooms.first)
+        try await open.showRoomWithRows(room)
+        let window = try #require(open.window.window)
+        await open.scene.settle { open.window.shownFacts?.room == room }
+        let commands = try ["files.openTab", "files.photosOnly", "files.videosOnly", "files.allMedia", "files.documents", "files.photosAndVideos"].map { id in
+            try #require(ShortcutRegistry.commands.first { $0.id == id })
+        }
+        let key = MenuKeyEquivalent("j", [.command, .control, .option])
+        let event = try #require(MenuReachabilityTests.keyDown(key, in: window))
+        let expectedCounts = [3, 2, 1, 3, 1, 3]
+        var outcomes: [(id: String, assigned: Bool, taken: Bool, cleared: Bool, reset: Bool, count: Int)] = []
+
+        // Act
+        for (command, count) in zip(commands, expectedCounts) {
+            let assigned = bindings.set([key], for: command) == .available
+            let taken = window.performKeyEquivalent(with: event)
+            if assigned && taken { await open.scene.settle { open.window.filesTab?.shownEntries.count == count } }
+            let visible = open.window.filesTab?.shownEntries.count ?? 0
+            bindings.set([], for: command)
+            let cleared = !window.performKeyEquivalent(with: event)
+            bindings.set(command.defaultKeys, for: command)
+            let reset = !window.performKeyEquivalent(with: event) && !bindings.hasOverride(for: command)
+            outcomes.append((command.id, assigned, taken, cleared, reset, visible))
+        }
+        await open.close()
+
+        // Assert
+        #expect(outcomes.map(\.count) == expectedCounts)
+        for outcome in outcomes {
+            #expect(outcome.assigned, "\(outcome.id)")
+            #expect(outcome.taken && outcome.cleared && outcome.reset, "\(outcome.id)")
+        }
+    }
+
     /// The room holds two photos, a video and a PDF. Files shows the photos and the video newest first with "3 Items",
     /// in the card in place of the transcript and the composer; Photos narrows it to the two photos ("2 Photos");
     /// Documents shows the PDF alone ("1 Document"); opening the second photo of Photos shows it in the media viewer
@@ -71,7 +112,7 @@ struct FilesTabCompositionTests {
         #expect(documentCount == "1 Document")
     }
 
-    /// A room with no media shows the Photos & Videos empty state ("No Photos") once its history is read, and the
+    /// A room with no media shows the Photos & Videos empty state ("No Photos or Videos") once its history is read, and the
     /// Documents empty state in that segment; the count reads zero.
     @Test func filesTabOfARoomWithoutMediaShowsItsEmptyStates() async throws {
         // Arrange
@@ -93,9 +134,36 @@ struct FilesTabCompositionTests {
         await open.close()
 
         // Assert
-        #expect(photosTitle == L10n.filesTabNoPhotos())
+        #expect(photosTitle == L10n.filesTabNoPhotosOrVideos())
         #expect(documentsTitle == L10n.filesTabNoDocuments())
         #expect(count == "0 Documents")
+    }
+
+    /// A room whose only file is a document opens Files on Documents with that document, never first on an empty
+    /// Photos & Videos (C-404); the person's own choice of segment is kept afterwards.
+    @Test func filesTabOfARoomWithOnlyADocumentOpensOnDocuments() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: Self.media.filter { $0.id == "$report:fabric.test" })
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
+        let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
+
+        // Act
+        _ = filesTab.accessibilityPerformPress()
+        await open.scene.settle { window.filesTab?.shownEntries.count == 1 }
+        let tab = try #require(window.filesTab)
+        await tab.model.settled()
+        let opened = (tab.segment, tab.segments.selectedSegment, tab.shownEntries.map(\.id.rawValue), tab.stateView == nil)
+        tab.choose(FilesTabSegment.photosAndVideos)
+        await open.scene.settle { (window.filesTab?.stateView as? TextStateView) != nil }
+        await tab.model.settled()
+        let chosen = (tab.segment, (tab.stateView as? TextStateView)?.titleLabel?.stringValue)
+        await open.close()
+
+        // Assert
+        #expect(opened.0 == .documents && opened.1 == 1 && opened.2 == ["$report:fabric.test"] && opened.3)
+        #expect(chosen.0 == .photosAndVideos && chosen.1 == L10n.filesTabNoPhotosOrVideos())
     }
 
     /// Opening the Files tab of a room of 40 photos asks the media repository only for the tiles the grid has on screen,

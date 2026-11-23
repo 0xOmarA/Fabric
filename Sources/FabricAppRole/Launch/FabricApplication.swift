@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricPlatform
+internal import FabricUI
 
 /// The app role's application object (PN 1.10.4; DESIGN.md 3.30.4): Quit always does something the person can see.
 ///
@@ -41,6 +42,19 @@ package final class FabricApplication: NSApplication {
     private var actsAsked = false
     /// Whether the question about acts still being saved shows.
     private var askingAboutActs = false
+
+    /// Gives composing text and hosted sheet controls the first chance at their keys.
+    override package func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, let responder = keyWindow?.firstResponder,
+           (responder as? any NSTextInputClient)?.hasMarkedText() == true {
+            responder.keyDown(with: event)
+            return
+        }
+        if event.type == .keyDown, let key = keyWindow, key.sheetParent != nil, key.takeHostedFormShortcut(event) {
+            return
+        }
+        super.sendEvent(event)
+    }
 
     /// Find Next and Find Previous step the results page while it is open in the key window, or, while Fabric has no key
     /// window (never brought forward, an assistive application choosing the menu item), in the main window or else the

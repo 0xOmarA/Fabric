@@ -166,6 +166,25 @@ struct AccountSheetEndingTests {
         #expect(shown)
     }
 
+    /// Forward… opens with no conversation chosen, so Forward stays off until the user picks one (B-76).
+    @Test func forwardWaitsForAChosenConversation() throws {
+        // Arrange
+        let window = WindowScreenShowTests.recorder()
+        let sheets = QueuedSheets()
+        let screens = [WindowScreenShowTests.farExternal, WindowScreenShowTests.farBuiltin]
+        let prompts = SheetPrompts(sheets: sheets, windows: PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { screens })))
+        let choices = [ConversationChoice(room: try RoomId("!plans:fabric.test"), name: "Plans"),
+                       ConversationChoice(room: try RoomId("!notes:fabric.test"), name: "Notes")]
+
+        // Act
+        prompts.chooseConversation(from: choices, on: window) { _ in }
+        let shown = sheets.sheets.first?.contentViewController as? PromptSheet
+        let sheet = try #require(shown)
+
+        // Assert
+        #expect(sheet.confirmButton?.isEnabled == false)
+    }
+
     /// With a run that asks for no display, a prompt asked on a window that is not on screen (closed, miniaturised,
     /// hidden with the app, or never shown) begins its sheet on that window as it is, as it always did: a question, a
     /// question with an option, a message, New Message's and Forward…'s prompts each wait on their sheet, none is

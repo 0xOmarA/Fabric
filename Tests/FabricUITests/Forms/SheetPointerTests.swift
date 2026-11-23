@@ -288,6 +288,7 @@ struct SheetPointerTests {
     /// card fill and Delete darkens, each only while the pointer is over it and with the hand; everything goes back when
     /// the pointer leaves; a button of the window behind the scrim neither lights nor shows the hand. Delete opens with
     /// Slack's focus ring and loses it when the keyboard moves to Cancel, which keeps the system's.
+    /// The card holds the keyboard at open and no button wears a ring until Tab (C-407).
     @Test(arguments: PointerPath.Order.allCases)
     func deleteModalLightsOnlyItsButtonUnderThePointer(order: PointerPath.Order) throws {
         // Arrange
@@ -306,7 +307,7 @@ struct SheetPointerTests {
         content.layoutSubtreeIfNeeded()
         let pointer = PointerPath(window: window, order: order)
         let outside = Self.middle(of: behind)
-        let ringAtOpen = (card.deleteButton.showsSlackFocus, window.firstResponder === card.deleteButton)
+        let ringAtOpen = (card.deleteButton.showsSlackFocus, window.firstResponder === card)
 
         // Act
         let rest = try [card.cancelButton, card.deleteButton].map(Self.face)
@@ -332,7 +333,7 @@ struct SheetPointerTests {
         window.close()
 
         // Assert
-        #expect(ringAtOpen.0 && ringAtOpen.1)
+        #expect(!ringAtOpen.0 && ringAtOpen.1)
         #expect(
             states == [
                 [true, false, false, false], [false, true, false, false], [false, false, true, false], [false, false, false, false],

@@ -335,6 +335,9 @@ package final class TimelineModel: Observable {
     /// as its placed event will. While a read fails and the last window stays shown, its echoes stay after it, so a
     /// failed message keeps its row and its fixes.
     package var rows: [TimelineItem] {
+        if let start = invitationStart {
+            return start
+        }
         switch content {
         case .loaded(let loaded), .failedKeeping(let loaded, _):
             let output = loaded.output
@@ -359,6 +362,36 @@ package final class TimelineModel: Observable {
         case .loading, .failed:
             return TranscriptRuns.placed(content.items)
         }
+    }
+
+    /// An invitation the account has not answered whose window holds no start of its own: the intro opens it, saying who
+    /// invited the account (DESIGN 3.15.2), with whatever the store holds of the conversation after it and no window
+    /// edge or gap, since nothing older or newer can be read before joining (A80). Nil for every other conversation, and
+    /// once the window reaches the room's real start.
+    private var invitationStart: [TimelineItem]? {
+        guard case .known(let facts)? = intro?.state, facts.invitation != nil else {
+            return nil
+        }
+        let stored: [TimelineItem]
+        let own: OwnSender?
+        switch content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _):
+            stored = loaded.output.items
+            own = loaded.output.own
+        case .loading, .failed:
+            stored = []
+            own = nil
+        }
+        guard !stored.contains(where: { $0.content == .boundary(.roomStart) }) else {
+            return nil
+        }
+        let held = stored.filter { item in
+            switch item.content {
+            case .gap, .boundary, .windowEdge: false
+            default: true
+            }
+        }
+        return TranscriptRuns.placed([TimelineItem(id: .invitationStart, content: .boundary(.roomStart))] + held, own: own)
     }
 
     /// How many messages of the main timeline are unread and since when, as the window last read them (the bar over the
@@ -395,6 +428,30 @@ package final class TimelineModel: Observable {
         }
         box.dismiss()
         query.update(query.parameters.dismissing())
+    }
+
+    /// Mark Unread from Here was chosen: the New line and the bar take the store's next answer, above the chosen message,
+    /// instead of keeping the line the window held.
+    package func markedUnread() {
+        guard case .main = thread, let box = query.parameters.unread else {
+            return
+        }
+        box.release()
+    }
+
+    /// Whether the person may be reading this timeline now (`reading`: its window key and visible with the session
+    /// active, and no other tab over it). While not, the New line and the bar follow what the store counts unread at
+    /// every read; once the person may read it again, one read starts at the next frame and its answer is the line they
+    /// read from, which the hold keeps (R10, the lead's decision 2026-11-22). A thread's timeline holds no line.
+    package func windowReading(_ reading: Bool) {
+        guard case .main = thread, let box = query.parameters.unread else {
+            return
+        }
+        if !reading {
+            box.away()
+        } else if box.returned() {
+            query.refresh()
+        }
     }
 
     /// Whether the window holds the timeline's newest rows: the live end of the main timeline, a thread's newest reply.

@@ -5,6 +5,7 @@ internal import FabricPlatform
 package import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 
 /// One navigation row of the list pane ([C34 Sidebar row], DESIGN.md 3.4.4): reused, manually framed, one
@@ -32,6 +33,11 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The group glyph, for a direct conversation with two or more others: Slack's group DM mark, the first other
     /// member's avatar (their photo when they have one) with the count, at the row's avatar size (C34).
     private var countTile: GroupGlyphView?
+    /// A standard row's two-member stack for a group conversation without a photo (C28 rule 2, C-142); compact rows keep
+    /// the count tile.
+    private var memberStack: MemberStackView?
+    /// Whether the conversation holds an unsent draft, in the room or one of its threads (C-241).
+    private var hasDraft = false
     /// The name.
     private let name = RowLabel()
     /// The grey suffix after the name ("removed", "banned").
@@ -129,7 +135,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let nameX = density == .compact ? Self.compactNameX : StandardRowGeometry.textX - SidebarRowMetrics.labelPadding
         let leading = swipeEdge == .leading
         let titleInset = nameX + (leading ? 0 : FabricMetric[.space2] - swipeTravel)
-        return swipeActionsView?.width(in: bounds.width, titleInset: titleInset) ?? 0
+        return swipeActionsView?.width(in: swipeLane.maxX - bounds.minX, titleInset: titleInset) ?? 0
+    }
+
+    /// The lane the actions open in: the row's plate, so the actions take its inset and its corners (the owner's
+    /// report 6 of 2026-11-22: actions running past the plate to the pane's edge looked arbitrary beside the row).
+    private var swipeLane: CGRect {
+        conversationPlate.fillRect
     }
 
     /// A compact room's glyph stops just inside the row plate as the action edge continues its reveal.
@@ -143,7 +155,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let ordered = reverse ? Array(actions.reversed()) : actions
         let strip = RowSwipeActionsView(actions: ordered.map { action in
             action.buttonAction { perform(action.kind) }
-        })
+        }, font: SidebarRowMetrics.swipeTitleFont, cornerRadius: conversationPlate.radius)
         swipeActionsView = strip
         clipsBeforeSwipe = clipsToBounds
         clipsToBounds = true
@@ -184,7 +196,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         strip.isHidden = swipeReveal == 0 || width == 0
         guard !strip.isHidden else { return }
         let reveal = RowSwipeActionsView.Reveal(
-            in: bounds, leading: swipeEdge == .leading, width: width, distance: swipeReveal,
+            in: swipeLane, leading: swipeEdge == .leading, width: width, distance: swipeReveal,
             travel: swipeTravel, gap: FabricMetric[.space2])
         for view in placed where !view.isHidden {
             view.frame = reveal.frame(for: view.frame, truncates: view is NSTextField)
@@ -337,6 +349,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         if let countTile {
             parts.append(("countTile", countTile))
         }
+        if let memberStack {
+            parts.append(("memberStack", memberStack))
+        }
         if let pill {
             parts.append(("pill", pill))
         }
@@ -371,9 +386,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// row's formatted time.
     package func configure(
         _ item: RoomListItem, density: RoomListDensity, listSize: ListSize = .medium, locale: Locale, time: String = "", avatars: any RoomAvatarImages,
-        presence: PresenceSource? = nil, invitationDecline: InvitationDeclineStatus? = nil
+        presence: PresenceSource? = nil, invitationDecline: InvitationDeclineStatus? = nil, draft: Bool = false
     ) {
         invitationDeclineStatus = invitationDecline
+        hasDraft = draft
         configurationCount &+= 1
         let previous = self.item
         name.isHidden = false
@@ -398,7 +414,30 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         avatar.presencePlacement = density == .compact ? .sidebarRow : .corner
         let leading = RowLeading(item)
         var glyphMade = false
-        if case .countTile(let count) = leading {
+        let stacked = Self.stacks(item, leading: leading, density: density)
+        if stacked {
+            let side = Self.avatarSide(density: density, listSize: listSize)
+            let current = memberStack.map { !$0.isHidden && $0.frame.width == side } ?? false
+            if !current || sourceChanged || previous?.id != item.id || previous?.stack != item.stack {
+                memberStack?.first.releasePhoto()
+                memberStack?.second.releasePhoto()
+                memberStack?.removeFromSuperview()
+                let stack = MemberStackView(
+                    side: side, surface: .listPane, first: .defaultAvatar(userID: item.stack[0].user), second: .defaultAvatar(userID: item.stack[1].user))
+                stack.frame.size = NSSize(width: side, height: side)
+                stack.setAccessibilityElement(false)
+                addSubview(stack)
+                memberStack = stack
+                stack.first.show(.defaultAvatar(userID: item.stack[0].user), photo: item.stack[0].photo, from: avatars)
+                stack.second.show(.defaultAvatar(userID: item.stack[1].user), photo: item.stack[1].photo, from: avatars)
+            }
+            countTile?.isHidden = true
+        } else {
+            memberStack?.first.releasePhoto()
+            memberStack?.second.releasePhoto()
+            memberStack?.isHidden = true
+        }
+        if !stacked, case .countTile(let count) = leading {
             let side = Self.avatarSide(density: density, listSize: listSize)
             if countTile?.side != side {
                 countTile?.removeFromSuperview()
@@ -470,6 +509,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             part.isHidden = true
         }
         countTile?.isHidden = true
+        memberStack?.isHidden = true
         pill?.isHidden = true
         dot?.isHidden = true
         trailingViews.forEach { $0.isHidden = true }
@@ -563,6 +603,20 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         item.map(RowLeading.init)
     }
 
+    /// Whether `item`'s row draws the two-member stack: a standard row of a group conversation with two known members
+    /// and no photo of its own; a compact row keeps the count tile (C-142).
+    static func stacks(_ item: RoomListItem, leading: RowLeading, density: RoomListDensity) -> Bool {
+        guard density == .standard, case .countTile = leading else {
+            return false
+        }
+        return item.stack.count == 2
+    }
+
+    /// The row's two-member stack while it shows (tests read it back).
+    package var shownMemberStack: MemberStackView? {
+        memberStack.flatMap { $0.isHidden ? nil : $0 }
+    }
+
     /// The row's group glyph while it shows (tests read it back).
     package var groupGlyph: GroupGlyphView? {
         countTile.flatMap { $0.isHidden ? nil : $0 }
@@ -603,6 +657,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The selection changed: the name's weight and every colour follow.
     package override var isSelected: Bool {
         didSet { if isSelected != oldValue { restyle() } }
+    }
+
+    /// The row draws its own selected plate and colours every part itself, so its parts keep the normal background
+    /// style: with the emphasized style AppKit drew the join-rule glyph white on the light selected plate whenever the
+    /// list had the keyboard, and the lock vanished.
+    package override var interiorBackgroundStyle: NSView.BackgroundStyle {
+        .normal
     }
 
     /// Redraws selection when the table's emphasis changes.
@@ -661,19 +722,20 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         muteMark.image = FabricSymbol.image(SymbolUse(.bellSlash, FabricMetric.listValue(.listTrailingGlyph, listSize) - SidebarRowMetrics.mutedGlyphReduction))
         muteMark.contentTintColor = sidebarPalette.color(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance)
         let avatarShown = showsAvatar(of: item)
-        let tileShown = countTile.map { !$0.isHidden } ?? false
+        let tileShown = (countTile.map { !$0.isHidden } ?? false) || (memberStack.map { !$0.isHidden } ?? false)
         glyph.isHidden = avatarShown || tileShown
         avatar.isHidden = !avatarShown
         avatar.sidebarPalette = sidebarPalette
         avatar.surface = GroupGlyphView.surface(on: row)
         countTile?.sidebarPalette = sidebarPalette
         countTile?.row = row
-        trailing = TrailingMark.marks(of: item, invitationDecline: invitationDeclineStatus)
+        // The open conversation shows its draft in its composer; its row draws no pencil (C-241).
+        trailing = TrailingMark.marks(of: item, invitationDecline: invitationDeclineStatus, draft: hasDraft && row == .unselected)
         trailingViews.forEach { $0.removeFromSuperview() }
         trailingViews = trailing.map { mark in
             let view = DecorativeImageView()
             view.image = FabricSymbol.image(SymbolUse(mark.symbol, FabricMetric.listValue(.listTrailingGlyph, listSize)))
-            view.contentTintColor = sidebarPalette.color(row == .unselected ? mark.role : Self.selectedTextRole(row), in: appearance)
+            view.contentTintColor = sidebarPalette.color(Self.markRole(mark, row: row), in: appearance)
             addSubview(view)
             return view
         }
@@ -704,16 +766,17 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         needsDisplay = true
     }
 
-    /// The count a row shows (C29): its highlight count, otherwise its notification count, always as plain digits, as
-    /// Slack's sidebar badges are (owner-01, owner-02, sidebar/008, 009, 041, 042 never show "@"); a row with alerts
-    /// hidden shows only a highlight count, a held row none.
-    static func countMark(of item: RoomListItem) -> CountMark {
+    /// The count a row shows (C29), always as plain digits, as Slack's sidebar badges are (owner-01, owner-02,
+    /// sidebar/008, 009, 041, 042 never show "@"): its highlight count; a direct conversation's notification count; a
+    /// room's ordinary unread messages show no count, only its unread name, as in Slack's sidebar, where a badge means
+    /// someone is waiting for you (C-420). A row with alerts hidden shows only a highlight count, a held row none.
+    package static func countMark(of item: RoomListItem) -> CountMark {
         guard item.standing == .member else {
             return .none
         }
         switch CountMark(item.badge) {
         case .none: return .none
-        case .count(let count): return item.alerts == .hidden ? .none : .count(count)
+        case .count(let count): return item.alerts == .hidden || item.directness != .direct ? .none : .count(count)
         case .mention(let count): return .count(count)
         }
     }
@@ -740,6 +803,17 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         switch row {
         case .unselected: weight == .unread ? .listTextUnread : .listText
         case .selected, .selectedInactive: selectedTextRole(row)
+        }
+    }
+
+    /// A trailing mark's colour role: its own on an unselected row; on a selected row the selected text's, except a
+    /// failure, which keeps the failure colour the theme gives the selected pill, so it never reads as an ordinary
+    /// badge (C-400).
+    package static func markRole(_ mark: TrailingMark, row: MarkRow) -> ThemeColourRole {
+        switch (mark, row) {
+        case (_, .unselected): mark.role
+        case (.notDelivered, .selected), (.notDelivered, .selectedInactive): .listFailureOnSelected
+        default: selectedTextRole(row)
         }
     }
 
@@ -880,7 +954,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             place(glyph, NSRect(x: column[0] + (columnWidth - size.width) / 2, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height))
         }
         let nameX = Self.compactNameX
-        let trailingEnd = layoutTrailing(centreY: height / 2)
+        let trailingEnd = layoutTrailing(centreY: height / 2, nameStart: nameX)
         name.sizeToFit()
         suffix.sizeToFit()
         let lineHeight = name.frame.height
@@ -932,6 +1006,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         if let countTile {
             place(countTile, NSRect(x: leading, y: StandardRowGeometry.avatarTop, width: side, height: side))
         }
+        if let memberStack, !memberStack.isHidden {
+            place(memberStack, NSRect(x: leading, y: StandardRowGeometry.avatarTop, width: side, height: side))
+        }
         let textX = StandardRowGeometry.textX
         let labelX = textX - SidebarRowMetrics.labelPadding
         let trailingInset = FabricMetric[.listTrailingInset]
@@ -940,25 +1017,42 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         suffix.sizeToFit()
         time.sizeToFit()
         let font = preview.font ?? FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
-        let lines = PreviewLines.split(previewText, font: font, firstWidth: StandardRowGeometry.previewWidth(rowWidth: bounds.width, trailingInset: trailingInset))
+        let firstWidth = StandardRowGeometry.previewWidth(rowWidth: bounds.width, trailingInset: trailingInset)
+        var lines = PreviewLines.split(previewText, font: font, firstWidth: firstWidth)
         let lineHeight = name.frame.height
         let nameCentre = lines.first.isEmpty ? StandardRowGeometry.avatarTop + side / 2 : StandardRowGeometry.nameCentre
         let nameTop = (nameCentre - lineHeight / 2).rounded()
-        let slotStart = layoutTrailing(centreY: nameCentre)
+        let slotStart = layoutTrailing(centreY: nameCentre, nameStart: labelX)
         let timeEnd = slotStart < edge ? slotStart - FabricMetric[.space2] : edge + SidebarRowMetrics.labelPadding
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
         let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + SidebarRowMetrics.muteGap
         // The count and the glyphs keep their place, as Slack's; the time keeps its place while the name keeps its whole
-        // text or `standardNameFloor`, and steps aside below that rather than lie over the name.
+        // text or `standardNameFloor`. Below that a room's time steps aside, and a direct message's date moves to the
+        // trailing end of the first preview line, so the name keeps the floor (A14).
         let nameWithTime = timeEnd - time.frame.width - FabricMetric[.space6] - labelX - suffixWidth - muteWidth
         let keepsDate = item?.directMessageDate != nil
-        time.isHidden = time.stringValue.isEmpty || (!keepsDate && nameWithTime < min(name.frame.width, SidebarRowMetrics.standardNameFloor))
-        let timeAboveName = keepsDate && timeEnd - time.frame.width < labelX
-        let dateEnd = timeAboveName ? edge + SidebarRowMetrics.labelPadding : timeEnd
-        let dateWidth = min(time.frame.width, max(dateEnd, 0))
-        let dateY = timeAboveName ? 0 : (nameCentre - time.frame.height / 2).rounded()
+        let squeezesName = nameWithTime < min(name.frame.width, SidebarRowMetrics.standardNameFloor)
+        time.isHidden = time.stringValue.isEmpty || (!keepsDate && squeezesName)
+        let dateOnPreview = keepsDate && !time.isHidden && squeezesName
+        let dateEnd = dateOnPreview ? edge + SidebarRowMetrics.labelPadding : timeEnd
+        let dateWidth = min(time.frame.width, max(dateEnd - labelX, 0))
+        let previewCentre = StandardRowGeometry.previewTop + StandardRowGeometry.previewLineHeight / 2
+        let dateY = ((dateOnPreview ? previewCentre : nameCentre) - time.frame.height / 2).rounded()
         place(time, NSRect(x: dateEnd - dateWidth, y: dateY, width: dateWidth, height: time.frame.height))
-        let nameEnd = time.isHidden || timeAboveName ? timeEnd : time.frame.minX - FabricMetric[.space6]
+        // The first preview line ends before the moved date; the second keeps the whole width. A narrower break that
+        // would need another line than the row was measured for keeps the measured break and ends in an ellipsis.
+        var firstLineEnd = edge + SidebarRowMetrics.labelPadding
+        preview.lineBreakMode = .byClipping
+        if dateOnPreview {
+            firstLineEnd = time.frame.minX - FabricMetric[.space6] + 2 * SidebarRowMetrics.labelPadding
+            let narrowed = PreviewLines.split(previewText, font: font, firstWidth: min(firstWidth, firstLineEnd - labelX - SidebarRowMetrics.labelHorizontalInsets))
+            if (narrowed.second == nil) == (lines.second == nil) {
+                lines = narrowed
+            } else {
+                preview.lineBreakMode = .byTruncatingTail
+            }
+        }
+        let nameEnd = time.isHidden || dateOnPreview ? timeEnd : time.frame.minX - FabricMetric[.space6]
         place(name, NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight))
         let suffixY = name.frame.maxY - suffix.frame.height - SidebarRowMetrics.suffixBaselineAdjustment
         place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: suffixY), size: suffix.frame.size))
@@ -970,13 +1064,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         previewTail.isHidden = lines.second == nil
         let width = max(edge + SidebarRowMetrics.labelPadding - labelX, 0)
         let pitch = StandardRowGeometry.previewLineHeight
-        place(preview, NSRect(x: labelX, y: StandardRowGeometry.previewTop, width: width, height: pitch))
+        place(preview, NSRect(x: labelX, y: StandardRowGeometry.previewTop, width: max(min(width, firstLineEnd - labelX), 0), height: pitch))
         place(previewTail, NSRect(x: labelX, y: StandardRowGeometry.previewTop + pitch, width: width, height: pitch))
     }
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
     /// it in slot order, 4 pt apart; not delivered and degraded never drop); returns the slot's leading edge.
-    private func layoutTrailing(centreY: CGFloat) -> CGFloat {
+    private func layoutTrailing(centreY: CGFloat, nameStart: CGFloat) -> CGFloat {
         var x = bounds.width - FabricMetric[.listTrailingInset]
         if let pill, !pill.isHidden {
             let size = pill.fittingSize
@@ -987,8 +1081,14 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             place(dot, NSRect(x: x - side, y: (centreY - side / 2).rounded(), width: side, height: side))
             x = dot.frame.minX - FabricMetric[.listTrailingGap]
         }
-        for view in trailingViews.reversed() {
+        for (index, view) in trailingViews.enumerated().reversed() {
             guard let image = view.image else {
+                view.isHidden = true
+                continue
+            }
+            // The draft pencil leads the slot and goes first: never at the cost of the name's 80 pt (C-241).
+            if trailing.indices.contains(index), trailing[index] == .draft,
+                x - image.size.width - FabricMetric[.listTrailingGap] - nameStart < SidebarRowMetrics.draftNameFloor {
                 view.isHidden = true
                 continue
             }
@@ -1011,7 +1111,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             case .none, .badge: nil
             }
         return item.map {
-            let label = RoomListText.accessibilityLabel(of: $0, presence: presence, locale: locale)
+            var label = RoomListText.accessibilityLabel(of: $0, presence: presence, locale: locale)
+            if trailing.contains(.draft) {
+                label += ", " + L10n.a11yRoomDraft()
+            }
             switch invitationDeclineStatus {
             case .pending: return label + ", Declining invitation"
             case .refused: return label + ", Couldn’t decline invitation"
@@ -1032,6 +1135,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         super.prepareForReuse()
         removeSwipe()
         releaseAvatar()
+        memberStack?.first.releasePhoto()
+        memberStack?.second.releasePhoto()
+        memberStack?.isHidden = true
         if isMention {
             activityMention?.isHidden = true
             activityMention?.reset()
@@ -1126,14 +1232,18 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
     case notDelivered
     /// An invitation awaiting the server's answer shows the same clock as its standing strip.
     case awaitingDecline
+    /// An unsent draft in the conversation or one of its threads: `pencil` in `listMeta`, leading the slot and the
+    /// first mark to go when the name would get less than 80 pt (C-241).
+    case draft
 
     /// The marks `item` carries, in slot order.
-    static func marks(of item: RoomListItem, invitationDecline: InvitationDeclineStatus? = nil) -> [TrailingMark] {
-        var marks: [TrailingMark] = []
+    static func marks(of item: RoomListItem, invitationDecline: InvitationDeclineStatus? = nil, draft: Bool = false) -> [TrailingMark] {
+        var marks: [TrailingMark] = draft && item.standing == .member ? [.draft] : []
         if case .degraded = item.health {
             marks.append(.degraded)
         }
-        if item.sendQueue == .failed {
+        // A message waiting for a suspension to lift is not a failure: its preview says so, with no red mark (C-244).
+        if item.sendQueue == .failed, !Self.waitsForSuspension(item) {
             marks.append(.notDelivered)
         }
         if invitationDecline == .pending {
@@ -1145,11 +1255,17 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
         return marks
     }
 
+    /// Whether the row's latest message waits only for the account's suspension to lift.
+    private static func waitsForSuspension(_ item: RoomListItem) -> Bool {
+        if case .waitingSuspended = item.preview { true } else { false }
+    }
+
     /// The symbol.
     var symbol: SymbolName {
         switch self {
         case .degraded: .exclamationmarkTriangle
         case .awaitingDecline: .clock
+        case .draft: .pencil
         case .notDelivered: .exclamationmarkCircleFill
         }
     }
@@ -1157,7 +1273,7 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
     /// The role on an unselected row.
     var role: ThemeColourRole {
         switch self {
-        case .degraded, .awaitingDecline: .listMeta
+        case .degraded, .awaitingDecline, .draft: .listMeta
         case .notDelivered: .listFailure
         }
     }

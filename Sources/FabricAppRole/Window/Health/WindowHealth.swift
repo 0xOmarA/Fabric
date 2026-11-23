@@ -117,8 +117,8 @@ package final class WindowHealth {
         }
     }
 
-    /// Follows `session`'s server notices and its list's stream standing, which are not health facts (its health and
-    /// migration call `changed`).
+    /// Follows `session`'s server notices, its list's stream standing and its history sync, which are not health facts
+    /// (its health and migration call `changed`).
     private func follow(_ session: AccountSession?) {
         guard let session else {
             return
@@ -127,6 +127,7 @@ package final class WindowHealth {
             _ = session.serverNotices.current
             _ = session.listModel.standing
             _ = session.listModel.bootstrap
+            _ = session.syncPage.overview
         } onChange: { [weak self, weak session] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self, weak session] in
@@ -140,11 +141,12 @@ package final class WindowHealth {
         }
     }
 
-    /// A Mentions card has a different backing surface from the room list.
+    /// The Mentions card and the Direct Messages pane have a neutral backing surface, not the room list's wash: their
+    /// lines take the window's ink, so they stay readable on the light Direct Messages pane.
     private var sidebarPalette: HealthLinePalette {
         guard let window, let session = window.session else { return .listPane }
         if case .restricted(.locked, _) = session.health.restriction { return .listPane }
-        return window.mentionsList == nil ? .listPane : .mentions
+        return window.mentionsList == nil && session.listView.tab != .directMessages ? .listPane : .mentions
     }
 
     /// Updates the footer when the sidebar switches surfaces without changing any health facts.
@@ -192,11 +194,12 @@ package final class WindowHealth {
         card.show(drawn.card)
         showStorageWarning(drawn.card)
         let lines = footer.lines
-        footer.show(drawn.lines, palette: sidebarPalette)
+        let shownLines = drawn.lines + [HealthLine.historySync(session.syncPage.overview)].compactMap { $0 }
+        footer.show(shownLines, palette: sidebarPalette)
         let width = footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth
-        session.list.footerHeight = drawn.lines.isEmpty ? 0 : footer.contentHeight(forWidth: width)
+        session.list.footerHeight = shownLines.isEmpty ? 0 : footer.contentHeight(forWidth: width)
         let bannerChanged = showBanner(drawn.banner)
-        if lines.count != drawn.lines.count || bannerChanged {
+        if lines.count != shownLines.count || bannerChanged {
             // The ring mirror sits 8 pt above the footer lines when they show (3.25.3), and the banner moves the pane's foot.
             window?.placeRingMirrors()
         }

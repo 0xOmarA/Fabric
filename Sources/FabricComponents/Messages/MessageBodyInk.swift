@@ -3,8 +3,54 @@ package import AppKit
 /// Paints the rich message body from rectangles and shaped lines supplied by the text engine (DESIGN C41).
 @MainActor
 package enum MessageBodyInk {
+    /// The body and the disclosure share this single measured reservation in a compact transcript row.
+    nonisolated package struct Fold: Sendable, Equatable {
+        /// The usual body lines still visible before the full text is opened.
+        private static let visibleLines = 10
+        /// The bottom of the visible part of the text, before the link.
+        package let textHeight: CGFloat
+        /// The link takes one normal line. The final line of text fades over that same depth.
+        package let linkHeight: CGFloat
+
+        /// The complete height accounted for by the message row.
+        package var height: CGFloat { textHeight + linkHeight }
+
+        /// Folds only when the preview and disclosure would actually save space.
+        package init?(fullHeight: CGFloat, lineHeight: CGFloat) {
+            let preview = CGFloat(Self.visibleLines) * lineHeight
+            guard fullHeight > preview + lineHeight else { return nil }
+            textHeight = preview
+            linkHeight = lineHeight
+        }
+    }
+
+    /// Clips the body and fades its last line into the row beneath it, through alpha so selection and theme still show.
+    package static func drawFolded(in bounds: CGRect, layout: Fold, context: CGContext, paint: () -> Void) {
+        let body = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: layout.textHeight - bounds.minY)
+        // NSGradient has no pointer-taking initialiser, unlike CGGradient (strict memory safety).
+        guard let fade = NSGradient(starting: NSColor(white: 1, alpha: 1), ending: NSColor(white: 1, alpha: 0)) else {
+            paint()
+            return
+        }
+        context.saveGState()
+        context.clip(to: body)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        paint()
+        context.setBlendMode(.destinationIn)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        fade.draw(
+            from: CGPoint(x: body.minX, y: body.maxY - layout.linkHeight), to: CGPoint(x: body.minX, y: body.maxY),
+            options: [.drawsBeforeStartingLocation, .drawsAfterEndingLocation])
+        NSGraphicsContext.restoreGraphicsState()
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
+
     /// The corner shared by inline text plates and image placeholders.
     private static let inlineRadius: CGFloat = 3
+    /// The corner radius of a hidden spoiler's mask.
+    package static let spoilerRadius: CGFloat = 4
     /// The corner of a preformatted block.
     private static let codeRadius: CGFloat = 4
     /// The inside edge of a preformatted block.
@@ -36,6 +82,9 @@ package enum MessageBodyInk {
         case mention
         /// The leading rule alongside a quote.
         case quote
+        /// A hidden spoiler: the row's opaque `surface`, then the mid-tone mask in the fill, rounded, so the words never
+        /// show through and the mask never outshines the text around it (C-409).
+        case spoiler(surface: NSColor)
         /// A preformatted block with an inside edge.
         case codeBlock(edge: NSColor)
         /// An inline code chip using the text engine's measured edge and radius.
@@ -51,6 +100,12 @@ package enum MessageBodyInk {
                 NSBezierPath(roundedRect: frame, xRadius: MessageBodyInk.inlineRadius, yRadius: MessageBodyInk.inlineRadius).fill()
             case .mention:
                 InlineMentionPill.fill(in: frame)
+            case .spoiler(let surface):
+                let plate = NSBezierPath(roundedRect: frame, xRadius: MessageBodyInk.spoilerRadius, yRadius: MessageBodyInk.spoilerRadius)
+                surface.setFill()
+                plate.fill()
+                fill.setFill()
+                plate.fill()
             case .quote:
                 let radius = frame.width / 2
                 NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius).fill()

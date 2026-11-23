@@ -5,6 +5,20 @@ package final class ReactionSearchField: AccessibleTextFieldView {
     /// The owning picker schedules selection after answering the accessibility request.
     package var onConfirm: (@MainActor () -> Void)?
 
+    /// The setup line cell: its placeholder and its resting text on the line the field editor types on.
+    override package class var cellClass: AnyClass? {
+        get { SetupLineTextCell.self }
+        set {}
+    }
+
+    /// Places the field in `slot` across, as tall as its font's line and with that line's middle on the middle of the
+    /// search capsule `box`, so the placeholder, the text and the insertion point sit in the capsule's middle.
+    package func place(in slot: CGRect, box: CGRect) {
+        let font = font ?? .systemFont(ofSize: NSFont.systemFontSize)
+        let top = SetupEditorLine.top(of: font, secure: false, middle: box.midY)
+        frame = CGRect(x: slot.minX, y: top, width: slot.width, height: SetupEditorLine.height(of: font))
+    }
+
     /// Fits an accessible native editor inside the separately drawn C50 search capsule.
     package func style(placeholder: String, font: NSFont, ink: NSColor, placeholderInk: NSColor) {
         isBordered = false

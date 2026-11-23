@@ -108,6 +108,7 @@ nonisolated package enum ComposerKeyRules {
 
     /// Return with a chord: fences first, then the send setting.
     private static func returnAction(_ chord: ReturnChord, in context: ComposerKeyContext) -> ComposerKeyAction {
+        if chord == .unsupported { return .passToTextSystem }
         if case .command = chord {
             return .send
         }
@@ -123,6 +124,7 @@ nonisolated package enum ComposerKeyRules {
             case (.returnSends, .plain), (.returnInsertsNewline, .shift), (.returnInsertsNewline, .option): true
             case (.returnSends, .shift), (.returnSends, .option), (.returnInsertsNewline, .plain): false
             case (_, .command): true
+            case (_, .unsupported): false
             }
         guard !sends else {
             return .send
@@ -194,17 +196,19 @@ nonisolated package enum ReturnChord: Equatable {
     case option
     /// Command.
     case command
+    /// An unrelated chord containing Return, such as Slack's Create Snippet.
+    case unsupported
 
     /// The chord of a Return selector sent while `modifiers` were held.
     init(_ selector: Selector, modifiers: NSEvent.ModifierFlags) {
-        if modifiers.contains(.command) {
-            self = .command
-        } else if modifiers.contains(.option) || selector == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) {
-            self = .option
-        } else if modifiers.contains(.shift) || selector == #selector(NSResponder.insertLineBreak(_:)) {
-            self = .shift
-        } else {
-            self = .plain
+        switch MenuModifiers(modifiers) {
+        case .command: self = .command
+        case .option: self = .option
+        case .shift: self = .shift
+        case [] where selector == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): self = .option
+        case [] where selector == #selector(NSResponder.insertLineBreak(_:)): self = .shift
+        case []: self = .plain
+        default: self = .unsupported
         }
     }
 }

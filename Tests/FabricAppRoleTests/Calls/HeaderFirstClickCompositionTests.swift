@@ -49,6 +49,7 @@ struct HeaderFirstClickCompositionTests {
             try CallShellCompositionTests.aliceInvite(call: "first-click"), in: open.rooms[0], age: .unknown(.notReportedByServer),
             sinceReceipt: .zero, joinRule: .notPublic)
         await open.scene.settle { header.content?.call == .join(JoinItem(purpose: .answer, enablement: .enabled)) }
+        header.layoutSubtreeIfNeeded()
         let join = Self.hit(header.callButton, in: window)
         await open.session.calls.registry.hangUp(in: open.rooms[0])
         await open.close()

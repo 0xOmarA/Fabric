@@ -255,7 +255,8 @@ final class AppScene {
     /// temporarily unavailable for it: the server facts refresh (`/versions`, `/capabilities`, `/media/config`,
     /// `/auth_metadata`), the key backup's version, the own-key query, the joined rooms a skeleton is checked against,
     /// profiles, the presence a one-to-one conversation reads when shown, TURN credentials, the login flows and contact
-    /// list Settings read, and the sign-in page's password-reset and registration probes (DESIGN 3.22). The work that
+    /// list Settings read, the sign-in page's password-reset and registration probes (DESIGN 3.22), and the server's
+    /// support contacts a restriction's banner offers. The work that
     /// asked backs off on the scene's clock or carries on without the answer, as it does while the server is down, and
     /// nothing reads the network as gone. A test that is about one of them scripts its own answer, which replaces this
     /// one; every other request is held until the test answers it.
@@ -270,7 +271,7 @@ final class AppScene {
         .unavailable(.get, prefix: "/_matrix/client/v3/presence/"),
         .unavailable(.get, path: "/_matrix/client/v3/voip/turnServer"), .unavailable(.post, path: "/_matrix/client/v3/account/password"),
         .unavailable(.post, path: "/_matrix/client/v3/register"), .unavailable(.get, path: "/_matrix/client/v3/login"),
-        .unavailable(.get, path: "/_matrix/client/v3/account/3pid"),
+        .unavailable(.get, path: "/_matrix/client/v3/account/3pid"), .unavailable(.get, path: "/.well-known/matrix/support"),
     ]
 
     /// The path of the account's one rollback-marker document (`app.fabric.rollback_markers`), which every device's

@@ -139,6 +139,12 @@ extension ActionButtonView {
         private static let ringGap: CGFloat = 2
         /// The key by which the latest turn replaces a previous one.
         private static let turnKey = "turn"
+        /// The ease-out timing function's inner control points, (0, 0) and (0.58, 1) on its unit square;
+        /// a turn's displayed angle follows it.
+        private static let easeOut = (x1: 0.0, y1: 0.0, x2: 0.58, y2: 1.0)
+        /// The turn running now: when it began on the media clock, its angles and its length, so an interrupted turn
+        /// starts its way back from the angle on screen (B-53), not from the model's end angle.
+        private var running: (start: CFTimeInterval, from: CGFloat, to: CGFloat, duration: TimeInterval)?
 
         /// Mounts the decoration around the supplied native button and any existing avatar.
         package init(button: NSButton, kind: Kind, measure: Measure, font: NSFont) {
@@ -274,20 +280,53 @@ extension ActionButtonView {
             return CGRect(x: bounds.maxX - 2 - size.width / 2, y: top, width: size.width, height: size.height).integral
         }
 
-        /// Turns the create glyph for an opened or closed menu, with zero duration for Reduce Motion.
-        package func turn(menuOpen: Bool, duration: TimeInterval) {
+        /// Turns the create glyph for an opened or closed menu, with zero duration for Reduce Motion. A turn that replaces
+        /// one still running starts from the angle that one shows at `now` on the media clock.
+        package func turn(menuOpen: Bool, duration: TimeInterval, now: CFTimeInterval = MediaClock.now()) {
             guard kind == .create else { return }
             let angle: CGFloat = menuOpen ? -.pi / 4 : 0
-            let from = plus.affineTransform()
+            let from = displayedAngle(at: now)
             plus.removeAnimation(forKey: Self.turnKey)
             plus.setAffineTransform(CGAffineTransform(rotationAngle: angle))
+            running = nil
             guard duration > 0 else { return }
             let turn = CABasicAnimation(keyPath: "transform.rotation.z")
-            turn.fromValue = atan2(from.b, from.a)
+            turn.fromValue = from
             turn.toValue = angle
             turn.duration = duration
             turn.timingFunction = CAMediaTimingFunction(name: .easeOut)
             plus.add(turn, forKey: Self.turnKey)
+            running = (start: now, from: from, to: angle, duration: duration)
+        }
+
+        /// The angle the create glyph shows at `now`: along the running turn's ease-out curve, else its resting angle.
+        package func displayedAngle(at now: CFTimeInterval) -> CGFloat {
+            guard let running, plus.animation(forKey: Self.turnKey) != nil, running.duration > 0 else {
+                return plusAngle
+            }
+            let elapsed = min(max((now - running.start) / running.duration, 0), 1)
+            return running.from + (running.to - running.from) * CGFloat(Self.eased(elapsed))
+        }
+
+        /// The ease-out curve's progress at the fraction `x` of its time: the cubic Bézier's y where its x is `x`.
+        private static func eased(_ x: Double) -> Double {
+            let curve = easeOut
+            /// One coordinate of the cubic Bézier from 0 to 1 through the inner control values `first` and `second`.
+            func bezier(_ t: Double, _ first: Double, _ second: Double) -> Double {
+                let u = 1 - t
+                return 3 * u * u * t * first + 3 * u * t * t * second + t * t * t
+            }
+            var low = 0.0
+            var high = 1.0
+            for _ in 0..<40 {
+                let middle = (low + high) / 2
+                if bezier(middle, curve.x1, curve.x2) < x {
+                    low = middle
+                } else {
+                    high = middle
+                }
+            }
+            return bezier((low + high) / 2, curve.y1, curve.y2)
         }
 
         /// The current create animation, available to presentation checks.

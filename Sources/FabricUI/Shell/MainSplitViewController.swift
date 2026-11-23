@@ -78,6 +78,8 @@ package final class MainSplitViewController: NSSplitViewController {
     /// (400 and 320 pt), so the thread or the profile shows where the conversation was, as Slack's narrow window shows
     /// a thread, until the card closes (its close button, Escape) or the window is wide enough for both again.
     package private(set) var rightCardStacked = false
+    /// AppKit can synchronously report intermediate item placements while exchanging the two cards.
+    private var exchangingRightCard = false
     /// The view of the list the pane shows, which picks its width.
     package private(set) var listView = ListPaneWidthKind.home
     /// The width each view of the list was last given, by dragging or by default.
@@ -173,22 +175,28 @@ package final class MainSplitViewController: NSSplitViewController {
     /// The cards follow every layout pass; the list pane's item clips to its bounds.
     override package func viewDidLayout() {
         super.viewDidLayout()
-        clipListPane()
+        configureListPane()
         layoutChanged()
     }
 
-    /// The list pane's item clips to its bounds, so nothing a row draws (the selected pill's fill) reaches past the
-    /// pane into the gutter.
-    private func clipListPane() {
+    /// The list pane's item clips drawing to its bounds and groups the list and its footer in accessibility order.
+    /// As the footer gains or loses lines, the entire list pane still takes one place in the split view's tree.
+    private func configureListPane() {
         guard let index = splitViewItems.firstIndex(where: { $0 === listItem }), splitView.arrangedSubviews.indices.contains(index) else {
             return
         }
-        splitView.arrangedSubviews[index].clipsToBounds = true
+        let pane = splitView.arrangedSubviews[index]
+        pane.clipsToBounds = true
+        if !pane.isAccessibilityElement() {
+            pane.setAccessibilityRole(.group)
+            pane.setAccessibilityElement(true)
+        }
     }
 
     /// The split view resized its items.
     private func itemsResized() {
-        clipListPane()
+        guard !exchangingRightCard else { return }
+        configureListPane()
         layoutChanged()
     }
 
@@ -251,7 +259,7 @@ package final class MainSplitViewController: NSSplitViewController {
 
     /// Gives the card its preferred width, or as much of it as fits beside the conversation after a resize.
     package func fitRightCardWidth() {
-        guard isRightCardShown, !rightCardStacked else {
+        guard !exchangingRightCard, isRightCardShown, !rightCardStacked else {
             return
         }
         splitView.layoutSubtreeIfNeeded()
@@ -277,6 +285,31 @@ package final class MainSplitViewController: NSSplitViewController {
         min(max(proposed, listMinimum), listMaximum)
     }
 
+    /// The sidebar's width from a keyboard step, clamped to the split view's usable divider range.
+    private func keyboardListWidth(by direction: Int) -> CGFloat? {
+        guard !listItem.isCollapsed else { return nil }
+        let width = listItem.viewController.view.frame.width
+        let minimum = max(Self.listMinimum, splitView.minPossiblePositionOfDivider(at: 0))
+        let maximum = min(Self.listMaximum, splitView.maxPossiblePositionOfDivider(at: 0))
+        guard width > 0, maximum >= minimum else { return nil }
+        return min(max(width + CGFloat(direction * 12), minimum), maximum)
+    }
+
+    /// Whether the divider can move one keyboard step in this direction.
+    package func canResizeList(by direction: Int) -> Bool {
+        guard let width = keyboardListWidth(by: direction) else { return false }
+        return abs(width - listItem.viewController.view.frame.width) > 0.5
+    }
+
+    /// Moves the same split divider a pointer drag uses.
+    package func resizeList(by direction: Int) {
+        guard let width = keyboardListWidth(by: direction), canResizeList(by: direction) else { return }
+        splitView.setPosition(width, ofDividerAt: 0)
+        let actual = listItem.viewController.view.frame.width
+        if actual > 0 { listWidths[listView] = actual }
+        layoutChanged()
+    }
+
     /// Fits the panes into a split view `width` wide, as the window narrows or widens (3.3.3), so no pane is ever
     /// squeezed below its minimum: narrowing first stacks an open right card in the conversation card's place, while the
     /// list pane, the conversation card and the right card no longer fit at 200, 400 and 320 pt, then collapses the list
@@ -284,7 +317,7 @@ package final class MainSplitViewController: NSSplitViewController {
     /// the right card beside the conversation. Only what the window took away comes back. The shell calls it before it
     /// sizes the split view.
     package func fitPanes(width: CGFloat) {
-        guard width > 0 else {
+        guard !exchangingRightCard, width > 0 else {
             return
         }
         let card = Self.rightCardMinimum + trailingGutter
@@ -306,6 +339,30 @@ package final class MainSplitViewController: NSSplitViewController {
         }
     }
 
+    /// Focus in the conversation card as it is about to hide goes to the card taking its place: its first view that
+    /// takes keyboard focus, or the window itself when it has none. AppKit would otherwise hand it to the next key view
+    /// of the loop, the toolbar's search field, whose focus opens its suggestions over the card (A84, DESIGN.md 3.32.5).
+    private func keepFocusOutOfConversation() {
+        guard let window = FormKit.window(of: view), let focused = window.firstResponder as? NSView,
+              focused.isDescendant(of: conversationItem.viewController.view) else {
+            return
+        }
+        window.makeFirstResponder(Self.firstFocusable(in: rightCardItem.viewController.view))
+    }
+
+    /// The first view under `root`, depth first, that is shown and takes keyboard focus.
+    static func firstFocusable(in root: NSView) -> NSView? {
+        if !root.isHiddenOrHasHiddenAncestor, root.acceptsFirstResponder, root.canBecomeKeyView {
+            return root
+        }
+        for subview in root.subviews {
+            if let found = firstFocusable(in: subview) {
+                return found
+            }
+        }
+        return nil
+    }
+
     /// Puts the right card in the conversation card's place, filling it, or back beside the conversation card.
     private func stackRightCard(_ stacked: Bool) {
         guard stacked != rightCardStacked else {
@@ -313,6 +370,7 @@ package final class MainSplitViewController: NSSplitViewController {
         }
         rightCardStacked = stacked
         if stacked {
+            keepFocusOutOfConversation()
             // In the conversation card's place the card is held as the conversation card is: at least 400 pt, and the
             // pane that takes the window's extra width rather than the list pane.
             conversationItem.canCollapse = true
@@ -340,18 +398,50 @@ package final class MainSplitViewController: NSSplitViewController {
 
     /// Commits the native divider while the caller still holds the anchor it opened or closed the card from.
     private func setRightCardShown(_ shown: Bool) {
-        guard shown != isRightCardShown else {
+        guard !exchangingRightCard, shown != isRightCardShown else {
             return
         }
-        guard shown else {
-            // Otherwise AppKit briefly requires space for both cards when the window only fits one.
+        let place = { [self] in
+            // While the card's item opens beside the conversation AppKit lays the shell out for the wider window it
+            // asks for (724 pt in a 472 pt window). The window keeps its frame, so the split returns to its size from
+            // before the exchange and the panes fit that width; fitted to the wider one, the list pane came back and the
+            // card ran past the window's edge.
+            let size = splitView.frame.size
+            exchangingRightCard = true
+            exchangeRightCard(shown)
+            exchangingRightCard = false
+            ShellWindow.holding(splitView)?.keepContentAtFrameSize()
+            if splitView.frame.size != size {
+                splitView.setFrameSize(size)
+            }
+            fitPanes(width: size.width)
+            fitRightCardWidth()
+            splitView.layoutSubtreeIfNeeded()
+            itemsResized()
+        }
+        if let window = ShellWindow.holding(splitView) {
+            window.keepingFrameDuringLayout(place)
+        } else {
+            place()
+        }
+    }
+
+    /// Keeps at least one content pane visible without requiring the two cards' minimums at the same time.
+    private func exchangeRightCard(_ shown: Bool) {
+        if !shown {
+            if rightCardStacked {
+                conversationItem.minimumThickness = 0
+                rightCardItem.minimumThickness = 0
+                conversationItem.isCollapsed = false
+            }
             rightCardItem.isCollapsed = true
             stackRightCard(false)
+            conversationItem.minimumThickness = Self.contentMinimum
             if listCollapse == .automatic {
-                listCollapse = .shown
-                listItem.isCollapsed = false
+                let fitsList = splitView.bounds.width >= Self.listMinimum + Self.contentMinimum
+                listCollapse = fitsList ? .shown : .narrowWindow
+                listItem.isCollapsed = !fitsList
             }
-            splitView.layoutSubtreeIfNeeded()
             return
         }
         if !listItem.isCollapsed, windowWidth < Self.listCollapseWidth {
@@ -361,13 +451,14 @@ package final class MainSplitViewController: NSSplitViewController {
         let width = splitView.bounds.width
         let stacks = width > 0 && !rightCardFitsBesideConversation(in: width)
         if stacks {
-            // Give AppKit an item it can insert before removing the conversation's minimum.
+            conversationItem.minimumThickness = 0
             rightCardItem.minimumThickness = 0
         }
         rightCardItem.isCollapsed = false
-        if stacks { stackRightCard(true) }
-        fitPanes(width: width)
-        fitRightCardWidth()
+        if stacks {
+            stackRightCard(true)
+            conversationItem.minimumThickness = Self.contentMinimum
+        }
     }
 
     /// Shows the list pane at the width of `view` (the Home list's or the DMs view's), keeping the width the view it

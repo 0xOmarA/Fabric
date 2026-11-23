@@ -44,59 +44,77 @@ extension MainWindowController {
         let bansRevision = presentation.bansRevision
         let clock = OpenedClock.continuous(of: parts.time)
         let grace = AppKitSettingsCardSection.loadingGrace
-        session.ui.spawn { [weak self, weak settingsTab = tab, weak session] _ in
-            await withTrackedTaskGroup(in: Activity.current, of: RoomAdminSectionResult.self) { group in
-                group.addTask("roomAdmin.addresses") { .addresses(await admin.addresses(of: room)) }
-                group.addTask("roomAdmin.permissions") { .permissions(await admin.permissions(of: room)) }
-                group.addTask("roomAdmin.bans") { .bans(await Self.bannedPeople(of: room, for: user, limit: bannedLimit, readers: readers)) }
-                group.addTask("roomAdmin.acl") { .acl(await admin.serverACL(of: room)) }
-                group.addTask("roomAdmin.policy") { .policy(await admin.policyServer(of: room, capabilities: capabilities)) }
-                group.addTask("roomAdmin.upgrade") { .upgrade(await upgrader.plan(of: room)) }
-                group.addTask("roomAdmin.loading") {
-                    try? await clock.sleep(for: grace)
-                    return .loading
+        let reads: [(label: String, read: @Sendable () async -> RoomAdminSectionResult)] = [
+            ("roomAdmin.addresses", { .addresses(await admin.addresses(of: room)) }),
+            ("roomAdmin.permissions", { .permissions(await admin.permissions(of: room)) }),
+            ("roomAdmin.bans", { .bans(await MainWindowController.bannedPeople(of: room, for: user, limit: bannedLimit, readers: readers)) }),
+            ("roomAdmin.acl", { .acl(await admin.serverACL(of: room)) }),
+            ("roomAdmin.policy", { .policy(await admin.policyServer(of: room, capabilities: capabilities)) }),
+            ("roomAdmin.upgrade", { .upgrade(await upgrader.plan(of: room)) }),
+            ("roomAdmin.loading", {
+                try? await clock.sleep(for: grace)
+                return .loading
+            }),
+        ]
+        let progress = RoomAdminLoadProgress(owner: self, tab: tab, session: session)
+        session.ui.spawn { _ in
+            await MainWindowController.readAdminSections(reads) { result in
+                if !progress.presented {
+                    await progress.owner?.details.adminCardsRead?(load)
+                    progress.presented = true
                 }
-                defer { group.cancelAll() }
-                var waiting = Set(RoomAdminSection.allCases.filter { $0 != .directory })
-                var presented = false
-                while !waiting.isEmpty, let result = await group.next() {
-                    if !presented {
-                        await self?.details.adminCardsRead?(load)
-                        presented = true
-                    }
-                    guard let self, let tab: RoomSettingsTabController = settingsTab, let session, !Task.isCancelled,
-                        self.session === session, self.details.room == room, self.details.adminLoads == load
-                    else {
-                        return
-                    }
-                    if let section = result.section {
-                        waiting.remove(section)
-                        if case .bans(let banned) = result {
-                            guard presentation.bannedLimit == bannedLimit, presentation.bansRevision == bansRevision else { continue }
-                            if let banned {
-                                presentation.bans = banned
-                                self.showBannedPeople(presentation, in: tab, room: room, session: session)
-                                continue
-                            }
-                            if presentation.bans != nil { continue }
+                guard let owner = progress.owner, let tab = progress.tab, let session = progress.session, !Task.isCancelled,
+                    owner.session === session, owner.details.room == room, owner.details.adminLoads == load
+                else {
+                    return false
+                }
+                if let section = result.section {
+                    progress.waiting.remove(section)
+                    if case .bans(let banned) = result {
+                        guard presentation.bannedLimit == bannedLimit, presentation.bansRevision == bansRevision else {
+                            return !progress.waiting.isEmpty
                         }
+                        if let banned {
+                            presentation.bans = banned
+                            owner.showBannedPeople(presentation, in: tab, room: room, session: session)
+                            return !progress.waiting.isEmpty
+                        }
+                        if presentation.bans != nil { return !progress.waiting.isEmpty }
+                    }
+                    let actions = RoomAdminActions()
+                    let cards = owner.adminSectionCards(result, section: section, actions: actions, tab: tab, room: room, session: session)
+                    presentation.show(section, cards: cards, actions: actions)
+                } else {
+                    var showPolicy = false
+                    if case .known(let versions) = capabilities.versions {
+                        showPolicy = versions.advertises(atLeast: MatrixVersion(major: 1, minor: 18))
+                    }
+                    for section in RoomAdminSection.allCases
+                    where progress.waiting.contains(section) && (section != .policy || showPolicy) && !presentation.hasCards(section) {
                         let actions = RoomAdminActions()
-                        let cards = self.adminSectionCards(result, section: section, actions: actions, tab: tab, room: room, session: session)
+                        let cards = owner.adminSectionStatus(section, status: .loading, actions: actions) {}
                         presentation.show(section, cards: cards, actions: actions)
-                    } else {
-                        var showPolicy = false
-                        if case .known(let versions) = capabilities.versions {
-                            showPolicy = versions.advertises(atLeast: MatrixVersion(major: 1, minor: 18))
-                        }
-                        for section in RoomAdminSection.allCases where waiting.contains(section) && (section != .policy || showPolicy) && !presentation.hasCards(section) {
-                            let actions = RoomAdminActions()
-                            let cards = self.adminSectionStatus(section, status: .loading, actions: actions) {}
-                            presentation.show(section, cards: cards, actions: actions)
-                        }
                     }
-                    tab.appendix = presentation.cards
                 }
+                tab.appendix = presentation.cards
+                return !progress.waiting.isEmpty
             }
+        }
+    }
+
+    /// Runs the administration `reads` together under the current activity and hands each answer to `deliver` on the
+    /// main actor as it arrives, until `deliver` wants no more. The group's body runs off the main actor, so everything
+    /// that touches the window stays in `deliver`.
+    nonisolated private static func readAdminSections(
+        _ reads: [(label: String, read: @Sendable () async -> RoomAdminSectionResult)],
+        deliver: @escaping @MainActor (RoomAdminSectionResult) async -> Bool
+    ) async {
+        await withTrackedTaskGroup(in: Activity.current, of: RoomAdminSectionResult.self) { group in
+            for (label, read) in reads {
+                group.addTask(label) { await read() }
+            }
+            defer { group.cancelAll() }
+            while let result = await group.next(), await deliver(result) {}
         }
     }
 
@@ -419,7 +437,9 @@ extension MainWindowController {
                     return true
                 }
                 return Array(eligible.prefix(RoomRoleMemberPicker.resultLimit).map { person in
-                    let name: UserText? = if case .named(let name) = person.label { name } else { nil }
+                    // The picker shows each person's user ID under their name, so a name the room disambiguates with
+                    // that ID ("Sam (@sam:example.org)") is shown without it.
+                    let name: UserText? = if case .named(let name) = person.label { RoomRoleMemberPicker.nameWithoutOwnID(name, of: person.id) } else { nil }
                     let photo: MxcUri? = if case .media(let photo) = person.avatar { photo } else { nil }
                     return PersonSuggestion(user: person.id, displayName: name, showsUserID: true, photo: photo)
                 })
@@ -866,6 +886,28 @@ private enum RoomAdminSection: CaseIterable, Hashable {
         case .policy: [L10n.roomAdminPolicyTitle()]
         case .upgrade: [L10n.roomUpgradeTitle()]
         }
+    }
+}
+
+/// One administration load's place, kept on the main actor while its reads answer off it.
+@MainActor
+private final class RoomAdminLoadProgress {
+    /// The window controller that started the load.
+    weak var owner: MainWindowController?
+    /// The Room Settings tab the cards go into.
+    weak var tab: RoomSettingsTabController?
+    /// The account the load reads for.
+    weak var session: AccountSession?
+    /// The sections that have not answered yet.
+    var waiting = Set(RoomAdminSection.allCases.filter { $0 != .directory })
+    /// Whether the open details heard of the first answer.
+    var presented = false
+
+    /// A load by `owner` into `tab` for `session`, none of which it keeps alive.
+    init(owner: MainWindowController, tab: RoomSettingsTabController, session: AccountSession) {
+        self.owner = owner
+        self.tab = tab
+        self.session = session
     }
 }
 

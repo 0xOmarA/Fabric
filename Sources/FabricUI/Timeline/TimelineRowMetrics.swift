@@ -67,6 +67,13 @@ nonisolated package enum TimelineRowMetrics {
     package static let introHeight: CGFloat = 210
     /// The intro's avatar (Slack's 100 pt).
     package static let introAvatarSide: CGFloat = 100
+    /// An invitation's intro portrait (DESIGN 3.15.2, C39's room intro: 72 pt).
+    package static let invitationAvatarSide = FabricMetric[.introAvatar]
+    /// An invitation's intro: the row's top to the portrait, and the encryption line (or the invited line) to the row's
+    /// bottom (`introInsets`, 20 and 12).
+    package static let invitationInsets = (top: MetricToken.introInsets.numbers[0], bottom: MetricToken.introInsets.numbers[1])
+    /// An invitation's intro: portrait to title 12, title to the invited line 4, that line to the encryption line 6 (C39).
+    package static let invitationGaps = (title: FabricMetric[.space12], body: FabricMetric[.space4], encryption: FabricMetric[.space6])
     /// The intro row's top to its avatar.
     package static let introAvatarTop: CGFloat = 24
     /// A direct conversation intro's avatar to its sentence's 22 pt line (`owner/02`: the sentence's baseline 31 pt under
@@ -183,15 +190,15 @@ nonisolated package enum TimelineRowMetrics {
     /// Measures the row and its reaction strip at the column width used by the text.
     package static func measure(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
-        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard
+        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard, fold: MessageBodyInk.Fold? = nil
     ) -> TimelineRowMeasurement {
         let reactions = reactionLayout(of: item, textWidth: textWidth)
         let interactions = interactionsHeight(of: item, reactions: reactions)
         let blocks = interactions + failureBlock(of: item, textWidth: textWidth)
         let measured = heightOfRow(
-            of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys,
+            of: item, textHeight: fold.map { Double($0.height) } ?? textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys,
             blocks: blocks, interactions: interactions, scale: scale)
-        return TimelineRowMeasurement(height: measured, textWidth: textWidth, blocksHeight: blocks, reactions: reactions)
+        return TimelineRowMeasurement(height: measured, textWidth: textWidth, blocksHeight: blocks, reactions: reactions, bodyFold: fold)
     }
 
     /// Reports the row height without retaining its placement geometry.
@@ -338,13 +345,16 @@ nonisolated package struct TimelineRowMeasurement: Equatable {
     let blocksHeight: CGFloat
     /// The reaction capsules and labels, ready to place and paint.
     let reactions: ReactionLayout?
+    /// The preview's clip and disclosure reservation, when the body is too tall to show in full.
+    let bodyFold: MessageBodyInk.Fold?
 
     /// Measures a standalone row with no footer by default.
-    package init(height: CGFloat, textWidth: CGFloat, blocksHeight: CGFloat = 0, reactions: ReactionLayout? = nil) {
+    package init(height: CGFloat, textWidth: CGFloat, blocksHeight: CGFloat = 0, reactions: ReactionLayout? = nil, bodyFold: MessageBodyInk.Fold? = nil) {
         self.height = height
         self.textWidth = textWidth
         self.blocksHeight = blocksHeight
         self.reactions = reactions
+        self.bodyFold = bodyFold
     }
 }
 

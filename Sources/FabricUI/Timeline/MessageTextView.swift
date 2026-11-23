@@ -41,6 +41,15 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
     /// The lines drawn, once prepared.
     private var prepared: PreparedText?
+    /// The row's measured clip for a long body, when it offers Show More.
+    var bodyFold: MessageBodyInk.Fold? {
+        didSet {
+            if bodyFold != oldValue {
+                regions = nil
+                needsDisplay = true
+            }
+        }
+    }
     /// The accessibility elements of the shown text's links and pills, kept while it shows (`regionElements`).
     private var regions: (text: PreparedText, revealed: Set<SpoilerID>, elements: [(InteractiveRegion, TextRegionElement)])?
     /// The selected text.
@@ -314,14 +323,19 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         return !(isWord(index - 1) && isWord(index))
     }
 
-    /// The ranges of the shown text `matches` marks, on grapheme boundaries.
+    /// The ranges of the shown text `matches` marks, on grapheme boundaries: only those on the lines shown, so a match
+    /// in the part of a message folded behind Show More draws no mark beside it (the owner's report 10 of 2026-11-22:
+    /// a highlight is never drawn without its word).
     package var matchedRanges: [FabricTextLayout.TextRange] {
-        guard let prepared, !matches.isEmpty else {
+        guard let prepared, !matches.isEmpty, let shownEnd = prepared.lines.last?.range.upperBound.utf16Offset else {
             return []
         }
         let string = prepared.attributedString.string
-        return SearchSuggestionRules.matchedRanges(in: string, query: matches.joined(separator: " ")).map { range in
+        return SearchSuggestionRules.matchedRanges(in: string, query: matches.joined(separator: " ")).compactMap { range in
             let utf16 = NSRange(range, in: string)
+            guard NSMaxRange(utf16) <= shownEnd else {
+                return nil
+            }
             return prepared.snapped(utf16.location..<(utf16.location + utf16.length))
         }
     }
@@ -520,6 +534,17 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         guard let prepared, let context = NSGraphicsContext.current?.cgContext else {
             return
         }
+        if let bodyFold {
+            MessageBodyInk.drawFolded(in: bounds, layout: bodyFold, context: context) {
+                draw(prepared, in: dirtyRect, context: context)
+            }
+        } else {
+            draw(prepared, in: dirtyRect, context: context)
+        }
+    }
+
+    /// Paints exactly the lines passed by the layout engine, in the component's current clip.
+    private func draw(_ prepared: PreparedText, in dirtyRect: NSRect, context: CGContext) {
         if case .range(let range) = selection {
             for rect in prepared.selectionRects(for: range) {
                 MessageBodyInk.Decoration.plain.draw(in: rect.cgRect, fill: .selectedTextBackgroundColor)
@@ -562,6 +587,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             case .roomMention: return FabricColor.color(.bodyText).cgColor
             case .inlineCode: return FabricColor.color(.inlineCodeText).cgColor
             case .searchMatch: return FabricColor.color(.searchMatchText).cgColor
+            case .meta: return FabricColor.color(.metaText).cgColor
             case nil: break
             }
             return switch TextDecorationStyle.ink(of: segment, in: line, ownPills: ownPills) {
@@ -608,7 +634,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             case .codeBlock: .codeBlock(edge: FabricColor.color(.codeBlockEdge))
             case .inlineCode: .inlineCode(edge: FabricColor.color(.inlineCodeEdge), width: InlineCodeLayout.border, radius: InlineCodeLayout.radius)
             case .pill: .mention
-            case .highlight, .spoiler, .inlineImage: .inlinePlate
+            case .spoiler: .spoiler(surface: FabricColor.color(.cardBackground))
+            case .highlight, .inlineImage: .inlinePlate
             case .quoteBar: .quote
             case .strikethrough, .rule: .plain
             }
@@ -812,7 +839,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                     guard !Self.isCovered(region, in: prepared, revealed: shown) else {
                         return nil
                     }
-                    let rect = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
+                    let regionFrame = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
+                    let rect = bodyFold == nil ? regionFrame : regionFrame.intersection(bounds)
+                    guard !rect.isEmpty else { return nil }
                     return (region, TextRegionElement(label: prepared.text(in: region.range), target: region.target, rect: rect, view: self))
                 case .spoiler, .disclosure:
                     return nil
@@ -949,7 +978,7 @@ package enum TextDecorationStyle {
     package static func color(of kind: DecorationKind, ownMention: MentionTarget? = nil) -> NSColor {
         switch kind {
         case .pill(let target): FabricColor.color(target == ownMention || target == .roomNotification ? .mentionSelfFill : .mentionOtherFill)
-        case .spoiler: FabricColor.color(.nameText)
+        case .spoiler: FabricColor.color(.quoteBar)
         case .inlineCode: FabricColor.color(.inlineCodeFill)
         case .codeBlock: FabricColor.color(.codeBlockFill)
         case .highlight(let color):

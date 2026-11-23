@@ -1,5 +1,6 @@
 import AppKit
 import FabricAccount
+import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricPresentation
@@ -33,7 +34,7 @@ struct PrivacyPanePressTests {
         actions.begin(.setUpRecovery(.randomKey))
         await actions.settled()
         let shown = SettingsPressWindow(account: Self.account, pane: .privacyAndSecurity, rows: rows)
-        let keyBefore = shown.shows(KeyMakingGateway.key)
+        let keyBefore = Self.showsRecoveryKey(in: shown.window)
 
         // Act
         let pressedWithKey = shown.press(PrivacyCopy.backUpKeys)
@@ -41,11 +42,11 @@ struct PrivacyPanePressTests {
         shown.close()
         let stateAfterPress = actions.state
         let afterPress = SettingsPressWindow(account: Self.account, pane: .privacyAndSecurity, rows: rows)
-        let keyAfterPress = afterPress.shows(KeyMakingGateway.key)
+        let keyAfterPress = Self.showsRecoveryKey(in: afterPress.window)
         let pressedLater = afterPress.press(SecurityCopy.later)
         afterPress.close()
         let afterLater = SettingsPressWindow(account: Self.account, pane: .privacyAndSecurity, rows: rows)
-        let keyAfterLater = afterLater.shows(KeyMakingGateway.key)
+        let keyAfterLater = Self.showsRecoveryKey(in: afterLater.window)
         _ = afterLater.press(PrivacyCopy.backUpKeys)
         await actions.settled()
         let stateAfterLater = actions.state
@@ -62,6 +63,21 @@ struct PrivacyPanePressTests {
         #expect(pressedLater, "the window shows \(afterPress.labels())")
         #expect(!keyAfterLater)
         #expect(stateAfterLater == .confirming(.disableBackup))
+    }
+
+    /// Checks the key text drawn on the native card inside the hosted pane.
+    private static func showsRecoveryKey(in window: NSWindow) -> Bool {
+        guard let root = window.contentView else { return false }
+        let expected = RecoveryKeyCardMetrics.display(KeyMakingGateway.key)
+        var pending = [root]
+        while let view = pending.popLast() {
+            guard !view.isHiddenOrHasHiddenAncestor else { continue }
+            if let card = view as? RecoveryKeyCardView, card.label.stringValue == expected {
+                return true
+            }
+            pending.append(contentsOf: view.subviews)
+        }
+        return false
     }
 
     /// The account.

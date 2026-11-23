@@ -3,7 +3,7 @@ internal import FabricUI
 
 /// The target of Find Next and Find Previous (Edit › Find) while the results page is open in the key window: they step
 /// its results (S20, O11) whatever text view has the focus, chosen with the mouse as ⌘G already does from the keyboard
-/// (`MainWindowController.stepSearchResults(_:)`). AppKit would send them along the responder chain to the focused
+/// (`MainWindowController.installSearchShortcuts(in:)`). AppKit would send them along the responder chain to the focused
 /// composer or message text, whose own find does nothing here; `FabricApplication` asks `target(for:from:in:)` first,
 /// for the menu's enabling and for the choice.
 ///

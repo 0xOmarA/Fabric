@@ -144,7 +144,32 @@ struct SidebarRowGalleryTests {
         #expect(focus.deltaE(to: state.hasFocus ? ring : plate) < 1)
     }
 
-    /// The open Home and DM row keep their original identity clear of the full-height action surfaces.
+    /// The selected room's lock stays drawn in the row's ink while the list has the keyboard: the row's parts keep the
+    /// normal background style, so AppKit does not turn the glyph white on the light selected plate.
+    @Test(arguments: DesignAppearance.allCases)
+    func focusedSelectionKeepsTheJoinRuleGlyphInk(_ appearance: DesignAppearance) throws {
+        // Arrange
+        let item = try SidebarSamples.item("Design review", access: .closed)
+        let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: Variant.homeMedium.height))
+        let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
+        port.appearance = NSAppearance(named: appearance.name)
+        port.addSubview(row)
+        row.configure(item, density: .compact, listSize: Variant.homeMedium.size, locale: Locale(identifier: "en_US"), time: "09:00", avatars: RecordingRoomAvatars())
+
+        // Act
+        row.isSelected = true
+        row.isEmphasized = true
+        row.keyboardFocused = true
+        port.layoutSubtreeIfNeeded()
+        let styles = row.subviews.compactMap { ($0 as? NSControl)?.cell?.backgroundStyle }
+
+        // Assert
+        #expect(row.interiorBackgroundStyle == .normal)
+        #expect(!styles.isEmpty && styles.allSatisfy { $0 == .normal })
+    }
+
+    /// The open Home and DM row keep their original identity clear of the full-height action surfaces, which lie in the
+    /// row's plate and share its width equally.
     @Test(arguments: [Variant.homeMedium, Variant.dmOneLine], DesignAppearance.allCases)
     func swipeStateKeepsTitleOutOfBothActions(_ variant: Variant, _ appearance: DesignAppearance) throws {
         // Arrange
@@ -187,7 +212,7 @@ struct SidebarRowGalleryTests {
         #expect(!frames.contains { action in row.shownParts.contains { $0.frame.intersects(action) } })
         #expect(row.bounds.contains(mark) && mark.size == originalMark.size)
         #expect(row.partFrames.name.minX < before.minX && row.partFrames.name.width >= prefix)
-        #expect(leave.maxX == row.bounds.maxX && alerts.minX > row.bounds.minX)
+        #expect(leave.maxX == row.selectionRect.maxX && alerts.minX > row.selectionRect.minX && abs(alerts.width - leave.width) <= 0.5)
         #expect(firstInk.deltaE(to: lastInk) > 5)
     }
 

@@ -612,16 +612,26 @@ package final class FormSwitchRow: NSView {
     /// The toggle.
     package let toggle = FormToggle()
 
-    /// A row with `symbol`, `title` and `line`, on or off.
-    package init(symbol: SymbolName?, title: String, line: String?, isOn: Bool) {
+    /// A row with a confirmed value, or a loading placeholder in its switch slot.
+    package init(symbol: SymbolName?, title: String, line: String?, isOn: Bool?) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        toggle.state = isOn ? .on : .off
+        toggle.state = isOn == true ? .on : .off
         toggle.setVoiceOverLabel(title)
+        toggle.setAccessibilityHelp(line)
+        let track: NSView
+        if isOn == nil {
+            toggle.isEnabled = false
+            track = AppKitChoiceRows.switchPlaceholder(label: FormsCopy.adminReading(title)) { appearance in
+                FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
+            }
+        } else {
+            track = toggle
+        }
         let titleLabel = FormKit.label(title, font: FormKit.fieldLabelFont, ink: .bodyText)
         let help = line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }
         let image = symbol.map { FormKit.symbol($0, size: AppKitChoiceRows.switchSymbolSize, weight: .medium, ink: .bodyText) }
-        AppKitChoiceRows.installSwitch(in: self, symbol: image, title: titleLabel, help: help, toggle: toggle)
+        AppKitChoiceRows.installSwitch(in: self, symbol: image, title: titleLabel, help: help, toggle: track)
     }
 
     /// Rows are never decoded from archives.
@@ -682,6 +692,14 @@ package final class FormWeatherLine: NSStackView {
 /// footer holding the step ("Step 1 of 3", 14 pt `metaText`) at the leading end and the buttons at the trailing end.
 /// Its height follows the body; its width is fixed.
 package final class FormSheetView: FormSurfaceView {
+    /// Gives the current form controls a chance to handle assigned keys.
+    package var shortcut: (NSEvent) -> Bool = { _ in false }
+
+    /// AppKit offers equivalents to the current form before going through its default route.
+    override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        shortcut(event) || super.performKeyEquivalent(with: event)
+    }
+
     /// The title.
     package let titleLabel: NSTextField
     /// The close ×, which cancels as Escape does.

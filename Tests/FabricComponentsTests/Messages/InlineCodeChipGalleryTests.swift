@@ -48,6 +48,9 @@ struct InlineCodeChipGalleryTests {
 private final class InlineCodeChipSample: NSView {
     /// The rectangles reserved by the two line fragments and the code each holds.
     private let fragments: [(CGRect, String)]
+    /// The code's font, made once: a monospaced system font made afresh inside every offscreen draw intermittently
+    /// reaches CoreText without its attributes and ends the process (about once in a hundred renders).
+    private static let codeFont = NSFont.monospacedSystemFont(ofSize: 9, weight: .regular)
 
     /// Makes a sample without any native text editing state.
     init(fragments: [(CGRect, String)]) {
@@ -60,7 +63,7 @@ private final class InlineCodeChipSample: NSView {
 
     /// Colours each measured chip without drawing anything between the fragments.
     override func draw(_ dirtyRect: NSRect) {
-        let font = NSFont.monospacedSystemFont(ofSize: 9, weight: .regular)
+        let font = Self.codeFont
         for (fragment, code) in fragments {
             InlineCodeChip.draw(in: fragment, border: 1, radius: 3, fill: .controlBackgroundColor, edge: .labelColor)
             let text = NSAttributedString(string: code, attributes: [.font: font, .foregroundColor: NSColor.labelColor])

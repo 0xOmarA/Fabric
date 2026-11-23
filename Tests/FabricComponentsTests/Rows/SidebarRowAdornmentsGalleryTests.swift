@@ -108,4 +108,35 @@ struct SidebarRowAdornmentsGalleryTests {
         let b = luminance(second)
         return (max(a, b) + 0.05) / (min(a, b) + 0.05)
     }
+
+    /// A person's fold turns the caret through 90° (B-24): down, halfway, toward the name, and mirrored toward the name;
+    /// with no time to turn, as under Reduce Motion, it swaps at once.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func theCaretTurnsThroughAQuarter(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 120, height: 28)
+        let dark = appearance == .dark || appearance == .increasedDark
+        let root = ActivityCardField(fill: dark ? NSColor(white: 0.15, alpha: 1) : NSColor(white: 0.95, alpha: 1))
+        let carets = (0..<4).map { _ in SectionCaretView() }
+        let swapped = SectionCaretView()
+
+        // Act
+        for (index, caret) in carets.enumerated() {
+            caret.colour = dark ? .white : .black
+            caret.frame.origin = CGPoint(x: 12 + CGFloat(index) * 28, y: 9)
+            root.addSubview(caret)
+        }
+        carets[1].turn = 0.5
+        carets[2].pointsAhead = true
+        carets[3].userInterfaceLayoutDirection = .rightToLeft
+        carets[3].pointsAhead = true
+        swapped.point(ahead: true, turningFor: 0)
+        let swappedTurn = swapped.turn
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
+        try RowsGalleryArtifact.write(bitmap, named: "sidebar-caret-turn", appearance: appearance)
+
+        // Assert
+        #expect(carets.map(\.turn) == [0, 0.5, 1, 1])
+        #expect(swappedTurn == 1 && swapped.pointsAhead)
+    }
 }

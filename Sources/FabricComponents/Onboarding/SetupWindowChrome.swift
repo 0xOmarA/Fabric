@@ -4,11 +4,13 @@ package import AppKit
 @MainActor
 package enum SetupWindowChrome {
     /// Creates the fixed-size setup window with native controls and an accessible title.
-    package static func window(for page: NSView, title: String, size: CGSize) -> NSWindow {
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
-            backing: .buffered, defer: true)
+    package static func window(
+        for page: NSView, title: String, size: CGSize,
+        makeWindow: (NSRect, NSWindow.StyleMask) -> NSWindow = { rect, style in
+            NSWindow(contentRect: rect, styleMask: style, backing: .buffered, defer: true)
+        }
+    ) -> NSWindow {
+        let window = makeWindow(NSRect(origin: .zero, size: size), [.titled, .closable, .miniaturizable, .fullSizeContentView])
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false

@@ -7,9 +7,8 @@ internal import FabricStrings
 /// toolbar's 20 pt corners.
 ///
 /// Key equivalents first go to `keyEquivalents`, so a key whose item is hidden still gets its answer (⌥⌘M for a guest,
-/// 3.29). F6 and ⇧F6 go to `regionKeys` before any view sees them, since no menu owns them and the focused text view
-/// would otherwise take them (3.0, 3.29.8), except while an input method has marked text there: then they are the
-/// input method's (C103). The key-view loop is Fabric's own (`KeyViewLoop`): the toolbar, then the regions
+/// 3.29). The shortcut registry routes focus commands, while an input method keeps the keys during marked text.
+/// The key-view loop is Fabric's own (`KeyViewLoop`): the toolbar, then the regions
 /// `keyViewRegions` names in 3.32.5's order (the rail, the list pane, the cards), each in reading order, then whatever
 /// else the window draws. The window links it after every layout and again before every Tab and ⇧Tab, so the
 /// `nextKeyView` chain Full Keyboard Access and the key-view audits read is the one Tab walks, and a Tab no view used
@@ -18,10 +17,12 @@ internal import FabricStrings
 /// ```swift
 /// let window = ShellWindow(size: NSSize(width: 1_280, height: 800))
 /// window.keyEquivalents = { event in controller.answerHiddenKey(event) }
-/// window.regionKeys = { direction in controller.cycleRegions(direction) }
 /// window.keyViewRegions = { [[rail], [listPane], [card, composer.textView, composerBox]] }
 /// ```
-package final class ShellWindow: NSWindow {
+package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
+    /// Scoped commands installed by the window's action owners.
+    package let shortcuts: ShortcutDispatcher
+
     /// Answers key equivalents before the menus do.
     package var keyEquivalents: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
     /// Takes a printable key typed while nothing that takes text has the keyboard (the room list, the timeline, the rail,
@@ -30,8 +31,6 @@ package final class ShellWindow: NSWindow {
     package var typing: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
     /// Dismisses a transient conversation pane when Escape has no text composition to cancel.
     package var paneEscape: () -> Bool = { false }
-    /// Moves focus to the next or previous region (F6, ⇧F6).
-    package var regionKeys: (FocusDirection) -> KeyEquivalentAnswer = { _ in .notHandled }
     /// The regions of the key-view loop after the toolbar, in 3.32.5's order, each as its parts (`KeyViewLoop.stops`).
     package var keyViewRegions: () -> [[NSView]] = { [] }
     /// The stops the loop linked last, so a view that stops being one leaves the loop.
@@ -84,8 +83,15 @@ package final class ShellWindow: NSWindow {
     /// first shows an open right card in the conversation card's place, then collapses the list pane (3.3.3).
     package static let minimumSize = NSSize(width: MetricToken.windowMinimum.numbers[0], height: MetricToken.windowMinimum.numbers[1])
 
+    /// A pane exchange must finish in the window's current allocation.
+    private var keepsFrameDuringLayout = false
+
     /// A window of content size `size`, with 3.3.1's chrome.
-    package init(size: NSSize, movementLog: WindowMovementLog? = WindowMovementLog.forWindow()) {
+    package init(
+        size: NSSize, movementLog: WindowMovementLog? = WindowMovementLog.forWindow(),
+        shortcuts: ShortcutDispatcher = ShortcutDispatcher()
+    ) {
+        self.shortcuts = shortcuts
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: Self.style, backing: .buffered, defer: false)
         self.movementLog = movementLog
         movementLog?.observe(self)
@@ -100,14 +106,41 @@ package final class ShellWindow: NSWindow {
 
     /// Records the requested frame before handing it to AppKit.
     override package func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        guard !keepsFrameDuringLayout || frameRect == frame else { return }
         movementLog?.frameRequest(.setFrame, from: frame, to: frameRect)
         super.setFrame(frameRect, display: flag)
     }
 
     /// Records the animation-capable frame request before handing it to AppKit.
     override package func setFrame(_ frameRect: NSRect, display flag: Bool, animate animateFlag: Bool) {
+        guard !keepsFrameDuringLayout || frameRect == frame else { return }
         movementLog?.frameRequest(.setFrameAnimate, from: frame, to: frameRect)
         super.setFrame(frameRect, display: flag, animate: animateFlag)
+    }
+
+    /// Allocates space inside this window when a split item asks AppKit to resize its host during a layout change.
+    func keepingFrameDuringLayout(_ change: () -> Void) {
+        let alreadyKeepingFrame = keepsFrameDuringLayout
+        keepsFrameDuringLayout = true
+        defer { keepsFrameDuringLayout = alreadyKeepingFrame }
+        change()
+    }
+
+    /// A refused frame still left AppKit's current-size constraints at the size it asked for, and they hold the content
+    /// view at that size (B-63: the title bar laid out 724 pt wide in a 472 pt window, Help outside it). They return to
+    /// the window's own size, and the window's views are laid out for it at once, so the shell fits its panes to it.
+    func keepContentAtFrameSize() {
+        guard let content = contentView, let close = standardWindowButton(.closeButton),
+            let frameView = content.ancestorShared(with: close) else { return }
+        for constraint in frameView.constraints {
+            switch constraint.identifier {
+            case "NSWindow-current-width" where constraint.constant != frame.width: constraint.constant = frame.width
+            case "NSWindow-current-height" where constraint.constant != frame.height: constraint.constant = frame.height
+            default: break
+            }
+        }
+        content.needsLayout = true
+        frameView.layoutSubtreeIfNeeded()
     }
 
     /// Records the frame implied by the requested bottom-left origin.
@@ -210,15 +243,12 @@ package final class ShellWindow: NSWindow {
         }
     }
 
-    /// Hands F6 and ⇧F6 to `regionKeys` unless an input method is composing; every other event goes on as AppKit sends
-    /// it.
+    /// Offers each event to registered commands before AppKit sends it to the focused view.
     override package func sendEvent(_ event: NSEvent) {
         if Self.isEscape(event), !isComposing, !isUnderSheet, paneEscape() {
             return
         }
-        if let direction = Self.regionDirection(of: event), !isComposing, regionKeys(direction) == .handled {
-            return
-        }
+        if handleRegisteredShortcut(event) == .handled { return }
         if takesTypingForTheComposer(event), typing(event) == .handled {
             return
         }
@@ -244,22 +274,25 @@ package final class ShellWindow: NSWindow {
         (firstResponder as? any NSTextInputClient)?.hasMarkedText() ?? false
     }
 
-    /// The direction F6 (forward) or ⇧F6 (backward) moves in, for a key-down of F6 with no other modifier; nil for any
-    /// other event.
-    package static func regionDirection(of event: NSEvent) -> FocusDirection? {
-        guard event.type == .keyDown, event.specialKey == .f6 else {
-            return nil
+    /// Offers the event to commands owned by this window's current focus.
+    private func handleRegisteredShortcut(_ event: NSEvent) -> KeyEquivalentAnswer {
+        if !isComposing, !isUnderSheet, let viewer = MediaViewer.showing(in: self) {
+            if viewer.focusedButtonTakesSpace(event) { return .notHandled }
+            if viewer.key(event) { return .handled }
         }
-        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        switch modifiers {
-        case []: return .forward
-        case [.shift]: return .backward
-        default: return nil
-        }
+        return shortcuts.handle(
+            event, textHasFocus: firstResponder is any NSTextInputClient,
+            hasMarkedText: isComposing, windowUnderSheet: isUnderSheet)
     }
 
-    /// Gives `keyEquivalents` the first answer.
+    /// Gives scoped commands the first answer before the window's older menu callbacks.
     override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if isComposing {
+            // AppKit considers the main menu next if the window declines a key equivalent.
+            firstResponder?.keyDown(with: event)
+            return true
+        }
+        if handleRegisteredShortcut(event) == .handled { return true }
         switch keyEquivalents(event) {
         case .handled: return true
         case .notHandled: return super.performKeyEquivalent(with: event)

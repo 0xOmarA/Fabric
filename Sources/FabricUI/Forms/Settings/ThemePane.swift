@@ -139,11 +139,12 @@ struct ThemeRows: View {
         let chosen = model.chosenListing
         let write = model.write
         PrefsSection(ThemePaneCopy.section, description: ThemePaneCopy.description) {
+            // The section's title already names the select, so it draws no second "Theme" above it.
             PrefsPopUpRow(
-                ThemePaneCopy.label, items: [ThemePaneCopy.builtIn] + listings.map { ThemePaneCopy.item($0.theme) },
+                label: ThemePaneCopy.label, items: [ThemePaneCopy.builtIn] + listings.map { ThemePaneCopy.item($0.theme) },
                 selection: Binding(
                     get: { chosen.flatMap { listing in listings.firstIndex { $0.id == listing.id } }.map { $0 + 1 } ?? 0 },
-                    set: { index in model.choose(index: index) }))
+                    set: { index in model.choose(index: index) }), help: nil)
                 .disabled(write.isSaving)
             if write.belongsToChoice {
                 writeFeedback(write)
@@ -221,7 +222,9 @@ struct ThemeReviewSheet: View {
     var body: some View {
         switch model.review {
         case .refused(let file, let problems):
-            FormSheet(ThemePaneCopy.refusedTitle(file), bodyFit: .settingsReview, close: model.closeReview) {
+            FormSheet(ThemePaneCopy.refusedTitle(file), bodyFit: .settingsReview, close: model.closeReview, shortcuts: [
+                SheetShortcutAction(SearchCallFileShortcuts.closeThemeReview, perform: model.closeReview)
+            ]) {
                 SheetReviewRows(.diagnostics) {
                     PrefsText(ThemePaneCopy.refusedIntro, role: .prefsBody, colour: .fixed(.bodyText))
                     ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
@@ -239,7 +242,11 @@ struct ThemeReviewSheet: View {
             FormSheet(
                 ThemePaneCopy.contrastTitle(review.theme),
                 leading: saving ? AnyView(ThemeProgress(ThemePaneCopy.saving(.keep(review.adjusted, reviewed: true)))) : nil,
-                allowsClose: !saving, bodyFit: .settingsReview, close: model.closeReview
+                allowsClose: !saving, bodyFit: .settingsReview, close: model.closeReview, shortcuts: [
+                    SheetShortcutAction(SearchCallFileShortcuts.closeThemeReview, enabled: !saving, perform: model.closeReview),
+                    SheetShortcutAction(
+                        SearchCallFileShortcuts.addReviewedTheme, enabled: !saving && review.remaining.isEmpty, perform: model.addReviewed),
+                ]
             ) {
                 SheetReviewRows(.diagnostics) {
                     PrefsText(ThemePaneCopy.contrastIntro, role: .prefsBody, colour: .fixed(.bodyText))

@@ -151,6 +151,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var closeTrustLine: ((Set<String>) -> Void)?
     /// Show People… on the trust row: lists the people with devices they have not verified in the Members tab.
     package var showPeople: (([UserId]) -> Void)?
+    /// Verify This Mac… on the trust row, while this Mac is not verified.
+    package var verifyThisMac: (() -> Void)?
     /// Slack's upload pill above the box, over the list, in the host's `overlayHost`.
     package let uploadPill = ComposerUploadPill()
     /// The view the host lays the card out in, over whose list the upload pill floats: the host sets it once it has
@@ -329,6 +331,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Shows `composer`: its text view goes into the glass and its changes redraw the surface.
     package func bind(_ composer: ComposerController?) {
+        ShortcutBindings.shared.observe(self) { [weak self] in self?.refresh() }
         if let previous = self.composer, previous !== composer {
             if previous.observer === self {
                 previous.observer = nil
@@ -399,6 +402,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Puts `bar` in the composer's place, size and glass, or brings the composer back with `nil`.
     package func showReplacement(_ bar: (any ComposerReplacementBar)?) {
+        let leaving = replacement != nil && bar == nil
         if let replacement, replacement !== bar {
             replacement.removeFromSuperview()
         }
@@ -407,6 +411,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             fieldChrome.mountReplacement(bar)
         }
         refresh()
+        // The text and its tools are drawn again at once, so the keyboard handed to the composer in the same turn (an
+        // accepted invitation's, A74) finds it shown rather than still hidden under the bar that left.
+        if leaving {
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
     }
 
     /// Shows what the conversation says about the trust of the people in it (`ConversationTrustModel`): the trust row while
@@ -418,9 +428,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         trustCopy = copy
         if let copy {
-            let action = copy.offersReview
+            let action =
+                copy.offersReview
                 ? L10n.timelineFixReviewDevices()
-                : copy.showsPeople.isEmpty ? nil : L10n.composerTrustShowPeople()
+                : copy.offersVerifyThisMac ? L10n.timelineVerifyThisMac() : copy.showsPeople.isEmpty ? nil : L10n.composerTrustShowPeople()
             trustRow.show(copy.sentence, help: copy.help, actionTitle: action, dismissible: copy.closable)
         }
         refresh()
@@ -656,10 +667,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let setting = composer.textView.returnSetting
         let reason = !subject.notEncrypted && composer.pollDraft == nil && SlashCommandParser.carriesModerationReason(composer.textView.string)
         if shownHint?.setting != setting || shownHint?.reason != reason {
-            let hint = ReturnHint(setting: setting)
+            let hint = ReturnHint(
+                setting: setting,
+                plain: ComposerShortcuts.keyName(for: ComposerShortcuts.send),
+                shifted: ComposerShortcuts.keyName(for: ComposerShortcuts.newLine))
             let text = reason ? Self.reasonText() : Self.hintText(hint)
             returnHint.attributedStringValue = text
-            sendButton.toolTip = L10n.composerSendTooltip(key: hint.sendKey)
+            sendButton.toolTip = hint.sendKey.isEmpty ? L10n.composerSend() : L10n.composerSendTooltip(key: hint.sendKey)
             composer.textView.setAccessibilityHelp(reason ? L10n.moderationReasonNotEncrypted() : hint.text)
             shownHint = (setting, reason, stripWidth(of: text))
         }
@@ -798,26 +812,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return ComposerMeasure(glassHeight: height.glass, textHeight: ComposerLayout.lineHeight, chipRows: chipRows)
         }
         statistics.textMeasures &+= 1
-        if !ComposerInlineCode.ranges(in: text, paragraph: NSRange(location: 0, length: text.length)).isEmpty {
-            let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
-            let minimum = ComposerLayout.lineHeight
-            let available = max(cardHeight * ComposerLayout.capShare - fixed, minimum)
-            let textHeight = min(max(view.laidOutHeight(width: textWidth).rounded(.up), minimum), available)
-            return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, chipRows: chipRows)
-        }
-        let lines = Self.lines(of: text, width: textWidth)
-        let height = ComposerLayout.glassHeight(lines: lines, fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
-        return ComposerMeasure(glassHeight: height.glass, textHeight: CGFloat(height.visibleLines) * ComposerLayout.lineHeight, chipRows: chipRows)
-    }
-
-    /// The 22 pt lines `text` takes at `width`.
-    private static func lines(of text: NSAttributedString, width: CGFloat) -> Int {
-        guard text.length > 0, width > 0 else {
-            return 1
-        }
-        let height = text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
-        let trailingBreak = text.string.last?.isNewline == true ? 1 : 0
-        return max(Int((height / ComposerLayout.lineHeight - 0.01).rounded(.up)) + trailingBreak, 1)
+        let height = ComposerLayout.glassHeight(
+            lineBottoms: view.lineBottoms(width: textWidth), fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
+        let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
+        return ComposerMeasure(glassHeight: height.glass, textHeight: height.glass - fixed, chipRows: chipRows)
     }
 
     /// Places the glass, its content and the strip.
@@ -993,6 +991,79 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     // MARK: Actions
 
+    /// The same control action a key can invoke, when the control is offered here.
+    package func action(for command: ComposerControlCommand) -> (() -> Void)? {
+        guard let composer, replacement == nil, !composer.textView.hasMarkedText(), !isHiddenOrHasHiddenAncestor else { return nil }
+        if composer.pollDraft != nil {
+            return pollAction(for: command)
+        }
+        switch command {
+        case .toggleFormatting: return { [weak self] in self?.toggleFormatting(nil) }
+        case .moreFormatting:
+            return formattingRow.canOpenMore ? { [weak self] in self?.formattingRow.openMore(nil) } : nil
+        case .moreTools:
+            return moreToolsButton.isHidden ? nil : { [weak self] in self?.openMoreTools(nil) }
+        case .emoji: return { [weak self] in self?.openEmoji(nil) }
+        case .mention: return { [weak self] in self?.insertMention(nil) }
+        case .slashCommands:
+            return commandsButton.isEnabled ? { [weak self] in self?.insertCommand(nil) } : nil
+        case .add: return { [weak self] in self?.openAddMenu(nil) }
+        case .photos: return canChooseAttachments ? { [weak self] in self?.chooseAttachments(visual: true) } : nil
+        case .stickers:
+            return offersStickers ? { [weak self] in self?.stickersChosen(nil) } : nil
+        case .location:
+            return offersLocation && !composer.isReadingLocation ? { [weak self] in self?.locationChosen(nil) } : nil
+        case .poll:
+            return offersPoll ? { [weak self] in self?.pollChosen(nil) } : nil
+        case .removeAttachment:
+            guard let focused = composer.window?.firstResponder as? NSButton, chips.contains(where: { $0.remove === focused }) else { return nil }
+            return { [weak self, weak focused] in
+                if let focused { self?.removeChip(focused) }
+            }
+        case .reviewDevices:
+            guard trustCopy != nil, trustCopy?.showsPeople.isEmpty != false, reviewDevices != nil else { return nil }
+            return { [weak self] in self?.reviewTrust(nil) }
+        case .showPeople:
+            guard trustCopy?.showsPeople.isEmpty == false, showPeople != nil else { return nil }
+            return { [weak self] in self?.reviewTrust(nil) }
+        case .dismissTrust:
+            return trustCopy?.closable == true ? { [weak self] in self?.closeTrust(nil) } : nil
+        case .cancelPoll, .pollOptions, .pollDisclosed, .pollUndisclosed, .pollMultipleAnswers, .removePollChoice, .sendPoll: return nil
+        }
+    }
+
+    /// The controls available while the poll editor replaces the message box.
+    private func pollAction(for command: ComposerControlCommand) -> (() -> Void)? {
+        switch command {
+        case .cancelPoll: return { [weak self] in self?.cancelPoll(nil) }
+        case .pollOptions: return { [weak self] in self?.pollRow.options.performClick(nil) }
+        case .pollDisclosed: return { [weak self] in self?.pollRow.optionChosen(.disclosed) }
+        case .pollUndisclosed: return { [weak self] in self?.pollRow.optionChosen(.undisclosed) }
+        case .pollMultipleAnswers: return { [weak self] in self?.pollRow.optionChosen(.multipleAnswers) }
+        case .sendPoll:
+            return composer?.pollToStart != nil ? { [weak self] in self?.composer?.send() } : nil
+        case .removePollChoice:
+            let focus = composer?.window?.firstResponder
+            let control = (focus as? NSTextView)?.delegate
+            let focusedTag = (focus as? NSButton)?.tag ?? (control as? NSTextField)?.tag
+            guard let focusedTag, pollRow.removeButtons.contains(where: { $0.tag == focusedTag && !$0.isHidden }) else { return nil }
+            return { [weak self] in self?.pollRow.choiceRemoved?(focusedTag) }
+        default: return nil
+        }
+    }
+
+    /// Whether the Add menu or shortcut can open the sticker picker.
+    private var offersStickers: Bool {
+        guard let composer else { return false }
+        return chooseSticker != nil && composer.model.capabilities.offers(.sticker) && !composer.model.roomRefuses(.sticker)
+    }
+
+    /// Whether the Add menu or shortcut can open location review.
+    private var offersLocation: Bool {
+        guard let composer else { return false }
+        return shareLocation != nil && composer.model.capabilities.offers(.location) && !composer.model.roomRefuses(.message)
+    }
+
     /// The Add menu: Photos… (photos and videos), Stickers where the host sends stickers, the account is offered them
     /// and the room's rules do not refuse its `m.sticker` (in an encrypted room, its `m.room.encrypted`), Files…, and
     /// Location where the host sends locations, the account is offered them and the room's rules do not refuse its
@@ -1000,11 +1071,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package func addMenu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(addItem(L10n.composerAddPhotos(), .photoOnRectangle, #selector(addChosen(_:)), tag: 1))
-        if chooseSticker != nil, let composer, composer.model.capabilities.offers(.sticker), !composer.model.roomRefuses(.sticker) {
+        if offersStickers {
             menu.addItem(addItem(L10n.composerAddStickers(), .heartSquare, #selector(stickersChosen(_:))))
         }
         menu.addItem(addItem(L10n.composerAddFiles(), .doc, #selector(addChosen(_:))))
-        if shareLocation != nil, let composer, composer.model.capabilities.offers(.location), !composer.model.roomRefuses(.message) {
+        if offersLocation, let composer {
             let item = addItem(L10n.composerAddLocation(), .location, #selector(locationChosen(_:)))
             if composer.isReadingLocation {
                 item.title = L10n.composerLocationReading()
@@ -1032,7 +1103,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     /// Stickers: the host opens the sticker picker from the + circle.
-    @objc private func stickersChosen(_ sender: NSMenuItem) {
+    @objc private func stickersChosen(_ sender: NSMenuItem?) {
         if let composer {
             chooseSticker?(composer, plusButton)
         }
@@ -1054,7 +1125,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     /// Poll: the composer becomes the poll editor.
-    @objc private func pollChosen(_ sender: NSMenuItem) {
+    @objc private func pollChosen(_ sender: NSMenuItem?) {
         composer?.beginPoll()
     }
 
@@ -1064,7 +1135,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     /// Location: the host reads one position and shows it before sending.
-    @objc private func locationChosen(_ sender: NSMenuItem) {
+    @objc private func locationChosen(_ sender: NSMenuItem?) {
         if let composer {
             shareLocation?(composer)
         }
@@ -1081,15 +1152,26 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// is a sheet on the composer's window, or, before the host has given the composer one, on the window the surface
     /// is in, whose Add menu was used.
     @objc private func addChosen(_ sender: NSMenuItem) {
-        guard let composer else {
-            return
-        }
-        guard composer.mayAttach else {
+        if let composer, !composer.mayAttach {
             composer.refuseAttachment()
             return
         }
-        choose(sender.tag == 1, composer.window ?? FormKit.window(of: self)) { [weak composer] urls in
-            composer?.attach(urls.map { .file($0) })
+        chooseAttachments(visual: sender.tag == 1)
+    }
+
+    /// Whether this surface can accept files from its Add menu or the upload command.
+    package var canChooseAttachments: Bool {
+        guard let composer, replacement == nil, !isHiddenOrHasHiddenAncestor else { return false }
+        return composer.mayAttach && composer.textView.isEditable && composer.pollDraft == nil && !composer.model.roomRefuses(.message)
+    }
+
+    /// Stages the chooser's files as chips, through the same path as the Add menu.
+    package func chooseAttachments(visual: Bool = false) {
+        guard canChooseAttachments, let composer else { return }
+        choose(visual, composer.window ?? FormKit.window(of: self)) { [weak composer] urls in
+            guard let composer, !urls.isEmpty else { return }
+            composer.attach(urls.map { .file($0) })
+            composer.window?.makeFirstResponder(composer.textView)
         }
     }
 
@@ -1170,10 +1252,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         composer.send()
     }
 
-    /// The trust row's link: Show People… while it lists people with devices they have not verified, Review Devices…
-    /// otherwise.
+    /// The trust row's link: Verify This Mac… while this Mac is not verified, Show People… while it lists people with devices
+    /// they have not verified, Review Devices… otherwise.
     @objc private func reviewTrust(_ sender: Any?) {
-        if let people = trustCopy?.showsPeople, !people.isEmpty {
+        if trustCopy?.offersVerifyThisMac == true {
+            verifyThisMac?()
+        } else if let people = trustCopy?.showsPeople, !people.isEmpty {
             showPeople?(people)
         } else {
             reviewDevices?()

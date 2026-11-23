@@ -242,6 +242,8 @@ package final class AccountSession {
     private var ownProfileListening: OwnProfileRegistration?
     /// The shown conversation's typing line, which follows who else is typing in it (C59).
     package private(set) var shownTyping: ShownTyping?
+    /// How far the history of every conversation is on this Mac, as Settings › Sync and the window's status show it.
+    package let syncPage: SyncPageWatch
 
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
     /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
@@ -251,6 +253,9 @@ package final class AccountSession {
         activityLines firstActivityLines: ActivityLinesRead? = nil
     ) {
         tasks = ModelTasks(census: surface.feed.census)
+        syncPage = SyncPageWatch(
+            source: LeaseSyncPageSource(owner: surface.owner, readers: surface.readers, locale: services.locale, time: surface.time),
+            census: surface.feed.census)
         activityLines = SessionActivityLines(readers: surface.readers, feed: surface.feed, tasks: tasks, first: firstActivityLines)
         standingTasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
@@ -281,7 +286,7 @@ package final class AccountSession {
         let filtered = listModel
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale, account: surface.account.userId,
-            avatars: avatars, choose: { filter in filtered.setFilter(filter) })
+            avatars: avatars, clock: services.clock, choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(list: list)
         let receiptSwitches = services.conversations, receiptAccount = surface.key
         actions = RoomActions(
@@ -375,6 +380,7 @@ package final class AccountSession {
             self?.migrationChanged(progress)
         }
         followServerFacts()
+        refreshDraftMarks()
         ownWindows()
     }
 
@@ -521,6 +527,19 @@ package final class AccountSession {
             return false
         }
         return versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion)
+    }
+
+    /// Reads which of the account's rooms hold an unsent draft and gives them to the sidebar's rows, after a draft was
+    /// kept for the conversation the person left and when the session starts (C-241).
+    package func refreshDraftMarks() {
+        let drafts = services.drafts
+        let account = surface.key
+        tasks.spawn { [weak self] in
+            guard let rooms = try? await drafts.roomsWithDrafts(of: account) else {
+                return
+            }
+            self?.list.draftRooms = rooms
+        }
     }
 
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
@@ -1023,8 +1042,10 @@ package final class AccountSession {
             }
             return
         }
+        // An invitation shows its bar in the composer's place, so nothing there takes the keyboard (A74).
+        let invitation = if case .invitation? = list.displayed.first(where: { $0.id == room })?.preview { true } else { false }
         show(room, anchor: openingAnchor(for: room), thread: .main)
-        services.focus.roomOpened(room, keepingListFocus: origin == .selection)
+        services.focus.roomOpened(room, keepingListFocus: origin == .selection || invitation)
         services.recording.record(.navigated(.room(surface.key, room)))
     }
 
@@ -1047,7 +1068,9 @@ package final class AccountSession {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
         }
-        focusAfterAcceptance = nil
+        if focusAfterAcceptance != room {
+            focusAfterAcceptance = nil
+        }
         FirstConversationCard.dismiss(in: services.pane)
         activityLines.changed = { [weak self] in self?.activityLinesChanged() }
         activityLines.follow()
@@ -1075,6 +1098,7 @@ package final class AccountSession {
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
             leaving.keepDraftNow()
+            refreshDraftMarks()
             composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
@@ -1218,17 +1242,18 @@ package final class AccountSession {
                             self?.services.pane.standingBar?.endAccepting()
                         }
                     }
-                    let standingAtPress = self.standing
-                    tasks.spawn { [weak self, weak standingAtPress] in
+                    // The joined conversation's composer takes the keyboard once it shows (A74), however the room's
+                    // standing is read again on the way.
+                    self.focusAfterAcceptance = room
+                    tasks.spawn { [weak self] in
                         let outcome = await InviteAcceptance.run(
                             submit: { () throws(CommandSubmitFailure) in try await actions.accept(room) },
                             follow: { intent in await watch.end(of: intent, in: room, known: .otherOrUnknown) }, inform: inform, ended: finish)
-                        guard outcome == .joined, let self, let standingAtPress, self.standing === standingAtPress,
-                              self.drawsInWindow, self.shownRoom == room
-                        else {
+                        guard let self else { return }
+                        guard outcome == .joined, self.drawsInWindow, self.shownRoom == room else {
+                            if self.focusAfterAcceptance == room { self.focusAfterAcceptance = nil }
                             return
                         }
-                        self.focusAfterAcceptance = room
                         self.focusAcceptedComposerIfVisible(room)
                     }
                 },
@@ -1260,7 +1285,7 @@ package final class AccountSession {
                     self?.goToSuccessor(of: room, mayJoin: true, inform: inform)
                 },
                 cancelRequest: { [weak self] in
-                    guard let self, self.drawsInWindow, self.shownRoom == room, case .requestPending = self.standing?.standing,
+                    guard let self, self.drawsInWindow, self.shownRoom == room, self.showsPendingRequest(in: room),
                           self.capabilities.current.availability(of: .leave) == .offered else {
                         return
                     }
@@ -1737,6 +1762,20 @@ package final class AccountSession {
         applyStanding(of: model)
     }
 
+    /// Whether the bar shows `room`'s request as pending: its read standing says so, or, before the standing is read, the
+    /// list row's knock does (the bar's Cancel Request is offered from that row at once).
+    private func showsPendingRequest(in room: RoomId) -> Bool {
+        switch standing?.standing {
+        case .requestPending?:
+            return true
+        case .notRead?, nil:
+            if case .knocked? = list.displayed.first(where: { $0.id == room })?.standing { return true }
+            return false
+        default:
+            return false
+        }
+    }
+
     /// Gives the pane what `model` says now, and again at its next change while it is the shown room's; the pane is the
     /// window's, so a session whose room the pane no longer shows (another room, another account) leaves it alone.
     private func applyStanding(of model: RoomStandingModel) {
@@ -1823,15 +1862,29 @@ package final class AccountSession {
     }
 
     /// Focuses the composer once both the accepted join and its visible editor are available.
-    private func focusAcceptedComposerIfVisible(_ room: RoomId) {
+    private func focusAcceptedComposerIfVisible(_ room: RoomId, turnsLeft: Int = 10) {
         guard focusAfterAcceptance == room, case .composer = services.pane.standing else { return }
-        focusAfterAcceptance = nil
-        guard !services.focus.hasKeyboard(.searchField) else { return }
+        guard !services.focus.hasKeyboard(.searchField) else {
+            focusAfterAcceptance = nil
+            return
+        }
         switch services.focus.current {
         case .transient?, .rightCard?:
-            return
+            focusAfterAcceptance = nil
         default:
-            services.focus.roomOpened(room)
+            // The joined conversation's composer may be drawn a turn after the pane shows it: wait for it rather than
+            // leave the keyboard in the list (A74). Its editor shows only once the surface lays out after the bar left,
+            // so lay it out now; nothing else does before the next display pass.
+            services.pane.composerSurface.layoutSubtreeIfNeeded()
+            if services.focus.focus(.mainComposer(room)) == .focused {
+                focusAfterAcceptance = nil
+                services.focus.roomOpened(room)
+            } else if turnsLeft > 0 {
+                tasks.onNextTurn { [weak self] in self?.focusAcceptedComposerIfVisible(room, turnsLeft: turnsLeft - 1) }
+            } else {
+                focusAfterAcceptance = nil
+                services.focus.roomOpened(room)
+            }
         }
     }
 
@@ -2220,12 +2273,16 @@ package final class SessionListView {
     package private(set) var tab = RailTab.home
     /// The Home view's filter while another view is shown.
     package private(set) var home = RoomListFilter.all
+    /// Whether View › All Unreads shows every conversation's unread messages in the Home list's place; choosing any
+    /// view, Home included, or a space ends it.
+    package var showsUnreads = false
 
     /// Home, showing every conversation.
     package init() {}
 
     /// A space tile or Go › Space chose `scope`: the Home view's scope, and the Home view shows (3.5.1).
     package func scoped(_ scope: RoomListFilter) {
+        showsUnreads = false
         tab = .home
         home = scope
     }
@@ -2237,6 +2294,7 @@ package final class SessionListView {
     package func choose(_ tab: RailTab, showing current: RoomListFilter) -> RoomListFilter {
         let leaving = self.tab
         self.tab = tab
+        showsUnreads = false
         if leaving == .home, tab != .home {
             home = current
         }

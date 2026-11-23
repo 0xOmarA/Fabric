@@ -291,14 +291,14 @@ struct SetupPagesTests {
         view.layoutSubtreeIfNeeded()
         let box = try #require(view.box(of: .password)).boxFrame
         let sentence = try #require(refused.notice?.sentence)
-        let notice = try #require(view.column.subviews.compactMap { $0 as? InlineNoticeView }.first { $0.sentence.stringValue == sentence })
-        let label = try #require(notice.sentence as? SetupLabel)
+        let (label, triangle) = try Self.warning(in: view.column, sentence: sentence)
+        let notice = try #require(view.column.subviews.compactMap { $0 as? InlineNoticeView }.first { $0.sentence === label })
         let labelFrame = view.column.convert(label.frame, from: notice)
         let font = try #require(Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
         let ink = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]
         var lightInk: CGColor?
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { lightInk = ink?.cgColor }
-        let glyph = view.column.convert(notice.glyph.frame, from: notice)
+        let glyph = view.column.convert(triangle.frame, from: notice)
 
         // Assert
         #expect(font.pointSize == 13 && font.familyName == "Lato", "\(font)")
@@ -693,6 +693,13 @@ struct SetupPagesTests {
         view.subviews.flatMap { child in [child] + (child is NSControl ? [] : descendants(of: child)) }
     }
 
+    /// The warning sentence and its triangle in the setup column: the shared inline notice (`InlineNoticeView`) that
+    /// carries `sentence`. Both lie in the notice's coordinates.
+    static func warning(in column: NSView, sentence: String) throws -> (SetupLabel, NSImageView) {
+        let notice = try #require(column.subviews.compactMap { $0 as? InlineNoticeView }.first { $0.sentence.stringValue == sentence })
+        return (try #require(notice.sentence as? SetupLabel), notice.glyph)
+    }
+
     /// VoiceOver reads each field's placeholder and the region pop-up's "Country or Region" (3.22.2): no field or pop-up
     /// of the method page, step 1, Create Account or the reset is unlabelled.
     @Test func fieldsAndTheRegionPopUpReadTheirLabels() throws {
@@ -819,7 +826,7 @@ struct SetupPagesTests {
 
         // Assert
         #expect(page.title == SetupCopy.checkMessagesTitle)
-        #expect(page.body == .plain(SetupCopy.sentText(server.name, to: number.number)))
+        #expect(page.body == .text(SetupCopy.runs(SetupCopy.sentText(server.name, to: number.number), emphasising: number.number)))
         #expect(page.parts.isEmpty && page.footer.trailing?.action == .submitResetCode)
     }
 }

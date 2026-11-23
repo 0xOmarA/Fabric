@@ -11,7 +11,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ComposerSurfaceWorkTests {
-    /// Both directions of a wrap request the standard motion once, and honour Reduce Motion and offscreen layout.
+    /// Both directions of a wrap request the standard motion once, and honour Reduce Motion and offscreen layout; the box
+    /// grows by the second laid-out line (A118), the first keeping its 22 pt.
     @Test(arguments: [true, false], MotionSetting.allCases)
     func wrappingAndDeletingALineUseTheConfiguredMotion(visible: Bool, motion: MotionSetting) {
         // Arrange
@@ -29,6 +30,7 @@ struct ComposerSurfaceWorkTests {
         let repeated = surface.takeGrowthDuration(motion: motion)
         ComposerSurfaceTests.lay(surface)
         let tall = surface.glassContainer.frame.height
+        let lines = fixture.controller.textView.lineBottoms(width: fixture.controller.textView.bounds.width)
         fixture.controller.textView.selectAll(nil)
         fixture.controller.textView.deleteBackward(nil)
         let shrink = surface.takeGrowthDuration(motion: motion)
@@ -38,7 +40,7 @@ struct ComposerSurfaceWorkTests {
 
         // Assert
         let expected = visible && motion == .standard ? 0.25 : 0
-        #expect(tall - initial == 22 && surface.glassContainer.frame.height == initial)
+        #expect(lines.count == 2 && tall - initial == lines[1] - 22 && surface.glassContainer.frame.height == initial, "\(lines) \(tall - initial)")
         #expect(growth == expected && shrink == expected && repeated == 0)
     }
 

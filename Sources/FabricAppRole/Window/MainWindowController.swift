@@ -405,7 +405,7 @@ package final class MainWindowController: NSWindowController {
         let echoClock = parts.echoClock
         linkPreviewSource = WindowLinkPreviews(support: LinkPreviewServerSupport(store: parts.preferences) { echoClock.now() })
         settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
-        let window = ShellWindow(size: Self.initialSize)
+        let window = ShellWindow(size: Self.initialSize, shortcuts: ShortcutDispatcher(bindings: parts.shortcutBindings))
         window.title = AppCopy.windowTitle
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
@@ -550,20 +550,23 @@ package final class MainWindowController: NSWindowController {
             guard self?.roomBrowser == nil else { return .notHandled }
             return typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
+        registerComposerShortcuts(in: window)
         window.keyEquivalents = { [weak self] event in
             guard let self else {
                 return .notHandled
             }
-            return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
+            if self.answerUndoSend(event) == .handled { return .handled }
+            return self.answerHiddenKey(event)
         }
         window.paneEscape = { [weak self] in self?.leaveRoomBrowserPage() ?? false }
-        window.regionKeys = { [weak self] direction in
-            self?.cycleRegions(direction) ?? .notHandled
-        }
+        installNavigationShortcuts(on: window)
         window.keyViewRegions = { [weak self] in
             self?.keyViewRegions() ?? []
         }
+        installSearchShortcuts(in: window.shortcuts)
+        installCallShortcuts(in: window.shortcuts)
         configureShell()
+        registerMessageShortcuts(in: window)
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
             delivery: .duringPost
@@ -633,6 +636,9 @@ package final class MainWindowController: NSWindowController {
         }
         pane.reportEvent = { [weak self] event, timeline in
             self?.presentReport(.event(timeline.room, event))
+        }
+        pane.markUnreadFrom = { [weak self] event, timeline in
+            self?.markConversationUnread(from: event, timeline)
         }
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
@@ -1333,6 +1339,13 @@ package final class MainWindowController: NSWindowController {
         ticket == navigationTicket
     }
 
+    /// A destination the person chose in another account (a person's profile) supersedes every navigation still
+    /// pending, the first Home visit's newest conversation included, without the search and thread changes a
+    /// navigation to a conversation makes (`startNavigation()`).
+    func supersedePendingNavigation() {
+        navigationTicket += 1
+    }
+
     /// Takes down the question and the notice an older link left, before a newer one is read.
     func dropLinkSheets() {
         linkQuestion?.dismiss()
@@ -1555,9 +1568,10 @@ extension MainWindowController: DestinationNavigating {
     /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list and a view or space chosen
     /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
-    func startNavigation(keepingRoomBrowser: Bool = false) -> Int {
+    package func startNavigation(keepingRoomBrowser: Bool = false) -> Int {
         if !keepingRoomBrowser { closeRoomBrowser() }
         searchGivesWay()
+        searchField.giveWay()
         if threadCard.awaitsRoot {
             closeThread()
         }

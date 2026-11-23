@@ -10,14 +10,14 @@ import Testing
 /// The production main window over the design corpus, rendered with its sidecars, every sidecar and pixel audit of
 /// DESIGN.md 5.5 and the critic packet of the window surface (5.3 to 5.6): the harness proven end to end on the
 /// deterministic scene before the redrawn shell exists. The window predates revision 3, so its audits report findings;
-/// the test checks that every render shows what it is of (the shown room's rows, words, name and media, or with nothing
-/// selected the list alone), that every sidecar, findings file and packet is written, and that the packet names the
+/// the test checks that every render shows what it is of (the shown room's rows, words, name and media, or at the
+/// first Home visit the list with a conversation open), that every sidecar, findings file and packet is written, and that the packet names the
 /// window's mapped Slack captures where they are, never in the run.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MainWindowRenders {
     /// The corpus's conversations (every built row whose room the window shows as a conversation), each with the state
-    /// name of its render and the media its room shows, and the window with nothing selected.
+    /// name of its render and the media its room shows, and the window at its first Home visit.
     nonisolated static let conversations: [MainWindowConversation] = [
         MainWindowConversation(
             parts: [.row(.aliceDirect)], shown: .room(.aliceDirect, media: [.avatar(.alice), .alicePhoto], at: .around(.alicePhoto)), state: "alice-direct"),
@@ -33,13 +33,13 @@ struct MainWindowRenders {
         MainWindowConversation(parts: [.row(.announcements)], shown: .room(.announcements, media: []), state: "announcements"),
         MainWindowConversation(parts: [.row(.upgrade)], shown: .room(.oldProject, media: []), state: "old-project"),
         MainWindowConversation(
-            parts: [.row(.glassExperiments), .row(.announcements)], shown: .nothing(listing: [.glassExperiments, .announcements]), state: "no-selection"),
+            parts: [.row(.glassExperiments), .row(.announcements)], shown: .firstHome(listing: [.glassExperiments, .announcements]), state: "first-home"),
     ]
 
     /// Each case renders in light and dark at 1440 x 900 (set A) through `DesignScene`, each PNG beside its sidecar; a
     /// conversation's renders have timeline rows, the room's own words among them, its name drawn and each medium it
-    /// holds read by its own ID and answered 200; with nothing selected, the window has no timeline table and the list
-    /// pane shows its rows. The audits of its renders are written to `findings/s3-<state>.json`, and the critic packet
+    /// holds read by its own ID and answered 200; at the first Home visit, a timeline table is open and the list pane
+    /// shows its rows. The audits of its renders are written to `findings/s3-<state>.json`, and the critic packet
     /// lists the renders and, first, the window's mapped captures in the mapping's order, none of them inside the run
     /// (the builder refuses a library in the tracked tree).
     @Test(arguments: MainWindowRenders.conversations)
@@ -103,18 +103,19 @@ struct MainWindowConversation: Sendable, CustomTestStringConvertible {
 enum MainWindowShows: Sendable {
     /// The corpus room opened as the conversation at `at`, with the media the window must read to draw it there.
     case room(CorpusRoom, media: [CorpusMedia], at: CorpusAnchor = .liveEnd)
-    /// Nothing selected: the list pane shows these rooms, and no conversation is open.
-    case nothing(listing: [CorpusRoom])
+    /// The first Home visit with no saved selection: the list pane shows these rooms and the newest of them is open
+    /// (Frame A61).
+    case firstHome(listing: [CorpusRoom])
 
     /// What is wrong with `sidecar` as a render of this: empty when it shows it.
     func problems(of sidecar: RenderSidecar, manifest: CorpusManifest, reads: [MediaRead]) -> [String] {
         switch self {
         case .room(let room, let media, _):
             return ConversationChecks.problems(of: sidecar, showing: room, media: media, manifest: manifest, reads: reads)
-        case .nothing(let listing):
+        case .firstHome(let listing):
             var problems: [String] = []
-            if RenderedTranscript.table(in: sidecar) != nil {
-                problems.append("a timeline table is shown")
+            if RenderedTranscript.table(in: sidecar) == nil {
+                problems.append("no timeline table is shown")
             }
             let rows = RenderedTranscript.listRows(in: sidecar)
             for room in listing where !rows.contains(where: { $0.contains(CorpusRoomText.name(of: room)) }) {

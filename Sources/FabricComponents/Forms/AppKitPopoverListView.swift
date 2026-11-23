@@ -151,6 +151,78 @@ package final class AppKitPopoverListView: NSView {
         nil
     }
 
+    /// The list is the popover's one keyboard stop, so Tab and arrows act on it rather than the window under it (B-109).
+    override package var acceptsFirstResponder: Bool { true }
+
+    /// The popover is the stop's outline: no ring is drawn over its own title and rows.
+    override package var focusRingType: NSFocusRingType {
+        get { .none }
+        set {}
+    }
+
+    /// Keys are read through the system's key bindings (arrows, page keys, Tab, Escape).
+    override package func keyDown(with event: NSEvent) {
+        interpretKeyEvents([event])
+    }
+
+    /// Tab moves to the next stop of the popover's own window (a status's Try Again), or stays on the list when it is
+    /// the only one; the window under the popover is not in that loop.
+    override package func insertTab(_ sender: Any?) {
+        AppKitFormWindow.containing(self)?.selectNextKeyView(sender)
+    }
+
+    /// ⇧Tab moves to the previous stop of the popover's own window, as Tab does.
+    override package func insertBacktab(_ sender: Any?) {
+        AppKitFormWindow.containing(self)?.selectPreviousKeyView(sender)
+    }
+
+    /// Escape goes to the popover's owner, which closes it. The next responder is the superview chain AppKit keeps
+    /// alive while the list is shown; it is read through key-value coding, a strong reference, because the property
+    /// itself is `unowned(unsafe)`.
+    override package func cancelOperation(_ sender: Any?) {
+        (value(forKey: "nextResponder") as? NSResponder)?.cancelOperation(sender)
+    }
+
+    /// Up arrow shows one more row above.
+    override package func moveUp(_ sender: Any?) {
+        scrollList(by: -Self.rowHeight)
+    }
+
+    /// Down arrow shows one more row below.
+    override package func moveDown(_ sender: Any?) {
+        scrollList(by: Self.rowHeight)
+    }
+
+    /// Page Up shows the previous page of rows.
+    override package func scrollPageUp(_ sender: Any?) {
+        scrollList(by: -scroll.contentSize.height)
+    }
+
+    /// Page Down shows the next page of rows.
+    override package func scrollPageDown(_ sender: Any?) {
+        scrollList(by: scroll.contentSize.height)
+    }
+
+    /// Home shows the first row.
+    override package func scrollToBeginningOfDocument(_ sender: Any?) {
+        scrollList(by: -.greatestFiniteMagnitude)
+    }
+
+    /// End shows the last row.
+    override package func scrollToEndOfDocument(_ sender: Any?) {
+        scrollList(by: .greatestFiniteMagnitude)
+    }
+
+    /// Moves the flipped document's visible top by `distance`, kept inside the document.
+    private func scrollList(by distance: CGFloat) {
+        guard let document = scroll.documentView else { return }
+        let clip = scroll.contentView
+        let lowest = max(0, document.frame.height - clip.bounds.height)
+        let top = min(max(0, clip.bounds.minY + distance), lowest)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: top))
+        scroll.reflectScrolledClipView(clip)
+    }
+
     /// Stacks headings and compact rows from the top with a group-sized gap after each.
     private func install(_ groups: [Group], look: Look, in document: NSView) {
         var y: CGFloat = 0

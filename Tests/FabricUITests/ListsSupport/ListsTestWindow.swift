@@ -65,11 +65,13 @@ final class TimelineWindow {
     /// `reader` when given and the store's readers otherwise, whose text layout counts its work on `meter`, and whose
     /// timeline counts its tasks in `census`. With `holding: .threadCard` the window's content is a thread card
     /// (`ThreadCardController`, as the main window's right card holds it) whose timeline is built over the same services.
+    /// With `manualMotion`, the timeline uses `time` and its tracked activity for motion delays.
+    /// A supplied host can exercise the main window's key dispatch with the same test services.
     init(
         store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
         inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout(),
         today: any TranscriptDayReading = UnknownTranscriptDay(), census: ResourceCensus = .standalone(), holding: TimelineWindowContent = .timeline,
-        previews: TimelineLinkPreviews? = nil
+        previews: TimelineLinkPreviews? = nil, manualMotion: Bool = false, host: NSWindow? = nil
     ) {
         _ = NSApplication.shared
         self.store = store
@@ -88,13 +90,14 @@ final class TimelineWindow {
         let announcer = announcer
         let poster = poster
         let scheduler = scheduler
+        let timelineCensus = manualMotion ? ResourceCensus(activity: time.activity) : census
         let environment = { (actions: any TimelineActionHandling, typing: @escaping (NSEvent) -> TypingDisposition) in
             TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
                 actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: typing,
-                census: census, today: today, previews: previews)
+                census: timelineCensus, today: today, previews: previews, animationTime: manualMotion ? time.timeSource : nil)
         }
-        window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        window = host ?? NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         switch holding {
         case .timeline:
@@ -141,6 +144,14 @@ final class TimelineWindow {
 
     /// Runs frames until `done` holds.
     func run(until done: () -> Bool) async {
+        await frames.run(until: done)
+        layout()
+    }
+
+    /// Moves the window's manual clock past the hover bar's linger (`hoverBarLinger`) and runs frames until `done` holds,
+    /// then lays the window out: for a window made with `manualMotion`, whose linger runs on that clock.
+    func endLinger(until done: () -> Bool) async {
+        await time.advance(by: MotionToken.hoverBarLinger.duration)
         await frames.run(until: done)
         layout()
     }

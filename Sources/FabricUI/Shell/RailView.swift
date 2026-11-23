@@ -166,6 +166,17 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
             applyMark()
         }
     }
+    /// Whether the tile keeps its count and dot to itself: true while the window's account is locked, so no
+    /// conversation-derived count shows or is read on a disabled tile (3.20.6). The mark and count stay stored and show
+    /// again when the lock lifts.
+    package var hidesMarks = false {
+        didSet {
+            guard hidesMarks != oldValue else {
+                return
+            }
+            applyMark()
+        }
+    }
     /// The space's name, which the tile's label leads with.
     private var spaceName = ""
     /// The display options' contrast the tile's colours resolve at: under Increase Contrast every rail role takes its
@@ -246,11 +257,42 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         refresh()
     }
 
+    /// What a click and the hover reach beyond the tile's square, in the tile's coordinates: a tab tile's label and the
+    /// gap above it, which `RailView` sets at each layout (the owner's report 15 of 2026-11-22: only the icon reacted).
+    /// Nil on every other tile.
+    package var labelReach: CGRect?
+
     /// A click: AppKit tracks it until the tile is released, then the press is whatever the cell's highlight is now, so
-    /// no route AppKit ends the press by leaves the tile drawing the pressed (chosen) fill (row K13, 2026-11-17).
+    /// no route AppKit ends the press by leaves the tile drawing the pressed (chosen) fill (row K13, 2026-11-17). A tab
+    /// tile with a label tracks the click over its square and its label as one target (`trackReach(_:)`).
     override package func mouseDown(with event: NSEvent) {
+        if let labelReach, isEnabled {
+            trackReach(bounds.union(labelReach))
+            return
+        }
         super.mouseDown(with: event)
         pressChanged(cell?.isHighlighted ?? false)
+    }
+
+    /// Tracks a click over `area`, the square and the label: pressed while the pointer is inside it, the tab chosen
+    /// on release inside it, nothing when released outside, a drag out and back in pressing it again (rule 6).
+    private func trackReach(_ area: CGRect) {
+        var inside = true
+        highlight(true)
+        pressChanged(true)
+        while let next = FormKit.window(of: self)?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: .distantFuture, inMode: .eventTracking, dequeue: true) {
+            inside = area.contains(convert(next.locationInWindow, from: nil))
+            highlight(inside)
+            pressChanged(inside)
+            if next.type == .leftMouseUp {
+                break
+            }
+        }
+        highlight(false)
+        pressChanged(false)
+        if inside {
+            sendAction(action, to: target)
+        }
     }
 
     /// AppKit's highlight changed: it tracks a click with the pointer inside the tile, or stopped.
@@ -408,14 +450,18 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         return nil
     }
 
-    /// Shows a space's initials (Slack's workspace initials of `name`) on the flat grey tile, named `label`.
-    package func show(space: RoomId, name: String, label: String, locale: Locale) {
-        let initials = SpaceTileInitials.face(name: name, roomID: space.rawValue, locale: locale)
-        spaceFace = .initials(initials)
-        decoration.setPhoto(nil)
+    /// Shows a space's initials (Slack's workspace initials of `name`, or `face` when the rail set this space apart from
+    /// another with the same initials) on the flat grey tile, named `label`. With `keepingPhoto` a photo the tile shows
+    /// stays, and only its initials behind it, tooltip and label change (the space was renamed, its photo was not).
+    package func show(space: RoomId, name: String, label: String, locale: Locale, face: MonogramFace? = nil, keepingPhoto: Bool = false) {
+        let initials = face ?? SpaceTileInitials.face(name: name, roomID: space.rawValue, locale: locale)
+        if !keepingPhoto || spaceFace != .photo {
+            spaceFace = .initials(initials)
+            decoration.setPhoto(nil)
+            letter.isHidden = false
+        }
         letter.stringValue = initials.text
         letter.font = Self.initialsFont(initials)
-        letter.isHidden = false
         toolTip = label
         spaceName = label
         applyMark()
@@ -455,7 +501,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
 
     /// The unread dot's frame in the tile, if one is shown.
     package var markDotFrame: CGRect? {
-        spaceMark == .dot ? decoration.dotFrame : nil
+        spaceMark == .dot && !hidesMarks ? decoration.dotFrame : nil
     }
 
     /// The mention count drawn on a space tile, nil without one (tests read it back).
@@ -475,7 +521,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         guard case .space = kind else {
             return
         }
-        switch spaceMark {
+        switch hidesMarks ? SpaceTileMark.none : spaceMark {
         case .none:
             markPill?.isHidden = true
             setVoiceOverLabel(spaceName)
@@ -499,7 +545,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// Shows `tab`'s count as the space tiles show theirs (C29's count pill at the top trailing corner) and reads it after
     /// the tab's name; none while it is 0.
     private func applyTabCount(of tab: RailTab) {
-        guard tabCount > 0 else {
+        guard tabCount > 0, !hidesMarks else {
             markPill?.isHidden = true
             setVoiceOverLabel(tab.label)
             needsLayout = true
@@ -598,6 +644,55 @@ nonisolated package enum SpaceTileInitials {
         }
         return .initials(initials.prefix(2).joined().uppercased(with: locale))
     }
+
+    /// The faces of the rail's spaces, `spaces` in order as names and room IDs: each space's own face, except that
+    /// spaces whose initials another space also draws take a distinguishing token from their names (A99: eleven
+    /// "Paper Workshop 01" to "11" all read "PW"): the first letter and the name's first number, up to two digits
+    /// ("P01"), else the first letter and the initial of the first word where the names part ("Design Team Alpha" and
+    /// "Design Team Beta" read "DA" and "DB"). A group no token tells apart keeps its shared initials.
+    package static func faces(of spaces: [(name: String, roomID: String)], locale: Locale) -> [MonogramFace] {
+        let own = spaces.map { face(name: $0.name, roomID: $0.roomID, locale: locale) }
+        var faces = own
+        let groups = Dictionary(grouping: own.indices) { own[$0] }
+        for (shared, members) in groups where members.count > 1 {
+            guard case .initials = shared else {
+                continue
+            }
+            let words = members.map { words(of: spaces[$0].name) }
+            let tokens = words.map { distinguishing(in: $0, among: words, locale: locale) }
+            for (member, token) in zip(members, tokens) {
+                if let token {
+                    faces[member] = .initials(token)
+                }
+            }
+        }
+        return faces
+    }
+
+    /// The words of `name` that draw something: whitespace-separated, each with a letter or a digit.
+    private static func words(of name: String) -> [Substring] {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isWhitespace)
+            .filter { $0.contains { $0.isLetter || $0.isNumber } }
+    }
+
+    /// The token that sets `words` apart from the other names of its group, `group`: the first letter and the first
+    /// number, else the first letter and the initial of the first word where the names part; nil without either.
+    private static func distinguishing(in words: [Substring], among group: [[Substring]], locale: Locale) -> String? {
+        guard let first = words.first?.first(where: { $0.isLetter || $0.isNumber }) else {
+            return nil
+        }
+        let lead = String(first).uppercased(with: locale)
+        if let number = words.dropFirst().first(where: { $0.allSatisfy(\.isNumber) }) {
+            return lead + String(number.prefix(2))
+        }
+        let parting = words.indices.dropFirst().first { index in
+            group.contains { other in index >= other.count || other[index].lowercased() != words[index].lowercased() }
+        }
+        guard let parting, let initial = words[parting].first(where: { $0.isLetter || $0.isNumber }) else {
+            return nil
+        }
+        return lead + String(initial).uppercased(with: locale)
+    }
 }
 
 /// The rail (DESIGN.md 3.3.4, C31; the owner's word of 2026-11-13: one column, not two): the 72 pt column on the field
@@ -626,6 +721,8 @@ package final class RailView: NSView {
     private let tabLabels: [NSTextField] = RailTab.allCases.map {
         WindowFieldSurface.RailColumn.caption($0.label, font: FabricFont.font(.railLabel))
     }
+    /// Each tab's tile, label and the gap between them, where a click and the hover reach the tile.
+    private let tabReaches: [RailTabReach] = RailTab.allCases.map { _ in RailTabReach() }
     /// The space region under the tabs, holding the space tiles, which scroll under the fixed tabs.
     package let spaceRegion = WindowFieldSurface.RailViewport(
         measure: RailSpaceLayout.measure, frame: CGRect(x: 0, y: 0, width: FabricMetric[.railWidth], height: 600))
@@ -661,8 +758,37 @@ package final class RailView: NSView {
     /// Whether the space region shows under the tabs: while the account has spaces and the rail shows more than the
     /// account tile.
     package var showsSpaces: Bool {
-        hasSpaces && !showsOnlyTheAccount && spaceRegion.region != nil
+        hasSpaces && !spacesHiddenByShortcut && !showsOnlyTheAccount && spaceRegion.region != nil
     }
+    /// The workspace switcher visibility chosen for this window.
+    private var spacesHiddenByShortcut = false
+
+    /// Shows or hides the space tiles without changing the current space.
+    package func toggleSpacesForShortcut() {
+        spacesHiddenByShortcut.toggle()
+        spaceRegionChanged()
+    }
+
+    /// Whether the corresponding rail button is visible and accepts its normal action.
+    package func canOpenShortcutMenu(_ menu: NavigationShortcuts.RailMenu) -> Bool {
+        let button = shortcutMenuButton(menu)
+        return button.isEnabled && !button.isHiddenOrHasHiddenAncestor
+    }
+
+    /// Opens the popup through the owning rail button.
+    package func openShortcutMenu(_ menu: NavigationShortcuts.RailMenu) {
+        shortcutMenuButton(menu).performClick(nil)
+    }
+
+    /// The rail button behind a navigation menu command.
+    private func shortcutMenuButton(_ menu: NavigationShortcuts.RailMenu) -> RailTileButton {
+        switch menu {
+        case .account: accountTile
+        case .create: createTile
+        case .profile: profileTile
+        }
+    }
+
     /// The chosen tab: the list's view, or none while a space is the list's scope.
     package private(set) var chosenTab: RailTab? = .home
     /// Called when a tab is clicked; the window chooses the list's view and marks the tab that shows it.
@@ -707,6 +833,10 @@ package final class RailView: NSView {
             tile.setVoiceOverRole(.radioButton)
             addSubview(tile)
             addSubview(label)
+        }
+        for (reach, tile) in zip(tabReaches, tabTiles) {
+            reach.tile = tile
+            addSubview(reach)
         }
         addSubview(spaceHairline)
         spaceRegion.identifier = ShellIdentifier.spaceRegion
@@ -854,8 +984,14 @@ package final class RailView: NSView {
         column.place(
             in: bounds, account: accountTile, tabs: tabTiles, captions: tabLabels,
             create: createTile, avatar: profileTile, rule: spaceHairline, spaces: spaceRegion)
+        for (reach, (tile, label)) in zip(tabReaches, zip(tabTiles, tabLabels)) {
+            reach.frame = tile.frame.union(label.frame)
+            tile.labelReach = tile.convert(reach.frame, from: self)
+            tile.hover.extend(over: reach.bounds, in: reach)
+        }
         refreshColours()
     }
+
 
     /// Colours follow the new appearance.
     override package func viewDidChangeEffectiveAppearance() {
@@ -911,9 +1047,10 @@ package final class RailView: NSView {
     /// The opacity the tabs, their labels and + are drawn at while the account is locked: the system's disabled look.
     package static let lockedAlpha: CGFloat = 0.42
 
-    /// Enables the tabs and + unless the account is locked, and draws them disabled while it is.
+    /// Enables the tabs and + unless the account is locked, and draws them disabled with no count while it is.
     private func applyLock() {
         (tabTiles + [createTile]).forEach { $0.isEnabled = !isLocked }
+        tabTiles.forEach { $0.hidesMarks = isLocked }
         for part in tabTiles + tabLabels + [createTile] as [NSView] {
             part.alphaValue = isLocked ? Self.lockedAlpha : 1
         }
@@ -951,5 +1088,17 @@ package final class RailView: NSView {
         tile.isMenuOpen = true
         menu.popUp(positioning: nil, at: point, in: tile)
         tile.isMenuOpen = false
+    }
+}
+
+/// A rail tab's whole item, its tile, the gap under it and its label (the owner's report 15 of 2026-11-22: only the icon
+/// reacted to a click): it lies over them, draws nothing and is no element for assistive applications, and a click in it
+/// reaches the tab's tile, which tracks the click over the item (`RailTileButton.labelReach`); the tile's hover tracks
+/// the pointer over it (`PointerHover.extend(over:in:)`).
+final class RailTabReach: ControlClickReach {
+    /// The tab's tile, which takes the item's clicks.
+    var tile: RailTileButton? {
+        get { control as? RailTileButton }
+        set { control = newValue }
     }
 }

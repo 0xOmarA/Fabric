@@ -85,12 +85,33 @@ struct PollDetailsTests {
         targets.last?.performClick(nil)
 
         // Assert
-        #expect(targets.count == 2)
+        #expect(targets.count == 3)
         #expect(handler.interactions == [.pollDetails])
         #expect(targets.allSatisfy { !$0.acceptsFirstMouse(for: nil) && !$0.acceptsFirstResponder })
         let place = { (view: NSView) in row.subviews.firstIndex(of: view) ?? -1 }
         #expect(targets.map(place).min() ?? -1 > row.shownPollFaces.map(place).max() ?? Int.max)
         #expect(row.shownPollFaces.map(place).min() ?? -1 > row.pollOptionButtons.map(place).max() ?? Int.max)
+    }
+
+    /// B-104: the count beside the faces belongs to the same target as the faces, so a click on it opens Poll Details and
+    /// never casts or withdraws a vote.
+    @Test func aClickOnTheCountOpensPollDetailsAndNeverVotes() throws {
+        // Arrange
+        let faces = ["tue": [PollVoter(user: Self.voters[0], name: nil)]]
+        let item = try PollCardTests.poll(tally: PollCardTests.tally([1, 0, 0]), faces: faces)
+        let drawing = PollCardTests.drawing(item, room: try PollCardTests.room())
+        let counts = drawing.lines.filter { $0.style == .pollCount }.map(\.frame)
+        let handler = PollRowHandler()
+        let row = PollCardTests.row(item, room: try PollCardTests.room(), handler: handler)
+
+        // Act
+        let targets = row.shownPollFaceTargets
+        targets.first?.performClick(nil)
+
+        // Assert
+        #expect(counts.count == 3 && targets.count == 3)
+        #expect(zip(counts, targets).allSatisfy { count, target in target.frame.contains(NSPoint(x: count.midX, y: count.midY)) })
+        #expect(handler.interactions == [.pollDetails])
     }
 
     /// The list: "Poll Details", then the answers by votes (Wednesday's two, then Tuesday and Thursday's none in the poll's
@@ -146,6 +167,37 @@ struct PollDetailsTests {
         #expect(list.lines.allSatisfy { $0.frame.height == 28 && $0.frame.width == 300 })
         #expect(list.lines.map(\.kind) == [.group("Tuesday", 2), .person("A"), .person("B"), .group("No Votes", 0)])
         #expect(closed == 1)
+    }
+
+    /// The opened list takes the keyboard from the field that had it and keeps it when its content is replaced (B-109:
+    /// the composer kept it, so the first Tab opened Search under the popover).
+    @Test func openedListTakesTheKeyboardAndKeepsItAcrossContent() throws {
+        // Arrange
+        _ = NSApplication.shared
+        let people = [PopoverListRow(user: "@v1:example.org", name: "A")]
+        let list = PopoverListController(content: PopoverListContent(title: "Poll Details", groups: [
+            PopoverListGroup(title: "Tuesday", count: 1, rows: people),
+        ]))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 22))
+        let root = NSView(frame: window.contentLayoutRect)
+        window.contentView = root
+        root.addSubview(field)
+        window.makeFirstResponder(field)
+        root.addSubview(list.view)
+
+        // Act
+        list.takeKeyboard()
+        let first = window.firstResponder as? AppKitPopoverListView
+        let firstInList = first?.isDescendant(of: list.view) == true
+        list.show(PopoverListContent(title: "Poll Details", groups: [PopoverListGroup(title: "Tuesday", count: 2, rows: people + people)]))
+        let second = window.firstResponder as? AppKitPopoverListView
+
+        // Assert
+        #expect(first != nil && firstInList)
+        #expect(second != nil && second !== first && second?.isDescendant(of: list.view) == true)
+        window.close()
     }
 
     /// Off screen, Poll Details is recorded as shown and kept for the test, and its own dismissal hides it.

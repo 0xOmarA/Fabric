@@ -388,6 +388,8 @@ struct RoomFormsCompositionTests {
     }
 
     /// Cancel Request removes the pending visit after success and returns with a short confirmation.
+    /// The withdrawal arrives as the server reports it in a sync: the app owns the store then, so the scene cannot
+    /// write it directly.
     @Test func withdrawingARequestReturnsToThePreviousConversation() async throws {
         // Arrange
         let pending = try RoomId("!requested:example.org")
@@ -406,7 +408,7 @@ struct RoomFormsCompositionTests {
             open.session.shownRoom == pending
                 && window.history.current?.room == pending
                 && window.pane.standingBar?.shown.buttons == [.cancelRequest]
-                && open.session.listModel.content.items.contains { $0.id == pending }
+                && open.session.listModel.content.items.contains { $0.id == pending } && !window.paneCurtainShows
         }
 
         // Act
@@ -414,7 +416,10 @@ struct RoomFormsCompositionTests {
         await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
         let stayedWhileWaiting = open.session.shownRoom == pending && window.toasts.showing == nil
         open.scene.transport.answerOnce(.post, path, status: 200, body: "{}")
-        try await open.scene.leave(pending, sender: AppScene.me, reason: nil, over: "knock", in: open.account.key)
+        let left = #"{"type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","content":{"membership":"leave"},"event_id":"$withdrawn:fabric.test","origin_server_ts":1700000400000,"unsigned":{"prev_content":{"membership":"knock"}}}"#
+        open.scene.transport.answerOnce(
+            .get, "/_matrix/client/v3/sync", status: 200,
+            body: #"{"next_batch":"s-withdrawn","rooms":{"leave":{"\#(pending.rawValue)":{"timeline":{"events":[\#(left)]}}}}}"#)
         await open.scene.settle {
             open.session.shownRoom == active
                 && window.header.content?.name == "Room 0"
@@ -462,7 +467,6 @@ struct RoomFormsCompositionTests {
         await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
         let stayedWhileWaiting = open.session.shownRoom == invited && window.toasts.showing == nil
         open.scene.transport.answerOnce(.post, path, status: 200, body: "{}")
-        try await open.scene.leave(invited, sender: AppScene.me, reason: nil, over: "invite", in: open.account.key)
         await open.scene.settle { open.session.shownRoom == active && window.header.content?.name == "Room 0" }
         let room = open.session.shownRoom
         let name = window.header.content?.name

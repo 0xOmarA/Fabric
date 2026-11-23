@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricPresentation
 package import FabricRichText
+internal import FabricStrings
 internal import FabricSync
 package import FabricTextLayout
 internal import Foundation
@@ -41,6 +42,8 @@ package final class TimelineTextLayout {
     /// timelines sharing this layout show a message's blocks as opened in either. Not observed: opening a block lays out
     /// its own row again, never every row.
     @ObservationIgnored private var openDetails: [TimelineItemID: Set<DetailsID>] = [:]
+    /// Messages this window's reader explicitly opened to their full height.
+    @ObservationIgnored private var expandedBodies: Set<TimelineRowID> = []
 
     /// A layout over the shared caches, styled by `style`, counting its work on `meter` (nothing in production).
     package init(
@@ -63,6 +66,16 @@ package final class TimelineTextLayout {
     /// used for the new one.
     package func restyle(_ style: StyleSheet) {
         self.style = style
+    }
+
+    /// A visible message's disclosure was activated. Its prepared text is already cached at full height.
+    func expandBody(of row: TimelineRowID) {
+        expandedBodies.insert(row)
+    }
+
+    /// Keeps an opened body full through reloads, width changes and a return to the conversation.
+    func hasExpandedBody(_ row: TimelineRowID) -> Bool {
+        expandedBodies.contains(row)
     }
 
     /// Opens the `details` block `id` of message `item` when it is closed, closes it when it is open; the message's
@@ -88,7 +101,7 @@ package final class TimelineTextLayout {
         switch (item.id, item.content) {
         case (.item(let id), .message(let message)):
             identity = id
-            document = message.document
+            document = message.style == .emote ? TimelineText.emote(message.document, sender: TimelineText.sender(message.header.senderLabel)) : message.document
         case (.item(let id), .outgoing(let echo)):
             if let act = echo.heldAct {
                 // A held room act: what the person did, as the row's text.
@@ -100,7 +113,13 @@ package final class TimelineTextLayout {
                 return nil
             }
             identity = id
-            document = RichContent.document(plainBody: body.revealForDisplay())
+            let original = RichContent.document(plainBody: body.revealForDisplay())
+            if echo.style == .emote {
+                let sender = item.placement.ownSender.map { TimelineText.sender($0.label) } ?? TimelineText.you
+                document = TimelineText.emote(original, sender: sender)
+            } else {
+                document = original
+            }
         case (.item(let id), .stateChange(let change)):
             // A room change's sentence wraps as a message does under its actor's name row (Slack's `messages/034`).
             identity = id
@@ -108,11 +127,21 @@ package final class TimelineTextLayout {
         default:
             return nil
         }
-        let rowStyle = item.transcriptBodyRole == .messageNotice ? style.forNotice() : style
+        let rowStyle = style.forBodyRole(item.transcriptBodyRole)
         let key = LayoutKey(
             item: identity, revision: ContentRevision(document, pills: pillTexts(of: item)), width: width, style: rowStyle.revision,
             details: details(of: identity), highlightedWords: words)
-        return TextRow(row: item.id, key: key, document: document, style: rowStyle)
+        return TextRow(row: item.id, key: key, document: document, style: rowStyle, mark: Self.editedMark(of: item, style: rowStyle))
+    }
+
+    /// "(edited)" after the last word of a message whose content an edit replaced (C-405, DESIGN C61), at the
+    /// `editedMark` size relative to the body's; nil for any other row.
+    static func editedMark(of item: TimelineItem, style: StyleSheet) -> TrailingTextMark? {
+        guard case .message(let message) = item.content, message.header.edit == .edited else {
+            return nil
+        }
+        let share = Double(TextRole.editedMark.style.pointSize() / TextRole.messageBody.style.pointSize())
+        return TrailingTextMark(text: L10n.timelineEdited(), pointSize: (style.textSize.points * share * 2).rounded() / 2)
     }
 
     /// What the person pills of a message read now (`names`), in the order they appear; empty for any other row.
@@ -239,7 +268,8 @@ package final class TimelineTextLayout {
             }
         }
         return LayoutRequest(
-            document: row.document, width: row.key.width, style: row.style, names: names, details: row.key.details, searchHighlights: highlights)
+            document: row.document, width: row.key.width, style: row.style, names: names, details: row.key.details, searchHighlights: highlights,
+            trailingMark: row.mark)
     }
 }
 
@@ -253,4 +283,6 @@ nonisolated package struct TextRow: Sendable {
     package let document: RichDocument
     /// The style whose revision is in the key.
     package let style: StyleSheet
+    /// The quiet mark after the last word ("(edited)"), if any.
+    package var mark: TrailingTextMark? = nil
 }

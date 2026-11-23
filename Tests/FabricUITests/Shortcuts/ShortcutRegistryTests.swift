@@ -1,0 +1,308 @@
+import AppKit
+import FabricStrings
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricUI
+import Testing
+
+/// The dispatcher uses live assignments and the same enabled check as the menu.
+@MainActor
+@Suite
+struct ShortcutRegistryTests {
+    /// A rebind takes effect immediately and obeys the registered scope and availability.
+    @Test
+    func rebindReachesOnlyTheEnabledScope() throws {
+        // Arrange
+        let old = MenuKeyEquivalent("a", [.command])
+        let new = MenuKeyEquivalent("x", [.command, .shift])
+        let command = ShortcutCommand("test.message", title: .menuCopy, keys: [old], scope: .message)
+        let settings = ShortcutBindings(commands: [command])
+        let dispatcher = ShortcutDispatcher(commands: [command], bindings: settings)
+        let window = window(dispatching: dispatcher)
+        var inScope = false
+        var enabled = false
+        var calls = 0
+        dispatcher.register(command, isInScope: { inScope }, isEnabled: { enabled }) { calls += 1 }
+        let oldEvent = try event(old, in: window)
+        let newEvent = try event(new, in: window)
+        // Act
+        let result = settings.set([new], for: command)
+        let wrong = window.performKeyEquivalent(with: newEvent)
+        inScope = true
+        let disabled = window.performKeyEquivalent(with: newEvent)
+        let beforeEnabled = calls
+        enabled = true
+        let stale = window.performKeyEquivalent(with: oldEvent)
+        let active = window.performKeyEquivalent(with: newEvent)
+        // Assert
+        #expect(result == .available)
+        #expect(!wrong)
+        #expect(disabled)
+        #expect(beforeEnabled == 0)
+        #expect(!stale)
+        #expect(active)
+        #expect(calls == 1)
+    }
+
+    /// Every registry command has its own live assignment, including unbound commands.
+    @Test(arguments: ShortcutRegistry.commands.map(\.id))
+    func everyCommandCanRebindClearAndReset(_ id: String) throws {
+        // Arrange
+        let command = try #require(ShortcutRegistry.commands.first { $0.id == id })
+        let settings = ShortcutBindings(commands: [command])
+        let dispatcher = ShortcutDispatcher(commands: [command], bindings: settings)
+        let window = window(dispatching: dispatcher)
+        let new = MenuKeyEquivalent("ꟻ", [.control, .option, .command])
+        var calls = 0
+        dispatcher.register(command, isEnabled: { true }) { calls += 1 }
+        let newEvent = try event(new, in: window)
+        let defaults = try command.defaultKeys.map { try event($0, in: window) }
+        // Act
+        let assigned = settings.set([new], for: command)
+        let rebound = window.performKeyEquivalent(with: newEvent)
+        let stale = defaults.filter { window.performKeyEquivalent(with: $0) }
+        let cleared = settings.set([], for: command)
+        let afterClear = window.performKeyEquivalent(with: newEvent)
+        let reset: ShortcutBindingCheck
+        if command.pointerDefault != nil {
+            settings.resetPointerGesture(for: command)
+            reset = .available
+        } else {
+            reset = settings.set(command.defaultKeys, for: command)
+        }
+        let restored = defaults.filter { window.performKeyEquivalent(with: $0) }
+        // Assert
+        #expect(assigned == .available, "\(id)")
+        #expect(rebound, "\(id)")
+        #expect(stale.isEmpty, "\(id)")
+        #expect(cleared == .available && !afterClear, "\(id)")
+        #expect(reset == .available && !settings.hasOverride(for: command), "\(id)")
+        #expect(restored.count == defaults.count && calls == 1 + defaults.count, "\(id)")
+    }
+
+    /// A pointer default can be cleared, replaced with a keyboard key, and restored.
+    @Test func pointerDefaultCanBeClearedReboundAndRestored() {
+        // Arrange
+        let command = NavigationShortcuts.allSections
+        let settings = ShortcutBindings(commands: [command])
+        let key = MenuKeyEquivalent("s", [.option, .control])
+
+        // Act
+        let initial = settings.pointerGesture(for: command)
+        let initialPanel = ShortcutCatalog.panelRows(bindings: settings, commands: [command]).first { $0.id == "slack.38" }?.keys
+        settings.set([], for: command)
+        let cleared = settings.pointerGesture(for: command)
+        settings.set([key], for: command)
+        let rebound = settings.keys(for: command)
+        let gestureAfterRebind = settings.pointerGesture(for: command)
+        let reboundPanel = ShortcutCatalog.panelRows(bindings: settings, commands: [command]).first { $0.id == "slack.38" }?.keys
+        settings.resetPointerGesture(for: command)
+        let reset = settings.pointerGesture(for: command)
+
+        // Assert
+        #expect(initial == .click(.option))
+        #expect(initialPanel == "⌥Click")
+        #expect(reboundPanel == key.display)
+        #expect(cleared == nil && gestureAfterRebind == nil)
+        #expect(rebound == [key])
+        #expect(reset == initial && !settings.hasOverride(for: command))
+    }
+
+    /// A shifted key matches its recorded base character only when its key code explains the delivered character.
+    @Test func shiftedKeyCodeMustExplainTheDeliveredCharacter() throws {
+        // Arrange
+        let window = window(dispatching: ShortcutDispatcher(commands: []))
+        let modifiers: MenuModifiers = [.command, .shift]
+        let code: UInt16 = 41
+        let sample = try event(MenuKeyEquivalent(":", modifiers), in: window, keyCode: code)
+        let base = try #require(sample.characters(byApplyingModifiers: []))
+        let shifted = try #require(sample.characters(byApplyingModifiers: [.shift]))
+        let key = MenuKeyEquivalent(base.lowercased(), modifiers)
+        let layoutEvent = try event(MenuKeyEquivalent(shifted.lowercased(), modifiers), in: window, keyCode: code)
+        let unrelatedEvent = try event(MenuKeyEquivalent("ꟻ", modifiers), in: window, keyCode: code)
+
+        // Act
+        let samePhysicalKey = key.matches(layoutEvent)
+        let unrelatedCharacter = key.matches(unrelatedEvent)
+
+        // Assert
+        #expect(samePhysicalKey)
+        #expect(!unrelatedCharacter)
+    }
+
+    /// A message key leaves ordinary text entry and an active input method alone.
+    @Test
+    func messageKeysDoNotRunWhileTyping() throws {
+        // Arrange
+        let key = MenuKeyEquivalent("r", [])
+        let command = ShortcutCommand("test.react", title: .menuTapback, keys: [key], scope: .message)
+        let bindings = ShortcutBindings(commands: [command])
+        let dispatcher = ShortcutDispatcher(commands: [command], bindings: bindings)
+        let window = window(dispatching: dispatcher)
+        let editor = MarkedEditor()
+        window.contentView = editor
+        try #require(window.makeFirstResponder(editor))
+        var calls = 0
+        dispatcher.register(command, isEnabled: { true }) { calls += 1 }
+        let keyEvent = try event(key, in: window)
+        // Act
+        window.sendEvent(keyEvent)
+        editor.setMarkedText("r", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        let composing = editor.hasMarkedText()
+        let marked = window.performKeyEquivalent(with: keyEvent)
+        let before = calls
+        editor.unmarkText()
+        window.makeFirstResponder(nil)
+        window.sendEvent(keyEvent)
+        // Assert
+        #expect(composing && marked && editor.markedKeys == 1)
+        #expect(before == 0)
+        #expect(calls == 1)
+    }
+
+    /// Conflicts are refused until a move is confirmed, and forbidden keys never become assignments.
+    @Test
+    func conflictsAndPlatformKeysAreCheckedBeforeChanges() {
+        // Arrange
+        let from = MenuKeyEquivalent("a", [.command])
+        let to = MenuKeyEquivalent("b", [.command])
+        let first = ShortcutCommand("test.first", title: .menuCopy, keys: [from], scope: .window)
+        let second = ShortcutCommand("test.second", title: .menuPaste, keys: [to], scope: .sidebar)
+        let bindings = ShortcutBindings(commands: [first, second])
+        // Act
+        let conflict = bindings.set([to], for: first)
+        let before = bindings.keys(for: second)
+        let reserved = bindings.set([MenuKeyEquivalent(" ", [.command])], for: first)
+        let bare = bindings.set([MenuKeyEquivalent("a", [])], for: first)
+        let moved = bindings.set([to], for: first, movingConflicts: true)
+        // Assert
+        #expect(conflict == .conflict([second.id]))
+        #expect(before == [to])
+        #expect(reserved == .reserved && bare == .modifierRequired)
+        #expect(moved == conflict)
+        #expect(bindings.keys(for: first) == [to] && bindings.keys(for: second).isEmpty)
+    }
+
+    /// Assignments and cleared keys survive reopening a settings database. Retired commands are dropped.
+    @Test(.scratchDirectory)
+    func overridesPersistAndUnknownCommandsAreDropped() throws {
+        // Arrange
+        let suite = try TestScratch.newDefaultsDomain(named: "shortcuts")
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let a = WindowShortcuts.copy
+        let b = WindowShortcuts.cut
+        let c = WindowShortcuts.paste
+        let settings = ShortcutBindings(defaults: defaults, commands: [a, b, c])
+        let custom = MenuKeyEquivalent("l", [.control, .command])
+        // Act
+        settings.set([custom], for: a)
+        settings.set([], for: b)
+        settings.set([MenuKeyEquivalent("v", [.control, .command])], for: c)
+        let reopened = ShortcutBindings(defaults: defaults, commands: [a, b])
+        let restoredAppVersion = ShortcutBindings(defaults: defaults, commands: [a, b, c])
+        // Assert
+        #expect(reopened.keys(for: a) == [custom])
+        #expect(reopened.hasOverride(for: b) && reopened.keys(for: b).isEmpty)
+        #expect(reopened.changedCount == 2)
+        #expect(!restoredAppVersion.hasOverride(for: c))
+    }
+
+    /// A newer version may introduce a default that an existing override already uses.
+    @Test(.scratchDirectory)
+    func aNewDefaultKeepsAnExistingUserAssignment() throws {
+        // Arrange
+        let suite = try TestScratch.newDefaultsDomain(named: "shortcut-update")
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let old = WindowShortcuts.copy
+        let key = MenuKeyEquivalent("k", [.option, .control])
+        let new = ShortcutCommand("test.added", title: .menuPaste, keys: [key], scope: .window)
+        let previous = ShortcutBindings(defaults: defaults, commands: [old])
+        // Act
+        previous.set([key], for: old)
+        let updated = ShortcutBindings(defaults: defaults, commands: [old, new])
+        let afterUpdate = updated.keys(for: old)
+        let conflictingDefault = updated.keys(for: new)
+        updated.restoreDefaults()
+        // Assert
+        #expect(afterUpdate == [key])
+        #expect(conflictingDefault.isEmpty)
+        #expect(updated.keys(for: old) == old.defaultKeys)
+        #expect(updated.keys(for: new) == [key])
+    }
+
+    /// Restore Defaults discards every assignment in a mixed set of edits and clears.
+    @Test
+    func restoreMatchesAFreshInstallAfterFiftyChanges() {
+        // Arrange
+        let commands = ShortcutRegistry.commands
+        let settings = ShortcutBindings(commands: commands)
+        let fresh = ShortcutBindings(commands: commands)
+        let letters = Array("abcdefghijklmnopqrstuvwxyz")
+        var state = 73
+        // Act
+        for _ in 0..<50 {
+            state = (state * 1_103 + 12_345) % 65_521
+            guard let command = commands.dropFirst(state % commands.count).first,
+                  let letter = letters.dropFirst(state % letters.count).first else { continue }
+            let key = MenuKeyEquivalent(String(letter), [.control, .option, .shift, .command])
+            settings.set(state.isMultiple(of: 3) ? [] : [key], for: command, movingConflicts: true)
+        }
+        let changes = settings.changedCount
+        settings.restoreDefaults()
+        // Assert
+        #expect(changes > 0)
+        #expect(settings.changedCount == 0)
+        for command in commands {
+            #expect(settings.keys(for: command) == fresh.keys(for: command), "\(command.id)")
+        }
+    }
+
+    /// The built menu and the panel follow the live assignments used by Settings.
+    @Test
+    func openMenuAndPanelFollowAnAssignment() throws {
+        // Arrange
+        let command = WindowShortcuts.fabricHelp
+        let bindings = ShortcutBindings()
+        let menu = MainMenuBuilder.build(bindings: bindings)
+        let item = try #require(MainMenuTests.items(of: menu.menu).first { $0.representedObject as? String == command.id })
+        let new = MenuKeyEquivalent("l", [.control, .command])
+        // Act
+        bindings.set([new], for: command)
+        let assignedMenu = MenuKeyEquivalent(of: item)
+        let assignedPanel = ShortcutCatalog.panelRows(bindings: bindings).first { $0.id == "slack.98" }
+        bindings.set([], for: command)
+        let clearedMenu = MenuKeyEquivalent(of: item)
+        let clearedPanel = ShortcutCatalog.panelRows(bindings: bindings).first { $0.id == "slack.98" }
+        bindings.restoreDefaults()
+        // Assert
+        #expect(assignedMenu == new)
+        #expect(assignedPanel?.keys == ShortcutCatalog.keyLabels([new]))
+        #expect(clearedMenu == nil)
+        #expect(clearedPanel?.keys == ShortcutCatalog.keyLabels([]))
+        #expect(MenuKeyEquivalent(of: item) == command.defaultKeys.first)
+    }
+
+    /// A real AppKit window kept off-screen.
+    private func window(dispatching dispatcher: ShortcutDispatcher) -> ShellWindow {
+        ShellWindow(size: ShellWindow.minimumSize, movementLog: nil, shortcuts: dispatcher)
+    }
+
+    /// A test editor that records keys reaching AppKit's marked-text client.
+    private final class MarkedEditor: NSTextView {
+        /// Keys delivered while a marked range owns the keyboard.
+        private(set) var markedKeys = 0
+
+        /// Counts keys without forwarding them to the system input service.
+        override func keyDown(with event: NSEvent) {
+            if hasMarkedText() { markedKeys += 1 }
+        }
+    }
+
+    /// A key event made in the test process.
+    private func event(_ key: MenuKeyEquivalent, in window: NSWindow, keyCode: UInt16 = 0) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: key.modifiers.mask, timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: key.key, charactersIgnoringModifiers: key.key,
+            isARepeat: false, keyCode: keyCode))
+    }
+}

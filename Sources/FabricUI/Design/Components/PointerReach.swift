@@ -132,6 +132,24 @@ package final class PointerHover: NSResponder {
         self.area = area
     }
 
+    /// Tracks the pointer over `rect` of `host` too, in place of the rectangle given before: for a view whose click
+    /// reaches beyond its bounds (a rail tab's label, `RailTileButton.reach`), so one hover covers all of it. The view is
+    /// hovered there by the same rule, where a click would reach it.
+    package func extend(over rect: CGRect, in host: NSView) {
+        if let extra, let extraHost {
+            extraHost.removeTrackingArea(extra)
+        }
+        let area = NSTrackingArea(rect: rect, options: [.mouseEnteredAndExited, .mouseMoved, activity], owner: self)
+        host.addTrackingArea(area)
+        extra = area
+        extraHost = host
+    }
+
+    /// The tracking area of `extend(over:in:)`, if any.
+    private var extra: NSTrackingArea?
+    /// The view holding `extra`.
+    private weak var extraHost: NSView?
+
     /// Forgets the hover without telling the view, for a view reused for other content that drops its hover itself.
     package func reset() {
         feedback.reset(layer: view?.layer)
@@ -147,9 +165,15 @@ package final class PointerHover: NSResponder {
         follow(event)
     }
 
-    /// The pointer left the view.
+    /// The pointer left the view or its extension: with an extension, hovered still only where a click at the new place
+    /// would reach the view (from a rail tab's tile into its label, which the tile's click reaches); without one, the
+    /// pointer left the only place the view is hovered, so it goes with no window hit test.
     package override func mouseExited(with event: NSEvent) {
-        set(false)
+        if extra == nil {
+            set(false)
+        } else {
+            follow(event)
+        }
     }
 
     /// Hovers the view where a click at the event's place would reach it.

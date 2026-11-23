@@ -42,12 +42,12 @@ struct SignInCodeGalleryTests {
 
         // Assert
         #expect(width == 440)
-        #expect(displayed.contains("For @demo:example.org"))
-        #expect(displayed.contains("E X A M P L E - 1 2 3"))
-        #expect(displayed.contains("Expires in 2 minutes"))
+        #expect(displayed.contains("For @demo:example.org"), "\(displayed)")
+        #expect(displayed.contains("E X A M P L E - 1 2 3"), "\(displayed)")
+        #expect(displayed.contains("Expires in 2 minutes"), "\(displayed)")
         #expect(copyPress && copied == ["EXAMPLE-123"])
-        #expect(expiredWords.contains(SignInCodeWords.expired) && expiredWords.contains(SignInCodeWords.renew))
-        #expect(limitedWords.contains("Try again in 2 minutes.") && limitedWords.contains(SignInCodeWords.renew))
+        #expect(expiredWords.contains(SignInCodeWords.expired) && expiredWords.contains(SignInCodeWords.renew), "\(expiredWords)")
+        #expect(limitedWords.contains("Try again in 2 minutes.") && limitedWords.contains(SignInCodeWords.renew), "\(limitedWords)")
         #expect(!renewWhenLimited)
         #expect([expiredWords, limitedWords].allSatisfy { words in
             !words.contains(SignInCodeWords.copy) && !words.contains { $0.contains("EXAMPLE-123") || $0.contains("E X A M P L E") }

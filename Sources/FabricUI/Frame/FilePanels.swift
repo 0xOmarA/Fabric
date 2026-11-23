@@ -58,12 +58,19 @@ nonisolated package enum FilePanelKind: Sendable, Equatable {
 /// }
 /// ```
 package struct FilePanels {
-    /// Runs a panel of a kind as a sheet on a window that is on screen and answers the files chosen, none when the
-    /// user cancelled: AppKit's (`runAsSheet(_:on:chosen:)`), or a test's recorder.
+    /// Runs the file chooser and answers the files chosen. The system chooser presents an AppKit sheet.
     private let sheet: @MainActor (FilePanelKind, NSWindow, @escaping @MainActor ([URL]) -> Void) -> Void
+    /// Whether a chooser with no visible panel can answer for a hidden window.
+    private let acceptsHiddenWindow: Bool
 
     /// Panels that `sheet` runs, each on a window that is on screen.
     package init(sheet: @escaping @MainActor (FilePanelKind, NSWindow, @escaping @MainActor ([URL]) -> Void) -> Void) {
+        self.init(acceptsHiddenWindow: false, sheet: sheet)
+    }
+
+    /// Configures whether this chooser needs the window to be visible.
+    private init(acceptsHiddenWindow: Bool, sheet: @escaping @MainActor (FilePanelKind, NSWindow, @escaping @MainActor ([URL]) -> Void) -> Void) {
+        self.acceptsHiddenWindow = acceptsHiddenWindow
         self.sheet = sheet
     }
 
@@ -75,7 +82,7 @@ package struct FilePanels {
     /// suggested name, and each answer is logged. Whatever asked then reads or writes that file as it would the user's
     /// choice.
     package static func folder(_ folder: URL) -> FilePanels {
-        FilePanels { kind, _, chosen in
+        FilePanels(acceptsHiddenWindow: true) { kind, _, chosen in
             let files = Self.answer(kind, from: folder)
             Log.ui.info("the suite's file chooser answered a \(kind.logName, privacy: .public) request with \(files.count, privacy: .public) files from its folder")
             chosen(files)
@@ -96,10 +103,10 @@ package struct FilePanels {
         }
     }
 
-    /// Shows a panel of `kind` as a sheet on `window` and tells `chosen` the files the user chose, none when they
-    /// cancelled. With no window, or one not on screen, no panel shows and `chosen` hears none at once.
+    /// Runs the chooser for `window` and reports the files chosen. Real panels need a visible window. The suite's
+    /// folder chooser can answer for a hidden window because it shows no panel.
     package func choose(_ kind: FilePanelKind, on window: NSWindow?, chosen: @escaping @MainActor ([URL]) -> Void) {
-        guard let window, window.isVisible else {
+        guard let window, acceptsHiddenWindow || window.isVisible else {
             Log.ui.notice("a \(kind.logName, privacy: .public) request came with no window on screen: nothing chosen")
             chosen([])
             return

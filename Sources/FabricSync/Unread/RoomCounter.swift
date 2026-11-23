@@ -33,7 +33,7 @@ struct RoomCounter: Sendable {
         room: RoomNid, roomId: RoomId, account: UserId, facts: AccountCountingFacts, plaintext: any RelationPlaintextSource,
         bootstrap: RoomBootstrap, in store: borrowing Store
     ) throws(StoreFailure) -> RoomCounter {
-        let walk = try ScopeWalk.prepare(room: room, account: account, in: store)
+        let walk = try ScopeWalk.prepare(room: room, account: account, markedUnread: .honoured, in: store)
         let rules = try UnreadRules.prepare(
             room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: store),
             facts: facts, plaintext: plaintext, in: store)

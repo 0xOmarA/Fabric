@@ -164,7 +164,7 @@ package final class DatePillView: NSView {
     /// The glass is bounded by the same capsule frame as the label and input.
     private let glass = NSGlassEffectView()
     /// The date and chevron painted above the native glass.
-    private lazy var glassLabels = DatePillGlassLabels { [weak self] in self?.drawGlassLabels() }
+    private lazy var glassLabels = makeGlassLabels()
     /// The date’s pending linger or departure fade.
     private var departure: Task<Void, Never>?
     /// Whether a fade is underway and the old button has stopped taking input.
@@ -296,7 +296,7 @@ package final class DatePillView: NSView {
         fadeSeconds: TimeInterval, ended: @escaping @MainActor () -> Void
     ) {
         guard !menuIsOpen, departure == nil, presentation.pill != nil else { return }
-        departure = Task { @MainActor [weak self] in
+        departure = ComponentTask.start { [weak self] in
             do {
                 try await wait()
                 guard let self, !Task.isCancelled else { return }
@@ -314,6 +314,11 @@ package final class DatePillView: NSView {
                 return
             }
         }
+    }
+
+    /// A released pill takes its pending linger with it, so no wait on the host's clock outlives the transcript.
+    isolated deinit {
+        departure?.cancel()
     }
 
     /// Reopening or scrolling cancels the timer without replacing the mounted capsule.
@@ -458,6 +463,11 @@ package final class DatePillView: NSView {
         drawLabel(pill, ink: colours.ink)
     }
 
+    /// The label layer that draws through this pill while the pill lives.
+    private func makeGlassLabels() -> DatePillGlassLabels {
+        DatePillGlassLabels { [weak self] in self?.drawGlassLabels() }
+    }
+
     /// The material hosts the same glyphs at the exact same points as its content counterpart.
     private func drawGlassLabels() {
         guard let pill = presentation.pill, let context = NSGraphicsContext.current?.cgContext else { return }
@@ -542,7 +552,7 @@ private final class DatePillMenuButton: ActionButtonView {
     /// Acknowledges an accessible press before AppKit begins tracking the native menu.
     override func accessibilityPerformPress() -> Bool {
         guard isEnabled, !isHiddenOrHasHiddenAncestor, action != nil, target != nil else { return false }
-        Task { @MainActor [weak self] in
+        ComponentTask.start { [weak self] in
             guard let self, self.isEnabled, !self.isHiddenOrHasHiddenAncestor else { return }
             _ = self.sendAction(self.action, to: self.target)
         }

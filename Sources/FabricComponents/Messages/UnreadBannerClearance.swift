@@ -40,6 +40,13 @@ nonisolated package enum UnreadBannerClearance {
 package final class UnreadBannerCoverView: NSView {
     /// The transcript card's surface in the host's appearance.
     private let fill: NSColor
+    /// A part of the cover left unpainted, in the cover's own coordinates: the New line's label, which overhangs its
+    /// one-point row upwards into the covered band and must show whole (null for none).
+    package var notch: CGRect = .null {
+        didSet {
+            if notch != oldValue { needsDisplay = true }
+        }
+    }
 
     /// The backdrop uses the same surface colour as the transcript's host.
     package init(fill: NSColor) {
@@ -56,7 +63,13 @@ package final class UnreadBannerCoverView: NSView {
     /// Keeps this flat portion of the transcript clear of backing ink.
     package override func draw(_ dirtyRect: NSRect) {
         fill.setFill()
-        bounds.intersection(dirtyRect).fill()
+        let painted = NSBezierPath(rect: bounds.intersection(dirtyRect))
+        let hole = notch.intersection(bounds)
+        if !hole.isEmpty {
+            painted.append(NSBezierPath(rect: hole))
+            painted.windingRule = .evenOdd
+        }
+        painted.fill()
     }
 
     /// The backdrop never captures input belonging to the scroll view.

@@ -28,6 +28,17 @@ nonisolated package enum TimelineText {
         SenderText.text(of: label).revealForDisplay()
     }
 
+    /// The account's action before its room-member name is available.
+    static var you: UserText { UserText(L10n.timelineYou()) }
+
+    /// An action starts with its actor even in a continuation row, preserving the body’s rich formatting.
+    static func emote(_ body: RichDocument, sender: UserText) -> RichDocument {
+        guard case .paragraph(let words)? = body.blocks.first else {
+            return RichDocument(blocks: [.paragraph([.text(sender)])] + body.blocks)
+        }
+        return RichDocument(blocks: [.paragraph([.text(sender), .text(" ")] + words)] + body.blocks.dropFirst())
+    }
+
     /// The one-line text of a row that shows no rich document: state changes, media, calls, placeholders, gaps.
     package static func summary(of content: TimelineItemContent, context: TimelineRowContext) -> String {
         switch content {
@@ -70,7 +81,7 @@ nonisolated package enum TimelineText {
 
     /// One display decision for the gap's words, spinner and remedy.
     nonisolated enum GapState: Sendable, Equatable {
-        /// A history request is running.
+        /// History is filling automatically or a request is already running.
         case loading
         /// No connection to make the request.
         case offline
@@ -78,8 +89,6 @@ nonisolated package enum TimelineText {
         case unavailable
         /// An attempt failed but a retry is possible.
         case failed
-        /// Ready to request missing history.
-        case ready
 
         /// How the row speaks its current state.
         var words: String {
@@ -88,7 +97,6 @@ nonisolated package enum TimelineText {
             case .offline: L10n.timelineGapOffline()
             case .unavailable: L10n.timelineGapUnavailable()
             case .failed: L10n.timelineGapFailed()
-            case .ready: L10n.timelineGapLoad()
             }
         }
     }
@@ -102,7 +110,7 @@ nonisolated package enum TimelineText {
         case (_, .offline, _): .offline
         case (.failing(let failing, _), _, _) where failing == gap.gap: .failed
         case (_, _, .retrying): .failed
-        case (_, _, .idle): .ready
+        case (_, _, .idle): .loading
         }
     }
 

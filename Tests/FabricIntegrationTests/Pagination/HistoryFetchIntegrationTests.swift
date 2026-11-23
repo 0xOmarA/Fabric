@@ -96,12 +96,11 @@ struct HistoryFetchIntegrationTests {
         }
     }
 
-    /// While the app's own request waits (a visible read held at the proxy), the fetch does not even ask for a page; when
-    /// it is answered, the fetch pages. The coordinator counts the held request as the account's foreground work. The
-    /// fetch's asks are counted where it makes them, before any network wait, so a page on its way to the proxy cannot
-    /// hide one. The test waits for the proxy to hold the request, then with `quiescent()`: `idle()` would wait for the
-    /// held answer too. Fails if the fetch did not wait for the coordinator, or the coordinator did not count a visible request.
-    @Test func theAppsOwnRequestsGoFirst() async throws {
+    /// The sync does not stand behind the app's other requests (owner 2026-11-22: "only behind what the person is
+    /// looking at", which the pagination slots' priority order serves): while a visible read of the account is held at
+    /// the proxy, the sync still asks for its pages. Fails if the sync waited for every foreground request, as it did
+    /// before (it asked nothing while the read was held).
+    @Test func theSyncDoesNotWaitForTheAppsOtherRequests() async throws {
         try await HistoryFixture.with { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "Waiting")
@@ -133,13 +132,34 @@ struct HistoryFetchIntegrationTests {
             _ = try await fixture.net.proxy.release(name: "joined")
             _ = await held.value
             let stop = try await Self.finish(run, done, fixture)
-            let pagesAfter = try await fixture.fabricRequests(startingWith: "/messages")
 
             // Assert
             #expect(counted == 1)
-            #expect(asksWhileHeld == 0)
+            #expect(asksWhileHeld >= 1)
             #expect(stop == .finished)
-            #expect(pagesAfter >= 1)
+        }
+    }
+
+    /// Below the free-disk floor the sync pauses before asking anything, and the board says why. Fails if it fetched
+    /// onto a nearly full disk or the page could not tell the person.
+    @Test func belowTheDiskFloorTheSyncPauses() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            let room = try await fixture.sharedRoom(name: "Full")
+            try await fixture.bobSends(30, prefix: "d", in: room)
+            try await fixture.syncer.sync(limit: 5)
+            let board = HistorySyncBoard(readers: fixture.readers, running: true)
+            let fetch = HistoryFetch(parts: Self.parts(fixture, board: board, disk: FixedDisk(free: HistoryFetch.diskFloor - 1)))
+
+            // Act
+            let stop = try await Self.drainToEnd(fetch, fixture)
+            let requests = try await fixture.fabricRequests(startingWith: "/messages")
+            let progress = try await board.progress()
+
+            // Assert
+            #expect(stop == .paused(.diskAlmostFull))
+            #expect(requests == 0)
+            #expect(progress.state == .paused(.diskAlmostFull))
         }
     }
 
@@ -343,18 +363,200 @@ struct HistoryFetchIntegrationTests {
         }
     }
 
+    /// Three pages are in flight at once, each of another conversation, and never a fourth: with every page held at a
+    /// gate before it goes out, three pages of three rooms wait there and no fourth starts however long the pace runs;
+    /// released, all four rooms reach their start with at most three pages ever in flight. Fails if the sync sent one page
+    /// at a time (as it did before), more than three, or two of one conversation at once.
+    @Test func threePagesOfThreeConversationsAreInFlightAtOnce() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            var rooms: [RoomId] = []
+            for name in ["One", "Two", "Three", "Four"] {
+                let room = try await fixture.sharedRoom(name: name)
+                try await fixture.bobSends(300, prefix: name, in: room)
+                rooms.append(room)
+            }
+            try await fixture.syncer.sync(limit: 5)
+            let gate = TrackedStream<Void>.makeStream()
+            let flights = Shared(PageFlights())
+            let controller = fixture.controller
+            let done = Shared<HistoryFetchStop?>(nil)
+            let fetch = HistoryFetch(
+                parts: Self.parts(fixture) { demand in
+                    guard case .historyFetch(let room) = demand else {
+                        return nil
+                    }
+                    flights.withLock { $0.start(room) }
+                    var waiting = gate.stream.makeAsyncIterator()
+                    _ = await waiting.next()
+                    flights.withLock { $0.end(room) }
+                    return await controller.paginate(demand)
+                })
+
+            // Act
+            let run = fixture.time.activity.root("test.fetch") {
+                let stop = await fetch.drain()
+                done.withLock { $0 = stop }
+            }
+            for _ in 0..<20 {
+                await fixture.time.activity.quiescent()
+                await fixture.net.advance(by: .milliseconds(250), step: .milliseconds(250))
+            }
+            await fixture.time.activity.quiescent()
+            let whileHeld = flights.withLock { $0 }
+            gate.continuation.finish()
+            let stop = try await Self.finish(run, done, fixture)
+            let reach = try await Self.searched(rooms, fixture)
+            let atEnd = flights.withLock { $0 }
+
+            // Assert
+            #expect(whileHeld.now.count == 3)
+            #expect(whileHeld.started == 3)
+            #expect(atEnd.most == 3)
+            #expect(!atEnd.twoOfOneRoom)
+            #expect(stop == .finished)
+            #expect(rooms.allSatisfy { reach[$0] == .all(.roomStart) })
+        }
+    }
+
+    /// The progress board follows the sync: after sign-in every conversation is "not started" and the sync "running";
+    /// at the end every conversation is done with its beginning reached and the sync "complete". Fails if the page could
+    /// not tell started from not started, or never reported the end.
+    @Test func theProgressBoardFollowsTheSync() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            let big = try await fixture.sharedRoom(name: "Big")
+            let small = try await fixture.sharedRoom(name: "Small")
+            try await fixture.bobSends(300, prefix: "big", in: big)
+            try await fixture.bobSends(40, prefix: "small", in: small)
+            try await fixture.syncer.sync(limit: 5)
+            let board = HistorySyncBoard(readers: fixture.readers, running: true)
+            let fetch = HistoryFetch(parts: Self.parts(fixture, board: board))
+            let before = try await board.progress()
+
+            // Act
+            let stop = try await Self.drainToEnd(fetch, fixture)
+            let after = try await board.progress()
+
+            // Assert
+            #expect(before.state == .running)
+            #expect(Set(before.conversations.map(\.room)) == [big, small])
+            #expect(before.conversations.allSatisfy { $0.status == .notStarted })
+            #expect(stop == .finished)
+            #expect(after.state == .complete)
+            #expect(after.conversations.allSatisfy { $0.status == .done && $0.beginning == .reached(.roomStart) })
+            #expect(after.fractionDone == 1)
+        }
+    }
+
+    /// A conversation that fails six times in a row is "failed" on the board with the reason, and Retry clears it, wakes
+    /// the loop and pages it again at once. Fails if the failure were not shown, or Retry did nothing until the next
+    /// launch.
+    @Test func aFailedConversationIsShownAndRetryPagesItAgain() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            let room = try await fixture.sharedRoom(name: "Failing")
+            try await fixture.bobSends(30, prefix: "x", in: room)
+            try await fixture.syncer.sync(limit: 5)
+            let attempts = Shared(0)
+            let board = HistorySyncBoard(readers: fixture.readers, running: true)
+            let fetch = HistoryFetch(
+                parts: Self.parts(fixture, board: board) { _ in
+                    attempts.withLock { $0 += 1 }
+                    return .storeFailed(.busy)
+                })
+            let loop = HistoryFetchLoop(fetch: fetch, wakeups: TrackedFanOut<Void>(buffering: .bufferingNewest(1)), time: fixture.time)
+            let run = fixture.time.activity.root("historyFetch.test") {
+                try? await loop.run(liveness: LivenessReporter(loop: HistoryFetchLoop.name))
+            }
+            await fixture.net.advance(by: .seconds(2 * 3_600), step: .seconds(10))
+            _ = await fixture.time.activity.idle()
+            let failed = try await board.progress()
+            let failedAttempts = attempts.withLock { $0 }
+
+            // Act
+            board.retry(room)
+            _ = await fixture.time.activity.idle()
+            let retried = attempts.withLock { $0 }
+            run.cancel()
+            await run.value
+
+            // Assert
+            #expect(failedAttempts == HistoryFetch.failureLimit)
+            #expect(failed.conversations.first?.status == .failed(.storage))
+            #expect(failed.state == .complete)
+            #expect(retried == HistoryFetch.failureLimit + 1)
+        }
+    }
+
+    /// People: once every conversation has its recent messages, the sync asks for the whole member list of conversations
+    /// whose list is partial (marked so here, as a lazily loaded large room's is), at most two at a time, and never before
+    /// the recent pages (five rooms, so some pages start after others ended); a room asked is not asked again, and the
+    /// next rooms follow once the first asks are no longer new. Fails if members were asked before the recent tier ended,
+    /// more than two at once, or a room twice.
+    @Test func memberListsFollowTheRecentPagesTwoAtATime() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            var rooms: [RoomId] = []
+            for name in ["People One", "People Two", "People Three", "People Four", "People Five"] {
+                let room = try await fixture.sharedRoom(name: name)
+                try await fixture.bobSends(30, prefix: name, in: room)
+                rooms.append(room)
+            }
+            try await fixture.syncer.sync(limit: 5)
+            let marked = rooms
+            try await fixture.write { txn throws(StoreFailure) in
+                for room in marked {
+                    if case .interned(let nid) = try txn.lookup(room) {
+                        try txn.execute(PartialMembersWrite.mark, nid, effect: .bookkeeping)
+                    }
+                }
+            }
+            let partial = try await fixture.read { snapshot throws(StoreFailure) in try HistoryMemberPlan.read(in: snapshot) }.partial
+            let log = Shared<[String]>([])
+            let controller = fixture.controller
+            let fetch = HistoryFetch(
+                parts: Self.parts(
+                    fixture,
+                    paging: { demand in
+                        if case .historyFetch(let room) = demand {
+                            log.withLock { $0.append("page \(room.rawValue)") }
+                        }
+                        return await controller.paginate(demand)
+                    },
+                    loadMembers: { room in log.withLock { $0.append("members \(room.rawValue)") } }))
+
+            // Act
+            _ = try await Self.drainToEnd(fetch, fixture)
+            let first = log.withLock { $0 }
+            await fixture.net.advance(by: .seconds(6), step: .seconds(1))
+            _ = try await Self.drainToEnd(fetch, fixture)
+            let second = log.withLock { $0 }
+            let firstMembers = first.filter { $0.hasPrefix("members ") }
+            let lastPage = first.lastIndex { $0.hasPrefix("page ") } ?? -1
+            let firstAsk = first.firstIndex { $0.hasPrefix("members ") } ?? -1
+            let allMembers = second.filter { $0.hasPrefix("members ") }
+
+            // Assert
+            #expect(Set(partial) == Set(rooms))
+            #expect(firstMembers.count == 2, "\(first)")
+            #expect(firstAsk > lastPage, "\(first)")
+            #expect(allMembers.count == 4 && Set(allMembers).count == 4, "\(second)")
+        }
+    }
+
     // MARK: - Support
 
-    /// The fetch's parts over the fixture: its readers, the controller (or `paging`), the coordinator's quiet signal, a
-    /// Mac on mains, the manual clocks, a server time three days after the epoch.
-    static func parts(_ fixture: HistoryFixture, paging: (@Sendable (PaginationDemand) async -> PaginationResult?)? = nil) -> HistoryFetchParts {
+    /// The fetch's parts over the fixture: its readers, the controller (or `paging`), a Mac on mains, a disk (unknown free
+    /// space unless given), the manual clocks.
+    static func parts(
+        _ fixture: HistoryFixture, board: HistorySyncBoard? = nil, disk: any HistoryFetchDisk = FixedDisk(free: nil),
+        paging: (@Sendable (PaginationDemand) async -> PaginationResult?)? = nil, loadMembers: (@Sendable (RoomId) async -> Void)? = nil
+    ) -> HistoryFetchParts {
         let controller = fixture.controller
-        let coordinator = fixture.net.coordinator
-        let scope = fixture.net.scope
         return HistoryFetchParts(
-            readers: fixture.readers, paging: paging ?? { await controller.paginate($0) },
-            quiet: { await coordinator.untilForegroundQuiet(scope) },
-            power: MainsPower(), time: fixture.time, serverNow: { ServerInstant(milliseconds: 3 * 86_400_000) })
+            readers: fixture.readers, paging: paging ?? { await controller.paginate($0) }, power: MainsPower(), disk: disk, time: fixture.time,
+            board: board, loadMembers: loadMembers)
     }
 
     /// Runs `fetch.drain()` as a tracked root, moving the clocks a page's pace at a time until it returns.
@@ -405,6 +607,34 @@ struct HistoryFetchIntegrationTests {
     }
 }
 
+/// The pages a test's gate holds: which rooms are in flight now, how many started, the most at once, and whether one
+/// room ever had two at once.
+struct PageFlights: Sendable {
+    /// Rooms in flight now (a room appears twice if it had two pages at once).
+    var now: [RoomId] = []
+    /// Pages started.
+    var started = 0
+    /// The most in flight at once.
+    var most = 0
+    /// Whether a room had two pages in flight at once.
+    var twoOfOneRoom = false
+
+    /// A page of `room` starts.
+    mutating func start(_ room: RoomId) {
+        twoOfOneRoom = twoOfOneRoom || now.contains(room)
+        now.append(room)
+        started += 1
+        most = max(most, now.count)
+    }
+
+    /// A page of `room` passed the gate.
+    mutating func end(_ room: RoomId) {
+        if let index = now.firstIndex(of: room) {
+            now.remove(at: index)
+        }
+    }
+}
+
 /// A value the test and the fetch's closures share.
 final class Shared<Value: Sendable>: Sendable {
     /// The value.
@@ -418,6 +648,17 @@ final class Shared<Value: Sendable>: Sendable {
     /// Runs `body` on the value under the lock.
     func withLock<Result: Sendable>(_ body: (inout Value) -> Result) -> Result {
         value.withLock { body(&$0) }
+    }
+}
+
+/// A disk with this much free space (nil: not readable).
+struct FixedDisk: HistoryFetchDisk {
+    /// The free bytes.
+    let free: Int64?
+
+    /// The free bytes.
+    func freeBytes() -> Int64? {
+        free
     }
 }
 
@@ -446,6 +687,21 @@ private enum EvictionGapWrite: StoreStatement {
     var sql: StaticString {
         "UPDATE timeline_gap SET cause = 6 WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1)"
     }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Marks a room's member list partial, not loaded yet (`member_coverage` 1, `UnknownReason.notYetLoaded`), as a lazily
+/// loaded large room's is after its first sync.
+private enum PartialMembersWrite: StoreStatement {
+    /// The update.
+    case mark
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }

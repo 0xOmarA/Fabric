@@ -18,18 +18,22 @@ package struct FormSheet<Content: View, Footer: View>: View {
     private let close: () -> Void
     /// The name and help of the dialog's close control.
     private let closeLabel: String
+    /// Commands for the current sheet controls.
+    private let shortcuts: [SheetShortcutAction]
     /// The sheet content for the current state.
     private let content: Content
     /// The actions in reading order.
     private let footer: Footer
     /// The appearance override used by Settings and its offscreen renders.
     @Environment(\.fabricContrast) private var contrast
+    /// Light or dark, for the width of the sheet's rim.
+    @Environment(\.colorScheme) private var scheme
 
     /// Supplies the content and allowed actions to a fitted sheet.
     package init(
         _ title: String, size: SheetShellSize = .standard, leading: AnyView? = nil, closeLabel: String = "Close",
         allowsClose: Bool = true, bodyFit: SheetBodyFit = .fitted, close: @escaping () -> Void,
-        @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
+        shortcuts: [SheetShortcutAction] = [], @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
     ) {
         self.title = title
         self.size = size
@@ -38,6 +42,7 @@ package struct FormSheet<Content: View, Footer: View>: View {
         self.allowsClose = allowsClose
         self.bodyFit = bodyFit
         self.close = close
+        self.shortcuts = shortcuts
         self.content = content()
         self.footer = footer()
     }
@@ -60,7 +65,11 @@ package struct FormSheet<Content: View, Footer: View>: View {
         } footer: {
             footer
         }
+        .sheetEdge(colour(.cardRim), width: scheme == .dark ? 1 : 0.5)
         .interactiveDismissDisabled(!allowsClose)
+        .background {
+            if !shortcuts.isEmpty { FormSheetShortcutHost(actions: shortcuts).frame(width: 0, height: 0) }
+        }
     }
 
     /// Resolves the dialog's existing colour roles at its display contrast.

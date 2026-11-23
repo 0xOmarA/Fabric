@@ -177,7 +177,7 @@ struct CorpusSceneRenders {
         // Assert
         #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in run.value {
-            let line = SidebarLook.footerLines(in: output.sidecar).first?.text ?? HealthLine.catchingUp(.serverPreparing).text
+            let line = SidebarLook.footerLines(in: output.sidecar).first(where: \.spinner)?.text ?? HealthLine.catchingUp(.serverPreparing).text
             let problems = Self.drawn([line], in: output) + SidebarLook.catchUpProblems(in: output.sidecar)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
         }

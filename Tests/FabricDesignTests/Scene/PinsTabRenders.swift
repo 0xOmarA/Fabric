@@ -120,8 +120,10 @@ struct PinsTabRenders {
             let views = output.sidecar.views
             let cards = views.filter { $0.className.hasSuffix(".PinCardView") }.sorted { $0.frame.y < $1.frame.y }
             #expect(cards.count == 3, "\(output.sidecar.render)")
-            let skeletons = views.filter { $0.className.hasSuffix(".SkeletonView") }
-            let skeletonCards = cards.filter { card in skeletons.contains { $0.parent == card.id } }.map(\.id)
+            let tree = SidecarTree(output.sidecar)
+            let skeletonCards = cards.filter { card in
+                tree.descendants(of: card).contains { $0.className.hasSuffix(".SkeletonView") && $0.visibility == .shown }
+            }.map(\.id)
             #expect(skeletonCards == cards.dropFirst().prefix(1).map(\.id), "\(output.sidecar.render): \(skeletonCards)")
             let tops = Self.pinnedWords.map { words in
                 views.first { view in view.textRuns.contains { $0.text.contains(words) } }?.frame.y

@@ -4679,25 +4679,36 @@ has no main timeline. Four index seeks per room (the main sequence, its newest g
 key), whatever the room's history; the joins are `CROSS JOIN` because SQLite's own plan walked every item above the
 gap.
 
-The history fetch (FabricRuntime `HistoryFetch`, `HistoryFetchLoop`; `docs/research/search-coverage.md` 2.2) is off in
-every production build (`HistoryFetchChoice.shipped`, read once at launch into `RuntimeEnvironment.historyFetch`; a
-suite bundle reads `FABRIC_SUITE_HISTORY_FETCH`), and with it off the app's owner starts no fetch task and no timer. On,
+The history fetch (FabricRuntime `HistoryFetch`, `HistoryFetchLoop`; `docs/research/search-coverage.md` 2.2) is on in
+every production build (`HistoryFetchChoice.shipped`, the owner's order of 2026-11-22, read once at launch into
+`RuntimeEnvironment.historyFetch`); a suite bundle and a test's environment keep it off (`HistoryFetchChoice.suiteDefault`)
+unless they turn it on (a suite bundle reads `FABRIC_SUITE_HISTORY_FETCH`), and with it off the app's owner starts no
+fetch task and no timer. On,
 it pages every joined room's main timeline back to its start or visibility limit, in the app only, through the lease's own
 `PaginationController` (`PaginationDemand.historyFetch(room)`: one page of 250 events into the newest gap of main at
 request priority `maintenance`, purpose `searchBackfill`), so each page is placed, decrypted and indexed as a scroll's
 page is. It keeps nothing on disk: its plan is the stored gaps (`HistoryFetchCandidates`: joined rooms whose newest main gap
 is neither `unavailable` nor left by eviction, whose events were stored once and stay searchable through `search_kept`),
-so it resumes after a quit or a crash at the next uncommitted page. Order
-(`HistoryFetchOrder`): rooms asked for first, then age bands of 30 days, 180 days and two years (every room to a band's
-horizon before any goes further), by the newest opening (`room_opened`) within a band, and beyond the last band the
-room covered least far back first. One request at a time; before each page it waits until none of the account's own
-requests of priority `visible` or `userInitiated`, nor a `/sync` waiting at admission, is in the coordinator
-(`RequestCoordinator.untilForegroundQuiet`); at most four page starts a second on mains, two on battery or an
-unknown source, none in Low Power Mode or on a battery below half (`HistoryFetchPace`; the app's reading,
-`SystemHistoryFetchPower`, knows only Low Power Mode until a target may import IOKit, so it runs at two a second); a 429 holds the page at admission for the server's whole
-`retry_after` (`RateLimitGate`). A failed page backs its room off 30 s, doubling to an hour, and after six failures in a
-row the room waits for the next launch. The loop wakes on every commit and network recovery (the drain's wakeups);
-once no room has a gap it may page, it holds no timer.
+so it resumes after a quit or a crash at the next uncommitted page. Order (`HistoryFetchOrder`, the owner's of
+2026-11-22: newest first): rooms asked for first (Retry, a gap on screen); then every room of which only what `/sync`
+brought is stored gets its newest page before any room gets an older one (the room opened most recently first, then
+direct rooms, then the latest activity); then older pages newest first across rooms (the room whose history with
+nothing missing reaches the newest point in time next). Spaces are left out. Up to three pages in flight at once, each of
+another room (`HistoryFetch.inFlightLimit`; the pagination class's fourth slot stays free, and its priority order serves
+the window's `visible` pages first); it does not wait for the app's other requests. At most ten page starts a second on
+mains, five on battery or an unknown source, none in Low Power Mode or on a battery below half (`HistoryFetchPace`; the
+app's reading, `SystemHistoryFetchPower`, knows only Low Power Mode until a target may import IOKit, so it runs at five a
+second), none below 5 GB free on the account's volume (`HistoryFetch.diskFloor`, `SystemHistoryFetchDisk`); a 429 holds
+the page at admission for the server's whole `retry_after` (`RateLimitGate`). A failed page backs its room off 30 s,
+doubling to an hour, and after six failures in a row the room waits for the next launch or a Retry. Its live state
+(asked rooms, failures, pages in flight, running, paused and why, complete) is the account runtime's `HistorySyncBoard`
+(`AccountRuntime.historySync`), which with the store gives `HistorySyncProgress` (`HistorySyncProgressReading`: per room
+the messages stored, whether the beginning is reached, how far back it is covered, an estimate of what is left, and done,
+in progress with a share, not started or failed). Once no room waits for its recent page, it asks for the whole member
+list of every joined room whose list is partial (`sync.loadMembers` through the account's commands, the member list's
+own command; most recently active first; at most two live, a room not asked again for two minutes;
+`HistoryMemberPlan`), so the people of every conversation are on the device. The loop wakes on every commit and network
+recovery (the drain's wakeups) and on every Retry or ask of the board; once no room has a gap it may page, it holds no timer.
 
 The table below is the code as built today: the interim of 2026-11-16 (the owner's two reports fixed with the engine
 as it is), which holds until the new engine replaces it with 14.5.0's meaning.

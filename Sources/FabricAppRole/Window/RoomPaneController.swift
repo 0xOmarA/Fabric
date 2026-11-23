@@ -97,6 +97,8 @@ package final class RoomPaneController: NSViewController {
     package var showSource: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Report… on a row: the window's report form for the event.
     package var reportEvent: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Mark Unread from Here on a message of the conversation's timeline.
+    package var markUnreadFrom: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Asks for consent before sending a message that was held and then kept unencrypted.
@@ -228,11 +230,18 @@ package final class RoomPaneController: NSViewController {
             guard let self, let key = self.timeline.model?.key else {
                 return
             }
-            self.conversations.closeUnverifiedDevicesLine(of: key.room, account: key.account, covering: covered)
+            if covered.contains(ComposerTrustCopy.thisMacCover) {
+                self.conversations.closeThisMacLine(account: key.account)
+            } else {
+                self.conversations.closeUnverifiedDevicesLine(of: key.room, account: key.account, covering: covered)
+            }
             self.composerSurface.showTrust(self.shownTrust(self.timeline.model?.trust?.state ?? .quiet, in: key))
         }
         composerSurface.showPeople = { [weak self] people in
             self?.showUnverifiedPeople(people)
+        }
+        composerSurface.verifyThisMac = { [weak self] in
+            self?.openUnreadableFix(.verifyThisMac)
         }
         composerSurface.heightChanged = { [weak self] in
             self?.viewIfLoaded?.needsLayout = true
@@ -305,6 +314,7 @@ package final class RoomPaneController: NSViewController {
     /// kept for it: the account can no longer send there, so a save could only fail.
     package func showStanding(_ standing: PaneStanding) {
         self.standing = standing
+        timeline.expectsArrivals = standing == .composer
         let showsBar: Bool
         switch standing {
         case .composer:
@@ -562,7 +572,8 @@ extension RoomPaneController: TimelineActionHandling {
         case .viewReactions:
             // The timeline shows the list itself (`TimelineViewController.showReactions`); nothing reaches the app.
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails,
+            .markUnreadFromHere:
             break
         }
         guard let event = item.shownEvent else {
@@ -613,6 +624,12 @@ extension RoomPaneController: TimelineActionHandling {
             showSource(event, timeline)
         case .report:
             reportEvent(event, timeline)
+        case .markUnreadFromHere:
+            // The conversation's own line: a thread's rows never offer it (`TimelineRowAction.available`).
+            guard timeline.thread == .main else {
+                return
+            }
+            markUnreadFrom(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
             .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions, .pollDetails:
@@ -651,8 +668,14 @@ extension RoomPaneController: TimelineActionHandling {
     /// What the composer says of `state` in the conversation of `key`: the line about devices their owners have not
     /// verified stays closed while every such device is one it covered when the person closed it (DESIGN 3.11.8); a
     /// changed identity and devices Fabric could not get are said as they are.
-    private func shownTrust(_ state: ConversationTrust, in key: TimelineKey) -> ConversationTrust {
-        guard state.changed.isEmpty, state.unreadDevices.isEmpty, !state.unsigned.isEmpty else {
+    private func shownTrust(_ shown: ConversationTrust, in key: TimelineKey) -> ConversationTrust {
+        var state = shown
+        if state.thisMacUnverified, conversations.thisMacLineClosed(account: key.account) {
+            state = ConversationTrust(
+                changed: state.changed, unsigned: state.unsigned, unreadDevices: state.unreadDevices, unverifiedPeople: state.unverifiedPeople,
+                wronglyListed: state.wronglyListed)
+        }
+        guard state.changed.isEmpty, !state.thisMacUnverified, state.unreadDevices.isEmpty, !state.unsigned.isEmpty else {
             return state
         }
         let closed = conversations.closedUnverifiedDevices(of: key.room, account: key.account)
@@ -728,7 +751,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
             .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll,
-            .viewReactions, .pollDetails:
+            .viewReactions, .pollDetails, .markUnreadFromHere:
             break
         }
     }
@@ -806,7 +829,7 @@ extension RoomPaneController: TimelineActionHandling {
 
     /// Shows `editor` in its message's row and follows it until it ends; whether the row is shown.
     private func install(_ editor: InlineEditor) -> Bool {
-        guard timeline.showInlineEditor(editor.view, for: editor.message.event) else {
+        guard timeline.showInlineEditor(editor.view, for: editor.message.event, from: composerSurface) else {
             return false
         }
         inlineEditor = editor
@@ -837,7 +860,7 @@ extension RoomPaneController: TimelineActionHandling {
         }
         inlineEditor = nil
         editor.close()
-        timeline.hideInlineEditor()
+        timeline.hideInlineEditor(toward: composerSurface)
     }
 
     /// The edit leaves with its room: kept when it holds typed changes, ended otherwise.

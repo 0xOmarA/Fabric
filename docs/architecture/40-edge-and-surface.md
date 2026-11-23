@@ -236,7 +236,7 @@ package enum TimeoutProfile: Sendable, Hashable {
     /// health a repeat is a long poll like any other (1.3.7).
     case longPoll(serverTimeout: Duration, attempt: Int)
     /// A request that makes the server compute a large response (`/sync` with `timeout=0`, the skeleton,
-    /// bootstrap chunks, `GET /state` of a large room): first-byte deadline 120 s × 2^attempt, capped at
+    /// bootstrap chunks, `GET /state` of a large room, a history page `/messages`): first-byte deadline 120 s × 2^attempt, capped at
     /// 15 minutes, where `attempt` counts consecutive first-byte timeouts of the same request kind and resets
     /// on any success; idle 60 s after the first byte; no total limit while bytes flow.
     case computed(attempt: Int)
@@ -4031,8 +4031,9 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   through rows that draw nothing), and asks while it draws no row at all. A gap row names its kind (`HistoryGap`: a room gap or a thread
   gap, whose rowids are separate), and the kind picks the demand: `visibleGap`
   for a room gap, `threadGap` for a thread view's gap, filled through
-  `/relations` (DC 7.4, 8.5). Gap rows show "Load missing messages" with progress; offline they
-  show "Offline", and because DC's request waits at the coordinator's gate, an
+  `/relations` (DC 7.4, 8.5). Gap rows show "Loading messages…" with a spinner and no button, because
+  the window pages a gap near what is shown and the history sync pages every conversation's gaps by themselves (owner
+  2026-11-22); only a gap whose request failed offers "Couldn't load messages. Try again"; offline they show "Offline", and because DC's request waits at the coordinator's gate, an
   offline scroll issues no requests (C75 test).
 - Media prefetch: visible ± 2 screens; interest released beyond 4 screens.
 - Text: `MessageTextView` draws `PreparedText` with `CTLineDraw`, hit-tests,
