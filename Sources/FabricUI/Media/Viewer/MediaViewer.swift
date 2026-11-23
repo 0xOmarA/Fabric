@@ -436,12 +436,7 @@ package final class MediaViewer {
             moveFocus(direction)
             return true
         }
-        if MenuModifiers(event.modifierFlags).isEmpty, event.charactersIgnoringModifiers == " ",
-            let button = window?.firstResponder as? NSButton, button.isDescendant(of: view)
-        {
-            button.keyDown(with: event)
-            return true
-        }
+        if focusedButtonTakesSpace(event) { return false }
         if shortcuts.handle(event, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false) == .handled {
             return true
         }
@@ -458,6 +453,13 @@ package final class MediaViewer {
         if !MenuModifiers(event.modifierFlags).isEmpty { return false }
         let characters = event.charactersIgnoringModifiers
         return characters != "\t" && characters != "\u{19}"
+    }
+
+    /// Leaves an unmodified Space to the viewer button holding native keyboard focus.
+    func focusedButtonTakesSpace(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, MenuModifiers(event.modifierFlags).isEmpty,
+              event.charactersIgnoringModifiers == " ", let button = window?.firstResponder as? NSButton else { return false }
+        return button.isDescendant(of: view)
     }
 
     /// Keeps Tab and Shift-Tab within the visible and enabled viewer controls.
