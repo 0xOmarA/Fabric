@@ -91,7 +91,8 @@ package final class ProfileCardController: NSViewController {
     override package func loadView() {
         var buttons: [ProfileCardButton] = []
         if content.offersMessage {
-            let message = ProfileCardButton(title: L10n.detailsMessage(), glyph: DetailsGlyphs.roundBubble(), command: .message)
+            // Message is the card's primary action, filled, and View Profile the plain one beside it (C-431).
+            let message = ProfileCardButton(title: L10n.detailsMessage(), glyph: DetailsGlyphs.roundBubble(), command: .message, primary: true)
             // Its label stays its title, so Voice Control's "Click Message" finds it (DESIGN.md 3.32.3); whom it
             // messages is its help.
             message.setVoiceOverHelp(L10n.detailsMessagePerson(name: UserText(content.name)))
@@ -158,15 +159,21 @@ package final class ProfileCardButton: PillAction, PointerHoverable {
     /// The cursor while the native control can be reached.
     package let pointerHand = PointerHand()
 
-    /// Centres the title and optional glyph in the measured footer slot.
-    init(title: String, glyph image: NSImage?, command: ProfileCardCommand) {
+    /// Whether this is the card's filled primary action (Message), drawn in the primary fill with its ink.
+    package let isPrimary: Bool
+
+    /// Centres the title and optional glyph in the measured footer slot; a `primary` action is filled, the others outlined.
+    init(title: String, glyph image: NSImage?, command: ProfileCardCommand, primary: Bool = false) {
         self.command = command
+        isPrimary = primary
         let edge = InsideEdgeLayer()
         super.init(
             placement: .profilePopover, words: detailsLabel(title, font: DetailsType.link),
-            height: ProfilePopoverMetrics.actionHeight, radius: PillActionMetrics.compactRadius, outlined: true, edge: edge,
+            height: ProfilePopoverMetrics.actionHeight, radius: PillActionMetrics.compactRadius, outlined: !primary, edge: edge,
             placeEdge: { rect, radius, width, colour in edge.place(in: rect, radius: radius, width: width, colour: colour) },
-            palette: { native, state, enabled in DetailsPillButton.colours(in: native, state: state, enabled: enabled, symbol: .bodyText, outlined: true) })
+            palette: { native, state, enabled in
+                DetailsPillButton.colours(in: native, state: state, enabled: enabled, symbol: .bodyText, outlined: !primary, primary: primary)
+            })
         showPill(title: title, image: image, width: image?.size.width ?? 0, menuImage: nil)
         setVoiceOverLabel(title)
         pointerHover.install(on: self)

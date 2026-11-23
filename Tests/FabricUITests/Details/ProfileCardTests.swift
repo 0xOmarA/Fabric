@@ -17,6 +17,21 @@ struct ProfileCardTests {
         return ProfileCardController(content: content) { _ in }
     }
 
+    /// Message is the card's filled primary action and View Profile the plain outlined one (C-431: both were outlined,
+    /// with no primary).
+    @Test func messageIsTheCardsPrimaryAction() throws {
+        // Arrange
+        let card = Self.card()
+        _ = card.view
+
+        // Act
+        let message = try #require(card.buttons.first { $0.command == .message })
+        let profile = try #require(card.buttons.first { $0.command == .viewProfile })
+
+        // Assert
+        #expect(message.isPrimary && !profile.isPrimary)
+    }
+
     /// 340 pt wide; the 72 pt photo 16 pt in; the name in 15 pt and the user ID in 12 pt beside it; two 28 pt buttons
     /// 148 pt wide, 18 pt in and 8 pt apart, titled in 13 pt; 16 pt under them.
     @Test func cardTakesSlacksCurrentSizes() throws {
