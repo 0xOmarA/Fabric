@@ -13,7 +13,7 @@ struct RailLabelTargetTests {
     @Test func aTabsLabelIsPartOfItsTilesClickAndHover() throws {
         // Arrange
         let rail = RailView()
-        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 72, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 72, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = rail
         rail.layoutSubtreeIfNeeded()

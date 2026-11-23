@@ -166,7 +166,7 @@ enum CenteredTextProbe {
     /// An offscreen window holding `view` at `size` in `appearance`, as a window on screen would, so a field editor made
     /// when the field takes the keyboard resolves its colours in that appearance.
     static func hosting(_ view: NSView, size: CGSize, appearance: ComponentGalleryAppearance) -> NSWindow {
-        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: .borderless, backing: .buffered, defer: true)
         window.appearance = NSAppearance(named: appearance.appearance)
         window.isReleasedWhenClosed = false
         window.contentView = NSView(frame: CGRect(origin: .zero, size: size))
@@ -195,13 +195,37 @@ enum CenteredTextProbe {
             return nil
         }
         editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
-        let onScreen = unsafe editor.firstRect(forCharacterRange: editor.selectedRange(), actualRange: nil)
-        guard onScreen.height > 0 else {
+        editor.updateInsertionPointStateAndRestartTimer(true)
+        editor.layoutSubtreeIfNeeded()
+        // The caret AppKit shows is a view of its own inside the editor (`NSTextInsertionIndicator`, macOS 14 and
+        // later), whichever text system the editor runs on; its frame is the drawn caret.
+        if let indicator = editor.subviews.first(where: { $0 is NSTextInsertionIndicator }), !indicator.isHidden, indicator.frame.height > 0 {
+            return topDown(view.convert(indicator.frame, from: editor), in: view)
+        }
+        var caret = CGRect.null
+        if let layout = editor.textLayoutManager, let range = layout.textSelections.first?.textRanges.first {
+            layout.ensureLayout(for: layout.documentRange)
+            layout.enumerateTextSegments(in: range, type: .standard, options: []) { _, frame, _, _ in
+                caret = frame
+                return false
+            }
+        }
+        if caret.isNull || caret.height == 0 {
+            // An editor on TextKit 1 (the secure field's, the toolbar's token editor): the line its insertion point
+            // stands on, as it tells an input method (`CaretIsland`).
+            let onScreen = CaretIsland.insertionLine(of: editor)
+            if onScreen.height > 0 {
+                return topDown(view.convert(window.convertFromScreen(onScreen), from: nil), in: view)
+            }
+        }
+        guard !caret.isNull, caret.height > 0 else {
             return nil
         }
-        let inWindow = window.convertFromScreen(onScreen)
-        return topDown(view.convert(inWindow, from: nil), in: view)
+        let origin = editor.textContainerOrigin
+        let inEditor = caret.offsetBy(dx: origin.x, dy: origin.y)
+        return topDown(view.convert(inEditor, from: editor), in: view)
     }
+
 
     /// Makes every text `view` and its descendants draw transparent, keeping each font and so every layout.
     static func hideText(in view: NSView) {

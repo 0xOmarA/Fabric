@@ -61,18 +61,36 @@ def u1122(t: Row) -> None:
     name = f"Design review {secrets.token_hex(2)}"
     steps.open_room(t, app, alice, bob, name)
     keep(t, app, "rail-and-sidebar")
-    try:
-        app.hover("role=AXStaticText;exact=DMs")
-        keep(t, app, "rail-hover-label")
-    except Exception as failure:  # the in-app driver has no hover; the picture is then left out
-        t.note(f"no hover picture: {failure}")
+    dms = "role=AXRadioButton;label=DMs"
+    tile = t.wait("the DMs tab in the rail", lambda: app.find(role="AXRadioButton", label="DMs"), 20)
+    width, height = float(tile["frame"][2]), float(tile["frame"][3])
+    under = (width / 2, height + 10)
+    app.hover(dms, at=under)
+    keep(t, app, "rail-hover-label")
+    app.click(dms, at=under)
+    t.wait("DMs chosen by a real click on its label", lambda: str((app.find(role="AXRadioButton", label="DMs") or {}).get("value")) == "1", 10)
+    t.note(f"a real click {under[1] - height:.0f} pt under the DMs tile, on its label, chose DMs")
+    keep(t, app, "rail-dms-chosen-by-label")
+    app.click("role=AXRadioButton;label=Home")
+    t.wait("Home chosen again", lambda: str((app.find(role="AXRadioButton", label="Home") or {}).get("value")) == "1", 10)
 
     cell = t.wait("the room in the Home list", lambda: rows_owner_1117.sidebar_cell(app, name), 30)
     query = f"path={cell['path']}"
     shown = row_input(app, query, "swipe", "-240")
     t.note(f"swipe actions {[(b['title'], b['frame']) for b in shown['buttons']]} in the row {shown['row']}")
     keep(t, app, "swipe-actions")
-    row_input(app, query, "swipe", "240")
+    room = t.room
+    app.click("role=AXButton;exact=Hide Alerts")
+
+    def muted() -> bool:
+        rules = alice.call("GET", "/_matrix/client/v3/pushrules/global/")
+        return any(rule.get("rule_id") == room for group in ("override", "room") for rule in rules.get(group, [])
+                   if rule.get("enabled") and rule.get("actions") in ([], ["dont_notify"]))
+
+    t.wait("the server's muted room rule after a real click on Hide Alerts", muted, 30)
+    t.note("a real click on the swipe action Hide Alerts muted the room on the server")
+    if row_input(app, query, "inspect")["buttons"]:
+        row_input(app, query, "swipe", "240")
 
     app.menu("File/New Message")
     t.wait("the New Message pane", lambda: next(
