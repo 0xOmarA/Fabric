@@ -179,6 +179,9 @@ extension SyncEngine {
             do {
                 let commit = Signposts.begin(.syncCommit)
                 defer { commit.end() }
+                // The live stream goes before queued history pages (`WriteUrgency`).
+                let urgent = parts.writer.urgency.begin()
+                defer { urgent.end() }
                 let committed = try await parts.writer.write(
                     .syncBatch(response.trace, response.kind, unit.batchSegment, position: digest), context: parts.context(receivedAt: receivedAt)
                 ) { txn throws(StoreFailure) in
