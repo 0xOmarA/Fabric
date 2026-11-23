@@ -38,6 +38,9 @@ struct SearchEscapeTranscriptTests {
         let search = try #require(controller.search)
         let target = try EventId("$m\(resultRoom)-20:fabric.test")
         await open.scene.settle { search.page.cards.contains { $0.result.record.event == target } }
+        #expect(
+            search.page.cards.contains { $0.result.record.event == target },
+            "\(search.page.cards.map(\.result.record.event.rawValue)) for \(search.page.model.text.text), state \(search.page.model.state)")
         if popover {
             let chip = try #require(search.page.chips.first { $0.role == .in })
             search.page.openFacet(.conversations, under: chip)
