@@ -26,8 +26,8 @@ frames, in screen points:
   bottom (flipped up near the window's foot).
 What it cannot see: pixels other than those fades (a frame says where a view is, not what is drawn over it), and cards
 in windows of their own (the composer's suggestion panel, the composer's emoji popover, system menus), which macOS
-places. With K23_PICTURES set to a folder it also saves the window there after each menu opens (screencapture of the
-copy's own window, no front needed), and with K23_APPEARANCE=light the copy runs in the light appearance.
+places. With K23_PICTURES set to a folder it also saves the window there after each menu opens (the window as the copy
+draws itself, no screen capture), and with K23_APPEARANCE=light the copy runs in the light appearance.
 
     scripts/acceptance.sh --only K23 --instance <n>
 """
@@ -230,20 +230,16 @@ def sign_problems(app: kit.App, card_path: str, what: str, more: str, name: str)
 
 
 PICTURES = os.environ.get("K23_PICTURES", "")
-WINDOW_ID = Path(__file__).resolve().parents[2] / ".build" / "message-walk" / "window_id"
 
 
 def capture(t: Row, app: kit.App, name: str) -> None:
-    """With K23_PICTURES set, the copy's own window as it is drawn now, saved there as `name`.png (screencapture -l)."""
+    """With K23_PICTURES set, the copy's window as it draws itself now (`App.in_app_picture`: no screen capture, no
+    front), saved there as `name`.png."""
     if not PICTURES:
         return
-    tool = Path(os.environ.get("K23_WINDOW_ID", str(WINDOW_ID)))
-    number = subprocess.run([str(tool), str(app.pid)], capture_output=True, text=True).stdout.strip() if tool.is_file() else ""
-    if not number:
-        t.note(f"{name}: no window of the copy to capture")
-        return
+    answer = app.in_app_picture(f"k23-{name}", f"the window for {name}")
     target = Path(PICTURES) / f"{name}.png"
-    subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-l", number, str(target)], check=False)
+    subprocess.run(["/usr/bin/sips", "-s", "format", "png", str(answer["path"]), "--out", str(target)], capture_output=True, check=False)
     t.note(f"picture {target}")
 
 
