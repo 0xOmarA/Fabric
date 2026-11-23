@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricPlatform
 import FabricPresentation
 import FabricTestTime
 import SwiftUI
@@ -21,9 +22,17 @@ struct SessionsEmptyListTests {
 
         // Act
         let host = NSHostingView(rootView: SessionsView(model: model, open: { _ in }))
-        host.frame = CGRect(x: 0, y: 0, width: 520, height: 400)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
         host.layoutSubtreeIfNeeded()
+        // SwiftUI builds its accessibility tree once an assistive client is known to read it, as VoiceOver tells an app.
+        SuiteDriverCommands.announced = false
+        _ = await withCheckedContinuation { (done: CheckedContinuation<Int, Never>) in
+            SuiteDriverCommands.prepare(NSApplication.shared) { done.resume(returning: $0) }
+        }
         let labels = Self.labels(under: host)
+        window.close()
 
         // Assert
         #expect(labels.contains(SessionsCopy.noSessions), "\(labels)")
