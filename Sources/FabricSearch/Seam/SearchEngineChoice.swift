@@ -5,11 +5,12 @@ package import Foundation
 /// agent's launch options and by the test host, into `RuntimeEnvironment.search`; nothing else reads it, so the window
 /// and the tool for programs never ask different engines.
 ///
-/// The app and its background process read the same Advanced preference when they launch. A suite bundle can
-/// override it with `variable`, which the agent's launchd job also receives.
+/// The person never chooses it: the app and its background process launch with `shipped`, and drop a choice an earlier
+/// build saved from its Advanced setting (the owner's report 7 of 2026-11-22: "Earlier search should not be an option
+/// to users"). Only a suite bundle can override it, with `variable`, which the agent's launchd job also receives.
 ///
 /// ```swift
-/// let choice = SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable]) ?? .preference(in: defaults)
+/// let choice = SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable]) ?? .launchChoice(clearing: defaults)
 /// ```
 package enum SearchEngineChoice: String, Sendable, Hashable, CaseIterable {
     /// Today's blind index (`Sources/FabricSearch/Query`, `Index`, `Tokens`).
@@ -20,17 +21,14 @@ package enum SearchEngineChoice: String, Sendable, Hashable, CaseIterable {
     /// The launch choice when no preference is stored.
     package static let shipped = SearchEngineChoice.searchFile
 
-    /// The key in the bundle's user defaults.
+    /// The key an earlier build kept the person's choice under in the bundle's user defaults.
     private static let preferenceKey = "FabricSearchEngine"
 
-    /// The Advanced setting, or the shipped choice when the stored value is missing or unknown.
-    package static func preference(in defaults: UserDefaults) -> SearchEngineChoice {
-        defaults.string(forKey: preferenceKey).flatMap(SearchEngineChoice.init(rawValue:)) ?? .shipped
-    }
-
-    /// Keeps the Advanced setting for the next launch.
-    package func savePreference(in defaults: UserDefaults) {
-        defaults.set(rawValue, forKey: Self.preferenceKey)
+    /// The choice a launch takes: always `shipped`. A choice an earlier build saved in `defaults` is removed, so the
+    /// earlier search never comes back.
+    package static func launchChoice(clearing defaults: UserDefaults) -> SearchEngineChoice {
+        defaults.removeObject(forKey: preferenceKey)
+        return .shipped
     }
 
     /// The environment variable a suite bundle reads, in the app, the agent's launchd job and the test host.
