@@ -33,6 +33,8 @@ package enum HeldRooms {
         switch transition.to {
         case .joined, .invited, .knocked:
             try release(room, nid: nid, in: &txn)
+        case .outsider:
+            return
         case .left, .banned:
             guard let event else {
                 return
@@ -69,7 +71,7 @@ package enum HeldRooms {
         }
         switch event.membership {
         case .left, .banned: return true
-        case .joined, .invited, .knocked: return false
+        case .joined, .invited, .knocked, .outsider: return false
         }
     }
 

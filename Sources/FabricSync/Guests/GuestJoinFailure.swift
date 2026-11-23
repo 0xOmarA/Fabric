@@ -149,7 +149,7 @@ nonisolated package struct GuestJoinKnowledge: Sendable, Equatable {
             joinRule = .letsTheGuestIn
         case .known(.banned):
             joinRule = .refuses(.banned)
-        case .known(.joined), .known(.knocked), .known(.left), .confirmedAbsent, .unknown, .unavailable:
+        case .known(.joined), .known(.knocked), .known(.left), .known(.outsider), .confirmedAbsent, .unknown, .unavailable:
             joinRule = try rule(of: room, stripped: stripped, facts: facts, in: store)
         }
         return GuestJoinKnowledge(guestAccess: guestAccess, joinRule: joinRule)

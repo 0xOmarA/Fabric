@@ -1,3 +1,4 @@
+internal import FabricAPI
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricStore
@@ -33,5 +34,36 @@ extension AccountRuntime {
                 }
             })
         return HistoryFetchLoop(fetch: HistoryFetch(parts: parts), wakeups: owner.drainWakeups, time: time)
+    }
+
+    /// The lease's reading of the public rooms anyone may read without joining (owner 2026-11-22), app only, on the same
+    /// switch as the history fetch: the lease's writer and `PaginationController`, a directory reader of the account, the
+    /// coordinator's quiet signal.
+    nonisolated func publicHistoryLoop() -> PublicHistoryLoop {
+        let sender = environment.network.sender
+        let control = environment.network.control
+        let time = environment.time
+        let account = account
+        let writer = writer
+        let directory = DirectoryReader(device: context.own, sender: sender)
+        let parts = PublicHistoryParts(
+            readers: readers,
+            write: { origin, body throws(StoreFailure) in
+                let instant = time.continuousNow
+                return try await writer.write(origin, context: CommitContext(attention: .none, now: instant, receivedAt: instant), body).value
+            },
+            list: { () async throws(NetworkFailure) in try await directory.worldReadableRooms().map(\.id) },
+            directory: directory,
+            account: context.user,
+            paging: { demand in
+                guard case .current(let controller) = self.leaseScoped(PaginationController.self, build: { self.paginationController(sender: sender, time: time) })
+                else {
+                    return nil
+                }
+                return await controller.paginate(demand)
+            },
+            quiet: { await control.untilForegroundQuiet(of: account) },
+            joinedDone: { [historySync] in (try? await historySync.progress().state) == .complete })
+        return PublicHistoryLoop(reading: PublicHistoryReading(parts: parts), time: time)
     }
 }

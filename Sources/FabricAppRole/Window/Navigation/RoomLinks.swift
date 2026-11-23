@@ -76,7 +76,7 @@ nonisolated package struct RoomLinks: Sendable {
         case .known(.invited): return .invited(room)
         case .known(.left) where await knockRefused(room): return .requestRefused(room)
         case .known(.knocked): return .requestPending(room)
-        case .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: return .notJoined(room, via: via)
+        case .known(.left), .known(.banned), .known(.outsider), .confirmedAbsent, .unknown, .unavailable: return .notJoined(room, via: via)
         }
     }
 
@@ -107,7 +107,7 @@ nonisolated package struct RoomLinks: Sendable {
         case .known(.invited): return .invited(room)
         case .known(.left) where await knockRefused(room): return .requestRefused(room)
         case .known(.knocked): return .requestPending(room)
-        case .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: return .notJoined(room, via: link.via)
+        case .known(.left), .known(.banned), .known(.outsider), .confirmedAbsent, .unknown, .unavailable: return .notJoined(room, via: link.via)
         }
     }
 
