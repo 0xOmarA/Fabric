@@ -7,6 +7,7 @@ while it runs. SIGTERM stops admission after the current stage returns.
 
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -174,6 +175,10 @@ class Queue:
         self.tools = self.prepare_tools()
         self.signers = self.find_signers()
         self.revisions = {}
+        # Commits whose signature and message passed. A commit never changes, so each is checked once per run: at 15:27
+        # on 2026-11-23 the queue spent 3.5 minutes checking a waiting branch's 1,776 commits one at a time, and every
+        # composition of a batch checked every waiting head again.
+        self.verified = set()
         self.active = set()
         self.stages = {}
         self.held = []
@@ -432,12 +437,27 @@ class Queue:
                 raise Refused(result.stderr.strip() or "the history rewrite guard rejected the range")
             if result.returncode:
                 raise Blocked(result.stderr.strip() or "the history rewrite guard could not check the range")
-        for commit in git(self.repo, "rev-list", f"{base}..{request.head}").stdout.splitlines():
+        commits = [commit for commit in git(self.repo, "rev-list", f"{base}..{request.head}").stdout.splitlines()
+                   if commit not in self.verified]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            # Each check is its own git process (ssh-keygen verifies one signature); eight run at once.
+            results = list(pool.map(self.commit_fault, commits))
+        for commit, fault in zip(commits, results):
+            if fault:
+                raise Refused(fault)
+        self.verified.update(commits)
+
+    def commit_fault(self, commit):
+        """Why `commit` may not land (an unverified signature or a message rule), or None."""
+        try:
             self.require_signature(commit)
-            message = git(self.repo, "show", "-s", "--no-notes", "--format=%B", commit).stdout
-            title = message.split("\n", 1)[0]
-            if title.lower().startswith("wip") or FORBIDDEN.search(message):
-                raise Refused(f"commit message rule failed for {commit[:12]}")
+        except Refused as error:
+            return str(error)
+        message = git(self.repo, "show", "-s", "--no-notes", "--format=%B", commit).stdout
+        title = message.split("\n", 1)[0]
+        if title.lower().startswith("wip") or FORBIDDEN.search(message):
+            return f"commit message rule failed for {commit[:12]}"
+        return None
 
     def require_signature(self, commit):
         signed = git(self.repo, "-c", f"gpg.ssh.allowedSignersFile={self.signers}",
