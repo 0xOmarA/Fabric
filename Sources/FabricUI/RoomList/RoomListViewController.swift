@@ -698,7 +698,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Tells each loaded header and room row whether it holds the keyboard cursor (only while the table has keyboard
     /// focus), which draws its focus ring.
     private func showKeyboardFocus() {
-        let shown = table.keyboardFocus == .focused ? focusedHeader : nil
+        let shown = table.showsKeyboardRing ? focusedHeader : nil
         table.enumerateAvailableRowViews { view, index in
             if let view = view as? SidebarSectionHeaderView {
                 view.keyboardFocused = view.header.map { $0.section == shown } ?? false
@@ -711,7 +711,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Whether the room row at `index` holds the list's keyboard cursor: the list has keyboard focus, no header has
     /// the cursor, and the row is the selected one (C33, C34).
     private func holdsKeyboardCursor(_ index: Int) -> Bool {
-        table.keyboardFocus == .focused && focusedHeader == nil && index == table.selectedRow
+        table.showsKeyboardRing && focusedHeader == nil && index == table.selectedRow
     }
 
     /// Restores and retains disclosure choices for the account owned by this sidebar.
@@ -1697,7 +1697,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             let view =
                 tableView.makeView(withIdentifier: SidebarSectionHeaderView.reuseIdentifier, owner: nil) as? SidebarSectionHeaderView ?? SidebarSectionHeaderView()
             view.configure(header, listSize: environment.listSize)
-            view.keyboardFocused = table.keyboardFocus == .focused && focusedHeader == header.section
+            view.keyboardFocused = table.showsKeyboardRing && focusedHeader == header.section
             view.onToggle = { [weak self] section in
                 self?.activateSidebarHeader(section)
             }
