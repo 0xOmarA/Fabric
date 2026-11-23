@@ -91,14 +91,16 @@ package final class RowSwipeActionsView: NSView {
         }
     }
 
-    /// Mounts one native button per action, drawn by `SwipeActionButton`, titles in `font`.
-    package init(actions: [Action], font: NSFont) {
+    /// Mounts one native button per action, drawn by `SwipeActionButton`, titles in `font`, its corners rounded by
+    /// `cornerRadius` to match the row it slides under.
+    package init(actions: [Action], font: NSFont, cornerRadius: CGFloat = 0) {
         self.actions = actions
         self.font = font
         super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = true
         layer?.cornerCurve = .continuous
+        self.cornerRadius = cornerRadius
         setAccessibilityElement(false)
         buttons = actions.enumerated().map { index, action in
             let button = SwipeActionButton(action: action, font: font)
