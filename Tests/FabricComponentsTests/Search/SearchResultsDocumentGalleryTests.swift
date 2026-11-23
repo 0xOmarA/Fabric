@@ -2,7 +2,8 @@ import AppKit
 import FabricComponents
 import Testing
 
-/// The results document keeps its native commands, static progress arc and formatted coverage actions together.
+/// The results document keeps its native commands, static progress arc and formatted coverage actions together, and
+/// rings its shown part while it holds the keyboard (B-126).
 @MainActor
 struct SearchResultsDocumentGalleryTests {
     /// Opens each scoped command and displays the measured search progress and its note in all appearances.
@@ -44,6 +45,8 @@ struct SearchResultsDocumentGalleryTests {
 
         // Assert
         #expect(reached == [.next, .previous, .commit, .cancel])
+        #expect(document.focusRingMaskBounds == document.visibleRect.insetBy(dx: 3, dy: 3))
+        #expect(!document.focusRingMaskBounds.isEmpty)
         #expect((coverage.text.string as NSString).substring(with: range) == "See more")
         #expect(progress.intrinsicContentSize == CGSize(width: 12, height: 12))
         #expect(progress.shapeLayer.lineWidth == 1.5)

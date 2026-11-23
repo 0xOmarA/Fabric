@@ -1154,6 +1154,7 @@ package final class SearchResultsPageController: NSViewController {
     private func scrolled() {
         positionFacet()
         hover.recompute(.scroll)
+        document.noteFocusRingMaskChanged()
         let visible = scroll.contentView.bounds
         if visible.maxY > document.frame.height - 400 {
             model.loadMore()

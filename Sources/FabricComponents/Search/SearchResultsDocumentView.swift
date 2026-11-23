@@ -25,6 +25,17 @@ open class SearchResultsDocumentView: NSView {
     /// Results accept arrow, Return and Escape from the key loop.
     override public var acceptsFirstResponder: Bool { true }
 
+    /// While the results hold the keyboard, the system focus ring goes round their shown part, so the place of focus is
+    /// visible before an arrow chooses a result; the host calls `noteFocusRingMaskChanged()` as the results scroll.
+    override open var focusRingMaskBounds: NSRect {
+        visibleRect.insetBy(dx: 3, dy: 3)
+    }
+
+    /// The ring's shape: the shown part of the results, its corners rounded as the window's cards are.
+    override open func drawFocusRingMask() {
+        NSBezierPath(roundedRect: focusRingMaskBounds, xRadius: 6, yRadius: 6).fill()
+    }
+
     /// Only a click in the already active window is an action.
     override public func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
 

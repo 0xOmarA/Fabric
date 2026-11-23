@@ -187,6 +187,13 @@ extension MainWindowController {
         field.onSubmit = { [weak self] text in
             self?.openSearch(text)
         }
+        field.onDownToResults = { [weak self] in
+            guard let self, let search = self.search, search.isOpen, !search.page.cards.isEmpty,
+                self.window?.makeFirstResponder(search.page.document) == true
+            else { return false }
+            search.page.step(1)
+            return true
+        }
         field.onOpenConversation = { [weak self] room in
             self?.closeSearch(restore: false)
             self?.navigate(to: .room(key, .room(room), via: []))
