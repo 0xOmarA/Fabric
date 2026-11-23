@@ -331,7 +331,7 @@ package final class RoomPreviewPageController: NSViewController {
     }
 
     /// The side of the footer's Joining… spinner (DESIGN.md 3.21.1).
-    private static let joiningSpinnerSide: CGFloat = 14
+    private static let joiningSpinnerSide = RoomPreviewMetrics.joiningSpinnerSide
 
     /// The join sheet's room card at the preview's size: a 48 pt picture, the name in 15 pt Bold, then the address and
     /// member count.
