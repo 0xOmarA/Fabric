@@ -7329,6 +7329,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard command to open this Mac's camera privacy settings.
     case shortcutOpenCameraPrivacy
 
+    /// Keyboard command for changing the search engine in Advanced Settings.
+    case shortcutSwitchSearchEngine
+
     /// Configurable command to hold or resume a call.
     case shortcutToggleHoldCall
 
@@ -18560,6 +18563,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutOpenCameraPrivacy:
             return L10nTemplate(segments: [
                 .literal("Open Camera Privacy Settings"),
+            ])
+        case .shortcutSwitchSearchEngine:
+            return L10nTemplate(segments: [
+                .literal("Switch Message Search"),
             ])
         case .shortcutToggleHoldCall:
             return L10nTemplate(segments: [
@@ -40040,6 +40047,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutOpenCameraPrivacy(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutOpenCameraPrivacy, arguments: [])
+    }
+
+    /// Keyboard command for changing the search engine in Advanced Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutSwitchSearchEngine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutSwitchSearchEngine, arguments: [])
     }
 
     /// Configurable command to hold or resume a call.

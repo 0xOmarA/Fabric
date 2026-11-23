@@ -402,6 +402,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Puts `bar` in the composer's place, size and glass, or brings the composer back with `nil`.
     package func showReplacement(_ bar: (any ComposerReplacementBar)?) {
+        let leaving = replacement != nil && bar == nil
         if let replacement, replacement !== bar {
             replacement.removeFromSuperview()
         }
@@ -410,6 +411,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             fieldChrome.mountReplacement(bar)
         }
         refresh()
+        // The text and its tools are drawn again at once, so the keyboard handed to the composer in the same turn (an
+        // accepted invitation's, A74) finds it shown rather than still hidden under the bar that left.
+        if leaving {
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
     }
 
     /// Shows what the conversation says about the trust of the people in it (`ConversationTrustModel`): the trust row while

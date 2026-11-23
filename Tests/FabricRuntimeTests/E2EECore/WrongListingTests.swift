@@ -91,12 +91,8 @@ struct WrongListingTests {
         }
 
         // Assert
-        #expect(
-            lines.contains(
-                "device BARE of @bob:fabric.test gets no room keys: its keys don't check out (its listing is not signed by its own key; check unsigned)"))
-        #expect(
-            lines.contains(
-                "device BROKEN of @bob:fabric.test gets no room keys: its keys don't check out (its listing does not decode, at /algorithms: missing)"))
+        #expect(lines.contains("device BARE of @bob:fabric.test gets no room keys: its listing failed the check unsigned"))
+        #expect(lines.contains("device BROKEN of @bob:fabric.test gets no room keys: its listing does not decode (at /algorithms: missing)"))
     }
 
     /// Applies an answer listing `listed` for bob to his pending query; bob's wrongly listed and stored devices after it.
