@@ -834,8 +834,8 @@ package enum SuiteDriverCommands {
     /// window that is not key: the window's own hit test (from the view that holds the content view, as `sendEvent:`
     /// tests) finds a view, and only if that view takes the first click (`acceptsFirstMouse(for:)`) does it get the
     /// mouse-down; otherwise the click only brings the window forward. The hit test starts at the content view, so a
-    /// point on the title bar meets nothing. The first line sums it up; the others are the view and its superviews up
-    /// to the first table row or control, or up to the content view.
+    /// point on the title bar meets nothing. The first line lists the hit and its hover owners at the point; the others
+    /// are the view and its superviews up to the first table row or control, or up to the content view.
     package static func firstClick(at point: NSPoint, in window: NSWindow, appActive: Bool) -> [[String: Any]] {
         guard let content = window.contentView else {
             return [["window": window.windowNumber, "hit": NSNull()]]
@@ -862,9 +862,30 @@ package enum SuiteDriverCommands {
         let summary: [String: Any] = [
             "window": window.windowNumber, "key": window.isKeyWindow, "active": appActive, "point": [point.x, point.y],
             "hit": hit.map { String(describing: type(of: $0)) } ?? NSNull(), "takesFirstClick": takes,
+            "hitView": hit.map { String(describing: ObjectIdentifier($0)) } ?? NSNull(),
+            "hoverOwners": hit.map { hoverOwners(at: point, for: $0, among: path.dropLast().last?.subviews ?? [$0]) } ?? [],
             "delivered": window.isKeyWindow || takes,
         ]
         return [summary] + chain
+    }
+
+    /// Finds the hit view's hover owners whose own area or an adjacent extension covers the window point. `siblings` are
+    /// the subviews of the hit view's parent on the hit path, read from that path rather than from `superview`.
+    private static func hoverOwners(at point: NSPoint, for hit: NSView, among siblings: [NSView]) -> [String] {
+        let events: NSTrackingArea.Options = [.mouseEnteredAndExited, .mouseMoved]
+        let installed = Set(hit.trackingAreas.compactMap { area in
+            area.options.contains(events) ? area.owner.map { ObjectIdentifier($0 as AnyObject) } : nil
+        })
+        guard !installed.isEmpty else { return [] }
+        let owners = siblings.flatMap { view in
+            let local = view.convert(point, from: nil)
+            return view.trackingAreas.compactMap { area -> ObjectIdentifier? in
+                let tracked = area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect
+                guard !view.isHidden, area.options.contains(events), tracked.contains(local) else { return nil }
+                return area.owner.map { ObjectIdentifier($0 as AnyObject) }
+            }
+        }
+        return installed.intersection(owners).map { String(describing: $0) }.sorted()
     }
 
     /// Finds a descendant's path from the window's content down through retained subviews.
