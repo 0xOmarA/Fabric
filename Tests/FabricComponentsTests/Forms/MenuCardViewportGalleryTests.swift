@@ -150,4 +150,32 @@ struct MenuCardViewportGalleryTests {
         #expect(furthest == 236)
         #expect(ending.hasMoreAbove(at: furthest) && !ending.hasMoreBelow(at: furthest))
     }
+
+    /// A submenu shown in place keeps its Back row and separator at the card's top while its rows scroll (the lead's
+    /// decision of 2026-11-24): the Back row (6 to 34) and the separator (34 to 43) are drawn in the same place at every
+    /// offset, the scrolling area starts under them, and the furthest scroll lands on a row top under the head: the
+    /// overflow is 216, so the first row top at least 216 + 43 is 43 + 28 × 8 = 267, a scroll of 224.
+    @Test func aPinnedBackRowNeverScrolls() {
+        // Arrange
+        let back = CGRect(x: 0, y: 6, width: 300, height: 28)
+        let tops: [CGFloat] = [6, 34] + stride(from: 43, through: 600, by: 28).map { CGFloat($0) }
+        let viewport = MenuCardViewport(
+            bounds: CGRect(x: 0, y: 0, width: 300, height: 404), listHeight: 620, pinnedStart: nil, pinnedHead: 43, rowTops: tops)
+        let firstReader = CGRect(x: 0, y: 43, width: 300, height: 28)
+
+        // Act
+        let furthest = viewport.offset(.greatestFiniteMagnitude)
+        let backAtStart = viewport.visible(back, offset: 0)
+        let backAtEnd = viewport.visible(back, offset: furthest)
+        let readerAtEnd = viewport.visible(firstReader, offset: furthest)
+        let revealed = viewport.offset(revealing: firstReader, from: furthest)
+
+        // Assert
+        #expect(viewport.listClip.minY == 43)
+        #expect(furthest == 224)
+        #expect(backAtStart == back && backAtEnd == back)
+        #expect(readerAtEnd.isEmpty)
+        #expect(revealed == 0)
+        #expect(viewport.hasMoreAbove(at: furthest) && !viewport.hasMoreBelow(at: furthest))
+    }
 }

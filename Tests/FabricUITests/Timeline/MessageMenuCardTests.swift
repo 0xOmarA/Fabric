@@ -236,7 +236,8 @@ struct MessageMenuCardTests {
 
     /// In the 760 × 480 scene the main menu and its wide receipts list stay within the window, including after a menu
     /// update. The receipts list has no room beside the menu, so → opens it in the menu's place under a Back row, never
-    /// over the menu (the owner's report of 2026-11-23); its readers scroll with Show All pinned, and Back returns.
+    /// over the menu (the owner's report of 2026-11-23); its readers scroll between the Back row pinned at the top and
+    /// Show All pinned at the foot, and Back returns.
     @Test func crowdedMenusScrollInsideTheWindow() throws {
         // Arrange
         let frame = NSRect(x: 0, y: 0, width: 760, height: 480)
@@ -279,7 +280,9 @@ struct MessageMenuCardTests {
         let backTitle = card.view.cardMenu.items.first?.title
         let readersCard = card.view
         let allBefore = readersCard.drawnFrame(ofItem: readers.index(of: showAll))
+        let backBefore = readersCard.drawnFrame(ofItem: 0)
         let scrolled = readersCard.scrollRows(by: -1_000)
+        let backAfter = readersCard.drawnFrame(ofItem: 0)
         let lastReader = readersCard.drawnFrame(ofItem: readers.indexOfItem(withTitle: "Reader 20"))
         let showAllIndex = readers.index(of: showAll)
         let allAfter = readersCard.drawnFrame(ofItem: showAllIndex)
@@ -294,6 +297,7 @@ struct MessageMenuCardTests {
         #expect(selected.height == 28)
         #expect(card.view.submenuCard == nil)
         #expect(inPlace && shownMenu === readers && backTitle == L10n.menuBack())
+        #expect(backBefore.height == 28 && backAfter == backBefore)
         #expect(scrolled && lastReader.height == 28)
         #expect(allBefore == allAfter && allAfter.height == 28)
         #expect(hitBeside == nil)

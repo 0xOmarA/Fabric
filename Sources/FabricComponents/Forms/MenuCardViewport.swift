@@ -11,37 +11,48 @@ nonisolated package struct MenuCardViewport {
     private let listHeight: CGFloat
     /// Where the pinned action's separator begins in the unscrolled list.
     private let pinnedStart: CGFloat?
+    /// Where the rows pinned at the top (a submenu's Back row and its separator, shown in place) end in the unscrolled
+    /// list; the rows above it never scroll.
+    private let pinnedHeadEnd: CGFloat?
     /// The furthest scroll: the first row top at or past the overflow, so the list's top edge falls between two rows at
     /// the end too; the overflow itself when no row tops were given.
     private let end: CGFloat
 
-    /// A viewport for the measured rows. A final action can pin together with its separator when the list overflows.
-    /// `rowTops` are the unscrolled tops of the list's rows, which the furthest scroll lands on.
-    package init(bounds: CGRect, listHeight: CGFloat, pinnedStart: CGFloat?, rowTops: [CGFloat] = []) {
+    /// A viewport for the measured rows. A final action can pin together with its separator when the list overflows, and
+    /// so can the rows above `pinnedHead` at the top (the lead's decision of 2026-11-24: a submenu shown in place keeps
+    /// its Back row). `rowTops` are the unscrolled tops of the list's rows, which the furthest scroll lands on.
+    package init(bounds: CGRect, listHeight: CGFloat, pinnedStart: CGFloat?, pinnedHead: CGFloat? = nil, rowTops: [CGFloat] = []) {
         self.bounds = bounds
         self.listHeight = listHeight
+        /// Whether the list reaches past the card.
+        let overflows = listHeight > bounds.height
         /// The pinned start while the list overflows.
-        let pinned = listHeight > bounds.height ? pinnedStart : nil
+        let pinned = overflows ? pinnedStart : nil
         self.pinnedStart = pinned
+        /// The pinned head's end while the list overflows.
+        let head = overflows ? pinnedHead : nil
+        self.pinnedHeadEnd = head
         /// How far the list reaches past the card.
         let overflow = max(0, listHeight - bounds.height)
+        /// The height the head keeps.
+        let headHeight = head ?? 0
         /// The furthest scroll found.
         var end = overflow
         if overflow > 0 {
             /// The row top read next.
             var index = 0
-            /// The least row top at or past the overflow so far.
+            /// The least scrolling row top at or past the overflow, below the head, so far.
             var found = CGFloat.greatestFiniteMagnitude
             while index < rowTops.count {
                 /// The row top at `index`.
                 let top = rowTops[index]
-                if top >= overflow - 0.5, top < found, top < (pinned ?? listHeight) {
+                if top >= overflow + headHeight - 0.5, top >= headHeight - 0.5, top < found, top < (pinned ?? listHeight) {
                     found = top
                 }
                 index += 1
             }
             if found < CGFloat.greatestFiniteMagnitude {
-                end = found
+                end = found - headHeight
             }
         }
         self.end = end
@@ -128,9 +139,10 @@ nonisolated package struct MenuCardViewport {
         return origin(CGPoint(x: preferred.x, y: y), size: size, in: host)
     }
 
-    /// The drawable area for the rows that scroll, above the pinned action when present.
+    /// The drawable area for the rows that scroll, below the pinned head and above the pinned action when present.
     package var listClip: CGRect {
-        CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: max(0, bounds.height - pinnedHeight))
+        let head = pinnedHeadEnd ?? 0
+        return CGRect(x: bounds.minX, y: bounds.minY + head, width: bounds.width, height: max(0, bounds.height - pinnedHeight - head))
     }
 
     /// The list's full overflow, also the distance the pinned action moves up.
@@ -139,8 +151,14 @@ nonisolated package struct MenuCardViewport {
     /// The space under the scrolling area reserved for the action, divider and ending padding.
     private var pinnedHeight: CGFloat { pinnedStart.map { listHeight - $0 } ?? 0 }
 
-    /// Whether a row belongs to the pinned area.
-    package func isPinned(_ row: CGRect) -> Bool { pinnedStart.map { row.minY >= $0 } ?? false }
+    /// Whether a row belongs to a pinned area, at the foot or at the head.
+    package func isPinned(_ row: CGRect) -> Bool { isPinnedFoot(row) || isPinnedHead(row) }
+
+    /// Whether a row belongs to the pinned action at the foot.
+    private func isPinnedFoot(_ row: CGRect) -> Bool { pinnedStart.map { row.minY >= $0 } ?? false }
+
+    /// Whether a row belongs to the pinned head.
+    private func isPinnedHead(_ row: CGRect) -> Bool { pinnedHeadEnd.map { row.maxY <= $0 + 0.5 } ?? false }
 
     /// Whether the list scrolls.
     package var scrolls: Bool { overflow > 0 }
@@ -171,14 +189,15 @@ nonisolated package struct MenuCardViewport {
     /// The least scroll that reveals the entire row selected by keyboard.
     package func offset(revealing row: CGRect, from current: CGFloat) -> CGFloat {
         guard !isPinned(row) else { return offset(current) }
-        if row.minY < current { return offset(row.minY) }
-        return offset(max(current, row.maxY - listClip.height))
+        let clip = listClip
+        if row.minY - clip.minY < current { return offset(row.minY - clip.minY) }
+        return offset(max(current, row.maxY - clip.maxY))
     }
 
     /// The row's measured rectangle, preserving its vertical alignment even when only part is visible.
     package func drawn(_ row: CGRect, offset: CGFloat) -> CGRect {
-        CGRect(x: bounds.minX, y: row.minY - (isPinned(row) ? overflow : offset),
-               width: bounds.width, height: row.height)
+        let shift = isPinnedHead(row) ? 0 : isPinnedFoot(row) ? overflow : offset
+        return CGRect(x: bounds.minX, y: row.minY - shift, width: bounds.width, height: row.height)
     }
 
     /// The intersection outside which a row can neither be clicked nor reported as an accessibility target.

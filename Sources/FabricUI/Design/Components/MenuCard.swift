@@ -396,9 +396,13 @@ package final class MenuCardView: NSView {
     private var scrollOffset: CGFloat = 0
     /// The pinned separator or action in the unscrolled list.
     private var pinnedStart: CGFloat?
+    /// Where the Back row and its separator end while a submenu is shown in place: they stay at the card's top.
+    private var pinnedHead: CGFloat?
     /// The same viewport drives drawing, selection and accessibility.
     private var viewport: MenuCardViewport {
-        MenuCardViewport(bounds: bounds, listHeight: MenuCardLayout.height(of: rows), pinnedStart: pinnedStart, rowTops: rows.map(\.frame.minY))
+        MenuCardViewport(
+            bounds: bounds, listHeight: MenuCardLayout.height(of: rows), pinnedStart: pinnedStart, pinnedHead: pinnedHead,
+            rowTops: rows.map(\.frame.minY))
     }
 
     /// A card of `menu`.
@@ -447,6 +451,10 @@ package final class MenuCardView: NSView {
     package func reload() {
         rows = MenuCardLayout.rows(of: cardMenu)
         pinnedStart = nil
+        pinnedHead = nil
+        if inPlace != nil, rows.count > 1, rows[0].kind == .item(0), rows[1].kind == .separator {
+            pinnedHead = rows[1].frame.maxY
+        }
         if let last = rows.last, case .item(let index) = last.kind, cardMenu.items[index].identifier == MenuCard.pinnedAction {
             let preceding = rows.dropLast().last
             pinnedStart = preceding?.kind == .separator ? preceding?.frame.minY : last.frame.minY
