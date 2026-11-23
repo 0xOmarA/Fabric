@@ -28,57 +28,6 @@ struct ServerSearchListingCompositionTests {
     /// The scene's first room.
     static let room = try! RoomId("!room0:fabric.test")
 
-    /// A partial zero-result page offers older history, and only the button searches the eligible rooms.
-    @Test func partialResultsSearchOlderHistoryOnlyOnRequest() async throws {
-        // Arrange
-        let encrypted = try RoomId("!room1:fabric.test")
-        let old = try EventId("$old-fossil:fabric.test")
-        let remote = #"{"event_id":"$old-fossil:fabric.test","room_id":"!room0:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000100000,"content":{"msgtype":"m.text","body":"the fossilrecord notes"}}"#
-        let open = try await OpenWindow.launch(rooms: 2, state: [1: [Self.encryption]]) { scene, account in
-            try await scene.sync(
-                [
-                    SceneMessage.text("$recent-fossil:fabric.test", in: Self.room, body: "a recent note", at: 1_700_000_200_000),
-                    SceneMessage.text("$recent-private:fabric.test", in: encrypted, body: "a private note", at: 1_700_000_200_000),
-                ], in: account.key, history: .gapAbove("t-older"))
-            scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [remote], highlights: ["fossilrecord"]))
-        }
-        await open.waitUntilOwned()
-        let search = try #require(open.window.search)
-        let page = search.page
-        page.model.choose(.messages)
-
-        // Act
-        search.search(for: "fossilrecord")
-        await open.scene.settle {
-            if case .shown(let shown) = page.model.state { shown.request.text == "fossilrecord" } else { false }
-        }
-        page.refresh()
-        let empty = (page.emptyTitle.stringValue, page.emptyHint.stringValue, page.cards.isEmpty)
-        let offer = page.document.subviews.compactMap { $0 as? NSButton }.first {
-            !$0.isHidden && $0.title == "Search Older Messages on the Server"
-        }
-        let enabled = offer?.isEnabled == true
-        let localRequests = open.scene.transport.count(.post, Self.searchPath)
-        offer?.performClick(nil)
-        await open.scene.settle { page.model.server != .searching }
-        page.refresh()
-        let results = page.cards.map(\.result)
-        let requests = open.scene.transport.requests(.post, Self.searchPath)
-        await open.close()
-
-        // Assert
-        #expect(empty.0 == "No matches in the history searched")
-        #expect(empty.1.contains("Some history hasn't been searched.") && empty.2)
-        #expect(enabled)
-        #expect(localRequests == 0)
-        #expect(results.map(\.record.event) == [old])
-        #expect(results.map(\.found) == [.serverOnly])
-        #expect(requests.count == 1)
-        let body = try JSONDocument.parse(try #require(requests.first).body).root
-        let rooms = try body["search_categories"]?["room_events"]?["filter"]?["rooms"]?.elements().map { try $0.string() }
-        #expect(rooms == [Self.room.rawValue])
-    }
-
     /// Searching "plans" finds nothing locally; the server's one result, "planning session" with the highlight
     /// "planning", is listed after the server page, labelled as the server's, with the server's word to emphasise,
     /// and stored by the runtime as an island, so opening it needs no `/context` or `/event` request.

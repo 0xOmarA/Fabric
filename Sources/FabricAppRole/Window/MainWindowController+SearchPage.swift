@@ -28,9 +28,7 @@ extension MainWindowController {
         let account = session.surface.key
         let echo = parts.echoClock
         let people = SearchPeopleResults(inner: source, people: searchPeople(of: session))
-        let model = SearchPageModel(
-            source: people, today: today ?? { TimeFormatter.date(of: echo.now()) }, calendar: calendar,
-            serverSupport: session.serverSearchSupport)
+        let model = SearchPageModel(source: people, today: today ?? { TimeFormatter.date(of: echo.now()) }, calendar: calendar)
         model.coverage = coverage
         let surface = session.surface
         let own = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
@@ -38,7 +36,6 @@ extension MainWindowController {
         model.itemReader = StoreSearchMessageItems(
             readers: surface.readers, own: own, formatter: TimeFormatter(calendar: calendar, locale: parts.locale))
         let page = SearchResultsPageController(model: model, avatars: session.avatars, displayOptions: parts.displayOptions)
-        page.serverName = HealthWording(user: surface.account.userId).server
         page.showAccountConnection(Self.searchConnection(for: session))
         let driver = searchField.driver
         page.conversationName = { [weak driver] value in driver?.conversation(value) }
