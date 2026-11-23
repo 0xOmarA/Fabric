@@ -21,6 +21,10 @@ struct WiredFilePager: MessageSearchPaging {
         guard let handle = await parts.searchFile() else {
             throw request.after == nil ? SearchFailure.indexDamaged : SearchFailure.cursorExpired
         }
+        if request.after == nil {
+            // A first page is answered from a file holding everything the store holds now; its later pages keep its moment.
+            await handle.catchUp()
+        }
         let file = handle.file
         let cursor: EngineCursor?
         if let after = request.after {
@@ -89,6 +93,7 @@ struct WiredFilePager: MessageSearchPaging {
         guard let handle = await parts.searchFile() else {
             return nil
         }
+        await handle.catchUp()
         let file = handle.file
         let now = engines.now()
         let me = parts.user

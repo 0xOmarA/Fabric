@@ -54,6 +54,18 @@ struct SearchStore {
         return try await open(root: root, extra: extra)
     }
 
+    /// The store in `root`, opened again with `stages` as its only projections (the search file's store stage, without
+    /// the blind index), every commit told to a feed nobody reads.
+    static func open(root: URL, stages: [any Projection]) async throws -> SearchStore {
+        let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
+        let keys = FixedKeys()
+        let registry = try ProjectionRegistry(stages)
+        let lease = try await FileLeaseAcquirer(modules: try modules(), build: BuildIdentity.buildNumber).acquire(location, as: .app, wait: .immediate)
+        let writer = try FencedWriter(store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed(), checkpoints: .standard)
+        let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
+        return SearchStore(root: root, location: location, writer: writer, readers: readers, registry: registry, plaintext: TestPlaintext())
+    }
+
     /// The store in `root`, opened again with a new writer and readers (a relaunch); `checkpoints` is the writer's
     /// background checkpointing (a crash world passes `.manual`, so nothing writes the files between its boundaries).
     static func open(
