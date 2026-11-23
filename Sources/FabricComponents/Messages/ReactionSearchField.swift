@@ -15,8 +15,8 @@ package final class ReactionSearchField: AccessibleTextFieldView {
     /// search capsule `box`, so the placeholder, the text and the insertion point sit in the capsule's middle.
     package func place(in slot: CGRect, box: CGRect) {
         let font = font ?? .systemFont(ofSize: NSFont.systemFontSize)
-        let top = SetupEditorLine.top(of: font, secure: false, middle: box.midY)
-        frame = CGRect(x: slot.minX, y: top, width: slot.width, height: SetupEditorLine.height(of: font))
+        let top = SetupEditorLine.top(of: font, secure: false, middle: box.midY, tight: true)
+        frame = CGRect(x: slot.minX, y: top, width: slot.width, height: SetupEditorLine.tightHeight(of: font))
     }
 
     /// Fits an accessible native editor inside the separately drawn C50 search capsule.
@@ -24,6 +24,7 @@ package final class ReactionSearchField: AccessibleTextFieldView {
         isBordered = false
         drawsBackground = false
         focusRingType = .none
+        (cell as? SetupLineTextCell)?.tightLine = true
         self.font = font
         textColor = ink
         placeholderAttributedString = NSAttributedString(

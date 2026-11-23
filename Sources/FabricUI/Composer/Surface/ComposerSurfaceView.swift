@@ -432,7 +432,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 copy.offersReview
                 ? L10n.timelineFixReviewDevices()
                 : copy.offersVerifyThisMac ? L10n.timelineVerifyThisMac() : copy.showsPeople.isEmpty ? nil : L10n.composerTrustShowPeople()
-            trustRow.show(copy.sentence, help: copy.help, actionTitle: action, dismissible: copy.closable)
+            trustRow.show(copy.sentence, help: copy.help, actionTitle: action, dismissible: copy.closable, wraps: copy.wraps)
         }
         refresh()
     }

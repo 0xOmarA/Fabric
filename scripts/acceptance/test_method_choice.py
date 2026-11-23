@@ -72,5 +72,19 @@ class HiddenGlyphTests(unittest.TestCase):
         self.assertEqual(shown and shown[0], ["🐱", "🐶", "🐷", "🦁", "🐎", "🐘", "🦄"])
 
 
+class SpecNameTests(unittest.TestCase):
+    def test_the_apps_spanner_and_aeroplane_read_as_nios_wrench_and_airplane(self) -> None:
+        # Arrange
+        nio = [(f"g{i}", f"Name {i}") for i in range(64)]
+        nio[34], nio[53] = ("🔧", "Wrench"), ("✈️", "Airplane")
+        app = FakeApp("Check that these symbols are the same on your other device's screen.")
+        app.nodes += [node(f"w0/5/{i + 2}", "AXStaticText", value=name) for i, name in
+                      enumerate(["Spanner", "Name 1", "Aeroplane", "Name 2", "Name 3", "Name 4", "Name 5"])]
+        # Act
+        shown = rows_d3.sheet_emoji(app, nio)
+        # Assert
+        self.assertEqual(shown and shown[0][:3], ["🔧", "g1", "✈️"])
+
+
 if __name__ == "__main__":
     unittest.main()
