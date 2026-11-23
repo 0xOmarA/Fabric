@@ -30,6 +30,10 @@ nonisolated package enum PrivacyCopy {
     package static let block = "Block"
     /// Under Block Someone's field when the text is not a user ID.
     package static let blockNotAUserID = "That isn't a user ID. A user ID looks like @name:example.org."
+    /// Block Someone's field label.
+    package static let blockFieldLabel = "User ID"
+    /// Block Someone's line under the field, which stays while the person types.
+    package static let blockHelp = "Enter the person's user ID, like @name:example.org."
     /// Cancel.
     package static let cancel = "Cancel"
     /// Encryption.
@@ -614,7 +618,12 @@ private struct BlockSheet: View {
             SheetShortcutAction(SearchCallFileShortcuts.cancelBlock, perform: cancel),
             SheetShortcutAction(SearchCallFileShortcuts.confirmBlock, enabled: user != nil, perform: confirm),
         ]) {
-            PrefsTextInput(PrivacyCopy.blockField, text: $text)
+            // A label over the field and the example under it, which stay while the person types, so the field always
+            // says what it takes (A95).
+            LabeledSheetField(PrivacyCopy.blockFieldLabel) {
+                PrefsTextInput(PrivacyCopy.blockField, text: $text)
+            }
+            PrefsText(PrivacyCopy.blockHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             if let problem = BlockEntry.problem(in: text) {
                 PrefsErrorLine(problem)
             }
@@ -635,10 +644,13 @@ package enum BlockEntry {
         try? UserId(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// The line under the field once something was typed that is not a user ID; nil while empty or valid.
+    /// The line under the field once what was typed cannot become a user ID: it names a server already, does not start
+    /// with @, or holds a space (a person's name, A95); nil while empty, valid, or still being typed (`@sa`).
     package static func problem(in text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, user(in: trimmed) == nil, trimmed.contains(":") else {
+        guard !trimmed.isEmpty, user(in: trimmed) == nil,
+            trimmed.contains(":") || !trimmed.hasPrefix("@") || trimmed.contains(where: \.isWhitespace)
+        else {
             return nil
         }
         return PrivacyCopy.blockNotAUserID
