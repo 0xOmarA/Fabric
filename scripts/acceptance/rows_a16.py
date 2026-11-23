@@ -494,6 +494,12 @@ def reopen_picker(t: Row, app: kit.App, text: str) -> None:
     t.wait("the emoji picker", lambda: picker_showing(app), 10)
 
 
+# The picker's category strip (Localization/en.strings reactionPickerFrequentlyUsed and the categories after it): plain
+# buttons above the grid since the strip became the library's ReactionPickerCategories, never an emoji to choose.
+PICKER_CATEGORIES = frozenset({"Frequently used", "Smileys & people", "Nature", "Food & drink", "Activity",
+                               "Travel & places", "Objects", "Symbols", "Flags"})
+
+
 def emoji_buttons(app: kit.App) -> tuple:
     """The picker's buttons and, of them, the ones that are REACTION."""
     groups = picker_showing(app)
@@ -581,7 +587,7 @@ def react(t: Row, app: kit.App, room: str, author: Any, text: str, event: str) -
     else:
         # The control without a search: the first emoji the picker shows as it opens, clicked at its frame. If that one
         # is chosen and the searched one is not, the search leaves the emoji's frame stale.
-        first = next((n for n in buttons if within_picker(app, n, outer)), None)
+        first = next((n for n in buttons if within_picker(app, n, outer) and label_of(n) not in PICKER_CATEGORIES), None)
         t.note(f"step 5c: {REACTION} is not on screen in the picker as it opens (its first buttons: "
                f"{[label_of(n) for n in buttons[:6]]})")
         if first is not None:
