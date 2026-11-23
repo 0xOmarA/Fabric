@@ -10,8 +10,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MessageBodyExpansionTests {
-    /// A 70-line final message takes a short row until Show More opens it with its first lines in view, never jumping
-    /// to its last line (a conversation shorter than the window is bottom-aligned, so the top may rise to the list's top).
+    /// A 70-line final message takes a short row until Show More opens it at its old top, also in a conversation shorter
+    /// than the window, whose room above the rows stays while the reader keeps the place (DECISIONS: C-413, rule 4).
     @Test func expandingTheLastMessageDoesNotJumpToItsLastLine() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -41,13 +41,12 @@ struct MessageBodyExpansionTests {
         timeline.view.layoutSubtreeIfNeeded()
         let expanded = timeline.table.rect(ofRow: index)
         let expandedOffset = expanded.minY - timeline.scrollView.contentView.bounds.minY
-        let visibleHeight = timeline.scrollView.contentView.bounds.height
         host.close()
 
         // Assert
         #expect(frame.height < 300)
         #expect(expanded.height > 1_500)
-        #expect(expandedOffset >= 0 && expandedOffset <= offset && expandedOffset < visibleHeight - 44, "row top \(offset) -> \(expandedOffset), row \(frame) -> \(expanded)")
+        #expect(abs(expandedOffset - offset) < 1, "row top \(offset) -> \(expandedOffset), row \(frame) -> \(expanded)")
         #expect(button.isHidden)
     }
 }

@@ -723,7 +723,9 @@ extension TimelineViewController {
     func scroll(toY y: CGFloat) {
         let clip = scrollView.contentView
         let maximum = max(table.bounds.height - clip.bounds.height, 0)
-        clip.scroll(to: NSPoint(x: 0, y: min(max(y, 0), maximum)))
+        // A short list that grew in place keeps its room above the rows while the reader stays (`heldTopSpace`).
+        let minimum = -((clip as? TimelineClipView)?.heldTopSpace ?? 0)
+        clip.scroll(to: NSPoint(x: 0, y: min(max(y, minimum), maximum)))
         scrollView.reflectScrolledClipView(clip)
     }
 

@@ -16,6 +16,10 @@ extension TimelineViewController {
         let item = displayed[index]
         guard rowMeasurements[item.id]?.bodyFold != nil else { return }
         let hadKeyboard = FormKit.window(of: button)?.firstResponder === button
+        // A short list sits at the pane's bottom with room above it: that room stays while the message opens (C-413).
+        if let clip = scrollView.contentView as? TimelineClipView, clip.bounds.origin.y < 0 {
+            clip.heldTopSpace = -clip.bounds.origin.y
+        }
         model.keepOpeningPosition()
         environment.textLayout.expandBody(of: item.id)
         keepingReadingPlace(of: model, holding: item.id, followingHeldEnd: false) {

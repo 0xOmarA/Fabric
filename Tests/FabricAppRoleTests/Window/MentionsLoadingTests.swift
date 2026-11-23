@@ -18,7 +18,10 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct MentionsLoadingTests {
     /// Fails if a pending first read leaves the list blank, if the line shows inside the first 150 ms, or if it stays
-    /// after the read answered. The loading timer uses its own clock while the scene's local read is held.
+    /// after the read answered. The loading timer uses its own clock while the scene's local read is held; the clock moves
+    /// only once the list has started that timer (on a frame that can come after the read is held) and the timer sleeps:
+    /// its sleep reads the clock to turn its deadline into a distance, so an advance between that reading and its arrival
+    /// on the clock would put its deadline past the advance and leave it asleep for good.
     @Test
     func aPendingFirstReadSaysMentionsAreLoading() async throws {
         // Arrange
@@ -38,7 +41,8 @@ struct MentionsLoadingTests {
                 own: OwnDevice(user: open.account.userId, device: open.account.deviceId, account: open.account.key), rooms: .every,
                 reader: reader, feed: open.session.surface.feed, scheduler: open.window.scheduler,
                 formatter: TimeFormatter(calendar: Calendar(identifier: .gregorian), locale: Locale(identifier: "en_US")), older: HeldOlderMentions()))
-        await open.scene.settle { reader.held > 0 }
+        await open.scene.settle { reader.held > 0 && list.loadingDelayStarted }
+        await listTime.continuous.sleepers(atLeast: 1)
         let early = list.loadingState
         await listTime.advance(by: .milliseconds(150))
         await list.loadingDelaySettled()

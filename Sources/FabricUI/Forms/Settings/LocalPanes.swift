@@ -1,7 +1,6 @@
 internal import FabricAccount
 internal import FabricCore
 internal import FabricMedia
-internal import FabricSearch
 internal import AppKit
 internal import FabricStrings
 internal import Foundation
@@ -51,16 +50,6 @@ nonisolated package enum LocalPaneCopy {
     package static let microphoneBanner = "Fabric can't use your microphone, so calls can't send your voice. See Permissions below."
     /// Logs.
     package static let logs = "Logs"
-    /// Advanced › Message search.
-    package static let messageSearch = "Message search"
-    /// Switch to the earlier engine.
-    package static let useEarlierSearch = "Use Earlier Search"
-    /// Switch to the new engine.
-    package static let useNewSearch = "Use New Search"
-    /// The next launch will use the new engine.
-    package static let newSearchAfterReopening = "Fabric will use the new search the next time you open it."
-    /// The next launch will use the earlier engine.
-    package static let earlierSearchAfterReopening = "Fabric will use the earlier search the next time you open it."
 
     /// The download limit's items, in `SettingsLocalPanes.limits`' order: Never, then each limit in whole megabytes.
     package static var limits: [String] {
@@ -329,7 +318,7 @@ nonisolated package enum CameraRow {
     }
 }
 
-/// Settings › Advanced (3.24.12): the message search choice and Export Logs.
+/// Settings › Advanced (3.24.12): Export Logs.
 struct AdvancedPane: View {
     /// The app-wide settings.
     let model: SettingsLocalModel
@@ -341,17 +330,6 @@ struct AdvancedPane: View {
     /// The pane.
     var body: some View {
         PrefsSectionStack {
-            PrefsSection(LocalPaneCopy.messageSearch) {
-                let usesNewSearch = model.values.searchEngine == .searchFile
-                PrefsButtonRow([
-                    PrefsButton(usesNewSearch ? LocalPaneCopy.useEarlierSearch : LocalPaneCopy.useNewSearch) {
-                        model.change { $0.searchEngine = usesNewSearch ? .blindIndex : .searchFile }
-                    },
-                ])
-                PrefsText(
-                    usesNewSearch ? LocalPaneCopy.newSearchAfterReopening : LocalPaneCopy.earlierSearchAfterReopening,
-                    role: .prefsHelp, colour: .fixed(.metaText))
-            }
             PrefsSection(LocalPaneCopy.logs) {
                 LogExportRows(model: logs, chooser: chooser)
             }

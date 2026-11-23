@@ -165,10 +165,15 @@ package final class PointerHover: NSResponder {
         follow(event)
     }
 
-    /// The pointer left the view or its extension: hovered still only where a click at the new place would reach the
-    /// view (from a rail tab's tile into its label, which the tile's click reaches), otherwise not.
+    /// The pointer left the view or its extension: with an extension, hovered still only where a click at the new place
+    /// would reach the view (from a rail tab's tile into its label, which the tile's click reaches); without one, the
+    /// pointer left the only place the view is hovered, so it goes with no window hit test.
     package override func mouseExited(with event: NSEvent) {
-        follow(event)
+        if extra == nil {
+            set(false)
+        } else {
+            follow(event)
+        }
     }
 
     /// Hovers the view where a click at the event's place would reach it.

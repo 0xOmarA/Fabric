@@ -121,14 +121,17 @@ struct SidebarHoverTests {
         #expect(afterLeaving.isEmpty, "\(afterLeaving)")
     }
 
-    /// Beside the "Unread mentions" capsule the row under the pointer shows its hover; on the capsule, over the same row,
-    /// none does; with the Delete modal's scrim over the window, none does either; once it goes, the row does again.
+    /// Just above the "Unread mentions" capsule the list's lowest row under the pointer shows its hover; on the capsule,
+    /// where the list now ends (no row lies under its glass), none does; with the Delete modal's scrim over the window,
+    /// none does either; once it goes, the row does again.
     @Test func noRowLitUnderTheCapsuleOrTheDeleteModal() async throws {
         // Arrange
         let (window, store) = try await Self.scene()
         let list = window.list
         let capsule = list.mentionsCapsule.convert(list.mentionsCapsule.bounds, to: nil)
-        let beside = CGPoint(x: 6, y: capsule.midY)
+        let scroll = try #require(list.table.enclosingScrollView)
+        let rows = scroll.convert(scroll.bounds, to: nil)
+        let beside = CGPoint(x: 6, y: rows.minY + 10)
         let on = CGPoint(x: capsule.midX, y: capsule.midY)
         let pointer = Pointer(list)
 

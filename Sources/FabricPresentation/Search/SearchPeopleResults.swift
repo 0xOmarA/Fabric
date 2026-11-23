@@ -1,5 +1,4 @@
 internal import FabricCore
-package import FabricSearch
 internal import Foundation
 
 /// The results page's People kind over the one people source of search (`SearchPeopleSource`, the suggestions panel's
@@ -76,11 +75,6 @@ nonisolated package struct SearchPeopleResults: SearchResultsSource {
     /// `inner`'s filters.
     package func filters() async -> SearchHonouredFilters {
         await inner.filters()
-    }
-
-    /// The message source owns the eligible rooms and the ongoing server request.
-    package func olderMessages(_ query: SearchQuery, using pager: ServerSearchPager?) async -> SearchOlderPage {
-        await inner.olderMessages(query, using: pager)
     }
 
     /// The words people are looked up by: the query's words when it holds no filter (People lists no filtered search,
