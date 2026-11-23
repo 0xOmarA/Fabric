@@ -1735,6 +1735,9 @@
 /* The button that withdraws a person's invitation. */
 "moderationCancelInvitationConfirm" = "Cancel Invitation";
 
+/* The button that leaves a person's invitation as it is, in the question before withdrawing it (DESIGN 3.13.3). */
+"moderationKeepInvitation" = "Keep Invitation";
+
 /* The question before removing a person from the conversation. */
 /* @args name:user, room:user */
 "moderationRemoveQuestion" = "Remove %1$@ from %2$@?";

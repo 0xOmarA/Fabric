@@ -1651,6 +1651,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button that withdraws a person's invitation.
     case moderationCancelInvitationConfirm
 
+    /// The button that leaves a person's invitation as it is, in the question before withdrawing it (DESIGN 3.13.3).
+    case moderationKeepInvitation
+
     /// The question before removing a person from the conversation.
     case moderationRemoveQuestion
 
@@ -10222,6 +10225,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .moderationCancelInvitationConfirm:
             return L10nTemplate(segments: [
                 .literal("Cancel Invitation"),
+            ])
+        case .moderationKeepInvitation:
+            return L10nTemplate(segments: [
+                .literal("Keep Invitation"),
             ])
         case .moderationRemoveQuestion:
             return L10nTemplate(segments: [
@@ -24347,6 +24354,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func moderationCancelInvitationConfirm(resolver: L10nResolver = .main) -> String {
         resolver.render(.moderationCancelInvitationConfirm, arguments: [])
+    }
+
+    /// The button that leaves a person's invitation as it is, in the question before withdrawing it (DESIGN 3.13.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationKeepInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationKeepInvitation, arguments: [])
     }
 
     /// The question before removing a person from the conversation.
