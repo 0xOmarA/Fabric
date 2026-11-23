@@ -503,7 +503,8 @@ def drawn_cells(app: kit.App) -> List[str]:
     return names
 
 
-def click_around(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any], signed_in: float, seconds: float) -> None:
+def click_around(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any], signed_in: float, seconds: float,
+                 watch: Any = None) -> None:
     """S1_CLICKS=<seconds>: from the end of the first-run pages, with the history sync writing, selects a conversation the
     list draws every two seconds (the next drawn one after the last, round the list) for `seconds`. For each open, from the
     copy's report: milliseconds from the navigation to the first message rows, and whether the pane, once the switch
@@ -525,6 +526,7 @@ def click_around(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any],
             visited.add(name)
             room = rooms[name]
             started = uptime_ns()
+            started_wall = time.time()
             app.select(f"role=AXCell;label={name}")
             deadline = time.monotonic() + 1.8
             shown_ms: Optional[float] = None
@@ -543,6 +545,9 @@ def click_around(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any],
             line = (f"{opened[-1][1]:5.0f} s {name}: " + (f"rows {shown_ms:.0f} ms after the navigation" if shown_ms is not None
                                                           else "no message rows within 1.8 s")
                     + ("; BLANK pane" if blank else ""))
+            if watch is not None and shown_ms is not None and shown_ms > 200 and navigated:
+                start_us = int((started_wall + (navigated - started) / 1e9) * 1e6)
+                line += f"; longest intervals inside: {longest_intervals(watch, app.pid, start_us, start_us + int(shown_ms * 1000))}"
             print(f"    S1 {line}", flush=True)
             t.note(line)
         time.sleep(max(0.0, 2.0 - (time.monotonic() - tick)))
@@ -587,7 +592,7 @@ def s1(t: Row) -> None:
     t.wait("the conversation list to show the account's conversations", lambda: sidebar_parts(app.tree()), 120)
     t.note(f"the list shows the account's conversations {time.monotonic() - signed_in:.1f} s after the first-run pages")
     if os.environ.get("S1_CLICKS"):
-        click_around(t, app, report, manifest, signed_in, float(os.environ["S1_CLICKS"]))
+        click_around(t, app, report, manifest, signed_in, float(os.environ["S1_CLICKS"]), watch)
         return
     if os.environ.get("S1_FIRSTSYNC"):
         try:
