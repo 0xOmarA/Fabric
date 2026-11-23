@@ -155,8 +155,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let ordered = reverse ? Array(actions.reversed()) : actions
         let strip = RowSwipeActionsView(actions: ordered.map { action in
             action.buttonAction { perform(action.kind) }
-        }, font: SidebarRowMetrics.swipeTitleFont)
-        strip.cornerRadius = conversationPlate.radius
+        }, font: SidebarRowMetrics.swipeTitleFont, cornerRadius: conversationPlate.radius)
         swipeActionsView = strip
         clipsBeforeSwipe = clipsToBounds
         clipsToBounds = true

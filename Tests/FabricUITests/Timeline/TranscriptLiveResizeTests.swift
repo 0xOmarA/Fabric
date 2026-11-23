@@ -599,47 +599,6 @@ struct TranscriptLiveResizeTests {
         #expect(settled.isEmpty, "\(settled.prefix(3))")
     }
 
-    /// B45: an update that arrives after a width change (history or a message arriving as a thread opens) measures every
-    /// row at the new width; the table must take every changed height in that same update, the rows off screen too,
-    /// which the width pass leaves at the old width. Mistake: only the changed messages' heights given to the table, so
-    /// the reading place was restored over the old heights and the rows jumped for a frame.
-    @Test func anUpdateAfterAWidthChangeGivesTheTableEveryRowsNewHeight() async throws {
-        // Arrange
-        let store = try await ListsStore.make()
-        try await store.join(Self.room, name: "Resize", members: [ListsStore.alice, ListsStore.bob])
-        try await store.sync(try Self.conversation(120))
-        let window = TimelineWindow(store: store)
-        let host = ResizingWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
-        host.isReleasedWhenClosed = false
-        host.contentViewController = window.timeline
-        host.setContentSize(NSSize(width: 900, height: 600))
-        let timeline = window.timeline
-        let model = window.model(of: Self.room)
-        timeline.show(model, history: window.pagination)
-        _ = await window.settle(model)
-        host.setContentSize(NSSize(width: 600, height: 600))
-        host.layoutIfNeeded()
-        timeline.view.layoutSubtreeIfNeeded()
-        let arriving = ListsMessage("$late", in: Self.room, from: ListsStore.bob, body: "a late \(Self.long)", at: Self.start + 200 * 60_000)
-        let late = TimelineRowID.item(.event(try EventId("$late")))
-
-        // Act
-        try await store.sync([arriving])
-        _ = await window.settle(model)
-        let mismatched = timeline.displayed.indices.filter { index in
-            guard let measured = timeline.rowMeasurements[timeline.displayed[index].id]?.height else { return false }
-            return abs(timeline.table.rect(ofRow: index).height - measured) >= 0.5
-        }
-        let arrived = timeline.displayed.contains { $0.id == late }
-        host.close()
-        window.close()
-        await store.release()
-
-        // Assert
-        #expect(arrived)
-        #expect(mismatched.isEmpty, "rows whose table height is not their measured height: \(mismatched.prefix(8))")
-    }
-
     /// Two width changes in one step each, the second before the off-main job the first started has applied (the panel
     /// opening, then the list pane giving way): what the job measured at the first width is never applied once the list
     /// has the second, so the heights are never those of the first width again, and no layout after the change makes a

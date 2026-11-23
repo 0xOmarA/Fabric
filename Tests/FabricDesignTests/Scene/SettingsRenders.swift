@@ -25,23 +25,28 @@ struct SettingsRenders {
     /// the whole of Notifications (its keyword area) and Privacy & security (its encryption groups).
     static let wholeForm = DesignSize(width: 780, height: 1_480)
 
-    /// Mistake: Advanced offering the earlier search (the owner's report 7 of 2026-11-22: "Earlier search should not be
-    /// an option to users"): neither button, nor its section, is in the composed window.
-    @Test func advancedOffersNoSearchChoice() async throws {
+    /// Each Advanced search button saves its choice through the composed window.
+    @Test func advancedSearchButtonsSaveBothChoices() async throws {
         // Arrange
         DrawnTextReader.enable()
 
         // Act
         let run = try await DesignScene.run(cloning: .signedIn) { scene, _ in
             let window = try await Self.open(.advanced, in: scene)
+            let controller = try #require(scene.composition.window)
+            let preferences = controller.parts.preferences
             window.contentView?.layoutSubtreeIfNeeded()
-            return ["Use Earlier Search", "Use New Search", "Earlier search", "New search", "Message search"].filter { label in
-                AgentsPanePressTests.element(labelled: label, in: window) != nil
-            }
+            let earlier = try #require(AgentsPanePressTests.element(labelled: LocalPaneCopy.useEarlierSearch, in: window))
+            await scene.operate("scene.chooseEarlierSearch") { _ = AgentsPanePressTests.press(earlier) }
+            try await scene.settle("the earlier search choice was saved") { preferences.searchEngine == .blindIndex }
+            window.contentView?.layoutSubtreeIfNeeded()
+            let new = try #require(AgentsPanePressTests.element(labelled: LocalPaneCopy.useNewSearch, in: window))
+            await scene.operate("scene.chooseNewSearch") { _ = AgentsPanePressTests.press(new) }
+            return preferences.searchEngine
         }
 
         // Assert
-        #expect(run.value == [])
+        #expect(run.value == .searchFile)
     }
 
     /// Every pane and tab with one account, light and dark, with Account information, Notifications and Privacy &

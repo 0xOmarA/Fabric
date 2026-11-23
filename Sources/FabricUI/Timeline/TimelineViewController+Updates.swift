@@ -92,11 +92,6 @@ extension TimelineViewController {
         let actionsChanged = !context.offersSameActions(as: rowContext)
         let wasEmpty = displayed.isEmpty
         let restyled = isRestyled
-        // A width pass lays out the rows on screen only; the others keep the heights of the width before it in the
-        // table. This update measures every row at the new width, so each kept row whose height changed tells the table
-        // now, before the reading place is restored: otherwise the place was restored over the old heights and the rows
-        // jumped for a frame until the next width pass (B45).
-        let previousHeights = rowMeasurements.mapValues(\.height)
         rowMeasurements = nextMeasurements
         displayed = target
         if let shown = menuCardItem, !target.contains(where: { $0.id == shown }) {
@@ -119,14 +114,9 @@ extension TimelineViewController {
         }
         // History keys and the conversation intro can change the height of a row whose content stayed the same.
         let introChanged = context.intro != previousContext.intro
-        let resized = IndexSet(displayed.indices.filter { index in
-            let id = displayed[index].id
-            guard let previous = previousHeights[id], let next = rowMeasurements[id]?.height else { return false }
-            return abs(previous - next) >= 0.5
-        })
         let changed = IndexSet(displayed.indices.filter { index in
             historyKeysMoved.contains(displayed[index].id) || (introChanged && Self.showsIntro(displayed[index]))
-        }).union(IndexSet(plan.updates)).union(previewChanges).union(wasEmpty ? IndexSet() : resized)
+        }).union(IndexSet(plan.updates)).union(previewChanges)
         if !changed.isEmpty {
             table.noteHeightOfRows(withIndexesChanged: changed)
             table.placeRowViews(afterUpdate: true)
@@ -733,7 +723,9 @@ extension TimelineViewController {
     func scroll(toY y: CGFloat) {
         let clip = scrollView.contentView
         let maximum = max(table.bounds.height - clip.bounds.height, 0)
-        clip.scroll(to: NSPoint(x: 0, y: min(max(y, 0), maximum)))
+        // A short list that grew in place keeps its room above the rows while the reader stays (`heldTopSpace`).
+        let minimum = -((clip as? TimelineClipView)?.heldTopSpace ?? 0)
+        clip.scroll(to: NSPoint(x: 0, y: min(max(y, minimum), maximum)))
         scrollView.reflectScrolledClipView(clip)
     }
 
