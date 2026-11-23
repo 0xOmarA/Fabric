@@ -463,7 +463,7 @@ struct PrivacyPane: View {
                 PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 12)
             }
             PrefsSection(PrivacyCopy.encryption) {
-                EncryptionCard(model: model, guest: guest)
+                EncryptionCard(model: model, guest: guest) { model.showSheet(.encryption($0)) }
             }
         }
         .sheet(item: Binding(get: { Self.input(of: model.sheet) }, set: { if $0 == nil { model.showSheet(nil) } })) { shown in
@@ -927,6 +927,9 @@ package struct EncryptionCard: View {
     /// Whether the chosen account is a guest.
     let guest: Bool
 
+    /// Opens an offered encryption sheet in the current account.
+    private let open: (EncryptionSheet) -> Void
+
     /// The encryption controls for an account, with the pane's existing sheet routing.
     package init(model: PrivacyPaneModel, guest: Bool, open: @escaping (EncryptionSheet) -> Void) {
         self.model = model
@@ -1003,7 +1006,11 @@ package struct EncryptionCard: View {
 
     /// Carries out `control`.
     private func run(_ control: EncryptionControl) {
-        model.runEncryptionControl(control)
+        if case .sheet(_, let sheet) = control {
+            open(sheet)
+        } else {
+            model.runEncryptionControl(control)
+        }
     }
 
     /// Whether the account is offered `action`.

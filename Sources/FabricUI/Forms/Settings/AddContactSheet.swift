@@ -60,8 +60,12 @@ struct AddContactSheet: View {
             return [cancel, SheetShortcutAction(SearchCallFileShortcuts.submitContactAddress, enabled: ready(kind)) {
                 model.perform(.submitContact(kind == .email ? .email(email) : .phone(country: country, number: number)))
             }]
-        case .sending, .finishing:
+        case .sending, .verifying, .finishing:
             return []
+        case .resending:
+            return [cancel]
+        case .verifiedCode(_, _, _, let canRetry):
+            return canRetry ? [cancel, SheetShortcutAction(SearchCallFileShortcuts.finishContact) { model.perform(.finishContact) }] : [cancel]
         case .enterCode:
             let hasCode = !code.trimmingCharacters(in: .whitespaces).isEmpty
             return [cancel, resend, SheetShortcutAction(SearchCallFileShortcuts.submitContactCode, enabled: hasCode) {

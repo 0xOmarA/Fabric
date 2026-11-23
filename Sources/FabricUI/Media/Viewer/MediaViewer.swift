@@ -375,14 +375,18 @@ package final class MediaViewer {
             dispatcher.register(command, isInScope: inViewer, isEnabled: { [weak self] in self?.canMove(change) == true },
                                 perform: { [weak self] in self?.move(change) })
         }
+        dispatcher.register(NavigationShortcuts.nextSection, isInScope: inViewer, isEnabled: inViewer,
+                            perform: { [weak self] in self?.moveFocus(.forward) })
+        dispatcher.register(NavigationShortcuts.previousSection, isInScope: inViewer, isEnabled: inViewer,
+                            perform: { [weak self] in self?.moveFocus(.backward) })
         dispatcher.register(SearchCallFileShortcuts.videoPlayPause, isInScope: inViewer, isEnabled: { [weak self] in self?.video != nil },
                             perform: { [weak self] in self?.togglePlayback() })
         dispatcher.register(SearchCallFileShortcuts.showMediaInConversation, isInScope: inViewer,
                             isEnabled: { [weak self] in self?.source?.offers(.showInConversation) == true },
-                            perform: { [weak self] in self?.chooseFromMore(.showInConversation) })
+                            perform: { [weak self] in self?.chooseCurrentFromMore(.showInConversation) })
         dispatcher.register(SearchCallFileShortcuts.openMediaInApp, isInScope: inViewer,
                             isEnabled: { [weak self] in self?.view.phase == .shown && self?.source?.offers(.openInApp) == true },
-                            perform: { [weak self] in self?.chooseFromMore(.openInApp) })
+                            perform: { [weak self] in self?.chooseCurrentFromMore(.openInApp) })
     }
 
     /// Availability shared with the viewer's buttons and menu.
@@ -424,12 +428,12 @@ package final class MediaViewer {
     /// Takes the viewer's current keys before the content beneath it can act on them.
     package func key(_ event: NSEvent) -> Bool {
         guard event.type == .keyDown else { return false }
-        if let direction = ShellWindow.tabDirection(of: event) ?? ShellWindow.regionDirection(of: event) {
+        if let direction = ShellWindow.tabDirection(of: event) {
             moveFocus(direction)
             return true
         }
         if event.charactersIgnoringModifiers == " ", MenuModifiers(event.modifierFlags).isEmpty,
-            let button = view.window?.firstResponder as? NSButton, button.isDescendant(of: view) {
+            let button = window?.firstResponder as? NSButton, button.isDescendant(of: view) {
             return false
         }
         if shortcuts.handle(event, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false) == .handled {
@@ -819,6 +823,11 @@ package final class MediaViewer {
     private var moreTarget: MoreTarget?
     /// The native menu presented over the current picture.
     private weak var trackedMenu: NSMenu?
+
+    /// A shortcut acts on the load that is current at the key press.
+    private func chooseCurrentFromMore(_ action: MediaViewerAction) {
+        chooseFromMore(action, event: sequence.current.id, generation: generation)
+    }
 
     /// A More choice is valid only for the load and reachable action it was offered for.
     fileprivate func chooseFromMore(_ action: MediaViewerAction, event: EventId, generation: Int) {
