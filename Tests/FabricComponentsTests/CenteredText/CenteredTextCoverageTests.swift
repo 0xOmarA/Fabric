@@ -117,6 +117,8 @@ struct CenteredTextCoverageTests {
         "ChoiceRow",
         "InteractionTreatment",
         "ProgressArc",
+        "ProgressListRow",
+        "ProgressMeter",
         "SkeletonPlaceholder",
         "ContentState",
         "FormSection",
