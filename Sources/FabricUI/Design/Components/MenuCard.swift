@@ -689,8 +689,11 @@ package final class MenuCardView: NSView {
         guard let shown = inPlace else {
             return
         }
-        for item in shown.added where item.menu === cardMenu {
-            cardMenu.removeItem(item)
+        for item in shown.added {
+            let index = cardMenu.index(of: item)
+            if index >= 0 {
+                cardMenu.removeItem(at: index)
+            }
         }
         cardMenu = shown.parent
         inPlace = nil
