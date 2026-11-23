@@ -1855,15 +1855,27 @@ package final class AccountSession {
     }
 
     /// Focuses the composer once both the accepted join and its visible editor are available.
-    private func focusAcceptedComposerIfVisible(_ room: RoomId) {
+    private func focusAcceptedComposerIfVisible(_ room: RoomId, turnsLeft: Int = 10) {
         guard focusAfterAcceptance == room, case .composer = services.pane.standing else { return }
-        focusAfterAcceptance = nil
-        guard !services.focus.hasKeyboard(.searchField) else { return }
+        guard !services.focus.hasKeyboard(.searchField) else {
+            focusAfterAcceptance = nil
+            return
+        }
         switch services.focus.current {
         case .transient?, .rightCard?:
-            return
+            focusAfterAcceptance = nil
         default:
-            services.focus.roomOpened(room)
+            // The joined conversation's composer may be drawn a turn after the pane shows it: wait for it rather than
+            // leave the keyboard in the list (A74).
+            if services.focus.focus(.mainComposer(room)) == .focused {
+                focusAfterAcceptance = nil
+                services.focus.roomOpened(room)
+            } else if turnsLeft > 0 {
+                tasks.onNextTurn { [weak self] in self?.focusAcceptedComposerIfVisible(room, turnsLeft: turnsLeft - 1) }
+            } else {
+                focusAfterAcceptance = nil
+                services.focus.roomOpened(room)
+            }
         }
     }
 
