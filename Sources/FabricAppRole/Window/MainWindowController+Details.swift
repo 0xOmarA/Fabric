@@ -401,6 +401,9 @@ extension MainWindowController {
         sheet.schedule = { duration, fire in toasts(duration, fire) }
         let height = window?.frame.height ?? DetailsMetrics.sheetMaxHeight + DetailsMetrics.sheetWindowMargin
         let sheetWindow = sheet.makeWindow(windowHeight: height)
+        if let window {
+            sheet.follow(parent: window)
+        }
         _ = sheet.view
         sheet.members.avatars = session.avatars
         // The feed takes everything that shapes a row (presence, trust, the filter) before it hands on its first rows,
