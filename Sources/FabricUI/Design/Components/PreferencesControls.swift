@@ -245,6 +245,13 @@ final class PrefsAreaField: AccessibleTextField {
         return true
     }
 
+    /// Keyboard navigation selects a field's whole text once it has the keyboard (Tab, Shift-Tab); the area puts its
+    /// kept caret back instead.
+    override func selectText(_ sender: Any?) {
+        super.selectText(sender)
+        caret.restore(in: self)
+    }
+
     /// Keeps the caret as the field gives the keyboard away.
     override func textDidEndEditing(_ notification: Notification) {
         caret.remember(from: self)
