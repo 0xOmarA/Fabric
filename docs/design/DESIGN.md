@@ -3754,9 +3754,11 @@ Metrics by the system's sidebar size (3.0):
   with no badge (owner-01, owner-02, the gallery thread capture). One line, tail-truncated.
 - Suffix, 6 pt after the name, 13 pt `listMeta`, never truncated: "left", "removed", "banned", "Leaving…"; "request
   sent" for a room the account has asked to join (own membership `knock`, which DC lists, 20-data-core
-  "Membership in the list"). A direct conversation whose person's display name looks like that of someone else the
-  account shares a joined room with is titled with the person's user ID after the name ("Alice (@mallory:evil.org)",
-  hostile-input A8) [D22].
+  "Membership in the list"). A direct conversation is titled with its person's name alone; when that person is on
+  another server than the account's and their display name looks like that of someone the account shares a joined room
+  with (not on their server), the suffix is their server ("Alice  evil.org", hostile-input A8, the lead's rule of
+  2026-11-23); two people of the account's own server are never told apart. The row's help tag carries the person's
+  user ID [D22].
 - Trailing slot, leading to trailing, 4 pt apart, ending 16 pt from the pane's trailing edge (3.4.4): typing dots
   [C29]; degraded federation (`exclamationmark.triangle` in `listMeta`, its reason as tooltip, ES C88); not delivered
   (`exclamationmark.circle.fill` in `failure`); a saved draft (`pencil` in `listMeta`, not drawn on the selected row,

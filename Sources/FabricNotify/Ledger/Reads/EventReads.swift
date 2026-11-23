@@ -34,23 +34,17 @@ enum EventReads {
         try txn.query(EffectiveEditQuery.ofEvent, event).first?.edit
     }
 
-    /// The sender's label in a room (PN 1.7.10): the name the conversation's rows give them (`RoomSummaryRead.memberName`:
-    /// the disambiguated display name DC computed, else the member event this Mac stored for display, told apart from
-    /// the members' look-alike names), read from what this Mac holds, never asking the server while a notification is
-    /// posted; else, when the member list is partial and a sender lookup is pending, unknown (the notification shows
+    /// The sender's label in a room (PN 1.7.10): their display name alone, as every surface but a conversation's sender
+    /// lines shows it (`RoomSummaryRead.memberName`, `PersonName`), read from what this Mac holds, never asking the
+    /// server while a notification is posted; else, when the member list is partial and a sender lookup is pending, unknown (the notification shows
     /// the user ID and is updated when the lookup applies); else the user ID. A name that reads as Fabric's own carries
     /// the user ID after it (`FabricNameLookAlike`, hostile-input B19).
     static func senderLabel(room: RoomNid, sender: UserNid, senderId: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Knowledge<SenderLabel>
     {
         if case .named(let named) = try RoomSummaryRead.memberName(of: senderId, nid: sender, in: room, store: txn, apart: FabricNameLookAlike.reads) {
-            // A direct chat's sender titles its notification; a name that looks like someone else's the account knows
-            // carries their user ID, as the room's own disambiguation would show it (hostile-input A8).
-            if try isDirect(room: room, in: txn), case .interned(let roomId) = try txn.identifier(of: room),
-                let shown = try LookAlikeNames.shownElsewhere(user: senderId, in: roomId, in: txn)
-            {
-                return .known(.name(shown))
-            }
+            // A person is named alone, a direct chat's sender who titles its notification too (`PersonName`, lead
+            // 2026-11-23).
             return .known(.name(named))
         }
         if let lookup = try txn.query(SenderLookupQuery.ofMember, Parameters(room, sender)).first, lookup == SenderLookupOutcome.pending.rawValue {
@@ -274,7 +268,8 @@ struct SummaryNameRow: Sendable, Equatable, SQLRowDecodable {
 
 /// DC's stored encoding of a room's display name (`room_summary.display_name`, DC 10.2): a one-member JSON object
 /// whose key names the case, for example `{"heroes":["Alice","Bob"],"others":3}`. DC's decoder is internal to
-/// FabricSync, so the ledger reads the documented encoding itself; bytes it cannot read are `corruptRow`.
+/// FabricSync, so the ledger reads the documented encoding itself, a person it lists named alone (`PersonName`); bytes
+/// it cannot read are `corruptRow`.
 enum StoredRoomName {
     /// The display name of `bytes`, `nil` when they are not an encoding DC writes.
     static func decode(_ bytes: [UInt8]) -> RoomDisplayName? {
@@ -288,10 +283,10 @@ enum StoredRoomName {
             return .alias(alias)
         }
         if let names = strings(root["heroes"]), let others = try? root.member("others").int64(), others >= 0 {
-            return .heroes(names.map(UserText.init), others: Int(clamping: others))
+            return .heroes(names.map { UserText(PersonName.alone($0)) }, others: Int(clamping: others))
         }
         if let former = strings(root["empty"]) {
-            return .empty(formerMembers: former.map(UserText.init))
+            return .empty(formerMembers: former.map { UserText(PersonName.alone($0)) })
         }
         if let inviter = try? root.member("invitedBy").string() {
             return .invitedBy(UserText(inviter))

@@ -1625,11 +1625,12 @@ package enum DetailsPlan {
 
     /// The person page of `user` (3.13.3), pushed from the Members tab or shown in the profile panel: the presence line
     /// and status message under the name, as Slack's profile shows them; no conversation rows; Message first where
-    /// `offersMessage`; the user's own page holds the identity alone.
+    /// `offersMessage`; the user's own page holds the identity alone. A person from another server named like someone the
+    /// account shares a conversation with (`lookAlike`) has the sentence that says so under the identity.
     package static func personPage(
         of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true,
         presence: DetailsPresence? = nil, status: String? = nil, localTime: ProfileLocalTime? = nil, trust: PersonTrust = .unverified,
-        serverUnavailable: Bool = false
+        serverUnavailable: Bool = false, lookAlike: LookAlike? = nil
     ) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(
@@ -1637,7 +1638,8 @@ package enum DetailsPlan {
             isVerified: !isOwn && trust.isVerified, presence: presence, status: status, localTime: localTime,
             buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
             cards: isOwn ? [] : personCards(name: name, account: account, trust: trust, serverUnavailable: serverUnavailable),
-            serverUnavailable: !isOwn && serverUnavailable)
+            serverUnavailable: !isOwn && serverUnavailable,
+            lookAlike: isOwn ? nil : lookAlike.map { L10n.detailsProfileLookAlike(server: $0.server.rawValue, name: $0.name) })
     }
 
     /// The Encryption page (3.13.15) of an encrypted conversation: the row again with what it means, then, while the

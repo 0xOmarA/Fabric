@@ -6152,6 +6152,10 @@
 /* Person profile: secondary identity line when the person's server did not answer. */
 "detailsProfileServerUnavailable" = "Their server isn’t responding.";
 
+/* Person profile: a line under the identity for a person from another server whose name looks like the name of someone the account shares a conversation with. */
+/* @args server:text, name:user */
+"detailsProfileLookAlike" = "This account is from %1$@ and has the same name as %2$@.";
+
 /* Person profile: static row where the verification action is unavailable after a profile read failure. */
 "detailsProfileVerifyUnavailable" = "Verification is unavailable.";
 

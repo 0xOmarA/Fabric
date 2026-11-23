@@ -998,6 +998,40 @@ struct SidebarListTests {
         #expect(FabricColor.resolved(.listCountText, in: .light).relativeLuminance < 0.1)
     }
 
+    /// A conversation with one person names them alone and keeps their user ID for the help tag, in both densities
+    /// (`PersonName`, lead 2026-11-23); a group's row carries no help tag while its name fits; a person from another
+    /// server named like someone the account knows has their server dimmed after the name.
+    @Test func aPersonsRowKeepsTheirUserIDInTheHelpTag() throws {
+        // Arrange
+        let one = RoomListItem(
+            id: try RoomId("!ava:example.org"), section: .rooms, title: .plain(UserText("Ava")), avatar: .none, preview: .none, badge: .none,
+            directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy, directPeer: try UserId("@ava:example.org"))
+        let group = RoomListItem(
+            id: try RoomId("!group:example.org"), section: .rooms, title: .plain(UserText("Ben, Cleo and Dan")), avatar: .none, preview: .none,
+            badge: .none, directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy, otherMembers: 3,
+            groupLead: try UserId("@ben:example.org"))
+
+        // Act
+        let tags = [(one, RoomListDensity.compact), (one, .standard), (group, .compact), (group, .standard)].map { item, density in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: density.rowHeight()))
+            row.configure(item, density: density, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
+            row.layoutSubtreeIfNeeded()
+            return row.toolTip
+        }
+
+        let outside = RoomListItem(
+            id: try RoomId("!bea:example.org"), section: .rooms, title: .plain(UserText("Ava")), avatar: .none, preview: .none, badge: .none,
+            directness: .direct, encryption: .unknown, sendQueue: .empty, health: .healthy, directPeer: try UserId("@ava:evil.example"),
+            peerAside: try ServerName("evil.example"))
+        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: RoomListDensity.standard.rowHeight()))
+        row.configure(outside, density: .standard, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(tags == ["@ava:example.org", "@ava:example.org", nil, nil])
+        #expect(row.suffixText == "evil.example")
+    }
+
     /// A direct conversation shows its person's photo, as their messages do: a one-to-one row asks for the person's
     /// photo (not the room's) and shows it once decoded; a group's row, compact or standard, shows its group glyph with
     /// the first member's photo in it, never one person's avatar for the whole group (sidebar/036).

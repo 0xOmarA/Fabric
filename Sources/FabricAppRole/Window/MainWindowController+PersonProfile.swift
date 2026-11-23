@@ -159,11 +159,16 @@ extension MainWindowController {
             if let room {
                 facts = await Self.readDetails(of: room, for: me, readers: readers)
             }
+            let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: nil)
+            // A person from another server named like someone the account shares a conversation with: the page says so.
+            let lookAlike = (try? await readers.read { snapshot throws(StoreFailure) in
+                try PersonAsides.lookAlike(of: user, named: name, own: me, store: snapshot)
+            }.value) ?? nil
             guard let self, self.details.ticket == ticket, self.details.panel === panel else {
                 return
             }
-            let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: nil)
-            self.details.panelPerson = PanelPerson(user: user, name: name, photo: photo, serverUnavailable: Self.serverUnavailable(profile.lookup))
+            self.details.panelPerson = PanelPerson(
+                user: user, name: name, photo: photo, serverUnavailable: Self.serverUnavailable(profile.lookup), lookAlike: lookAlike)
             self.details.timeZones[user] = profile.timeZone
             if let facts, let room {
                 self.details.facts = facts
@@ -315,7 +320,8 @@ extension MainWindowController {
         return DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: account, photo: photo,
             offersMessage: offersProfileMessage(to: user, in: session), presence: presence.line, status: presence.status,
-            localTime: localTime(of: user), trust: trust(of: user), serverUnavailable: details.panelPerson?.serverUnavailable ?? false)
+            localTime: localTime(of: user), trust: trust(of: user), serverUnavailable: details.panelPerson?.serverUnavailable ?? false,
+            lookAlike: details.panelPerson.flatMap { $0.user == user ? $0.lookAlike : nil })
             .with(sharedConversationsCount: sharedConversationsCount(for: user))
     }
 
@@ -704,9 +710,12 @@ struct PanelPerson: Equatable {
     let photo: MxcUri?
     /// Whether the last completed lookup reported a failure.
     let serverUnavailable: Bool
+    /// The person they look like, when they are from another server (`PersonAsides.lookAlike`); nil otherwise.
+    let lookAlike: LookAlike?
 
     /// The last identity and read state for the panel.
-    init(user: UserId, name: String, photo: MxcUri?, serverUnavailable: Bool = false) {
+    init(user: UserId, name: String, photo: MxcUri?, serverUnavailable: Bool = false, lookAlike: LookAlike? = nil) {
+        self.lookAlike = lookAlike
         self.user = user
         self.name = name
         self.photo = photo

@@ -83,8 +83,8 @@ enum NamingCase: String, CaseIterable, Sendable, CustomStringConvertible {
     case heroesByUserID
     /// Seven other members: five heroes and two more.
     case heroesBeyondFive
-    /// Two members share a display name.
-    case collidingNamesDisambiguated
+    /// Two members share a display name: the title still names each alone (`PersonName`).
+    case collidingNamesStillNamedAlone
     /// Everyone else left.
     case emptyWasFormerMembers
     /// A partial member list with the server's heroes and counts.
@@ -123,7 +123,7 @@ enum NamingCase: String, CaseIterable, Sendable, CustomStringConvertible {
         case .heroesBeyondFive:
             try await fixture.join(
                 room, state: try SummaryState.room(room, members: (1...7).map { TestMember("@u\($0):example.org", "join", name: "U\($0)") }))
-        case .collidingNamesDisambiguated:
+        case .collidingNamesStillNamedAlone:
             try await fixture.join(
                 room,
                 state: try SummaryState.room(
@@ -160,8 +160,8 @@ enum NamingCase: String, CaseIterable, Sendable, CustomStringConvertible {
         case .blankNameFallsToAlias: Self.alias("#party:example.org")
         case .heroesByUserID: .heroes([UserText("Alice"), UserText("Bob"), UserText("Carol")], others: 0)
         case .heroesBeyondFive: .heroes((1...5).map { UserText("U\($0)") }, others: 2)
-        case .collidingNamesDisambiguated:
-            .heroes([UserText("Sam (@alice:example.org)"), UserText("Sam (@bob:example.org)")], others: 0)
+        case .collidingNamesStillNamedAlone:
+            .heroes([UserText("Sam"), UserText("Sam")], others: 0)
         case .emptyWasFormerMembers: .empty(formerMembers: [UserText("Alice"), UserText("Bob")])
         case .serverHeroesWhileMembersPartial: .heroes([UserText("Bob"), UserText("@carol:example.org")], others: 8)
         case .invitedByInviterName: .invitedBy(UserText("Bob"))

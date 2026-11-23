@@ -819,7 +819,7 @@ final class DetailsMemberCell: NSView {
             spoken = [L10n.detailsMemberAskedToJoin(name: UserText(member.name)), reason, request.time].compactMap { $0 }.joined(separator: ", ")
             return
         }
-        spoken = ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : [])
+        spoken = ([member.name] + (member.aside.map { [$0] } ?? []) + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : [])
             + (member.hasDeviceWithoutKeys ? [L10n.trustMemberHasUnverifiedDevice()] : []) + member.spokenDetail
             + [member.role].compactMap { $0 }).joined(separator: ", ")
     }
@@ -869,7 +869,7 @@ final class DetailsMemberCell: NSView {
         } else {
             nil
         }
-        face.showName(member.name, suffix: suffix, font: DetailsType.memberName, ink: ink,
+        face.showName(member.name, suffix: suffix, aside: member.aside.map { ($0, detail) }, font: DetailsType.memberName, ink: ink,
                       seal: seal.map { ($0, FabricColor.resolved(.accent, in: appearance).color) }, presence: presence)
         face.memberDetail.textColor = detail
         face.memberTime?.textColor = detail

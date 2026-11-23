@@ -33,14 +33,15 @@ package enum RoomSummaryRead {
         return try EncodedRoomDisplayName(bytes: bytes).decoded()
     }
 
-    /// The disambiguated name of `user` in `room` (DC 9.3), `nil` when the projection has not named the member. A person
+    /// The name of `user` in `room` as every surface but the room's own sender lines shows it: their display name alone
+    /// (`PersonName`, lead 2026-11-23), `nil` when the projection has not named the member; what is shown beside it is
+    /// `PersonAsides`'. A person
     /// the room's current members do not hold (members are loaded lazily: the sender of an older page, of a message
     /// reached by a link, in a large room whose list was never fetched) is named by the member event this Mac stored
     /// for display (`member_profile_seen`, the newest member event a page or a context answer carried, or a sender's
     /// lookup), as the server named them there: without it such a person showed as their Matrix ID in their messages,
     /// the replies to them and the mentions of them, while their profile card, which asks the server, showed their
-    /// name. That name is told apart from the present members' as the room tells theirs apart (`MemberDisplay`): when a
-    /// joined or invited member's name looks like it (`DisplayNames.key`), it shows with the user ID after it.
+    /// name.
     package static func memberName(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> MemberNameLookup
     {
@@ -57,21 +58,38 @@ package enum RoomSummaryRead {
     package static func memberName<T: RoomStateQuerying & ~Copyable>(
         of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T, apart: (String) -> Bool = { _ in false }
     ) throws(StoreFailure) -> MemberNameLookup {
-        let withID = " (\(user.rawValue))"
+        guard let name = try shownName(of: user, nid: userNid, in: roomNid, store: store) else {
+            return .notNamed
+        }
+        return .named(UserText(apart(name) ? name + " (\(user.rawValue))" : name))
+    }
+
+    /// The text `memberName` wraps: the person's name alone (`PersonName`), nil when nothing names them.
+    static func shownName<T: RoomStateQuerying & ~Copyable>(of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T)
+        throws(StoreFailure) -> String?
+    {
+        try toldApart(of: user, nid: userNid, in: roomNid, store: store).map(PersonName.alone)
+    }
+
+    /// The room's disambiguated name of a member, else the name of the member event stored for display told apart from
+    /// the present members' look-alike names; nil when neither names them.
+    private static func toldApart<T: RoomStateQuerying & ~Copyable>(of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T)
+        throws(StoreFailure) -> String?
+    {
         if let name = try store.query(MemberDisplayQuery.name, Parameters(roomNid, userNid)).first {
-            return .named(UserText(apart(name) && !name.hasSuffix(withID) ? name + withID : name))
+            return name
         }
         guard try store.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).isEmpty,
             let name = try seenProfile(of: user, nid: userNid, in: roomNid, store: store)?.name
         else {
-            return .notNamed
+            return nil
         }
         guard let key = MemberNameKey.of(name),
             try store.query(PresentLookAlikeQuery.sharing, Parameters(roomNid, key.text, userNid)).first != nil
         else {
-            return .named(UserText(apart(name) ? name + withID : name))
+            return name
         }
-        return .named(UserText(name + withID))
+        return name + " (\(user.rawValue))"
     }
 
     /// The `mxc:` avatar of `user`'s member event in `room`, `nil` when the member has none or the store holds no

@@ -52,9 +52,9 @@ struct SeenMemberNamesTests {
     }
 
     /// Mallory is known only from a page, under a name that looks like Alice's, a member's (a zero-width space after
-    /// it): her rows show her user ID after the name, as the room tells look-alike members apart (DESIGN C11,
-    /// hostile-input A8), and keep that name when the members arrive with her among them.
-    @Test func aLookAlikeOfAMembersNameShowsTheUserIDAndKeepsItWhenTheMembersArrive() async throws {
+    /// it): her rows name her alone, drawn without the invisible character (`PersonName`; what tells her apart is beside
+    /// the name, `PersonAsides`), and keep that name when the members arrive with her among them.
+    @Test func aLookAlikeOfAMembersNameIsShownAloneAndKeptWhenTheMembersArrive() async throws {
         // Arrange
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("alike")
@@ -67,7 +67,7 @@ struct SeenMemberNamesTests {
         let loaded = try await Self.shown("@mallory:example.org", in: room, fixture: fixture)
 
         // Assert
-        #expect(paged.name == "Alice (@mallory:example.org)")
+        #expect(paged.name == "Alice")
         #expect(loaded.name == paged.name)
     }
 
@@ -120,7 +120,7 @@ struct SeenMemberNamesTests {
         }
     }
 
-    /// The name and picture the readers give `user` in `room`.
+    /// The name the readers give `user` in `room` (alone, `PersonName`), and their picture.
     static func shown(_ user: String, in room: RoomId, fixture: SummaryFixture) async throws -> (name: String?, picture: String?) {
         let id = try UserId(user)
         return try await fixture.read { snapshot throws(StoreFailure) in

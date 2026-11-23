@@ -111,7 +111,7 @@ nonisolated package struct SourceEvent: Sendable {
     package let id: EventId
     /// The sender.
     package let sender: UserId
-    /// The sender's disambiguated name in the room, when the summary projection named the member.
+    /// The sender's name in the room alone (`PersonName`), when the summary projection named the member.
     package let senderName: MemberNameLookup
     /// The outer type.
     package let type: EventType
@@ -168,6 +168,8 @@ nonisolated package struct SourceEvent: Sendable {
     package var keywords: KeywordHighlights = .none
     /// The sender's picture in the room, which the row's avatar shows (C28): their member event's `avatar_url`.
     package var senderAvatar: MxcUri? = nil
+    /// What the sender line shows dimmed beside the sender's name (`PersonAsides.inConversation`).
+    package var senderAside: PersonAside? = nil
     /// The first reactors other than the account of each reaction group, by its grouping key, named as the row's sender
     /// is (DESIGN.md C49); a group of a row read without them has no entry.
     package var reactors: [String: [SenderLabel]] = [:]
@@ -853,6 +855,8 @@ extension ThreadEventColumns {
 nonisolated struct SenderNames {
     /// The names read so far.
     private var known: [UserId: MemberNameLookup] = [:]
+    /// The sender lines' asides read so far; a sender without one is remembered as `nil`.
+    private var asides: [UserId: PersonAside?] = [:]
     /// The pictures read so far; a member without one is remembered as `nil`.
     private var pictures: [UserId: MxcUri?] = [:]
 
@@ -873,7 +877,27 @@ nonisolated struct SenderNames {
         if let name = known[user] {
             return name
         }
-        var name = try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot)
+        let name = try named(user, in: room, read: RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot), snapshot: snapshot)
+        known[user] = name
+        return name
+    }
+
+    /// What `user`'s sender line shows dimmed beside their name in `room` (`PersonAsides.inConversation`), read at most
+    /// once per page.
+    mutating func aside(of user: UserId, in room: RoomId, own: UserId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PersonAside? {
+        if let aside = asides[user] {
+            return aside
+        }
+        let aside = try PersonAsides.inConversation(of: user, in: room, own: own, store: snapshot)
+        asides[user] = .some(aside)
+        return aside
+    }
+
+    /// `read`, or for a person the room names by their bare user ID, the last name their member events carry.
+    private func named(_ user: UserId, in room: RoomId, read: MemberNameLookup, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> MemberNameLookup
+    {
+        var name = read
         let bare: Bool =
             switch name {
             case .named(let named): named == UserText(user.rawValue)
@@ -882,7 +906,6 @@ nonisolated struct SenderNames {
         if bare, let departed = try DepartedMemberName.read(of: user, in: room, snapshot: snapshot) {
             name = .named(departed)
         }
-        known[user] = name
         return name
     }
 }
@@ -981,6 +1004,7 @@ nonisolated struct SourceEventReader {
             rooting: Self.rooting(of: columns), repliers: repliers,
             keywords: highlight == .highlighted ? depth.keywords : .none,
             senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
+        event.senderAside = try names.aside(of: columns.sender, in: room, own: own.user, snapshot: snapshot)
         if depth.isRow, columns.sender == own.user {
             event.sentAs = try SentTransactions.transaction(of: nid, in: snapshot)
         }

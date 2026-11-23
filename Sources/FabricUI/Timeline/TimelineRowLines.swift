@@ -168,8 +168,8 @@ nonisolated package enum TimelineRowLines {
             var drawing = RowDrawing()
             tint(width: width, height: height, reveal: reveal, thread: thread, into: &drawing)
             nameRow(
-                of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), user: header.sender.rawValue, photo: header.senderAvatar,
-                time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, scale: scale, into: &drawing)
+                of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), aside: header.senderAside?.text, user: header.sender.rawValue,
+                photo: header.senderAvatar, time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, scale: scale, into: &drawing)
             badges(of: item, header: header, at: badgeSlot, scale: scale, into: &drawing)
             body(of: item, textWidth: textWidth, context: context, scale: scale, into: &drawing)
             // A reaction, edit or deletion of the message held for want of a connection: the unsent message's line.
@@ -213,8 +213,8 @@ nonisolated package enum TimelineRowLines {
             }
             var drawing = RowDrawing()
             nameRow(
-                of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), user: header.sender.rawValue, photo: header.senderAvatar,
-                time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, scale: scale, into: &drawing)
+                of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), aside: header.senderAside?.text, user: header.sender.rawValue,
+                photo: header.senderAvatar, time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, scale: scale, into: &drawing)
             return drawing
         case .compact:
             if case .call(let call) = item.content, TimelineRowMetrics.isCallStart(call) {
@@ -345,19 +345,17 @@ nonisolated package enum TimelineRowLines {
         drawing.notEncrypted = NotEncryptedMark(frame: glyph.union(text), help: help)
     }
 
-    /// `sender` within `width` with the user ID after a look-alike name kept whole ("Alice Smi… (@mallory:evil.org)"): the
-    /// name gives way first, since the ID is what tells two people of alike names apart (hostile-input A8); any other
-    /// name is left to the line's own truncation.
-    package static func fitted(_ sender: String, user: String, font: NSFont, width: CGFloat) -> String {
-        let suffix = " (\(user))"
-        guard sender.hasSuffix(suffix), measure(sender, font: font) > width else {
-            return sender
+    /// `name` within `width`: unchanged when it fits, else cut with an ellipsis, so what is drawn dimmed beside it
+    /// (`PersonAside`) is kept whole: the name gives way first.
+    package static func fitted(_ name: String, font: NSFont, width: CGFloat) -> String {
+        guard measure(name, font: font) > width else {
+            return name
         }
-        var name = String(sender.dropLast(suffix.count))
-        while !name.isEmpty, measure(name + "…" + suffix, font: font) > width {
-            name.removeLast()
+        var kept = name
+        while !kept.isEmpty, measure(kept + "…", font: font) > width {
+            kept.removeLast()
         }
-        return name.isEmpty ? String(suffix.dropFirst()) : name + "…" + suffix
+        return kept + "…"
     }
 
     /// The baseline of the name row and of a message's first body line, from the line's top: Slack's 22 pt line holds
@@ -406,8 +404,8 @@ nonisolated package enum TimelineRowLines {
 
     /// The name row of a run's first row (avatar, name, time) or a continuation's gutter time.
     private static func nameRow(
-        of item: TimelineItem, sender: String, user: String, photo: MxcUri?, time: String, textWidth: CGFloat, reveal: RowReveal, locale: Locale, scale: TranscriptScale,
-        into drawing: inout RowDrawing
+        of item: TimelineItem, sender: String, aside: String? = nil, user: String, photo: MxcUri?, time: String, textWidth: CGFloat, reveal: RowReveal,
+        locale: Locale, scale: TranscriptScale, into drawing: inout RowDrawing
     ) {
         let leading = TimelineRowMetrics.textLeading
         switch item.placement.run {
@@ -427,15 +425,24 @@ nonisolated package enum TimelineRowLines {
             } else {
                 warningWidth = 0
             }
-            let available = max(textWidth - timeWidth - nameToTime - warningWidth, 0)
-            let shown = fitted(sender, user: user, font: nameFont, width: available - 1)
+            // What tells the sender apart (`PersonAside`) is drawn dimmed after the name, never inside it, and kept whole.
+            let asideWidth = aside.map { ceil(measure($0, font: timeFont)) + 1 } ?? 0
+            let available = max(textWidth - timeWidth - nameToTime - warningWidth - (aside == nil ? 0 : asideWidth + nameToTime), 0)
+            let shown = aside == nil ? sender : fitted(sender, font: nameFont, width: available - 1)
             let nameWidth = min(ceil(measure(shown, font: nameFont)) + 1, available)
             let nameHeight = ceil(nameFont.ascender - nameFont.descender) + 1
             drawing.lines.append(
                 RowLine(text: shown, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: baseline), width: nameWidth, height: nameHeight), style: .sender, font: nameFont))
+            var timeX = leading + nameWidth + nameToTime
+            if let aside {
+                let asideHeight = ceil(timeFont.ascender - timeFont.descender) + 1
+                let frame = NSRect(x: timeX, y: top(of: timeFont, onBaseline: baseline), width: asideWidth, height: asideHeight)
+                drawing.lines.append(RowLine(text: aside, frame: frame, style: .secondary, font: timeFont))
+                timeX = frame.maxX + nameToTime
+            }
             if !time.isEmpty {
                 let timeHeight = ceil(timeFont.ascender - timeFont.descender) + 1
-                let frame = NSRect(x: leading + nameWidth + nameToTime, y: top(of: timeFont, onBaseline: baseline), width: timeWidth, height: timeHeight)
+                let frame = NSRect(x: timeX, y: top(of: timeFont, onBaseline: baseline), width: timeWidth, height: timeHeight)
                 let line = RowLine(text: time, frame: frame, style: .secondary, font: timeFont)
                 drawing.lines.append(line)
                 drawing.time = line
