@@ -121,6 +121,7 @@ package final class SearchPanelDriver {
         reading = SearchTextReaderStandIn().read("", caret: 0)
         conversationPhotos.changed = { [weak self] in self?.refreshConversationBadges() }
         panel.rowClicked = { [weak self] index in self?.act(onRow: index) }
+        panel.chipClicked = { [weak self] chip in self?.act(onChip: chip) }
         panel.removeRecent = { [weak self] query in self?.forget(query) }
         panel.clearRecents = { [weak self] in self?.forgetAll() }
         panel.displayQuery = { [weak self] text in self?.display(text) ?? text }
@@ -522,7 +523,10 @@ package final class SearchPanelDriver {
         switch panel.selection {
         case .row(let index):
             act(onRow: index)
-        case .none, .chip:
+        case .chip(let index):
+            guard panel.content.chips.indices.contains(index) else { return }
+            act(onChip: panel.content.chips[index])
+        case .none:
             let text = reading.trimmed
             if !text.isEmpty {
                 perform(.run(text))
@@ -564,6 +568,12 @@ package final class SearchPanelDriver {
             return
         }
         perform(SearchPanelRules.action(of: rows[index], reading: reading, now: feeds.now(), calendar: feeds.calendar))
+    }
+
+    /// Runs the same quick filter from its chip, Return, or its assigned shortcut.
+    package func act(onChip chip: SearchQuickFilter) {
+        guard let action = SearchPanelRules.action(of: chip, reading: reading, open: feeds.open()) else { return }
+        perform(action)
     }
 
     /// Writes the open conversation's `in:` clause at the start of the text, a space and the caret after it (⌥⌘F, Q14,

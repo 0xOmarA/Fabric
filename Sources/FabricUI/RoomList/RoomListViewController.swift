@@ -746,12 +746,17 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package func toggle(_ section: SidebarSectionID) {
         let key = section.disclosureKey
         if !collapsedKeys.insert(key).inserted { collapsedKeys.remove(key) }
-        rememberedDisclosures[disclosureScope] = collapsedKeys
-        disclosureMemory?.save(disclosureScope, collapsedKeys.sorted())
+        saveDisclosure()
         model?.setUnreadRows(needsUnreadRows)
         foldingSection = DisplayOptions.reading(.shared).motion == .reduced ? nil : section
         reloadRows()
         foldingSection = nil
+    }
+
+    /// Records the same choices for one section or all visible sections.
+    private func saveDisclosure() {
+        rememberedDisclosures[disclosureScope] = collapsedKeys
+        disclosureMemory?.save(disclosureScope, collapsedKeys.sorted())
     }
 
     /// The section a person is folding or unfolding during this update: its rows slide over 250 ms and its caret turns
@@ -928,17 +933,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Changes every displayed section to the same disclosure state as the section the person clicked or focused.
     package func toggleAllSidebarSections(from section: SidebarSectionID? = nil) {
-        let sections = Set(rows.compactMap { row -> SidebarSectionID? in
-            if case .header(let header) = row { return header.section }
+        let sections = Set(rows.compactMap { row -> String? in
+            if case .header(let header) = row { return header.section.disclosureKey }
             return nil
         })
         guard !sections.isEmpty else { return }
-        let expand = (section ?? focusedHeader).map { collapsed.contains($0) } ?? sections.isSubset(of: collapsed)
+        let expand = (section ?? focusedHeader).map { collapsedKeys.contains($0.disclosureKey) } ?? sections.isSubset(of: collapsedKeys)
         if expand {
-            collapsed.subtract(sections)
+            collapsedKeys.subtract(sections)
         } else {
-            collapsed.formUnion(sections)
+            collapsedKeys.formUnion(sections)
         }
+        saveDisclosure()
         model?.setUnreadRows(needsUnreadRows)
         reloadRows()
     }
