@@ -197,6 +197,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private var holdTimer = JobState.idle
     /// Whether the selection is being restored by the controller (not a user choice).
     private var restoringSelection = SelectionRestore.idle
+    /// The row ↑ and ↓ moved the highlight to, which is not opened: only Return or a click opens it (the owner's rule:
+    /// nothing another person can see happens because a highlight moved, and opening marks a conversation read). Nil
+    /// while the highlight is on the open conversation; cleared when a conversation opens or the list loses the keyboard.
+    private var cursorRoom: (room: RoomId, section: SidebarSectionID)?
     /// The tracking area that tells the reorder policy whether the pointer is over the list.
     private var tracking: NSTrackingArea?
     /// The list's one hover: which row, if any, is under the pointer, decided from where the pointer is and the rows'
@@ -273,6 +277,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         table.onKeyboardFocus = { [weak self] focus in
             self?.policy.keyboard = focus
+            if focus == .unfocused, self?.cursorRoom != nil {
+                // The keyboard left the list: the highlight goes back to the open conversation.
+                self?.cursorRoom = nil
+                self?.restoreSelection()
+            }
             self?.focusChanged()
         }
         table.onDisclosureKey = { [weak self] disclosure in
@@ -584,6 +593,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// so Up, Down, Left and Right go on from the selected row, not from a header the cursor was left on.
     package func select(_ room: RoomId?, in section: SidebarSectionID? = nil) {
         let moved = room != selectedRoom || (room != nil && section != nil && section != selectedSection)
+        cursorRoom = nil
         if room != nil, let section {
             selectedSection = section
         } else if room != selectedRoom {
@@ -1454,7 +1464,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Selects the selected row, or none.
     private func restoreSelection() {
         restoringSelection = .restoring
-        if let selectedRoom, let index = row(of: selectedRoom) {
+        if let cursorRoom, let index = rows.firstIndex(where: { $0.id == .room(cursorRoom.room, cursorRoom.section) }) {
+            if table.selectedRow != index {
+                table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            }
+        } else if let selectedRoom, let index = row(of: selectedRoom) {
             if table.selectedRow != index {
                 table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             }
@@ -1598,9 +1612,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// A click on a row: a section header collapses or expands its section.
+    /// A click on a row: a section header collapses or expands its section, and a click on the conversation the arrows
+    /// highlighted opens it (its selection did not change, so the selection change opened nothing).
     @objc private func rowClicked(_ sender: Any?) {
         let index = table.clickedRow
+        if rows.indices.contains(index), case .room(let item, let section) = rows[index], item.id != selectedRoom {
+            cursorRoom = nil
+            selectedRoom = item.id
+            selectedSection = section
+            environment.open(item.id, .pointer)
+            reloadRows()
+            return
+        }
         guard rows.indices.contains(index), case .header(let header) = rows[index] else {
             return
         }
@@ -1926,6 +1949,14 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         if !table.isMovingKeyboardCursor {
             table.notePointerPress()
         }
+        if table.isMovingKeyboardCursor {
+            // An arrow moves the highlight only: nothing opens, so nothing is marked read or receipted.
+            cursorRoom = item.id == selectedRoom && section == selectedSection ? nil : (item.id, section)
+            focus(nil)
+            showKeyboardFocus()
+            return
+        }
+        cursorRoom = nil
         showKeyboardFocus()
         selectedRoom = item.id
         selectedSection = section
