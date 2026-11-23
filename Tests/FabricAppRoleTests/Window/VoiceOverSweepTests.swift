@@ -370,7 +370,7 @@ struct VoiceOverSweepTests {
         return window
     }
 
-    /// File › New Room's sheet and File › Join Room's directory pass the audit.
+    /// File › New Room's sheet and Browse Public Rooms' page in the window pass the audit.
     @Test(arguments: [MenuCommand.newRoom, .joinRoom])
     func roomFormsPassTheAudit(_ command: MenuCommand) async throws {
         // Arrange
@@ -381,13 +381,14 @@ struct VoiceOverSweepTests {
         // Act
         _ = await RoomFormsCompositionTests.form(in: open, pressing: { $0.perform(command) })
         _ = await open.scene.rest()
-        let sheet = open.window.form?.window
-        sheet?.layoutIfNeeded()
-        let findings = VoiceOverSweep.findings(of: sheet)
+        // New Room is a sheet; Browse Public Rooms is a page of the main window's conversation card (A91).
+        let audited = command == .joinRoom ? (open.window.directoryPage == nil ? nil : open.window.window) : open.window.form?.window
+        audited?.layoutIfNeeded()
+        let findings = VoiceOverSweep.findings(of: audited)
         await open.close()
 
         // Assert
-        #expect(sheet != nil)
+        #expect(audited != nil)
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
     }
 
