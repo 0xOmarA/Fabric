@@ -323,14 +323,19 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         return !(isWord(index - 1) && isWord(index))
     }
 
-    /// The ranges of the shown text `matches` marks, on grapheme boundaries.
+    /// The ranges of the shown text `matches` marks, on grapheme boundaries: only those on the lines shown, so a match
+    /// in the part of a message folded behind Show More draws no mark beside it (the owner's report 10 of 2026-11-22:
+    /// a highlight is never drawn without its word).
     package var matchedRanges: [FabricTextLayout.TextRange] {
-        guard let prepared, !matches.isEmpty else {
+        guard let prepared, !matches.isEmpty, let shownEnd = prepared.lines.last?.range.upperBound.utf16Offset else {
             return []
         }
         let string = prepared.attributedString.string
-        return SearchSuggestionRules.matchedRanges(in: string, query: matches.joined(separator: " ")).map { range in
+        return SearchSuggestionRules.matchedRanges(in: string, query: matches.joined(separator: " ")).compactMap { range in
             let utf16 = NSRange(range, in: string)
+            guard NSMaxRange(utf16) <= shownEnd else {
+                return nil
+            }
             return prepared.snapped(utf16.location..<(utf16.location + utf16.length))
         }
     }

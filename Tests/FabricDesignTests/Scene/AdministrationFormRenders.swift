@@ -17,6 +17,7 @@ struct AdministrationFormRenders {
     private static let agent = "FabricClient/6.0 desktop session on macOS 26.1 (English, independent connection 456)"
 
     /// Captures empty, mixed, loaded, pending, offline and refused states of the production sheet.
+    /// Without sessions a viewport shows only when the whole body scrolls in a narrow or short parent.
     @Test func administrationStatesAtBothWidths() throws {
         // Arrange
         DrawnTextReader.enable()
@@ -51,7 +52,8 @@ struct AdministrationFormRenders {
                     let words = RenderedText.texts(in: render.sidecar) + render.sidecar.views.compactMap { $0.accessibility?.label }
                     samples.append(Sample(fixture: fixture, words: words, width: width, size: size, switches: switches.count,
                                           enabled: switches.filter(\.isEnabled).count, skeletons: mounted.filter { $0 is SkeletonPlaceholderView }.count,
-                                          viewport: viewport?.visibleHeight, fullAddress: connection?.heading.toolTip, fullAgent: connection?.detail?.toolTip))
+                                          viewport: viewport?.visibleHeight, fullAddress: connection?.heading.toolTip, fullAgent: connection?.detail?.toolTip,
+                                          wholeBody: controller.scrollsWholeBody))
                 }
             }
         }
@@ -72,7 +74,7 @@ struct AdministrationFormRenders {
                 #expect((sample.viewport ?? 0) > 0, "\(sample.fixture.state) at \(sample.width): \(String(describing: sample.viewport))")
                 #expect(sample.fullAddress == Self.address && sample.fullAgent == Self.agent)
             } else {
-                #expect(sample.viewport == nil)
+                #expect(sample.viewport == nil || (sample.wholeBody && (sample.viewport ?? 0) > 0), "\(sample.fixture.state) at \(sample.width)")
             }
         }
     }
@@ -179,6 +181,8 @@ struct AdministrationFormRenders {
         let fullAddress: String?
         /// The complete client description on its tooltip.
         let fullAgent: String?
+        /// Whether the sheet scrolls everything above its trailing lines, as a narrow or short parent needs.
+        let wholeBody: Bool
     }
 
     /// Reads the mounted native sheet tree.

@@ -230,11 +230,18 @@ package final class RoomPaneController: NSViewController {
             guard let self, let key = self.timeline.model?.key else {
                 return
             }
-            self.conversations.closeUnverifiedDevicesLine(of: key.room, account: key.account, covering: covered)
+            if covered.contains(ComposerTrustCopy.thisMacCover) {
+                self.conversations.closeThisMacLine(account: key.account)
+            } else {
+                self.conversations.closeUnverifiedDevicesLine(of: key.room, account: key.account, covering: covered)
+            }
             self.composerSurface.showTrust(self.shownTrust(self.timeline.model?.trust?.state ?? .quiet, in: key))
         }
         composerSurface.showPeople = { [weak self] people in
             self?.showUnverifiedPeople(people)
+        }
+        composerSurface.verifyThisMac = { [weak self] in
+            self?.openUnreadableFix(.verifyThisMac)
         }
         composerSurface.heightChanged = { [weak self] in
             self?.viewIfLoaded?.needsLayout = true
@@ -661,8 +668,14 @@ extension RoomPaneController: TimelineActionHandling {
     /// What the composer says of `state` in the conversation of `key`: the line about devices their owners have not
     /// verified stays closed while every such device is one it covered when the person closed it (DESIGN 3.11.8); a
     /// changed identity and devices Fabric could not get are said as they are.
-    private func shownTrust(_ state: ConversationTrust, in key: TimelineKey) -> ConversationTrust {
-        guard state.changed.isEmpty, state.unreadDevices.isEmpty, !state.unsigned.isEmpty else {
+    private func shownTrust(_ shown: ConversationTrust, in key: TimelineKey) -> ConversationTrust {
+        var state = shown
+        if state.thisMacUnverified, conversations.thisMacLineClosed(account: key.account) {
+            state = ConversationTrust(
+                changed: state.changed, unsigned: state.unsigned, unreadDevices: state.unreadDevices, unverifiedPeople: state.unverifiedPeople,
+                wronglyListed: state.wronglyListed)
+        }
+        guard state.changed.isEmpty, !state.thisMacUnverified, state.unreadDevices.isEmpty, !state.unsigned.isEmpty else {
             return state
         }
         let closed = conversations.closedUnverifiedDevices(of: key.room, account: key.account)

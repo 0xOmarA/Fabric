@@ -170,10 +170,8 @@ struct AccessibilityPane: View {
                     }),
                 help: followsSystem ? Self.systemLine(plays: systemPlays) : nil)
         }
-        .task {
-            for await _ in NotificationCenter.default.notifications(named: AccessibilityNotificationIsland.animatedImagesEnabledDidChangeNotification) {
-                systemPlays = AccessibilityNotificationIsland.animatedImagesEnabled
-            }
+        .onReceive(NotificationCenter.default.publisher(for: AccessibilityNotificationIsland.animatedImagesEnabledDidChangeNotification)) { _ in
+            systemPlays = AccessibilityNotificationIsland.animatedImagesEnabled
         }
     }
 

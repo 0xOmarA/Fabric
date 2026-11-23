@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import Foundation
 
 /// The measures of a conversation's header in the Unreads view.
 nonisolated package enum UnreadGroupMetrics {

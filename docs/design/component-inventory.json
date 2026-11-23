@@ -3017,5 +3017,21 @@
     ],
     "call": "\\bUnreadGroupHeaderView\\s*\\(",
     "bypass": "\\bclass\\s+\\w*UnreadGroupHeaderView\\s*:"
+  },
+  {
+    "name": "ProgressMeter",
+    "owners": [
+      "Sources/FabricComponents/Feedback/ProgressMeter.swift"
+    ],
+    "call": "\\bProgressMeter\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*ProgressMeter\\b"
+  },
+  {
+    "name": "ProgressListRow",
+    "owners": [
+      "Sources/FabricComponents/Feedback/ProgressListRow.swift"
+    ],
+    "call": "\\bProgressListRow\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*ProgressListRow\\b"
   }
 ]

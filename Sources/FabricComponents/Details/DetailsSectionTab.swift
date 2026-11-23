@@ -126,10 +126,14 @@ open class DetailsSectionTab: ActionButtonView {
         }
     }
 
-    /// Places the title's own line at the start of its tab slot.
+    /// Places the title's own line at the start of its tab slot, the name's capitals on the tab's middle (the owner's
+    /// reports of 2026-11-22: the line's box was centred, which put the capitals off the middle by the font's descent).
     override public func draw(_ dirtyRect: NSRect) {
         let line = titleString()
-        line.draw(at: CGPoint(x: 0, y: (bounds.height - line.size().height) / 2))
+        let font = fonts.name
+        let middle = font.ascender - font.capHeight / 2
+        let top = isFlipped ? bounds.midY - middle : bounds.midY + middle - line.size().height
+        line.draw(at: CGPoint(x: 0, y: (top * 2).rounded() / 2))
     }
 
     /// The tab title and dot resolve from the active appearance.

@@ -303,6 +303,79 @@ package final class PrivacyPaneModel: Observable {
         fixedRead ?? EncryptionRead(security?.content)
     }
 
+    /// Opens or performs an offered encryption control.
+    func runEncryptionControl(_ control: EncryptionControl) {
+        switch control {
+        case .action(_, let action): securityActions?.begin(action)
+        case .sheet(_, let sheet): showSheet(.encryption(sheet))
+        }
+    }
+
+    /// Reads the same controls and availability as the active Privacy pane.
+    package func shortcutAction(_ shortcut: PrivacySettingsShortcut) -> (() -> Void)? {
+        guard sheet == nil else { return nil }
+        switch shortcut {
+        case .toggleInvitations:
+            guard let allowed = facts.allowInvitations else { return nil }
+            return { [weak self] in self?.perform(.allowInvitations(!allowed)) }
+        case .blockUser:
+            guard let blocked = facts.blocked, blocked != .loading else { return nil }
+            return { [weak self] in self?.showSheet(.block("")) }
+        case .retryBlocked:
+            guard facts.blocked == .failed else { return nil }
+            return { [weak self] in self?.perform(.readBlocked) }
+        case .retryPrivacyChange:
+            guard let retry = facts.blockFailure?.retry else { return nil }
+            return { [weak self] in self?.perform(retry) }
+        case .readEncryption:
+            let status = securityActions.map { EncryptionStatus($0.state) } ?? .none
+            guard case .failed = encryptionRead, !facts.account.isGuest, !status.isBusy else { return nil }
+            return { [weak self] in self?.security?.reread() }
+        case .confirmSecurity, .declineSecurity:
+            guard let actions = securityActions, case .confirming = actions.state else { return nil }
+            return shortcut == .confirmSecurity ? actions.confirm : actions.decline
+        case .dismissSecurity:
+            guard let actions = securityActions, case .finished = actions.state else { return nil }
+            let status = EncryptionStatus(actions.state)
+            guard !status.isBusy else { return nil }
+            return actions.dismiss
+        default:
+            return encryptionShortcut(shortcut)
+        }
+    }
+
+    /// Finds the currently offered encryption action. The row supplies its arguments and permissions.
+    private func encryptionShortcut(_ shortcut: PrivacySettingsShortcut) -> (() -> Void)? {
+        let status = securityActions.map { EncryptionStatus($0.state) } ?? .none
+        guard !status.isBusy else { return nil }
+        let overview = encryptionRead.overview
+        var controls = EncryptionRows.messageKeys
+        if !facts.account.isGuest, let overview {
+            let backup = EncryptionRows.backup(overview)
+            if shortcut == .toggleBackup {
+                guard let toggle = backup.toggle, capabilities.offers(toggle.action.accountAction) else { return nil }
+                return { [weak self] in self?.setKeyBackup(!toggle.isOn) }
+            }
+            controls += [EncryptionRows.thisMac(overview), EncryptionRows.recovery(overview), backup].flatMap { [$0.button, $0.link].compactMap { $0 } }
+        }
+        guard let control = controls.first(where: { matches($0, shortcut) }), capabilities.offers(control.accountAction) else { return nil }
+        return { [weak self] in self?.runEncryptionControl(control) }
+    }
+
+    /// Whether the displayed control answers the selected configurable command.
+    private func matches(_ control: EncryptionControl, _ shortcut: PrivacySettingsShortcut) -> Bool {
+        switch (shortcut, control) {
+        case (.setUpRecovery, .sheet(_, .setUpRecovery)), (.changeRecovery, .sheet(_, .changeRecoveryKey)),
+             (.enterRecovery, .sheet(_, .enterRecovery)), (.repairRecovery, .sheet(_, .repair)),
+             (.resetBackup, .sheet(_, .resetBackup)), (.exportKeys, .sheet(_, .exportKeys)),
+             (.importKeys, .sheet(_, .importKeys)), (.createIdentity, .action(_, .bootstrapCrossSigning)),
+             (.resetIdentity, .action(_, .resetIdentity)), (.verifyThisMac, .action(_, .startVerification)),
+             (.showKeptRecovery, .action(_, .showKeptRecoveryKey)):
+            true
+        default: false
+        }
+    }
+
     /// The facts shown.
     package var facts: PrivacyFacts {
         registrar.access(self, keyPath: \.facts)
@@ -390,9 +463,7 @@ struct PrivacyPane: View {
                 PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 12)
             }
             PrefsSection(PrivacyCopy.encryption) {
-                EncryptionCard(model: model, guest: guest) { opened in
-                    model.showSheet(.encryption(opened))
-                }
+                EncryptionCard(model: model, guest: guest)
             }
         }
         .sheet(item: Binding(get: { Self.input(of: model.sheet) }, set: { if $0 == nil { model.showSheet(nil) } })) { shown in
@@ -499,15 +570,20 @@ private struct BlockSheet: View {
     /// The sheet.
     var body: some View {
         let user = BlockEntry.user(in: text)
-        FormSheet(PrivacyCopy.blockTitle, close: { finish(nil) }) {
+        let cancel = { finish(nil) }
+        let confirm = { finish(user?.rawValue) }
+        FormSheet(PrivacyCopy.blockTitle, close: cancel, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelBlock, perform: cancel),
+            SheetShortcutAction(SearchCallFileShortcuts.confirmBlock, enabled: user != nil, perform: confirm),
+        ]) {
             PrefsTextInput(PrivacyCopy.blockField, text: $text)
             if let problem = BlockEntry.problem(in: text) {
                 PrefsErrorLine(problem)
             }
         } footer: {
-            Button(PrivacyCopy.cancel) { finish(nil) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+            Button(PrivacyCopy.cancel, action: cancel).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(PrivacyCopy.cancel)
-            Button(PrivacyCopy.block) { finish(user?.rawValue) }.buttonStyle(PrefsButtonStyle(.destructive)).firstClick(.others).fixedSize()
+            Button(PrivacyCopy.block, action: confirm).buttonStyle(PrefsButtonStyle(.destructive)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(PrivacyCopy.block).disabled(user == nil)
         }
     }
@@ -850,14 +926,11 @@ package struct EncryptionCard: View {
     let model: PrivacyPaneModel
     /// Whether the chosen account is a guest.
     let guest: Bool
-    /// Opens a key sheet.
-    let open: (EncryptionSheet) -> Void
 
-    /// The encryption controls for an account, with the pane's existing sheet routing.
-    package init(model: PrivacyPaneModel, guest: Bool, open: @escaping (EncryptionSheet) -> Void) {
+    /// The encryption controls for an account use the pane's action and sheet state.
+    package init(model: PrivacyPaneModel, guest: Bool) {
         self.model = model
         self.guest = guest
-        self.open = open
     }
 
     /// The status that locks the controls while the account needs an answer.
@@ -929,10 +1002,7 @@ package struct EncryptionCard: View {
 
     /// Carries out `control`.
     private func run(_ control: EncryptionControl) {
-        switch control {
-        case .action(_, let action): model.securityActions?.begin(action)
-        case .sheet(_, let sheet): open(sheet)
-        }
+        model.runEncryptionControl(control)
     }
 
     /// Whether the account is offered `action`.
@@ -1125,7 +1195,15 @@ struct RepairSheet: View {
 
     /// The sheet.
     var body: some View {
-        FormSheet(SecurityCopy.enterRecovery, close: close) {
+        let repair = Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy)
+        let confirm = {
+            if let repair { actions.begin(repair) }
+            close()
+        }
+        FormSheet(SecurityCopy.enterRecovery, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelRecoveryRepair, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.continueRecoveryRepair, enabled: repair != nil, perform: confirm),
+        ]) {
             PrefsSecureInput(SecurityCopy.recoveryKeyField, text: $secret)
             if case .reencryptUnderDefault = offer {
                 PrefsSecureInput(SecurityCopy.olderRecoveryKeyField, text: $older)
@@ -1134,14 +1212,9 @@ struct RepairSheet: View {
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
-            Button(SecurityCopy.confirm) {
-                if let action = Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) {
-                    actions.begin(action)
-                }
-                close()
-            }
-            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
-            .disabled(Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) == nil).firstClick(.others)
+            Button(SecurityCopy.confirm, action: confirm)
+                .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
+                .disabled(repair == nil).firstClick(.others)
         }
     }
 
@@ -1175,18 +1248,24 @@ struct ResetBackupSheet: View {
 
     /// The sheet.
     var body: some View {
-        FormSheet(SecurityPaneCopy.resetBackupTitle, close: close) {
+        let withoutKey = Self.action(typed: secret, withoutKey: true, busy: actions.isBusy)
+        let withKey = Self.action(typed: secret, withoutKey: false, busy: actions.isBusy)
+        FormSheet(SecurityPaneCopy.resetBackupTitle, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelBackupReset, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.resetBackupWithoutKey, enabled: withoutKey != nil) { start(withoutKey) },
+            SheetShortcutAction(SearchCallFileShortcuts.resetBackupWithKey, enabled: withKey != nil) { start(withKey) },
+        ]) {
             LabeledSheetField(SecurityCopy.recoveryKeyField, secure: $secret, content: .password)
             PrefsText(SecurityCopy.resetBackupKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
-            Button(SecurityCopy.resetWithoutKey) { start(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy)) }
+            Button(SecurityCopy.resetWithoutKey) { start(withoutKey) }
                 .buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SecurityCopy.resetWithoutKey)
-                .disabled(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy) == nil)
-            Button(SecurityCopy.confirm) { start(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy)) }
+                .disabled(withoutKey == nil)
+            Button(SecurityCopy.confirm) { start(withKey) }
                 .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
-                .disabled(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy) == nil)
+                .disabled(withKey == nil)
         }
     }
 

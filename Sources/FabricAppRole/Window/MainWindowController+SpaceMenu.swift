@@ -30,9 +30,42 @@ extension MainWindowController {
             self.confirmLeave(space, of: session)
         }
         leave.drawsAsDestructive()
+        let actions: [(NavigationShortcuts.SpaceAction, NSMenuItem)] = [
+            (.details, details), (.browse, browse), (.invite, invite), (.add, add), (.settings, settings), (.leave, leave),
+        ]
+        for (action, item) in actions {
+            item.identifier = NSUserInterfaceItemIdentifier(action.command.id)
+            Self.applyShortcut(action.command, to: item)
+        }
         menu.install(details: details, browse: browse, invite: invite, add: add, settings: settings, leave: leave)
         menu.apply(SpaceMenuGates(facts: nil, account: session?.capabilities.current))
         return menu
+    }
+
+    /// The space selected in Home or directly under the keyboard in the rail.
+    var spaceForShortcut: RoomId? {
+        guard let session, lockedSlots.state == .active else { return nil }
+        let rail = session.rail
+        if let focused = window?.firstResponder, let slot = rail.tiles.firstIndex(where: { $0 === focused }), rail.displayed.indices.contains(slot) {
+            return rail.displayed[slot].id
+        }
+        return rail.chosen
+    }
+
+    /// Applies the same current gates as the space menu before performing its existing item.
+    func performSpaceShortcut(_ action: NavigationShortcuts.SpaceAction) {
+        guard let space = spaceForShortcut, let session, let menu = spaceMenu(of: space) as? SpaceMenu else { return }
+        let readers = session.surface.readers
+        let user = session.surface.account.userId
+        tasks.spawn { [weak self, weak session] in
+            let facts = await Self.readDetails(of: space, for: user, readers: readers)
+            guard let self, let session, self.session === session, self.spaceForShortcut == space else { return }
+            menu.apply(SpaceMenuGates(facts: facts, account: session.capabilities.current))
+            guard let item = menu.items.first(where: { $0.identifier?.rawValue == action.command.id && !$0.isHidden && $0.isEnabled }),
+                let selector = item.action
+            else { return }
+            NSApp.sendAction(selector, to: item.target, from: item)
+        }
     }
 
     /// Reads the gates of `menu`'s space in the shown account and applies them, unless the account changed meanwhile.

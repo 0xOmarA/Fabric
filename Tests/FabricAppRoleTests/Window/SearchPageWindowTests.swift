@@ -592,9 +592,11 @@ struct SearchPageWindowTests {
     }
 
     /// Waiting, empty and failed lookups each tell the reader what is visible and what they can do.
+    /// The account directory answers the empty message search so the only held response is the facet lookup.
     @Test func aFacetDistinguishesWaitingEmptyAndFailedLookups() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource())
+        open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
         let delay = ClockFreeLatch()
         defer { delay.open() }
         let source = HeldFacetSearch(first: delay, person: AppScene.alice)
@@ -669,10 +671,12 @@ struct SearchPageWindowTests {
     }
 
     /// A pending older edit may neither leave its actions enabled nor replace the already displayed newer answer.
+    /// The account directory returns no people when the initial query has no messages.
     @Test(arguments: [SearchFilterFacet.people, .conversations])
     func aLateFacetReplyCannotReplaceChoicesForTheCurrentEdit(facet: SearchFilterFacet) async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource())
+        open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
         let delay = ClockFreeLatch()
         defer { delay.open() }
         let source = HeldFacetSearch(first: delay, person: AppScene.alice)

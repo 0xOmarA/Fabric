@@ -81,9 +81,9 @@ package enum KeyViewLoop {
     }
 
     /// Whether `view` is a stop of the loop. A scroll view and its clip view are not: AppKit links them to the document
-    /// they show, which is the stop.
+    /// they show, which is the stop. The sidebar divider is reached by the region shortcut.
     package static func isStop(_ view: NSView) -> Bool {
-        if view is NSScrollView || view is NSClipView {
+        if view is NSScrollView || view is NSClipView || view is SidebarResizeHandle {
             return false
         }
         if let field = view as? NSTextField {

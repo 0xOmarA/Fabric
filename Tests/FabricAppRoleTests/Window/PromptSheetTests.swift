@@ -52,6 +52,34 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty)
     }
 
+    /// The Settings commands answer the native Storage and Devices questions through their visible buttons.
+    @Test(arguments: [FabricAppRole.Confirmation.ShortcutContext.damagedFileRemoval, .deviceSignOut], [false, true])
+    func settingsShortcutsAnswerTheShownQuestion(context: FabricAppRole.Confirmation.ShortcutContext, confirm: Bool) throws {
+        // Arrange
+        let parent = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        let commands: (cancel: ShortcutCommand, confirm: ShortcutCommand) = switch context {
+        case .damagedFileRemoval: (SearchCallFileShortcuts.cancelDamagedRemoval, SearchCallFileShortcuts.confirmDamagedRemoval)
+        case .deviceSignOut: (SearchCallFileShortcuts.cancelDeviceSignOut, SearchCallFileShortcuts.confirmDeviceSignOut)
+        }
+        let command = confirm ? commands.confirm : commands.cancel
+        let question = Confirmation(
+            message: "Continue?", detail: "Changes this Mac.", confirmTitle: "Continue",
+            destructive: true, defaultButton: .cancel, shortcuts: context)
+        var answers: [PromptAnswer] = []
+        let shown = prompts.confirm(question, on: parent) { answers.append($0) }
+        let window = try #require(sheets.attachedSheet as? SheetWindow)
+
+        // Act
+        let performed = window.shortcuts.perform(command.id)
+
+        // Assert
+        #expect(performed)
+        #expect(answers == [confirm ? .confirmed : .cancelled])
+        #expect(!shown.isShown && sheets.sheets.isEmpty)
+    }
+
     /// A message is Slack's one-button alert (`states/058`): the message as the title, no close ×, and one green OK, which
     /// ends it.
     @Test func messagesHaveOneGreenOK() throws {

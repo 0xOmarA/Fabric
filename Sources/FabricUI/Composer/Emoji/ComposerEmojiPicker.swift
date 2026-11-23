@@ -67,6 +67,7 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
     package func show(from anchor: NSView) {
         loadViewIfNeeded()
         isShown = true
+        pickerView.shortcutAction = { [weak self] command in self?.action(for: command) }
         switch presentation {
         case .onScreen:
             let popover = ComposerPickerPopover.make(content: self, size: Self.size, delegate: self)
@@ -75,6 +76,34 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
             FormKit.window(of: pickerView)?.makeFirstResponder(pickerView.search)
         case .offscreen(let recorder):
             recorder.recordShown(.emojiPicker)
+        }
+    }
+
+    /// A command available while the emoji picker owns focus.
+    package func action(for command: ShortcutCommand) -> (() -> Void)? {
+        guard isShown, (FormKit.window(of: pickerView)?.firstResponder as? any NSTextInputClient)?.hasMarkedText() != true else { return nil }
+        if let category = EmojiSection.allCases.first(where: { $0.shortcut.id == command.id }) {
+            return { [weak self] in self?.pickerView.showCategory(category) }
+        }
+        if let tone = EmojiSkinTone.allCases.first(where: { $0.shortcut.id == command.id }) {
+            return { [weak self] in self?.pickerView.pick(tone) }
+        }
+        let grid = pickerView.grid
+        switch command.id {
+        case ComposerPickerCommand.searchEmoji.shortcut.id:
+            return { [weak self] in
+                if let view = self?.pickerView { FormKit.window(of: view)?.makeFirstResponder(view.search) }
+            }
+        case ComposerPickerCommand.emojiUp.shortcut.id: return { grid.moveChoice(by: -EmojiGridLayout.columns) }
+        case ComposerPickerCommand.emojiDown.shortcut.id: return { grid.moveChoice(by: EmojiGridLayout.columns) }
+        case ComposerPickerCommand.emojiLeft.shortcut.id: return { grid.moveChoice(by: -1) }
+        case ComposerPickerCommand.emojiRight.shortcut.id: return { grid.moveChoice(by: 1) }
+        case ComposerPickerCommand.chooseEmoji.shortcut.id:
+            guard let entry = grid.chosenEntry else { return nil }
+            return { [weak self] in self?.choose(entry) }
+        case ComposerPickerCommand.emojiTones.shortcut.id: return { [weak self] in self?.pickerView.toggleToneChooser(nil) }
+        case ComposerPickerCommand.closeEmoji.shortcut.id: return { [weak self] in self?.close() }
+        default: return nil
         }
     }
 
@@ -207,6 +236,20 @@ package final class ComposerEmojiPickerView: ComposerFlippedView {
     /// Shown in the grid's place when no emoji matches the search.
     package let noMatch = ComposerPickerText.label(
         font: FabricFont.font(.pickerFooterShortcode), ink: FabricColor.color(.metaText), centered: true, text: L10n.emojiPickerNoMatch())
+    /// Sends an assigned key through the picker's controller.
+    var shortcutAction: (ShortcutCommand) -> (() -> Void)? = { _ in nil }
+
+    /// Handles keys directly in the emoji popover's own AppKit window.
+    override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let command = ComposerShortcuts.pickerCommands.first(where: { command in
+            ShortcutBindings.shared.keys(for: command).contains { $0.matches(event) }
+        }), let action = shortcutAction(command) {
+            action()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     /// Called with the emoji the user chose.
     var onChoose: @MainActor (EmojiEntry) -> Void = { _ in }
     /// Called with the skin tone the user picked.
@@ -369,6 +412,11 @@ package final class ComposerEmojiPickerView: ComposerFlippedView {
         guard let section = EmojiSection(rawValue: sender.tag) else {
             return
         }
+        showCategory(section)
+    }
+
+    /// Shows an emoji category and clears the picker filter, as the category tab does.
+    func showCategory(_ section: EmojiSection) {
         if !search.stringValue.isEmpty {
             search.stringValue = ""
             filter("")
@@ -399,7 +447,7 @@ package final class ComposerEmojiPickerView: ComposerFlippedView {
     }
 
     /// Skin Tone shows or hides the six hands.
-    @objc private func toggleToneChooser(_ sender: Any?) {
+    @objc func toggleToneChooser(_ sender: Any?) {
         toneChooser.isHidden.toggle()
     }
 

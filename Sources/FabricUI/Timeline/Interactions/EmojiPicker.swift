@@ -305,7 +305,7 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
         chrome.frame = bounds
         categoryStrip.frame = layout.categories
         footer.frame = layout.footer
-        searchField.frame = layout.search
+        searchField.place(in: layout.search, box: layout.searchBox)
         scroll.frame = layout.scroll
         grid.frame.size.width = scroll.contentSize.width
         grid.relayout()

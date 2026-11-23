@@ -20,17 +20,20 @@ extension ComposerTextView {
     private func formatPalette() -> NSMenuItem {
         let palette = NSMenu()
         palette.presentationStyle = .palette
-        let formats: [(String, SymbolName, Selector)] = [
-            (L10n.composerFormatBold(), .bold, #selector(toggleComposerBold(_:))),
-            (L10n.composerFormatItalic(), .italic, #selector(toggleComposerItalic(_:))),
-            (L10n.composerFormatUnderline(), .underline, #selector(toggleComposerUnderline(_:))),
-            (L10n.composerFormatStrikethrough(), .strikethrough, #selector(toggleComposerStrikethrough(_:))),
-        ]
-        for (label, symbol, action) in formats {
-            let item = NSMenuItem(title: VoiceOverText.withoutKeys(label), action: action, keyEquivalent: "")
+        let formats: [ComposerFormat] = [.bold, .italic, .underline, .strikethrough]
+        let bindings = shortcutBindings
+        for format in formats {
+            let command = ComposerShortcuts.command(for: format)
+            guard case .fabric(let action, _) = command.action else { continue }
+            let label = format.commandName
+            let item = NSMenuItem(title: label, action: action.selector, keyEquivalent: "")
             item.target = self
-            item.image = FabricSymbol.image(SymbolUse(symbol, 15))
-            item.toolTip = label
+            item.image = FabricSymbol.image(SymbolUse(format.symbol, 15))
+            item.toolTip = ShortcutCatalog.hint(for: command, title: label, bindings: bindings)
+            bindings.observe(item) { [weak item, weak bindings] in
+                guard let bindings else { return }
+                item?.toolTip = ShortcutCatalog.hint(for: command, title: label, bindings: bindings)
+            }
             palette.addItem(item)
         }
         let holder = NSMenuItem(title: L10n.composerFormatting(), action: nil, keyEquivalent: "")

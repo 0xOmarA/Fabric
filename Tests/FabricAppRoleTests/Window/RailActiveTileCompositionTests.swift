@@ -130,27 +130,24 @@ struct RailActiveTileCompositionTests {
         case .click:
             _ = try await RailClickCompositionTests.click(tile, in: try #require(open.window.window), scene: open.scene)
         case .keyboard:
-            let key =
+            let key: MenuKeyEquivalent =
                 switch choice {
-                case .home: "1"
-                case .work: "2"
-                case .play: "3"
-                case .dms: "8"
-                case .mentions: "9"
+                case .home: MenuKeyEquivalent("1", [.control])
+                case .work: MenuKeyEquivalent("1", [.command])
+                case .play: MenuKeyEquivalent("2", [.command])
+                case .dms: MenuKeyEquivalent("k", [.command, .shift])
+                case .mentions: MenuKeyEquivalent("m", [.command, .shift])
                 }
             let window = try #require(open.window.window)
-            let event = try #require(
-                NSEvent.keyEvent(
-                    with: .keyDown, location: .zero, modifierFlags: [.command, .control], timestamp: 0, windowNumber: window.windowNumber,
-                    context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0))
+            let event = try #require(MenuReachabilityTests.keyDown(key, in: window))
             // AppKit hands a key equivalent to the menu item that holds it, which sends its action up the key window's chain
             // to the window's router; a test window is never key, so the item is found by its key and its action handed to
             // the router as the chain hands it.
-            let item = try #require(Self.item(holding: event, in: open.window.menuBar.menu), "⌃⌘\(key) is no menu item's key")
-            let action = try #require(item.action.flatMap { FabricMenuAction(selector: $0) }, "⌃⌘\(key)'s item has no Fabric action")
+            let item = try #require(Self.item(holding: event, in: open.window.menuBar.menu), "\(key.display) is no menu item's key")
+            let action = try #require(item.action.flatMap { FabricMenuAction(selector: $0) }, "\(key.display)'s item has no Fabric action")
             var delivery: FabricMenuDelivery?
             await open.scene.settled { delivery = open.window.router.perform(action, sender: item) }
-            #expect(delivery == .delivered, "⌃⌘\(key): \(String(describing: delivery))")
+            #expect(delivery == .delivered, "\(key.display): \(String(describing: delivery))")
         case .menu:
             let command: MenuCommand =
                 switch choice {
@@ -173,8 +170,7 @@ struct RailActiveTileCompositionTests {
             if let submenu = entry.submenu, let found = Self.item(holding: event, in: submenu) {
                 return found
             }
-            if !entry.isHidden, entry.keyEquivalent == event.charactersIgnoringModifiers,
-                entry.keyEquivalentModifierMask == event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if !entry.isHidden, MenuKeyEquivalent(of: entry)?.matches(event) == true
             {
                 return entry
             }

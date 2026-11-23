@@ -104,7 +104,7 @@ struct SettingsRenders {
         }
 
         // Assert
-        #expect(run.value.count == 30)
+        #expect(run.value.count == 32)
         for render in run.value {
             #expect(FileManager.default.fileExists(atPath: render.output.png.path))
             #expect(render.width == 780, "\(render.output.sidecar.render)")
@@ -320,11 +320,13 @@ struct SettingsRenders {
         case .notifications: "notifications"
         case .appearance: "appearance"
         case .messagesAndMedia: "messages-and-media"
+        case .shortcuts: "shortcuts"
         case .accessibility: "accessibility"
         case .calls: "calls"
         case .privacyAndSecurity: "privacy-and-security"
         case .agents: "agents"
         case .storage: "storage"
+        case .sync: "sync"
         case .advanced: "advanced"
         }
     }

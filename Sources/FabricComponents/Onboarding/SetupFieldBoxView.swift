@@ -156,7 +156,7 @@ open class SetupFieldBoxView: NSView {
         let room = max(0, box.width - 2 * SetupEditorMetrics.inset)
         let suffixWidth = min(editorSuffixLabel?.fittingWidth ?? 0, (room * SetupEditorMetrics.suffixShare).rounded(.down))
         textField.frame = CGRect(
-            x: box.minX + SetupEditorMetrics.inset, y: SetupEditorLine.halfPoint(box.midY - SetupEditorLine.centre(of: font, secure: textField is NSSecureTextField)),
+            x: box.minX + SetupEditorMetrics.inset, y: SetupEditorLine.top(of: font, secure: textField is NSSecureTextField, middle: box.midY),
             width: room - suffixWidth, height: height)
         if let editorSuffixLabel {
             let lineInset = SetupEditorLine.textInset(of: textField)

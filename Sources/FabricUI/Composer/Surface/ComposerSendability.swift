@@ -47,15 +47,16 @@ nonisolated package struct ComposerSendability: Sendable, Equatable {
 /// label.stringValue = hint.text // "Shift + Return to add a new line"
 /// ```
 nonisolated package struct ReturnHint: Sendable, Equatable {
+    /// Whether the hint names the key that breaks the line.
+    package let namesNewLine: Bool
     /// The key that sends.
     package let sendKey: String
     /// The key that breaks the line.
     package let newLineKey: String
 
     /// The hint for `setting`.
-    package init(setting: ReturnKeySetting) {
-        let plain = L10n.composerKeyReturn()
-        let shifted = L10n.composerKeyShiftReturn()
+    package init(setting: ReturnKeySetting, plain: String = L10n.composerKeyReturn(), shifted: String = L10n.composerKeyShiftReturn()) {
+        namesNewLine = setting == .returnSends
         switch setting {
         case .returnSends:
             sendKey = plain
@@ -66,11 +67,6 @@ nonisolated package struct ReturnHint: Sendable, Equatable {
         }
     }
 
-    /// Whether the hint names the key that breaks the line (Return sends) rather than the key that sends.
-    package var namesNewLine: Bool {
-        sendKey == L10n.composerKeyReturn()
-    }
-
     /// The key the hint names: Slack's new-line chord while Return sends, the sending chord otherwise.
     package var shownKey: String {
         namesNewLine ? newLineKey : sendKey
@@ -78,11 +74,13 @@ nonisolated package struct ReturnHint: Sendable, Equatable {
 
     /// The sentence.
     package var text: String {
-        namesNewLine ? L10n.composerNewLineHint(key: newLineKey) : L10n.composerSendHint(key: sendKey)
+        guard !shownKey.isEmpty else { return "" }
+        return namesNewLine ? L10n.composerNewLineHint(key: newLineKey) : L10n.composerSendHint(key: sendKey)
     }
 
     /// The range of the key's name in `text`, which draws bold.
     package var keyRanges: [NSRange] {
+        guard !shownKey.isEmpty else { return [] }
         let range = (text as NSString).range(of: shownKey)
         return range.location == NSNotFound ? [] : [range]
     }

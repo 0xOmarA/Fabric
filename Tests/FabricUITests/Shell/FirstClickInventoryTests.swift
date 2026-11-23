@@ -132,6 +132,7 @@ struct FirstClickInventoryTests {
         "ProfileCardButton": "the profile card's Message and View Profile",
         "RailTileButton": "the rail's tiles",
         "RoomListRowView": "a conversation list row, opening it",
+        "SwipeActionButton": "decides by the action: alerts and read state take it, Leave, which others see, refuses",
         "RoomListTableView": "the conversation list",
         "RoomPhotoEditButton": "decides (a FormButton titled Edit): Name and Photo's Edit, opening the photo's menu",
         "RowFixButton": "decides by its act: a failed message's Review Devices…, Learn More, Contact Administrator… and Dismiss take it; Try Again, Send as File and any act not yet decided (Send Now) refuse",
@@ -154,6 +155,8 @@ struct FirstClickInventoryTests {
         "SetupSecureInput": "a set-up page's password field",
         "SetupTextInput": "a set-up page's text field",
         "SidebarListTable": "the native conversation list viewport",
+        "ShellSplitView": "the window's split view, its dividers",
+        "ShortcutRecorderButton": "starts recording a shortcut for this Mac",
         "SidebarSectionHeaderView": "a list section's header, folding it",
         "SlackModalButton": "decides: Delete Message's Delete refuses, its Cancel takes it",
         "StickerDisclosureButton": "the sticker picker's encryption line, showing or hiding the text under it",
@@ -300,6 +303,8 @@ struct FirstClickInventoryTests {
         "SignInCodeSheet.swift": (3, 0, "Get New Code authenticates this account only; Copy and Done act on this Mac"),
         "StorageSettingsView.swift": (2, 0, "Recover and Remove… act on this Mac's files only, with the shared native removal confirmation"),
         "ThemePane.swift": (11, 0, "Theme buttons act on this Mac's theme catalogue and files. Both retries repeat a local read or write."),
+        "ShortcutSettingsView.swift": (6, 0, "opening, cancelling and confirming a shortcut change affect only this Mac"),
+        "SyncPane.swift": (1, 0, "Try All Again asks this Mac's history sync to read the failed conversations again: GETs nobody else sees"),
     ]
 
     @Test func everySwiftUIButtonIsDecided() throws {

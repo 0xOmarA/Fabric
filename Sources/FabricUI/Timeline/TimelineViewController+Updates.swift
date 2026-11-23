@@ -92,6 +92,11 @@ extension TimelineViewController {
         let actionsChanged = !context.offersSameActions(as: rowContext)
         let wasEmpty = displayed.isEmpty
         let restyled = isRestyled
+        // A width pass lays out the rows on screen only; the others keep the heights of the width before it in the
+        // table. This update measures every row at the new width, so each kept row whose height changed tells the table
+        // now, before the reading place is restored: otherwise the place was restored over the old heights and the rows
+        // jumped for a frame until the next width pass (B45).
+        let previousHeights = rowMeasurements.mapValues(\.height)
         rowMeasurements = nextMeasurements
         displayed = target
         if let shown = menuCardItem, !target.contains(where: { $0.id == shown }) {
@@ -114,9 +119,14 @@ extension TimelineViewController {
         }
         // History keys and the conversation intro can change the height of a row whose content stayed the same.
         let introChanged = context.intro != previousContext.intro
+        let resized = IndexSet(displayed.indices.filter { index in
+            let id = displayed[index].id
+            guard let previous = previousHeights[id], let next = rowMeasurements[id]?.height else { return false }
+            return abs(previous - next) >= 0.5
+        })
         let changed = IndexSet(displayed.indices.filter { index in
             historyKeysMoved.contains(displayed[index].id) || (introChanged && Self.showsIntro(displayed[index]))
-        }).union(IndexSet(plan.updates)).union(previewChanges)
+        }).union(IndexSet(plan.updates)).union(previewChanges).union(wasEmpty ? IndexSet() : resized)
         if !changed.isEmpty {
             table.noteHeightOfRows(withIndexesChanged: changed)
             table.placeRowViews(afterUpdate: true)
@@ -176,6 +186,7 @@ extension TimelineViewController {
             model.followedLatestForSend()
         }
         applyingUpdate = false
+        applyUnreadKeyboardFocus()
         viewportChanged()
         onApplied()
     }
@@ -674,9 +685,24 @@ extension TimelineViewController {
                 }
             }
         }
+        prepareVisibleRows()
         if restoringFocus {
             repostFocus(previousView: before.focusedView)
         }
+    }
+
+    /// Gives the rows the reader sees their views in the same turn as the restore that put them back on screen. While an
+    /// update grows the rows above the reader (the conversation narrowing as a thread opens rewraps them), the clip
+    /// still stands at its old offset and shows those older rows; if the table prepares its content then, it keeps
+    /// views for them alone, and the restore scrolls back to rows that have none until a later pass prepares them again.
+    /// A frame in between showed the thread's message missing with the rows under it (row B45, 2026-11-22).
+    private func prepareVisibleRows() {
+        let visible = scrollView.contentView.documentVisibleRect
+        guard !visible.isEmpty else {
+            return
+        }
+        table.prepareContent(in: visible)
+        table.layoutSubtreeIfNeeded()
     }
 
     /// The position of the folded line that `anchor`, a folded line the update renamed, became: a folded line is named by

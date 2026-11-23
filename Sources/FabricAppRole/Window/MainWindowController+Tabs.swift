@@ -15,6 +15,10 @@ extension MainWindowController {
 
     /// Gives the header's tabs their action and the tabs the window serves.
     func configureTabs() {
+        (window as? ShellWindow)?.shortcuts.register(
+            SearchCallFileShortcuts.openFilesTab,
+            isEnabled: { [weak self] in self?.offersConversationTabs == true && self?.header.shows(.files) == true },
+            perform: { [weak self] in self?.chooseTab(.files) })
         header.servedTabs = Self.servedTabs
         header.onTab = { [weak self] tab in
             self?.showTab(tab)
@@ -193,6 +197,9 @@ extension MainWindowController {
             model: GalleryModel(context: context, room: room, filter: .photosAndVideos), files: surface.media.repository, limit: downloadLimit,
             formatter: formatter, clock: parts.clock, actions: actions, originals: session.mediaOpener.originalActivity)
         pane.showTabContent(files)
+        if let window = window as? ShellWindow {
+            files.installShortcuts(in: window)
+        }
     }
 
     /// Follows the pinned messages of `room` in `session`'s account (none without one), unless they are followed already:

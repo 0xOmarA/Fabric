@@ -29,7 +29,7 @@ nonisolated package enum MemberLookupFieldMetrics {
     /// The placeholder's share of the field foreground.
     package static let placeholderAlpha: CGFloat = 0.85
 
-    /// The editor and the placeholder use the same rectangle, even when the search is already active.
+    /// The rectangle the resting text and the placeholder are drawn in.
     package static func editorFrame(in frame: CGRect, lineHeight: CGFloat, cancel: CGRect) -> CGRect {
         let trailing = cancel.isEmpty ? frame.maxX - cancelTrailing : cancel.minX - editClearance
         return CGRect(x: frame.minX + editorInset, y: frame.minY + ((frame.height - lineHeight) / 2).rounded() + textDrop,
@@ -72,7 +72,8 @@ open class MemberLookupField: NSSearchField {
     /// The words drawn through the native search cell.
     private var placeholder = ""
 
-    /// Installs the native field with its standard search editing flags.
+    /// Installs the native field with its standard search editing flags and the lookup's own cell
+    /// (`MemberLookupCell`) unless `editorCell` replaces it.
     package init(
         editorFont: NSFont, editorCell: NSSearchFieldCell? = nil, palette: @escaping (NSAppearance) -> Palette, magnifier: @escaping (NSColor) -> NSImage?
     ) {
@@ -80,9 +81,9 @@ open class MemberLookupField: NSSearchField {
         self.magnifier = magnifier
         let metrics = MemberLookupFieldMetrics.self
         super.init(frame: CGRect(x: 0, y: 0, width: metrics.initialWidth, height: metrics.height))
-        if let editorCell {
-            cell = editorCell
-        }
+        let lookupCell = editorCell ?? MemberLookupCell(textCell: "")
+        cell = lookupCell
+        (lookupCell as? AccessibleSearchCell)?.editedField = self
         isBezeled = false
         isBordered = false
         drawsBackground = false
@@ -153,4 +154,48 @@ open class MemberLookupField: NSSearchField {
 
     /// The input focus targets its full visible bounds.
     override public var focusRingMaskBounds: NSRect { bounds }
+}
+
+/// The lookup's cell (DESIGN §3.13.5): the text after the magnifier, one line high and centred on the field, the field
+/// editor of a click or of the keyboard moving in exactly where the placeholder is drawn, no search button, and the
+/// cancel button 16 pt, 10 pt from the trailing edge. Without it AppKit drew the text and the insertion point at the top
+/// of the 36 pt field (`CenteredTextTests`).
+open class MemberLookupCell: AccessibleSearchCell {
+    /// The text between the glyph and the cancel button.
+    override open func searchTextRect(forBounds rect: NSRect) -> NSRect {
+        let font = font ?? .systemFont(ofSize: NSFont.systemFontSize)
+        let line = (font.ascender - font.descender + font.leading).rounded(.up)
+        return MemberLookupFieldMetrics.editorFrame(in: rect, lineHeight: line, cancel: cancelButtonRect(forBounds: rect))
+    }
+
+    /// The field editor's frame: across as the text, and down so the line it types on, and its insertion point, sit in
+    /// the field's middle as the resting text does (`SetupEditorLine.centre(of:secure:)`); the field editor lays its
+    /// line out about 1.5 pt lower than the cell draws the resting text in the same frame.
+    open func editingRect(forBounds rect: NSRect) -> NSRect {
+        let font = font ?? .systemFont(ofSize: NSFont.systemFontSize)
+        let text = searchTextRect(forBounds: rect)
+        let top = SetupEditorLine.top(of: font, secure: false, middle: rect.midY)
+        return NSRect(x: text.minX, y: top, width: text.width, height: SetupEditorLine.height(of: font))
+    }
+
+    /// The editor of a click sits on the resting text's line.
+    override open func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
+        super.edit(withFrame: editingRect(forBounds: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, event: event)
+    }
+
+    /// The editor of focus moved into the field sits on the resting text's line.
+    override open func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
+        super.select(
+            withFrame: editingRect(forBounds: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+    }
+
+    /// No search button: the field draws the glyph.
+    override open func searchButtonRect(forBounds rect: NSRect) -> NSRect {
+        .zero
+    }
+
+    /// The cancel button, 16 pt, 10 pt from the trailing edge.
+    override open func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
+        MemberLookupFieldMetrics.cancelFrame(in: rect)
+    }
 }

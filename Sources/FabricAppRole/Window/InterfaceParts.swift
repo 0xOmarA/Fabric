@@ -101,6 +101,8 @@ package struct InterfaceParts {
     /// app. A test process holds many compositions side by side, so a test composition keeps one of its own, and a theme
     /// one composition chooses never reaches the drawing of another's window.
     package var runningTheme: RunningTheme = .shared
+    /// The app's keyboard assignments, or a private set for a composition with its own settings.
+    package var shortcutBindings: ShortcutBindings = .shared
     /// Whether the window offers the activity line choices (DESIGN 3.8.8): Settings' section, a conversation's Activity
     /// Settings' section and View › Show Joins and Leaves (which turns Settings' choice for people joining and leaving).
     /// On: the message list and the sidebar follow the choices. A test composition may turn it off.

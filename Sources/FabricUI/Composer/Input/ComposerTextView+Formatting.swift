@@ -9,6 +9,7 @@ package import FabricRichText
 extension ComposerTextView {
     /// Does what `format`'s Format menu item does, as a formatting cell of a message box or an edit in place does.
     package func applyFormat(_ format: ComposerFormat, sender: Any?) {
+        guard isEditable, !hasMarkedText() else { return }
         switch format {
         case .bold: toggleComposerBold(sender)
         case .italic: toggleComposerItalic(sender)
@@ -149,13 +150,15 @@ extension ComposerTextView {
 
     /// Makes `range` a link to `url`, as one undoable edit.
     package func applyLink(_ url: LinkURL, to range: NSRange) {
-        let block = paragraph(at: range.location)
         asUserEdit {
-            reformat(range, block: block) { format in
-                var linked = format
-                linked.link = url
-                return linked
+            for paragraph in paragraphs(in: range) {
+                reformat(NSIntersectionRange(range, paragraph), block: self.paragraph(at: paragraph.location)) { format in
+                    var linked = format
+                    linked.link = url
+                    return linked
+                }
             }
+            setSelectedRange(range)
         }
     }
 

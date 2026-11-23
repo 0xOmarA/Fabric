@@ -549,9 +549,11 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         case .notDownloaded?, .nothing?: return .notDownloaded
         case .all?, nil: break
         }
+        // Messages waiting for their keys name the nearer limit: they appear once the keys arrive, so a conversation that
+        // also has history to fetch reads as waiting until none is left (the owner's report 12 of 2026-11-22).
         let waiting = conversation.waitingForKeys + conversation.queued
-        if conversation.history == .gapsRemain { return .notDownloaded }
-        return waiting > 0 ? .waitingForKeys(messages: waiting) : nil
+        if waiting > 0 { return .waitingForKeys(messages: waiting) }
+        return conversation.history == .gapsRemain ? .notDownloaded : nil
     }
 
     // MARK: - Conversations and people

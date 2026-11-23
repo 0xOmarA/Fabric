@@ -123,18 +123,26 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case forgetConversation
 }
 
-/// One of the Filter menu's spaces reached from the View menu, by place.
+/// A joined top-level space, by its position in the rail.
 nonisolated package enum SpaceSlot: Int, Sendable, Hashable, CaseIterable {
-    /// The first space, ⌃⌘2.
+    /// The first space.
     case one = 1
-    /// The second, ⌃⌘3.
+    /// The second space.
     case two
-    /// The third, ⌃⌘4.
+    /// The third space.
     case three
-    /// The fourth, ⌃⌘5.
+    /// The fourth space.
     case four
-    /// The fifth, ⌃⌘6.
+    /// The fifth space.
     case five
+    /// The sixth space.
+    case six
+    /// The seventh space.
+    case seven
+    /// The eighth space.
+    case eight
+    /// The ninth space.
+    case nine
 }
 
 /// Who carries out the shell's commands: the window's controller, installed by the composition root.
