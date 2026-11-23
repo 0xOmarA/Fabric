@@ -103,6 +103,44 @@ struct SearchResultsPointerWindowTests {
         #expect(chosenAfterRelease)
     }
 
+    /// The card under the pointer, and only that card, draws its hover; moving to another card moves it, and leaving the
+    /// page drops it (B-125). Fails if no card follows the pointer, or two cards show the hover at once.
+    @Test func theCardUnderThePointerAloneShowsTheHover() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let search = try #require(controller.search)
+        let page = search.page
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { page.cards.count == 4 }
+        let cards = page.cards
+        let middles = cards.map { card in
+            let frame = card.convert(card.bounds, to: nil)
+            return CGPoint(x: frame.midX, y: frame.midY)
+        }
+        var pointer: CGPoint? = middles[0]
+        page.hover.pointerSource = { pointer }
+
+        // Act
+        page.hover.recompute(.move)
+        let overFirst = cards.map(\.hovered)
+        pointer = middles[1]
+        page.hover.recompute(.move)
+        let overSecond = cards.map(\.hovered)
+        pointer = nil
+        page.hover.recompute(.exit)
+        let afterLeaving = cards.map(\.hovered)
+        await open.close()
+
+        // Assert
+        #expect(overFirst == [true, false, false, false])
+        #expect(overSecond == [false, true, false, false])
+        #expect(afterLeaving == [false, false, false, false])
+    }
+
     /// A left-button event at `point` (window coordinates) of `window`.
     static func mouse(_ type: NSEvent.EventType, at point: CGPoint, in window: NSWindow, clickCount: Int = 1) -> NSEvent? {
         NSEvent.mouseEvent(

@@ -76,6 +76,9 @@ package final class SearchResultsPageController: NSViewController {
     package var locale = Locale.autoupdatingCurrent
     /// The scroll view.
     package let scroll = NSScrollView()
+    /// The cards' hover: the one card under the pointer draws `rowHover` (B-125), decided from where the pointer is on
+    /// every move, scroll and layout, none under the facet popover or another view over the page.
+    package let hover = HoverTracker<EventId>(container: .searchResults, clock: TimeSourceInstantClock(.system))
     /// The page's content.
     package let document = SearchPageDocumentView()
     /// The title.
@@ -206,6 +209,9 @@ package final class SearchResultsPageController: NSViewController {
         ) { [weak self] in
             self?.scrolled()
         }
+        hover.element = { [weak self] point in self?.hoveredCard(at: point) }
+        hover.elementKind = { $0 == nil ? .none : .row }
+        hover.changed = { [weak self] _, event in self?.showHover(on: event) }
         document.page = self
         titleLabel.textColor = FabricColor.color(.bodyText)
         titleLabel.setVoiceOverHeading()
@@ -258,6 +264,7 @@ package final class SearchResultsPageController: NSViewController {
         super.viewDidLayout()
         followIfStale()
         relayout()
+        hover.install(on: scroll)
     }
 
     /// Reacquires the query's photos when a previously hidden results page is shown again.
@@ -282,6 +289,30 @@ package final class SearchResultsPageController: NSViewController {
         }
         positionFacet()
         startTextLayout()
+        hover.recompute(.layout)
+    }
+
+    /// The card under `point` (window coordinates), when the window's hit there lands in the page and not on a view over
+    /// it.
+    private func hoveredCard(at point: CGPoint) -> EventId? {
+        switch scroll.windowHit(at: point) {
+        case .view(let hit):
+            guard hit.isDescendant(of: scroll) else {
+                return nil
+            }
+        case .nothing:
+            return nil
+        case .outsideWindow:
+            break
+        }
+        return cards.first { !$0.isHidden && $0.bounds.contains($0.convert(point, from: nil)) }?.result.record.event
+    }
+
+    /// Shows the hover on the card of `event` and on no other.
+    private func showHover(on event: EventId?) {
+        for card in cards {
+            card.hovered = card.result.record.event == event
+        }
     }
 
     // MARK: Following the model
@@ -659,6 +690,7 @@ package final class SearchResultsPageController: NSViewController {
                     }
                 }
                 card.chosen = result.record.event == chosen
+                card.hovered = result.record.event == hover.current
                 kept[result.record.event] = card
                 document.addSubview(card)
                 return card
@@ -1120,6 +1152,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The page scrolled: near the end, the next page is asked for.
     private func scrolled() {
         positionFacet()
+        hover.recompute(.scroll)
         let visible = scroll.contentView.bounds
         if visible.maxY > document.frame.height - 400 {
             model.loadMore()
