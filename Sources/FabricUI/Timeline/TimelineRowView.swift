@@ -769,6 +769,9 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// How many times the row was laid out (tests count it: moving the pointer lays no row out).
     package private(set) var layoutPasses = 0
 
+    /// The number of hover transitions applied to this row.
+    package private(set) var hoverLookChanges = 0
+
     /// How far the New line's label reaches above and below its one-point row.
     static let newLineOverhang: CGFloat = 12
 
@@ -1176,6 +1179,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             return
         }
         self.hovering = hovering
+        hoverLookChanges += 1
         HoverWork.lookChanges += 1
         // A redraw of this row only: the fill on its layer and the revealed parts of its lines; nothing is laid out.
         needsDisplay = true

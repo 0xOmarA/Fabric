@@ -140,17 +140,18 @@ struct RowPointerTests {
         let gutter = { more.drawnLines.contains { $0.style == .gutterTime } }
         pointer.move(to: inFirst)
         let layoutsBefore = Self.layouts(in: window)
+        let lookChanges = { window.rowViews().values.reduce(0) { $0 + $1.hoverLookChanges } }
 
         // Act
         var seen: [String] = ["first: \(Self.lit(in: window)), gutter \(gutter())"]
         var looks: [Int] = []
         for (name, point) in [("more", inMore), ("along more", alongMore), ("outside", NSPoint(x: -40, y: inMore.y))] {
-            HoverWork.reset()
+            let before = lookChanges()
             pointer.move(to: point)
             if name == "outside" {
                 await window.endLinger { Self.lit(in: window).isEmpty }
             }
-            looks.append(HoverWork.lookChanges)
+            looks.append(lookChanges() - before)
             seen.append("\(name): \(Self.lit(in: window)), gutter \(gutter())")
         }
         let laidOut = Self.layouts(in: window) - layoutsBefore
