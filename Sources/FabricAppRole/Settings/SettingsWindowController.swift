@@ -244,6 +244,8 @@ package final class SettingsPanes {
     /// its store when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is
     /// recorded.
     private var retention: [AccountKey: ObservedValue<StorageFigure>] = [:]
+    /// The retention writes, one at a time per account (C-273).
+    private let retentionWrites = RetentionChoiceQueue()
     /// The newest report read started for each account: an older read that ends later never replaces a newer one's
     /// answer (a read started before a repair would otherwise say "couldn't measure" after Try Again measured it).
     private var retentionReads: [AccountKey: Int] = [:]
@@ -727,14 +729,37 @@ package final class SettingsPanes {
             return
         }
         figure.value = StorageFigure(reading: .measured(facts.keeping(keep)), keepFailed: false)
+        // One write at a time per account: a second click while one runs only becomes the newest choice (C-273).
+        guard retentionWrites.request(keep, for: key) else {
+            return
+        }
+        writeRetention(keep, from: facts, of: session, into: figure, for: key)
+    }
+
+    /// Writes `keep` for `key` and reads it back, then writes the newest choice when a click came meanwhile and the store
+    /// does not hold it yet; the checkbox shows the newest choice until the store's answer for it arrives.
+    private func writeRetention(
+        _ keep: Bool, from facts: StorageRetentionFacts, of session: AccountSession, into figure: ObservedValue<StorageFigure>, for key: AccountKey
+    ) {
         let commands = session.surface.commands
         let readBack = StorageChoiceReadBack(readers: session.surface.readers, feed: session.surface.feed)
-        tasks.spawn {
+        tasks.spawn { [weak self] in
             let submit: @Sendable () async throws -> Void = {
                 let settings = StorageSettings(budget: try StoreBytes(facts.budgetBytes), encryptedHistory: keep ? .keptAll : .evictable)
                 _ = try await commands.submit(try Command(SetStorageSettingsCommand(settings: settings), lane: .independent, origin: .ui))
             }
-            figure.value = await readBack.record(keep, previous: facts, submit: submit)
+            let result = await readBack.record(keep, previous: facts, submit: submit)
+            guard let self else {
+                return
+            }
+            let stored: StorageRetentionFacts? = if case .measured(let held) = result.reading { held } else { nil }
+            guard let stored, let next = self.retentionWrites.finished(for: key, stored: stored.keepsAll, failed: result.keepFailed) else {
+                _ = self.retentionWrites.finished(for: key, stored: nil, failed: true)
+                figure.value = result
+                return
+            }
+            figure.value = StorageFigure(reading: .measured(stored.keeping(next)), keepFailed: false)
+            self.writeRetention(next, from: stored, of: session, into: figure, for: key)
         }
     }
 

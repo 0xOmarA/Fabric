@@ -69,3 +69,33 @@ struct StorageChoiceReadBack: Sendable {
         return StorageFigure(reading: .measured(stored ?? previous.keeping(keep)), keepFailed: false)
     }
 }
+
+/// One account at a time per "Keep all encrypted history" write (C-273): a click while a write runs only changes the
+/// newest wanted value, and when the write ends the next one starts only when the store does not hold that value yet, so
+/// an older answer never overwrites a newer choice and two writes never race on the server.
+@MainActor
+final class RetentionChoiceQueue {
+    /// Per account, the newest value the user asked for while its write runs.
+    private var wanted: [AccountKey: Bool] = [:]
+
+    /// The queue with nothing running.
+    init() {}
+
+    /// Records `keep` as `key`'s newest choice; true when the caller starts its write now, false while one runs.
+    func request(_ keep: Bool, for key: AccountKey) -> Bool {
+        let idle = wanted[key] == nil
+        wanted[key] = keep
+        return idle
+    }
+
+    /// `key`'s write ended with the store holding `stored` (nil when it could not be read) and `failed` when the write was
+    /// refused: the next value to write, or nil when the store holds the newest choice, the write failed, or the store is
+    /// unknown; then nothing runs for `key`.
+    func finished(for key: AccountKey, stored: Bool?, failed: Bool) -> Bool? {
+        guard let newest = wanted[key], let stored, !failed, stored != newest else {
+            wanted[key] = nil
+            return nil
+        }
+        return newest
+    }
+}
