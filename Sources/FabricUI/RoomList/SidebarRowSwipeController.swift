@@ -110,6 +110,15 @@ final class SidebarRowSwipeController {
     /// Closes on ordinary presses while leaving the buttons under an open strip alone.
     func dismiss(onMouseDown event: NSEvent) {
         guard let row, Self.pressesAction(event, on: row) else {
+            if let row, let window = FormKit.window(of: row) {
+                // What the monitor read, so a strip that closes under a press on its action can be traced.
+                let located = event.locationInWindow
+                let hit = window.contentView?.hitTest(event.window == nil ? window.convertPoint(fromScreen: located) : located)
+                let hitName = hit.map { String(describing: type(of: $0)) } ?? "nothing"
+                let pointer = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+                Log.ui.notice(
+                    "swipe press read: own window \(event.window === window, privacy: .public), no window \(event.window == nil, privacy: .public), at \(Int(located.x), privacy: .public),\(Int(located.y), privacy: .public), pointer \(Int(pointer.x), privacy: .public),\(Int(pointer.y), privacy: .public), hit \(hitName, privacy: .public), key \(window.isKeyWindow, privacy: .public)")
+            }
             close("a press beside the actions")
             return
         }
