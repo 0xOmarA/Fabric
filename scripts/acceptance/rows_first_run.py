@@ -511,12 +511,18 @@ def click_around(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any],
     rooms = {c["name"]: c["room_id"] for c in manifest["conversations"]}
     opened: List[Tuple[str, float, Optional[float], bool, float]] = []
     last = ""
+    visited: set = set()
     while time.monotonic() - signed_in < seconds:
         tick = time.monotonic()
-        names = [n for n in drawn_cells(app) if n in rooms]
-        if names:
-            name = names[(names.index(last) + 1) % len(names)] if last in names else names[0]
+        names = [n for n in drawn_cells(app) if n in rooms and n != last]
+        fresh = [n for n in names if n not in visited]
+        if names and not fresh:
+            visited.clear()
+            fresh = names
+        if fresh:
+            name = fresh[0]
             last = name
+            visited.add(name)
             room = rooms[name]
             started = uptime_ns()
             app.select(f"role=AXCell;label={name}")
