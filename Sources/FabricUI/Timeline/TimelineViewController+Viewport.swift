@@ -139,9 +139,11 @@ extension TimelineViewController {
 
     /// Fills `gap` through the account's pagination controller for a reader going `reading`, one request at a time (a
     /// thread's gap through `/relations`, DC 8.5); the pages arrive as commits and the window updates through the model
-    /// like any other change, keeping the row the reader reads where it was.
-    func requestGap(_ gap: HistoryGap, reading: ReadingDirection = .up, retrying: Bool = false) {
-        guard let model, let history, !gapRequests.values.contains(where: { if case .loading = $0 { true } else { false } }),
+    /// like any other change, keeping the row the reader reads where it was. A gap the person `pressed` is asked for
+    /// even while another gap of the window loads (the controller pages a room's gaps one after another): a press never
+    /// does nothing (the owner's report of 2026-11-22).
+    func requestGap(_ gap: HistoryGap, reading: ReadingDirection = .up, retrying: Bool = false, pressed: Bool = false) {
+        guard let model, let history, pressed || !gapRequests.values.contains(where: { if case .loading = $0 { true } else { false } }),
             gapRequests[gap] == nil, let target = try? VisibleItemTarget(TimelineModel.pageTarget)
         else {
             return
@@ -176,19 +178,27 @@ extension TimelineViewController {
         } else {
             Log.ui.notice("a timeline's gap request ended: \(cases: result)")
         }
-        if Self.madeProgress(result) {
+        if Self.madeProgress(result), !Self.placedRows(result) {
             // A page of events the store already holds moves the gap on without changing a row: the gap is asked again
-            // all the same, or it would wait for an unrelated change.
+            // all the same, or it would wait for an unrelated change. A page that placed rows is asked again only once
+            // they are shown and the gap is still within reach: asked now, from the rows of before the
+            // page, the same gap went out again at once (the owner's report of 2026-11-22, "the next scroll loads again").
             gapAsked[gap] = nil
         }
         requestFrame()
         askForHistory()
     }
 
-    /// Whether a request leaves its gap worth asking again at once: it placed events, stopped with the gap still open after
+    /// Whether a request placed events that draw rows, which change the window's rows at its next read.
+    static func placedRows(_ result: PaginationResult) -> Bool {
+        if case .paged(let report) = result { report.visible > 0 } else { false }
+    }
+
+    /// Whether a request leaves its gap worth asking again: it placed events, stopped with the gap still open after
     /// pages that made progress (enough rows, the demand's budget, its one page), or found the gap changed under it (a
     /// sync rewrote it) and wrote nothing. A request that made no progress or found nothing to fill did not, and its gap
     /// waits for the rows to change before it is asked again (no loop; a non-progressing gap waits out the retry delay).
+    /// One that placed rows is asked again only after they are shown (`gapFinished`).
     static func madeProgress(_ result: PaginationResult) -> Bool {
         guard case .paged(let report) = result else {
             return false
@@ -305,7 +315,7 @@ extension TimelineViewController: TimelineRowHandling {
             case .loading, .none:
                 retrying = gap.fill == .retrying
             }
-            requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying)
+            requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying, pressed: true)
         case .pollDetails:
             // The window opens the popover, springing from the poll's answers.
             let row = shownRowView(of: item.id) as? TimelineRowView
