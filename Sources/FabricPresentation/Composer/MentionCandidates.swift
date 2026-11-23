@@ -97,7 +97,7 @@ nonisolated package struct MentionCandidates: Sendable {
             guard row.user != own else {
                 return nil
             }
-            let name = row.name ?? row.displayName ?? row.user.rawValue
+            let name = row.name.map(PersonName.alone) ?? row.displayName ?? row.user.rawValue
             let address = String(row.user.rawValue.dropFirst())
             let localpart = String(address.prefix { $0 != ":" })
             guard typed.isEmpty || matches(typed, in: name) || matches(typed, in: localpart) || fold(address).hasPrefix(typed) else {
@@ -165,7 +165,7 @@ nonisolated package struct MentionCandidates: Sendable {
 nonisolated package struct MemberCandidate: Sendable, Hashable {
     /// The member.
     package let user: UserId
-    /// The member's name in the room (DC's disambiguated name), else the display name, else the user ID: the pill's text.
+    /// The member's name in the room alone (`PersonName`), else the display name, else the user ID: the pill's text.
     package let name: String
 }
 

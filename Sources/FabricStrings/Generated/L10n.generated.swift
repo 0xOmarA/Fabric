@@ -5727,6 +5727,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Person profile: secondary identity line when the person's server did not answer.
     case detailsProfileServerUnavailable
 
+    /// Person profile: a line under the identity for a person from another server whose name looks like the name of someone the account shares a conversation with.
+    case detailsProfileLookAlike
+
     /// Person profile: static row where the verification action is unavailable after a profile read failure.
     case detailsProfileVerifyUnavailable
 
@@ -16250,6 +16253,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsProfileServerUnavailable:
             return L10nTemplate(segments: [
                 .literal("Their server isn’t responding."),
+            ])
+        case .detailsProfileLookAlike:
+            return L10nTemplate(segments: [
+                .literal("This account is from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and has the same name as "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .detailsProfileVerifyUnavailable:
             return L10nTemplate(segments: [
@@ -35640,6 +35651,16 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsProfileServerUnavailable(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsProfileServerUnavailable, arguments: [])
+    }
+
+    /// Person profile: a line under the identity for a person from another server whose name looks like the name of someone the account shares a conversation with.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - name: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileLookAlike(server: String, name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileLookAlike, arguments: [.plain(server), .user(name)])
     }
 
     /// Person profile: static row where the verification action is unavailable after a profile read failure.
