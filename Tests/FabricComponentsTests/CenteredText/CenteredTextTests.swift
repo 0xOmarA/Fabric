@@ -382,6 +382,10 @@ struct FieldSpecimen: CustomTestStringConvertible, Sendable {
     /// The name in the test's arguments.
     var testDescription: String { name }
 
+    /// A sheet's one-line field (the ban question's Reason, C-436) with room around it for its focus halo: the field's
+    /// 45.5 pt (`AppKitFormLayout.sheetFieldHeight`) and 8 pt above and below.
+    static let sheetFieldSize = CGSize(width: 376, height: 61.5)
+
     /// Every field specimen.
     static var all: [FieldSpecimen] {
         [
@@ -412,6 +416,26 @@ struct FieldSpecimen: CustomTestStringConvertible, Sendable {
                 let root = FlippedProbeView(frame: CGRect(origin: .zero, size: ReactionPickerChromeLayout.size))
                 root.addSubview(field)
                 (field as? ReactionSearchField)?.place(in: layout.search, box: layout.searchBox)
+                return root
+            },
+            FieldSpecimen(name: "sheet-field", size: sheetFieldSize, box: { root in root.subviews.first?.frame ?? root.bounds }) { ink in
+                let surface = AppKitFormSurface(radius: 6) { _ in (nil, nil, nil) }
+                let field = SetupProbeTextField(string: "")
+                AppKitFormLayout.installField(
+                    in: surface, field: field, placeholder: CenteredTextProbe.sample, font: CenteredTextProbe.lato(18), textColour: ink,
+                    placeholderColour: ink, icon: nil, lines: 1, height: AppKitFormLayout.sheetFieldHeight)
+                let root = FlippedProbeView(frame: CGRect(origin: .zero, size: sheetFieldSize))
+                root.addSubview(surface)
+                NSLayoutConstraint.activate([
+                    surface.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
+                    surface.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+                    surface.topAnchor.constraint(equalTo: root.topAnchor, constant: 8),
+                ])
+                SheetFieldRoots.roots[ObjectIdentifier(field)] = root
+                return field
+            } host: { field in
+                let root = SheetFieldRoots.roots[ObjectIdentifier(field)] ?? FlippedProbeView(frame: CGRect(origin: .zero, size: sheetFieldSize))
+                root.layoutSubtreeIfNeeded()
                 return root
             },
         ]
@@ -494,4 +518,11 @@ final class SetupProbeSecureField: AccessibleSecureFieldView {
         get { SetupLineSecureCell.self }
         set {}
     }
+}
+
+/// The view each sheet-field specimen's field was installed in, by field: the specimen's host draws it.
+@MainActor
+enum SheetFieldRoots {
+    /// The roots, by the field each holds.
+    static var roots: [ObjectIdentifier: NSView] = [:]
 }
