@@ -51,12 +51,19 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
     private let hasMore: Bool
     /// Shows the action after the current page if another page is available.
     private let more: More
+    /// What opens a row's place (Show in Conversation), when the row has one.
+    private let open: (Row) -> (() -> Void)?
+    /// The open action's name, for its menu item, help and VoiceOver.
+    private let openTitle: String
 
     /// A fixed column layout with a scrolling body and caller-supplied data and actions.
     package init(
         headings: [String], rows: [Row], rule: Color, hasMore: Bool, values: @escaping (Row) -> [String]?, accessibleRow: @escaping (Row) -> String,
+        open: @escaping (Row) -> (() -> Void)? = { _ in nil }, openTitle: String = "",
         @ViewBuilder cell: @escaping (String, Bool) -> Cell, @ViewBuilder reset: () -> Reset, @ViewBuilder more: () -> More
     ) {
+        self.open = open
+        self.openTitle = openTitle
         self.headings = headings
         self.rows = rows
         self.rule = rule
@@ -90,11 +97,13 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
         }
     }
 
-    /// The row is read as one element so each value can be announced with its heading.
+    /// The row is read as one element so each value can be announced with its heading; a row with a place offers its
+    /// open action on the place's column, in its menu and to VoiceOver (DESIGN 3.24.13).
     private func entry(_ row: Row) -> some View {
-        Group {
+        let open = self.open(row)
+        return Group {
             if let texts = values(row) {
-                cells(texts, heading: false)
+                cells(texts, heading: false, open: open)
             } else {
                 reset.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -102,14 +111,21 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
         .padding(.vertical, Metrics.rowInset)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibleRow(row))
+        .modifier(FormActivityRowOpen(title: openTitle, open: open))
     }
 
     /// Fixed columns hold a maximum of two visual lines. Result uses the remainder.
-    private func cells(_ texts: [String], heading: Bool) -> some View {
+    private func cells(_ texts: [String], heading: Bool, open: (() -> Void)? = nil) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.columnGap) {
             ForEach(texts.indices, id: \.self) { index in
                 let width = Metrics.columns.indices.contains(index) ? Metrics.columns[index] : nil
-                cell(texts[index], heading)
+                Group {
+                    if let open, index == Metrics.placeColumn {
+                        Button(action: open) { cell(texts[index], heading) }.buttonStyle(.plain).help(openTitle)
+                    } else {
+                        cell(texts[index], heading)
+                    }
+                }
                     .lineLimit(2)
                     .frame(width: width, alignment: .leading)
                     .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
@@ -126,6 +142,8 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
     private enum Metrics {
         /// The first five columns, with the result in the remaining width.
         static var columns: [CGFloat] { [100, 88, 128, 104, 92] }
+        /// The column naming the row's place (Conversation), which opens it.
+        static var placeColumn: Int { 4 }
         /// The space above and below body text.
         static var rowInset: CGFloat { 6 }
         /// The space between two columns.
@@ -134,5 +152,24 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
         static var ruleWidth: CGFloat { 1 }
         /// The space between the last row and the pagination button.
         static var moreInset: CGFloat { 10 }
+    }
+}
+
+/// A row's open action in its context menu and as a VoiceOver action; nothing for a row without a place.
+private struct FormActivityRowOpen: ViewModifier {
+    /// The action's name.
+    let title: String
+    /// What opens the row's place.
+    let open: (() -> Void)?
+
+    /// The row with its open action, when it has one.
+    func body(content: Content) -> some View {
+        if let open {
+            content
+                .contextMenu { Button(title, action: open) }
+                .accessibilityAction(named: Text(title), open)
+        } else {
+            content
+        }
     }
 }

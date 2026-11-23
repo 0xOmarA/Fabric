@@ -521,6 +521,9 @@ nonisolated package enum AgentsAction: Sendable, Hashable {
     case moreActivity
     /// Done (also Escape) on the activity sheet.
     case closeActivity
+    /// Show in Conversation on an activity row: the activity sheet closes and the main window opens that account's
+    /// conversation (C-279).
+    case showInConversation(AgentActivityPlace)
 }
 
 /// The icon an approval sheet draws for the measured app (AA 4.5): the app's own, read from the bundle Fabric measured,

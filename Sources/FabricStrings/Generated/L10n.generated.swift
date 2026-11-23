@@ -267,6 +267,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Agents: the activity sheet's button that reads older activity.
     case agentsShowMore
 
+    /// An activity row's action that opens the conversation it names (Settings › Agents › Activity).
+    case agentsShowInConversation
+
     /// Settings › Agents: the activity sheet's button that closes it.
     case agentsDone
 
@@ -8308,6 +8311,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsShowMore:
             return L10nTemplate(segments: [
                 .literal("Show More"),
+            ])
+        case .agentsShowInConversation:
+            return L10nTemplate(segments: [
+                .literal("Show in Conversation"),
             ])
         case .agentsDone:
             return L10nTemplate(segments: [
@@ -20590,6 +20597,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsShowMore(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsShowMore, arguments: [])
+    }
+
+    /// An activity row's action that opens the conversation it names (Settings › Agents › Activity).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsShowInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsShowInConversation, arguments: [])
     }
 
     /// Settings › Agents: the activity sheet's button that closes it.

@@ -1331,6 +1331,8 @@ package struct SettingsWindowParts {
     package let settingsWindow: () -> NSWindow?
     /// Whether Messages & media offers the activity section (`InterfaceParts.activityLinesOffered`).
     package var activityLinesOffered = true
+    /// Opens an account's conversation in the main window, in front (Show in Conversation on an activity row, C-279).
+    package var showConversation: (AccountKey, RoomId) -> Void = { _, _ in }
     /// The open and save panels.
     package let chooser: any FileChoosing
     /// Opens a web page (an account-management link) in the default browser.

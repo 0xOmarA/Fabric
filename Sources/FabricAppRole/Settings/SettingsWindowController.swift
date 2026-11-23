@@ -1042,6 +1042,10 @@ package final class SettingsPanes {
                     $0.confirming = nil
                 }
             }
+        case .showInConversation(let place):
+            // The sheet closes as Done closes it, then the main window opens the account's conversation (C-279).
+            perform(.closeActivity)
+            window.showConversation(place.account, place.room)
         }
     }
 

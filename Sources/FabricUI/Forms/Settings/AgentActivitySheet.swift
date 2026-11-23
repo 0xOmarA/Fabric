@@ -1,4 +1,5 @@
 internal import FabricComponents
+package import FabricCore
 internal import FabricStrings
 package import Foundation
 package import SwiftUI
@@ -23,6 +24,8 @@ nonisolated package enum AgentActivityCopy {
     package static var result: String { L10n.agentsColumnResult() }
     /// Reads the next older page.
     package static var showMore: String { L10n.agentsShowMore() }
+    /// A row's Show in Conversation (DESIGN 3.24.13).
+    package static var showInConversation: String { L10n.agentsShowInConversation() }
     /// Closes the sheet.
     package static var done: String { L10n.agentsDone() }
     /// Nothing recorded.
@@ -60,6 +63,21 @@ nonisolated package enum AgentActivityCopy {
     }
 }
 
+/// Where an activity row's conversation is: the account that recorded it and the room, so Show in Conversation opens
+/// that account's conversation (C-279).
+nonisolated package struct AgentActivityPlace: Sendable, Hashable {
+    /// The account the app acted as.
+    package let account: AccountKey
+    /// The conversation.
+    package let room: RoomId
+
+    /// A place of its parts.
+    package init(account: AccountKey, room: RoomId) {
+        self.account = account
+        self.room = room
+    }
+}
+
 /// One row of the activity sheet, its every column already in words: the log holds references only, and the app
 /// renders names from the account store at display time (AA 11), so no message text or secret ever reaches a row.
 nonisolated package struct AgentActivityEntry: Sendable, Hashable, Identifiable {
@@ -79,6 +97,8 @@ nonisolated package struct AgentActivityEntry: Sendable, Hashable, Identifiable 
     package let result: String
     /// Whether this is the row that says older activity was lost.
     package let isReset: Bool
+    /// The conversation the row names, for Show in Conversation (C-279); nil when it names none or it could not be read.
+    package var place: AgentActivityPlace?
 
     /// A row of its parts.
     package init(id: Int64, at: Date?, app: String, account: String, action: String, conversation: String, result: String) {
@@ -339,7 +359,9 @@ package struct AgentActivitySheet: View {
                     headings: [AgentActivityCopy.time, AgentActivityCopy.app, AgentActivityCopy.account, AgentActivityCopy.action,
                                AgentActivityCopy.conversation, AgentActivityCopy.result],
                     rows: entries, rule: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast)), hasMore: more,
-                    values: values, accessibleRow: { AgentActivityCopy.spoken($0, locale: locale) }
+                    values: values, accessibleRow: { AgentActivityCopy.spoken($0, locale: locale) },
+                    open: { entry in entry.place.map { place in { model.perform(.showInConversation(place)) } } },
+                    openTitle: AgentActivityCopy.showInConversation
                 ) { text, heading in
                     PrefsText(text, role: heading ? .prefsLabel : .prefsDescription, colour: .fixed(heading ? .bodyText : .prefsDescriptionText))
                 } reset: {

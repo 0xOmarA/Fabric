@@ -313,6 +313,8 @@
 
 /* Settings › Agents: the activity sheet's button that reads older activity. */
 "agentsShowMore" = "Show More";
+/* An activity row's action that opens the conversation it names (Settings › Agents › Activity). */
+"agentsShowInConversation" = "Show in Conversation";
 
 /* Settings › Agents: the activity sheet's button that closes it. */
 "agentsDone" = "Done";

@@ -282,6 +282,7 @@ struct FirstClickInventoryTests {
         "AgentsPane.swift": (7, 1, "Allow for a connected program refuses; Don't Allow, Copy Setup, Review, Forget All (asks first) and Try Again take it"),
         "ConversationActivitySheet.swift": (3, 0, "Reset to Settings, Cancel and Save Changes: a conversation's activity choices are the account's own data, which nobody else sees"),
         "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),
+        "FormActivityTable.swift": (2, 0, "an activity row's Show in Conversation, in its Conversation cell and its menu, opens the account's own conversation on this Mac; nothing reaches others"),
         "FormFeedbackLine.swift": (1, 0, "Try Again reads preferences on this Mac"),
         "FormFileChoice.swift": (1, 0, "opens this Mac's file chooser for a key import or export; nothing reaches others"),
         "FormTitleBar.swift": (1, 0, "Closes the Settings window or uses the sheet caller’s dismissal reach"),

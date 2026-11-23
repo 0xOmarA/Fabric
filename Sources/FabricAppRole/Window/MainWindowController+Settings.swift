@@ -276,6 +276,10 @@ extension MainWindowController {
             leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
             departures: process.departures, guestUpgrades: process.guestUpgrades, upgradeGuest: process.upgradeGuest, guestRemoval: process.guestRemoval)
         made.activityLinesOffered = parts.activityLinesOffered
+        made.showConversation = { [weak self] account, room in
+            self?.navigate(to: .room(account, .room(room), via: []))
+            self?.window?.makeKeyAndOrderFront(nil)
+        }
         made.storageWarning = { [weak self] in self?.windowHealth.storageWarning }
         return made
     }
