@@ -53,6 +53,49 @@ struct UnreadSinceBarTests {
         #expect(updates.allSatisfy { !$0.unreadPill }, "\(updates)")
     }
 
+    /// B46: the opening's choice of its first unread message arrives after the window's rows already showed, the rows
+    /// unchanged (a short conversation's newest page is its unread page); the list stood at its end with the New line far
+    /// above. The next frame places the New line at its rest under the bar, and the opening's placement is spent.
+    @Test func aLateUnreadChoiceOnUnchangedRowsPlacesTheNewLine() async throws {
+        // Arrange
+        // A short conversation, all of it in one window, as B46's: its end asks for no newer rows.
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
+        _ = try await store.sync(Array(Self.messages.prefix(80)))
+        try await store.receipt(Self.room, from: StartCase.me, at: "$m10")
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: Self.room, anchor: .readPosition)
+        window.timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        let timeline = window.timeline
+        let marker = try #require(timeline.displayed.firstIndex { $0.content == .readMarker })
+        let rows = timeline.displayed.map(\.id)
+        // As in the failing run: the choice not yet placed while the list stands at its end.
+        model.receiveLateUnreadChoice()
+        let stagedState = model.openingStateForTests
+        timeline.scrollToLiveEdge()
+        let atEnd = timeline.table.rect(ofRow: marker).minY - timeline.scrollView.contentView.bounds.minY
+        let pending = model.needsOpeningUnreadPlacement
+        let atEndState = model.openingStateForTests
+
+        // Act
+        timeline.requestFrame()
+        _ = await window.settle(model)
+        let offset = timeline.table.rect(ofRow: marker).minY - timeline.scrollView.contentView.bounds.minY
+        let rest = timeline.newLineRest
+        let sameRows = timeline.displayed.map(\.id) == rows
+        let placed = !model.needsOpeningUnreadPlacement
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(pending, "the opening's unread choice waits to be placed: staged \(stagedState); at the end \(atEndState)")
+        #expect(sameRows, "the rows are unchanged")
+        #expect(atEnd < -100, "the list stood at its end with the New line above: \(atEnd)")
+        #expect(abs(offset - rest) < 1, "the New line rests at \(rest), not \(offset)")
+        #expect(placed)
+    }
+
     /// A41 covers a preceding wrapped message as a unit and releases it as soon as the reader scrolls.
     @Test func theNarrowUnreadLandingKeepsPrecedingWordsClearOfTheBar() async throws {
         // Arrange
