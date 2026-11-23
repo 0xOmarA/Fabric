@@ -108,12 +108,11 @@ package final class WindowHealth {
         window.slots.fill(.statusCard, with: cardController)
         window.split.listItem.addBottomAlignedAccessoryViewController(footerController)
         followListHeight()
-        footerController.heightFollower = { [weak self] height in
+        footerController.heightFollower = { [weak self] _ in
             guard let self, let session = self.session else {
                 return
             }
-            let changed = session.list.footerHeight != height
-            session.list.footerHeight = height
+            let changed = self.placeFoot(of: session)
             guard changed else {
                 return
             }
@@ -126,8 +125,26 @@ package final class WindowHealth {
         // and their height asked for, each of which then found the footer hidden or at its old height: the footer's own
         // report that it moved, grew or was shown places the mirror again, so it never stays over the footer's lines.
         footer.placementChanged = { [weak self] in
-            self?.placeRingMirrorsOnNextTurn()
+            guard let self else {
+                return
+            }
+            if let session = self.session {
+                self.placeFoot(of: session)
+            }
+            self.placeRingMirrorsOnNextTurn()
         }
+    }
+
+    /// Has `session`'s sidebar measure again how much of its content the footer covers, so every view of the list pane
+    /// ends above the notices (`SessionSidebarController.footInset`); asks for a layout of the sidebar too, since AppKit
+    /// may still be moving the content. Returns whether the cover changed.
+    @discardableResult
+    private func placeFoot(of session: AccountSession) -> Bool {
+        if session.sidebar.foot !== footer {
+            session.sidebar.foot = footer
+        }
+        session.sidebar.viewIfLoaded?.needsLayout = true
+        return session.sidebar.placeFoot()
     }
 
     /// Places the ring mirrors again on the next turn, once the layout pass under way has applied the footer's frame, as
@@ -162,12 +179,13 @@ package final class WindowHealth {
         }
     }
 
-    /// The Mentions card and the Direct Messages pane have a neutral backing surface, not the room list's wash: their
+    /// The Mentions and Unreads panes (every view in the room list's place, whose surface runs on under the footer,
+    /// `ListContentHost`) and the Direct Messages pane have a neutral backing surface, not the room list's wash: their
     /// lines take the window's ink, so they stay readable on the light Direct Messages pane.
     private var sidebarPalette: HealthLinePalette {
         guard let window, let session = window.session else { return .listPane }
         if case .restricted(.locked, _) = session.health.restriction { return .listPane }
-        return window.mentionsList == nil && session.listView.tab != .directMessages ? .listPane : .mentions
+        return session.sidebar.replacement == nil && session.listView.tab != .directMessages ? .listPane : .mentions
     }
 
     /// Updates the footer when the sidebar switches surfaces without changing any health facts.
@@ -217,8 +235,7 @@ package final class WindowHealth {
         let lines = footer.lines
         let shownLines = HealthLine.withHistorySync(drawn.lines, session.syncPage.overview)
         footer.show(shownLines, palette: sidebarPalette)
-        let width = footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth
-        session.list.footerHeight = shownLines.isEmpty ? 0 : footer.contentHeight(forWidth: width)
+        placeFoot(of: session)
         let bannerChanged = showBanner(drawn.banner)
         if lines.count != shownLines.count || bannerChanged {
             // The ring mirror sits 8 pt above the footer lines when they show (3.25.3), and the banner moves the pane's foot.

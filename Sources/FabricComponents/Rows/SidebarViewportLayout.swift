@@ -17,12 +17,19 @@ nonisolated package struct SidebarViewportLayout {
     /// Whether the footer's boundary has something to separate.
     package let showsFooterRule: Bool
 
-    /// Reserves space for the visible state without placing rows behind the footer or status bars.
-    package init(in bounds: CGRect, headerHeight: CGFloat, ruleHeight: CGFloat, heldHeight: CGFloat, footerHeight: CGFloat, liveListHeight: CGFloat, noticeHeight: CGFloat = 0) {
+    /// Reserves space for the visible state without placing rows behind the footer or status bars. `footerHeight` is the
+    /// part of `bounds` the footer covers from its bottom edge; `footerShown` says whether a footer shows at all, also one
+    /// placed below `bounds` (it covers nothing then, yet the list still ends at its rule), and is `footerHeight > 0`
+    /// when not given.
+    package init(
+        in bounds: CGRect, headerHeight: CGFloat, ruleHeight: CGFloat, heldHeight: CGFloat, footerHeight: CGFloat, liveListHeight: CGFloat,
+        noticeHeight: CGFloat = 0, footerShown: Bool? = nil
+    ) {
+        let shown = footerShown ?? (footerHeight > 0)
         let titleY = bounds.maxY - headerHeight
         let ruleY = titleY - ruleHeight
         let stripTop = ruleY - noticeHeight
-        let reserve = footerHeight > 0 ? SidebarFooterEdge.reserve : 0
+        let reserve = shown ? SidebarFooterEdge.reserve : 0
         let available = stripTop - bounds.minY - footerHeight - reserve
         let visibleHeld = SidebarHeldRows.visibleHeight(requested: heldHeight, available: available, liveList: liveListHeight)
         header = CGRect(x: bounds.minX, y: titleY, width: bounds.width, height: headerHeight)
@@ -32,7 +39,7 @@ nonisolated package struct SidebarViewportLayout {
         availableListHeight = max(available - visibleHeld, 0)
         footerRule = CGRect(x: bounds.minX, y: bounds.minY + footerHeight + SidebarFooterEdge.breathingSpace,
                             width: bounds.width, height: SidebarFooterEdge.ruleHeight)
-        showsFooterRule = footerHeight > 0 && availableListHeight > 0
+        showsFooterRule = shown && availableListHeight > 0
     }
 
     /// Leaves the heading and its first conversation together when the viewport is initially at the top.
