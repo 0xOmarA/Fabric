@@ -202,7 +202,7 @@ struct StatusLineGalleryTests {
         #expect(link.rowHeight(forWidth: width) == StatusLineView.height)
         #expect(sentence.rowHeight(forWidth: width) > StatusLineView.height)
         #expect(link.label.isHidden)
-        #expect(abs((link.button?.frame.minX ?? 0) - HealthLineMetrics.textLeading) < 0.5)
+        #expect(abs((link.button?.frame.minX ?? 0) - link.label.frame.minX) < 0.5)
         #expect(pressed == 1)
     }
 
