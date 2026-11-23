@@ -22,6 +22,10 @@ struct FooterPointerTests {
     static let loginItems = HealthLine.of(.delivery(.loginItemNeedsApproval), wording: wording)
     /// The one dismissible line.
     static let unverified = HealthLine.of(.thisMacUnverified, wording: wording)
+    /// A dismissible line the footer may fold, so it keeps its rank below the login item's (the unverified Mac's line is
+    /// pinned first since the foot's order of 23 November).
+    static let dismissibleReminder = HealthLine(
+        glyph: .attention, text: unverified.text, button: unverified.button, dismissal: unverified.dismissal)
 
     /// Two lines, the second dismissible: its ✕ is drawn only while the pointer is over its row, never over the other
     /// row and never after the pointer leaves; the ✕'s plate lights only under the pointer; each link and the ✕ show the
@@ -29,7 +33,7 @@ struct FooterPointerTests {
     @Test(arguments: PointerPath.Order.allCases)
     func theCloseMarkShowsOnlyOnTheRowUnderThePointer(order: PointerPath.Order) throws {
         // Arrange
-        let bench = try FooterBench(lines: [Self.loginItems, Self.unverified], order: order)
+        let bench = try FooterBench(lines: [Self.loginItems, Self.dismissibleReminder], order: order)
         let first = try #require(bench.footer.rows.first)
         let second = try #require(bench.footer.rows.last)
         let close = try #require(second.dismissButton)

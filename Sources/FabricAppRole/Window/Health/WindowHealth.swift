@@ -194,7 +194,7 @@ package final class WindowHealth {
         card.show(drawn.card)
         showStorageWarning(drawn.card)
         let lines = footer.lines
-        let shownLines = drawn.lines + [HealthLine.historySync(session.syncPage.overview)].compactMap { $0 }
+        let shownLines = HealthLine.withHistorySync(drawn.lines, session.syncPage.overview)
         footer.show(shownLines, palette: sidebarPalette)
         let width = footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth
         session.list.footerHeight = shownLines.isEmpty ? 0 : footer.contentHeight(forWidth: width)

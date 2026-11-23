@@ -3,8 +3,9 @@ package import FabricComponents
 package import FabricPresentation
 
 /// The footer lines of the list pane [C36] (DESIGN.md 3.20.2): tier-1 and tier-2 facts at the foot of the pane, read
-/// as its last rows. At most two rows show, highest-ranked on top; with three or more lines the second row is "N more…",
-/// which opens Fabric's own drawn card listing every line (`HealthDetailSurface`, never the system's popover). The lowest
+/// as its last rows. A pinned line (one that needs the person now, then a running sync's share) always shows whole, first;
+/// the other lines take the rows left of two, highest-ranked on top, and those that do not fit stand as "N more…"
+/// (`HealthLine.footerRows(_:limit:)`), which opens Fabric's own drawn card listing every line (`HealthDetailSurface`, never the system's popover). The lowest
 /// row's bottom is 8 pt above the pane's bottom edge. The host supplies the palette for the backing surface.
 ///
 /// ```swift
@@ -50,8 +51,8 @@ package final class HealthLinesView: StatusLineStackView {
         self.lines = lines
         let prior = palette == self.palette ? rows : []
         self.palette = palette
-        let overflow = lines.count > Self.maximumRows
-        let visible = overflow ? Array(lines.prefix(1)) : lines
+        let fitted = HealthLine.footerRows(lines, limit: Self.maximumRows)
+        let visible = fitted.shown
         let actions = actions
         let dismiss = dismissal
         let options = options
@@ -60,8 +61,8 @@ package final class HealthLinesView: StatusLineStackView {
                 Self.perform(action, actions: actions)
             }
         }
-        if overflow {
-            let count = lines.count - 1
+        if fitted.folded > 0 {
+            let count = fitted.folded
             let more = prior.last.flatMap { $0.line == nil ? $0 : nil }
                 ?? HealthLineRowView(moreCount: count, palette: palette) { [weak self] row in self?.showAll(from: row) }
             more.updateOverflow(text: "\(count) more…", spoken: "\(count) more")

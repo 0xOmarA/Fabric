@@ -85,6 +85,56 @@ struct SyncPaneTests {
         #expect(HealthLine.historySync(nil) == nil)
     }
 
+    /// While the sync runs its share is never folded: with two notices already shown (notifications off, no recovery) the
+    /// footer's two rows are the share and "2 more…", never the two notices with the share folded; once the sync is done
+    /// the two notices show again. Fails if the sync's line can fold.
+    @Test func theSyncLineLeadsTheFooterOverTheAccountsNotices() throws {
+        // Arrange
+        let wording = HealthWording(server: "example.org", user: "@you:example.org")
+        let notices = [HealthLine.of(.offline, wording: wording), HealthLine.of(.ownershipBlocked, wording: wording)]
+        let running = try Self.overview(activity: .running)
+        let footer = HealthLinesView(actions: QuietFooterActions())
+        footer.show(notices)
+        let before = footer.rows.map { $0.line?.text ?? $0.button?.title ?? "" }
+
+        // Act
+        footer.show(HealthLine.withHistorySync(notices, running))
+        let syncing = footer.rows.map { $0.line?.text ?? $0.button?.title ?? "" }
+        let installed = footer.rows.allSatisfy { row in footer.subviews.contains { $0 === row } } && footer.subviews.filter { $0 is HealthLineRowView }.count == 2
+        footer.show(HealthLine.withHistorySync(notices, SyncPageOverview(activity: .complete, conversations: [])))
+        let after = footer.rows.map { $0.line?.text ?? $0.button?.title ?? "" }
+
+        // Assert
+        #expect(before == notices.map(\.text))
+        #expect(syncing == ["Syncing history, \(running.percent)%", "2 more…"])
+        #expect(installed)
+        #expect(after == before)
+    }
+
+    /// The footer's fold rule: what needs the person now and a running sync's share are never folded and come first, in
+    /// that order, at any limit; the reminders take the rows left and fold into "N more…"; with nothing pinned the first
+    /// reminder shows above "N more…" as before. Fails if a pinned line folds or a reminder outranks it.
+    @Test func theFooterNeverFoldsWhatNeedsYouNowOrARunningSync() {
+        // Arrange
+        let unverified = HealthLine(glyph: .attention, text: "Verify this Mac", pinned: true)
+        let sync = HealthLine(glyph: .syncing, text: "Syncing history, 42%", progress: 0.42, pinned: true)
+        let reminders = [HealthLine(glyph: .attention, text: "Notifications are off"), HealthLine(glyph: .attention, text: "No recovery key")]
+
+        // Act
+        let all = HealthLine.footerRows(reminders + [unverified, sync], limit: 2)
+        let shortPane = HealthLine.footerRows(reminders + [sync], limit: 1)
+        let syncAndOne = HealthLine.footerRows([reminders[0], sync], limit: 2)
+        let remindersOnly = HealthLine.footerRows(reminders + [reminders[0]], limit: 2)
+        let fits = HealthLine.footerRows(reminders, limit: 2)
+
+        // Assert
+        #expect(all.shown == [unverified, sync] && all.folded == 2)
+        #expect(shortPane.shown == [sync] && shortPane.folded == 2)
+        #expect(syncAndOne.shown == [sync, reminders[0]] && syncAndOne.folded == 0)
+        #expect(remindersOnly.shown == [reminders[0]] && remindersOnly.folded == 2)
+        #expect(fits.shown == reminders && fits.folded == 0)
+    }
+
     /// An overview with two failed conversations, one in progress at 42%, one not started and one done.
     static func overview(activity: SyncPageActivity) throws -> SyncPageOverview {
         SyncPageOverview(
@@ -100,4 +150,10 @@ struct SyncPaneTests {
                                      state: .failed(.refused)),
             ])
     }
+}
+
+/// Footer actions that do nothing.
+private struct QuietFooterActions: BannerActions {
+    /// Does nothing.
+    func perform(_ button: BannerButton) {}
 }

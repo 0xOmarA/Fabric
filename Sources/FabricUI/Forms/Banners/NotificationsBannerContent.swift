@@ -19,7 +19,7 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
     /// The two placements of a reminder whose action is available.
     private init(
         sentence: String, link: String, fix: BannerButton, glyph: String, sidebarSentence: String? = nil,
-        sidebarLink: String? = nil, sidebarDismissal: HealthBanner? = nil, sidebarWrapsFullText: Bool = false
+        sidebarLink: String? = nil, sidebarDismissal: HealthBanner? = nil, sidebarWrapsFullText: Bool = false, sidebarPinned: Bool = false
     ) {
         self.sentence = sentence
         self.link = link
@@ -27,7 +27,7 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
         self.glyph = glyph
         sidebarLine = HealthLine(
             glyph: .attention, text: sidebarSentence ?? sentence, button: (sidebarLink ?? link, .fix(fix)),
-            dismissal: sidebarDismissal, wrapsFullText: sidebarWrapsFullText)
+            dismissal: sidebarDismissal, wrapsFullText: sidebarWrapsFullText, pinned: sidebarPinned)
     }
 
     /// The reminder for a chosen account fact, if it can occupy the window's foot.
@@ -46,9 +46,13 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
             default: nil
             }
             let recovery = banner == .recoveryNotSetUp
+            // This Mac unverified and identity setup stop it reading encrypted messages now: the footer never folds them
+            // and shows their whole sentence; the recovery and key reminders may fold into "N more…".
+            let needsYouNow = banner == .thisMacUnverified || banner == .identitySetupNeedsYou
             return NotificationsBannerContent(
                 sentence: sentence, link: link, fix: fix, glyph: "\u{1F512}",
-                sidebarSentence: recovery ? BannerCopy.recoverySidebar : nil, sidebarDismissal: dismissal, sidebarWrapsFullText: recovery)
+                sidebarSentence: recovery ? BannerCopy.recoverySidebar : nil, sidebarDismissal: dismissal, sidebarWrapsFullText: recovery || needsYouNow,
+                sidebarPinned: needsYouNow)
         case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved, .forwardFailure:
             return nil
         }
