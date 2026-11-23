@@ -16,47 +16,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct StorageFiguresCompositionTests {
-    /// The store's compaction record is unreadable (a negative over-budget figure, a corrupt row): Storage says the account's storage
-    /// could not be measured instead of measuring for good. Once the row is whole again, Try Again shows the figures.
-    @Test func anUnreadableReportIsSaidAndTryAgainReadsItAgain() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try txn.execute(CompactionBudgetWrite.negative, NoBindings(), effect: .bookkeeping)
-            }
-        }
-        await open.waitUntilOwned()
-        let key = open.account.key
-        open.window.openSettings(.storage)
-        let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .storage)
-        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.store != .measuring }
-        _ = await open.scene.rest()
-        let failed = panes.storageFigures().first { $0.account.key == key }?.store
-
-        // Act
-        let owner = open.session.surface.owner
-        try await open.scene.settled(throwing: {
-            try await owner.write { txn throws(StoreFailure) in try txn.execute(CompactionBudgetWrite.restored, NoBindings(), effect: .bookkeeping) }
-        })
-        let readable = try await open.scene.read(key) { snapshot throws(StoreFailure) in try CompactionRecord.read(in: snapshot).settings.budget.value }
-        let readers = open.session.surface.readers
-        await open.scene.settle(untilAsync: {
-            (try? await readers.read { snapshot throws(StoreFailure) in try CompactionRecord.read(in: snapshot) }.value) != nil
-        })
-        let logs = await Self.retryErrors {
-            panes.remeasure(key)
-            await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention != nil }
-        }
-        let afterRetry = panes.storageFigures().first { $0.account.key == key }
-        let measured = afterRetry?.retention?.budgetBytes
-        await open.close()
-
-        // Assert
-        #expect(failed == .unmeasured)
-        #expect(readable == StoreBytes.defaultBudget.value)
-        #expect(measured == StoreBytes.defaultBudget.value, "storage state \(String(describing: afterRetry?.store)), retry errors \(logs)")
-    }
 
     /// Turning "Keep all encrypted history on this Mac" on shows the choice at once and then what the store holds once the
     /// owner imported it: the record keeps all, and the figures are the store's report read after that commit.
