@@ -140,7 +140,9 @@ package final class FocusCoordinator {
         if let list = view as? SidebarListTable {
             return list.takeKeyboardFocus(in: window)
         }
-        return window.makeFirstResponder(view)
+        // A view under the picture of the conversation shown before gets the keyboard when the picture lifts: its request
+        // stands, so it is not answered by giving the keyboard to the list (a click on another row left it there, A16).
+        return window.makeFirstResponder(view) || (window as? ShellWindow)?.defersFocus(to: view) == true
     }
 }
 

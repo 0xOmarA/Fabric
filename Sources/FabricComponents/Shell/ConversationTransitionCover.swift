@@ -64,6 +64,11 @@ open class ConversationTransitionCover: NSImageView {
         return true
     }
 
+    /// Whether `view` asked for the keyboard under the picture and takes it when the picture lifts.
+    package func defers(_ view: NSView) -> Bool {
+        deferredFocus === view
+    }
+
     /// Lets the incoming conversation receive actions once its real chrome and rows are visible.
     package func lift() {
         pane?.setAccessibilityHidden(wasHiddenFromAccessibility)
