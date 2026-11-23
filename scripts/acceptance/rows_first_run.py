@@ -395,6 +395,74 @@ def time_open(t: Row, app: kit.App, report: Report, c: Dict[str, Any], watch: An
     return reading
 
 
+# The newest messages of each joined conversation that the store holds without a gap among them, counted from outside
+# the copy (read-only beside it): a conversation holds "a screen" with at least `SCREEN` of them.
+SCREEN = 20
+SCREENS_SQL = f"""
+SELECT COUNT(*) FROM (
+  SELECT (SELECT COUNT(*) FROM timeline_item AS i WHERE i.sequence_id = s.sequence_id AND i.kind = 1
+          AND i.order_key > COALESCE((SELECT MAX(g.order_key) FROM timeline_item AS g
+                                      WHERE g.sequence_id = s.sequence_id AND g.kind = 2), x'')) AS newest
+  FROM timeline_sequence AS s JOIN room_meta AS m ON m.room_nid = s.room_nid
+  WHERE s.role = 1 AND m.own_membership = 1)
+WHERE newest >= {SCREEN}
+"""
+PENDING_SQL = "SELECT COUNT(*) FROM bootstrap_plan WHERE state != 3"
+# The conversations S1_FIRSTSYNC opens, and when (seconds after the first-run pages): none of them opened before.
+FIRST_SYNC_OPENS = ((10, 45), (60, 77), (300, 121))
+
+
+def first_sync(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any], slow: Optional["SlowServer"],
+               signed_in: float, until: float) -> None:
+    """S1_FIRSTSYNC=<seconds>: watches the first sync from outside for at most `until` seconds. Every 5 s: how many of
+    the conversations hold a screen of their newest messages, and how many rooms' first-sync snapshots are still
+    pending; at 10 s, 60 s and 300 s a conversation not opened before is opened and what it shows is noted. Notes the
+    second at which every conversation held a screen, and the second at which no snapshot was pending."""
+    total = len(manifest["conversations"])
+    marks: Dict[str, float] = {}
+    opens = list(FIRST_SYNC_OPENS)
+    last_line = 0.0
+    while True:
+        now = time.monotonic() - signed_in
+        full = i13.store_read(t, SCREENS_SQL) or 0
+        pending = i13.store_read(t, PENDING_SQL)
+        if full >= total and "all" not in marks:
+            marks["all"] = now
+        if pending == 0 and "snapshots" not in marks:
+            marks["snapshots"] = now
+        if now - last_line >= 30:
+            last_line = now
+            held = len(slow.held) if slow else 0
+            line = (f"{now:5.0f} s: {full} of {total} conversations hold a screen of their newest messages; "
+                    f"snapshots pending: {pending}; requests the slow server held: {held}")
+            t.note(line)
+            print(f"    S1 {line}", flush=True)
+        if opens and now >= opens[0][0]:
+            at, index = opens.pop(0)
+            c = manifest["conversations"][index]
+            started = uptime_ns()
+            way, act = opener(t, app, c["name"])
+            act()
+            time.sleep(2)
+            shown = report.rows(c["room_id"], started)
+            seen = steps.conversation(app)
+            line = (f"opened {c['name']} ({c['messages']} messages) at {now:.0f} s by {way}: "
+                    + (f"{shown[0][1]} message rows {(shown[0][0] - started) / 1e9:.2f} s after the open"
+                       if shown and shown[0][1] > 0 else "no message rows within 2 s")
+                    + f"; the transcript's last texts: {[x[:50] for x in seen.texts[-3:]]}")
+            t.note(line)
+            print(f"    S1 {line}", flush=True)
+        if ("all" in marks and not opens) or now > until:
+            break
+        time.sleep(5)
+    t.note(f"first sync: every conversation held a screen of its newest messages at "
+           f"{marks['all']:.0f} s" if "all" in marks else f"first sync: not every conversation held a screen after {until:g} s")
+    t.note(f"first sync: no room snapshot pending from {marks['snapshots']:.0f} s" if "snapshots" in marks
+           else f"first sync: room snapshots still pending after {until:g} s ({i13.store_read(t, PENDING_SQL)})")
+    t.check("all" in marks, f"every one of the {total} conversations held a screen of its newest messages within "
+            f"{until:g} s of sign-in")
+
+
 @row("S1", "Conversations open with their messages at once after a fresh sign-in on a large account", unlocked=True)
 def s1(t: Row) -> None:
     server, manifest = first_run_server(t)
@@ -411,7 +479,8 @@ def s1(t: Row) -> None:
     report = Report(t.folder / "suite-report.jsonl")
     # S1_SIGNPOSTS=1: the copy's signposts on, and the longest intervals inside each slow open printed with it.
     watch = i13.SignpostWatch() if os.environ.get("S1_SIGNPOSTS") == "1" else None
-    extra = {"FABRIC_APP_REPORT": str(report.path)}
+    # The history sync runs, as in the shipped app (a test copy leaves it off unless told); S1_HISTORY=off turns it off.
+    extra = {"FABRIC_APP_REPORT": str(report.path), "FABRIC_SUITE_HISTORY_FETCH": os.environ.get("S1_HISTORY", "on")}
     if watch is not None:
         extra["FABRIC_SIGNPOSTS"] = "on"
     app = t.launch(extra_env=extra)
@@ -420,6 +489,13 @@ def s1(t: Row) -> None:
     chosen = sample(manifest)
     t.wait("the conversation list to show the account's conversations", lambda: sidebar_parts(app.tree()), 120)
     t.note(f"the list shows the account's conversations {time.monotonic() - signed_in:.1f} s after the first-run pages")
+    if os.environ.get("S1_FIRSTSYNC"):
+        try:
+            first_sync(t, app, report, manifest, slow, signed_in, float(os.environ["S1_FIRSTSYNC"]))
+        finally:
+            if slow is not None:
+                slow.close()
+        return
     readings: List[Reading] = []
     for c in chosen:
         try:
