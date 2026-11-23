@@ -489,6 +489,43 @@ struct HistoryFetchIntegrationTests {
         }
     }
 
+    /// A history page's commit lets announced live work go first (`WriteUrgency`): while a live commit is announced the
+    /// page is fetched but not stored; once it ends, the page is stored and the room reaches its start. Fails if the
+    /// history page took the writer while live work waited for it.
+    @Test func aHistoryPageCommitWaitsWhileLiveWorkIsAnnounced() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            let room = try await fixture.sharedRoom(name: "Live first")
+            try await fixture.bobSends(30, prefix: "l", in: room)
+            try await fixture.syncer.sync(limit: 5)
+            let urgent = fixture.writer.urgency.begin()
+            let fetch = HistoryFetch(parts: Self.parts(fixture))
+            let done = Shared<HistoryFetchStop?>(nil)
+
+            // Act
+            let run = fixture.time.activity.root("test.fetch") {
+                let stop = await fetch.drain()
+                done.withLock { $0 = stop }
+            }
+            for _ in 0..<8 {
+                await fixture.time.activity.quiescent()
+                await fixture.net.advance(by: .milliseconds(250), step: .milliseconds(250))
+            }
+            _ = await fixture.time.activity.idle()
+            let requestsWhileHeld = try await fixture.fabricRequests(startingWith: "/messages")
+            let reachWhileHeld = try await Self.searched([room], fixture)[room]
+            urgent.end()
+            let stop = try await Self.finish(run, done, fixture)
+            let reach = try await Self.searched([room], fixture)[room]
+
+            // Assert
+            #expect(requestsWhileHeld == 1, "\(requestsWhileHeld)")
+            #expect(reachWhileHeld.map { if case .notDownloaded = $0 { true } else { false } } == true)
+            #expect(stop == .finished)
+            #expect(reach == .all(.roomStart))
+        }
+    }
+
     // MARK: - Support
 
     /// The fetch's parts over the fixture: its readers, the controller (or `paging`), a Mac on mains, a disk (unknown free
