@@ -1,4 +1,4 @@
-"""K22: every card the app draws inside its own window stays in the content area below the title bar and can show each
+"""K23: every card the app draws inside its own window stays in the content area below the title bar and can show each
 of its rows (the owner's report of 2026-11-23: "the search bar at the top always sits above everything": a message's
 More menu under the search field and cut by the window's edges, the Seen By list under the window buttons, the search
 field, back, forward and Help).
@@ -16,7 +16,7 @@ frames, in screen points:
 What it cannot see: pixels (a frame says where a view is, not what is drawn over it), and cards in windows of their own
 (the composer's suggestion panel, the composer's emoji popover, system menus), which macOS places.
 
-    scripts/acceptance.sh --only K22 --instance <n>
+    scripts/acceptance.sh --only K23 --instance <n>
 """
 
 from __future__ import annotations
@@ -122,8 +122,8 @@ def row_problems(t: Row, app: kit.App, card_path: str, what: str) -> List[str]:
     return problems
 
 
-@row("K22", "Every card inside the window stays below the title bar, inside the window, and shows each row", unlocked=True)
-def k22(t: Row) -> None:
+@row("K23", "Every card inside the window stays below the title bar, inside the window, and shows each row", unlocked=True)
+def k23(t: Row) -> None:
     server = t.server()
     alice = server.register("alice")
     readers = [server.register(f"reader{i:02d}") for i in range(25)]
