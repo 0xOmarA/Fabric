@@ -497,8 +497,11 @@ extension TimelineViewController {
         }
         if section.delivery != nil, let sent = item.shownEvent, let model {
             openReceipts = section
+            let actions = environment.actions
+            let key = model.key
+            let verify = { actions.perform(.verifyThisMac, on: item, in: key) }
             tasks.spawn {
-                section.showUnreadable(await model.unreadable(of: sent))
+                section.showUnreadable(await model.unreadable(of: sent), verifyThisMac: verify)
             }
         }
         guard section.seenBy != nil else {

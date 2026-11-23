@@ -36,6 +36,36 @@ struct HealthSurfacesTests {
         #expect(links.map(\.ink) == [.theme(.listText), .fixed(.link)])
     }
 
+    /// "This Mac isn't verified" in the sidebar's foot at the sidebar's width, 260 pt (the critic's A129): the whole
+    /// sentence shows, both what this Mac cannot read and what others may not see, on as many lines as it needs; a line
+    /// that does not need the person now takes two at most.
+    @Test func theUnverifiedMacReminderShowsItsWholeSentenceInTheFoot() throws {
+        // Arrange
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let host = try #require(window.contentView)
+        let footer = HealthLinesView(actions: NoActions())
+        footer.frame = CGRect(x: 0, y: 0, width: 260, height: 300)
+        host.addSubview(footer)
+        let reminder = HealthLine.of(.thisMacUnverified, wording: Self.wording)
+        let other = HealthLine.of(.delivery(.loginItemNeedsApproval), wording: Self.wording)
+
+        // Act
+        footer.show([reminder])
+        footer.layoutSubtreeIfNeeded()
+        let row = try #require(footer.rows.first)
+        let label = row.label
+        let needed = label.attributedStringValue.boundingRect(
+            with: CGSize(width: label.frame.width - 4, height: 1_000), options: [.usesLineFragmentOrigin]).height
+        let otherRow = HealthLineRowView(line: other, palette: .listPane) { _ in }
+
+        // Assert
+        #expect(label.maximumNumberOfLines == 0)
+        #expect(label.frame.height + 1 >= needed.rounded(.up), "the sentence needs \(needed) pt and has \(label.frame.height)")
+        #expect(label.stringValue.hasSuffix("some people won't see what you send from it."))
+        #expect(otherRow.label.maximumNumberOfLines == 2)
+    }
+
     /// Details… opens Fabric's drawn card over the window's content, never a popover: a `cardBackground` card of radius 8
     /// with a 1 pt edge, 320 pt wide, 8 pt after the row with its bottom on the row's bottom, holding the whole sentence in
     /// 15 pt Lato; a click outside it closes it; "N more…" opens the same card listing every line, and new lines close it.
