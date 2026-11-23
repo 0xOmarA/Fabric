@@ -1027,6 +1027,7 @@ struct AccountInformationTab: View {
     /// The profile: the name field (or value) and the Matrix ID beside the 64 pt photo.
     private func profile(_ facts: AccountFormFacts) -> some View {
         PrefsSection(AccountFormCopy.profile) {
+            VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 0) {
                     if facts.nameEditable {
@@ -1045,14 +1046,17 @@ struct AccountInformationTab: View {
                 }
                 .frame(width: AccountFormLayout.fields, alignment: .leading)
                 if !facts.account.isGuest {
-                    VStack(alignment: .leading, spacing: 6) {
-                        profilePhoto(model: model, facts: facts, picture: model.photoPicture)
-                        if facts.photoManaged {
-                            PrefsText(AccountFormCopy.photoManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText))
-                        }
-                        failureLine(facts, .photo)
-                    }
+                    profilePhoto(model: model, facts: facts, picture: model.photoPicture)
                 }
+            }
+            // The photo's managed line and its failure with Retry take the whole measure under the name and photo, not the
+            // 64 pt photo column, where they broke into a one-word ladder (C-288).
+            if !facts.account.isGuest {
+                if facts.photoManaged {
+                    PrefsText(AccountFormCopy.photoManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText))
+                }
+                failureLine(facts, .photo)
+            }
             }
             .frame(width: PreferencesRows.measure, alignment: .leading)
         }
