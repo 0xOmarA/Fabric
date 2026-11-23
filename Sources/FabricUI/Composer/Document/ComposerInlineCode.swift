@@ -64,14 +64,12 @@ final class ComposerInlineCode: NSObject, NSTextContentStorageDelegate {
         style.firstLineHeadIndent += Self.edgeAdvance
         style.headIndent += Self.edgeAdvance
         style.tailIndent -= Self.edgeAdvance
-        style.minimumLineHeight += Self.lineAdvance
-        style.maximumLineHeight += Self.lineAdvance
+        // Half the chip's room above the glyphs (the fixed height), half below (the spacing), so the text stays in the
+        // middle of its taller row with no baseline offset, which would make TextKit 2 drop the fixed height.
+        style.minimumLineHeight += Self.lineAdvance / 2
+        style.maximumLineHeight += Self.lineAdvance / 2
+        style.lineSpacing += Self.lineAdvance / 2
         layout.addAttribute(.paragraphStyle, value: style, range: whole)
-        let lineHeight = typography.lineHeight(of: block?.block) + Self.lineAdvance
-        for run in ComposerRuns.runs(of: piece) {
-            let font = typography.font(for: run.format, in: run.paragraph?.block)
-            layout.addAttribute(.baselineOffset, value: ComposerTypography.centring(font, inLine: lineHeight), range: run.range)
-        }
 
         let characters = piece.string as NSString
         for span in spans {

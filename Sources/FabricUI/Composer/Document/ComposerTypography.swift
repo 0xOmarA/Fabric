@@ -55,7 +55,6 @@ package struct ComposerTypography {
             .font: font,
             .foregroundColor: FabricColor.color(ink),
             .paragraphStyle: paragraphStyle(for: paragraph),
-            .baselineOffset: Self.centring(font, inLine: lineHeight(of: block)),
         ]
         if let paragraph {
             attributes[.composerBlock] = ComposerBlockMarker(paragraph)
@@ -127,19 +126,29 @@ package struct ComposerTypography {
         if case .codeBlock = paragraph?.block {
             style.tailIndent = -codeInset
         }
+        // A fixed height puts its extra room above the glyphs. Half the room stays above (the fixed height), half goes
+        // below as line spacing, so each line is `lineHeight` tall with its glyphs in the middle, on wrapped lines too.
         let line = lineHeight(of: paragraph?.block)
-        style.minimumLineHeight = line
-        style.maximumLineHeight = line
+        let face = font(for: .plain, in: paragraph?.block)
+        let above = ((line + (face.ascender - face.descender)) / 2).rounded()
+        style.minimumLineHeight = above
+        style.maximumLineHeight = above
+        style.lineSpacing = line - above
         return style
     }
 
-    /// A line's height in `block`: one and a half times its text, 21 pt for 14 pt body text (DESIGN.md 3.11.3).
+    /// A line's height in `block`: the composer's 22 pt line for body text (DESIGN.md C55), scaled with a heading's
+    /// text. TextKit 2 keeps a fixed line height only while the text carries no baseline offset, so the glyphs are
+    /// centred by the paragraph style instead (`paragraphStyle(for:)`).
     package func lineHeight(of block: ComposerBlock?) -> Double {
-        (pointSize * Self.scale(of: block) * 1.5).rounded()
+        (Double(Self.bodyLine) * Self.scale(of: block)).rounded()
     }
 
-    /// The baseline offset that centres `font`'s glyphs in a line `line` tall: a fixed line height puts its extra
-    /// space above the glyphs, so they rise by half of it.
+    /// The body line, the one the composer's box counts in.
+    static let bodyLine = 22
+
+    /// How far a fixed line height of `line` puts `font`'s glyphs below the line's middle: the line's extra space
+    /// lies above the glyphs, so half of it is the distance to lift them.
     static func centring(_ font: NSFont, inLine line: Double) -> Double {
         max((line - (font.ascender - font.descender)) / 2, 0)
     }

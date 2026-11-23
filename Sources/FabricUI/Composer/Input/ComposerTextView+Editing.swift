@@ -384,7 +384,7 @@ extension ComposerTextView {
             for line in fragment.textLineFragments {
                 bottom = max(bottom, top + line.typographicBounds.maxY)
             }
-            bottom = max(bottom, fragment.layoutFragmentFrame.maxY)
+            bottom = max(bottom, fragment.layoutFragmentFrame.maxY + Self.trailingSpacing(of: fragment))
             return true
         }
         return bottom
@@ -401,13 +401,25 @@ extension ComposerTextView {
         }
         var bottoms: [CGFloat] = []
         layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
-            let top = fragment.layoutFragmentFrame.minY
-            for line in fragment.textLineFragments {
-                bottoms.append(max(top + line.typographicBounds.maxY, bottoms.last ?? 0))
+            let frame = fragment.layoutFragmentFrame
+            let lines = fragment.textLineFragments
+            // A line reaches down to the next line of its fragment, the last to the fragment's foot, so the spacing
+            // below each line belongs to it.
+            for (index, line) in lines.enumerated() {
+                let bottom = index + 1 < lines.count ? frame.minY + lines[index + 1].typographicBounds.minY : frame.maxY + Self.trailingSpacing(of: fragment)
+                bottoms.append(max(bottom, frame.minY + line.typographicBounds.maxY, bottoms.last ?? 0))
             }
             return true
         }
         return bottoms
+    }
+
+    /// The line spacing a paragraph keeps below its last line, which TextKit leaves out of the fragment's frame: the
+    /// composer's paragraphs put half their room there (`ComposerTypography.paragraphStyle(for:)`).
+    static func trailingSpacing(of fragment: NSTextLayoutFragment) -> CGFloat {
+        guard let paragraph = fragment.textElement as? NSTextParagraph, paragraph.attributedString.length > 0 else { return 0 }
+        let style = paragraph.attributedString.rulerAttributes(in: NSRange(location: 0, length: 1))[.paragraphStyle] as? NSParagraphStyle
+        return style?.lineSpacing ?? 0
     }
 
     /// What the caret's line is, for the Return rules.

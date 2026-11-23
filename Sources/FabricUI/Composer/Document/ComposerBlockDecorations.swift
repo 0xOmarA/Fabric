@@ -152,7 +152,7 @@ enum ComposerMarkPainter {
             // typographic bounds leave out the room its paragraph's fixed line height adds.
             for (index, line) in lines.enumerated() {
                 let top = frame.minY + line.typographicBounds.minY
-                let bottom = index + 1 < lines.count ? frame.minY + lines[index + 1].typographicBounds.minY : frame.maxY
+                let bottom = index + 1 < lines.count ? frame.minY + lines[index + 1].typographicBounds.minY : frame.maxY + ComposerTextView.trailingSpacing(of: fragment)
                 rows.append(Row(minY: top + origin.y, maxY: max(bottom, top + line.typographicBounds.height) + origin.y, start: start + line.characterRange.location))
             }
             return true
@@ -220,8 +220,6 @@ enum ComposerMarkPainter {
                 else {
                     continue
                 }
-                let lineHeight = view.typography.lineHeight(of: line.paragraph?.block) + ComposerInlineCode.lineAdvance
-                let lift = ComposerTypography.centring(font, inLine: lineHeight)
                 layout.enumerateTextSegments(in: range, type: .standard, options: []) { segment, frame, baseline, _ in
                     guard let segment else { return true }
                     let first = content.offset(from: content.documentRange.location, to: segment.location)
@@ -233,7 +231,7 @@ enum ComposerMarkPainter {
                     let bottom = -font.descender + ComposerInlineCode.bottomPadding + ComposerInlineCode.border
                     // TextKit independently rounds the line height and the baseline. Keep the full chip within
                     // the row when those round in opposite directions.
-                    let y = max(frame.minY, min(frame.minY + baseline - lift - top, frame.maxY - top - bottom))
+                    let y = max(frame.minY, min(frame.minY + baseline - top, frame.maxY - top - bottom))
                     let rect = CGRect(x: origin.x + frame.minX - inset, y: origin.y + y, width: advance + 2 * inset, height: top + bottom)
                     // TextKit can return the final segment again at the document's end.
                     let mark = ComposerDrawnMark(kind: .inlineCode, rect: rect)
