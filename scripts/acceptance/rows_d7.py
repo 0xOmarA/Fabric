@@ -736,6 +736,9 @@ def d7(t: Row) -> None:
         problems.check(False, f"room opened after: {failure}")
 
     open_room(t, app, before_name)
+    # The composer is there at once (the room before had one), but the transcript shows the conversation's rows a
+    # moment later: the walk starts once they read, or it would find no row and stop before its first page.
+    t.wait(f"the rows of “{before_name}” to read again", lambda: shown_bodies(timeline_rows(app), newest), 30, interval=0.5)
     walked = scroll_back(t, app, old[before_name])
     missing = [b for b in old[before_name] if b not in walked["seen"]]
     problems.check(walked["presses"] == 0,
