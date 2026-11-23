@@ -74,6 +74,36 @@ struct LaunchTellsNobodyTests {
         #expect(newLine, "the restored conversation lost its New line")
     }
 
+    /// The restored conversation counts as seen once the person clicks in it: from then its rows dwell as any shown
+    /// conversation's do, and the receipt for its newest message goes.
+    @Test func aClickInTheRestoredConversationCountsItAsSeen() async throws {
+        // Arrange
+        let attending = SuiteAttention(.attended)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: Self.unread(), attention: .standIn(attending)) { scene, account in
+            try await scene.select(Self.newest, of: account.key)
+        }
+        await open.scene.settle { open.session.shownRoom == Self.newest && !open.window.timeline.displayed.isEmpty }
+        await Self.attendLong(open)
+        let beforeClick = Self.toldOthers(open)
+        let card = open.window.conversationCard.view
+        let point = card.convert(NSPoint(x: card.bounds.midX, y: card.bounds.midY), to: nil)
+        let windowNumber = try #require(open.window.window).windowNumber
+        let click = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: windowNumber, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: 1))
+
+        // Act
+        open.window.personActed(click)
+        await Self.attendLong(open)
+        let told = Self.toldOthers(open)
+        await open.close()
+
+        // Assert
+        #expect(beforeClick.isEmpty, "\(beforeClick)")
+        #expect(told.contains { $0.contains("/receipt/") && $0.contains("$newest-unread") }, "\(told)")
+    }
+
     /// A first launch after signing in on this Mac, or any launch with no conversation remembered, opens none, and a
     /// visit to Home opens none either: nothing reaches the server and both rows stay bold.
     @Test func aLaunchWithNothingRememberedOpensNoneEvenAtHomeAndTellsNobody() async throws {
