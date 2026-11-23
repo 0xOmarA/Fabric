@@ -183,6 +183,10 @@ struct RoomLinksCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource(), syncJitter: .none) { scene, account in
             if let (status, body) = joinAnswer {
                 scene.transport.answer(.post, Self.elsewhereJoin, status: status, body: body)
+                // After a refusal the app reads the account's membership back before it says so: not a member.
+                scene.transport.answer(
+                    .get, "/_matrix/client/v3/rooms/!elsewhere:a.example/state/m.room.member/\(account.userId.rawValue)", status: 404,
+                    body: #"{"errcode":"M_NOT_FOUND","error":"not a member"}"#)
             }
             scene.transport.answer(
                 .get, "/_matrix/client/v1/room_summary/!elsewhere:a.example", status: 200,
