@@ -14,7 +14,7 @@ enum MarkerDesire {
         switch payload.target {
         case .markedUnread:
             switch try MarkedUnreadFlag.read(room: room, in: txn) {
-            case .yes: return .desired(.flag(.unread))
+            case .yes: return .desired(try MarkedUnreadFlag.boundary(room: room, in: txn).map(FrozenMarker.unreadFrom) ?? .flag(.unread))
             case .no: return .desired(.flag(.read))
             }
         case .receipt, .fullyRead:
@@ -35,13 +35,8 @@ enum MarkerDesire {
             return .upToDate
         }
         switch (payload.target, frozen) {
-        case (.markedUnread, .flag(let sent)):
-            let current: MarkedUnreadValue =
-                switch try MarkedUnreadFlag.read(room: room, in: txn) {
-                case .yes: .unread
-                case .no: .read
-                }
-            return current == sent ? .upToDate : .newerDesired
+        case (.markedUnread, .flag), (.markedUnread, .unreadFrom):
+            return try read(payload, account: account, in: txn) == .desired(frozen) ? .upToDate : .newerDesired
         case (.receipt, .event(let event)), (.fullyRead, .event(let event)):
             guard let key = try outboxKey(payload, room: room, in: txn), case .interned(let reference) = try txn.lookup(event) else {
                 return .upToDate
@@ -50,7 +45,7 @@ enum MarkerDesire {
                 try ReceiptOutbox.acknowledge(key, sent: sent, in: &txn)
             }
             return try ReceiptOutbox.row(key, in: txn)?.pending ?? .upToDate
-        case (.markedUnread, .event), (.receipt, .flag), (.fullyRead, .flag):
+        case (.markedUnread, .event), (.receipt, .flag), (.fullyRead, .flag), (.receipt, .unreadFrom), (.fullyRead, .unreadFrom):
             return .upToDate
         }
     }

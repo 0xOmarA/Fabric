@@ -353,18 +353,33 @@ nonisolated package struct DetailsChoiceItem: Sendable, Hashable {
 
 /// A conversation row: the conversation's avatar and name, and what a click does.
 nonisolated package struct DetailsConversationRow: Sendable, Hashable {
+    /// The normal picker row or a shared conversation at the compact C34 pitch.
+    package enum Style: Sendable, Hashable {
+        /// The Add Conversations picker.
+        case standard
+        /// A room with a usable name.
+        case shared
+        /// A room waiting for its summary.
+        case pending
+        /// The summary read finished without a usable room name.
+        case unavailable
+    }
+
     /// The conversation's name.
     package let name: String
     /// Its 20 pt avatar.
     package let avatar: AvatarContent
     /// What a click or VoiceOver's press does.
     package let command: DetailsCommand
+    /// Whether the shared room has a usable title and target.
+    package let style: Style
 
     /// A row of `name` with `avatar` doing `command`.
-    package init(name: String, avatar: AvatarContent, command: DetailsCommand) {
+    package init(name: String, avatar: AvatarContent, command: DetailsCommand, style: Style = .standard) {
         self.name = name
         self.avatar = avatar
         self.command = command
+        self.style = style
     }
 }
 

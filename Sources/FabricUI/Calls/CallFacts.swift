@@ -52,10 +52,11 @@ nonisolated package struct CallFacts: Sendable, Equatable {
     /// The facts of `snapshot`. An ended session keeps what `previous` knew about the call, because the phase
     /// `ended` no longer carries it; without earlier facts an ended call is shown as a voice call with an unknown
     /// counterpart.
-    package init(_ snapshot: CallSessionSnapshot, after previous: CallFacts?) {
+    package init(_ snapshot: CallSessionSnapshot, after previous: CallFacts?, cameraUnavailable: Bool = false) {
         let room = snapshot.call.room
         let call = snapshot.call.call
-        let streams = CallMediaFacts(snapshot.phase)
+        var streams = CallMediaFacts(snapshot.phase)
+        streams.cameraUnavailable = cameraUnavailable
         switch snapshot.phase {
         case .preparingInvite(let setup):
             self.init(

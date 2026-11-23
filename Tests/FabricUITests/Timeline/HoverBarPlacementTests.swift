@@ -12,7 +12,7 @@ struct HoverBarPlacementTests {
         // Arrange
         let rise = FabricMetric[.hoverBarRise]
         let maximumOffset: CGFloat = 100
-        let rowTops: [CGFloat] = [-30, 4, 60, 135]
+        let rowTops: [CGFloat] = [-30, 4, 17.9, 18, 60, 135]
 
         // Act
         let offsets = rowTops.map {
@@ -20,6 +20,6 @@ struct HoverBarPlacementTests {
         }
 
         // Assert
-        #expect(offsets == [8, 12, 42, 100])
+        #expect(offsets == [0, 0, 0, 0, 42, 100])
     }
 }

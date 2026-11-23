@@ -81,6 +81,24 @@ package struct PrefsSection<Content: View>: View {
     }
 }
 
+/// A pane assembled from complete Settings sections with the shared rule between adjacent groups.
+package struct PrefsSectionStack<Content: View>: View {
+    /// The current Settings contrast.
+    @Environment(\.fabricContrast) private var contrast
+    /// The pane's sections.
+    private let content: Content
+
+    /// Supplies the visible sections in reading order.
+    package init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    /// Applies the Settings hairline to the kit's section stack.
+    package var body: some View {
+        FormSectionStack(ink: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast))) { content }
+    }
+}
+
 /// The 1 pt `hairline` across the measure between sections, with 24 pt above and below.
 package struct PrefsSectionDivider: View {
     /// The display options' contrast.

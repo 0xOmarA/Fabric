@@ -40,6 +40,7 @@ struct AccountReminderGalleryTests {
         // Act
         let frames = try widths.map { width in
             let bitmap = try #require(ComponentGallery.bitmap(size: NSSize(width: width, height: 48), appearance: appearance) { _ in banner })
+            try FrameGalleryPicture.write(bitmap, named: "account-reminder-\(reminder)-\(Int(width))-\(appearance)")
             let image = try #require(bitmap.cgImage)
             let bytes = try #require(image.dataProvider?.data as Data?)
             try #require(image.bitsPerPixel == 32 && image.alphaInfo == .premultipliedLast)
@@ -62,7 +63,7 @@ struct AccountReminderGalleryTests {
             #expect(frame.bounds.maxX - frame.close.midX == 20)
             #expect(frame.close.size == NSSize(width: 28, height: 28))
             #expect(frame.bounds.contains(frame.close) && frame.bounds.contains(frame.link))
-            #expect(frame.link.width > 0 && frame.link.maxX <= frame.close.minX - 8)
+            #expect(frame.link.width > 0 && frame.link.maxX == frame.close.minX - 8)
             #expect(abs(frame.red - expected.red) <= 4 && abs(frame.green - expected.green) <= 4 && abs(frame.blue - expected.blue) <= 4)
         }
         #expect(banner.sentenceLabel.stringValue == reminder.sentence && banner.sentenceLabel.toolTip == nil)
@@ -88,6 +89,34 @@ struct AccountReminderGalleryTests {
         #expect(reminder.sentence.hasPrefix(String(shown.dropLast()) + " "))
         #expect(banner.sentenceLabel.toolTip == reminder.sentence && banner.accessibilityLabel() == reminder.sentence)
         #expect(actions == ["remedy", "close"])
+    }
+
+    /// Restoring a whole word through a one-point resize keeps the remedy anchored to the 28 pt dismiss target.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func remedyKeepsItsDismissClearanceAtWordBreaks(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let reminder = Reminder(
+            sentence: "Set up recovery to be able to read your encrypted messages on a new device.",
+            action: "Set Up Recovery…", glyph: "\u{1F512}")
+        let banner = Self.banner(reminder, look: { _ in Self.look(appearance) })
+
+        // Act
+        let observations = (340...650).map { width in
+            banner.setFrameSize(CGSize(width: width, height: 48))
+            banner.layout()
+            return (width: width, shown: banner.sentenceLabel.stringValue,
+                    gap: banner.dismissButton.frame.minX - banner.actionButton.frame.maxX)
+        }
+        let (narrow, wide) = try #require(zip(observations, observations.dropFirst()).first { first, second in first.shown != second.shown })
+        for width in [narrow.width, wide.width] {
+            _ = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: 48), appearance: appearance) { _ in banner })
+        }
+
+        // Assert
+        #expect(wide.width - narrow.width == 1 && wide.shown.count > narrow.shown.count)
+        #expect(abs(wide.gap - narrow.gap) <= 0.5)
+        #expect(observations.allSatisfy { abs($0.gap - 8) <= 0.5 })
+        #expect(banner.accessibilityLabel() == reminder.sentence)
     }
 
     /// The palette of the reference foot band, in the gallery's four appearances.

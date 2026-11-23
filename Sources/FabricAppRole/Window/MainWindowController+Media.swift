@@ -141,41 +141,32 @@ extension MainWindowController {
         statistics.quickLookSeries.append(series)
         let opener = session.mediaOpener
         let ui = session.ui
-        switch parts.presentation {
-        case .onScreen:
-            let shown = PresentationSlot()
-            let controller = QuickLookSeriesWindowController(series: series) { [weak self, weak ui] entry in
-                do throws(MediaOpenFailure) {
-                    return try await opener.openToView(entry)
-                } catch {
-                    if let ui {
-                        self?.mediaOpenFailed(error, in: ui)
-                    }
-                    return nil
-                }
-            } onClose: { [weak self] closed in
-                self?.quickLooks.removeAll { $0 === closed }
-                shown.presentation?.end()
+        let shown = PresentationSlot()
+        let controller = QuickLookSeriesWindowController(series: series, clock: parts.clock) { entry in
+            do throws(MediaOpenFailure) {
+                return .success(try await opener.openToView(entry))
+            } catch {
+                return .failure(error)
             }
-            guard let controller else {
-                return
+        } onOpened: { [weak self] in
+            self?.statistics.mediaFilesOpened += 1
+        } onFailure: { [weak self, weak ui] failure, retry in
+            if let ui {
+                self?.mediaOpenFailed(failure, in: ui, retry: retry)
             }
-            shown.presentation = ui.open(controller, as: .mediaViewers)
-            guard shown.presentation != nil else {
-                return
-            }
-            quickLooks.append(controller)
-        case .offscreen:
-            ui.spawn { [weak self] ui in
-                do throws(MediaOpenFailure) {
-                    let file = try await opener.openToView(series.current)
-                    file.close()
-                    self?.statistics.mediaFilesOpened += 1
-                } catch {
-                    self?.mediaOpenFailed(error, in: ui) { [weak self] in self?.showQuickLook(entries, at: index, account: account) }
-                }
-            }
+        } onClose: { [weak self] closed in
+            self?.quickLooks.removeAll { $0 === closed }
+            shown.presentation?.end()
         }
+        guard let controller else {
+            return
+        }
+        shown.presentation = ui.open(controller, as: .mediaViewers)
+        guard shown.presentation != nil else {
+            controller.window?.close()
+            return
+        }
+        quickLooks.append(controller)
     }
 
     /// Sends `files` to the shown room (the composer's attachment chips, or pasted text sent as a file), one media

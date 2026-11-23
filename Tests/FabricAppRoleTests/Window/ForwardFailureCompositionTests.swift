@@ -123,4 +123,46 @@ struct ForwardFailureCompositionTests {
         #expect(window.toasts.showing == nil)
         #expect(copies.isEmpty)
     }
+
+    /// A failure survives closure of its source card and stays in the originating account until dismissed.
+    @Test func forwardOfAnUnreadableMessageRemainsInTheSidebarAfterItsThreadCloses() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let window = open.window
+        let card = try #require(window.threadCard.timeline.model?.key)
+        let conversationComposer = try #require(window.pane.composer)
+        let gone = try EventId("$gone:example.org")
+        let destination = open.rooms[1]
+        open.scene.prompts.conversation = destination
+        open.scene.prompts.beforeConversationAnswer = { [weak window] in window?.closeThread(animated: false) }
+
+        // Act
+        await open.scene.settled { window.pane.forward(gone, card) }
+        let failureLines = {
+            window.windowHealth.footer.lines.filter {
+                if case .forwardFailure? = $0.dismissal { return true }
+                return false
+            }
+        }
+        await open.scene.settle { !failureLines().isEmpty }
+        let lines = failureLines()
+        let line = try #require(lines.first)
+        let fact = try #require(line.dismissal)
+        let choice = try #require(open.scene.prompts.conversationChoices.first?.first { $0.room == destination })
+        let closed = ThreadCardCompositionTests.cardIsGone(open)
+        open.session.health.dismiss(fact)
+        await open.scene.settle { failureLines().isEmpty }
+        let remaining = failureLines()
+        let copies = try await open.session.surface.echoes.echoes(in: destination)
+        await open.close()
+
+        // Assert
+        #expect(closed)
+        #expect(lines.count == 1 && remaining.isEmpty)
+        #expect(line.text.contains(ComposerNotice.forwardUnreadable.text) && line.text.contains(choice.name))
+        #expect(line.wrapsFullText && line.button == nil)
+        #expect(conversationComposer.notice == nil && open.scene.prompts.informations.isEmpty)
+        #expect(window.toasts.showing == nil && copies.isEmpty)
+    }
 }

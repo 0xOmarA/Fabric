@@ -47,6 +47,8 @@ struct ParagraphFormat: Hashable {
 enum ParagraphRole: Hashable {
     /// Body text, a heading, a caption or a `details` summary.
     case text
+    /// Up to three Unicode emoji or custom emotes on their larger line.
+    case emojiOnly
     /// A list item's first paragraph: a marker, a tab to `followingIndent`, then the text.
     case listItem
     /// A code block, a maths block whose fallback shows nothing, or a typeset display formula: content on the code
@@ -95,6 +97,8 @@ enum TextColor: Hashable {
     case inlineCode(InkColour)
     /// A `data-mx-color` the sender declared.
     case declared(RGBColor)
+    /// The quiet ink of a mark after the last word (`TrailingTextMark`), resolved by the drawer.
+    case meta
 }
 
 /// Whether a run is underlined.

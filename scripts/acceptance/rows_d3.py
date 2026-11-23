@@ -159,6 +159,18 @@ def sheet_says(app: kit.App, text: str) -> Optional[List[str]]:
     return texts if any(text in s for s in texts) else None
 
 
+# What the sheet says on its method choice: "Choose how to verify.", or while it shows its own QR code, "Scan this code
+# with your other device." / "Scan this code with <name>'s device." (VerificationCopy.instruction since 09bc721357, C-36
+# to C-38, 2026-11-21).
+METHOD_CHOICE = ("Choose how to verify", "Scan this code with ")
+
+
+def method_choice_shown(app: kit.App) -> Optional[List[str]]:
+    """The sheet's texts while it shows the method choice, else None."""
+    texts = sheet_texts(sheet_nodes(app))
+    return texts if any(sentence in text for text in texts for sentence in METHOD_CHOICE) else None
+
+
 def sheet_button(nodes: List[Dict[str, Any]], title: str) -> Optional[Dict[str, Any]]:
     return next((n for n in nodes if n["role"] == "AXButton" and title in (n.get("title"), n.get("description"))
                  and n.get("enabled", True)), None)
@@ -175,6 +187,16 @@ def press_in_sheet(t: Row, app: kit.App, title: str, timeout: float = 60) -> Non
     t.wait(f"the sheet's “{title}” button to be pressed", press, timeout, interval=0.5)
 
 
+def app_sas_names() -> Dict[int, str]:
+    """The SAS emoji names the app shows, by their number (Sources/FabricCrypto/SAS/SasEmojiTable.generated.swift)."""
+    source = kit.REPO / "Sources" / "FabricCrypto" / "SAS" / "SasEmojiTable.generated.swift"
+    try:
+        text = source.read_text()
+    except OSError:
+        return {}
+    return {int(number): name for number, name in re.findall(r'number: (\d+), emoji: "[^"]+", name: "([^"]+)"', text)}
+
+
 def sheet_emoji(app: kit.App, table: List[Tuple[str, str]]) -> Optional[Tuple[List[str], List[str]]]:
     """The emoji the sheet shows after its comparison sentence, in order, and the seven names it shows with them
     (whatever their language), once all seven of each are there."""
@@ -186,6 +208,18 @@ def sheet_emoji(app: kit.App, table: List[Tuple[str, str]]) -> Optional[Tuple[Li
     after = [bare(s) for s in texts[start + 1:]]
     emoji = [s for s in after if plain(s) in glyphs]
     names = [s for s in after if plain(s) not in glyphs and s != SHEET_TITLE][:7]
+    if not emoji:
+        # The comparison card hides each glyph from assistive tools and reads its name alone (VerificationContent since
+        # 09bc721357, C-36 to C-38): the seven names, in order, give the emoji through the SAS table.
+        by_name = {name.lower(): glyph for glyph, name in table}
+        # The app names two of them as the specification does, where matrix-nio does not: Spanner (34, nio's Wrench)
+        # and Aeroplane (53, nio's Airplane). Its own names map to nio's glyphs by their place in the table.
+        for index, name in app_sas_names().items():
+            if index < len(table):
+                by_name.setdefault(name.lower(), table[index][0])
+        named = [s for s in after if s.lower() in by_name][:7]
+        if len(named) == 7:
+            return [by_name[s.lower()] for s in named], named
     return (emoji, names) if len(emoji) == 7 and len(names) == 7 else None
 
 
@@ -461,7 +495,7 @@ def run_sas(t: Row, app: kit.App, me: matrix.User, mac: str, person: Person, sta
             t.check(held.get("type") == "m.room.encrypted",
                     f"{person.name}: the server holds the request {flow.id[:14]}… as {held.get('type')}")
         flow.send("m.key.verification.ready", {"from_device": peer.device_id, "methods": METHODS})
-        t.wait(f"{person.name}: the sheet's method choice", lambda: sheet_says(app, "Choose how to verify"), 90)
+        t.wait(f"{person.name}: the sheet's method choice", lambda: method_choice_shown(app), 90)
         if qr_report is not None:
             look_at_qr(t, app, qr_report)
         press_in_sheet(t, app, "Compare Emoji")

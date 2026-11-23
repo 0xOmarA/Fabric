@@ -34,23 +34,33 @@ nonisolated package struct MessageReadersReading: Sendable {
 
     /// Who has read `event` up to or past it, read in one snapshot off the main actor. In a thread's view a reply counts
     /// the thread's receipts and unthreaded ones, and the thread's root, a main-timeline event, counts the main
-    /// timeline's (`receipts.md` threaded receipts); `.unknown` when the store cannot say.
+    /// timeline's (`receipts.md` threaded receipts). An uncovered event is unknown; a failed read is unavailable.
     @concurrent package func readers(of event: EventId) async -> SeenBy {
-        guard let order = await order(of: event, excluding: nil), let named = await named(order) else {
+        switch await readOrder(of: event, excluding: nil) {
+        case .success(.some(let order)):
+            guard let names = await named(order) else { return .unavailable }
+            return .readers(names)
+        case .success(nil):
             return .unknown
+        case .failure:
+            return .unavailable
         }
-        return .readers(named)
     }
 
     /// Who has read `event` up to or past it, without `sender`, newest receipt first, unnamed: the order the Seen by
     /// sheet takes once when it opens and pages through, so a receipt that arrives meanwhile neither lists a person
     /// twice nor skips one. Nil when the store cannot say. Reading sends nothing.
     @concurrent package func order(of event: EventId, excluding sender: UserId?) async -> [MessageReader]? {
+        try? await readOrder(of: event, excluding: sender).get()
+    }
+
+    /// Keeps an uncovered event distinct from a failed snapshot for the message menu.
+    @concurrent private func readOrder(of event: EventId, excluding sender: UserId?) async -> Result<[MessageReader]?, StoreFailure> {
         let room = room
         let thread = thread
         let account = account
         do {
-            return try await readers.read { snapshot throws(StoreFailure) -> [MessageReader]? in
+            let ordered = try await readers.read { snapshot throws(StoreFailure) -> [MessageReader]? in
                 guard case .interned(let nid) = try snapshot.lookup(room), case .interned(let reference) = try snapshot.lookup(event) else {
                     return nil
                 }
@@ -69,9 +79,10 @@ nonisolated package struct MessageReadersReading: Sendable {
                 }
                 return all.filter { $0.user != sender }
             }.value
+            return .success(ordered)
         } catch {
             Log.ui.error("the readers of a message could not be read: \(cases: error)")
-            return nil
+            return .failure(error)
         }
     }
 
@@ -132,8 +143,10 @@ nonisolated package final class RoomReceiptChanges: Sendable {
 
 /// Who has read a message, as its Seen by row lists them.
 nonisolated package enum SeenBy: Sendable, Equatable {
-    /// The store cannot say: the message is not in the room's live sequence, or the read failed. The row is left out.
+    /// The store has no comparable read position because the event is outside the live sequence.
     case unknown
+    /// The read started but the store could not return the readers or their names.
+    case unavailable
     /// The readers, newest receipt first; empty when nobody has read it yet ("Not seen yet").
     case readers([NamedReader])
 
@@ -141,6 +154,7 @@ nonisolated package enum SeenBy: Sendable, Equatable {
     package func excluding(_ user: UserId) -> SeenBy {
         switch self {
         case .unknown: .unknown
+        case .unavailable: .unavailable
         case .readers(let readers): .readers(readers.filter { $0.reader.user != user })
         }
     }

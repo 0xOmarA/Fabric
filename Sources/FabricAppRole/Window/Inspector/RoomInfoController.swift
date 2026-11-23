@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricUI
@@ -27,11 +28,11 @@ package final class RoomInfoController: NSViewController {
     /// What the buttons do.
     private let actions: RoomInfoActions
     /// Invite People.
-    package let inviteButton = NSButton(title: AppCopy.invitePeople, target: nil, action: nil)
+    package let inviteButton = ContentButton(title: AppCopy.invitePeople, style: .smallOutlined)
     /// Report Room.
-    package let reportButton = NSButton(title: AppCopy.reportRoom, target: nil, action: nil)
+    package let reportButton = ContentButton(title: AppCopy.reportRoom, style: .smallOutlined)
     /// Explore Space, shown for spaces only.
-    package let exploreButton = NSButton(title: AppCopy.exploreSpace, target: nil, action: nil)
+    package let exploreButton = ContentButton(title: AppCopy.exploreSpace, style: .smallOutlined)
 
     /// The information of `room` with `settings` below the offered `buttons`, which do `actions`; the form's Choose
     /// Photo… asks `chooser` for a picture.
@@ -42,7 +43,7 @@ package final class RoomInfoController: NSViewController {
         form =
             switch settings {
             case .form(let model): FormHosting.roomSettings(model, chooser: chooser)
-            case .unavailable: StatusLineController(text: AppCopy.roomInfoUnavailable)
+            case .unavailable: Self.unavailableSettings()
             }
         self.actions = actions
         super.init(nibName: nil, bundle: nil)
@@ -53,9 +54,16 @@ package final class RoomInfoController: NSViewController {
         nil
     }
 
+    /// Shares the centered content state when settings could not be read.
+    private static func unavailableSettings() -> NSViewController {
+        let controller = NSViewController()
+        controller.view = TextStateView(title: nil, body: AppCopy.roomInfoUnavailable, appearance: .light)
+        return controller
+    }
+
     /// The buttons in a column at the top, the form below them.
     package override func loadView() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
+        let container = NSView()
         let all: [(RoomInfoButton, NSButton, Selector)] = [
             (.invite, inviteButton, #selector(invite(_:))), (.report, reportButton, #selector(report(_:))),
             (.explore, exploreButton, #selector(explore(_:))),
@@ -66,11 +74,8 @@ package final class RoomInfoController: NSViewController {
             button.action = selector
             button.setVoiceOverLabel(button.title)
         }
-        let stack = NSStackView(views: shown.map(\.1))
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 8, right: 16)
+        let stack = AppKitFormLayout.column(shown.map(\.1), spacing: RoomInfoLayoutMetrics.actionGap)
+        stack.edgeInsets = NSEdgeInsets(top: RoomInfoLayoutMetrics.top, left: RoomInfoLayoutMetrics.side, bottom: RoomInfoLayoutMetrics.foot, right: RoomInfoLayoutMetrics.side)
         stack.translatesAutoresizingMaskIntoConstraints = true
         addChild(form)
         container.addSubview(stack)

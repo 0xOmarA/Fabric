@@ -14,8 +14,8 @@ package final class InspectorController: NSViewController {
     package private(set) var content = InspectorContent.empty
     /// The controller shown, if any.
     package private(set) var shown: NSViewController?
-    /// The line shown while the inspector shows nothing.
-    private let status = NSTextField(wrappingLabelWithString: AppCopy.inspectorEmpty)
+    /// The centered state shown when the inspector has no selected content.
+    private let status = TextStateView(title: nil, body: AppCopy.inspectorEmpty, appearance: .light)
 
     /// An empty inspector.
     package init() {
@@ -29,10 +29,7 @@ package final class InspectorController: NSViewController {
 
     /// Builds the container and its status line.
     package override func loadView() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
-        status.alignment = .center
-        status.textColor = LegacyStyle.color(.secondaryLabel)
-        status.setVoiceOverRole(.staticText)
+        let container = NSView()
         container.addSubview(status)
         view = container
     }
@@ -41,7 +38,7 @@ package final class InspectorController: NSViewController {
     package override func viewDidLayout() {
         super.viewDidLayout()
         shown?.view.frame = view.bounds
-        status.frame = NSRect(x: 12, y: view.bounds.height / 2 - 30, width: max(view.bounds.width - 24, 0), height: 60)
+        status.frame = view.bounds
     }
 
     /// Shows `controller` as `content`.

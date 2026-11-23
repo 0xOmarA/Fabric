@@ -361,8 +361,14 @@ private final class RecordedThemeActions {
                 self?.offeredNames.append(name)
                 chosen(self?.destination)
             },
-            keep: { [weak self] theme in self?.kept.append(theme) }, choose: { [weak self] id in self?.chosen.append(id) },
-            remove: { [weak self] id in self?.removed.append(id) },
+            write: { [weak self] change, done in
+                switch change {
+                case .keep(let theme, _): self?.kept.append(theme)
+                case .choose(let id): self?.chosen.append(id)
+                case .remove(let id): self?.removed.append(id)
+                }
+                done(true)
+            },
             chooseSchemaDestination: { [weak self] name, chosen in
                 self?.schemaNames.append(name)
                 chosen(self?.schemaDestination)

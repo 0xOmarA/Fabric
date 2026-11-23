@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -21,8 +22,50 @@ struct ShellRenders {
     /// row 8 for the rail's space tiles, and the announcements room.
     nonisolated static let parts: [CorpusPart] = [.designReview(.files), .row(.aliceDirect), .row(.spaces), .row(.announcements)]
 
+    /// A freshly synced account with no rooms has both first-conversation actions in each empty region (C-15).
+    @Test func theNewAccountRendersBothFirstConversationStates() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "shell")
+        let actions = [L10n.menuNewMessage(), L10n.menuBrowsePublicRooms()]
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let window = try #require(scene.composition.window)
+            try await scene.settle("the first-conversation list and card") {
+                session.list.emptyAccountView != nil && window.pane.tabContent?.view is TextStateView
+            }
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                try await Self.appear(appearance, in: scene)
+                let key = try RenderKey(surface: "s3", state: "shell-new-account", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
+        for output in run.value {
+            let views = output.sidecar.views
+            let tree = SidecarTree(output.sidecar)
+            #expect(RenderedTranscript.listRows(in: output.sidecar).isEmpty)
+            for (identifier, heading) in [(ShellIdentifier.listPane, "No Conversations"), (ShellIdentifier.conversationCard, "No Conversation Selected")] {
+                let region = try #require(views.first { $0.identifier == identifier.rawValue && $0.visibility == .shown })
+                let shown = tree.descendants(of: region).filter { $0.visibility == .shown && $0.frame.width > 0 && $0.frame.height > 0 }
+                #expect(shown.contains { $0.textRuns.map(\.text).joined() == heading }, "\(output.sidecar.render)")
+                for action in actions {
+                    #expect(shown.contains { view in
+                        view.control == .enabled && (view.accessibility?.label == action || view.textRuns.map(\.text).joined() == action)
+                    }, "\(output.sidecar.render): \(heading), \(action)")
+                }
+            }
+        }
+    }
+
     /// Nothing selected at 1440 x 900 and 760 x 480, light and dark: the card holds "No Conversation Selected" and no
-    /// header; the rail and the list pane show.
+    /// header; the rail and the list pane show. With no saved selection the launch opens no conversation (the lead's
+    /// decision of 2026-11-23).
     @Test func shellRendersWithNothingSelected() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "shell")
@@ -46,7 +89,7 @@ struct ShellRenders {
         for output in run.value {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(Self.regions(of: output.sidecar).isSuperset(of: [.field, .rail, .listPane, .card]), "\(output.sidecar.render)")
-            #expect(!Self.regions(of: output.sidecar).contains(.conversationHeader) || Self.headerHidden(in: output.sidecar))
+            #expect(!Self.regions(of: output.sidecar).contains(.conversationHeader) || Self.headerHidden(in: output.sidecar), "\(output.sidecar.render)")
         }
     }
 

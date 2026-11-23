@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricCrypto
 import FabricE2EE
@@ -160,7 +161,7 @@ struct SheetPointerTests {
             ], target: nil, readOnly: false)
         card.frame = CGRect(x: 0, y: 0, width: 480, height: 200)
         let window = Self.window(holding: card)
-        let rows = Self.descendants(of: card).compactMap { $0 as? SettingsRowView }
+        let rows = Self.descendants(of: card).compactMap { $0 as? RoomSettingsRowView }
         let links = Self.descendants(of: card).compactMap { $0 as? LinkButton }
         let pointer = PointerPath(window: window, order: order)
         let appearance = DesignAppearance(card.effectiveAppearance)
@@ -248,7 +249,7 @@ struct SheetPointerTests {
     /// beside the toast holds nothing.
     @Test func toastWaitsWhileThePointerIsOverIt() throws {
         // Arrange
-        let host = FlippedRowView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
+        let host = FlippedFormDocumentView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         let window = Self.window(holding: host)
         var departures: [(Duration, () -> Void, cancelled: Bool)] = []
         let presenter = ToastPresenter(
@@ -287,10 +288,11 @@ struct SheetPointerTests {
     /// card fill and Delete darkens, each only while the pointer is over it and with the hand; everything goes back when
     /// the pointer leaves; a button of the window behind the scrim neither lights nor shows the hand. Delete opens with
     /// Slack's focus ring and loses it when the keyboard moves to Cancel, which keeps the system's.
+    /// The card holds the keyboard at open and no button wears a ring until Tab (C-407).
     @Test(arguments: PointerPath.Order.allCases)
     func deleteModalLightsOnlyItsButtonUnderThePointer(order: PointerPath.Order) throws {
         // Arrange
-        let content = FlippedRowView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        let content = FlippedFormDocumentView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         let window = NSWindow(contentRect: content.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.colorSpace = .sRGB
@@ -305,7 +307,7 @@ struct SheetPointerTests {
         content.layoutSubtreeIfNeeded()
         let pointer = PointerPath(window: window, order: order)
         let outside = Self.middle(of: behind)
-        let ringAtOpen = (card.deleteButton.showsSlackFocus, window.firstResponder === card.deleteButton)
+        let ringAtOpen = (card.deleteButton.showsSlackFocus, window.firstResponder === card)
 
         // Act
         let rest = try [card.cancelButton, card.deleteButton].map(Self.face)
@@ -331,7 +333,7 @@ struct SheetPointerTests {
         window.close()
 
         // Assert
-        #expect(ringAtOpen.0 && ringAtOpen.1)
+        #expect(!ringAtOpen.0 && ringAtOpen.1)
         #expect(
             states == [
                 [true, false, false, false], [false, true, false, false], [false, false, true, false], [false, false, false, false],
@@ -396,7 +398,7 @@ struct SheetPointerTests {
     static func look(of button: FormButton) -> ContentButtonState? {
         let drawn =
             button.drawsFocusRing
-            ? button.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first { !$0.isHidden && $0.fillColor != nil && !($0 is InsideEdgeLayer) && !($0 is FocusHaloLayer) }?.fillColor
+            ? button.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first { !$0.isHidden && $0.fillColor != nil && !($0 is ComponentInsideEdgeLayer) && !($0 is ComponentFocusHaloLayer) }?.fillColor
             : button.layer?.backgroundColor
         let appearance = DesignAppearance(button.effectiveAppearance)
         return ContentButtonState.allCases.first { ContentButtonLook.fill(of: button.style, in: $0, appearance: appearance)?.cgColor == drawn }

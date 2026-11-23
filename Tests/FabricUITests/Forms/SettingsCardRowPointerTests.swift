@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricAPI
 import FabricCore
 import FabricPresentation
@@ -177,11 +178,17 @@ final class CardRowWindow {
     private(set) var shapes: [PointerShape] = []
     /// The models, kept for the window's life.
     private let models: [AnyObject]
+    /// The chosen row's plate: the Security card's selection on Devices (C-335), the list card's tint on Agents.
+    private let chosenTint: ColourRole
 
     /// The leading edge of the pane's sections in the window.
     static let paneLeading = SettingsListMetrics.width + SettingsColumnMetrics.leadingInset
 
     init(pane: Pane, appearance: NSAppearance.Name, order: PointerPath.Order) async throws {
+        switch pane {
+        case .devices: chosenTint = .prefsNavSelected
+        case .apps: chosenTint = .selectedCardTint
+        }
         let settings = SettingsModel()
         settings.select(.notifications)
         let cursor = cursor
@@ -233,10 +240,10 @@ final class CardRowWindow {
     /// A point in empty space in the content column, right of every card.
     var empty: CGPoint { CGPoint(x: SettingsColumnMetrics.windowWidth - 20, y: 20) }
 
-    /// The rows' places, found by reading down the plate's edge for the chosen first row's tint.
+    /// The rows' places, found by reading down the plate's edge for the chosen first row's plate.
     func geometry() throws -> CardRowGeometry {
         let probeX = Self.paneLeading + 8
-        let chosen = try drawn([.cardBackground], over: FabricColor.color(.fixed(.selectedCardTint)))
+        let chosen = try drawn([.cardBackground], over: FabricColor.color(.fixed(chosenTint)))
         let bitmap = try snapshot()
         let column = stride(from: root.bounds.height - 1, through: 1, by: -0.5).filter { y in
             Self.near(Self.sample(bitmap, of: root, at: CGPoint(x: probeX, y: y)) ?? [], chosen)
@@ -267,7 +274,7 @@ final class CardRowWindow {
         return CardRowPass(
             stops: stops, atRest: atRest, seen: seen, hands: hands, after: after, handAfter: cursor.shown,
             hovered: try drawn([.cardBackground], over: FabricColor.color(.fixed(.rowHover))),
-            chosen: try drawn([.cardBackground], over: FabricColor.color(.fixed(.selectedCardTint))), rest: try drawn([.cardBackground], over: .clear))
+            chosen: try drawn([.cardBackground], over: FabricColor.color(.fixed(chosenTint))), rest: try drawn([.cardBackground], over: .clear))
     }
 
     /// Moves the pointer to `point` (window coordinates).

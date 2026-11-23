@@ -9,6 +9,8 @@ extension TimelineItem {
         switch content {
         case .message(let item) where item.style == .notice: .messageNotice
         case .outgoing(let item) where item.style == .notice: .messageNotice
+        case .message(let item) where item.style == .emote: .messageEmote
+        case .outgoing(let item) where item.style == .emote: .messageEmote
         default: .messageBody
         }
     }
@@ -46,12 +48,13 @@ extension TextInks {
 
 /// The transcript's style sheet with the design roles' inks and inline code size.
 extension StyleSheet {
-    /// Lays out a notice with the message-notice token at the transcript's size.
-    func forNotice() -> StyleSheet {
-        let body = TextRole.messageNotice.style
+    /// Lays out the body role at the transcript's size.
+    func forBodyRole(_ role: TextRole) -> StyleSheet {
+        guard role != .messageBody else { return self }
+        let body = role.style
         let scale = CGFloat(textSize.points) / TextRole.messageBody.style.pointSize
         let height: Double? = if case .exact(let height) = body.lineHeight { Double(TextScaling.roundedToHalf(height * scale)) } else { nil }
-        return withBody(BodyTypography(pointSize: Double(TextScaling.roundedToHalf(body.pointSize * scale)), lineHeight: height))
+        return withBody(BodyTypography(pointSize: Double(TextScaling.roundedToHalf(body.pointSize * scale)), lineHeight: height, italic: body.slant == .italic))
     }
 
     /// The transcript's sheet of `textSize` in `appearance`, using the inline code role at the same scale as the body.

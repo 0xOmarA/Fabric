@@ -38,7 +38,7 @@ nonisolated package struct ReplySummaryLayout {
     /// The size of the chevron after View Thread (DESIGN C53).
     package static let cueChevronSide: CGFloat = 10
     /// The gap between the cue and its symbol.
-    private static let chevronGap: CGFloat = 4
+    private static let cueToChevron: CGFloat = 4
     /// The dot leading an unread count.
     private static let unreadDot: CGFloat = 8
     /// The gap from the unread dot to the count.
@@ -52,6 +52,8 @@ nonisolated package struct ReplySummaryLayout {
     package let count: CGRect
     /// The last reply's label when the variant carries it.
     package let lastReply: CGRect?
+    /// The last reply's bounded lane when the trailing action appears.
+    package let lastReplyOnHover: CGRect?
     /// The unread dot when the variant shows one.
     package let dot: CGRect?
     /// The thread card's hairline.
@@ -85,6 +87,7 @@ nonisolated package struct ReplySummaryLayout {
             rule = place(lineStart, floor(height / 2), CGSize(width: max(width - lineStart, 0), height: 1))
             faces = []
             lastReply = nil
+            lastReplyOnHover = nil
             dot = nil
             hover = nil
             cue = nil
@@ -105,8 +108,15 @@ nonisolated package struct ReplySummaryLayout {
         let hoverWidth = min(width + Self.leadingInset, Self.hoverLimit)
         hover = place(-Self.leadingInset, -Self.hoverVerticalOutset, CGSize(width: hoverWidth, height: height + 2 * Self.hoverVerticalOutset))
         let end = hoverWidth - Self.leadingInset - Self.hoverTrailingInset
-        chevron = chevronSize == .zero ? nil : centre(end - chevronSize.width, chevronSize)
-        let cueEnd = chevron == nil ? end : end - chevronSize.width - Self.chevronGap
-        cue = centre(cueEnd - cueSize.width, cueSize)
+        let chevronStart = end - chevronSize.width
+        chevron = chevronSize.width > 0 && chevronStart >= lastX ? centre(chevronStart, chevronSize) : nil
+        let cueEnd = chevron == nil ? end : chevronStart - Self.cueToChevron
+        let cueStart = max(lastX, cueEnd - cueSize.width)
+        let cueWidth = cueEnd - cueStart
+        cue = cueWidth > 0 ? centre(cueStart, CGSize(width: cueWidth, height: cueSize.height)) : nil
+        let actionStart = cue != nil ? cueStart : chevron.map { _ in chevronStart }
+        let lastEnd = actionStart.map { $0 - metrics.labelGap } ?? lastX + lastSize.width
+        let lastWidth = min(lastSize.width, max(0, lastEnd - lastX))
+        lastReplyOnHover = lastWidth > 0 ? centre(lastX, CGSize(width: lastWidth, height: lastSize.height)) : nil
     }
 }

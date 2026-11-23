@@ -236,8 +236,9 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
         let stages = stages
         request.spawn { [weak self] in
             let issue = await issuer.issue(responder: stages.responder(for: .signInCode))
+            guard let self, attempt == mine else { return }
             stages.ended(.signInCode)
-            self?.ended(issue, attempt: mine)
+            ended(issue, attempt: mine)
         }
     }
 

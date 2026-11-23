@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStrings
@@ -32,12 +33,47 @@ struct ComposerChipsAndPillTests {
 
         // Assert
         #expect(chips.map(\.content.detail) == [L10n.composerFileKindPdf(), L10n.composerFileKindFile(), L10n.composerFileKindZip(), L10n.composerFileKindText()])
-        #expect(chips.map(\.tile.fill) == [.fileTilePDF, .fileTileGeneric, .fileTileGeneric, .fileTileGeneric])
-        #expect(chips.allSatisfy { $0.tile.frame == CGRect(x: 13, y: 12, width: 36, height: 36) && $0.tile.radius == 6 })
+        #expect(chips.map(\.content.kind.tile) == [.fileTilePDF, .fileTileGeneric, .fileTileGeneric, .fileTileGeneric])
+        #expect(chips.allSatisfy { $0.tile.frame == CGRect(x: 13, y: 12, width: 36, height: 36) && $0.tile.plateRadius == 6 })
         #expect(chips[0].name.font?.pointSize == 15 && chips[0].name.font?.fontDescriptor.symbolicTraits.contains(.bold) == true)
         #expect(chips[0].detail.font?.pointSize == 13)
         #expect(chips[0].accessibilityLabel() == "spec-review.pdf, PDF, 2.4 MB")
         #expect(FabricColor.resolved(.fileTilePDF, in: .light).hex == 0xE12861 && FabricColor.resolved(.fileTileGeneric, in: .light).hex == 0x4A99CC)
+    }
+
+    /// A known ceiling refuses the same draft through Send and Return while the chip explains the refusal.
+    @Test func oversizedAttachmentDisablesSendAndKeepsTheDraft() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        surface.attachmentLimit = { 100 }
+        surface.attachmentLimitReason = { _ in "File is larger than the server accepts." }
+        surface.fileSize = { _ in 101 }
+        let attachment = ComposerAttachment.file(URL(fileURLWithPath: "/notes.txt"))
+
+        // Act
+        fixture.controller.attach([attachment])
+        ComposerSurfaceTests.lay(surface)
+        let chip = try #require(surface.chips.first)
+        let send = surface.sendButton.isTinted
+        let enabled = surface.sendButton.isEnabled
+        let limit = chip.detail.stringValue
+        let hasVisibleLimit = !chip.detail.isHiddenOrHasHiddenAncestor
+        let issue = surface.noticeRow.sentence.stringValue
+        fixture.controller.send()
+        let refusedCount = surface.sendability.tooLargeChips
+        let retainedAttachments = fixture.controller.attachments
+        fixture.controller.removeAttachment(at: 0)
+        ComposerSurfaceTests.lay(surface)
+
+        // Assert
+        #expect(!send && !enabled && refusedCount == 1)
+        #expect(limit == ByteCountFormatter.string(fromByteCount: 100, countStyle: .file))
+        #expect(hasVisibleLimit)
+        #expect(issue.contains("notes.txt") && chip.accessibilityHelp()?.contains("larger") == true)
+        #expect(retainedAttachments == [attachment])
+        #expect(fixture.sender.sent.isEmpty && fixture.host.sentAttachments.isEmpty)
+        #expect(surface.sendButton.isEnabled && surface.noticeRow.sentence.stringValue.isEmpty)
     }
 
     /// While the card's own uploads run, Slack's blue pill floats over the list, centred above the box with its bottom
@@ -70,7 +106,7 @@ struct ComposerChipsAndPillTests {
         #expect(uploading.frame.height == 28 && abs(uploading.frame.maxY - (glass.minY - 14)) < 0.5, "\(uploading.frame) over \(glass)")
         #expect(abs(uploading.frame.midX - glass.midX) <= 1, "\(uploading.frame) over \(glass)")
         #expect(pill.label.stringValue == L10n.composerUploadingOne(name: "launch-plan.pdf") && pill.percentage.stringValue == "40%")
-        #expect(pill.fill == .uploadPill && pill.radius == 14)
+        #expect(pill.colours().fill == FabricColor.color(.uploadPill) && pill.plateRadius == 14)
         #expect(FabricColor.resolved(.uploadPill, in: .light).hex == 0x2E639E)
         #expect(pill.isHidden)
     }

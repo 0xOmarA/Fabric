@@ -205,4 +205,36 @@ struct RailTilePointerTests {
         #expect(unfocused == nil)
         #expect(tile.focusRingType == .none)
     }
+
+    /// A locked account (3.20.6, C-130): the disabled Mentions tab and space tiles show no count pill or dot and do not
+    /// read a count, and the stored counts come back unchanged when the lock lifts.
+    @Test func aLockedAccountsTilesHideAndSpeakNoCountUntilTheLockLifts() throws {
+        // Arrange
+        let rail = RailView()
+        let mentions = try #require(rail.mentionsTile)
+        mentions.tabCount = 1
+        let space = Self.tile(.space(try RoomId("!space:example.org")))
+        space.show(space: try RoomId("!space:example.org"), name: "Design", label: "Design", locale: Locale(identifier: "en_US_POSIX"))
+        space.spaceMark = .mentions(2)
+        let quiet = Self.tile(.space(try RoomId("!quiet:example.org")))
+        quiet.show(space: try RoomId("!quiet:example.org"), name: "Quiet", label: "Quiet", locale: Locale(identifier: "en_US_POSIX"))
+        quiet.spaceMark = .dot
+
+        // Act
+        rail.isLocked = true
+        space.hidesMarks = true
+        quiet.hidesMarks = true
+        let locked = (mentions.markCount, mentions.accessibilityLabel(), space.markCount, space.accessibilityLabel(), quiet.markDotFrame, quiet.accessibilityLabel())
+        rail.isLocked = false
+        space.hidesMarks = false
+        quiet.hidesMarks = false
+        let unlocked = (mentions.markCount, space.markCount, quiet.markDotFrame)
+
+        // Assert
+        #expect(locked.0 == nil && locked.1 == RailTab.mentions.label)
+        #expect(locked.2 == nil && locked.3 == "Design")
+        #expect(locked.4 == nil && locked.5 == "Quiet")
+        #expect(unlocked.0 == 1 && unlocked.1 == 2 && unlocked.2 != nil)
+        #expect(mentions.accessibilityLabel() != RailTab.mentions.label)
+    }
 }

@@ -138,7 +138,7 @@ struct SessionSharing {
             guard case .interned(let user) = try txn.identifier(of: record.user) else {
                 continue
             }
-            let device = if case .device(let id) = record.target { id.rawValue } else { "every device" }
+            let device = if case .device(let id) = record.target { LoggedIdentifier.device(id.rawValue) } else { "every device" }
             Log.crypto.notice(
                 "device \(device, privacy: .public) of \(user.rawValue, privacy: .public) got no key for this message: \(record.reason.logName, privacy: .public)"
             )

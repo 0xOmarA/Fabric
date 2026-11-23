@@ -573,7 +573,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .dateDivider: [41, 24, 24]
         case .newLine: [1]
         case .hoverBar: [40, 32, 1, 16]
-        case .jumpPill: [28]
+        case .jumpPill: [TranscriptOverlayMetrics.unreadHeight]
         case .composerOneRow: [80]
         case .composerTwoRow: [118, 22, 40]
         case .composerNarrow: [480]

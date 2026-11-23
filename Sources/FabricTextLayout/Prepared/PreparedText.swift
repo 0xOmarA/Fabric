@@ -102,8 +102,8 @@ package struct PreparedLine {
     package let range: TextRange
     /// Ascent, descent, leading and width.
     package let metrics: LineMetrics
-    /// The space the line's minimum height adds to its glyphs' height (Slack's 22 pt line for a 15 pt body), split
-    /// evenly above and below them; 0 for a line at least that tall.
+    /// The difference between the line box and the font's typographic height, split evenly above and below.
+    /// An exact jumbo emoji line can take less space than its font's typographic metrics.
     package let padding: Double
     /// The source offsets when Core Text was given extra characters for chip padding.
     let offsets: LineTextOffsets?

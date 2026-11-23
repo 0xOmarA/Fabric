@@ -75,6 +75,37 @@ struct ReactionLayoutTests {
         }
         #expect(corner == Data([0, 0, 0, 0]))
         #expect(size.height == 24 && size.width > 24)
+        if state == .resting || state == .pressed {
+            try MessageGalleryPictures.save(bitmap, as: "reaction-face-\(state)-\(appearance)")
+        }
+    }
+
+    /// A text reaction wider than the 236 pt column keeps the count, gap, and both insets in either direction.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func aLongReactionKeepsItsCountInsideTheColumn(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let width: CGFloat = 236
+        let key = String(repeating: "custom reaction ", count: 12)
+        let label = ReactionLabel(emoji: key, count: "99")
+        let layout = ReactionLayout(
+            labels: [label], width: width, metrics: ReactionLayoutTests.metrics,
+            emojiFont: ReactionLayoutTests.emojiFont, countFont: ReactionLayoutTests.countFont)
+        let pill = try #require(layout.pills.first)
+        let face = ReactionLayoutTests.face(pill: pill, state: .resting)
+        let countWidth = (label.count as NSString).size(withAttributes: [.font: ReactionLayoutTests.countFont]).width
+
+        // Act
+        let image = try #require(ComponentGallery.bitmap(size: pill.frame.size, appearance: appearance) { _ in face })
+        let clip = try #require(pill.emojiClip)
+        let rtl = layout.frame(pill.frame, direction: .rightToLeft)
+
+        // Assert
+        #expect(pill.frame == CGRect(x: 0, y: 0, width: width, height: 24) && rtl == pill.frame)
+        #expect(clip.minX == 8 && abs(pill.countOrigin.x - clip.maxX - 4) < 0.01)
+        #expect(abs(width - pill.countOrigin.x - countWidth - 8) < 0.01)
+        #expect(layout.addSlot?.minY == 28)
+        #expect(image.pixelsWide == 472 && image.pixelsHigh == 48)
+        try MessageGalleryPictures.save(image, as: "long-reaction-key-\(appearance)")
     }
 
     /// The production face with the fixture's current appearance and state.
@@ -84,6 +115,7 @@ struct ReactionLayoutTests {
             ReactionPillPalette(fill: selected ? .systemBlue : .controlBackgroundColor, edge: hovered ? .labelColor : .separatorColor, count: .labelColor)
         }
         face.hovered = state == .hovered || state == .selectedHovered
+        face.pressed = state == .pressed
         face.show(pill)
         return face
     }
@@ -101,6 +133,8 @@ enum ReactionFaceState: CaseIterable, Sendable {
     case resting
     /// A reaction from someone else under the pointer.
     case hovered
+    /// The control is held inside its capsule.
+    case pressed
     /// A selected reaction from the account.
     case selected
     /// A selected reaction from the account under the pointer.

@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// A page over the field's whole content, as the sign-in covers the main window (DESIGN.md 3.22). While it is up, the
 /// field's other views wait in one hidden holder under the page, so nothing draws over or beside the page and neither
@@ -40,7 +41,7 @@ package final class FieldCover {
         guard let field else {
             return
         }
-        let holder = CoverHolder(frame: field.bounds)
+        let holder = FlippedClearView(frame: field.bounds)
         holder.autoresizingMask = [.width, .height]
         holder.isHidden = true
         let covered = field.subviews.filter { $0 !== page }
@@ -86,13 +87,5 @@ package final class FieldCover {
             return
         }
         holder.addSubview(view)
-    }
-}
-
-/// The hidden view covered views wait in: flipped as the field is.
-private final class CoverHolder: NSView {
-    /// Flipped as the field is, so frames keep their meaning.
-    override var isFlipped: Bool {
-        true
     }
 }

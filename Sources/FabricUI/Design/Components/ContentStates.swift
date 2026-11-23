@@ -47,13 +47,7 @@ final class ClosureButtonTarget: NSObject {
 /// `rolesResolveAtDrawTime`).
 @MainActor
 func stateLabel(_ text: String, role: TextRole, colour: PaintRole, appearance: DesignAppearance, lines: Int = 0, alignment: NSTextAlignment = .center) -> NSTextField {
-    let label = NSTextField(wrappingLabelWithString: text)
-    label.attributedStringValue = stateText(text, role: role, colour: colour, appearance: appearance, alignment: alignment)
-    label.alignment = alignment
-    label.maximumNumberOfLines = lines
-    label.isSelectable = false
-    label.lineBreakMode = .byWordWrapping
-    return label
+    ContentStateView.makeLabel(stateText(text, role: role, colour: colour, appearance: appearance, alignment: alignment), lines: lines, alignment: alignment)
 }
 
 /// The host's fonts, colours and paragraph attributes for a state sentence.
@@ -61,10 +55,7 @@ func stateLabel(_ text: String, role: TextRole, colour: PaintRole, appearance: D
 func stateText(_ text: String, role: TextRole, colour: PaintRole, appearance: DesignAppearance, alignment: NSTextAlignment) -> NSAttributedString {
     var attributes = FabricFont.attributes(role)
     attributes[.foregroundColor] = FabricColor.color(colour, contrast: ContrastSetting(appearance))
-    let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
-    paragraph.alignment = alignment
-    attributes[.paragraphStyle] = paragraph
-    return NSAttributedString(string: text, attributes: attributes)
+    return ContentStateView.styledText(text, attributes: attributes, alignment: alignment)
 }
 
 /// A system push button for a state (C38: never glass).
@@ -76,8 +67,8 @@ func statePushButton(_ action: StateAction, size: NSControl.ControlSize, appeara
     button.bezelStyle = .push
     button.controlSize = size
     if action.isDestructive {
-        button.attributedTitle = NSAttributedString(
-            string: action.title, attributes: [.foregroundColor: FabricColor.color(.fixed(.destructive), contrast: ContrastSetting(appearance))])
+        ContentStateView.recolourDestructiveButton(
+            button, title: action.title, ink: FabricColor.color(.fixed(.destructive), contrast: ContrastSetting(appearance)))
     }
     button.sizeToFit()
     return button
@@ -141,9 +132,7 @@ package final class EmojiStateView: ContentStateView {
 
     /// A state of `emoji` over `line`.
     package init(emoji: String, line: String, appearance: DesignAppearance) {
-        let emojiField = NSTextField(labelWithString: emoji)
-        emojiField.font = FabricFont.font(size: Self.emojiSize, weight: .regular, design: .standard)
-        emojiField.alignment = .center
+        let emojiField = ContentStateView.makeEmoji(emoji, font: FabricFont.font(size: Self.emojiSize, weight: .regular, design: .standard))
         emojiField.hideFromVoiceOver(because: .readByItsCard)
         emojiLabel = emojiField
         lineLabel = stateLabel(line, role: .emptyTitle, colour: .fixed(.metaText), appearance: appearance, lines: 2)
@@ -185,8 +174,9 @@ package final class ListStateView: ContentStateView {
     /// The full form with an illustration and available actions.
     package init(symbol: SymbolName, title: String, body: String, actions: [StateAction] = [], appearance: DesignAppearance) {
         self.symbol = symbol
-        let image = NSImageView(image: FabricSymbol.image(SymbolUse(symbol, MetricToken.listEmptySymbol.numbers[0])) ?? NSImage())
-        image.contentTintColor = FabricColor.color(.theme(.listMeta), contrast: ContrastSetting(appearance))
+        let image = ContentStateView.makeIllustration(
+            FabricSymbol.image(SymbolUse(symbol, MetricToken.listEmptySymbol.numbers[0])),
+            color: FabricColor.color(.theme(.listMeta), contrast: ContrastSetting(appearance)))
         image.hideFromVoiceOver()
         let titleLabel = stateLabel(title, role: .listEmptyTitle, colour: .theme(.listTextUnread), appearance: appearance, lines: 1)
         let bodyLabel = stateLabel(body, role: .listEmptyBody, colour: .theme(.listMeta), appearance: appearance)
@@ -277,8 +267,9 @@ package final class FullPageStateView: ContentStateView {
     private init(kind: FullPageKind, headline: String, sentences: [String], actions: FullPageActions, appearance: DesignAppearance) {
         self.kind = kind
         contrast = ContrastSetting(appearance)
-        let image = NSImageView(image: FabricSymbol.image(SymbolUse(kind.symbol, MetricToken.fullPageSymbol.numbers[0])) ?? NSImage())
-        image.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
+        let image = ContentStateView.makeIllustration(
+            FabricSymbol.image(SymbolUse(kind.symbol, MetricToken.fullPageSymbol.numbers[0])),
+            color: FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance)))
         image.hideFromVoiceOver()
         symbol = image
         var targets: [ClosureButtonTarget] = []
@@ -342,8 +333,7 @@ package final class FullPageStateView: ContentStateView {
         }
         primary?.contrast = contrast
         if let secondary, let destructiveTitle {
-            secondary.attributedTitle = NSAttributedString(
-                string: destructiveTitle, attributes: [.foregroundColor: FabricColor.color(.fixed(.destructive), contrast: contrast)])
+            ContentStateView.recolourDestructiveButton(secondary, title: destructiveTitle, ink: FabricColor.color(.fixed(.destructive), contrast: contrast))
         }
         for view in [self as NSView] + subviews {
             view.needsDisplay = true
@@ -352,9 +342,7 @@ package final class FullPageStateView: ContentStateView {
 
     /// Gives `label`'s text the colour of `role` at `contrast`, keeping its font and paragraph.
     private func recolour(_ label: NSTextField, _ role: PaintRole) {
-        let text = NSMutableAttributedString(attributedString: label.attributedStringValue)
-        text.addAttribute(.foregroundColor, value: FabricColor.color(role, contrast: contrast), range: NSRange(location: 0, length: text.length))
-        label.attributedStringValue = text
+        ContentStateView.recolour(label, ink: FabricColor.color(role, contrast: contrast))
     }
 }
 
@@ -527,9 +515,8 @@ package final class SkeletonView: SkeletonPlaceholderView {
     /// message margin (x 20) and 8 pt bars 10 pt apart from the text column (x 68, C40's: the margin, the 36 pt avatar
     /// column and 12 pt), three bars of 210, 420 and 560 pt on the even rows and two of 210 and 420 on the odd ones,
     /// rows 20 pt apart. The view draws it with `SkeletonFade.towardBottom`.
-    package static func transcriptRows(count: Int) -> [SkeletonShape] {
+    package static func transcriptRows(count: Int, leading margin: CGFloat = FabricMetric[.messageMargin]) -> [SkeletonShape] {
         let bar = MetricToken.skeleton.numbers[0], barGap = MetricToken.skeleton.numbers[1]
-        let margin = FabricMetric[.messageMargin]
         let textX = margin + transcriptAvatarColumn + FabricMetric[.avatarToText]
         var shapes: [SkeletonShape] = []
         var y: CGFloat = 0

@@ -1,4 +1,4 @@
-"""H23. The search panel's Mentions Me chip writes a query whose results follow Matrix mention metadata.
+"""H23. The results page's Mentions Me filter matches Matrix mention metadata.
 
 The room holds a message that mentions the account, one that mentions somebody else, and one that only says the
 account's actual display name. All three must show in ordinary search before Mentions Me is tried, so an event
@@ -8,6 +8,7 @@ missing from the index cannot make the filter pass. The exact search has no olde
 from __future__ import annotations
 
 import secrets
+from typing import Any
 from urllib.parse import quote
 
 import kit
@@ -15,9 +16,9 @@ import matrix
 import rows_h as h
 import search_switch
 import steps
-from kit import Fail, Row, row
+from kit import Row, row
 
-CHIP = "role=AXButton;exact=Mentions Me"
+FILTER = "Mentions Me"
 OLDER_NOTE = "Older results are matched by your name."
 DISPLAY_NAME_RULE = ".m.rule.contains_display_name"
 
@@ -71,28 +72,29 @@ def h23(t: Row) -> None:
     for text in (mine, other, plain):
         h.hits(t, app, text, 30)
     t.note("ordinary search lists the exact mention, the other person's mention and the name-only message")
-    app.press("role=AXButton;id=fabric.toolbar.back")
-    t.wait("the ordinary search results to close", lambda: h.results(app) is None, 10)
-    steps.wait_open(t, app, name, 30)
 
-    app.ax("focus", h.SEARCH_FIELD)
-    app.set(h.SEARCH_FIELD, "")
-    app.wait_for("the Mentions Me quick filter in the search panel", 30, role="AXButton", label="Mentions Me")
-    app.press(CHIP)
+    checkbox = app.wait_for("the Mentions Me filter on the results page", 30, role="AXCheckBox", exact=FILTER)
+    t.check(str(checkbox.get("value")) in ("0", "False", "false"), "Mentions Me starts unchecked")
+    app.press(h.named_selector(checkbox))
+    checkbox = app.wait_for("the Mentions Me filter after pressing it", 30, role="AXCheckBox", exact=FILTER)
+    t.check(str(checkbox.get("value")) in ("1", "True", "true"), "pressing Mentions Me checks the filter")
     field = app.find(role="AXTextField", label="fabric.toolbar.search") or {}
-    t.check(str(field.get("value") or "").strip() == "mentions:me",
-            f"the chip writes mentions:me into the search field (observed {field.get('value')!r})")
+    t.check(str(field.get("value") or "").split() == [word, "mentions:me"],
+            f"Mentions Me keeps the search word and adds mentions:me (observed {field.get('value')!r})")
 
-    query = t.wait("the search's query row", lambda: next(
-        (item for item in h.suggestion_rows(app) if kit.named(item, "Search for mentions:me")), None), 30)
-    app.press(h.named_selector(query))
-    h.hits(t, app, mine, 30)
-    tree = app.tree()
-    page = h.results_page(tree)
-    assert page is not None
-    hits = [h.labels(item) for item in h.result_rows(tree, page)]
-    if any(plain in hit for hit in hits):
-        raise Fail(f"Mentions Me found the name-only message inside the Mentions list's reach: “{plain}”")
-    t.check(len(hits) == 1 and mine in hits[0], f"exactly the signed-in user's structured mention is listed: {hits}")
-    note = h.under(tree, page, "AXStaticText")
+    def matching_results() -> tuple[list[str], list[dict[str, Any]]] | None:
+        tree = app.tree()
+        page = h.results_page(tree)
+        if page is None:
+            return None
+        hits = [h.labels(item) for item in h.result_rows(tree, page)]
+        return (hits, h.under(tree, page, "AXStaticText")) if len(hits) == 1 and mine in hits[0] else None
+
+    hits, note = t.wait("only the signed-in user's structured mention in the results", matching_results, 30)
+    t.note(f"exactly the signed-in user's structured mention is listed: {hits}")
     t.check(not any(OLDER_NOTE in h.labels(item) for item in note), "an exact search has no older-results note")
+
+    app.press(h.named_selector(checkbox))
+    for text in (mine, other, plain):
+        h.hits(t, app, text, 30)
+    t.note("clearing Mentions Me restores all three matches")

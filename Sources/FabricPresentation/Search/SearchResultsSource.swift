@@ -32,8 +32,8 @@ nonisolated package protocol SearchResultsSource: Sendable {
     func counts(_ request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchResultKind: SearchCount]
     /// The corrections of a term typed (T1, T2), best first; none when it is spelt as the index has it.
     func corrections(of term: String) async -> [String]
-    /// The values a filter popover offers for `typed`, its own search text: the recent ones first, then the suggestions.
-    func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async -> [SearchFacetValue]
+    /// The values a filter popover offers for `typed`, or a failure when its directory cannot be read.
+    func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchFacetValue]
     /// The orders the engine answering can honour, in the sort menu's order (the seam's `abilities`): the page never
     /// offers another (the owner's report of 2026-11-18).
     func sorts() async -> [SearchPageSort]
@@ -351,6 +351,8 @@ nonisolated package enum SearchHitConversation: Sendable, Hashable {
     case joined
     /// Left or removed: still findable, and the card says "Left".
     case left
+    /// Never joined: a public conversation anyone may read, and the card says "Not joined".
+    case notJoined
 }
 
 /// Whether the store still holds a hit's event.
@@ -506,13 +508,16 @@ nonisolated package struct SearchFacetValue: Sendable, Hashable {
     package let mark: SearchFacetMark
     /// Whether it is in the "Recent" section.
     package let recent: Bool
+    /// The canonical address to show when several matches share one display name.
+    package let address: String?
 
-    /// A value of these parts.
-    package init(value: String, name: String, mark: SearchFacetMark, recent: Bool) {
+    /// A value of these parts, optionally with a readable address separate from the clause.
+    package init(value: String, name: String, mark: SearchFacetMark, recent: Bool, address: String? = nil) {
         self.value = value
         self.name = name
         self.mark = mark
         self.recent = recent
+        self.address = address
     }
 }
 

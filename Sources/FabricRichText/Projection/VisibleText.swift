@@ -1,80 +1,132 @@
 internal import FabricCore
 
-/// The text a document shows, as the composer's text storage would hold it: block and line structure as
-/// newlines, pills and links as their visible text, no markers, no structure words.
-///
-/// It is what the send-time check compares (ES 1.7.6, C98): the visible text of the composer's document must
-/// equal the visible text of the document the produced HTML parses back into, or the message goes out as
-/// plain text exactly as shown. Link disclosure also reads the visible text of a link's children. Both read a
-/// maths element as its source, because the composer edits maths as source; the timeline, which draws the sender's
-/// fallback (`MathsDisplay`), reads `shown(of:)` instead.
+/// The text a document shows, with the same structure in composer and timeline projections.
 package enum VisibleText {
-    /// The visible text of a document: blocks on their own lines, maths as its source.
+    /// The visible text of a document, with maths as source.
     package static func of(_ document: RichDocument) -> String {
-        lines(of: document.blocks, maths: .source).joined(separator: "\n")
+        projected(document, maths: .source, target: nil).text
     }
 
-    /// The visible text of inline content, maths as its source; a line break is a newline.
+    /// The source projection of inline content. A line break is a newline.
     package static func of(_ inlines: [RichInline]) -> String {
-        text(of: inlines, maths: .source)
+        text(of: inlines, maths: .source, target: nil).text
     }
 
-    /// The text the timeline draws for a document: like `of(_:)`, except that maths reads as what `MathsDisplay`
-    /// shows, so a one-line summary of a message (`TimelineText.summary`) says what its row draws.
+    /// The timeline projection uses the maths fallback a reader sees.
     package static func shown(of document: RichDocument) -> String {
-        lines(of: document.blocks, maths: .shown).joined(separator: "\n")
+        projected(document, maths: .shown, target: nil).text
     }
 
-    /// The lines of blocks.
-    private static func lines(of blocks: [RichBlock], maths: MathsReading) -> [String] {
-        blocks.flatMap { block -> [String] in
+    /// The same visible text with UTF-16 ranges only for actual pills naming the given target.
+    package static func shown(of document: RichDocument, marking target: MentionTarget) -> (text: String, mentions: [Range<Int>]) {
+        let passage = projected(document, maths: .shown, target: target)
+        return (passage.text, passage.mentions)
+    }
+
+    /// A projected passage and its marked ranges, measured before any display truncation.
+    private struct Passage {
+        /// The visible text.
+        let text: String
+        /// The UTF-16 ranges of the requested mention target.
+        let mentions: [Range<Int>]
+
+        /// One fragment with no marked range unless it is a visible pill.
+        init(_ text: String, marked: Bool = false) {
+            self.text = text
+            mentions = marked && !text.isEmpty ? [0..<text.utf16.count] : []
+        }
+
+        /// Joins strings while keeping the marked ranges in the same coordinate system.
+        init(joining passages: [Passage], with separator: String = "") {
+            if passages.allSatisfy({ $0.mentions.isEmpty }) {
+                self.init(passages.map(\.text).joined(separator: separator))
+                return
+            }
+            var result = ""
+            var ranges: [Range<Int>] = []
+            var offset = 0
+            for (index, passage) in passages.enumerated() {
+                if index > 0 {
+                    result += separator
+                    offset += separator.utf16.count
+                }
+                let start = offset
+                ranges.append(contentsOf: passage.mentions.map { ($0.lowerBound + start)..<($0.upperBound + start) })
+                result += passage.text
+                offset += passage.text.utf16.count
+            }
+            self.init(text: result, mentions: ranges)
+        }
+
+        /// A combined passage whose ranges already index its final text.
+        private init(text: String, mentions: [Range<Int>]) {
+            self.text = text
+            self.mentions = mentions
+        }
+    }
+
+    /// Joins the document's visible lines in the chosen projection.
+    private static func projected(_ document: RichDocument, maths: MathsReading, target: MentionTarget?) -> Passage {
+        Passage(joining: lines(of: document.blocks, maths: maths, target: target), with: "\n")
+    }
+
+    /// The lines of blocks. Math, table cells and list items keep their existing separators.
+    private static func lines(of blocks: [RichBlock], maths: MathsReading, target: MentionTarget?) -> [Passage] {
+        blocks.flatMap { block -> [Passage] in
             switch block {
-            case .paragraph(let content), .heading(_, let content): [text(of: content, maths: maths)]
+            case .paragraph(let content), .heading(_, let content): [text(of: content, maths: maths, target: target)]
             case .maths(let source, let fallback):
                 switch maths {
-                case .source: [source.revealForDisplay()]
+                case .source: [Passage(source.revealForDisplay())]
                 case .shown:
                     switch MathsDisplay.of(source: source, fallback: fallback) {
-                    case .fallback(let blocks): lines(of: blocks, maths: maths)
-                    case .source(let source): [source.revealForDisplay()]
+                    case .fallback(let blocks): lines(of: blocks, maths: maths, target: target)
+                    case .source(let source): [Passage(source.revealForDisplay())]
                     }
                 }
-            case .quote(let blocks): lines(of: blocks, maths: maths)
-            case .codeBlock(_, let code): [code.revealForDisplay()]
-            case .list(_, let items): items.flatMap { lines(of: $0, maths: maths) }
+            case .quote(let blocks): lines(of: blocks, maths: maths, target: target)
+            case .codeBlock(_, let code): [Passage(code.revealForDisplay())]
+            case .list(_, let items): items.flatMap { lines(of: $0, maths: maths, target: target) }
             case .table(let table):
                 (table.header + table.body).map { row in
-                    row.cells.map { lines(of: $0.content, maths: maths).joined(separator: " ") }.joined(separator: "\t")
+                    Passage(joining: row.cells.map { cell in
+                        Passage(joining: lines(of: cell.content, maths: maths, target: target), with: " ")
+                    }, with: "\t")
                 }
-            case .details(let summary, let body): [text(of: summary, maths: maths)] + lines(of: body, maths: maths)
+            case .details(let summary, let body): [text(of: summary, maths: maths, target: target)] + lines(of: body, maths: maths, target: target)
             case .rule: []
             }
         }
     }
 
-    /// The visible text of inline content.
-    private static func text(of inlines: [RichInline], maths: MathsReading) -> String {
-        inlines.map { text(of: $0, maths: maths) }.joined()
+    /// The visible text and marks of inline content in source order.
+    private static func text(of inlines: [RichInline], maths: MathsReading, target: MentionTarget?) -> Passage {
+        Passage(joining: inlines.map { text(of: $0, maths: maths, target: target) })
     }
 
-    /// The visible text of one inline.
-    private static func text(of inline: RichInline, maths: MathsReading) -> String {
+    /// Keeps mention identity through the same projection that flattens ordinary styles and links.
+    private static func text(of inline: RichInline, maths: MathsReading, target: MentionTarget?) -> Passage {
         switch inline {
-        case .text(let text): text.revealForDisplay()
-        case .styled(_, let children), .link(_, let children), .mention(_, let children, _), .colored(_, let children),
-            .spoiler(_, let children):
-            text(of: children, maths: maths)
-        case .inlineImage(_, let alt, _): alt.revealForDisplay()
+        case .text(let text): Passage(text.revealForDisplay())
+        case .mention(let mention, let children, _):
+            if mention == target {
+                Passage(text(of: children, maths: maths, target: nil).text, marked: true)
+            } else {
+                text(of: children, maths: maths, target: target)
+            }
+        case .styled(_, let children), .link(_, let children), .colored(_, let children), .spoiler(_, let children):
+            text(of: children, maths: maths, target: target)
+        case .inlineImage(_, let alt, _): Passage(alt.revealForDisplay())
         case .maths(let source, let fallback):
             switch maths {
-            case .source: source.revealForDisplay()
+            case .source: Passage(source.revealForDisplay())
             case .shown:
                 switch MathsDisplay.of(source: source, fallback: fallback) {
-                case .fallback(let inlines): text(of: inlines, maths: maths)
-                case .source(let source): source.revealForDisplay()
+                case .fallback(let inlines): text(of: inlines, maths: maths, target: target)
+                case .source(let source): Passage(source.revealForDisplay())
                 }
             }
-        case .lineBreak: "\n"
+        case .lineBreak: Passage("\n")
         }
     }
 }
@@ -83,6 +135,6 @@ package enum VisibleText {
 private enum MathsReading {
     /// The LaTeX source, as the composer edits it.
     case source
-    /// What the timeline draws (`MathsDisplay`).
+    /// What the timeline draws (MathsDisplay).
     case shown
 }

@@ -24,7 +24,7 @@ enum SuccessorJoin {
         switch meta.ownMembership {
         case .joined: return .joined
         case .banned: return .banned
-        case .invited, .knocked, .left: return .notYet
+        case .invited, .knocked, .left, .outsider: return .notYet
         }
     }
 }

@@ -5,7 +5,7 @@ package import SwiftUI
 nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
     /// Short account forms and consent.
     case compact
-    /// Verification with native title and comparison actions.
+    /// Verification with an identity row and comparison actions.
     case verification
     /// The report form with its multiline reason.
     case report
@@ -15,39 +15,57 @@ nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
     case standard
     /// Activity with its bounded table body.
     case wideTable
+    /// A one-time sign-in code, with dialog chrome.
+    case signInCode
 
     /// The sheet's full width, including its insets.
     package var width: CGFloat {
         switch self {
         case .compact: 420
-        case .verification: 440
+        case .verification: 560
         case .report: 460
         case .logExport: 480
         case .standard: 520
         case .wideTable: 720
+        case .signInCode: 440
         }
     }
 
-    /// The dialog draws its own title and close control. Verification and Export Logs have separate title styles.
-    fileprivate var usesDialogChrome: Bool { self != .verification && self != .logExport }
+    /// Export Logs names its native window without drawing another title row.
+    fileprivate var usesDialogChrome: Bool { self != .logExport }
 }
 
-/// Sheet chrome measured in C67 and 3.24, with the verification gaps from ES 1.8.11.
+/// How the form's content fits while its heading and actions remain visible.
+nonisolated package enum SheetBodyFit: Equatable, Sendable {
+    /// The body takes the height of its own fields.
+    case fitted
+    /// A Settings review can grow to its viewport, then scroll under its fixed actions.
+    case settingsReview
+
+    /// The body leaves room for a wrapped heading and footer at Settings' 640 pt minimum.
+    package static let reviewMaximumHeight: CGFloat = 380
+}
+
+/// Sheet chrome measured in C67, 3.14.9 and 3.24.
 nonisolated package enum SheetShellMetrics {
     /// The content inset at each edge.
     package static let padding: CGFloat = 24
+    /// The corner radius macOS gives an attached sheet's window, measured from its drawn corner (C-430).
+    package static let windowRadius: CGFloat = 16
     /// The dialog's close hit target.
-    package static let closeTarget: CGFloat = 28
+    package static var closeTarget: CGFloat { FormTitleBarStyle.closeTarget }
     /// The dialog's close target inset from the outside edge.
-    package static let closeInset: CGFloat = 22
+    package static var closeInset: CGFloat { FormTitleBarStyle.sheetCloseInset }
     /// Space separating dialog title and close, body entries, or footer actions.
     fileprivate static let dialogSpacing: CGFloat = 12
     /// The gap between the dialog's heading and its content.
     fileprivate static let dialogBodyGap: CGFloat = 20
     /// The gap between the dialog's content and its actions.
     fileprivate static let dialogFooterGap: CGFloat = 24
-    /// The gap between verification's heading, content entries and actions.
-    fileprivate static let verificationSpacing: CGFloat = 14
+    /// The gap below verification's title and between its subject and step.
+    package static let verificationSubjectGap: CGFloat = 16
+    /// The gap from a verification sentence to its step content.
+    package static let verificationContentGap: CGFloat = 20
     /// The inset applied to the log-export rows in their sheet host.
     package static let exportRowInset: CGFloat = 20
     /// The trailing and bottom inset for Export Logs' only action.
@@ -72,18 +90,20 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
     private let heading: Heading
     /// The supplied close control for a dialog.
     private let close: Close
-    /// The current form body. Scrolling content chooses its own bounded viewport.
+    /// The fitting rule for the body.
+    private let bodyFit: SheetBodyFit
+    /// The current form body.
     private let content: Content
-    /// The actions in reading order. Verification supplies its phase-specific split.
+    /// The actions in reading order.
     private let footer: Footer
     /// Progress or a utility at the leading edge of the dialog footer.
     private let leading: AnyView?
-    /// The surface colour. Verification uses the native window surface.
+    /// The surface colour of the sheet.
     private let surface: Color
 
     /// A sheet with the supplied content and controls. Keyboard shortcuts and activation belong to those controls.
     package init(
-        _ title: String, size: SheetShellSize, surface: Color = .clear, leading: AnyView? = nil,
+        _ title: String, size: SheetShellSize, surface: Color = .clear, leading: AnyView? = nil, bodyFit: SheetBodyFit = .fitted,
         @ViewBuilder heading: () -> Heading, @ViewBuilder close: () -> Close,
         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
     ) {
@@ -91,6 +111,7 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         self.size = size
         self.surface = surface
         self.leading = leading
+        self.bodyFit = bodyFit
         self.heading = heading()
         self.close = close()
         self.content = content()
@@ -104,23 +125,22 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         VStack(alignment: .leading, spacing: 0) {
             header
             if export {
-                content.frame(width: size.width).frame(minHeight: SheetShellMetrics.exportBodyHeight)
+                content.frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, SheetShellMetrics.exportRowInset)
+                    .frame(width: size.width)
+                    .frame(minHeight: SheetShellMetrics.exportBodyHeight)
             } else {
-                VStack(alignment: .leading, spacing: dialog ? SheetShellMetrics.dialogSpacing : SheetShellMetrics.verificationSpacing) {
-                    content
-                }
-                .padding(.top, dialog ? SheetShellMetrics.dialogBodyGap : SheetShellMetrics.verificationSpacing)
+                fittedBody(spacing: SheetShellMetrics.dialogSpacing)
+                    .padding(.top, size == .verification ? SheetShellMetrics.verificationSubjectGap : SheetShellMetrics.dialogBodyGap)
             }
             HStack(spacing: dialog ? SheetShellMetrics.dialogSpacing : nil) {
                 if dialog, let leading {
                     leading
                 }
-                if size != .verification {
-                    Spacer(minLength: 0)
-                }
+                Spacer(minLength: 0)
                 footer
             }
-            .padding(.top, footerGap)
+            .padding(.top, size == .logExport ? SheetShellMetrics.exportFooterGap : SheetShellMetrics.dialogFooterGap)
             .padding(.horizontal, export ? SheetShellMetrics.exportFooterInset : 0)
             .padding(.bottom, export ? SheetShellMetrics.exportFooterInset : 0)
         }
@@ -133,26 +153,38 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         .background(SheetNameMarker(name: title))
     }
 
-    /// One heading, with room for the close control in a dialog.
-    @ViewBuilder private var header: some View {
-        if size.usesDialogChrome {
-            HStack(spacing: SheetShellMetrics.dialogSpacing) {
-                heading.accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                close
-                    .padding(.trailing, SheetShellMetrics.closeInset - SheetShellMetrics.padding)
+    /// A Settings body takes its intrinsic height until the scroll viewport is needed.
+    @ViewBuilder private func fittedBody(spacing: CGFloat) -> some View {
+        if bodyFit == .settingsReview {
+            ViewThatFits(in: .vertical) {
+                bodyColumn(spacing: spacing).fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    bodyColumn(spacing: spacing).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: SheetBodyFit.reviewMaximumHeight)
             }
-        } else if size == .verification {
-            heading.accessibilityAddTraits(.isHeader)
+            .frame(maxHeight: SheetBodyFit.reviewMaximumHeight)
+        } else {
+            bodyColumn(spacing: spacing)
         }
     }
 
-    /// The space between the final body entry and the actions.
-    private var footerGap: CGFloat {
-        switch size {
-        case .verification: SheetShellMetrics.verificationSpacing
-        case .logExport: SheetShellMetrics.exportFooterGap
-        default: SheetShellMetrics.dialogFooterGap
+    /// The form's body rows in their reading order. Rows hear that the sheet's gaps replace their own Settings gap.
+    private func bodyColumn(spacing: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            content
+        }
+        .environment(\.isInSheetBody, true)
+    }
+
+    /// One heading, with room for the close control in a dialog.
+    @ViewBuilder private var header: some View {
+        if size.usesDialogChrome {
+            FormTitleBar(style: .sheet) {
+                heading
+            } close: {
+                close
+            }
         }
     }
 }
@@ -173,7 +205,7 @@ private struct SheetNameMarker: NSViewRepresentable {
     }
 }
 
-/// Names an attached sheet when it acquires a window or its title changes.
+/// Names an attached SwiftUI sheet and keeps its window the size of the form as fields appear and go.
 package final class SheetNameView: NSView {
     /// The name the window should announce.
     package var name: String {
@@ -190,6 +222,8 @@ package final class SheetNameView: NSView {
 
     /// The host supplied by AppKit on attachment.
     private weak var host: NSWindow?
+    /// Coalesces successive frame proposals into one AppKit sizing update.
+    private var fittingScheduled = false
 
     /// A marker for a sheet named `name`.
     package init(name: String) {
@@ -210,6 +244,35 @@ package final class SheetNameView: NSView {
         }
     }
 
+    /// Schedules a fit after AppKit finishes attaching the sheet.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        scheduleFitting()
+    }
+
+    /// Follows the SwiftUI shell's actual measured area when its content changes.
+    override package func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed { scheduleFitting() }
+    }
+
+    /// Applies fitting outside SwiftUI layout so a native resize cannot re-enter the current layout pass.
+    private func scheduleFitting() {
+        guard !fittingScheduled else { return }
+        fittingScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.fittingScheduled = false
+            guard let window = self.host, window.sheetParent != nil else { return }
+            let target = self.bounds.size
+            let current = window.contentRect(forFrameRect: window.frame).size
+            guard target.width > 0, target.height > 0, target.width.isFinite, target.height.isFinite,
+                  abs(target.height - current.height) >= 1 || abs(target.width - current.width) >= 1 else { return }
+            window.setContentSize(target)
+        }
+    }
+
     /// Applies a nonempty name to the window's accessible title and label.
     package static func name(_ window: NSWindow, _ name: String) {
         guard !name.isEmpty else {
@@ -217,5 +280,26 @@ package final class SheetNameView: NSView {
         }
         window.setAccessibilityTitle(name)
         window.setAccessibilityLabel(name)
+    }
+}
+
+/// Where a form row sits.
+extension EnvironmentValues {
+    /// True inside a sheet's body, whose own gaps (between rows and above the footer) replace the gap a Settings row
+    /// leaves under itself in a pane.
+    @Entry package var isInSheetBody = false
+}
+
+/// A sheet's edge.
+extension View {
+    /// A ring just inside the sheet window's rounded edge, so the sheet reads as raised over its dimmed parent window in
+    /// dark, where the two surfaces are a few levels apart (C-430).
+    package func sheetEdge(_ colour: Color, width: CGFloat) -> some View {
+        overlay {
+            RoundedRectangle(cornerRadius: SheetShellMetrics.windowRadius, style: .continuous)
+                .strokeBorder(colour, lineWidth: width)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }

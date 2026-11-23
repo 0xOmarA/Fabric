@@ -1,7 +1,11 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
+import FabricPresentation
+import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -37,6 +41,54 @@ struct ThreadReplyBoxCompositionTests {
         #expect(longFrames.box.minY == 0)
         #expect(longFrames.list.maxY == longFrames.bounds.maxY)
         #expect(longFrames.list.minY == longFrames.box.maxY + ComposerLayout.listGap)
+    }
+
+    /// The root has a first frame, but the editor only first appears at the measured reply position.
+    @Test(arguments: [1, 3])
+    func knownRepliesNeverMoveAnAlreadyVisibleEditor(replies: Int) async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: replies)
+        let room = try #require(open.rooms.first)
+        try await open.showRoomWithRows(room)
+        let window = open.window
+        let card = window.threadCard
+        let key = TimelineKey(account: open.account.key, room: room, thread: .main)
+
+        // Act
+        window.openThread(ThreadCardCompositionTests.root, in: key)
+        card.view.layoutSubtreeIfNeeded()
+        let rootFirst = card.timeline.displayed.map(\.id) == [.item(.event(ThreadCardCompositionTests.root))]
+        let hiddenWhileMeasuring = card.composerSurface.isHidden
+        let noEarlyFocus = window.window?.firstResponder !== card.composer?.textView
+        let visiblePlaceholder = {
+            card.view.subviews.compactMap { $0 as? ThreadPanelState }.first { !$0.isHidden }
+        }
+        await open.scene.time.advance(by: .milliseconds(149))
+        let showedEarly = visiblePlaceholder() != nil
+        await open.scene.time.advance(by: .milliseconds(1))
+        let heldRows = card.timeline.displayed.count == 1 && card.composerSurface.isHidden
+        let waited = visiblePlaceholder() != nil
+        var firstVisibleEditor: CGRect?
+        await open.scene.settle {
+            card.view.layoutSubtreeIfNeeded()
+            if !card.composerSurface.isHidden, firstVisibleEditor == nil {
+                firstVisibleEditor = card.composerSurface.frame
+            }
+            return card.timeline.displayed.count == replies + 1 && !card.composerSurface.isHidden
+        }
+        let finalEditor = card.composerSurface.frame
+        let replyGap = card.timeline.view.frame.minY - finalEditor.maxY
+        let tookFocus = window.window?.firstResponder === card.composer?.textView
+        await open.close()
+
+        // Assert
+        #expect(rootFirst)
+        #expect(hiddenWhileMeasuring && noEarlyFocus)
+        #expect(!showedEarly && heldRows && waited)
+        let first = try #require(firstVisibleEditor)
+        #expect(abs(first.minY - finalEditor.minY) <= 1)
+        #expect(replyGap == 10)
+        #expect(tookFocus)
     }
 
     /// A short thread whose root wraps onto more lines once the card narrows: the timeline measures its rows again at the

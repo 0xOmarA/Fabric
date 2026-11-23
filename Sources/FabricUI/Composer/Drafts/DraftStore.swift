@@ -139,6 +139,16 @@ package actor DraftStore: DraftStoring {
         return Set(rows.compactMap { try? AccountKey(String(decoding: $0.account, as: UTF8.self)) })
     }
 
+    /// The rooms of `account` holding an unsent draft in the room or one of its threads (C-241); a room ID that no longer
+    /// parses is left out.
+    package func roomsWithDrafts(of account: AccountKey) async throws(StoreFailure) -> Set<RoomId> {
+        let binding = DraftAccountBinding(account: Array(account.rawValue.utf8))
+        let rows = try await database.read { txn throws(StoreFailure) in
+            try txn.query(DraftRoomsQuery.ofAccount, binding)
+        }
+        return Set(rows.compactMap { try? RoomId($0.room) })
+    }
+
     /// Deletes the draft of `key` and the record of its send.
     package func delete(_ key: DraftKey) async throws(StoreFailure) {
         let row = key.row
@@ -160,6 +170,8 @@ nonisolated package protocol DraftStoring: Sendable {
     func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead
     /// Deletes the draft of `key`.
     func delete(_ key: DraftKey) async throws(StoreFailure)
+    /// The rooms of `account` holding an unsent draft in the room or one of its threads, for the sidebar's draft mark.
+    func roomsWithDrafts(of account: AccountKey) async throws(StoreFailure) -> Set<RoomId>
     /// Takes `document` as the draft of `key` now, in memory, and saves it, trying again at a growing pace on `time`'s
     /// clock while it cannot be saved: a composer about to be let go (another conversation shown, the window closed,
     /// the account handed over) hands its text here, so nothing typed goes with it (`DraftKeeper`). A store that keeps
@@ -170,6 +182,9 @@ nonisolated package protocol DraftStoring: Sendable {
 }
 
 extension DraftStoring {
+    /// A store that keeps no file lists no drafts.
+    package func roomsWithDrafts(of account: AccountKey) async throws(StoreFailure) -> Set<RoomId> { [] }
+
     /// A store that keeps no file records no send.
     package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {}
 

@@ -143,7 +143,10 @@ package struct StallWatch: Equatable, Sendable {
             try output.write(contentsOf: Data("test process stall: \(name) is not known to the stall dump\n".utf8))
         }
         fabric_test_stall_dump_threads(descriptor)
-        let verdict = usage.verdict(runningThreads: Int(fabric_test_stall_last_running_threads()))
+        // A test that waits on a child process (a server, a seeding tool) parks while the child works: the child's runnable
+        // threads count with the process's own, so a child the machine starves reads as starved, not as a parked test.
+        let running = Int(fabric_test_stall_last_running_threads()) + Int(fabric_test_children_running_threads())
+        let verdict = usage.verdict(runningThreads: running)
         try output.write(contentsOf: Data("test process stall: \(verdict.description)\n".utf8))
         try output.write(contentsOf: Data((RunnableThreads.now().line + "\n").utf8))
         try output.write(contentsOf: Data((runningLine(stall) + "\n").utf8))

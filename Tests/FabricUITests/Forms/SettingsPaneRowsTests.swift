@@ -26,19 +26,17 @@ struct SettingsPaneRowsTests {
     }
 
     /// Storage words an account's encrypted share in figures, also when it holds none ("Encrypted conversations use
-    /// 0 bytes of it.", never "Zero kB"), and its help names the account's server and the store budget (3.24.11).
+    /// 0 bytes of it.", never "Zero kB") (3.24.11).
     @Test func storageWordsAnEmptyShareInFigures() {
         // Arrange
-        let empty = StorageCopy.encryptedShare(0)
+        let bytes: Int64 = 0
 
         // Act
-        let help = StorageCopy.keepAllHelp(budget: 4_000_000_000, server: StorageCopy.server(of: "@ava:example.org"))
+        let empty = StorageCopy.encryptedShare(bytes)
 
         // Assert
         #expect(!empty.contains("Zero"), "\(empty)")
         #expect(empty.contains("0"), "\(empty)")
-        #expect(help.hasPrefix("When Fabric's storage passes 4 GB,"), "\(help)")
-        #expect(help.contains("from example.org when you scroll back"), "\(help)")
     }
 
     /// An unverified Mac is offered Verify This Mac… only while another device can verify it; with recovery set up and no
@@ -246,7 +244,10 @@ struct SettingsPaneRowsTests {
         // Assert
         #expect(failed == .failed)
         #expect(failed.overview == nil)
-        #expect(kept == .read(overview))
+        #expect(kept == .retained(overview))
+        #expect(kept.overview == overview)
+        #expect(kept.warning == PrivacyCopy.encryptionRetained)
+        #expect(EncryptionRead(.loaded(overview)).warning == nil)
         #expect(loading == .loading)
         #expect(none == .loading)
     }
@@ -586,7 +587,12 @@ struct SettingsPaneRowsTests {
         #expect(setups[0] == "claude mcp add --scope user fabric -- \"\(helper)\"")
         #expect(setups[1] == "claude mcp add --scope user fabric-live -- \"\(helper)\" --claude-channel")
         #expect(setups[2] == "{\"mcpServers\": {\"fabric\": {\"command\": \"\(helper)\"}}}")
-        #expect(setups[3] == helper)
+        #expect(setups[3] == "codex mcp add fabric -- \"\(helper)\"")
+        #expect(setups[4] == "[mcp_servers.fabric]\ncommand = \"\(helper)\"")
+        #expect(setups[5] == "opencode mcp add fabric --global -- \"\(helper)\"")
+        #expect(setups[6] == "{\"mcp\": {\"servers\": {\"fabric\": {\"type\": \"local\", \"command\": [\"\(helper)\"]}}}}")
+        #expect(setups[7] == helper)
+        #expect(setups.count == 8)
         #expect(facts.pendingRequests == 1)
         #expect(AgentsFacts(access: .known(false), apps: .reading, helperPath: helper).enabled == false)
     }

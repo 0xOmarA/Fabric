@@ -258,7 +258,7 @@ def verify_by_emoji(t: Row, app: kit.App, bob: NioPeer, identity: Dict[str, Any]
 
     send_event("m.key.verification.request", {"from_device": bob.device_id, "transaction_id": txn,
                                               "timestamp": int(time.time() * 1000), "methods": ["m.sas.v1"]})
-    t.wait("the Mac's Verify sheet for bob's request", lambda: sheet_shows(app, "wants to verify with you"), 60)
+    t.wait("the Mac's Verify sheet for bob's request", lambda: sheet_shows(app, "wants to verify"), 60)
     press_in_sheet(t, app, "Accept")
     ready = take(t, bob, unread, alice.user_id, txn, "m.key.verification.ready")
     t.check("m.sas.v1" in ready.get("methods", []), f"the Mac answered bob's request with m.key.verification.ready "

@@ -17,8 +17,11 @@ nonisolated package enum ShortcutBindingCheck: Equatable, Sendable {
 @MainActor
 @Observable
 package final class ShortcutBindings {
-    /// The live app's settings.
-    package static let shared = ShortcutBindings(defaults: .standard)
+    /// The live app's settings. A test process keeps them in memory only: every test process on the Mac shares one
+    /// defaults domain, so a test stopped before it put a key back left that key bound for every later run.
+    package static let shared = ShortcutBindings(defaults: runsTests ? nil : .standard)
+    /// Whether this process runs tests: SwiftPM's helper and Xcode's runner load the test bundles themselves.
+    private static let runsTests = ["swiftpm-testing-helper", "xctest"].contains(ProcessInfo.processInfo.processName)
     /// Local preferences key.
     private static let storageKey = "FabricShortcutBindings"
 

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 @testable import FabricUI
 import Testing
@@ -79,7 +80,7 @@ struct MemberRowGalleryTests {
     @Test(arguments: [180.0, 320.0], DesignAppearance.allCases)
     func summaryReusesItsReadOnlyLabels(_ width: Double, _ appearance: DesignAppearance) throws {
         // Arrange
-        let size = CGSize(width: width, height: MemberRowMetrics.summaryHeight)
+        let size = CGSize(width: width, height: MemberRowLayout.summaryHeight)
         let background = FabricColor.resolved(.cardBackground, in: appearance)
         let host = SurfaceHost(colour: background, size: size)
         host.appearance = NSAppearance(named: appearance.name)

@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// What fades a view of the media viewer (C71): the viewer coming in over the window's content and going, a page
 /// crossfading, the original replacing the preview. The viewer decides when; this decides how.
@@ -6,6 +7,9 @@ package import AppKit
 package protocol MediaViewerFading: AnyObject {
     /// Fades what `view` draws next.
     func fade(_ view: NSView)
+
+    /// Reveals only the view that is taking over, without taking a snapshot of the old content.
+    func reveal(_ view: NSView)
 }
 
 /// The viewer's fade: a `quick` crossfade of the view's layer, eased out, with no zoom; nothing on a view without a
@@ -24,5 +28,15 @@ package final class LayerFading: MediaViewerFading {
         fade.duration = MotionToken.quick.seconds
         fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         view.layer?.add(fade, forKey: Self.key)
+    }
+
+    /// Reveals only the current surface from transparent to opaque over the quick ease-out.
+    package func reveal(_ view: NSView) {
+        let reveal = CABasicAnimation(keyPath: "opacity")
+        reveal.fromValue = MediaViewerMetrics.invisibleOpacity
+        reveal.toValue = MediaViewerMetrics.visibleOpacity
+        reveal.duration = MotionToken.quick.seconds
+        reveal.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        view.layer?.add(reveal, forKey: Self.key)
     }
 }

@@ -32,3 +32,6 @@ Sources/FabricCore/Time/ActivityRoot.swift
 # FabricUI: the Share submenu's item provider (DESIGN.md 3.26.3); the system asks it for a shared file on a queue of its
 # own, and its one task hops to the main actor, where the window fetches and decrypts the file as tracked account work.
 Sources/FabricUI/Media/FileSharing.swift
+# FabricComponents: the library's one task root; a component's fade, grace period or next-turn hop after a wait
+# its host supplies, kept and cancelled by the component (the library depends on no module with a root of its own).
+Sources/FabricComponents/Design/ComponentTask.swift

@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSync
@@ -31,6 +32,85 @@ struct ThreadRootFetchCompositionTests {
     static let threadsPath = "/_matrix/client/v1/rooms/!room0:fabric.test/threads"
     /// The sync path.
     static let syncPath = "/_matrix/client/v3/sync"
+
+    /// The requested thread replaces an open one promptly. A 404 replaces the delayed skeleton with one reason.
+    @Test func missingNotificationRootUsesTheRightCard() async throws {
+        // Arrange
+        let open = try await Self.launch { $0.hold(.get, Self.rootPath) }
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let card = window.threadCard
+        let prior = try EventId("$m0-0:fabric.test")
+        window.openThread(prior, in: open.timelineKey)
+        await open.scene.settle { card.content?.root == prior }
+        let hadPriorThread = card.content?.root == prior
+
+        // Act
+        window.navigate(to: .event(open.account.key, open.rooms[0], Self.reply, .thread(root: Self.root)))
+        await open.scene.settle { open.scene.transport.count(.get, Self.rootPath) == 1 && card.awaitsRoot }
+        await open.scene.time.advance(by: .milliseconds(149))
+        let showedEarly = Self.feedback(SkeletonView.self, in: card.view) != nil
+        let usedRequestedCard = window.inspector.content == .thread(open.rooms[0], root: Self.root) && card.content == nil
+        let hidRootActions = card.composer == nil && card.header.more.isHidden && window.threadRootMenu() == nil
+        await open.scene.time.advance(by: .milliseconds(1))
+        await open.scene.settle { Self.feedback(SkeletonView.self, in: card.view) != nil }
+        let showedSkeleton = Self.feedback(SkeletonView.self, in: card.view) != nil
+        open.scene.transport.answerOnce(.get, Self.rootPath, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"gone"}"#)
+        await open.scene.settle { Self.feedback(InlineNoticeView.self, in: card.view) != nil }
+        let failure = Self.feedback(InlineNoticeView.self, in: card.view)
+        let keptSkeleton = Self.feedback(SkeletonView.self, in: card.view) != nil
+        let conversationContinued = window.timeline.jumpStatus.isHidden
+        await open.close()
+
+        // Assert
+        #expect(hadPriorThread)
+        #expect(usedRequestedCard)
+        #expect(hidRootActions)
+        #expect(!showedEarly)
+        #expect(showedSkeleton)
+        #expect(failure?.sentence.stringValue == "Message not found.")
+        #expect(failure?.retry == nil)
+        #expect(!keptSkeleton)
+        #expect(conversationContinued)
+    }
+
+    /// A temporary server failure can be retried and the requested root takes the feedback's place.
+    @Test func failedNotificationRootCanBeRetried() async throws {
+        // Arrange
+        let open = try await Self.launch {
+            $0.answer(.get, Self.rootPath, status: 500, body: #"{"errcode":"M_UNKNOWN","error":"busy"}"#)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let card = window.threadCard
+        window.navigate(to: .event(open.account.key, open.rooms[0], Self.reply, .thread(root: Self.root)))
+        await open.scene.settle { Self.feedback(InlineNoticeView.self, in: card.view) != nil }
+        let failure = Self.feedback(InlineNoticeView.self, in: card.view)
+        let sentence = failure?.sentence.stringValue
+
+        // Act
+        open.scene.transport.answer(.get, Self.rootPath, status: 200, body: Self.rootJSON)
+        failure?.retry?.performClick(nil)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: .seconds(8))
+        await open.scene.settle { card.content?.root == Self.root }
+        let shownRoot = card.content?.root
+        let remainingFailure = Self.feedback(InlineNoticeView.self, in: card.view)
+        let showsActions = !card.header.more.isHidden && card.composer != nil
+        await open.close()
+
+        // Assert
+        #expect(sentence == "Message can't be loaded right now.")
+        #expect(failure?.retry != nil)
+        #expect(shownRoot == Self.root)
+        #expect(remainingFailure == nil)
+        #expect(showsActions)
+    }
+
+    /// Finds feedback inside the production thread card's body.
+    private static func feedback<View: NSView>(_ type: View.Type, in view: NSView) -> View? {
+        (view as? View) ?? view.subviews.lazy.compactMap { feedback(type, in: $0) }.first
+    }
 
     /// The server holds the fetch of the missing root unanswered. A later `/sync` brings a second thread, root and
     /// reply: the list shows it while the root's request is still held, the missing root still waiting, and the root
@@ -102,7 +182,7 @@ struct ThreadRootFetchCompositionTests {
     /// empty and `script` applied to the wire.
     static func launch(_ script: @escaping (HeldTransport) -> Void) async throws -> OpenWindow {
         let replyMessage = SceneMessage(room: room, id: reply.rawValue, type: "m.room.message", content: threadReply("the cafe", to: root), timestamp: 1_700_000_200_000)
-        let open = try await OpenWindow.launch(rooms: 1, extra: [replyMessage]) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [replyMessage]) { scene, _ in
             scene.transport.answer(.get, Self.threadsPath, status: 200, body: #"{"chunk":[]}"#)
             script(scene.transport)
         }

@@ -27,6 +27,8 @@ package final class ReactionPillsView: NSView {
     }
     /// The pills shown, in order.
     private(set) var pills: [ReactionPill] = []
+    /// The passive surface that places the measured pills.
+    private let strip = MessageReactionStripView(frame: .zero)
     /// The Add Reaction pill.
     private let addPill = AddReactionPill()
     /// The reactions shown.
@@ -39,7 +41,9 @@ package final class ReactionPillsView: NSView {
     /// An empty line.
     package init() {
         super.init(frame: .zero)
-        addSubview(addPill)
+        strip.autoresizingMask = [.width, .height]
+        addSubview(strip)
+        strip.addSubview(addPill)
         addPill.isHidden = true
         addPill.target = self
         addPill.action = #selector(addPressed(_:))
@@ -63,7 +67,8 @@ package final class ReactionPillsView: NSView {
 
     /// What resting the pointer at `point` (this view's coordinates) shows: the words of the hover card of the pill under it.
     package func toolTip(at point: CGPoint) -> String? {
-        pills.first { $0.frame.contains(point) }?.toolTip
+        let location = strip.convert(point, from: self)
+        return pills.first { $0.frame.contains(location) }?.toolTip
     }
 
     /// Whether the Add Reaction pill shows.
@@ -87,29 +92,45 @@ package final class ReactionPillsView: NSView {
         pills.filter(\.isEnabled) + (addPill.isHidden ? [] : [addPill])
     }
 
-    /// Shows `reactions` under `gating`, their tooltips' names joined as `locale` joins a list; `hovering` shows the Add
-    /// Reaction pill where adding is allowed. A change of the reactions, their reactors' names included, rebuilds the
-    /// pills, so a tooltip on screen follows a name change and a reactor added or removed.
-    package func show(_ reactions: [ReactionItem], gating: ReactionGating, hovering: Bool, locale: Locale = .autoupdatingCurrent) {
+    /// Updates pills by key while any new or newly owned capsule awaits measured placement.
+    package func show(
+        _ reactions: [ReactionItem], gating: ReactionGating, hovering: Bool, locale: Locale = .autoupdatingCurrent, motion: MotionSetting? = nil
+    ) {
         if reactions != self.reactions || gating != self.gating || locale != self.locale {
             self.reactions = reactions
             self.gating = gating
             self.locale = locale
+            var previous: [String: ReactionPill] = [:]
             for pill in pills {
-                pill.removeFromSuperview()
+                previous[pill.reaction.key] = pill
             }
-            pills = reactions.map { reaction in
+            let updated = reactions.map { reaction -> ReactionPill in
+                if let pill = previous.removeValue(forKey: reaction.key) {
+                    pill.update(reaction: reaction, gating: gating, locale: locale, motion: motion)
+                    return pill
+                }
                 let pill = ReactionPill(reaction: reaction, gating: gating, locale: locale)
                 pill.target = self
                 pill.action = #selector(pillPressed(_:))
                 pill.onViewReactions = { [weak self] in self?.onViewReactions() }
                 pill.hoverCard = onHoverCard
-                addSubview(pill, positioned: .below, relativeTo: addPill)
+                pill.motionAtPlacement = motion
+                strip.addSubview(pill, positioned: .below, relativeTo: addPill)
                 return pill
             }
+            let identities = Set(updated.map(ObjectIdentifier.init))
+            for pill in pills where !identities.contains(ObjectIdentifier(pill)) {
+                pill.removeFromSuperview()
+            }
+            pills = updated
         }
         addPill.isHidden = Self.addPillHidden(reactions: reactions, gating: gating)
         addPill.isEnabled = gating.adding == .allowed
+    }
+
+    /// Releases the old message's native controls before the row is reused.
+    func reset() {
+        show([], gating: gating, hovering: false)
     }
 
     /// Gives every pill and the Add Reaction pill where their hover cards go.
@@ -132,18 +153,16 @@ package final class ReactionPillsView: NSView {
 
     /// Places the controls from the layout used to reserve their row's height.
     func place(_ layout: ReactionLayout) {
-        let direction = userInterfaceLayoutDirection
+        strip.frame = bounds
+        strip.arrange(pills, add: addPill, layout: layout, direction: userInterfaceLayoutDirection)
         for (pill, measured) in zip(pills, layout.pills) {
-            pill.frame = layout.frame(measured.frame, direction: direction)
             pill.showGeometry(measured)
-        }
-        if let slot = layout.addSlot {
-            addPill.frame = layout.frame(slot, direction: direction)
         }
     }
 
     /// A pill was pressed.
     @objc private func pillPressed(_ sender: ReactionPill) {
+        guard pills.contains(where: { $0 === sender }) else { return }
         onToggle(sender.reaction.key)
     }
 
@@ -160,13 +179,17 @@ package final class ReactionPillsView: NSView {
 /// show. A hover never sends, marks or opens anything.
 final class ReactionPill: NSControl, PointerFollowing {
     /// The reaction.
-    let reaction: ReactionItem
+    private(set) var reaction: ReactionItem
     /// What the hover card says over it.
-    let card: HoverCardContent
+    private(set) var card: HoverCardContent
+    /// The measured placement starts any pending change animation.
+    var motionAtPlacement: MotionSetting?
     /// Whether the transcript pointer reaches this pill.
     private(set) var isHovered = false
     /// The measured face. The control takes its clicks and speaks for it.
     private let face: ReactionPillView
+    /// Tracks the native press until it is released.
+    private var click = ClickRelease()
     /// The hover's tracking area.
     private var tracking: NSTrackingArea?
     /// Opens the list of everyone who reacted, from the pill's Accessibility action.
@@ -181,37 +204,86 @@ final class ReactionPill: NSControl, PointerFollowing {
         card = HoverCardContent.of(reaction, gating: gating, locale: locale)
         let own = reaction.own != .none
         let pending: Bool = if case .sending = reaction.own { true } else { false }
-        face = ReactionPillView(selected: own, pending: pending) { hovered in
-            let edge: ColourRole = own ? .ownReactionEdge : (hovered ? .reactionHoverEdge : .reactionEdge)
-            return ReactionPillPalette(
-                fill: FabricColor.color(own ? .ownReactionFill : .reactionFill), edge: FabricColor.color(edge),
-                count: FabricColor.color(own ? .reactionCountOwn : .reactionCountOther))
-        }
+        face = ReactionPillView(selected: own, pending: pending, palette: Self.palette(selected: own))
         super.init(frame: .zero)
         wantsLayer = true
         addSubview(face)
-        let isButton = gating.pillIsButton(reaction)
-        isEnabled = isButton
         setAccessibilityElement(true)
+        update(reaction: reaction, gating: gating, locale: locale, motion: nil)
+    }
+
+    /// Changes the visible and accessible state without discarding the native pill or hit target.
+    func update(reaction: ReactionItem, gating: ReactionGating, locale: Locale, motion: MotionSetting?) {
+        let nextCard = HoverCardContent.of(reaction, gating: gating, locale: locale)
+        let isButton = gating.pillIsButton(reaction)
+        if card != nextCard || self.reaction != reaction || isEnabled != isButton {
+            pointerIsAt(nil)
+            click.press(inside: false)
+            face.pressed = false
+        }
+        let own = reaction.own != .none
+        let pending: Bool = if case .sending = reaction.own { true } else { false }
+        if self.reaction.own == .none && own {
+            motionAtPlacement = motionAtPlacement ?? motion
+        }
+        self.reaction = reaction
+        card = nextCard
+        face.showState(selected: own, pending: pending, palette: Self.palette(selected: own))
+        isEnabled = isButton
         setAccessibilityRole(isButton ? .button : .staticText)
         setVoiceOverLabel(L10n.a11yReaction(reaction: EmojiNames.reaction(reaction.key), count: Int(clamping: reaction.count)))
         setAccessibilitySelected(own)
         setAccessibilityHelp(own && isButton ? L10n.a11yRemovesYourReaction() : card.words)
     }
 
+    /// Resolves the design palette from selection and the current pointer state.
+    private static func palette(selected: Bool) -> (Bool) -> ReactionPillPalette {
+        { hovered in
+            let edge: ColourRole = selected ? .ownReactionEdge : (hovered ? .reactionHoverEdge : .reactionEdge)
+            return ReactionPillPalette(
+                fill: FabricColor.color(selected ? .ownReactionFill : .reactionFill), edge: FabricColor.color(edge),
+                count: FabricColor.color(selected ? .reactionCountOwn : .reactionCountOther))
+        }
+    }
+
     /// Applies the measured label positions inside the capsule's native hit area.
     func showGeometry(_ geometry: ReactionLayout.Pill) {
         face.frame = bounds
         face.show(geometry)
+        guard let motion = motionAtPlacement else { return }
+        motionAtPlacement = nil
+        guard FormKit.window(of: self) != nil, !visibleRect.isEmpty else { return }
+        face.animateChange(seconds: MotionToken.reactionAdd.seconds, reduceMotion: motion == .reduced)
     }
+
+    /// Presentation-only animation used for a new or newly owned reaction.
+    var animationKeys: [String] { face.layer?.animationKeys() ?? [] }
 
     /// The measured face paints the control.
     override func draw(_ dirtyRect: NSRect) {}
 
-    /// A mouse press closes the temporary tooltip and toggles an enabled reaction.
+    /// Shows local feedback while a permitted pointer press is held.
     override func mouseDown(with event: NSEvent) {
         hoverCard(nil, self)
-        _ = accessibilityPerformPress()
+        click.press(inside: isEnabled && bounds.contains(convert(event.locationInWindow, from: nil)))
+        face.pressed = click.pressed
+    }
+
+    /// Leaving the capsule cancels this press even if the pointer later returns.
+    override func mouseDragged(with event: NSEvent) {
+        if !isEnabled || !bounds.contains(convert(event.locationInWindow, from: nil)) {
+            click.press(inside: false)
+        }
+        face.pressed = click.pressed
+    }
+
+    /// The shared reaction changes only on the release of a permitted press inside the capsule.
+    override func mouseUp(with event: NSEvent) {
+        face.pressed = false
+        let inside = isEnabled && bounds.contains(convert(event.locationInWindow, from: nil))
+        if click.release(inside: inside) {
+            _ = accessibilityPerformPress()
+        }
     }
 
     /// VoiceOver can toggle the same enabled reaction.
@@ -302,7 +374,14 @@ final class ReactionPill: NSControl, PointerFollowing {
     /// card go now.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        ListPointerLight.part(self, isShown: FormKit.window(of: self) != nil)
+        let shown = FormKit.window(of: self) != nil
+        if !shown {
+            motionAtPlacement = nil
+            face.clearAnimation()
+            click.press(inside: false)
+            face.pressed = false
+        }
+        ListPointerLight.part(self, isShown: shown)
     }
 
     /// The pill's words (C49): who reacted with the reaction and, on the account's own pill, a second line: how to take

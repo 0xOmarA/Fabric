@@ -93,12 +93,16 @@ nonisolated package enum ControlAvailability: Sendable, Equatable {
 nonisolated package enum UnavailableReason: Sendable, Equatable {
     /// The answer is selected but the call has not connected, or a renegotiation is in flight.
     case notConnected
+    /// The local camera is absent or cannot be used.
+    case cameraUnavailable
     /// Either side holds the call.
     case held
     /// This side's hold or resume is waiting for the other side's answer.
     case holdChanging(HoldProgress)
     /// Another call of the account rings, connects or is under way: the ended window's Call Back would place nothing.
     case anotherCall
+    /// The ended window already has a Call Back attempt in flight.
+    case placingCallBack
     /// The share the control started is being added to the call (3.25.6).
     case startingShare
     /// The share the control stopped is being removed from the call (3.25.6).
@@ -110,10 +114,12 @@ nonisolated package enum UnavailableReason: Sendable, Equatable {
     package var help: String {
         switch self {
         case .notConnected: CallStrings.availableOnConnect
+        case .cameraUnavailable: CallStrings.cameraUnavailable
         case .held: CallStrings.heldReason
         case .holdChanging(.holding): CallStrings.holding
         case .holdChanging(.resuming): CallStrings.resuming
         case .anotherCall: CallStrings.anotherCallReason
+        case .placingCallBack: CallStrings.statusCalling
         case .startingShare: CallStrings.shareStarting
         case .stoppingShare: CallStrings.shareStopping
         case .offline: CallStrings.offlineReason
@@ -139,7 +145,10 @@ nonisolated package struct CallControlState: Sendable, Equatable {
 
     /// The label of the control in its current state.
     package var label: String {
-        control.label(reading: reading)
+        if availability == .unavailable(.placingCallBack) {
+            return CallStrings.statusCalling
+        }
+        return control.label(reading: reading)
     }
 
     /// Whether the control draws the `callControlOn` disc.

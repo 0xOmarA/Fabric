@@ -195,6 +195,8 @@ struct GuestIncomingCallTests {
     @Test func aSuiteCallWaitsOutMembersThatCouldNotBeRead() async throws {
         // Arrange
         let open = try await Self.launch(.memberOnOne, extra: [])
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let room = open.rooms[0]
         let calls = open.session.calls
         let feed = ChangeFeed()

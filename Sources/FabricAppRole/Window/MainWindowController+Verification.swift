@@ -2,6 +2,8 @@ package import AppKit
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
+internal import FabricRuntime
+internal import FabricSearch
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
@@ -133,9 +135,31 @@ extension MainWindowController {
             }
             session?.verifications.closed(model)
         }
-        let controller = FormHosting.verification(model, cameras: parts.capture.qrCameras) { close() }
+        if let peer = model.state.subject?.peer, case .ownDevice = peer,
+            case .loaded(let overview) = session.settings.security.content, case .thisDeviceUnverified = overview.identity {
+            model.updateSubject(VerificationSubject(peer: peer, verifyingThisMac: true))
+        }
+        let controller = FormHosting.verification(model, cameras: parts.capture.qrCameras, avatars: session.avatars, resolve: { [weak session] peer in
+            guard let session else { return VerificationSubject(peer: peer) }
+            switch peer {
+            case .person(let user):
+                let profile = await session.personProfile(of: user)
+                switch profile.lookup {
+                case .found(let name):
+                    return VerificationSubject(user: user, name: name, photo: profile.photo)
+                case .notFound, .failed, .cancelled:
+                    return VerificationSubject(peer: peer, photo: profile.photo)
+                }
+            case .ownDevice(let id):
+                let name: String? = if let id { await session.settings.verificationDeviceName(id) } else { nil }
+                if case .loaded(let overview) = session.settings.security.content, case .thisDeviceUnverified = overview.identity {
+                    return VerificationSubject(peer: peer, name: name, verifyingThisMac: true)
+                }
+                return VerificationSubject(peer: peer, name: name)
+            }
+        }, close: close)
         closeVerificationWindow()
-        let sheet = Self.formSheet(for: controller, titled: VerificationCopy.title)
+        let sheet = Self.formSheet(for: controller, titled: model.title)
         let parent = topmostVerificationParent()
         let presentation = session.ui.attach(sheet, to: parent, as: .verification) { [weak self, weak sheet] in
             if case .shown(_, let shown, _) = self?.verificationSheet, shown === sheet {

@@ -62,6 +62,17 @@ package enum ReadPositionTerm: Sendable, Equatable {
     case ownEvent(EventNid)
     /// The own join transition event.
     case ownJoin(EventNid)
+    /// Just before this message, which the room is marked unread from (Mark Unread from Here); read by counts and the New
+    /// line only, never by PN's ledger.
+    case markedUnread(EventNid)
+}
+
+/// Whether a walk reads the boundary of a room marked unread from a message.
+enum MarkedUnreadReading: Sendable, Equatable {
+    /// Counts and the New line: the boundary lowers the main position.
+    case honoured
+    /// PN's ledger and eviction: the position never decreases.
+    case ignored
 }
 
 /// What counts and read positions read through: the writer's transaction or a reader's snapshot. Every

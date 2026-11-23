@@ -72,6 +72,94 @@ struct SpaceJoinAllQuestionTests {
         #expect(pageWords.contains(RoomCopy.joinedAll(JoinAllReport(joined: 11, queued: 0))))
     }
 
+    /// Joining the confirmed list reports the actual remaining count and gates room-level join actions.
+    @Test func joinAllShowsRemainingRoomsAndGatesRowActions() async throws {
+        // Arrange
+        let first = Self.child("alpha")
+        let second = Self.child("beta")
+        let request = Self.child("door", rule: .knock)
+        let firstJoin = Gate()
+        let secondJoin = Gate()
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: [first, second, request], nextBatch: nil)) }
+        script.join = { room in
+            await (room == first.id ? firstJoin : secondJoin).wait()
+            return .joined
+        }
+        let gateways = ScriptedRoomGateways(script)
+        let model = SpaceExplorerModel(space: Self.space, browser: gateways, time: ManualTimeSource().timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Fabric", topic: nil)
+        let window = Self.window(page)
+        defer { window.close() }
+        await model.settled()
+        Self.apply(page)
+        Self.press(Self.button(FormsCopy.joinAll, in: page.view))
+        Self.apply(page)
+        let confirm = try #require(page.question?.joinButton)
+
+        // Act
+        Self.press(confirm)
+        await model.awaitHeld(at: firstJoin)
+        Self.apply(page)
+        let initial = Self.words(in: page.view)
+        let enabledJoin = Self.button(FormsCopy.join, in: page.view)?.isEnabled == true
+        let enabledAsk = Self.button(FormsCopy.askToJoin, in: page.view)?.isEnabled == true
+        firstJoin.open()
+        await model.awaitHeld(at: secondJoin)
+        Self.apply(page)
+        let midway = Self.words(in: page.view)
+        secondJoin.open()
+        await model.settled()
+        Self.apply(page)
+        let finished = Self.words(in: page.view)
+        let askAfter = Self.button(FormsCopy.askToJoin, in: page.view)?.isEnabled == true
+
+        // Assert
+        #expect(initial.contains("Joining 2 more rooms…"))
+        #expect(!enabledJoin && !enabledAsk)
+        #expect(midway.contains("Joining 1 more room…"))
+        #expect(!finished.contains("Joining 1 more room…"))
+        #expect(finished.contains(RoomCopy.joinedAll(JoinAllReport(joined: 2, queued: 0))))
+        #expect(askAfter)
+    }
+
+    /// The inline question takes focus and hides its covered page from VoiceOver, then restores both.
+    @Test func joinAllQuestionHoldsTabAndRestoresThePriorKeyView() async throws {
+        // Arrange
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: [Self.child("review")], nextBatch: nil)) }
+        let gateways = ScriptedRoomGateways(script)
+        let model = SpaceExplorerModel(space: Self.space, browser: gateways, time: ManualTimeSource().timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Design", topic: nil)
+        let window = Self.window(page)
+        defer { window.close() }
+        await model.settled()
+        Self.apply(page)
+        let opener = try #require(Self.button(FormsCopy.joinAll, in: page.view))
+        window.makeFirstResponder(opener)
+
+        // Act
+        Self.press(opener)
+        Self.apply(page)
+        let card = try #require(page.question)
+        let held = page.questionHoldsFocus
+        let join = try #require(card.joinButton)
+        let startedOnCancel = window.firstResponder === card.cancelButton
+        let visibleToAX = page.view.accessibilityChildren()?.compactMap { $0 as? NSView }
+        let routedTab = page.routeQuestionKey(escape: false) && window.firstResponder === join
+        let routedBackTab = page.routeQuestionKey(escape: false) && window.firstResponder === card.cancelButton
+        let cancelled = page.routeQuestionKey(escape: true)
+        Self.apply(page)
+
+        // Assert
+        #expect(held && startedOnCancel)
+        #expect(visibleToAX == [card])
+        #expect(routedTab && routedBackTab && cancelled)
+        #expect(page.question == nil && !page.questionHoldsFocus)
+        #expect(window.firstResponder === opener)
+        #expect(!gateways.asked.contains { $0.hasPrefix("join ") })
+    }
+
     /// Cancel while Join All loads the space's pages stops the loading: the card goes, nothing is joined, no further
     /// page is asked for, and the page that answers afterwards is thrown away, so the list still shows the first page.
     @Test func cancelWhileFindingEveryRoomJoinsNothingAndStopsLoading() async throws {
@@ -231,8 +319,8 @@ struct SpaceJoinAllQuestionTests {
         await model.settled()
         Self.apply(page)
         let card = try #require(page.question)
-        let joinTakes = card.joinButton?.acceptsFirstMouse(for: nil)
-        let cancelTakes = card.cancelButton.acceptsFirstMouse(for: nil)
+        let joinTakes = (card.joinButton as NSView?)?.acceptsFirstMouse(for: nil)
+        let cancelTakes = (card.cancelButton as NSView).acceptsFirstMouse(for: nil)
         window.close()
 
         // Assert

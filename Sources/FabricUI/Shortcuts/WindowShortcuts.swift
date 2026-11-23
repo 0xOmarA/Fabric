@@ -395,6 +395,10 @@ nonisolated package enum WindowShortcuts {
         keys: ["/", "ö", "・", "'", "à"].map { MenuKeyEquivalent($0, [.command]) }, slackRows: [98],
         action: .fabric(.showFabricHelp, tag: 0), trace: .windowAndNavigation)
 
+    /// The rebuilt Help menu's second label for the same window, with one key assignment on Fabric Help.
+    static let keyboardShortcutsMenuAlias = MenuItemSpec(
+        title: .key(.menuKeyboardShortcuts), key: nil, action: .fabric(.showKeyboardShortcuts, tag: 0), trace: fabricHelp.trace)
+
     /// menuExportLogs command.
     package static let exportLogs = ShortcutCommand(
         "window.exportLogs", title: .key(.menuExportLogs), keys: [],

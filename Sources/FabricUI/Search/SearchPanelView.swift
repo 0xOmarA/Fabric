@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
@@ -74,7 +74,9 @@ package final class SearchPanelView: NSView {
     /// The notices, in order.
     package private(set) var noticeViews: [SearchPanelNoticeView] = []
     /// The footer.
-    package let footer = SearchPanelFooterView()
+    package let footer = SearchSuggestionFooter(
+        hints: [(["↑", "↓"], L10n.searchHintSelect()), (["↩"], L10n.searchHintOpen()), (["⇥"], L10n.searchHintComplete())],
+        keyFont: FabricFont.SearchPopover.key, labelFont: FabricFont.SearchPopover.time, palette: SearchSuggestionStyle.palette)
     /// The native editor uses the first row while the panel is attached beneath it.
     package var hasQueryRow: Bool {
         get { surface.hasQuery }
@@ -84,6 +86,8 @@ package final class SearchPanelView: NSView {
             needsLayout = true
         }
     }
+    /// Whether the current scroll was caused by keyboard selection.
+    private var revealingSelection = false
     /// Whether rows were just rebuilt under a resting pointer, which keep the keyboard's selection.
     private var rebuilding = false
     /// Follows the rows' scrolling.
@@ -177,7 +181,7 @@ package final class SearchPanelView: NSView {
             return
         }
         if !content.chips.isEmpty {
-            let row = keptChips.flatMap { $0.chips == content.chips ? $0 : nil } ?? SearchPanelChipRow(chips: content.chips)
+            let row = keptChips.flatMap { $0.chips == content.chips ? $0 : nil } ?? SearchSuggestionStyle.chips(content.chips)
             row.clicked = { [weak self] chip in self?.chipClicked(chip) }
             chipRow = row
             next.append(row)
@@ -211,9 +215,9 @@ package final class SearchPanelView: NSView {
         }
         place(next)
         isHidden = false
-        select(selection)
         needsLayout = true
         layoutSubtreeIfNeeded()
+        select(selection)
         rebuilt()
     }
 
@@ -244,6 +248,8 @@ package final class SearchPanelView: NSView {
         guard scroller.documentVisibleRect.height > 0, !scroller.documentVisibleRect.contains(view.frame) else {
             return
         }
+        revealingSelection = true
+        defer { revealingSelection = false }
         view.scrollToVisible(view.bounds)
     }
 
@@ -284,7 +290,7 @@ package final class SearchPanelView: NSView {
         } else {
             pointerCursor.follow(.pointingHand)
         }
-        guard !rebuilding, let id = target else {
+        guard !rebuilding, !revealingSelection, let id = target else {
             return
         }
         if let index = rowViews.firstIndex(where: { ObjectIdentifier($0) == id }) {
@@ -324,530 +330,110 @@ package final class SearchPanelView: NSView {
     }
 }
 
-/// The quick-filter row (Q17): 30 pt chips, 12 pt from the leading edge, 6 pt apart, 8 pt above and below; a group of
-/// buttons to VoiceOver.
-package final class SearchPanelChipRow: NSView {
-    /// The chips, in order.
-    package let chipViews: [SearchPanelChipView]
-    /// The quick filters the chips show, in order.
-    var chips: [SearchQuickFilter] {
-        chipViews.map(\.chip)
-    }
-    /// Called when a chip is clicked.
-    var clicked: (SearchQuickFilter) -> Void = { _ in }
-    /// The chip the keyboard is on.
-    var selected: Int? {
-        didSet {
-            showSelection()
-        }
+/// Resolves the app theme and the localized inputs for the suggestions catalogue.
+private enum SearchSuggestionStyle {
+    /// Text before a row's facts have been projected.
+    static let empty = NSAttributedString()
+
+    /// Creates a piece of attributed text in the app's font.
+    static func text(_ string: String, font: NSFont) -> NSAttributedString {
+        NSAttributedString(string: string, attributes: [.font: font])
     }
 
-    /// Marks the chip the keyboard is on.
-    private func showSelection() {
-        for chip in chipViews {
-            chip.selected = chipViews.firstIndex { $0 === chip } == selected
-        }
+    /// Resolves the app roles in the current drawing appearance.
+    static func palette() -> SearchSuggestionPalette {
+        SearchSuggestionPalette(
+            body: FabricColor.color(.bodyText), name: FabricColor.color(.nameText), meta: FabricColor.color(.metaText),
+            link: FabricColor.color(.link), edge: FabricColor.color(.hairline), tile: FabricColor.color(.tileFill),
+            selection: FabricColor.color(.prefsNavSelected), selectedInk: FabricColor.color(.prefsNavSelectedText))
     }
 
-    /// A row of `chips`.
-    init(chips: [SearchQuickFilter]) {
-        chipViews = chips.map(SearchPanelChipView.init)
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchPanelMetrics.chipRowHeight))
-        for chip in chipViews {
-            chip.pressed = { [weak self] in self?.clicked(chip.chip) }
-            addSubview(chip)
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(L10n.searchQuickFiltersLabel())
-    }
-
-    /// Rows are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The row's width with every chip in one line.
-    var neededWidth: CGFloat {
-        chipViews.reduce(12) { $0 + $1.fittingWidth + 8 } - 8 + 12
-    }
-
-    /// The chips' frames in a row `width` wide: in one line where they fit, else wrapped onto the next line, 8 pt apart.
-    func chipFrames(width: CGFloat) -> [CGRect] {
-        var frames: [CGRect] = []
-        var x: CGFloat = 12
-        var y: CGFloat = 8
-        for chip in chipViews {
-            let chipWidth = chip.fittingWidth
-            if x > 12, x + chipWidth > width - 12 {
-                x = 12
-                y += 28 + 8
-            }
-            frames.append(CGRect(x: x, y: y, width: chipWidth, height: 28))
-            x += chipWidth + 8
-        }
-        return frames
-    }
-
-    /// The row's height in a row `width` wide: its lines of chips and 8 pt above and below.
-    func height(forWidth width: CGFloat) -> CGFloat {
-        (chipFrames(width: width).last?.maxY ?? 28) + 8
-    }
-
-    /// Places the chips.
-    override package func layout() {
-        super.layout()
-        for (chip, frame) in zip(chipViews, chipFrames(width: bounds.width)) {
-            chip.frame = frame
-        }
+    /// Attaches the localized quick-filter names and symbols to the catalogue chip row.
+    static func chips(_ filters: [SearchQuickFilter]) -> SearchSuggestionChipRow<SearchQuickFilter> {
+        SearchSuggestionChipRow(
+            chips: filters.map { filter in
+                SearchSuggestionChip(
+                    filter, title: SearchPanelWords.chip(filter), image: FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: filter), 12)),
+                    font: FabricFont.SearchPopover.chip, symbolOnly: filter == .more, palette: palette)
+            },
+            accessibilityLabel: L10n.searchQuickFiltersLabel())
     }
 }
 
-/// One quick-filter chip as Slack draws it (`search/008`): 28 pt tall, a 12 pt symbol, 6 pt, the words in 12.5 pt
-/// regular, on a 1 pt `hairline` outline, radius 6; "More" is a 28 pt square with `plus`. The keyboard's chip is the
-/// selected bar's blue with white ink.
-package final class SearchPanelChipView: NSView {
-    /// The chip.
-    package let chip: SearchQuickFilter
-    /// The symbol.
-    private let glyph = DecorativeImageView()
-    /// The words.
-    private let words = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard))
-    /// Called when clicked.
-    var pressed: () -> Void = {}
-    /// Whether the keyboard is on it.
-    var selected = false {
-        didSet { refreshColours() }
-    }
+/// The typed quick-filter row the search panel reuses across result updates.
+package typealias SearchPanelChipRow = SearchSuggestionChipRow<SearchQuickFilter>
 
-    /// The chip of `chip`.
-    init(_ chip: SearchQuickFilter) {
-        self.chip = chip
-        super.init(frame: CGRect(x: 0, y: 0, width: 28, height: 28))
-        wantsLayer = true
-        layer?.cornerRadius = 6
-        layer?.borderWidth = 1
-        glyph.image = FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: chip), 12))
-        words.stringValue = SearchPanelWords.chip(chip)
-        words.isHidden = chip == .more
-        addSubview(glyph)
-        addSubview(words)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-        setAccessibilityLabel(chip == .more ? L10n.searchQuickMore() : SearchPanelWords.chip(chip))
-        toolTip = chip == .more ? L10n.searchQuickMore() : nil
-        refreshColours()
-    }
-
-    /// Chips are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The width the chip needs.
-    var fittingWidth: CGFloat {
-        guard chip != .more else {
-            return 28
-        }
-        words.sizeToFit()
-        return 10 + 14 + 6 + ceil(words.frame.width) + 10
-    }
-
-    /// Places the symbol and the words.
-    override package func layout() {
-        super.layout()
-        if chip == .more {
-            glyph.frame = CGRect(x: 7, y: 7, width: 14, height: 14)
-            return
-        }
-        glyph.frame = CGRect(x: 10, y: 7, width: 14, height: 14)
-        words.sizeToFit()
-        words.frame = CGRect(x: 30, y: ((bounds.height - words.frame.height) / 2).rounded(), width: words.frame.width, height: words.frame.height)
-    }
-
-    /// The outline, fill and ink.
-    private func refreshColours() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.borderColor = selected ? CGColor.clear : FabricColor.color(.hairline).cgColor
-            layer?.backgroundColor = selected ? FabricColor.color(.prefsNavSelected).cgColor : CGColor.clear
-            let ink = selected ? FabricColor.color(.prefsNavSelectedText) : FabricColor.color(.bodyText)
-            glyph.contentTintColor = ink
-            words.textColor = ink
-        }
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshColours()
-    }
-
-    /// The words and the symbol are the chip's, not targets of their own.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        super.hitTest(point) == nil ? nil : self
-    }
-
-    /// A click writes the chip's clause.
-    override package func mouseDown(with event: NSEvent) {
-        pressed()
-    }
-
-    /// An Accessibility press acts as a click does.
-    override package func accessibilityPerformPress() -> Bool {
-        pressed()
-        return true
-    }
-}
-
-/// A section header: 12 pt Semibold `metaText`, 24 pt tall; Recent Searches has "Clear" trailing in 12 pt Semibold `link`.
-package final class SearchPanelHeaderView: NSView {
-    /// The header.
+/// Supplies a localized section to the catalogue heading.
+package final class SearchPanelHeaderView: SearchSuggestionHeader {
+    /// The identity used to retain the heading while results change.
     package let header: SearchPanelHeader
-    /// The title.
-    private let title = searchLabel(FabricFont.font(size: 12, weight: .semibold, design: .standard))
-    /// "Clear", for Recent Searches.
-    package let clearLink: SearchPanelLinkView?
-    /// Called when Clear is clicked.
-    var clear: () -> Void = {}
 
-    /// The header of `header`.
+    /// Resolves the visible title and the optional clear action.
     init(_ header: SearchPanelHeader) {
         self.header = header
-        clearLink = header == .recentSearches ? SearchPanelLinkView(title: L10n.searchClearRecentSearches()) : nil
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchPanelMetrics.headerHeight))
-        title.stringValue = SearchPanelWords.header(header)
-        addSubview(title)
-        if let clearLink {
-            clearLink.pressed = { [weak self] in self?.clear() }
-            addSubview(clearLink)
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(title.stringValue)
-        refreshColours()
+        super.init(
+            title: SearchPanelWords.header(header),
+            actionTitle: header == .recentSearches ? L10n.searchClearRecentSearches() : nil,
+            font: FabricFont.SearchPopover.header, palette: SearchSuggestionStyle.palette)
     }
 
-    /// Headers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Places the title and Clear.
-    override package func layout() {
-        super.layout()
-        title.frame = CGRect(x: 12, y: 5, width: max(bounds.width / 2, 0), height: 16)
-        if let clearLink {
-            let size = clearLink.fittingSize
-            clearLink.frame = CGRect(x: bounds.width - 12 - size.width, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
-        }
-    }
-
-    /// The title's ink.
-    private func refreshColours() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            title.textColor = FabricColor.color(.metaText)
-        }
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshColours()
-    }
+    /// Headings are built in code.
+    package required init?(coder: NSCoder) { nil }
 }
 
-/// A link of the panel ("Clear"): 12 pt Semibold `link`, a plain view, so the first click that only brings Fabric
-/// forward never clears anything.
-package final class SearchPanelLinkView: NSView {
-    /// The words.
-    private let words = searchLabel(FabricFont.font(size: 12, weight: .semibold, design: .standard))
-    /// Called when clicked.
-    var pressed: () -> Void = {}
-
-    /// A link reading `title`.
-    init(title: String) {
-        super.init(frame: .zero)
-        words.stringValue = title
-        addSubview(words)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.link)
-        setAccessibilityLabel(title)
-        refreshColours()
-    }
-
-    /// Links are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The words' size.
-    override package var fittingSize: NSSize {
-        words.sizeToFit()
-        return words.frame.size
-    }
-
-    /// Places the words.
-    override package func layout() {
-        super.layout()
-        words.frame = bounds
-    }
-
-    /// The link's ink.
-    private func refreshColours() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            words.textColor = FabricColor.color(.link)
-        }
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshColours()
-    }
-
-    /// The words are the link's.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        super.hitTest(point) == nil ? nil : self
-    }
-
-    /// The hand over the link.
-    override package func resetCursorRects() {
-        addCursorRect(bounds, cursor: .pointingHand)
-    }
-
-    /// A click acts.
-    override package func mouseDown(with event: NSEvent) {
-        pressed()
-    }
-
-    /// An Accessibility press acts as a click does.
-    override package func accessibilityPerformPress() -> Bool {
-        pressed()
-        return true
-    }
-}
-
-/// A one-line notice (S7, S8, S9): `exclamationmark.circle` and the sentence in `metaText`, never selectable.
-package final class SearchPanelNoticeView: NSView {
-    /// The notice.
+/// Supplies a localized notice to the catalogue line.
+package final class SearchPanelNoticeView: SearchSuggestionNotice {
+    /// The identity used to retain the notice while results change.
     package let notice: SearchPanelNotice
-    /// The symbol.
-    private let glyph = DecorativeImageView()
-    /// The sentence.
-    package let words = searchLabel(FabricFont.font(size: 13.5, weight: .regular, design: .standard))
 
-    /// The view of `notice`.
+    /// Resolves the copy and the notice symbol.
     init(_ notice: SearchPanelNotice) {
         self.notice = notice
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchPanelMetrics.rowHeight))
-        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkCircle, 13))
-        words.stringValue = SearchPanelWords.notice(notice)
-        addSubview(glyph)
-        addSubview(words)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(words.stringValue)
-        refreshColours()
+        super.init(
+            title: SearchPanelWords.notice(notice), image: FabricSymbol.image(SymbolUse(.exclamationmarkCircle, 13)),
+            font: FabricFont.SearchPopover.title, palette: SearchSuggestionStyle.palette)
     }
 
-    /// Notices are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Places the symbol and the sentence.
-    override package func layout() {
-        super.layout()
-        glyph.frame = CGRect(x: 14, y: bounds.height / 2 - 8, width: 16, height: 16)
-        words.frame = CGRect(x: 42, y: bounds.height / 2 - 9, width: max(bounds.width - 54, 0), height: 18)
-    }
-
-    /// The ink.
-    private func refreshColours() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            glyph.contentTintColor = FabricColor.color(.metaText)
-            words.textColor = FabricColor.color(.metaText)
-        }
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshColours()
-    }
+    /// Notices are built in code.
+    package required init?(coder: NSCoder) { nil }
 }
 
-/// The key-hint footer, 28 pt: `↑` `↓` "Select", `↩` "Open", `⇥` "Complete", each key a 16 pt `tileFill` keycap with 11
-/// pt Semibold `metaText`, the words 11.5 pt `metaText`, over a `hairline` rule.
-package final class SearchPanelFooterView: NSView {
-    /// The keycaps and words, in order.
-    private var parts: [(caps: [NSTextField], words: NSTextField)] = []
-    /// The rule along the top.
-    private let rule = NSView()
-
-    /// A footer.
-    init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: SearchSuggestionsSurface.footerHeight))
-        wantsLayer = true
-        rule.wantsLayer = true
-        addSubview(rule)
-        let hints: [([String], String)] = [(["↑", "↓"], L10n.searchHintSelect()), (["↩"], L10n.searchHintOpen()), (["⇥"], L10n.searchHintComplete())]
-        for (keys, text) in hints {
-            let caps = keys.map { key -> NSTextField in
-                let cap = searchLabel(FabricFont.font(size: 11, weight: .semibold, design: .standard))
-                cap.stringValue = key
-                cap.alignment = .center
-                cap.wantsLayer = true
-                cap.layer?.cornerRadius = 4
-                addSubview(cap)
-                return cap
-            }
-            let words = searchLabel(FabricFont.font(size: 11.5, weight: .regular, design: .standard))
-            words.stringValue = text
-            addSubview(words)
-            parts.append((caps, words))
-        }
-        setAccessibilityElement(false)
-        refreshColours()
-    }
-
-    /// Footers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The hints' words, in order (tests).
-    package var hints: [String] {
-        parts.map { ($0.caps.map(\.stringValue) + [$0.words.stringValue]).joined(separator: " ") }
-    }
-
-    /// Places the keycaps and words.
-    override package func layout() {
-        super.layout()
-        rule.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 1)
-        var x: CGFloat = 12
-        let y = (bounds.height - 16) / 2
-        for (caps, words) in parts {
-            for cap in caps {
-                cap.frame = CGRect(x: x, y: y, width: 16, height: 16)
-                x += 16 + 3
-            }
-            x += 3
-            words.sizeToFit()
-            words.frame = CGRect(x: x, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
-            x += words.frame.width + 14
-        }
-    }
-
-    /// The keycaps', words' and rule's colours.
-    private func refreshColours() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            rule.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
-            for (caps, words) in parts {
-                for cap in caps {
-                    cap.layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
-                    cap.textColor = FabricColor.color(.metaText)
-                }
-                words.textColor = FabricColor.color(.metaText)
-            }
-        }
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshColours()
-    }
-}
-
-/// One selectable row of the new panel: a symbol, a 20 pt avatar or a glyph on a 20 pt tile, the words, and what trails
-/// them (a clause, a user ID, a time, or the selected recent search's `xmark`); a message row is 52 pt with a 28 pt
-/// avatar, the name in Bold, the context and time in `metaText`, and one line of body with its matches marked.
-package final class SearchPanelRowView: NSView {
-    /// Where a person's photo comes from (the sidebar's source), so a conversation shows the photo the sidebar shows.
+/// Projects a search result into the library's selectable suggestion.
+package final class SearchPanelRowView: SearchSuggestionRow {
+    /// The sidebar photo source.
     private weak var avatars: (any RoomAvatarImages)?
-    /// The row.
+    /// The result this row represents.
     package private(set) var row: SearchPanelRow
-    /// How many times the row's parts were set (tests: a row that stays the same is not drawn again).
+    /// Counts updates while a result is reused.
     package private(set) var configurationCount = 0
-    /// Names a value as the panel draws it.
+    /// Names a value offer.
     private let label: (SearchValueOffer) -> String
-    /// The readable query (the row retains its original query for actions).
+    /// Resolves saved queries into display names.
     private let displayQuery: (String) -> String
-    /// The sidebar's facts for the room in a query row.
+    /// Looks up the room named in a query.
     private let queryConversation: (String) -> SearchConversation?
-    /// The glyph drawn for a named room.
+    /// The glyph for a named room.
     package private(set) var conversationGlyph: SymbolName?
     /// The picture drawn for a direct conversation.
     package var conversationAvatar: AvatarContent? { showsAvatar ? avatar.content : nil }
-    /// The tile behind a glyph.
-    private let tile = NSView()
-    /// The glyph or symbol.
-    private let glyph = DecorativeImageView()
-    /// A person's or space's avatar.
+    /// The app's room and person picture adapter.
     private let avatar: AvatarView
-    /// A message's card: Slack's bordered, rounded rectangle around each recent message (`search/008`).
-    package let card = NSView()
-    /// The words.
-    package let words = searchLabel(FabricFont.font(size: 13.5, weight: .regular, design: .standard))
-    /// What trails the words: a clause, a user ID, a context.
-    package let trailing = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
-    /// A message's time.
-    private let time = searchLabel(FabricFont.font(size: 11.5, weight: .regular, design: .standard))
-    /// A message's line of body.
-    package let body = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
-    /// The selected recent search's cross, which removes it.
-    package let remove = SearchPanelCrossView()
-    /// The words before colouring.
-    private var text = NSAttributedString()
-    /// The body before colouring.
-    private var bodyText = NSAttributedString()
-    /// Whether the glyph sits on a tile.
+    /// The resolved leading glyph.
+    private var image: NSImage?
+    /// The title with match ranges applied.
+    private var text = SearchSuggestionStyle.empty
+    /// The message preview with match ranges applied.
+    private var bodyText = SearchSuggestionStyle.empty
+    /// The context, filter clause or person address.
+    private var subtitle = ""
+    /// The preview's displayed timestamp.
+    private var timestamp = ""
+    /// Whether the leading glyph is on a tile.
     private var tiled = false
-    /// Whether the leading part is an avatar.
+    /// Whether the leading part is the supplied portrait.
     private var showsAvatar = false
-    /// Called when the row is clicked.
-    var pressed: () -> Void = {}
-    /// Called when the cross is clicked.
-    var removePressed: () -> Void = {} {
-        didSet {
-            remove.pressed = removePressed
-        }
-    }
-    /// Whether the row is selected.
-    package var selected = false {
-        didSet {
-            remove.isHidden = !(selected && isRecentSearch)
-            refreshColours()
-        }
-    }
 
-    /// The row of `row`, values named by `label`.
+    /// Binds row identity and presentation inputs.
     init(
         _ row: SearchPanelRow, label: @escaping (SearchValueOffer) -> String, avatars: (any RoomAvatarImages)? = nil,
         displayQuery: @escaping (String) -> String = { SearchConversationQuery($0, conversation: { _ in nil }).shown },
@@ -859,33 +445,17 @@ package final class SearchPanelRowView: NSView {
         self.displayQuery = displayQuery
         self.queryConversation = queryConversation
         let isMessage = if case .message = row { true } else { false }
-        avatar = AvatarView(side: isMessage ? 32 : 20, surface: .card)
-        super.init(frame: CGRect(x: 0, y: 0, width: SearchPanelMetrics.minimumWidth, height: isMessage ? SearchPanelMetrics.messageRowHeight : SearchPanelMetrics.rowHeight))
-        wantsLayer = true
-        tile.wantsLayer = true
-        tile.layer?.cornerRadius = 5
-        remove.image = FabricSymbol.image(SymbolUse(.xmark, 12))
-        remove.isHidden = true
-        remove.setAccessibilityElement(true)
-        remove.setVoiceOverRole(.button)
-        remove.setVoiceOverLabel(L10n.searchRemoveRecentSearch())
-        card.wantsLayer = true
-        card.layer?.cornerRadius = 8
-        card.layer?.cornerCurve = .continuous
-        card.layer?.borderWidth = 1
-        card.isHidden = !isMessage
-        for view in [card, tile, avatar, glyph, words, trailing, time, body, remove] as [NSView] {
-            addSubview(view)
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
+        let portrait = AvatarView(side: isMessage ? SearchSuggestionRow.messagePortraitSide : SearchSuggestionRow.leadingSide, surface: .card)
+        avatar = portrait
+        super.init(
+            message: isMessage, portrait: portrait, removeImage: FabricSymbol.image(SymbolUse(.xmark, 12)), removeTitle: L10n.searchRemoveRecentSearch(),
+            titleFont: FabricFont.SearchPopover.title, subtitleFont: FabricFont.SearchPopover.subtitle,
+            timeFont: FabricFont.SearchPopover.time, bodyFont: FabricFont.SearchPopover.body, palette: SearchSuggestionStyle.palette)
         apply()
     }
 
-    /// Rows are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
+    /// Rows are built in code.
+    package required init?(coder: NSCoder) { nil }
 
     /// What keeps a row's view while the text changes: the conversation, the person, the message, the recent search; the
     /// search-for row is one row whatever the text. A message keeps its own key, so a view's height never changes kind.
@@ -945,20 +515,22 @@ package final class SearchPanelRowView: NSView {
         tiled = false
         showsAvatar = false
         conversationGlyph = nil
-        glyph.image = nil
-        text = NSAttributedString()
-        bodyText = NSAttributedString()
-        trailing.stringValue = ""
-        time.stringValue = ""
+        image = nil
+        text = SearchSuggestionStyle.empty
+        bodyText = SearchSuggestionStyle.empty
+        subtitle = ""
+        timestamp = ""
         configure(label: label)
-        tile.isHidden = !tiled
-        avatar.isHidden = !showsAvatar
-        glyph.isHidden = showsAvatar
-        remove.isHidden = !(selected && isRecentSearch)
-        setAccessibilityRoleDescription(SearchPanelWords.kind(of: row))
-        setAccessibilityLabel(SearchPanelWords.spoken(row, label: label, displayQuery: displayQuery))
-        refreshColours()
-        needsLayout = true
+        let inlineSubtitle: Bool
+        switch row {
+        case .person, .value(_, .person): inlineSubtitle = true
+        default: inlineSubtitle = false
+        }
+        show(
+            title: text, subtitle: subtitle, timestamp: timestamp, excerpt: bodyText, symbol: image, tiled: tiled,
+            showsPortrait: showsAvatar, inlineSubtitle: inlineSubtitle, removable: isRecentSearch,
+            accessibilityKind: SearchPanelWords.kind(of: row),
+            accessibilityTitle: SearchPanelWords.spoken(row, label: label, displayQuery: displayQuery))
     }
 
     /// Whether the row is a recent search.
@@ -968,14 +540,14 @@ package final class SearchPanelRowView: NSView {
 
     /// The row's parts.
     private func configure(label: (SearchValueOffer) -> String) {
-        let regular = FabricFont.font(size: 13.5, weight: .regular, design: .standard)
-        let semibold = FabricFont.font(size: 13.5, weight: .semibold, design: .standard)
+        let regular = FabricFont.SearchPopover.title
+        let semibold = FabricFont.SearchPopover.highlight
         func plain(_ string: String) -> NSAttributedString {
-            NSAttributedString(string: string, attributes: [.font: regular])
+            SearchSuggestionStyle.text(string, font: regular)
         }
         switch row {
         case .recentSearch(let query):
-            glyph.image = FabricSymbol.image(SymbolUse(.clock, 13))
+            image = FabricSymbol.image(SymbolUse(.clock, 13))
             if let room = queryConversation(query) { conversationLead(room) }
             text = plain(displayQuery(query))
         case .recentConversation(let conversation):
@@ -986,16 +558,16 @@ package final class SearchPanelRowView: NSView {
             text = SearchMarking.conversationName(
                 conversation, query: query, attributes: [.font: regular], bold: regular, addressColour: FabricColor.color(.metaText))
         case .address(.openLink(let link)):
-            glyph.image = FabricSymbol.image(SymbolUse(.link, 14, .semibold))
+            image = FabricSymbol.image(SymbolUse(.link, 14, .semibold))
             text = plain(SearchWords.goTo(link))
         case .address(.openRoom(let alias)):
-            glyph.image = FabricSymbol.image(SymbolUse(.number, 14, .semibold))
+            image = FabricSymbol.image(SymbolUse(.number, 14, .semibold))
             text = plain(L10n.searchOpenAddress(address: alias.rawValue))
         case .address(.message(let user)):
-            glyph.image = FabricSymbol.image(SymbolUse(.bubbleLeft, 14))
+            image = FabricSymbol.image(SymbolUse(.bubbleLeft, 14))
             text = plain(L10n.searchMessagePerson(user: user.rawValue))
         case .query(let query):
-            glyph.image = FabricSymbol.image(SymbolUse(.magnifyingglass, 14, .semibold))
+            image = FabricSymbol.image(SymbolUse(.magnifyingglass, 14, .semibold))
             if let room = queryConversation(query) { conversationLead(room) }
             let shown = displayQuery(query)
             text = Self.emphasised(L10n.searchForQuery(query: UserText(shown)), part: shown, regular: regular, bold: semibold)
@@ -1003,50 +575,50 @@ package final class SearchPanelRowView: NSView {
             conversationLead(open.conversation.conversation)
             let name = SearchWords.conversationName(open.conversation.conversation)
             text = Self.emphasised(L10n.searchInConversation(conversation: UserText(name)), part: name, regular: regular, bold: semibold)
-            trailing.stringValue = "in:\(name)"
+            subtitle = "in:\(name)"
         case .filter(let offer):
             switch offer {
             case .from(let person):
-                glyph.image = FabricSymbol.image(SymbolUse(.personFill, 13))
+                image = FabricSymbol.image(SymbolUse(.personFill, 13))
                 text = plain(L10n.searchFilterFromPerson(person: UserText(person.name)))
-                trailing.stringValue = offer.clause
+                subtitle = offer.clause
             case .inConversation(let conversation):
                 conversationLead(conversation.conversation)
                 let name = SearchWords.conversationName(conversation.conversation)
                 text = plain(L10n.searchFilterInConversation(conversation: UserText(name)))
-                trailing.stringValue = "in:\(name)"
+                subtitle = "in:\(name)"
             }
         case .person(let person, let query):
             showsAvatar = true
             avatar.show(person: person.user, photo: person.photo, from: avatars)
             text = SearchMarking.marked(person.name, marks: [query], attributes: [.font: semibold], bold: semibold)
-            trailing.stringValue = person.user.rawValue
+            subtitle = person.user.rawValue
         case .message(let preview):
             showsAvatar = true
             if let user = preview.sender.user {
                 avatar.show(person: user, photo: preview.sender.photo, from: avatars)
             }
-            text = NSAttributedString(string: preview.sender.name, attributes: [.font: FabricFont.font(size: 13.5, weight: .bold, design: .standard)])
-            trailing.stringValue = SearchPanelWords.context(preview.context)
-            time.stringValue = preview.time
-            let font = FabricFont.font(size: 13, weight: .regular, design: .standard)
+            text = SearchSuggestionStyle.text(preview.sender.name, font: FabricFont.SearchPopover.sender)
+            subtitle = SearchPanelWords.context(preview.context)
+            timestamp = preview.time
+            let font = FabricFont.SearchPopover.body
             bodyText = SearchMarking.marked(Self.line(of: preview.body, marks: preview.marks), marks: preview.marks, attributes: [.font: font], bold: font)
         case .modifier(let modifier):
-            glyph.image = FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: modifier), 13))
+            image = FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: modifier), 13))
             text = plain(SearchPanelWords.meaning(of: modifier))
-            trailing.stringValue = modifier.syntax
+            subtitle = modifier.syntax
         case .value(let modifier, let offer):
             switch offer {
             case .person(let person):
                 showsAvatar = true
                 avatar.show(person: person.user, photo: person.photo, from: avatars)
-                text = NSAttributedString(string: person.name, attributes: [.font: semibold])
-                trailing.stringValue = person.user.rawValue
+                text = SearchSuggestionStyle.text(person.name, font: semibold)
+                subtitle = person.user.rawValue
             case .conversation(let conversation):
                 conversationLead(conversation.conversation)
                 text = plain(conversation.conversation.name)
             case .me, .date, .fixed:
-                glyph.image = FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: modifier), 13))
+                image = FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: modifier), 13))
                 text = plain(label(offer))
             }
         }
@@ -1059,7 +631,7 @@ package final class SearchPanelRowView: NSView {
             tiled = true
             let symbol: SymbolName = conversation.mark == .privateRoom ? .lock : .number
             conversationGlyph = symbol
-            glyph.image = FabricSymbol.image(SymbolUse(symbol, 11, .semibold))
+            image = FabricSymbol.image(SymbolUse(symbol, 11, .semibold))
         case .person(let user), .group(let user):
             showsAvatar = true
             avatar.show(person: user, photo: conversation.photo, from: avatars)
@@ -1097,122 +669,6 @@ package final class SearchPanelRowView: NSView {
         return "…" + flat[start...]
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Places the parts.
-    override package func layout() {
-        super.layout()
-        if case .message = row {
-            // The card: 12 pt in from the panel's sides, 3 pt from its neighbours; inside it the 32 pt avatar 10 pt in,
-            // the name and its context on the first line with the time at the right, the body's line under them.
-            let box = bounds.insetBy(dx: 12, dy: 3)
-            card.frame = box
-            avatar.frame = CGRect(x: box.minX + 10, y: box.minY + (box.height - 32) / 2, width: 32, height: 32)
-            let x = box.minX + 52
-            time.sizeToFit()
-            let timeWidth = ceil(time.frame.width)
-            time.frame = CGRect(x: box.maxX - 12 - timeWidth, y: box.minY + 10, width: timeWidth, height: 16)
-            words.sizeToFit()
-            let nameWidth = min(ceil(words.frame.width), max(box.maxX - x - timeWidth - 24, 0) / 2)
-            words.frame = CGRect(x: x, y: box.minY + 9, width: nameWidth, height: 18)
-            trailing.frame = CGRect(x: words.frame.maxX + 8, y: box.minY + 11, width: max(time.frame.minX - words.frame.maxX - 16, 0), height: 16)
-            body.frame = CGRect(x: x, y: box.minY + 31, width: max(box.maxX - x - 12, 0), height: 18)
-            return
-        }
-        let centre = bounds.height / 2
-        let lead = CGRect(x: 12, y: centre - 10, width: 20, height: 20)
-        tile.frame = lead
-        avatar.frame = lead
-        glyph.frame = tiled ? lead.insetBy(dx: 3, dy: 3) : lead.insetBy(dx: 1, dy: 1)
-        let x = lead.maxX + 10
-        remove.frame = CGRect(x: bounds.width - 12 - 14, y: centre - 7, width: 14, height: 14)
-        trailing.sizeToFit()
-        let trailingWidth = min(ceil(trailing.frame.width), bounds.width / 3)
-        let end = remove.isHidden ? bounds.width - 12 : remove.frame.minX - 8
-        words.sizeToFit()
-        let wordsWidth = min(ceil(words.frame.width), max(end - x - (trailingWidth > 0 ? trailingWidth + 8 : 0), 0))
-        words.frame = CGRect(x: x, y: centre - 9, width: wordsWidth, height: 18)
-        switch row {
-        case .person, .value(_, .person):
-            trailing.frame = CGRect(x: words.frame.maxX + 8, y: centre - 8, width: max(end - words.frame.maxX - 8, 0), height: 16)
-        default:
-            trailing.alignment = .right
-            trailing.frame = CGRect(x: end - trailingWidth, y: centre - 8, width: trailingWidth, height: 16)
-        }
-    }
-
-    /// The selected bar and the inks; a message's card shows its selection as a `tileFill` card in the usual inks, as
-    /// Slack's cards do under the pointer.
-    private func refreshColours() {
-        if case .message = row {
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                layer?.backgroundColor = CGColor.clear
-                card.layer?.borderColor = FabricColor.color(.hairline).cgColor
-                card.layer?.backgroundColor = selected ? FabricColor.color(.tileFill).cgColor : CGColor.clear
-                words.attributedStringValue = Self.inked(text, FabricColor.color(.nameText), selected: false)
-                body.attributedStringValue = Self.inked(bodyText, FabricColor.color(.bodyText), selected: false)
-                trailing.textColor = FabricColor.color(.metaText)
-                time.textColor = FabricColor.color(.metaText)
-            }
-            return
-        }
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = selected ? FabricColor.color(.prefsNavSelected).cgColor : CGColor.clear
-            tile.layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
-            let ink = selected ? FabricColor.color(.prefsNavSelectedText) : FabricColor.color(.bodyText)
-            let meta = selected ? FabricColor.color(.prefsNavSelectedText) : FabricColor.color(.metaText)
-            glyph.contentTintColor = ink
-            remove.contentTintColor = ink
-            words.attributedStringValue = Self.inked(text, ink, selected: selected)
-            body.attributedStringValue = Self.inked(bodyText, ink, selected: selected)
-            trailing.textColor = meta
-            time.textColor = meta
-        }
-    }
-
-    /// `text` in `ink`, its marks' fill kept unless selected (the selected bar is white on blue), as today's rows draw it.
-    static func inked(_ text: NSAttributedString, _ ink: NSColor, selected: Bool) -> NSAttributedString {
-        let shown = NSMutableAttributedString(attributedString: text)
-        let whole = NSRange(location: 0, length: shown.length)
-        shown.addAttribute(.foregroundColor, value: ink, range: whole)
-        if selected {
-            shown.removeAttribute(.backgroundColor, range: whole)
-        }
-        return shown
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshColours()
-    }
-
-    /// The parts are the row's, except the cross.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        guard let hit = super.hitTest(point) else {
-            return nil
-        }
-        return hit === remove && !remove.isHidden ? remove : self
-    }
-
-    /// A click on the cross removes the recent search; anywhere else acts on the row.
-    override package func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        if !remove.isHidden, remove.frame.insetBy(dx: -4, dy: -4).contains(point) {
-            removePressed()
-        } else {
-            pressed()
-        }
-    }
-
-    /// An Accessibility press acts on the row as a click does.
-    override package func accessibilityPerformPress() -> Bool {
-        pressed()
-        return true
-    }
 }
 
 /// The words of the new panel.
@@ -1395,28 +851,5 @@ package enum SearchPanelWords {
         case .modifier(let modifier): "\(meaning(of: modifier)), \(modifier.syntax)"
         case .value(_, let offer): label(offer)
         }
-    }
-}
-
-/// The selected recent search's cross: an image that VoiceOver presses as a button; a click reaches it through its row,
-/// which takes no first click.
-package final class SearchPanelCrossView: NSImageView {
-    /// Called when pressed.
-    var pressed: () -> Void = {}
-
-    /// The first click that only brings Fabric forward removes nothing.
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-
-    /// A click is its row's, which removes the recent search.
-    override package func mouseDown(with event: NSEvent) {
-        pressed()
-    }
-
-    /// A press removes the recent search.
-    override package func accessibilityPerformPress() -> Bool {
-        pressed()
-        return true
     }
 }

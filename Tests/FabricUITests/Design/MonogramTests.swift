@@ -1,6 +1,6 @@
-import enum FabricComponents.MonogramHue
 import AppKit
 import FabricAPI
+import FabricComponents
 import FabricCore
 import FabricMedia
 import FabricPresentation

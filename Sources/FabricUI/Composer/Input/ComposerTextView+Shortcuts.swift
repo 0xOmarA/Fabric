@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricRichText
 
 /// Markdown shortcuts applied to the storage after a committed insertion (ES 1.7.7): FabricRichText decides, the
@@ -37,7 +38,7 @@ extension ComposerTextView {
         }
         let depth = shortcut.block.isListItem ? (current?.depth ?? 0) : 0
         asUndoGroup {
-            replace(NSRange(location: paragraph.location + shortcut.marker.lowerBound, length: shortcut.marker.count), with: NSAttributedString())
+            replace(NSRange(location: paragraph.location + shortcut.marker.lowerBound, length: shortcut.marker.count), with: ComposerNativeEditor.emptyText())
             setSelectedRange(NSRange(location: paragraph.location, length: 0))
             setBlock(ComposerParagraph(shortcut.block, depth: depth), ofParagraphAt: paragraph.location)
             setSelectedRange(NSRange(location: caret - shortcut.marker.count, length: 0))
@@ -71,8 +72,8 @@ extension ComposerTextView {
         let absolute = { (range: Range<Int>) in NSRange(location: start + range.lowerBound, length: range.count) }
         let content = NSRange(location: start + shortcut.content.lowerBound - shortcut.opening.count, length: shortcut.content.count)
         asUndoGroup {
-            replace(absolute(shortcut.closing), with: NSAttributedString())
-            replace(absolute(shortcut.opening), with: NSAttributedString())
+            replace(absolute(shortcut.closing), with: ComposerNativeEditor.emptyText())
+            replace(absolute(shortcut.opening), with: ComposerNativeEditor.emptyText())
             reformat(content, block: block) { format in
                 var formatted = format
                 switch shortcut.format {

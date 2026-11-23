@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 
 /// Which of 2.9.12's layouts a card sits in, and where.
 nonisolated package struct CardPlacement: Sendable, Hashable {
@@ -101,43 +102,6 @@ nonisolated package enum CardLayout: Sendable, Hashable, CaseIterable {
     case fullScreen
 }
 
-/// A card's four corner radii, by reading direction.
-nonisolated package struct CornerRadii: Sendable, Hashable {
-    /// The top leading corner.
-    package let topLeading: CGFloat
-    /// The top trailing corner.
-    package let topTrailing: CGFloat
-    /// The bottom leading corner.
-    package let bottomLeading: CGFloat
-    /// The bottom trailing corner.
-    package let bottomTrailing: CGFloat
-
-    /// Four radii.
-    package init(topLeading: CGFloat, topTrailing: CGFloat, bottomLeading: CGFloat, bottomTrailing: CGFloat) {
-        self.topLeading = topLeading
-        self.topTrailing = topTrailing
-        self.bottomLeading = bottomLeading
-        self.bottomTrailing = bottomTrailing
-    }
-
-    /// The same radius at every corner.
-    package init(uniform radius: CGFloat) {
-        self.init(topLeading: radius, topTrailing: radius, bottomLeading: radius, bottomTrailing: radius)
-    }
-
-    /// The radii less `amount`, none below 0: the outline of an edge inset by `amount` stays concentric.
-    package func shrunk(by amount: CGFloat) -> CornerRadii {
-        CornerRadii(
-            topLeading: max(0, topLeading - amount), topTrailing: max(0, topTrailing - amount), bottomLeading: max(0, bottomLeading - amount),
-            bottomTrailing: max(0, bottomTrailing - amount))
-    }
-
-    /// Whether every corner has the same radius, which a layer's `cornerRadius` can draw alone.
-    package var isUniform: Bool {
-        topLeading == topTrailing && topLeading == bottomLeading && topLeading == bottomTrailing
-    }
-}
-
 /// The opaque rounded card of DESIGN.md C30 and 2.9.6: `cardBackground`, the container's outer corners in `cardRadius`
 /// through 2.4's corner configuration, separated by its placement's `CardSeparation`: nothing or a leading hairline in
 /// light and `cardRim` in dark inside Slack's container, `cardShadow` or the rim and `cardHighlight` for a card that
@@ -153,9 +117,7 @@ nonisolated package struct CornerRadii: Sendable, Hashable {
 /// card.placement = CardPlacement(layout: .floating)
 /// card.contentView.addSubview(transcript)
 /// ```
-package final class FloatingCardView: NSView {
-    /// The rounded, clipped surface the card's content goes into.
-    package let contentView: NSView
+package final class FloatingCardView: FloatingCardSurface {
     /// The display options the card's own drawing follows (Increase Contrast gives it `cardEdge`).
     package let options: DisplayOptionsSource
     /// The placement, which sets the corners.
@@ -170,57 +132,15 @@ package final class FloatingCardView: NSView {
             needsLayout = true
         }
     }
-    /// The tight shadow, then the soft one (2.6.6 `cardShadow`), behind the surface.
-    private let shadows = [CALayer(), CALayer()]
-    /// The view above the content that draws the separation lines, so the content never covers them (a render draws
-    /// subviews over their superview's own layers).
-    private let overlay = CardEdgeOverlay()
-    /// The dark mode's 1 pt highlight along the top.
-    private let highlight = CALayer()
-    /// Clips the highlight to the card's corners. The edge is not clipped: it lies inside the outline already, and a
-    /// clip would shave its outer half wherever the clip's curve and the edge's differ by a fraction of a pixel.
-    private let highlightClip = CALayer()
-    /// The rim or the Increase Contrast edge, drawn inside the card's outline above its content.
-    private let edge = InsideEdgeLayer()
-    /// The edge-to-edge hairline along the leading edge after another card.
-    private let seam = CALayer()
     /// The display-options registration.
     private var registration: DisplayOptionsRegistration?
-    /// The radii applied last, from the system's effective radii or the placement.
-    package private(set) var appliedRadii = CornerRadii(uniform: 12)
-    /// The separation applied last.
+    /// The last separation from the window's placement and appearance.
     package private(set) var appliedSeparation = CardSeparation.floating
 
-    /// The width of the edge drawn inside the card's outline (the dark rim or the Increase Contrast edge), 0 when none.
-    package var edgeWidth: CGFloat {
-        edge.isHidden ? 0 : edge.lineWidth
-    }
-
-    /// A card following `options`.
+    /// A card following this window's display options.
     package init(options: DisplayOptionsSource, frame: CGRect = .zero) {
         self.options = options
-        contentView = NSView(frame: CGRect(origin: .zero, size: frame.size))
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.masksToBounds = false
-        for shadow in shadows {
-            layer?.addSublayer(shadow)
-        }
-        contentView.wantsLayer = true
-        contentView.autoresizingMask = [.width, .height]
-        contentView.layer?.cornerCurve = .continuous
-        contentView.layer?.masksToBounds = true
-        addSubview(contentView)
-        overlay.wantsLayer = true
-        overlay.autoresizingMask = [.width, .height]
-        addSubview(overlay)
-        for line in [highlight, seam, highlightClip] {
-            line.actions = ["bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "backgroundColor": NSNull()]
-        }
-        highlightClip.addSublayer(highlight)
-        overlay.layer?.addSublayer(highlightClip)
-        overlay.layer?.addSublayer(seam)
-        overlay.layer?.addSublayer(edge)
+        super.init(frame: frame, initialRadii: CardPlacement().radii)
         registration = options.observe { [weak self] _ in
             self?.needsLayout = true
         }
@@ -277,150 +197,33 @@ package final class FloatingCardView: NSView {
         placement.radii
     }
 
-    /// Lays the surface out and applies its corners, colours and separation.
-    override package func layout() {
-        super.layout()
-        contentView.frame = bounds
-        overlay.frame = bounds
-        applyLook()
-    }
-
-    /// An appearance change re-resolves every colour (3.0 `rolesResolveAtDrawTime`).
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
-
-    /// The appearance the card's colours resolve in.
+    /// The current look, with the contrast setting owned by this window.
     package var designAppearance: DesignAppearance {
         DesignAppearance(effectiveAppearance, contrast: options.options.contrast)
     }
 
-    /// Applies 2.9.6: the fill, the corners, and the separation of the appearance.
-    private func applyLook() {
+    /// Resolves the shell variant before painting the shared surface.
+    override package func layout() {
+        super.layout()
         let appearance = designAppearance
-        let radii = resolvedRadii
-        appliedRadii = radii
-        guard let surface = contentView.layer else {
-            return
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
-        surface.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
-        let path = Self.path(in: bounds, radii: radii, flipped: contentView.isFlipped, leftToRight: userInterfaceLayoutDirection == .leftToRight)
-        if radii.isUniform {
-            surface.mask = nil
-            surface.cornerRadius = radii.topLeading
-        } else {
-            surface.cornerRadius = 0
-            let mask = CAShapeLayer()
-            mask.path = path
-            surface.mask = mask
-        }
-        highlightClip.frame = bounds
-        highlightClip.masksToBounds = radii.isUniform
-        highlightClip.cornerRadius = radii.isUniform ? radii.topLeading : 0
-        highlightClip.cornerCurve = .continuous
-        let highlightMask = CAShapeLayer()
-        highlightMask.path = path
-        highlightClip.mask = radii.isUniform ? nil : highlightMask
         let separation = placement.separation(in: appearance)
         appliedSeparation = separation
-        surface.borderWidth = 0
-        let edgeRole: ColourRole? = switch separation {
+        let role: ColourRole? = switch separation {
         case .edge: .cardEdge
         case .floating, .rim, .rimAfterCard: FabricColor.draws(.cardRim, in: appearance) ? .cardRim : nil
         case .none, .leadingHairline: nil
         }
-        let flipped = contentView.isFlipped, leftToRight = userInterfaceLayoutDirection == .leftToRight
-        let openLeading = separation == .rimAfterCard
-        edge.place(in: bounds, width: edgeRole.flatMap { $0.strokeWidth(in: appearance) } ?? 0, colour: edgeRole.map { FabricColor.resolved($0, in: appearance).color.cgColor }) { inset, half in
-            if openLeading {
-                return Self.path(in: inset, radii: radii.shrunk(by: half), flipped: flipped, leftToRight: leftToRight, openLeading: half)
-            }
-            return radii.isUniform
-                ? Shapes.continuousRoundedRect(inset, radius: max(0, radii.topLeading - half))
-                : Self.path(in: inset, radii: radii.shrunk(by: half), flipped: flipped, leftToRight: leftToRight)
-        }
-        if separation == .leadingHairline {
-            seam.isHidden = false
-            seam.backgroundColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
-            seam.frame = CGRect(x: leftToRight ? 0 : bounds.width - 1, y: 0, width: 1, height: bounds.height)
-        } else {
-            seam.isHidden = true
-        }
-        if separation == .floating, FabricColor.draws(.cardHighlight, in: appearance) {
-            highlight.isHidden = false
-            highlight.backgroundColor = FabricColor.resolved(.cardHighlight, in: appearance).color.cgColor
-            highlight.frame = CGRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1)
-        } else {
-            highlight.isHidden = true
-        }
-        let shadowValues = separation == .floating ? CardShadow.shadows(in: appearance) : []
-        for (index, shadow) in shadows.enumerated() {
-            guard index < shadowValues.count else {
-                shadow.isHidden = true
-                continue
-            }
-            let value = shadowValues[index]
-            shadow.isHidden = false
-            shadow.frame = bounds
-            shadow.shadowPath = path
-            shadow.shadowColor = value.colour.withAlpha(1).color.cgColor
-            shadow.shadowOpacity = Float(value.colour.alpha)
-            shadow.shadowRadius = value.blur / 2
-            shadow.shadowOffset = CGSize(width: 0, height: isFlipped ? value.offsetY : -value.offsetY)
-        }
-    }
-
-    /// The card's outline with `radii` without its leading side: from the leading end of the top edge, `overshoot`
-    /// past it so the line reaches the card's edge, round the trailing corners to the same point of the bottom edge.
-    nonisolated package static func path(in rect: CGRect, radii: CornerRadii, flipped: Bool, leftToRight: Bool, openLeading overshoot: CGFloat) -> CGPath {
-        let right = leftToRight ? (top: radii.topTrailing, bottom: radii.bottomTrailing) : (top: radii.topLeading, bottom: radii.bottomLeading)
-        let left = leftToRight ? (top: radii.topLeading, bottom: radii.bottomLeading) : (top: radii.topTrailing, bottom: radii.bottomTrailing)
-        let topY = flipped ? rect.minY : rect.maxY, bottomY = flipped ? rect.maxY : rect.minY
-        let path = CGMutablePath()
-        if leftToRight {
-            path.move(to: CGPoint(x: rect.minX - overshoot, y: topY))
-            path.addArc(tangent1End: CGPoint(x: rect.maxX, y: topY), tangent2End: CGPoint(x: rect.maxX, y: bottomY), radius: right.top)
-            path.addArc(tangent1End: CGPoint(x: rect.maxX, y: bottomY), tangent2End: CGPoint(x: rect.minX, y: bottomY), radius: right.bottom)
-            path.addLine(to: CGPoint(x: rect.minX - overshoot, y: bottomY))
-        } else {
-            path.move(to: CGPoint(x: rect.maxX + overshoot, y: topY))
-            path.addArc(tangent1End: CGPoint(x: rect.minX, y: topY), tangent2End: CGPoint(x: rect.minX, y: bottomY), radius: left.top)
-            path.addArc(tangent1End: CGPoint(x: rect.minX, y: bottomY), tangent2End: CGPoint(x: rect.maxX, y: bottomY), radius: left.bottom)
-            path.addLine(to: CGPoint(x: rect.maxX + overshoot, y: bottomY))
-        }
-        return path
-    }
-
-    /// The card's outline with `radii`, in a space that is flipped (top-left) or not, mirrored right to left.
-    nonisolated package static func path(in rect: CGRect, radii: CornerRadii, flipped: Bool, leftToRight: Bool = true) -> CGPath {
-        let left = leftToRight ? (top: radii.topLeading, bottom: radii.bottomLeading) : (top: radii.topTrailing, bottom: radii.bottomTrailing)
-        let right = leftToRight ? (top: radii.topTrailing, bottom: radii.bottomTrailing) : (top: radii.topLeading, bottom: radii.bottomLeading)
-        let topY = flipped ? rect.minY : rect.maxY, bottomY = flipped ? rect.maxY : rect.minY
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: rect.minX + left.bottom, y: bottomY))
-        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: bottomY), tangent2End: CGPoint(x: rect.maxX, y: topY), radius: right.bottom)
-        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: topY), tangent2End: CGPoint(x: rect.minX, y: topY), radius: right.top)
-        path.addArc(tangent1End: CGPoint(x: rect.minX, y: topY), tangent2End: CGPoint(x: rect.minX, y: bottomY), radius: left.top)
-        path.addArc(tangent1End: CGPoint(x: rect.minX, y: bottomY), tangent2End: CGPoint(x: rect.maxX, y: bottomY), radius: left.bottom)
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// The card's top view, holding its rim, edge, highlight and seam above whatever the card's content draws. It takes no
-/// clicks and is not an accessibility element.
-package final class CardEdgeOverlay: NSView {
-    /// Clicks pass through to the content.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    /// Not an element.
-    override package func isAccessibilityElement() -> Bool {
-        false
+        let seam = separation == .leadingHairline ? FabricColor.resolved(.hairline, in: appearance).color.cgColor : nil
+        let highlight = separation == .floating && FabricColor.draws(.cardHighlight, in: appearance)
+            ? FabricColor.resolved(.cardHighlight, in: appearance).color.cgColor : nil
+        let shadows = separation == .floating ? CardShadow.shadows(in: appearance).map { value in
+            FloatingCardShadow(
+                colour: value.colour.withAlpha(1).color.cgColor, opacity: Float(value.colour.alpha), radius: value.blur / 2, offsetY: value.offsetY)
+        } : []
+        applyPaint(FloatingCardPaint(
+            fill: FabricColor.resolved(.cardBackground, in: appearance).color.cgColor, radii: resolvedRadii,
+            edge: role.map { FabricColor.resolved($0, in: appearance).color.cgColor },
+            edgeWidth: role.flatMap { $0.strokeWidth(in: appearance) } ?? 0, openLeadingEdge: separation == .rimAfterCard,
+            seam: seam, highlight: highlight, lineWidth: ShellCardMetrics.overlayLineWidth, shadows: shadows))
     }
 }

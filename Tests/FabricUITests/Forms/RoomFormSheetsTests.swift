@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricProtocol
 import FabricSync
@@ -39,6 +40,60 @@ struct RoomFormSheetsTests {
         #expect(CreateRoomSheetController.preselectedRule(context: inSpace, offer: offered) == .restricted)
         #expect(withoutRestricted == [.invite, .public])
         #expect(CreateRoomSheetController.preselectedRule(context: inSpace, offer: .plainRoomsOnly) == .invite)
+    }
+
+    /// The advertised default controls the visible rules and the native menu selects a joined space by identity.
+    @Test func creationShowsAdvertisedJoinRulesAndUsesTheChosenSpace() throws {
+        // Arrange
+        let west = ScopeSpace(id: try RoomId("!west:example.org"), name: Self.space.name)
+        let context = NewRoomContext(joinedSpaces: [Self.space, west])
+        let facts = { (version: String) throws -> RoomCreationVersions in
+            let json = #"{"capabilities":{"m.room_versions":{"default":"\#(version)","available":{"6":"stable","10":"stable"}}}}"#
+            let document = try JSONDocument.parse(Array(json.utf8))
+            return RoomCreationVersions(capabilities: .known(try ServerCapabilities(json: document.root)))
+        }
+        let advertised = Knowledge.known(SupportedVersions(versions: ["v1.3"]))
+        let modern = try RoomCreationOffer(facts("10")).withAdvertisedRules(advertised)
+        let old = try RoomCreationOffer(facts("6")).withAdvertisedRules(advertised)
+        let custom = try RoomCreationOffer(facts("org.example.custom")).withAdvertisedRules(advertised)
+        let unspecified = RoomCreationOffer(RoomCreationVersions(capabilities: .confirmedAbsent)).withAdvertisedRules(advertised)
+        let olderAPI = try RoomCreationOffer(facts("10")).withAdvertisedRules(.known(SupportedVersions(versions: ["v1.2"])))
+        let model = CreateRoomModel(creator: ScriptedRoomGateways(), offer: modern, time: ManualTimeSource().timeSource)
+        let sheet = CreateRoomSheetController(model: model, context: context)
+        let window = NSWindow(contentViewController: sheet)
+        defer { window.close() }
+        var menu: NSMenu?
+        sheet.showSpaceMenu = { offered, _ in menu = offered }
+
+        // Act
+        sheet.next()
+        let list = try #require(Self.views(of: FormChoiceList.self, in: sheet.view).first)
+        let rows = list.rows
+        let combined = try #require(rows.first { $0.label.stringValue == "People in a space or who ask to join" })
+        combined.radio.performClick(nil)
+        sheet.next()
+        let refused = Self.words(in: sheet.view)
+        let add = try #require(Self.views(of: NSButton.self, in: sheet.view).first { $0.toolTip == FormsCopy.addAllowedSpace })
+        add.performClick(nil)
+        let lastItem = menu?.items.last
+        let item = try #require(lastItem)
+        let action = try #require(item.action)
+        let selected = NSApplication.shared.sendAction(action, to: item.target, from: item)
+        sheet.next()
+        let fields = CreateRoomSheetController.fields(of: sheet.draft, context: sheet.context)
+
+        // Assert
+        #expect(CreateRoomSheetController.rules(context: context, offer: modern) == [.invite, .restricted, .knock, .knockRestricted, .public])
+        let limitedRules = [old, custom, unspecified].map { CreateRoomSheetController.rules(context: context, offer: $0) }
+        #expect(limitedRules == Array(repeating: [.invite, .public], count: 3))
+        #expect(CreateRoomSheetController.rules(context: context, offer: olderAPI) == [.invite, .restricted, .knock, .public])
+        #expect(CreateRoomSheetController.rules(context: NewRoomContext(), offer: modern) == [.invite, .knock, .public])
+        #expect(rows.count == 5 && refused.contains(FormsCopy.requestsLine))
+        #expect(refused.contains("Choose at least one space whose members can join."))
+        let offeredSpaceIDs = menu?.items.compactMap { $0.representedObject as? String }
+        #expect(offeredSpaceIDs == [Self.space.id.rawValue, west.id.rawValue])
+        #expect(selected && sheet.stepShown == 3)
+        #expect(fields.joining == .spaceMembers([west.id], mayRequest: true) && fields.place == .standalone)
     }
 
     /// What the sheet sends (3.17.2): Anyone makes a public room whose address is the name's letters and digits joined

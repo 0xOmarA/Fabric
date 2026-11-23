@@ -34,6 +34,10 @@ nonisolated package struct SearchPanelQueryReader: SearchTextReader {
             case .filter(.inConversation(.roomID(let id))) = clause.body, (try? RoomId(id)) != nil
         {
             place = .words
+        } else if let clause = atCaret, caret == clause.span.end,
+            case .filter(.date(_, let date)) = clause.body, date.interval == nil, let value = offers.values?.typed
+        {
+            place = .unreadableDate(value.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”")))
         } else {
             place = Self.place(offers: offers, clause: atCaret)
         }

@@ -27,7 +27,7 @@ struct SearchHeaderPointerWindowTests {
         await open.scene.settle { page.cards.count == 4 }
         let card = try #require(page.cards.first { $0.result.record.room == other })
         await open.scene.settled { page.choose(card.result.record.event) }
-        await open.scene.settle { open.session.shownRoom == other }
+        await open.scene.settle { open.session.shownRoom == other && !controller.paneCurtainShows }
         window.layoutIfNeeded()
         let controls: [NSView] = [page.categoryPicker] + page.chips
         let close = search.besideClose.button

@@ -546,8 +546,10 @@ struct SealedPageLayerTests {
 
     /// DC 2.8.12, counted cost. A commit seals one page per WAL frame written and makes one write per SQLite write; a
     /// checkpoint opens each frame once and seals each page it writes once; a cold read opens one page per page read
-    /// from disk with one read below; a warm re-read opens none. Fails on a later change that reads or seals more
-    /// per page.
+    /// from disk with one read below, and so does a warm re-read for every page it reads again. How many pages a warm
+    /// re-read reads again is the choice of the system SQLite's page cache, which gives pages back under memory
+    /// pressure, so this test does not count them: that count differed between runs of the same code.
+    /// Fails on a later change that reads or seals more per page.
     @Test func eachPageCostsOneSealOrOneOpen() throws {
         // Arrange
         let files = try SealedSearchFolder.make("cost")
@@ -588,8 +590,7 @@ struct SealedPageLayerTests {
         #expect(checkpoint.0.pagesOpened - beforeCheckpoint.0.pagesOpened == pagesWritten)
         #expect(cold.pagesOpened - beforeCold.pagesOpened > 0)
         #expect(cold.pagesOpened - beforeCold.pagesOpened == cold.baseReads - beforeCold.baseReads)
-        #expect(warm.pagesOpened == cold.pagesOpened)
-        #expect(warm.baseReads == cold.baseReads)
+        #expect(warm.pagesOpened - cold.pagesOpened == warm.baseReads - cold.baseReads)
         reader.close()
         writer.close()
     }

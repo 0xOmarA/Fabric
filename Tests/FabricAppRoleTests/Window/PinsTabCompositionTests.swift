@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStore
@@ -192,6 +193,49 @@ struct PinsTabCompositionTests {
         #expect(onTheField)
         #expect(count == 0)
         #expect(tabTitle == L10n.headerTabPins())
+    }
+
+    /// A failed refresh leaves the same cards visible and offers Retry even when the last good list was empty.
+    @Test(arguments: [false, true])
+    func failedRefreshKeepsPinsAndOffersRetry(hasPin: Bool) async throws {
+        // Arrange
+        let ids = hasPin ? #"["$a:fabric.test"]"# : "[]"
+        let open = try await Self.launch(state: [Self.moderator, Self.pins(ids)])
+        await open.waitUntilOwned()
+        try Self.press(L10n.headerTabPins(), in: open.window)
+        await open.scene.settle {
+            guard let tab = open.window.pinsTab, let output = tab.model.content.output else { return false }
+            return !tab.showsNothingYet && tab.shownCards.count == output.count && output.count == (hasPin ? 1 : 0)
+        }
+        let tab = try #require(open.window.pinsTab)
+        let output = try #require(tab.model.content.output)
+        let pane = try #require(tab.view as? PinnedMessagesPane)
+        pane.layoutSubtreeIfNeeded()
+        let before = tab.shownCards.first
+        let origin = pane.scroll.contentView.bounds.origin
+
+        // Act
+        tab.applyReadState(.failedKeeping(output, .busy))
+        pane.layoutSubtreeIfNeeded()
+        let cardKept = tab.shownCards.first === before && before?.isHiddenOrHasHiddenAncestor != true
+        let viewportKept = pane.scroll.contentView.bounds.origin == origin && !pane.scroll.isHidden
+        let errorReplacedEmpty = tab.stateView == nil
+        let notice = pane.refreshNotice
+        let retry = notice?.retry
+        retry?.performClick(nil)
+        if retry != nil {
+            await open.scene.settle { pane.refreshNotice == nil }
+        }
+        let cleared = pane.refreshNotice == nil
+        await open.close()
+
+        // Assert
+        #expect((before != nil) == hasPin)
+        #expect(cardKept && viewportKept)
+        #expect(errorReplacedEmpty)
+        #expect(notice?.sentence.stringValue == L10n.pinsTabReadFailedBody())
+        #expect(retry?.title == L10n.pinsTabTryAgain())
+        #expect(cleared)
     }
 
     /// Pressing a pinned message's card goes to it as a link to it does: the Messages tab shows again, the transcript

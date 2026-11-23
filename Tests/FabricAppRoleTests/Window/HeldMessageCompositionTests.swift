@@ -47,6 +47,24 @@ struct HeldMessageCompositionTests {
         #expect(item?.phase == .blocked(.trustPolicy))
     }
 
+    /// An old row naming a different holder cannot open someone else from the room's trust warning.
+    @Test func reviewDevicesReportsStaleHoldersForTheSelectedMessage() async throws {
+        // Arrange
+        let (open, _, row) = try await Self.heldMessage(carol: true)
+        let stale = try #require(Self.row(row, naming: [Self.carol]))
+
+        // Act
+        open.window.pane.perform(.reviewDevices, on: stale, in: Self.key(open))
+        await open.commandsSettled()
+        let opened = open.window.inspector.content
+        let updates = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
+        #expect(opened != .profile(AppScene.alice))
+        #expect(updates.count == 1)
+    }
+
     /// Send Anyway accepts Alice's changed identity (her pin is `pinned` on the new key), which reopens the held message
     /// in the same transaction: it is no longer held, and nothing was said to the user.
     @Test func sendAnywayAcceptsTheChangeAndReleasesTheMessage() async throws {

@@ -25,6 +25,36 @@ struct MenuCardViewportGalleryTests {
         #expect(!selected.contains(CGPoint(x: -1, y: 450)) && !selected.contains(CGPoint(x: 301, y: 450)))
     }
 
+    /// The overflowing card and submenu both start below the 40 pt toolbar and keep their bottom margin.
+    @Test(arguments: [true, false])
+    func mainMenuAndReceiptsKeepTheirFirstRowBelowTheToolbar(flipped: Bool) {
+        // Arrange
+        let window = CGRect(x: 0, y: 0, width: 760, height: 480)
+        let native = CGRect(x: 0, y: flipped ? 22 : 0, width: 760, height: 458)
+        let toolbar = CGRect(x: 245, y: flipped ? 0 : 440, width: 400, height: 40)
+        let first = CGRect(x: 0, y: 12, width: 0, height: 28)
+        let all = CGRect(x: 0, y: 589, width: 0, height: 28)
+
+        // Act
+        let host = MenuCardViewport.placementBounds(in: window, contentLayout: native, toolbar: toolbar, flipped: flipped)
+        let mainSize = MenuCardViewport.fittedSize(CGSize(width: 300, height: 490), in: host)
+        let receiptsSize = MenuCardViewport.fittedSize(CGSize(width: 220, height: 629), in: host)
+        let main = CGRect(origin: MenuCardViewport.origin(CGPoint(x: 410, y: -16), size: mainSize, in: host), size: mainSize)
+        let nested = CGRect(origin: MenuCardViewport.origin(CGPoint(x: 170, y: 205), size: receiptsSize, in: host), size: receiptsSize)
+        let receipts = MenuCardViewport(bounds: CGRect(origin: .zero, size: nested.size), listHeight: 629, pinnedStart: 572)
+        let top = flipped ? host.minY : host.maxY
+        let firstFrame = receipts.visible(first, offset: 0)
+        let pinned = receipts.visible(all, offset: 200)
+
+        // Assert
+        #expect(top == (flipped ? 40 : 440))
+        #expect(main.height == 424 && nested.height == 424)
+        #expect(main.minY == (flipped ? 48 : 8) && nested.minY == main.minY)
+        #expect(firstFrame.height == 28 && firstFrame.minY == 12)
+        #expect(pinned == CGRect(x: 0, y: 384, width: 220, height: 28))
+        #expect(pinned == receipts.visible(all, offset: 0))
+    }
+
     /// A 463 pt card must move from y 475 to y 429 after its rows have arrived in a 900 pt window.
     @Test func growingMenuReappliesItsTrailingClearance() {
         // Arrange

@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricAPI
 internal import FabricCore
 internal import FabricJSON
@@ -85,7 +86,7 @@ package final class RoomPreviewPageController: NSViewController {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        let document = PreviewDocumentView()
+        let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(column)
@@ -307,22 +308,27 @@ package final class RoomPreviewPageController: NSViewController {
         return card
     }
 
-    /// The peeked messages, oldest first, as read-only lines dimmed to 60 percent (3.15.8).
+    /// The shared read-only message list with its foreground resolved against the conversation card.
     private func messageList(_ messages: [RoomPreviewMessage]) -> NSView {
-        let rows: [NSView] = messages.map { message in
-            let label = FormKit.label(
-                parts: [(message.sender, FabricFont.font(size: 13, weight: .bold, design: .standard), .nameText), ("  " + message.body, FormKit.bodyFont, .bodyText)],
-                lines: 0)
-            label.alphaValue = 0.6
-            label.setVoiceOverLabel(message.line)
-            return label
+        RoomPreviewMessageList(
+            messages.map { .init(sender: $0.sender, body: $0.body, spoken: $0.line) }, title: L10n.roomPreviewRecentMessages(),
+            senderFont: FabricFont.font(size: RoomPreviewMessageList.senderSize, weight: .bold, design: .standard), bodyFont: FormKit.bodyFont
+        ) { native in
+            let appearance = DesignAppearance(native)
+            let background = FabricColor.resolved(.cardBackground, in: appearance)
+            let body = FabricColor.resolved(.bodyText, in: appearance)
+            let name = FabricColor.resolved(.nameText, in: appearance)
+            return (Self.previewInk(name, over: background, fallback: body), Self.previewInk(body, over: background, fallback: body))
         }
-        let list = FormKit.column(rows, spacing: 8)
-        list.alignment = .leading
-        list.setAccessibilityElement(true)
-        list.setAccessibilityRole(.list)
-        list.setAccessibilityLabel(L10n.roomPreviewRecentMessages())
-        return list
+    }
+
+    /// Keeps the preview subdued while preserving the message-body contrast floor on its actual card.
+    private static func previewInk(_ foreground: SRGBValue, over background: SRGBValue, fallback: SRGBValue) -> NSColor {
+        let opacity = background.relativeLuminance < RoomPreviewMessageList.darkPlateMaximumLuminance ? RoomPreviewMessageList.darkOpacity : RoomPreviewMessageList.lightOpacity
+        let subdued = foreground.withAlpha(opacity).over(background)
+        let contrast = RoomPreviewMessageList.minimumContrast
+        if subdued.contrast(with: background) >= contrast { return subdued.color }
+        return foreground.contrast(with: background) >= contrast ? foreground.color : fallback.color
     }
 
     /// Shows the room's picture once it arrives, its monogram until then and when it has none.
@@ -344,13 +350,10 @@ package final class RoomPreviewPageController: NSViewController {
         photo = (uri, token)
     }
 
-    /// A small spinner.
-    private static func spinner() -> NSProgressIndicator {
-        let spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .small
+    /// The shared work indicator while the preview is read.
+    private static func spinner() -> NSView {
+        let spinner = SlackSpinnerView()
         spinner.translatesAutoresizingMaskIntoConstraints = false
-        spinner.startAnimation(nil)
         return spinner
     }
 
@@ -482,13 +485,5 @@ nonisolated package enum RoomPreviewText {
             }
             return RoomPreviewMessage(sender: names[sender] ?? sender, body: body)
         }
-    }
-}
-
-/// The scroll view's flipped document.
-private final class PreviewDocumentView: NSView {
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
     }
 }

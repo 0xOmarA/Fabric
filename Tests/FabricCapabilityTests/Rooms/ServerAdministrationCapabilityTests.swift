@@ -79,8 +79,8 @@ struct ServerAdministrationCapabilityTests {
     }
 
     /// The switch titled `title` in `sheet`.
-    static func box(_ title: String, in sheet: ServerAdministrationSheet) -> DetailsCheckbox? {
-        descendants(of: sheet.view).compactMap { $0 as? DetailsCheckbox }.first { $0.accessibilityLabel() == title }
+    static func box(_ title: String, in sheet: ServerAdministrationSheet) -> FormToggle? {
+        descendants(of: sheet.view).compactMap { $0 as? FormToggle }.first { $0.accessibilityLabel() == title }
     }
 
     /// Every view under `view`.

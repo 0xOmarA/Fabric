@@ -77,6 +77,25 @@ nonisolated package struct RoomFormBackends: Sendable {
         CommandRoomCreator(user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed), identity: identity)
     }
 
+    /// The joined-space choices for New Group or Room, including nested spaces.
+    func spacesGrantingAccess(locale: Locale) async -> [ScopeSpace] {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in
+                let ids = try snapshot.query(RoomCreationSpacesQuery.joined, NoBindings()).compactMap { try? RoomId($0) }
+                var choices: [ScopeSpace] = []
+                for id in ids {
+                    guard case .summarised(let summary) = try RoomSummaryRead.summary(of: id, in: snapshot) else { continue }
+                    let name = RoomListText.title(RoomTitle(summary.displayName, locale: locale), locale: locale)
+                    choices.append(ScopeSpace(id: id, name: name, photo: summary.avatar))
+                }
+                return choices
+            }.value
+        } catch {
+            Log.ui.error("joined spaces could not be read before New Group or Room: \(cases: error)")
+            return []
+        }
+    }
+
     /// Whether the account may add a new room to `space` (`m.space.child` at its level, `SpacePlacement`), so New Group
     /// or Room offers its Add to the space switch; false when the space's rules cannot be read.
     package func mayAddRooms(to space: RoomId) async -> Bool {
@@ -163,10 +182,17 @@ nonisolated package struct RoomFormBackends: Sendable {
                     case .known(.canJoin): .allowed
                     case .known(.forbidden), .known(.unrecognised), .confirmedAbsent, .unknown, .unavailable: .notAllowed
                     }
+                let avatar: MxcUri?
+                if case .content(let content) = try facts.state("m.room.avatar", of: room, in: snapshot) {
+                    avatar = (try? RoomAvatarContent(json: content))?.url
+                } else {
+                    avatar = nil
+                }
                 let failedChange = try FailedEncryptionChange.failure(in: room, in: snapshot) != nil
                 return .settings(
                     RoomSettings(
-                        name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: failedChange))
+                        name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: failedChange,
+                        avatar: avatar))
             }.value
         } catch {
             Log.ui.error("a room's settings could not be read: \(cases: error)")
@@ -304,12 +330,13 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
 /// The `createRoom` request of New Room's spec (W12.1, W12.2; `create_room.yaml`), built in one place so tests read
 /// exactly what the creator sends.
 nonisolated package enum RoomCreationRequests {
-    /// The room-version features `spec` needs: `restricted` for a room opened to a space's members, additional
-    /// creators for co-creators.
+    /// The selected access rule and additional creators determine the room-version features this request needs.
     package static func features(of spec: CreateRoomSpec) -> Set<RoomVersionFeature> {
         var features: Set<RoomVersionFeature> = []
-        if case .spaceMembers = spec.joining {
-            features.insert(.restrictedJoinRule)
+        switch spec.joining {
+        case .byVisibility: break
+        case .requests: features.insert(.knocking)
+        case .spaceMembers(_, let mayRequest): features.insert(mayRequest ? .knockRestrictedJoinRule : .restrictedJoinRule)
         }
         if !spec.coCreators.isEmpty {
             features.insert(.additionalCreators)
@@ -327,11 +354,16 @@ nonisolated package enum RoomCreationRequests {
         if spec.encrypted {
             state.append(CreateRoomRequestInitialState(type: "m.room.encryption", stateKey: "", content: JSONContent.object(["algorithm": "m.megolm.v1.aes-sha2"])))
         }
-        if case .spaceMembers(let space) = spec.joining {
-            let condition: JSONValue = .object(JSONContent.object(["type": "m.room_membership", "room_id": .string(space.rawValue)]))
-            state.append(
-                CreateRoomRequestInitialState(
-                    type: "m.room.join_rules", stateKey: "", content: JSONContent.object(["join_rule": "restricted", "allow": .array([condition])])))
+        let access: JoinRulesContent?
+        switch spec.joining {
+        case .byVisibility: access = nil
+        case .requests: access = JoinRulesContent(joinRule: .knock)
+        case .spaceMembers(let spaces, let mayRequest):
+            let allowed = spaces.map { AllowCondition(type: .roomMembership, roomId: $0) }
+            access = JoinRulesContent(joinRule: mayRequest ? .knockRestricted : .restricted, allow: allowed)
+        }
+        if let access, case .object(let content) = access.jsonValue() {
+            state.append(CreateRoomRequestInitialState(type: "m.room.join_rules", stateKey: "", content: content))
         }
         if case .inSpace(let space) = spec.place {
             state.append(
@@ -549,6 +581,11 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
     let follower: IntentFollower
     /// Takes a refused state write off the room's lane once its refusal was read.
     let dismissal: FailedIntentDismissal
+
+    /// Uses the account's existing repository and the shared portrait subscription path.
+    @MainActor func roomPhotoSource() -> (any RoomAvatarImages)? {
+        RepositoryRoomAvatars(repository: media.repository, readers: readers)
+    }
 
     /// Queues `change` and, for a state write, follows it until the server took or refused it (second audit S8): a
     /// refusal is the change's answer, so the tab says it and stops showing the value, and the refused write is taken
@@ -787,3 +824,29 @@ nonisolated enum RoomCommands {
     }
 }
 
+/// Joined local spaces eligible for use in a room-creation allow list.
+nonisolated private enum RoomCreationSpacesQuery: StoreQuery {
+    /// The account's full space list in room-list order.
+    case joined
+
+    /// There are no parameters.
+    typealias Bindings = NoBindings
+    /// A space's room ID.
+    typealias Row = String
+
+    /// Only joined room-list entries of the space kind.
+    var sql: StaticString {
+        """
+        SELECT r.room_id
+        FROM room_list_entry AS e
+        JOIN room_summary AS s ON s.room_nid = e.room_nid
+        JOIN room_ref AS r ON r.room_nid = e.room_nid
+        JOIN room_meta AS m ON m.room_nid = e.room_nid
+        WHERE s.kind = 2 AND m.own_membership = 1
+        ORDER BY e.sort_key
+        """
+    }
+
+    /// The summary and list tables belong to sync.
+    var module: SchemaModuleID { .sync }
+}

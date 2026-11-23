@@ -18,6 +18,8 @@ nonisolated package enum ActivityCardGeometry {
     static let borderWidth: CGFloat = 1
     /// Width of the focused keyboard outline.
     static let focusWidth: CGFloat = 2
+    /// The measured bold room name in a thread heading.
+    package static let threadTitleSize: CGFloat = 15
     /// Height of a thread heading above its transcript card.
     package static let threadHeadHeight: CGFloat = 52
     /// Thread-card end cap height, including the rounded edge.

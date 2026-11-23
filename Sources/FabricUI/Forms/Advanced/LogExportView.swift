@@ -1,8 +1,20 @@
+internal import FabricComponents
 internal import FabricPlatform
 internal import FabricPresentation
 internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
+
+/// The menu action that opened the log form.
+nonisolated package enum LogExportPurpose: Equatable, Sendable {
+    /// Save the file and show the outcome in Fabric.
+    case export
+    /// Save the file and reveal it for the person reporting a problem.
+    case report
+
+    /// The form's visible and accessible title.
+    var title: String { self == .report ? LogExportCopy.reportTitle : LogExportCopy.title }
+}
 
 /// The sentences of Settings → Advanced → Export Logs.
 nonisolated package enum LogExportCopy {
@@ -10,6 +22,10 @@ nonisolated package enum LogExportCopy {
     package static let button = "Export Logs…"
     /// The Export Logs sheet's name, which VoiceOver announces when it opens.
     package static let title = "Export Logs"
+    /// The name of the reporting sheet.
+    package static let reportTitle = "Report a Problem"
+    /// Explains what happens after the report file is saved.
+    package static let reportContinuation = "After saving, review the file in Finder. You choose whether and where to share it."
     /// Explanation of what is exported: the period, and what the file can and cannot hold.
     package static var explanation: String { L10n.settingsLogExportExplanation() }
     /// Progress text.
@@ -41,23 +57,43 @@ struct LogExportRows: View {
     let model: LogExportModel
     /// Picks the file.
     let chooser: any FileChoosing
+    /// Which command opened the form.
+    let purpose: LogExportPurpose
     /// The window the rows are in, which the save panel is a sheet on.
     @State private var host = HostWindow()
 
-    /// The rows.
+    /// Keeps the same save flow in Settings and in both Help commands.
+    init(model: LogExportModel, chooser: any FileChoosing, purpose: LogExportPurpose = .export) {
+        self.model = model
+        self.chooser = chooser
+        self.purpose = purpose
+    }
+
+    /// Pairs the export's disclosure with the reporting command's Finder continuation.
+    private var explanation: String {
+        let disclosure = LogExportCopy.explanation
+        return purpose == .report ? disclosure + " " + LogExportCopy.reportContinuation : disclosure
+    }
+
+    /// Fits the same disclosure under the current action or its result.
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        FormExplainedControl(placement: placement) {
             switch model.state {
             case .idle:
                 PrefsButtonRow([PrefsButton(LogExportCopy.button) { model.begin(chooser: chooser, on: host.window) }])
             case .exporting:
-                PrefsStatusLine(LogExportCopy.exporting).padding(.bottom, 10)
+                PrefsStatusLine(LogExportCopy.exporting)
             case .finished(let url, let result):
                 PrefsStatusLine(LogExportCopy.result(result, file: url.lastPathComponent), button: PrefsButton(LogExportCopy.done) { model.dismiss() })
-                    .padding(.bottom, 10)
             }
-            PrefsText(LogExportCopy.explanation, role: .prefsHelp, colour: .fixed(.metaText))
+        } explanation: {
+            PrefsText(explanation, role: .prefsHelp, colour: .fixed(.metaText))
         }
-        .background(HostWindowReader(host: host))
+        .readFormWindow(host)
+    }
+
+    /// The initial action includes its own lower inset.
+    private var placement: FormExplainedControlPlacement {
+        model.state == .idle ? .action : .status
     }
 }

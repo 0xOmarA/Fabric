@@ -27,6 +27,8 @@ package struct PrefsRadioGroup: View {
     let options: [PrefsRadioOption]
     /// The chosen option's index.
     @Binding var selection: Int
+    /// Whether the group sits in a sheet, whose gaps replace the pane gap under it.
+    @Environment(\.isInSheetBody) private var inSheet
 
     /// A group of `options`.
     package init(_ label: String? = nil, options: [PrefsRadioOption], selection: Binding<Int>) {
@@ -56,7 +58,7 @@ package struct PrefsRadioGroup: View {
             }
             .accessibilityElement(children: .contain)
         }
-        .padding(.bottom, 10)
+        .padding(.bottom, inSheet ? 0 : 10)
     }
 }
 
@@ -145,7 +147,7 @@ struct PrefsDraftButtons: View {
 
     /// The two buttons, Cancel first, the primary trailing.
     var body: some View {
-        HStack(spacing: PrefsButtonRow.spacing) {
+        SettingsActionGroup {
             Button(PrefsDraftCopy.cancel, action: cancel).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(PrefsDraftCopy.cancel)
             Button(PrefsDraftCopy.save, action: save).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .accessibilityLabel(PrefsDraftCopy.save)
@@ -164,9 +166,10 @@ struct PrefsEmptyQuestionLine: View {
 
     /// The sentence and the buttons. The form row separates this group from the field.
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        SettingsConfirmationLine {
             PrefsText(question.sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-            HStack(spacing: PrefsButtonRow.spacing) {
+        } actions: {
+            SettingsActionGroup {
                 Button(PrefsDraftCopy.cancel, action: cancel).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(PrefsDraftCopy.cancel)
                 Button(question.confirm, action: confirm).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                     .accessibilityLabel(question.confirm)
@@ -243,13 +246,6 @@ package struct PrefsFieldRow: View {
         _draft = State(initialValue: start)
     }
 
-    /// The entry error's glyph (C69): Slack's 12 × 10 pt field error triangle (`RefusalTriangle`), as every error line of
-    /// the app draws it.
-    @MainActor
-    package static func errorGlyph() -> NSImage {
-        RefusalTriangle.image()
-    }
-
     /// The row.
     package var body: some View {
         LabeledFormRow(
@@ -279,9 +275,7 @@ package struct PrefsFieldRow: View {
 
     /// The field's refusal treatment. Its icon stays out of the accessibility tree.
     private func errorLine(_ error: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(nsImage: Self.errorGlyph()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
+        InlineNoticeField(tint: Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))) {
             PrefsText(error, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
     }
@@ -310,27 +304,30 @@ package struct PrefsFieldRow: View {
     }
 }
 
-/// A button row (C69): push buttons at `.large` (28 pt), natural width, 8 pt apart, never full width.
+/// A button row (C69): push buttons at `.large` (28 pt), natural width, 8 pt apart, never full width. Standalone, it
+/// ends its Settings row with the row gap under it; inline, it sits under a status sentence with nothing added below.
 package struct PrefsButtonRow: View {
     /// The buttons, leading first.
     let buttons: [PrefsButton]
+    /// Whether the row is its Settings row's last content, which keeps the row gap under it.
+    let standalone: Bool
 
-    /// A row of `buttons`.
-    package init(_ buttons: [PrefsButton]) {
+    /// A row of `buttons`, standalone unless it sits inside another row's content.
+    package init(_ buttons: [PrefsButton], standalone: Bool = true) {
         self.buttons = buttons
+        self.standalone = standalone
     }
 
     /// The gap between buttons (C69).
-    package static let spacing: CGFloat = 8
+    package static let spacing = SettingsControlRowMetrics.actionGap
 
     /// The row.
     package var body: some View {
-        HStack(spacing: Self.spacing) {
+        SettingsActionGroup(standalone: standalone) {
             ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
                 Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).firstClick(button.reach).fixedSize().accessibilityLabel(button.title)
             }
         }
-        .padding(.bottom, 10)
     }
 }
 
@@ -472,8 +469,11 @@ package struct PrefsBannerRow: View {
     /// The banner at the measure, as tall as its words need there, 12 pt above the section's next row.
     package var body: some View {
         let banner = PrefsBanner(kind: kind, text: text, action: action)
-        banner.frame(width: PreferencesRows.measure, height: banner.make(colorScheme: colorScheme, contrast: contrast).height(forWidth: PreferencesRows.measure))
-            .padding(.bottom, 12)
+        let width = PreferencesRows.measure
+        let height = banner.make(colorScheme: colorScheme, contrast: contrast).height(forWidth: width)
+        return SettingsBannerPlacement(size: CGSize(width: width, height: height)) {
+            banner
+        }
     }
 }
 

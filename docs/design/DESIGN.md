@@ -790,7 +790,6 @@ here with their sources; where a section names a feature differently (3.24's
 | Key sharing policy | `end_to_end_encryption.md`, EI 1.18 | [S24] Privacy & Security (3.24.6) |
 | Account suspended or locked | client-server `_index.md` "Account locking", "Account suspension" | [S20], [S24] (3.24.8) |
 | Storage per account and damaged interface data | MAP §24, ES 1.8.11, ES 1.8.14 | [S24] Storage (3.24.11) |
-| Keep all encrypted history on this Mac (per account) (new in revision 3) | DC 16 | [S24] Storage (3.24.11) |
 | Camera choice and capture permissions | ES 1.6, ES 1.6.6 | [S24] Calls (3.24.10) |
 | Agent access on and off ("Let apps on this Mac use Fabric") | REQUIREMENTS 10 Agent access, owner decision 17, CR-W14-28 | [S24] Agents (3.24.13) |
 | Agent setup: copy the setup command for Claude Code, Claude Desktop and other apps | AA 3.9, owner decision 17 | [S24] Agents (3.24.13) |
@@ -1163,7 +1162,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 |------|-----------------|-----|-------------|--------|
 | `senderName` | 15 black, one line, line height 22 | yes | `nameText` | [C40]; [SM29] |
 | `messageBody` | 15 regular, line height 22 | yes | `bodyText` | [C41]; [SM30] |
-| `messageEmojiOnly` | 32 regular, line height 40; one to three emoji or emotes and nothing else | yes | | [C41]; rich-content/024 |
+| `messageEmojiOnly` | 28 regular, line height 34; one to three emoji or emotes and nothing else | yes | | [C41]; rich-content/024 |
 | `messageEmote` (`m.emote`) | 15 regular italic, line height 22; the sender's display name is its first word | yes | `bodyText` | [C41] |
 | `messageNotice` (`m.notice`) | 15 regular, line height 22 | yes | `metaText` | [C41] |
 | `messageTime` | 12 regular, monospaced digits, one line | yes | `metaText` | [C40]; [SM31] |
@@ -1304,7 +1303,8 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `setupTitle` (sign-in, first run) | 48 black, two lines, line height 52 | no | `bodyText` | revision 2 [S22]; Slack's sign-in headline (`states/002`: 35 pt capitals) |
 | `setupBody` | 18 regular, line height 26, centred | no | `signInSecondaryText` | revision 2 [S22]; Slack's sign-in lead (`states/002`: #454245) |
 | `sasEmoji` | 40 regular | no | | [Dir 11.4] |
-| `sasEmojiName` | 11 regular, one line | no | `metaText` | revision 2 |
+| `verificationInstruction` (the verification sheet's instruction under its title) | 14 regular, line height 20 | no | `metaText` | 3.14.9 |
+| `sasEmojiName` | 12 regular, two lines | no | `metaText` | revision 2; 3.14.9 |
 | `sasNumber` | 28 semibold, rounded | no | `bodyText` | [Dir 11.4] |
 | `recoveryKey` | 15 regular monospaced | no | `bodyText` | revision 2 |
 | `viewSource` | 12 regular monospaced | no | `bodyText` | [Dir 7] |
@@ -1977,7 +1977,8 @@ exemption for code.
 | `composerBand` | #1D1C1D 3%, renders #F8F8F8 | white 0% | #1D1C1D 6% | white 0% | the message box's glass | decorative; Slack's toolbar band, clear in dark as in Slack | C55 formatting bar, C56 fill rows |
 | `composerGlyph` | #454447 | #ABABAD | #2C2B2D | #D1D2D3 | the message box's glass | glyph 3:1. Slack's tool glyphs | C55 +, Aa, Emoji, Mention, Commands, the new-line hint; C56 fill row glyphs |
 | `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
-| `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 formatting bar without the focus, Send without content, tools while editing |
+| `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 Send without content, unavailable tools |
+| `composerFormatQuietGlyph` | #858487 | #7E7F83 | #68676A | #A6A7AA | `composerBand` | available glyphs reach 3.50:1 in light and 3.70:1 in dark against the measured bar | C55 formatting bar without focus |
 | `composerPlaceholder` | #616061 | #8C8D90 | #454447 | #ABABAD | the message box's glass | 4.5:1. Slack's placeholder grey; L 6.26, D 4.6 on Slack's #222529 box | C55 placeholder |
 | `composerEdgeFocused` | #B6B6B7 | #7D7F83 | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus (`composer/020`: #B6B6B7; dark `dark-extra/003`'s focused box, sampled #7D7F83 on its top and leading sides, #7C7E82 trailing, #7F8185 bottom, and `dark-extra/009`'s #7E8084); opaque, as `composerEdge` is, so all four sides read one colour | C55 message box edge with the focus; C61 edit box edge with the focus |
 | `composerText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | the message box's glass | 7:1. Slack's message text | C55 typed text |
@@ -1992,6 +1993,8 @@ exemption for code.
 | `pickerFooter` | #1D1C1D 3% | white 3% | #1D1C1D 6% | white 6% | the picker's popover | decorative; Slack's footer band under the preview (`composer/033` #F8F8F8 on white) | C50 picker footer |
 | `suggestionFill` | #F8F8F8 | #222529 | #F8F8F8 | #222529 | the window | decorative; Slack's autocomplete list (`message-actions/060`, `composer/005` #F8F7F7) | C58 list |
 | `suggestionSelection` | #1264A3 | #1164A3 | #0B4F84 | #0B4F84 | `suggestionFill` | white text 6.2 m; Slack's full-bleed keyboard row (`message-actions/060`, `composer/005`; dark `message-actions/026`) | C58 chosen row |
+| `suggestionPressed` | black 10% | white 10% | black 16% | white 16% | `suggestionFill` or `suggestionSelection` | translucent press cue preserves the keyboard choice | C58 held row |
+| `rowPressed` | black 10% | white 10% | black 16% | white 16% | `rowHover` rows of the card | translucent press cue on a shared row | B-83 held member row |
 | `suggestionMatch` | #F4E5BA | #F2C744 25% | #F0D98F | #F2C744 35% | `suggestionFill` | decorative; Slack's pale yellow behind the typed part of a name (`message-actions/060` sampled #F4E5BA) | C58 match |
 | `suggestionMatchSelected` | #ECC75D | #ECC75D | #ECC75D | #ECC75D | `suggestionSelection` | decorative; Slack's deeper yellow behind the typed part on the chosen row (`message-actions/060` sampled #ECC75D) | C58 chosen match |
 | `suggestionMatchSelectedText` | #1E4D87 | #1E4D87 | #0B3A70 | #0B3A70 | `suggestionMatchSelected` | 5.3 m; Slack's dark blue for the typed part on the chosen row (`message-actions/060` sampled #1E4D87) | C58 chosen match text |
@@ -3750,9 +3753,11 @@ Metrics by the system's sidebar size (3.0):
   with no badge (owner-01, owner-02, the gallery thread capture). One line, tail-truncated.
 - Suffix, 6 pt after the name, 13 pt `listMeta`, never truncated: "left", "removed", "banned", "Leaving…"; "request
   sent" for a room the account has asked to join (own membership `knock`, which DC lists, 20-data-core
-  "Membership in the list"). A direct conversation whose person's display name looks like that of someone else the
-  account shares a joined room with is titled with the person's user ID after the name ("Alice (@mallory:evil.org)",
-  hostile-input A8) [D22].
+  "Membership in the list"). A direct conversation is titled with its person's name alone; when that person is on
+  another server than the account's and their display name looks like that of someone the account shares a joined room
+  with (not on their server), the suffix is their server ("Alice  evil.org", hostile-input A8, the lead's rule of
+  2026-11-23); two people of the account's own server are never told apart. The row's help tag carries the person's
+  user ID [D22].
 - Trailing slot, leading to trailing, 4 pt apart, ending 16 pt from the pane's trailing edge (3.4.4): typing dots
   [C29]; degraded federation (`exclamationmark.triangle` in `listMeta`, its reason as tooltip, ES C88); not delivered
   (`exclamationmark.circle.fill` in `failure`); a saved draft (`pencil` in `listMeta`, not drawn on the selected row,
@@ -3999,11 +4004,15 @@ Title row, leading to trailing, vertically centred on y 22:
        △         Fabric can't notify you while it's closed  Open Login Items…
 ```
 
-A notifications permission problem is not a line: it is the notifications banner along the window's foot (3.20.2).
+With a conversation available, notification permission and optional recovery setup use the list pane's tier-2 footer (3.20.2).
 
 - Place: the list pane's bottom accessory (`addBottomAlignedAccessoryViewController(_:)`). The lines are text
-  outside glass with no backdrop, so the list ends at the top line (`footerHeight`, 3.4.8) and nothing scrolls under
-  them: no row is drawn under a line at rest or scrolled, and the last row scrolls into view above them. Lines stack
+  outside glass with no backdrop, so every view of the pane (the room list, Mentions, All Unreads and any view in the
+  list's place) ends at the top line and nothing scrolls under them: no row is drawn or takes a click under a line at
+  rest or scrolled, and the last row scrolls into view above them. The sidebar measures how much of its content the
+  lines cover where AppKit placed them, at times over the content, at times with the content above them
+  (`SessionSidebarController.footInset`), and gives it to the room list (`footerHeight`, 3.4.8) and to a view in the
+  list's place (`ListContentHost.footInset`), whose own surface runs on under the lines. Lines stack
   upward; the lowest line's bottom is 8 pt above the pane's bottom edge. The "Unread mentions" capsule floats 8 pt
   above the top line (3.4.8).
 - A line is 28 pt (36 pt with a progress bar): the glyph at 13 pt centred in the row glyph column (x 16 to 34), the
@@ -4699,7 +4708,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Spoilers (`data-mx-spoiler`): an opaque rounded fill in `metaText` over
   the hidden span until clicked (ES); the reason, when sent, shows before
   the fill in `metaText`.
-- Emotes (`m.emote`): italic 14 pt "Alice waves" with the sender's display
+- Emotes (`m.emote`): italic 15 pt "Alice waves" with the sender's display
   name as the first word, in a normal row (a continuation when in a run).
 - Notices (`m.notice`): the text in `metaText`.
 - Emoji-only: a message made only of one to three emoji or emotes, nothing
@@ -7388,7 +7397,7 @@ Additions of CR-W14-22:
   to `composerEdgeFocused` while its text has the focus, so all four sides read one
   colour. Top to bottom inside it: the message box's own formatting bar [C55]
   (`composerBand`, its cells and rules in Slack's order, dark `composerFormatGlyph`
-  while the text has the focus and `composerGlyphIdle` without it), shown while Aa
+  while the text has the focus and `composerFormatQuietGlyph` without it), shown while Aa
   is on; a `ComposerTextView` with every ES 1.8.6 rule, 13 pt in, 8 pt under the bar
   (9 pt from the top without it) and 4 pt above the bottom row, growing a line at a
   time up to 40 percent of the card and then scrolling; and a 44 pt row with Aa
@@ -7997,7 +8006,9 @@ The results page is composed with the card host in 3.6.8.3. The original table m
   Only these actions show one: Copy Link and Copy Link to Conversation
   ("Link copied"), a code block's copy button ("Copied") and Forward… to
   another conversation ("Forwarded to design-review", the destination's
-  name). Copy (⌘C) of text shows nothing, as on the rest of macOS.
+  name). Withdrawing a join request returns to the previous conversation and shows
+  “Join request withdrawn”; a declined invitation the server took does the same and shows
+  “Invitation declined”. Copy (⌘C) of text shows nothing, as on the rest of macOS.
 - Never for an error (3.0: errors show where they happen, in the row, field
   or card), never for a state that has its own place (sending, uploads,
   health, joining), never with a button (none of these actions has an undo),
@@ -8134,12 +8145,12 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   With nothing to show yet, a 32 pt spinning indicator in `viewerSecondaryText` at the area's centre. Zooming works on
   the preview and keeps its scale when the original arrives. A video shows its thumbnail with the indicator until it
   can play.
-- Failed. When the original cannot be had, the preview stays (dimmed by `mediaDim`) or, without one, the area is
-  empty, and at its centre: `exclamationmark.triangle` at 28 pt in `viewerSecondaryText`, "Couldn't load this
+- Failed. When the original cannot be had, the preview stays under a 76% black veil that keeps the small text at
+  4.5:1 or higher over pure white. Without a preview, the area remains empty. The centered failure stack contains `exclamationmark.triangle` at 28 pt in `viewerSecondaryText`, "Couldn't load this
   picture" ("Couldn't load this video") in 15 pt Semibold `viewerText`, the reason under it in 13 pt
   `viewerSecondaryText` (the plain-words explanation of `MediaOpenFailure`, one per cause: no connection, too large,
-  damaged, cannot be decrypted, the disk), and a 28 pt glass capsule button "Try Again", which asks again at once and
-  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again. The original
+  damaged, cannot be decrypted, the disk) wrapped at up to 420 pt, and a 28 pt glass capsule button "Try Again", 14 pt
+  below the last line when retry can help. A permanent failure takes no button space. The original
   is decoded within the received-media bounds (hostile-input audit B5): at most 50 MP, a larger picture shown scaled
   down to that; one past the decode cap (200 MP), or whose file states no size, is not decoded, and the viewer says
   "This picture is too large to show. Save it to open it in another app." (past the cap) or "The file could not be
@@ -8150,7 +8161,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   person starts it. Space plays and pauses; paging or closing stops it and releases the player and the file. Checks:
   `mediaViewerVideoStartsWithSoundAndStopsOnClose`, `mediaViewerVideoOpensPausedDuringACall`.
 - Close: Escape, the Close button, ⌘W (File > Close becomes Close Viewer while it shows), and a click on the
-  backdrop outside the picture and the controls. A click on the picture does nothing. Closing gives the keyboard back
+  backdrop outside the picture and the controls. The press and release both land on the backdrop. Closing gives the keyboard back
   to the view that had it (the transcript, the Files tab, the results), a row the arrows selected stays selected and a
   click selects none (C40), and VoiceOver's focus moves there.
 - Menus, while the viewer shows and only then: View's text-size items Bigger (⌘+), Smaller (⌘−) and Actual Size read
@@ -9495,8 +9506,8 @@ Motion), and is an opaque `floatingPillOpaque` capsule under Reduce
 Transparency. Its glass takes the pane's tone: dark over the dark aubergine pane in light mode [D43] and over the near-black plum pane in dark mode.
 It sits in its host, a clear view as large as the capsule whose identifier
 names 5.5's `list-capsule-host` region (`UnreadMentionsCapsuleHost`), the one
-place on the list pane where glass may sit; the window tells the list the
-footer's height as it changes (`footerHeight`), so the capsule stays 8 pt
+place on the list pane where glass may sit; the sidebar tells the list how much
+of it the footer covers as that changes (`footerHeight`), so the capsule stays 8 pt
 above the top line and the list ends at that line, never drawing a row under
 the lines. VoiceOver: "Unread mentions below, button". Checks:
 `unreadMentionsCapsuleShowsOnlyWhileMentionsAreOutOfView` (rows above, below,
@@ -12523,7 +12534,7 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
 - Formatting bar, shown until Aa hides it (one choice for every box, `formattingChoiceIsSharedByEveryBox`): 28 pt cells
   4 pt apart from 8 pt in, in Slack's order and groups: Bold, Italic, Underline, Strikethrough | Add Link, Numbered List,
   Bulleted List | Quote, Inline Code, Code Block, the rules 1 x 20 pt with 6 pt either side. Glyphs
-  `composerFormatGlyph` with the focus, `composerGlyphIdle` without. Quote and Code Block are Slack's drawn glyphs. In a
+  `composerFormatGlyph` with the focus, `composerFormatQuietGlyph` without. Quote and Code Block are Slack's drawn glyphs. In a
   box too narrow for every cell the rest go into a "⋯" More menu (`formattingBarGivesWayToMoreInANarrowBox`).
 - Tool row: + in its 28 pt `glassFill` disc 9 pt in, then Aa (underlined while the bar shows), Emoji and Mention 32 pt
   apart, a 1 x 20 pt rule 8 pt either side, Commands. Glyphs 16 pt `composerGlyph`, `composerGlyphIdle` while a
@@ -15815,7 +15826,7 @@ person left, the chat grew or the account left: a new one). Still to come: rende
 #### 3.17.2 New Group or Room and Create Space
 
 ⇧⌘N, File > New Group or Room… and New Group or Room… in the rail's + menu (3.3.4) open a sheet in Slack's
-create-modal anatomy (520 pt wide, height following its step): the title "New group or room" (`sheetTitle`, 22 pt
+create-modal anatomy (520 pt wide and 440 pt tall throughout the three steps): the title "New group or room" (`sheetTitle`, 22 pt
 Bold) with the close × at the top trailing corner, 24 pt padding, and a footer with the step ("Step 1 of 3" in 14 pt
 `metaText`) at the leading end and the buttons at the trailing end. Create Space… (File menu and the rail's + menu)
 opens the same sheet in space mode, titled "Create space". Return presses the step's primary button and Escape or ×
@@ -15919,8 +15930,8 @@ Where it opens: the Add People row of the room's or space's members list (3.13) 
 (18 pt, `bodyText`) and name, in `sheetTitle` (`channel-management/015`); a space shows its name with no glyph. Under
 it, its edge 35 pt under the title's baseline as Slack's (`channel-management/016`: 30 pt from the title), the people
 token field in a bordered 45.5 pt box (radius 8, growing to four lines) with the placeholder of 3.17.2's step 3 and the
-suggestions of 3.17.1. Footer: Cancel (outlined) and Add in `primaryGreen`, disabled while no chip is
-chosen (nothing selected, 3.0).
+suggestions of 3.17.1. If the editing body outgrows the parent window, it scrolls below the title and above the
+actions. Footer: Cancel (outlined) and Add in `primaryGreen`, disabled while no chip is chosen (nothing selected, 3.0).
 
 - After Add the box gives way to one result row per person, 44 pt: a 28 pt [C28], the name in 14 pt Semibold, and the
   result in 13 pt `metaText` at the trailing end: Invited (with a `checkmark` in `primaryGreen`), Already a member,
@@ -16849,23 +16860,14 @@ decides which lines exist and in what order:
 - Order, highest on top: tier-2 lines before tier-1 lines; within a tier, the order of MAP §20's table, with the lines
   of lower-ranked tier-3 facts first among tier 2 in 3.20.4's ranking. [C36] shows at most two rows and gathers the
   rest under "N more…".
-- Dismissible: "This Mac isn't verified" (3.14.15) and a refused change's line, which has nothing to clear: closing it
-  is the only way it goes this launch. No other line has a close control; each goes when its fact clears.
-- Notifications off is no line. A notifications permission problem (MAP §20's "Notifications are off for Fabric",
-  any `notificationsNotAuthorized` state) is Slack's permission banner along the window's foot (`states/038` light,
-  `dark-extra/004` dark), as Slack shows it: a 48 pt band in `footBanner` under the list pane and the cards, from
-  the list pane's leading edge to the window's trailing gutter, `cardGutter` of field above it and below it (above the
-  docked call bar while one shows), radius 6; the list pane and the cards stop above it. Centred in it, Slack's bell,
-  the sentence in 15 pt Lato Bold `footBannerInk` ("Fabric needs your permission to show notifications." before
-  Fabric has asked, "Notifications are off for Fabric." once they are off in System Settings) and the link "Turn on
-  notifications" in 15 pt Lato Bold `footBannerLink`, underlined in dark as Slack's and in light while the pointer is
-  over it, with the pointing hand and the first click from another app (the shared link); the close ✕ (14 pt, in
-  `footBannerInk`) centred 20 pt from the band's trailing edge. The link asks for the permission, or opens
-  Notifications in System Settings; the ✕ dismisses the fact for this launch, as a closed card is (3.20.5). The quit
-  dialog keeps naming the reason (3.30.4). Checks: `notificationsPermissionIsTheFootBanner` (the fact is the banner
-  and never a line, also while locked), `notificationsBannerIsSlacksFootBanner`,
-  `footBannerSitsUnderTheListPaneAndTheCards`; renders s3 `row-19-notifications-line` light and dark beside
-  `states/038`.
+- Dismissible: “This Mac isn't verified” (3.14.15), refused changes and notification permission can each be closed
+  for the launch under their existing dismissal policy. Other lines go when their facts clear.
+- Notification permission (MAP §20's `notificationsNotAuthorized`) uses a C36 line when the transcript is available.
+  “Notifications are off for Fabric” offers “Turn On…” and the line's close control. The remedy requests permission
+  or opens System Settings according to the account's authorization. Optional recovery setup remains in the same
+  footer so the two prompts leave the across-window slot clear. The immediate encryption reminders retain the 48 pt
+  band. While the account is locked, the permission reminder may still use that band. Its close has the same
+  lifetime as the sidebar version, and the quit dialog keeps naming the reason (3.30.4).
 - Text on the list pane: [C36] draws in list roles only (`listText`, `listTextUnread`, `listMeta`), so the lines work
   on either light list pane of [D43]; they are never `destructive`, `failure` or `inputError`.
 - List pane collapsed (⌃⌘S, or the automatic collapse below 1100 pt, 3.3.3): the lines are not drawn. While at
@@ -18037,9 +18039,9 @@ Changes of meaning, each settled by the owner's 2026-10-28 direction or by the p
 - Appearance has no colour mode. Fabric follows the Mac's appearance, light or dark (ES 1.8.10). The owner asked for
   both modes to be designed, not for a choice between them. One Aubergine theme ships and is the default; the theme
   choice offers it and the themes the person brought in as files (2.7.6) [D41].
-- Three rows that Fabric's documents define and revision 2 never drew are now drawn: "Format as you type" and
-  "Markdown headings" (ES 1.7.7) in Advanced, and "Keep all encrypted history on this Mac" (DC 16, per account) in
-  Storage. The notification exceptions list (ES 1.8.11, "per-room rules") is drawn in Notifications.
+- Two rows that Fabric's documents define and revision 2 never drew are now drawn: "Format as you type" and
+  "Markdown headings" (ES 1.7.7) in Advanced. (Storage's "Keep all encrypted history on this Mac" was removed on
+  2026-11-23 with the eviction it governed.) The notification exceptions list (ES 1.8.11, "per-room rules") is drawn in Notifications.
 - Lists lose their + and − buttons. Each row has its own remove button and each list has one add button under it, as
   Slack's Preferences lists do (`preferences/010`). What removing and adding do, and the alerts they ask, are
   unchanged; Delete on a selected row still removes it through the same alert.
@@ -19352,30 +19354,24 @@ ES 1.6.6 has: the camera choice and the capture permissions. Audio input and out
   the next call's capturer uses the pinned camera; unplugging it falls back to the default and the pop-up follows).
 - Permissions: one status line per capture permission, from `CaptureAuthorizer` without ever asking (reading never
   triggers a prompt, E5): "Camera: allowed", "Camera: not allowed", "Camera: Fabric asks when a call first needs it",
-  and the same for Microphone. A line that reads "not allowed" has "Open Privacy Settings…" trailing, which opens
-  System Settings › Privacy & Security › Camera (or Microphone) through the system settings opener. Then the help
-  line "macOS asks before your first screen share." (Fabric never asks for screen recording itself, 3.25.) When the
-  microphone is not allowed, a warning [C37 Banner] heads the pane, "Fabric can't use your microphone, so calls
-  can't send your voice." with the same button, as Slack's permission banner (`states/036`). Checks:
+  and the same for Microphone. Each denied permission has one trailing action, "Camera Privacy…" or "Microphone Privacy…",
+  which opens its destination in System Settings › Privacy & Security through the system settings opener.
+  The help line says "macOS asks before your first screen share." (Fabric never asks for screen recording itself, 3.25.)
+  When microphone access is denied, a warning [C37 Banner] heads the pane and points to the Permissions section below. Checks:
   `capturePermissionLinesReadWithoutAsking` (each state from an injected provider; no `requestAccess` call is ever
   made by the pane); `openPrivacySettingsOpensTheRightPane` (a recording opener).
 
 #### 3.24.11 Storage
 
 No Slack pattern [R]; the layout is 3.24's. Revision 2's Storage pane held space used per account and damaged data
-recovery (MAP §24, ES 1.8.11); DC 16's "Keep all encrypted history on this Mac" is drawn here because DC shows it
-"with the encrypted share of storage".
+recovery (MAP §24, ES 1.8.11), with each account's encrypted share. Fabric keeps every message on this Mac (owner
+2026-11-23): the pane says how much room it uses and offers no automatic removal.
 
 ```
   On this Mac
   ╭───────────────────────────────────────────────────────────────────────────────╮
   │ (AC) Ava Chen   @ava:example.org                                       1.2 GB │
   │      Encrypted conversations use 640 MB of it.                                 │
-  │      [ ] Keep all encrypted history on this Mac                                │
-  │          When Fabric's storage passes 4 GB, it may remove older messages of    │
-  │          conversations you haven't opened for 30 days; they load again from    │
-  │          example.org when you scroll back. Turn this on to keep every message  │
-  │          of encrypted conversations on this Mac.                               │
   ╰───────────────────────────────────────────────────────────────────────────────╯
   ─────────────────────────────────────────────────────────────────────────────────
   Damaged interface data
@@ -19391,18 +19387,13 @@ recovery (MAP §24, ES 1.8.11); DC 16's "Keep all encrypted history on this Mac"
 - On this Mac: a list card with one block per signed-in account, in the pane list's order: the 28 pt [C28 Avatar and monogram], the
   display name in `prefsLabel` and the user ID in `metaText`, and the space the account's store uses on this Mac
   trailing in `prefsBody` (tabular figures): the store's own report (`StorageReport`, its pages that hold data, the
-  figure DC 16's budget is held to), never a walk of the account's folder; under them, "Encrypted conversations use 640 MB of it." in
-  `prefsDescription`; then the checkbox "Keep all encrypted history on this Mac" (DC 16's per-account
-  `EncryptedHistoryRetention`, `keptAll` when checked, off by default) with its help text, which states DC 16's rule in
-  the account's words: "When Fabric's storage passes 4 GB, it may remove older messages of conversations you haven't
-  opened for 30 days; they load again from example.org when you scroll back. Turn this on to keep every message of
-  encrypted conversations on this Mac." Keys and undecryptable messages are never removed (DC 16), so removed messages
-  decrypt again when they load. The figures are read
+  never a walk of the account's folder), under them, "Encrypted conversations use 640 MB of it." in
+  `prefsDescription`. There is no retention choice: no message is ever removed (DC 16); a stored choice from an older
+  build is ignored. The figures are read
   when the pane opens, whenever it is chosen again and after each change, off the main thread; "Measuring…" in
   `metaText` stands in for a figure until then. An account whose store this Mac cannot open has no figure: "Fabric
   can't open this account's data on this Mac." in `prefsDescription` stands under its name. Guests have the row too (their stores hold encrypted conversations). Checks:
-  `keepAllEncryptedHistoryWritesTheRetention` (checking writes `keptAll` for that account only; eviction then skips
-  its encrypted rooms, DC 16's test); `storageFiguresComeFromTheStore`.
+  `storageFiguresComeFromTheStore`; `anUnmeasuredAccountOffersTryAgainAndAMeasuredOneOffersNoRemoval`.
 - Damaged interface data (ES 1.8.14, `StorageSettingsModel` over `FileDamagedUIStateAccess`): the section title
   "Damaged interface data", description "Fabric found its interface data damaged and started with fresh data. Your
   messages and keys are not affected, and notifications behave as you set them. The damaged file is kept here until you
@@ -19438,10 +19429,6 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   [ ] Show View Source in message menus
       Shows the event a message came from, for troubleshooting.
   ─────────────────────────────────────────────────────────────────────────────────
-  Message search
-  [ Use Earlier Search ]
-  Fabric will use the new search the next time you open it.
-  ─────────────────────────────────────────────────────────────────────────────────
   Logs
   [ Export Logs… ]
   Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people,
@@ -19464,9 +19451,8 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   message came from, for troubleshooting." It adds View Source to the message menu (3.8.5) and the unsupported-message
   row's menu (3.8.3). Check: `viewSourceFollowsTheDeveloperSetting` (the menu item is present exactly while the box is
   checked).
-- Message search defaults to the new search. "Use Earlier Search" saves the earlier choice and changes the button to
-  "Use New Search". The help line names the saved choice and says it applies the next time Fabric opens. The choice
-  applies to every account on this Mac and lives in the app's user defaults.
+- There is no choice of search engine (the owner's report 7 of 2026-11-22: "Earlier search should not be an option to
+  users"). Every launch uses the new search, and a choice of the earlier search that an earlier build saved is dropped.
 - Logs: Export Logs… (also in the Help menu, 3.29), a push button with the help line "Saves the last 24 hours of
   Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not
   contain message text, names, keys or tokens." (On a Mac set to keep private log data, an administrator's export shows
@@ -19534,7 +19520,8 @@ rows out.
   working and Fabric is closed, Fabric stays signed in to carry out what it asks, without showing notifications." With
   agent access off, every section below is dimmed (50 percent) and inert, with "Turn on agent access to let apps
   connect." under the checkbox.
-- Set up section: a pop-up row with Claude Code, Claude Code with Live Events, Claude Desktop and Other App, and the
+- Set up section: a pop-up row with Claude Code, Claude Code with Live Events, Claude Desktop, Codex, Codex
+  config.toml, OpenCode, OpenCode Config File and Other App, and the
   push button "Copy Setup" 8 pt after it on the same line, which copies the command or JSON of AA 3.9 with this
   bundle's helper path; a help line names the path; for Live Events a second help line says to use that entry instead
   of the plain one, that pushes need Claude Code started with the channel flag, and that turning pushes on below takes
@@ -22096,7 +22083,8 @@ alert opened from the [C60] bar's Forget Conversation… (W14.4 renders the aler
   own action; this list collects them. Check: `immediateActionsAskNothing` (new: each listed action in the production
   window raises no alert and no sheet, and its result is drawn in the same frame as the local echo).
 - Toasts [C70] confirm only actions whose result has no place on screen: Copy Link and Copy Link to Conversation ("Link
-  copied"), a code block's copy button ("Copied") and Forward… ("Forwarded to design-review"). ⌘C on text shows
+  copied"), a code block's copy button ("Copied"), Forward… ("Forwarded to design-review"), and successful withdrawal
+  of a join request ("Join request withdrawn") or of an invitation ("Invitation declined"). ⌘C on text shows
   nothing, as everywhere on macOS. A toast never carries an error or a button. Check: [C70]'s
   `toastsOnlyForTheListedActions` and `toastNeverCarriesAButton`.
 - Fabric offers no Undo for sent actions: each is already on the server, and the opposite action (Remove from

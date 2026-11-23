@@ -53,7 +53,7 @@ struct OtherDeviceVerificationCapabilityTests {
             let identity = try await phone.publishIdentity()
             let phoneKey = try await phone.deviceKey()
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
+            _ = try await app.signIn(alice, keepingFirstRun: true)
             let window = try app.window
             try await app.settle("Verify This Mac shown after the sign-in") { window.firstRun?.controller?.step == .verify }
             let pages = try #require(window.firstRun?.controller)
@@ -175,7 +175,7 @@ struct OtherDeviceVerificationCapabilityTests {
             let identity = try await phone.publishIdentity()
             let phoneKey = try await phone.deviceKey()
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
+            _ = try await app.signIn(alice, keepingFirstRun: true)
             let window = try app.window
             try await app.settle("Verify This Mac shown after the sign-in") { window.firstRun?.controller?.step == .verify }
             let pages = try #require(window.firstRun?.controller)
@@ -217,7 +217,7 @@ struct OtherDeviceVerificationCapabilityTests {
             let identity = try await phone.publishIdentity()
             let phoneKey = try await phone.deviceKey()
             let first = try await scenario.launchApp()
-            _ = try await first.signIn(alice)
+            _ = try await first.signIn(alice, keepingFirstRun: true)
             let window = try first.window
             try await first.settle("Verify This Mac shown after the sign-in") { window.firstRun?.controller?.step == .verify }
             let pages = try #require(window.firstRun?.controller)
@@ -318,7 +318,7 @@ struct OtherDeviceVerificationCapabilityTests {
             let identity = try await phone.publishIdentity()
             let phoneKey = try await phone.deviceKey()
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
+            _ = try await app.signIn(alice, keepingFirstRun: true)
             let window = try app.window
             try await app.settle("Verify This Mac shown after the sign-in") { window.firstRun?.controller?.step == .verify }
             let pages = try #require(window.firstRun?.controller)

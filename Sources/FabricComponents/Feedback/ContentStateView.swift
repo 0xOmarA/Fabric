@@ -2,6 +2,37 @@ public import AppKit
 
 /// C38's empty, failed and blocked content on the measured card, sidebar and whole-page placements.
 open class ContentStateView: NSView {
+    /// A blocking state occupies the card and removes the covered content from drawing and keyboard navigation.
+    @MainActor
+    package struct BlockingSlot {
+        /// The card containing the replaceable content.
+        private let view: NSView
+        /// The normal content of the card.
+        private let body: NSView
+
+        /// The slot covers a view inside the card and places the blocking state over the card itself.
+        package init(view: NSView, body: NSView) {
+            self.view = view
+            self.body = body
+        }
+
+        /// Hides the normal content immediately, even if the blocking state is still being prepared.
+        package func show(_ page: NSView?) {
+            body.isHidden = true
+            guard let page else { return }
+            page.frame = view.bounds
+            page.autoresizingMask = [.width, .height]
+            page.isHidden = false
+            view.addSubview(page)
+        }
+
+        /// Restores the normal content when the blocking state clears.
+        package func dismiss(_ page: NSView?) {
+            page?.removeFromSuperview()
+            body.isHidden = false
+        }
+    }
+
     /// The placement determines fit, spacing and action alignment. The host supplies the visible facts.
     nonisolated package enum Placement: Sendable {
         /// An ordinary empty, failed or explanatory card.
@@ -120,6 +151,53 @@ open class ContentStateView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(spokenText)
+    }
+
+    /// Sets the actual string and paragraph alignment used for a card or notice.
+    package static func styledText(_ text: String, attributes: [NSAttributedString.Key: Any], alignment: NSTextAlignment) -> NSAttributedString {
+        var styled = attributes
+        let paragraph = (styled[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+        paragraph.alignment = alignment
+        styled[.paragraphStyle] = paragraph
+        return NSAttributedString(string: text, attributes: styled)
+    }
+
+    /// A wrapping and non-selectable text field in the given presentation role.
+    package static func makeLabel(_ text: NSAttributedString, lines: Int = 0, alignment: NSTextAlignment = .center) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: text.string)
+        label.attributedStringValue = text
+        label.alignment = alignment
+        label.maximumNumberOfLines = lines
+        label.isSelectable = false
+        label.lineBreakMode = .byWordWrapping
+        return label
+    }
+
+    /// A centered decorative emoji with the measured C38 type.
+    package static func makeEmoji(_ emoji: String, font: NSFont) -> NSTextField {
+        let field = NSTextField(labelWithString: emoji)
+        field.font = font
+        field.alignment = .center
+        return field
+    }
+
+    /// A decorative symbol whose colour continues to resolve for its effective appearance.
+    package static func makeIllustration(_ image: NSImage?, color: NSColor) -> NSImageView {
+        let illustration = NSImageView(image: image ?? NSImage())
+        illustration.contentTintColor = color
+        return illustration
+    }
+
+    /// Applies a new contrast to existing styled text and retains its type and paragraph attributes.
+    package static func recolour(_ label: NSTextField, ink: NSColor) {
+        let text = NSMutableAttributedString(attributedString: label.attributedStringValue)
+        text.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: text.length))
+        label.attributedStringValue = text
+    }
+
+    /// Sets an untinted push button's destructive text using the host's current semantic colour.
+    package static func recolourDestructiveButton(_ button: NSButton, title: String, ink: NSColor) {
+        button.attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: ink])
     }
 
     /// States require resolved presentation data.

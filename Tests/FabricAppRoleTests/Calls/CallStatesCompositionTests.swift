@@ -210,6 +210,8 @@ struct CallStatesCompositionTests {
             }
             return alice != nil && alice != .join
         })
+        await open.commandsSettled()
+        open.session.showNoRoom()
         open.session.open(room, origin: .keyboard)
         await open.scene.settle { open.window.conversation != .none && open.session.callPeer != .unknown }
         let alone = (peer: open.session.callPeer, button: open.window.header.content?.call)
@@ -257,6 +259,8 @@ struct CallStatesCompositionTests {
             }
             return alice != nil && alice != .join
         })
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let gate = HeldGate()
         let reads = ReadCount()
         open.session.calls.callPeerRead = { _ in

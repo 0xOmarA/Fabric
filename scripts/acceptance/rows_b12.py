@@ -171,9 +171,8 @@ def show_details(t: Row, app: App, name: str, ready: Callable[[], Any], what: st
     already show (`ready`). (View › Show Details does nothing in the suite bundle, which is never the active app, so the
     menu's action finds no key window.)"""
     if not ready():
-        header = app.wait_for("the conversation header", 20, role="AXGroup", exact="Conversation header")
-        button = next((n for n in app.tree() if n["path"].startswith(header["path"] + "/") and n["role"] == "AXButton"
-                       and name in (n.get("title"), n.get("description"))), None)
+        app.wait_for("the conversation header", 20, role="AXGroup", exact="Conversation header")
+        button = steps.header_title(app.tree(), name)
         if button is None:
             raise Fail(f"the conversation header has no button named “{name}”")
         app.press(f"path={button['path']}")

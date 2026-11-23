@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricAPI
 internal import FabricAccount
 package import FabricCore
@@ -52,7 +53,7 @@ extension MainWindowController: MenuCommandHandling {
             session != nil && lockedSlots.state == .active
         case .search:
             session != nil && lockedSlots.state == .active && search?.isOpen != true
-        case .searchAllRooms, .home, .directMessages, .mentions:
+        case .searchAllRooms, .home, .directMessages, .mentions, .allUnreads:
             session != nil && lockedSlots.state == .active
         case .findInConversation:
             session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
@@ -106,14 +107,18 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Carries out `command`.
+    /// Gives a shell destination the main window before opening its focus layer.
     package func perform(_ command: MenuCommand) {
         guard canPerform(command) else {
             return
         }
+        if !command.keepsMediaViewerOpen {
+            closeViewer()
+        }
         switch command {
         case .settings: openSettings(settingsModel.pane)
-        case .exportLogs, .reportProblem: presentExportLogs()
+        case .exportLogs: presentExportLogs()
+        case .reportProblem: presentExportLogs(purpose: .report)
         case .showMainWindow: bringForward()
         case .toggleSidebar: split.toggleListPane()
         case .jumpToLatest: messageTimeline.jumpToLatestRows(nil)
@@ -131,6 +136,7 @@ extension MainWindowController: MenuCommandHandling {
         case .home: session?.chooseScope(.all)
         case .directMessages: session?.chooseView(.directMessages)
         case .mentions: showMentionsView()
+        case .allUnreads: toggleUnreadsView()
         case .toggleInspector: toggleDetails()
         case .togglePin: togglePin()
         case .toggleLowPriority: toggleLowPriority()
@@ -218,6 +224,11 @@ extension MainWindowController: MenuCommandHandling {
         guard case .moved(let entry) = history.step(direction) else {
             return
         }
+        showHistoryEntry(entry, direction: direction)
+    }
+
+    /// Shows an account's retained history entry without recording a new visit.
+    func showHistoryEntry(_ entry: HistoryEntry, direction: HistoryDirection) {
         // The show this step starts lands on the entry it moved to: it visits nothing (`visit(_:leaving:)`).
         stepping = entry
         // One landing at a time: Forward to a message lands on it with its flash; anything else that kept a place
@@ -461,9 +472,7 @@ extension MainWindowController: MenuCommandHandling {
     /// searched for or selected something). A store that cannot be read opens nothing and says so. The read is work of
     /// the account's scope: an answer that comes after the account left, or after the window moved on, shows nothing.
     func openDirectMessage(with user: UserId, in session: AccountSession) {
-        guard offered(.startDirectChat, in: session) else {
-            return
-        }
+        guard session.drawsInWindow else { return }
         let shownBefore = session.shownRoom
         let links = session.surface.links
         session.ui.spawn { [weak self, weak session] _ in
@@ -473,12 +482,14 @@ extension MainWindowController: MenuCommandHandling {
             }
             switch lookup {
             case .existing(let room):
-                session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
+                session.show(room, anchor: session.openingAnchor(for: room), thread: .main, focusConversation: true)
                 self.parts.recording.record(.navigated(.room(session.surface.key, room)))
             case .unreadable:
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
             case .none:
-                self.showNewMessage(to: [user], in: session)
+                if self.offered(.startDirectChat, in: session) {
+                    self.showNewMessage(to: [user], in: session)
+                }
             }
         }
     }
@@ -495,7 +506,7 @@ extension MainWindowController: MenuCommandHandling {
         releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content))
-        split.showRightCard(true)
+        split.showRightCard(true, animated: true)
     }
 
     /// The account was locked: the right card closes and lets go of the thread, profile or details it showed, since a
@@ -597,31 +608,38 @@ extension MainWindowController: MenuCommandHandling {
             openCreateRoom(NewRoomContext(isGuest: isGuest, isSpace: isSpace, server: server), in: session)
             return
         }
-        let name = session.rail.displayed.firstIndex { $0.id == space }.flatMap(session.rail.title(at:)) ?? ""
+        let tile = session.rail.displayed.first { $0.id == space }
+        let name = tile.map { RoomListText.title($0.title, locale: parts.locale) } ?? space.rawValue
         tasks.spawn { [weak self, weak session] in
-            guard let session else {
-                return
-            }
+            guard let session else { return }
             let mayAddRooms = await session.surface.forms.mayAddRooms(to: space)
-            guard let self, self.session === session else {
-                return
-            }
-            self.openCreateRoom(
-                NewRoomContext(space: ScopeSpace(id: space, name: name, mayAddRooms: mayAddRooms), isGuest: isGuest, isSpace: isSpace, server: server), in: session)
+            guard let self, self.session === session else { return }
+            let scope = ScopeSpace(id: space, name: name, mayAddRooms: mayAddRooms, photo: tile?.avatar)
+            self.openCreateRoom(NewRoomContext(space: scope, isGuest: isGuest, isSpace: isSpace, server: server), in: session)
         }
     }
 
     /// Shows New Group or Room's sheet opened in `context` for `session`'s account, its People step suggesting the
     /// people the account's people search finds (DC 14.6).
     private func openCreateRoom(_ context: NewRoomContext, in session: AccountSession) {
-        let model = CreateRoomModel(creator: session.surface.forms.creator(inviting: session.surface.identity), offer: session.creationOffer, time: parts.time)
+        let offer = session.creationOffer.withAdvertisedRules(session.capabilities.current.versions)
+        let model = CreateRoomModel(creator: session.surface.forms.creator(inviting: session.surface.identity), offer: offer, time: parts.time)
         offerEmailInvitees(in: model, of: session)
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
         let photos = SuggestionPhotoSource(images: session.avatars)
-        present(
-            .createRoom(model), titled: context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle, in: session.ui,
-            controller: FormHosting.createRoom(model, context: context, people: people, photos: photos) { [weak self] in self?.closeForm() })
+        let controller = FormHosting.createRoom(model, context: context, people: people, photos: photos, spacePhotos: session.avatars) {
+            [weak self] in self?.closeForm()
+        }
+        present(.createRoom(model), titled: context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle, in: session.ui, controller: controller)
         follow(model, of: session)
+        if offer.spaceMembers == .offered || offer.spaceMembersOrRequests == .offered {
+            let forms = session.surface.forms
+            let locale = parts.locale
+            tasks.spawn { [weak controller] in
+                let spaces = await forms.spacesGrantingAccess(locale: locale)
+                controller?.updateJoinedSpaces(spaces)
+            }
+        }
     }
 
     /// File › Join Room: the directory as a sheet on the window; joined rooms appear in the list once a sync carries them. The
@@ -666,7 +684,8 @@ extension MainWindowController: MenuCommandHandling {
     /// of the account's sheets and ends when the account leaves. Once the account left, nothing opens and the form shown
     /// before stays.
     func present(
-        _ kind: PresentedFormKind, titled title: String? = nil, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil
+        _ kind: PresentedFormKind, titled title: String? = nil, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil,
+        onClose: (() -> Void)? = nil
     ) {
         if ui.isLive {
             // A password or sign-in sheet another form replaces is answered Cancel first: closing it alone left its
@@ -682,13 +701,14 @@ extension MainWindowController: MenuCommandHandling {
         let presentation = ui.attach(sheet, to: holder, as: .form) { [weak self, weak sheet] in
             if let sheet, self?.form?.window === sheet {
                 self?.form = nil
+                onClose?()
                 self?.presentHeldStage()
             }
         }
         guard let presentation else {
             return
         }
-        form = PresentedForm(kind: kind, window: sheet, parent: holder, account: ui.account, presentation: presentation)
+        form = PresentedForm(kind: kind, window: sheet, parent: holder, account: ui.account, presentation: presentation, onClose: onClose)
         statistics.formsPresented += 1
     }
 
@@ -744,7 +764,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         closeForm()
-        session.show(room, anchor: .liveEnd, thread: .main)
+        session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
     }
 
@@ -775,18 +795,11 @@ extension MainWindowController: MenuCommandHandling {
         timeline.restoreSearchJump(jump)
     }
 
-    /// Restyles the timeline at `size` and keeps it in the window's preferences; the shown room's rows are measured again
-    /// at the new size (cached layouts are keyed by the old style and never reused).
+    /// Restyles and persists the size. The mounted transcript observes the style and replaces its measured rows in place.
     func applyTextSize(_ size: TextSize) {
         parts.preferences.textSize = size
         textLayout.restyle(.transcript(textSize: size, appearance: textLayout.style.appearance))
         settingsValuesChanged()
-        guard let model = timeline.model, let session else {
-            return
-        }
-        let jump = timeline.searchJump
-        timeline.showAgain(model, history: session.surface.pagination)
-        timeline.restoreSearchJump(jump)
     }
 
     // MARK: Help
@@ -813,6 +826,8 @@ package struct PresentedForm {
     package let account: AccountKey
     /// Its registration with the account's scope, which closes it when the account leaves.
     let presentation: AccountPresentation
+    /// Releases a flow owned by the composition when this sheet goes away.
+    let onClose: (() -> Void)?
 
     /// The window the sheet is on; the same as `parent`.
     package var sheetParent: NSWindow? { parent }
@@ -850,10 +865,14 @@ package enum PresentedFormKind {
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
     case reauthentication(ReauthenticationModel)
+    /// Adding an account while keeping the initiating account's conversation mounted.
+    case addAccount(SignInModel)
     /// A conversation's Activity sheet (DESIGN 3.8.8.5).
     case activityLines(ConversationActivityModel, room: RoomId)
     /// The packs the account uses in all conversations (DESIGN.md C57 "Manage Packs…").
     case managePacks
+    /// The account's Contact Server Support sheet.
+    case serverSupport(ServerSupportSheetModel)
     /// An encryption input sheet (Enter Recovery Key…, Import Keys…, Set Up Recovery…) opened from an unreadable message's
     /// fix or the foot's reminder.
     case encryption(EncryptionSheet)
@@ -866,8 +885,8 @@ package enum PresentedFormKind {
         case .createRoom: AppCopy.quitLosesNewRoom
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
-        case .authentication, .reauthentication: AppCopy.quitCancelsAuthentication
-        case .directory, .spaceExplorer, .roomPreview, .activityLines, .managePacks, .encryption: nil
+        case .authentication, .reauthentication, .addAccount: AppCopy.quitCancelsAuthentication
+        case .directory, .spaceExplorer, .roomPreview, .activityLines, .managePacks, .encryption, .serverSupport: nil
         }
     }
 
@@ -875,8 +894,8 @@ package enum PresentedFormKind {
     /// People, Report): another sheet waits for it instead of closing it (S-B1).
     var holdsTypedText: Bool {
         switch self {
-        case .createRoom, .invite, .report: true
-        case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication, .activityLines, .managePacks, .encryption: false
+        case .createRoom, .invite, .report, .addAccount: true
+        case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport: false
         }
     }
 
@@ -884,35 +903,10 @@ package enum PresentedFormKind {
     /// page asks for (`FormHosting.dialogWindow`).
     var isSignInPage: Bool {
         switch self {
-        case .authentication, .reauthentication:
+        case .authentication, .reauthentication, .addAccount:
             true
         default:
             false
         }
-    }
-}
-
-/// A controller showing one line of text (a state in place of a form).
-final class StatusLineController: NSViewController {
-    /// The line.
-    private let text: String
-
-    /// A controller showing `text`.
-    init(text: String) {
-        self.text = text
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The label.
-    override func loadView() {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.alignment = .center
-        label.textColor = LegacyStyle.color(.secondaryLabel)
-        view = label
     }
 }

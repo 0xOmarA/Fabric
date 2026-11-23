@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricAPI
 import FabricCore
 import FabricNotify
@@ -55,6 +56,85 @@ struct NotificationsPanePressTests {
         #expect(!shownAfter)
     }
 
+    /// The previews heading belongs to its radio choices, with a longer gap from delivery.
+    @Test func notificationPreviewChoicesHaveTheirOwnGroup() throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let model = NotificationSettingsModel(snapshot: Self.snapshot, controller: AnsweringNotificationController([]), time: ManualTimeSource().timeSource)
+        let window = Self.window(for: model)
+        defer { window.close() }
+
+        // Act
+        let text = DrawnTextReader.texts(of: window.window)
+        let leading = Self.checkboxTop(NotificationCopy.onThisMac, in: window.window)
+        let label = text.first { $0.text == NotificationCopy.privacy }?.frame
+        let choice = Self.markTop(NotificationCopy.privacy(.full), role: .radioButton, in: window.window)
+
+        // Assert
+        let checkTop = try #require(leading)
+        let heading = try #require(label)
+        let first = try #require(choice)
+        #expect(heading.y - checkTop > 35)
+        #expect(first - (heading.y + heading.height) <= 14)
+    }
+
+    /// A held write marks exactly the changed row while System Settings can still be opened.
+    @Test func pendingWriteKeepsTheSystemActionReachable() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let release = ClockFreeLatch()
+        let controller = DelayedNotificationController(release: release)
+        let actions = RecordedNotificationActions()
+        let model = NotificationSettingsModel(snapshot: Self.snapshot, controller: controller, time: ManualTimeSource().timeSource)
+        let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
+            SettingsPaneViews.notifications(model, actions: actions, settings: settings)
+        }
+        window.window.setContentSize(NSSize(width: 780, height: 1280))
+        window.layout()
+        defer {
+            release.open()
+            window.close()
+        }
+
+        // Act
+        model.apply(.rule(.directChats(.off)))
+        window.layout()
+        let lines = DrawnTextReader.texts(of: window.window).filter { $0.text == NotificationCopy.saving }
+        let direct = Self.checkboxTop(NotificationCopy.directChats, in: window.window)
+        let calls = Self.checkboxTop(NotificationCopy.calls, in: window.window)
+        let previous = model.state.snapshot.directChats
+        let opened = window.press(NotificationCopy.openNotificationSettings)
+        release.open()
+        await model.settled()
+
+        // Assert
+        #expect(lines.count == 1)
+        let top = try #require(lines.first?.frame.y)
+        let directTop = try #require(direct)
+        let callsTop = try #require(calls)
+        #expect(top > directTop && top < callsTop)
+        #expect(previous == .on)
+        #expect(opened && actions.presses == [.openNotificationPermissionSettings])
+    }
+
+    /// An unreadable first read offers one retry when it can recover.
+    @Test func unavailableNotificationsCanRetryTheRead() {
+        // Arrange
+        DrawnTextReader.enable()
+        var presses = 0
+        let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
+            SettingsPaneViews.notificationReadState(.unavailable, settings: settings, retry: { presses += 1 })
+        }
+
+        // Act
+        let words = window.shows(NotificationCopy.unreadable)
+        let accepted = window.press(AccountFormCopy.tryAgain)
+        window.close()
+
+        // Assert
+        #expect(words && accepted && presses == 1)
+    }
+
     /// Hosts the pane at its usual width with room for the push-rule rows and their inline error.
     private static func window(for model: NotificationSettingsModel) -> SettingsPressWindow {
         let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
@@ -68,15 +148,25 @@ struct NotificationsPanePressTests {
 
     /// Finds the native checkbox mark by its VoiceOver label. The visible title is hidden from the accessibility tree.
     private static func checkbox(_ label: String, in view: NSView) -> NSButton? {
-        if let button = view as? NSButton, button.accessibilityRole() == .checkBox, button.accessibilityLabel() == label {
+        mark(label, role: .checkBox, in: view)
+    }
+
+    /// Finds the native choice mark of `role` by its VoiceOver label.
+    private static func mark(_ label: String, role: NSAccessibility.Role, in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.accessibilityRole() == role, button.accessibilityLabel() == label {
             return button
         }
-        return view.subviews.lazy.compactMap { checkbox(label, in: $0) }.first
+        return view.subviews.lazy.compactMap { mark(label, role: role, in: $0) }.first
     }
 
     /// The checkbox mark's top in the same window coordinates as `DrawnTextReader`.
     private static func checkboxTop(_ label: String, in window: NSWindow) -> Double? {
-        guard let root = FrameView.of(window), let mark = checkbox(label, in: root) else {
+        markTop(label, role: .checkBox, in: window)
+    }
+
+    /// The top of the choice mark of `role` labelled `label`, in the same window coordinates as `DrawnTextReader`.
+    private static func markTop(_ label: String, role: NSAccessibility.Role, in window: NSWindow) -> Double? {
+        guard let root = FrameView.of(window), let mark = mark(label, role: role, in: root) else {
             return nil
         }
         return Double(root.bounds.height - mark.convert(mark.bounds, to: nil).maxY)
@@ -86,6 +176,28 @@ struct NotificationsPanePressTests {
     static let snapshot = NotificationSettingsSnapshot(
         effective: .on, deviceDelivery: .on, privacy: .full, receipts: .publicReceipt, background: .on, agent: .running,
         groupRooms: .everyMessage, directChats: .on, calls: .on, invites: .on, keywords: [], everythingOff: false)
+}
+
+/// A preference write held while the gallery visits other controls.
+private struct DelayedNotificationController: NotificationSettingsControlling {
+    /// Completes the write when opened.
+    let release: ClockFreeLatch
+
+    /// Keeps the old value visible until the fixture opens the gate.
+    func apply(_ change: NotificationSettingsChange) async -> NotificationSettingsOutcome {
+        await release.pass()
+        return .applied
+    }
+}
+
+/// Records the system notification link independently of the preference backend.
+@MainActor
+private final class RecordedNotificationActions: BannerActions {
+    /// The actions that reached the window.
+    private(set) var presses: [BannerButton] = []
+
+    /// Records the requested navigation.
+    func perform(_ button: BannerButton) { presses.append(button) }
 }
 
 /// A notification controller that gives its answers in order, the last one to every later change, and records the

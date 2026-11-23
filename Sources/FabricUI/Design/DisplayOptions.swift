@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricMedia
+internal import FabricCore
 internal import FabricPresentation
 
 /// The accessibility display settings Fabric's own drawing follows (DESIGN.md 2.1, 2.9, 2.10, C42): the four display

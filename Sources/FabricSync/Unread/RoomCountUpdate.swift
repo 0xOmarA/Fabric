@@ -54,7 +54,7 @@ struct RoomCountUpdate {
             return (scope, row)
         })
         guard let storedMain = timelines[.main], stored.contains(where: { $0.scope == .roomTotal }), !marks.levels.contains(.coarse),
-            try !tagsChanged(nid, in: txn)
+            try !tagsChanged(nid, in: txn), try !markedUnreadChanged(nid, in: txn)
         else {
             try projection.rebuildRoom(room, in: &txn)
             return
@@ -126,6 +126,15 @@ struct RoomCountUpdate {
             return false
         }
         return try ServerNoticeRoom.tagWritten(room: nid, in: txn)
+    }
+
+    /// Whether this transaction wrote the room's `m.marked_unread`: a flag set from a message, or its clearing, moves the
+    /// main read position the counts walk to (`ScopeWalk.marked`), so the room is counted again rather than adjusted.
+    private func markedUnreadChanged(_ nid: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard marks.levels.contains(.accountData) else {
+            return false
+        }
+        return try !txn.query(MarkedUnreadWrittenQuery.inPendingCommit, nid).isEmpty
     }
 
     /// What the update has to read: nothing, the push context for adding events, or everything a recount needs
@@ -232,4 +241,27 @@ struct IncrementalPlan {
     /// The rows over the cap a page of older history left uncounted, not counted again, whose gap facts are taken again
     /// (`HistoryPage`).
     let regap: Set<TimelineScope>
+}
+
+/// Whether the room's `m.marked_unread` was written in the pending commit.
+private enum MarkedUnreadWrittenQuery: StoreQuery {
+    /// By room, against the pending commit.
+    case inPendingCommit
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// A row exists when the document was written in the pending commit.
+    typealias Row = Int64
+
+    /// The SQL; every writer of room account data stamps `updated_commit` with the pending commit.
+    var sql: StaticString {
+        """
+        SELECT 1 FROM account_data
+        WHERE scope = 2 AND room_nid = ? AND type = 'm.marked_unread' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per counted room with an account-data mark.
+    var heat: StatementHeat { .hot }
 }

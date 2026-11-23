@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricPresentation
 package import FabricRichText
 
 /// What the composer does with a command the text system sends through `doCommand(by:)` (ES 1.8.6 rules 1, 2
@@ -14,7 +15,10 @@ package import FabricRichText
 /// its next line, and on an empty item, or an empty last line of a quote or code block, leaves the block (an empty
 /// nested item moves out one level first); Down or Right at the very end of a quote or code block leaves it for a plain
 /// line after it; Backspace at the start of an empty item, of a quote's first line or in an empty code block takes the
-/// block away; Tab and Shift-Tab nest and un-nest a list item, and do nothing where it cannot move.
+/// block away; Tab and Shift-Tab nest and un-nest a list item, and do nothing where it cannot move. Anywhere else Tab
+/// stays in the box and types nothing, as Slack's message box does: it completes a mention or an emoji only while the
+/// popup offers one, and never sends the keyboard elsewhere mid-sentence (A140: the rest of a sentence went into search
+/// and nothing was sent). Shift-Tab still moves the focus back, so the keyboard has a way out besides Escape.
 ///
 /// ```swift
 /// switch ComposerKeyRules.action(for: ComposerKey(selector, modifiers: event.modifierFlags), in: context) {
@@ -37,6 +41,7 @@ nonisolated package enum ComposerKeyRules {
         }
         switch key {
         case .returnKey(let chord): return returnAction(chord, in: context)
+        case .page(let direction): return .scrollTranscript(direction)
         case .down, .right: return arrowAction(in: context)
         case .deleteBackward: return deleteAction(in: context)
         case .up:
@@ -57,7 +62,7 @@ nonisolated package enum ComposerKeyRules {
                     return nesting.canIndent ? .indentItem : .ignore
                 }
                 return nesting.depth > 0 ? .outdentItem : .ignore
-            case .ordinary, .codeFence, .quote: return .moveFocus(key == .tab ? .forward : .backward)
+            case .ordinary, .codeFence, .quote: return key == .tab ? .ignore : .moveFocus(.backward)
             }
         case .other:
             return .passToTextSystem
@@ -100,7 +105,7 @@ nonisolated package enum ComposerKeyRules {
         case .down: .next
         case .tab, .returnKey(.plain): .accept
         case .escape: .dismiss
-        case .returnKey, .backtab, .right, .deleteBackward, .other: nil
+        case .returnKey, .backtab, .right, .deleteBackward, .page, .other: nil
         }
     }
 
@@ -159,6 +164,8 @@ nonisolated package enum ComposerKey: Equatable {
     case backtab
     /// Escape.
     case escape
+    /// An unmodified Page Up or Page Down.
+    case page(ReadingDirection)
     /// Any other command, left to the text system.
     case other
 
@@ -175,6 +182,8 @@ nonisolated package enum ComposerKey: Equatable {
         case #selector(NSResponder.insertTab(_:)): self = .tab
         case #selector(NSResponder.insertBacktab(_:)): self = .backtab
         case #selector(NSResponder.cancelOperation(_:)): self = .escape
+        case #selector(NSResponder.scrollPageUp(_:)) where MenuModifiers(modifiers).isEmpty: self = .page(.up)
+        case #selector(NSResponder.scrollPageDown(_:)) where MenuModifiers(modifiers).isEmpty: self = .page(.down)
         default: self = .other
         }
     }
@@ -363,6 +372,8 @@ nonisolated package enum ComposerKeyAction: Equatable {
     case cancelReplyOrEdit
     /// Give focus back to the previous owner.
     case returnFocus
+    /// Scroll the transcript by one page while the caret stays in the field.
+    case scrollTranscript(ReadingDirection)
     /// Move focus along the key-view loop.
     case moveFocus(FocusDirection)
     /// A command for the autocomplete popup.

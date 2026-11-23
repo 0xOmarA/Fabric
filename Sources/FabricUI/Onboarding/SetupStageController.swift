@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricAPI
 internal import FabricAccount
 package import FabricPresentation
@@ -37,19 +38,19 @@ final class SetupStageDriver {
         switch state {
         case .asking(let request):
             note(request)
-            return SetupStagePages.page(request, accepted: [], busy: false, form: form, problem: problem, context: context)
+            return SetupStagePages.page(request, accepted: [], busy: false, form: form, problem: problem, context: context, flow: model.askingFlow)
         case .acceptingTerms(let terms):
             note(terms.request)
-            return SetupStagePages.page(terms.request, accepted: terms.accepted, busy: false, form: form, problem: problem, context: context)
+            return SetupStagePages.page(terms.request, accepted: terms.accepted, busy: false, form: form, problem: problem, context: context, flow: model.askingFlow)
         case .checking(let request):
             note(request)
-            return SetupStagePages.page(request, accepted: [], busy: true, form: form, problem: nil, context: context)
+            return SetupStagePages.page(request, accepted: [], busy: true, form: form, problem: nil, context: context, flow: model.askingFlow)
         case .unconfirmed(let request):
             note(request)
             return SetupStagePages.unconfirmedPage(request, form: form, context: context)
         case .idle:
             if let shown {
-                return SetupStagePages.page(shown, accepted: [], busy: true, form: form, problem: nil, context: context)
+                return SetupStagePages.page(shown, accepted: [], busy: true, form: form, problem: nil, context: context, flow: model.askingFlow)
             }
             if case .sheet = form {
                 return SetupStagePages.waitingPage(form: form)
@@ -201,7 +202,7 @@ final class SetupStageDriver {
 /// ```
 package final class SetupStageController: NSViewController {
     /// The sheet's width: Slack's sign-in column with 60 pt beside it.
-    package static let width: CGFloat = 520
+    package static let width = SetupPageMetrics.authenticationSheetWidth
     /// The stage model.
     package let model: UIAStageModel
     /// The page view.
@@ -237,7 +238,7 @@ package final class SetupStageController: NSViewController {
 
     /// The page view is the controller's view, as tall as its page.
     override package func loadView() {
-        view = pageView
+        SetupPageHost.install(pageView, in: self)
         refresh()
         SetupSheetSize.fit(pageView, width: Self.width, in: self)
     }
@@ -292,9 +293,9 @@ package final class SetupStageController: NSViewController {
 enum SetupSheetSize {
     /// Lays `page` out at `width` and makes it, and `controller`'s preferred size, as tall as its column needs.
     static func fit(_ page: SetupPageView, width: CGFloat, in controller: NSViewController) {
-        page.frame = NSRect(x: 0, y: 0, width: width, height: SetupPageView.contentSize.height)
-        page.layoutSubtreeIfNeeded()
-        let size = NSSize(width: width, height: page.neededHeight.rounded(.up))
+        let size = SetupPageHost.sheetSize(for: page, width: width, measuringAt: SetupPageView.contentSize.height) {
+            page.neededHeight
+        }
         page.preferredSize = size
         page.frame.size = size
         controller.preferredContentSize = size

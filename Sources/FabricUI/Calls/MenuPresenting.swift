@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricPlatform
 
 /// Where a menu opens when its button is pressed.
@@ -31,7 +32,9 @@ package struct PopUpMenuPresenter: MenuPresenting {
     /// A presenter that opens menus on screen.
     package init() {
         self.init { menu, anchor in
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height), in: anchor)
+            let stage = FormKit.window(of: anchor)?.contentView.map { anchor.convert($0.bounds, from: $0) } ?? anchor.bounds
+            let origin = CallMenuPlacement.origin(anchor: anchor.bounds, stage: stage, flipped: anchor.isFlipped)
+            menu.popUp(positioning: nil, at: origin, in: anchor)
         }
     }
 

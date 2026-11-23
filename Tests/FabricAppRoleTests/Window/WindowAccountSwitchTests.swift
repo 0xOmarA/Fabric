@@ -46,6 +46,33 @@ struct WindowAccountSwitchTests {
         await open.scene.settle { open.window.statistics.accountSwitches == switches + 1 }
     }
 
+    /// View uses the rail's actual account choices and switches through the same native action.
+    @Test func accountSubmenuSwitchesAsTheTileMenuDoes() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        let bar = window.menuBar
+        let view = try #require(bar.menu(.view))
+        let second = AppScene.secondAccount
+        let rail = window.accountMenu().items.compactMap { $0.representedObject as? String }
+
+        // Act
+        bar.menuNeedsUpdate(view)
+        let menu = try #require(view.items.first { $0.identifier == FabricMenuBar.accountsIdentifier }?.submenu)
+        let choices = menu.items.compactMap { $0.representedObject as? String }
+        let item = try #require(menu.items.first { $0.representedObject as? String == second.rawValue })
+        let sent = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
+        await open.scene.settle { window.session?.surface.key == second }
+        bar.menuNeedsUpdate(view)
+        let updated = view.items.first { $0.identifier == FabricMenuBar.accountsIdentifier }?.submenu
+        let checked = updated?.items.first { $0.state == .on }?.representedObject as? String
+        await open.close()
+
+        // Assert
+        #expect(choices.count == 2 && choices == rail)
+        #expect(sent && checked == second.rawValue)
+    }
+
     /// Switching through the account tile's menu brings back each account's list view and conversation, with its own
     /// Back and Forward: the second account starts with nothing shown and no history; back in the first, its
     /// conversation, its DMs view and its history are as it left them, Back walks only its own conversations, and Find in

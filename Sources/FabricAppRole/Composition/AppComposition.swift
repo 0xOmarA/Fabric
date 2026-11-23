@@ -421,24 +421,21 @@ package final class AppComposition {
             presentSignIn(process, in: window)
             return
         }
-        guard let session = await show(shown, of: accounts, in: window, awaiting: .launchContent) else {
-            return
-        }
-        if case .room(let account, let room) = selection, account == shown {
-            session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
-        }
+        let selectedRoom: RoomId? = if case .room(let account, let room) = selection, account == shown { room } else { nil }
+        _ = await show(shown, of: accounts, in: window, awaiting: .launchContent, initialRoom: selectedRoom)
     }
 
     /// Shows the session of `account`, one of the signed-in `accounts`, in place of what the window shows, and returns
     /// it. Without one the window says why: the store page when its store cannot be read (or when it left meanwhile, which
     /// the departure's `accountsChanged` then follows), or that the accounts cannot be read, waiting to show `awaited`.
     private func show(
-        _ account: AccountKey, of accounts: [RegisteredAccount], in window: MainWindowController, awaiting awaited: AwaitedContent
+        _ account: AccountKey, of accounts: [RegisteredAccount], in window: MainWindowController, awaiting awaited: AwaitedContent,
+        initialRoom: RoomId? = nil, keepingSignIn inline: SignInContainer? = nil
     ) async -> AccountSession? {
         switch await openingSession(for: account) {
         case .opened(let session):
             // The window refuses a session whose account left (its UI scope is dead); it shows as a departed account's.
-            if window.show(session: session) {
+            if window.show(session: session, initialRoom: initialRoom, keepingSignIn: inline) {
                 return session
             }
             window.showStoreUnavailable(AppCopy.storeUnavailable, of: accounts.first { $0.key == account })
@@ -463,16 +460,49 @@ package final class AppComposition {
         awaitingAccounts = nil
     }
 
-    /// Shows the sign-in in place of an account (no account is signed in on this Mac, or Add Account…).
-    private func presentSignIn(_ process: AppProcess, in window: MainWindowController) {
+    /// Shows the first sign-in in the main window, or Add Account on the window that opened it.
+    private func presentSignIn(
+        _ process: AppProcess, in window: MainWindowController, addingAccount: Bool = false, on parent: NSWindow? = nil
+    ) {
+        if addingAccount, signIn != nil {
+            return
+        }
+        let origin = addingAccount ? window.session : nil
+        if case .addAccount? = window.form?.kind, origin == nil {
+            window.closeForm()
+        }
         awaitingAccounts = nil
+        let cancel: (() -> Void)? = origin.map { _ in
+            { [weak window] in
+                guard let window, case .addAccount? = window.form?.kind else {
+                    return
+                }
+                window.closeForm()
+            }
+        }
         let surface = SignInSurface(
-            process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale, options: parts.displayOptions
+            process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale, options: parts.displayOptions, cancel: cancel
         ) { [weak self] account in
             await self?.signedIn(account)
         }
         signIn = surface
-        window.showForm(surface.controller)
+        if let origin {
+            let holder = parent ?? window.window
+            let available = holder?.contentView?.bounds.size ?? ShellWindow.minimumSize
+            surface.fitAddAccountSheet(in: available)
+            window.present(.addAccount(surface.model), in: origin.ui, controller: surface.controller, on: holder) { [weak self, weak surface] in
+                guard self?.signIn === surface else {
+                    return
+                }
+                self?.signIn = nil
+            }
+            guard case .addAccount(let shown)? = window.form?.kind, shown === surface.model else {
+                signIn = nil
+                return
+            }
+        } else {
+            window.showForm(surface.controller)
+        }
         if case .oauth(let server) = suiteSignIn {
             surface.startOAuth(on: server)
         }
@@ -483,6 +513,14 @@ package final class AppComposition {
     private func signedIn(_ account: AccountKey) async {
         guard let window, let process else {
             return
+        }
+        let inline = window.signInPage as? SignInContainer
+        if let flow = signIn {
+            if case .addAccount(let model)? = window.form?.kind, model === flow.model {
+                window.closeForm()
+            } else if inline === flow.controller {
+                flow.showCompletionProgress(for: account)
+            }
         }
         signIn = nil
         await signInFinished(account)
@@ -502,10 +540,10 @@ package final class AppComposition {
         // read left out is listed again. Showing the account lists the accounts again in Settings and names the search
         // field for them, as a change does (`MainWindowController.show(session:)`, and `showStatus(_:)` when it cannot).
         let rows = accountReads.apply(read) ? take(registered) : window.signedInAccounts
-        guard let session = await show(account, of: rows, in: window, awaiting: .account(account)) else {
+        guard let session = await show(account, of: rows, in: window, awaiting: .account(account), keepingSignIn: inline) else {
             return
         }
-        let firstRun = FirstRunCoordinator(window: window, session: session)
+        let firstRun = FirstRunCoordinator(window: window, session: session, inline: window.signInPage === inline ? inline : nil)
         window.firstRun = firstRun
         firstRun.start()
         parts.recording.record(.signedIn(account, session.surface.account.deviceId))
@@ -611,7 +649,12 @@ package final class AppComposition {
             openSession: { [weak self] account in await self?.openSession(for: account) },
             addAccount: { [weak self, weak window] in
                 if let self, let window {
-                    self.presentSignIn(process, in: window)
+                    self.presentSignIn(process, in: window, addingAccount: true)
+                }
+            },
+            addAccountFromSettings: { [weak self, weak window] in
+                if let self, let window {
+                    self.presentSignIn(process, in: window, addingAccount: true, on: window.settings?.window)
                 }
             },
             leaveAccount: { [weak self] account, departure in
@@ -769,7 +812,8 @@ package final class AppComposition {
             surface: surface, media: parts.calls.media(), cameras: parts.capture.cameras, display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
             sender: process.environment.network.sender, networkChanges: process.environment.network.changes, recording: parts.recording,
             start: start, started: started, capabilities: capabilities,
-            poster: services.poster)
+            poster: services.poster, captureAccess: parts.capture.access,
+            chooseCamera: { [weak window] choice in window?.selectCallCamera(choice) })
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
         let session = AccountSession(
@@ -1037,6 +1081,7 @@ package final class AppComposition {
     /// which also gives the Dock back an account an older read left out), and every open session takes its row and the
     /// count of signed-in accounts.
     private func take(_ registered: [RegisteredAccount]) -> [RegisteredAccount] {
+        window?.explainRetiredReauthentication(in: registered)
         forgetDeparted(Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
         let rows = AppProcess.signedIn(registered)
         window?.signedInAccounts = rows

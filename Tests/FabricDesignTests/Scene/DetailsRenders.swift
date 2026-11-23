@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricPresentation
+import FabricStrings
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -11,11 +12,11 @@ import Foundation
 import Testing
 
 /// The details (DESIGN.md 3.13) rendered over the design corpus through `DesignScene`, light and dark: design-review's
-/// details sheet on its About and Members tabs (with a member's hover), Bob's person page pushed from its Members tab,
+/// details sheet on its About and Members tabs (with a member's hover and an empty search), Bob's person page pushed from its Members tab,
 /// and, once Ava makes Noor an admin, its About tab with the Edit links and its Settings tab; the Fabric Team space's
 /// sheet; and Alice's one-to-one conversation with its profile panel in the right card, its Encryption page and its
-/// Shared Conversations page.
-/// The sheet renders in its own window at 560 pt, as the main window's sheet; the panel renders in the main window.
+/// Shared Conversations page in each read state.
+/// The sheet renders at its regular width in its own window. The panel renders in the main window.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DetailsRenders {
@@ -61,6 +62,14 @@ struct DetailsRenders {
                 let key = try RenderKey(surface: "s13", state: "group-members-hover", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
             }
+            await scene.operate("scene.findMissingMember") { Self.find("Outside the fixture", in: sheet.members) }
+            try await scene.settle("the completed member search") { sheet.members.noMatches != nil }
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s13", state: "group-members-no-matches", appearance: appearance, size: Self.sheetSize)
+                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
+            }
+            await scene.operate("scene.resetMemberSearch") { Self.find("", in: sheet.members) }
+            try await scene.settle("the full Members tab again") { (window.details.feed?.shown?.count ?? 0) >= 8 }
             let bob = try UserId(CorpusPerson.bob.userID)
             await scene.operate("scene.personPage") { sheet.handle(.member(bob)) }
             for appearance in RenderSet.a.appearances {
@@ -134,17 +143,54 @@ struct DetailsRenders {
                 let key = try RenderKey(surface: "s13", state: "person-panel-shared", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
+            outputs += try await Self.drawSharingReadStates(in: panel, scene: scene, into: folder)
             return DetailsRun(outputs: outputs, tabs: tabs)
         }
 
         // Assert
-        #expect(run.value.outputs.count == 19)
+        #expect(run.value.outputs.count == 27)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
         #expect(run.value.tabs.first == [.about, .members])
         #expect(run.value.tabs.dropFirst().first == [.about, .members, .settings])
         #expect(run.value.tabs.last?.contains(.members) == false)
+    }
+
+    /// Edits the Members tab's own search field as a text change, with no system key event.
+    private static func find(_ query: String, in members: DetailsMembersView) {
+        members.findField.stringValue = query
+        members.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: members.findField))
+    }
+
+    /// Renders the incomplete sharing states with the production plan in the regular right-card column.
+    private static func drawSharingReadStates(in panel: ProfilePanelController, scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
+        let page = DetailsPage.cards(title: L10n.detailsSharedConversations(), cards: []) { _ in }
+        let cards = try #require(page.cards)
+        await scene.operate("scene.openIncompleteSharing") {
+            panel.pop()
+            panel.push(page)
+        }
+        let states: [(name: String, server: MutualServerList, caption: MutualRoomsCaption, loading: Bool)] = [
+            ("pending", .loading(total: nil), .thisMacOnly, true),
+            ("local-only", .notServed, .thisMacOnly, false),
+            ("failed", .unavailable(.unavailable), .serverDidNotList, false),
+        ]
+        var outputs: [RenderOutput] = []
+        for state in states {
+            let content = DetailsPlan.sharedCards([], server: state.server, caption: state.caption)
+            let loading = state.loading
+            await scene.operate("scene.showSharingReadState") {
+                cards.show(content)
+                cards.showLoadingRow(loading)
+            }
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(surface: "s13", state: "person-panel-shared-\(state.name)", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            }
+        }
+        return outputs
     }
 }
 

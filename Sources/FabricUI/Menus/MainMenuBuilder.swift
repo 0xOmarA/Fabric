@@ -46,6 +46,11 @@ package enum MainMenuBuilder {
                 holder.identifier = FabricMenuBar.tagsIdentifier
                 holder.submenu = bar.tagsMenu
                 menu.addItem(holder)
+            case .accounts:
+                let holder = NSMenuItem(title: resolver.render(.menuAccount, arguments: []), action: nil, keyEquivalent: "")
+                holder.identifier = FabricMenuBar.accountsIdentifier
+                holder.isHidden = true
+                menu.addItem(holder)
             case .separator:
                 menu.addItem(.separator())
             }
@@ -116,6 +121,9 @@ package enum MainMenuBuilder {
 package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidation {
     /// The identifier of Conversation › Tags ›.
     nonisolated package static let tagsIdentifier = NSUserInterfaceItemIdentifier("fabric.menu.tags")
+
+    /// The identifier of View › Account ›.
+    nonisolated package static let accountsIdentifier = NSUserInterfaceItemIdentifier("fabric.menu.accounts")
 
     /// The menu bar.
     package let menu = NSMenu(title: "")
@@ -217,7 +225,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
     /// Records a built menu; the View, Conversation and Help menus get this bar as their delegate.
     func adopt(_ built: NSMenu, as role: MenuRole) {
         switch role {
-        case .view, .conversation, .help:
+        case .view, .conversation, .favourites, .help:
             built.delegate = self
             for item in built.items {
                 baseTitles[ObjectIdentifier(item)] = item.title
@@ -238,7 +246,18 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
             return
         }
         updates += 1
+        let favourites = menus[.favourites]
         for item in menu.items {
+            if item.identifier == Self.accountsIdentifier {
+                item.submenu = facts?.menuBarAccounts()
+                item.isHidden = item.submenu == nil
+                continue
+            }
+            if let favourites, item.submenu === favourites {
+                menuNeedsUpdate(favourites)
+                item.isHidden = favourites.items.allSatisfy { $0.isHidden || $0.isSeparatorItem }
+                continue
+            }
             if item.keyEquivalent.isEmpty && assignments.contains(where: { $0.item === item && $0.hidesWithoutKey }) { continue }
             let subject: MenuBarItem
             if item.identifier == Self.tagsIdentifier {
@@ -317,4 +336,11 @@ nonisolated package enum MenuItemAppearance: Sendable, Equatable {
 @MainActor package protocol MenuBarFacts: AnyObject {
     /// How `item` appears now.
     func appearance(of item: MenuBarItem) -> MenuItemAppearance
+    /// The switchable accounts, where the tile would offer an account switch.
+    func menuBarAccounts() -> NSMenu?
+}
+
+extension MenuBarFacts {
+    /// A menu host without account state has no account switch.
+    package func menuBarAccounts() -> NSMenu? { nil }
 }

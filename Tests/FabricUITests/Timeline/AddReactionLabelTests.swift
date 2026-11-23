@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 @testable import FabricPresentation
 import FabricUI
 import Testing

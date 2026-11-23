@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAccount
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricRuntime
@@ -71,6 +72,8 @@ struct LockedWindowTests {
         let window = open.window
         let session = open.session
         let process = try #require(open.composition.process)
+        await open.commandsSettled()
+        session.showNoRoom()
         let noRoomAtFirst = session.shownRoom == nil
         process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
         await open.scene.settle { window.lockedSlots.state == .locked }

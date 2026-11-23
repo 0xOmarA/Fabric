@@ -25,6 +25,7 @@ Tests/FabricCapabilityTests/Rooms/SynapseFirstSyncReportTests.swift:measure  # o
 Tests/FabricCoreTests/WrapperCompilerTests.swift:everyCoreWrapperFailsToCompileInALogger  # tooling: runs scripts/check-unloggable.sh against the real compiler
 Tests/FabricDesignTests/Scene/ShellRightToLeftRenders.swift:run  # real-process: AppKit reads the layout and writing direction once per process at launch, so the right-to-left render runs in a child that takes it first
 Tests/FabricDesignTests/Support/LocaleChild.swift:run  # real-process: a locale (region, languages, layout direction and the app bundle's strings) is read once per process at launch, so each locale of set G renders in a child that takes it first
+Tests/FabricDesignTests/Support/ThemeChild.swift:run  # real-process: every drawing of a process reads its one running theme, so the renders that switch it run in a child, where no other design picture can take their theme
 Tests/FabricE2EETests/CryptoStateLintTests.swift:runL3  # tooling: runs lint's L3 against fixtures
 Tests/FabricIntegrationTests/Crash/Support/ParityChild.swift:start  # real-process: the child a real-kill parity test kills with SIGKILL (store: entries of L25)
 Tests/FabricIntegrationTests/Harness/InstanceVariantTests.swift:status  # harness: instance self-tests start each variant to read its status

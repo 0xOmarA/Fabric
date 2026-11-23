@@ -1,6 +1,9 @@
 internal import AppKit
+internal import FabricAccount
+internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricStrings
 internal import FabricUI
 internal import FabricWork
 internal import os
@@ -11,17 +14,26 @@ internal import os
 /// no question (3.30.9), through the account's pinned-list edit (`AccountPins`, DC 13.2 and 13.3), which reads the
 /// server's list first and keeps every entry it does not touch.
 extension MainWindowController {
+    /// The confirmed destination and original source kept together through a possible explicit retry.
+    private struct ForwardAttempt {
+        /// The failed entry's identity through repeated attempts.
+        let id = UUID()
+        /// The original message.
+        let event: EventId
+        /// The source timeline, which may have since closed.
+        let source: TimelineKey
+        /// The exact room the user chose.
+        let destination: RoomId
+        /// The destination as it appeared in its chooser, with a distinguishing address when needed.
+        let name: String
+    }
+
     /// Forward… on `event` of `timeline`: the chooser offers the conversations the account may send the copy to, and a
     /// copy recorded in the chosen one's send queue shows the "Forwarded to …" toast over the conversation card.
     ///
-    /// A forward that sends no copy is said where it happened, never in a sheet or a toast (DESIGN 3.0): in the notice
-    /// row [C56] of the composer of the card the row is on (`forwardSource(of:)`), as the composer says a send it could
-    /// not record. A store that could not read the conversations to offer, read the message or record the copy says why
-    /// (`ComposerNotice.forwardFailed`), as the composer's own send failure does, and no chooser opens; a message
-    /// removed, or no longer readable, by the time the copy is made says so (`forwardUnreadable`). A copy the send queue
-    /// later refuses shows as Not Delivered in its destination [S12]. The rows offer Forward… only while a conversation
-    /// qualifies (`ForwardReachModel`); a store that read and found none (the last one went between the row's frame and
-    /// the press) says so in the same notice row (`forwardNoDestination`), and no chooser opens.
+    /// A forward that sends no copy is reported in the source composer's notice row or in the originating account's
+    /// sidebar if that card has closed (DESIGN 3.0, C-119). A copy the send queue later refuses shows as Not Delivered
+    /// in its destination [S12]. The rows offer Forward… only while a conversation qualifies (`ForwardReachModel`).
     func forwardEvent(_ event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
@@ -29,50 +41,85 @@ extension MainWindowController {
         let surface = session.surface
         let forwarding = MessageForwarding(user: surface.account.userId, readers: surface.readers, sends: surface.sends)
         let locale = parts.locale
-        session.ui.spawn { [weak self] ui in
+        session.ui.spawn { [weak self, weak session] ui in
+            guard let self, let session else { return }
             let destinations: [ConversationChoice]
             do throws(CommandSubmitFailure) {
                 destinations = try await forwarding.destinations(locale: locale)
             } catch {
-                self?.say(.forwardFailed(error), from: timeline)
+                self.sayForwardFailure(.forwardFailed(error), from: timeline, in: session)
                 return
             }
             guard !destinations.isEmpty else {
-                Log.ui.notice("Forward… found no conversation to send to")
-                self?.say(.forwardNoDestination, from: timeline)
+                self.sayForwardFailure(.forwardNoDestination, from: timeline, in: session)
                 return
             }
-            ui.chooseConversation(from: destinations, on: self?.window) { [weak self] choice in
-                guard case .chosen(let destination) = choice else {
+            guard self.session === session else { return }
+            ui.chooseConversation(from: destinations, on: self.window) { [weak self, weak session] choice in
+                guard let self, let session, case .chosen(let destination) = choice,
+                    let index = destinations.firstIndex(where: { $0.room == destination })
+                else {
                     return
                 }
-                let name = destinations.first { $0.room == destination }?.name ?? destination.rawValue
-                ui.spawn { [weak self] _ in
-                    let outcome = await forwarding.forward(event, to: destination)
-                    self?.report(outcome, forwardedTo: name, from: timeline)
-                }
+                let name = ConversationChoice.display(destinations)[index].menuTitle
+                let attempt = ForwardAttempt(event: event, source: timeline, destination: destination, name: name)
+                self.submitForward(attempt, in: session, through: forwarding)
             }
         }
     }
 
-    /// Says how the forward of a row of `timeline` to the conversation named `name` ended: the toast for a copy sent,
-    /// else the reason in the notice row of the card the row is on (`say(_:from:)`).
-    private func report(_ outcome: ForwardOutcome, forwardedTo name: String, from timeline: TimelineKey) {
-        switch outcome {
-        case .sent: showToast(.forwarded(destination: name))
-        case .notForwardable: say(.forwardUnreadable, from: timeline)
-        case .failed(let failure): say(.forwardFailed(failure), from: timeline)
+    /// Reports a copy's result to its originating account. A retry rechecks the exact destination before submitting.
+    private func submitForward(_ attempt: ForwardAttempt, in session: AccountSession, through forwarding: MessageForwarding, retry: Bool = false) {
+        let locale = parts.locale
+        session.ui.spawn { [weak self, weak session] ui in
+            guard let self, let session else { return }
+            if retry {
+                let destinations: [ConversationChoice]
+                do throws(CommandSubmitFailure) {
+                    destinations = try await forwarding.destinations(locale: locale)
+                } catch {
+                    self.sayForwardFailure(.forwardFailed(error), from: attempt.source, in: session, attempt: attempt, retryThrough: forwarding)
+                    return
+                }
+                guard ui.isLive, session.health.sending == .maySend, session.capabilities.availability(of: .sendText) == .offered,
+                    destinations.contains(where: { $0.room == attempt.destination })
+                else {
+                    self.sayForwardFailure(.forwardDestinationUnavailable, from: attempt.source, in: session, attempt: attempt)
+                    return
+                }
+            }
+            switch await forwarding.forward(attempt.event, to: attempt.destination) {
+            case .sent:
+                if ui.isLive, self.session === session { self.showToast(.forwarded(destination: attempt.name)) }
+            case .notForwardable:
+                self.sayForwardFailure(.forwardUnreadable, from: attempt.source, in: session, attempt: attempt)
+            case .failed(let failure):
+                self.sayForwardFailure(.forwardFailed(failure), from: attempt.source, in: session, attempt: attempt, retryThrough: forwarding)
+            }
         }
     }
 
-    /// Shows why a forward of a row of `timeline` sent no copy in the notice row of the card the row is on. A failure
-    /// whose card shows another conversation by now is only logged: no card holds the row any more.
-    private func say(_ notice: ComposerNotice, from timeline: TimelineKey) {
-        guard let source = forwardSource(of: timeline) else {
-            Log.ui.notice("a forward that sent no copy has no card to say so in")
+    /// Leaves a single result on the source card or in the same account's sidebar, with a remedy for recoverable sends.
+    private func sayForwardFailure(
+        _ notice: ComposerNotice, from timeline: TimelineKey, in session: AccountSession,
+        attempt: ForwardAttempt? = nil, retryThrough forwarding: MessageForwarding? = nil
+    ) {
+        guard session.ui.isLive else { return }
+        if self.session === session, let source = forwardSource(of: timeline) {
+            source.showNotice(notice)
             return
         }
-        source.showNotice(notice)
+        let text = attempt.map { L10n.forwardFailureWithDestination(reason: notice.text, destination: $0.name) } ?? notice.text
+        let retry: (() -> Void)?
+        if let attempt, let forwarding {
+            retry = { [weak self, weak session] in
+                guard let self, let session, self.session === session else { return }
+                self.submitForward(attempt, in: session, through: forwarding, retry: true)
+            }
+        } else {
+            retry = nil
+        }
+        session.health.rememberForwardFailure(id: attempt?.id ?? UUID(), text: text, retry: retry)
     }
 
     /// The composer of the card whose rows are `timeline`'s: the thread card's for a thread's rows, the conversation

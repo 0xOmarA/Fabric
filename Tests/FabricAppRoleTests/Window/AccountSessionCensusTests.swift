@@ -25,10 +25,13 @@ struct AccountSessionCensusTests {
     /// header and menus, its people's trust watch, which reads whom the account verified for the header's seal and the
     /// details (3.14.5), and the shown room's pinned list, whose live query gives the header's Pins tab its count
     /// (3.7.3, 3.13.7). A session whose root counted elsewhere would add only the models' tasks.
+    /// The launch opens no conversation (the lead's decision of 2026-11-23), so showing this room makes the Forward… reach.
     @Test func showingARoomCountsTheSessionsOwnTasksInTheSystemCensus() async throws {
         // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none)
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let session = open.session
         let surface = session.surface
         let room = open.rooms[0]

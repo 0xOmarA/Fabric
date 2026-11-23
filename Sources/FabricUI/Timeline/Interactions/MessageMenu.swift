@@ -43,7 +43,7 @@ nonisolated package enum MessageMenu {
     @MainActor
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
         let order: [[TimelineRowAction]] = [
-            [.showMessage, .openEncryptionSettings], [.edit], [.react, .viewReactions, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.copyLink, .copy], [.pin, .unpin], [.pollDetails, .endPoll],
+            [.showMessage, .openEncryptionSettings], [.edit], [.react, .viewReactions, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.markUnreadFromHere, .copyLink, .copy], [.pin, .unpin], [.pollDetails, .endPoll],
             [.viewSource], [.report], [.cancelUpload], [.delete, .deleteUnsent],
         ]
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
@@ -63,6 +63,8 @@ nonisolated package enum MessageMenu {
         case .forward: Entry(action: action, title: L10n.messageMenuForward(), symbol: .arrowshapeTurnUpRight)
         case .pin: Entry(action: action, title: L10n.messageMenuPin(), symbol: .pin)
         case .unpin: Entry(action: action, title: L10n.messageMenuUnpin(), symbol: .pinSlash)
+        case .markUnreadFromHere:
+            Entry(action: action, title: L10n.messageMenuMarkUnread(), symbol: .messageBadge)
         case .viewSource:
             Entry(action: action, title: L10n.messageMenuViewSource(), symbol: .chevronLeftForwardslashChevronRight)
         case .delete: Entry(action: action, title: L10n.messageMenuDelete(), symbol: .trash, destructive: true)
@@ -88,7 +90,7 @@ nonisolated package enum MessageMenu {
         case .explainUnreadable:
             // Why? opens over the row's own link, never from the menu.
             Entry(action: action, title: action.title, symbol: .xmarkShield)
-        case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .dismissNotice:
+        case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .dismissNotice:
             // An unsent message's fixes sit in its own fix menu, never in the message menu's groups.
             Entry(action: action, title: action.title, symbol: .exclamationmarkCircle)
         }

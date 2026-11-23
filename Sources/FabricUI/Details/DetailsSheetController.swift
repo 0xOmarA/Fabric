@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricStrings
 
 /// The details sheet of a room, group or space (DESIGN.md 3.13.2, C39): a window-modal sheet 560 pt wide and
@@ -21,7 +22,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     /// The fixed header.
     package let header: DetailsSheetHeaderView
     /// The About tab's scroll view.
-    package let aboutScroll = NSScrollView()
+    package let aboutScroll = DetailsScrollView(document: DetailsCardDocument())
     /// The About tab's cards.
     package private(set) var aboutCards: [DetailsCardView] = []
     /// Schedules the departure of a confirmation the About tab shows ("Link copied") on the window's clock.
@@ -69,11 +70,12 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
 
     /// The sheet's container, the header over the body.
     override package func loadView() {
-        let container = DetailsSheetView(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.sheetMaxHeight))
+        let frame = CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.sheetMaxHeight)
+        let container = DetailsPaneSurface(frame: frame) { native in
+            let appearance = DesignAppearance(native)
+            return (FabricColor.resolved(.cardBackground, in: appearance).color, FabricColor.resolved(.localNoticeFill, in: appearance).color)
+        }
         container.onLayout = { [weak self] in self?.layoutParts() }
-        aboutScroll.hasVerticalScroller = true
-        aboutScroll.drawsBackground = false
-        aboutScroll.documentView = DetailsBodyView()
         container.addSubview(aboutScroll)
         container.addSubview(members)
         if let settings {
@@ -246,15 +248,12 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         for page in pages {
             page.body.frame = body
         }
-        (view as? DetailsSheetView)?.tinted = pages.isEmpty && selectedTab != .members
-        let cardWidth = width - 2 * DetailsMetrics.sideInset
-        var y = DetailsMetrics.bodyTop
-        for (index, card) in aboutCards.enumerated() {
-            let height = card.height(forWidth: cardWidth)
-            card.frame = CGRect(x: DetailsMetrics.sideInset, y: y, width: cardWidth, height: height)
-            y += height + (index < aboutCards.count - 1 ? DetailsMetrics.cardGap : 0)
+        if let surface = view as? DetailsPaneSurface {
+            surface.bodyTop = headerHeight
+            surface.tinted = pages.isEmpty && selectedTab != .members
         }
-        aboutScroll.documentView?.frame = CGRect(x: 0, y: 0, width: aboutScroll.contentSize.width, height: max(y + DetailsMetrics.bodyFoot, aboutScroll.contentSize.height))
+        (aboutScroll.documentView as? DetailsCardDocument)?.fitSections(
+            aboutCards, viewport: aboutScroll.contentSize, columnWidth: aboutScroll.contentSize.width, inset: DetailsMetrics.sideInset)
     }
 }
 
@@ -297,7 +296,7 @@ package struct DetailsPage {
     @MainActor
     package static func person(_ profile: ProfileContent, command: @escaping @MainActor (DetailsCommand) -> Void) -> DetailsPage {
         let body = ProfileBodyView(content: profile, inset: DetailsMetrics.sideInset, command: command)
-        let scroll = DetailsPageScrollView(body: body)
+        let scroll = DetailsScrollView(document: body, fittedHeight: body.height(forWidth:))
         return DetailsPage(title: L10n.detailsProfile(), body: scroll, profile: body)
     }
 
@@ -312,11 +311,13 @@ package struct DetailsPage {
 }
 
 /// A page of cards stacked as the About tab stacks them, scrolling under the title row.
-package final class DetailsCardsPageView: NSScrollView {
+package final class DetailsCardsPageView: DetailsScrollView {
     /// The cards shown.
     package private(set) var cards: [DetailsCard]
     /// Their views.
     package private(set) var cardViews: [DetailsCardView] = []
+    /// The skeleton that follows the rows during a longer wait.
+    package private(set) var loadingRow: SkeletonView?
     /// The side insets.
     private let inset: CGFloat
     /// What the cards' controls ask.
@@ -327,10 +328,7 @@ package final class DetailsCardsPageView: NSScrollView {
         self.cards = cards
         self.inset = inset
         self.command = command
-        super.init(frame: .zero)
-        hasVerticalScroller = true
-        drawsBackground = false
-        documentView = DetailsBodyView()
+        super.init(document: DetailsCardDocument())
         show(cards)
     }
 
@@ -348,109 +346,93 @@ package final class DetailsCardsPageView: NSScrollView {
         tile()
     }
 
+    /// Shared Conversations keeps the first card's room targets and the focus on any retained row.
+    package func showConversationCards(_ cards: [DetailsCard], options: DisplayOptions) {
+        guard cards != self.cards else { return }
+        guard let list = cards.first, let first = cardViews.first, first.card.caption == list.caption else {
+            show(cards)
+            return
+        }
+        let inserted = first.showConversationRows(list)
+        for card in cardViews.dropFirst() { card.removeFromSuperview() }
+        let otherCards = cards.dropFirst().map { DetailsCardView(card: $0, command: command) }
+        otherCards.forEach { documentView?.addSubview($0) }
+        self.cards = cards
+        cardViews = [first] + otherCards
+        tile()
+        animateConversationInsertions(inserted, in: first, options: options)
+    }
+
+    /// Applies the standard row insertion or its reduced-motion fade after the card measures the new rows.
+    private func animateConversationInsertions(_ inserted: [DetailsRowView], in card: DetailsCardView, options: DisplayOptions) {
+        guard !inserted.isEmpty else { return }
+        card.layoutSubtreeIfNeeded()
+        for row in inserted {
+            guard let layer = row.layer else { continue }
+            let animation = FabricMotion.animation(for: .standard, property: .position, options: options)
+            if options.motion == .reduced {
+                animation.fromValue = 0
+                animation.toValue = 1
+            } else {
+                let end = layer.position
+                let start = CGPoint(x: end.x, y: end.y + row.frame.height / 2)
+                animation.fromValue = NSValue(point: start)
+                animation.toValue = NSValue(point: end)
+            }
+            layer.add(animation, forKey: animation.keyPath)
+        }
+    }
+
+    /// Adds or removes the single delayed placeholder below the cards.
+    package func showLoadingRow(_ shown: Bool) {
+        guard shown != (loadingRow != nil) else {
+            return
+        }
+        if shown {
+            installLoadingRow(width: max(contentSize.width - 2 * inset, 0))
+        } else {
+            loadingRow?.removeFromSuperview()
+            loadingRow = nil
+        }
+        tile()
+    }
+
+    /// Fits the common skeleton to this page's current width.
+    private func installLoadingRow(width: CGFloat) {
+        loadingRow?.removeFromSuperview()
+        let row = SkeletonView.detailsRow(width: width)
+        documentView?.addSubview(row)
+        loadingRow = row
+    }
+
     /// Lays the cards out at the clip view's width, top to bottom.
     override package func tile() {
         super.tile()
         let width = contentSize.width
         let cardWidth = max(width - 2 * inset, 0)
-        var y = DetailsMetrics.bodyTop
-        for (index, card) in cardViews.enumerated() {
-            let height = card.height(forWidth: cardWidth)
-            card.frame = CGRect(x: inset, y: y, width: cardWidth, height: height)
-            y += height + (index < cardViews.count - 1 ? DetailsMetrics.cardGap : 0)
+        if let loadingRow, loadingRow.frame.width != cardWidth {
+            installLoadingRow(width: cardWidth)
         }
-        documentView?.frame = CGRect(x: 0, y: 0, width: width, height: max(y + DetailsMetrics.bodyFoot, contentSize.height))
+        let height = loadingRow?.shapes.map(\.frame.maxY).max() ?? 0
+        (documentView as? DetailsCardDocument)?.fitSections(
+            cardViews, viewport: contentSize, columnWidth: width, inset: inset, placeholder: loadingRow, placeholderHeight: height)
     }
 }
 
-/// A page's scroll view: its body as the document, as tall as it needs at the scroll view's width.
-final class DetailsPageScrollView: NSScrollView {
-    /// The body.
-    let body: ProfileBodyView
-
-    /// A scroll view of `body`.
-    init(body: ProfileBodyView) {
-        self.body = body
-        super.init(frame: .zero)
-        hasVerticalScroller = true
-        drawsBackground = false
-        documentView = body
-    }
-
-    /// Scroll views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Sizes the body to the clip view's width (the scroll view's less a legacy scroller's), at every change of either.
-    override func tile() {
-        super.tile()
-        let width = contentSize.width
-        body.frame = CGRect(x: 0, y: 0, width: width, height: max(body.height(forWidth: width), contentSize.height))
-    }
-}
-
-/// The details sheet's container: the header's `cardBackground` over the body's tinted ground, so the body's cards
-/// stand on it as Slack's modal draws them; laid out by its controller.
-final class DetailsSheetView: NSView {
-    /// Lays the sheet out.
-    var onLayout: (@MainActor () -> Void)?
-    /// The body's tint over the card colour.
-    private let tint = CALayer()
-    /// Whether the body's ground is tinted: the About and Settings tabs' cards stand on it; the Members table and a
-    /// page's body sit on the card colour, as Slack's members list and a profile do.
-    var tinted = true {
-        didSet {
-            if tinted != oldValue {
-                needsLayout = true
-            }
+extension SkeletonView {
+    /// The sheet's C38 loading row with a 32 pt block and the 210 pt and 420 pt bars sized to the current column.
+    static func detailsRow(width: CGFloat) -> SkeletonView {
+        let tokens = MetricToken.skeleton.numbers
+        let left = DetailsMetrics.rowInset
+        let block = transcriptBlock
+        let text = left + block + FabricMetric[.avatarToText]
+        let available = max(width - text - left, 0)
+        let bars = transcriptBarWidths.prefix(DetailsMetrics.loadingBars).enumerated().map { index, length in
+            SkeletonShape.bar(origin: CGPoint(x: text, y: CGFloat(index) * (tokens[0] + tokens[1])), width: min(available, length))
         }
-    }
-
-    /// A sheet view.
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.addSublayer(tint)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// The controller lays the parts out; the ground follows.
-    override func layout() {
-        super.layout()
-        onLayout?()
-        let appearance = DesignAppearance(effectiveAppearance)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
-        let headerBottom = subviews.compactMap { $0 as? DetailsSheetHeaderView }.first?.frame.maxY ?? 0
-        tint.frame = CGRect(x: 0, y: headerBottom, width: bounds.width, height: max(bounds.height - headerBottom, 0))
-        tint.backgroundColor = FabricColor.resolved(.localNoticeFill, in: appearance).color.cgColor
-        tint.zPosition = -1
-        tint.isHidden = !tinted
-        CATransaction.commit()
-    }
-
-    /// Colours follow the appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
-}
-
-/// The About tab's document: top-left coordinates.
-final class DetailsBodyView: NSView {
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
+        let shapes: [SkeletonShape] = [.block(origin: CGPoint(x: left, y: 0), side: block)] + bars
+        let row = SkeletonView(shapes: shapes, surface: .card, frame: CGRect(x: 0, y: 0, width: width, height: block))
+        row.hideFromVoiceOver(because: .loading)
+        return row
     }
 }

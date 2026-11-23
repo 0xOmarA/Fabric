@@ -68,6 +68,8 @@ struct WindowHeaderTests {
             try await scene.syncGlobalAccountData(
                 type: "m.direct", content: #"{"\#(AppScene.alice.rawValue)":["!room0:fabric.test","!room1:fabric.test"]}"#, in: account.key)
         }
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let first = try checked(0, of: open.rooms, "the conversations")
         let second = try checked(1, of: open.rooms, "the conversations")
         open.session.keptPictures.keep(firstPhoto, for: firstURI)
@@ -335,6 +337,8 @@ struct WindowHeaderTests {
     @Test func callButtonOnlyWhereACallCanBePlaced() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [1])
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let bar = try open.conversationMenu()
         let header = open.window.header
         let room = open.rooms[0]
@@ -719,6 +723,8 @@ struct WindowHeaderTests {
 
         // Act
         let member = content(joined)
+        let reading = content(.joined(JoinedConversationFacts(
+            tags: StoredRoomTags(names: []), placing: .refused(.notTwoMembers), alerts: .loading)))
         let held = content(.held)
         let invite = content(.invited)
         let guest = content(joined, AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
@@ -726,6 +732,7 @@ struct WindowHeaderTests {
         // Assert
         #expect(member.star == .off)
         #expect(member.alerts == .alerting)
+        #expect(reading.alerts == .loading)
         #expect(member.members?.count == 120)
         #expect(member.members?.faces == others.map { AvatarContent.defaultAvatar(userID: $0) })
         #expect(member.tabs == .all && member.details == .offered && member.find)

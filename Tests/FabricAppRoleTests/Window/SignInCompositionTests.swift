@@ -28,10 +28,15 @@ struct SignInCompositionTests {
     /// loop reaches what the page covers; a password sign-in creates the account,
     /// whose store custody finds usable and whose creation transaction seeded the bootstrap checklist, and the window
     /// shows its room list, its rail and its toolbar in place of the page.
+    /// A new account's server: no key backup and no published keys, so first run can read the account's security.
     @Test func passwordSignInOnAnEmptyMacCreatesTheAccountAndShowsIt() async throws {
         // Arrange
         let scene = try AppScene()
         Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
+        scene.transport.hold(.get, "/_matrix/client/v3/sync")
+        scene.transport.answer(.get, "/_matrix/client/v3/room_keys/version", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"No backup"}"#)
+        scene.transport.answer(
+            .post, "/_matrix/client/v3/keys/query", status: 200, body: #"{"device_keys":{},"master_keys":{},"self_signing_keys":{},"user_signing_keys":{}}"#)
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
@@ -53,7 +58,15 @@ struct SignInCompositionTests {
         signIn.model.signIn(user: "me", password: "secret")
         await scene.settle { composition.window?.session != nil || Self.hasStopped(signIn.model.state) }
         let shown = try #require(composition.window?.session?.surface.account)
-        let pageAfterSignIn = composition.window?.signInPage
+        let firstRun = try #require(window.firstRun)
+        let stillCovered = (window.signInPage === signIn.controller, covered.map(\.isHiddenOrHasHiddenAncestor))
+        let keepsProgress = signIn.controller.form?.view as? SetupPageView
+        let releasedCredentialEditor = !(signIn.controller.form is SetupFlowController)
+        scene.transport.answerOnce(.get, "/_matrix/client/v3/sync", status: 200, body: #"{"next_batch":"first"}"#)
+        await scene.settle { firstRun.controller != nil }
+        let hasOnboarding = firstRun.controller != nil
+        firstRun.finished()
+        let pageAfterSignIn = window.signInPage
         let toolbarAfterSignIn = composition.window?.toolbar.state
         let shownAfterSignIn = covered.map(\.isHiddenOrHasHiddenAncestor)
         let verdict = await StoreCustody(
@@ -69,6 +82,9 @@ struct SignInCompositionTests {
         #expect(toolbarOverPage.map { if case .hidden = $0 { true } else { false } } == true, "the toolbar shows over the sign-in page")
         #expect(coveredHidden == [true, true], "the rail and split view under the page are shown: \(coveredHidden)")
         #expect(reachable.isEmpty, "VoiceOver reaches \(reachable) under the sign-in page")
+        #expect(stillCovered.0 && stillCovered.1 == [true, true], "the empty account escaped the sign-in cover")
+        #expect(keepsProgress?.page.title == SetupCopy.settingUp && releasedCredentialEditor)
+        #expect(hasOnboarding)
         #expect(shownAfterSignIn == [false, false], "the rail and split view stayed hidden after sign-in: \(shownAfterSignIn)")
         #expect(pageAfterSignIn == nil, "the sign-in page stayed over the account's window")
         #expect(toolbarAfterSignIn.map { if case .hidden = $0 { false } else { true } } == true, "the toolbar stayed hidden")

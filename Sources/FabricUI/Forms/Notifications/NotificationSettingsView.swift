@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricNotify
 internal import FabricPresentation
@@ -23,6 +24,9 @@ struct NotificationSettingsView: View {
     /// The Account pop-up, when two or more accounts are signed in.
     let accountPicker: AnyView?
 
+    /// Serialises setting writes without disabling independent navigation.
+    private var writing: Bool { model.state.pending != nil }
+
     /// The pane.
     var body: some View {
         let snapshot = model.state.snapshot
@@ -36,7 +40,8 @@ struct NotificationSettingsView: View {
             if snapshot.everythingOff, full {
                 PrefsBannerRow(
                     kind: .warning, text: BannerText(title: NotificationCopy.everythingOff, body: ""),
-                    action: StateAction(title: NotificationCopy.turnEverythingBackOn) { model.apply(.rule(.disableEverythingOff)) })
+                    action: writing ? nil : StateAction(title: NotificationCopy.turnEverythingBackOn) { model.apply(.rule(.disableEverythingOff)) })
+                .id(writing)
                 errorLine(at: .everythingOff)
             }
             howToNotify(snapshot)
@@ -62,13 +67,15 @@ struct NotificationSettingsView: View {
                 errorLine(notice).padding(.top, 12)
             }
         }
-        .disabled(model.state.pending != nil)
     }
 
-    /// The inline error line of the notice about the change made at `place`, if there is one, `top` under the row.
+    /// Shows the write's status or refusal under the row concerned by that write.
     @ViewBuilder
     private func errorLine(at place: NotificationNoticePlace, top: CGFloat = 0) -> some View {
-        if let notice = model.state.notice, notice.place == place {
+        if model.state.pending.map(NotificationNoticePlace.init) == place {
+            NotificationProgressLine(text: NotificationCopy.saving)
+                .padding(.top, top).padding(.bottom, 10)
+        } else if let notice = model.state.notice, notice.place == place {
             errorLine(notice).padding(.top, top).padding(.bottom, 10)
         }
     }
@@ -84,7 +91,7 @@ struct NotificationSettingsView: View {
         PrefsSection(NotificationCopy.onThisMacSection) {
             PrefsCheckboxRow(
                 NotificationCopy.background, help: NotificationCopy.backgroundExplanation + " " + NotificationCopy.helper + ": " + NotificationCopy.agent(snapshot.agent),
-                isOn: Binding(get: { snapshot.background == .on }, set: { model.apply(.backgroundDelivery($0 ? .on : .off)) }))
+                isOn: Binding(get: { snapshot.background == .on }, set: { model.apply(.backgroundDelivery($0 ? .on : .off)) })).disabled(writing)
             if snapshot.backgroundUnread {
                 PrefsText(NotificationCopy.backgroundUnread, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 10)
             }
@@ -103,14 +110,15 @@ struct NotificationSettingsView: View {
     private func howToNotify(_ snapshot: NotificationSettingsSnapshot) -> some View {
         PrefsSection(NotificationCopy.howToNotify, description: NotificationCopy.state(snapshot.effective)) {
             PrefsCheckboxRow(
-                NotificationCopy.onThisMac, isOn: Binding(get: { snapshot.deviceDelivery == .on }, set: { model.apply(.deviceDelivery($0 ? .on : .off)) }))
+                NotificationCopy.onThisMac, isOn: Binding(get: { snapshot.deviceDelivery == .on }, set: { model.apply(.deviceDelivery($0 ? .on : .off)) })).disabled(writing)
             errorLine(at: .deviceDelivery)
+            PrefsGroupGap()
             PrefsRadioGroup(
                 NotificationCopy.privacy,
                 options: NotificationPrivacy.allCases.map { PrefsRadioOption(NotificationCopy.privacy($0), help: NotificationCopy.privacyHelp($0)) },
                 selection: Binding(
                     get: { NotificationPrivacy.allCases.firstIndex(of: snapshot.privacy) ?? 0 },
-                    set: { model.apply(.privacy(NotificationPrivacy.allCases[$0])) }))
+                    set: { model.apply(.privacy(NotificationPrivacy.allCases[$0])) })).disabled(writing)
             errorLine(at: .privacy)
         }
     }
@@ -123,13 +131,13 @@ struct NotificationSettingsView: View {
                 options: [PrefsRadioOption(NotificationCopy.groupRooms(.everyMessage)), PrefsRadioOption(NotificationCopy.groupRooms(.mentionsAndKeywordsOnly))],
                 selection: Binding(
                     get: { snapshot.groupRooms == .everyMessage ? 0 : 1 },
-                    set: { model.apply(.rule(.groupRooms($0 == 0 ? .everyMessage : .mentionsAndKeywordsOnly))) }))
+                    set: { model.apply(.rule(.groupRooms($0 == 0 ? .everyMessage : .mentionsAndKeywordsOnly))) })).disabled(writing)
             errorLine(at: .groupRooms)
-            PrefsCheckboxRow(NotificationCopy.directChats, isOn: rule(snapshot.directChats) { .directChats($0) })
+            PrefsCheckboxRow(NotificationCopy.directChats, isOn: rule(snapshot.directChats) { .directChats($0) }).disabled(writing)
             errorLine(at: .directChats)
-            PrefsCheckboxRow(NotificationCopy.calls, isOn: rule(snapshot.calls) { .calls($0) })
+            PrefsCheckboxRow(NotificationCopy.calls, isOn: rule(snapshot.calls) { .calls($0) }).disabled(writing)
             errorLine(at: .calls)
-            PrefsCheckboxRow(NotificationCopy.invites, isOn: rule(snapshot.invites) { .invites($0) })
+            PrefsCheckboxRow(NotificationCopy.invites, isOn: rule(snapshot.invites) { .invites($0) }).disabled(writing)
             errorLine(at: .invites)
         }
     }
@@ -140,7 +148,7 @@ struct NotificationSettingsView: View {
         PrefsSection(NotificationCopy.rooms) {
             PrefsListCard(
                 rows: rules.map(\.room.rawValue), empty: NotificationCopy.noRooms,
-                removal: PrefsRowRemoval(
+                removal: writing ? nil : PrefsRowRemoval(
                     label: { _ in NotificationCopy.useAccountDefault },
                     action: { id in
                         if let entry = rules.first(where: { $0.room.rawValue == id }) {
@@ -150,10 +158,8 @@ struct NotificationSettingsView: View {
             ) { id in
                 if let entry = rules.first(where: { $0.room.rawValue == id }) {
                     VStack(alignment: .leading, spacing: 6) {
-                        ExceptionRow(entry: entry) { model.apply(.rule(.room(entry.room, $0))) }
-                        if let notice = model.state.notice, notice.place == .room(entry.room) {
-                            errorLine(notice)
-                        }
+                        ExceptionRow(entry: entry) { model.apply(.rule(.room(entry.room, $0))) }.disabled(writing)
+                        errorLine(at: .room(entry.room))
                     }
                 }
             }
@@ -164,6 +170,54 @@ struct NotificationSettingsView: View {
     /// A checkbox bound to a push rule's switch.
     private func rule(_ current: SettingSwitch, _ change: @escaping (SettingSwitch) -> NotificationSettingChoice) -> Binding<Bool> {
         Binding(get: { current == .on }, set: { model.apply(.rule(change($0 ? .on : .off))) })
+    }
+}
+
+/// The two pre-snapshot presentations in Settings › Notifications.
+nonisolated package enum NotificationPaneReadState: Sendable {
+    /// Reading the account's settings.
+    case loading
+    /// The store could not provide the settings.
+    case unavailable
+}
+
+/// The notification pane's loading or first-read refusal, with account selection still available.
+struct NotificationPaneUnavailable: View {
+    /// The status supplied by the current account.
+    let state: NotificationPaneReadState
+    /// Account selection where the Settings window has more than one.
+    let accountPicker: AnyView?
+    /// The read remedy, where the store could recover.
+    let retry: (() -> Void)?
+
+    /// One progress line or one recoverable refusal.
+    var body: some View {
+        FormSection(hasRows: true, description: Optional<EmptyView>.none, heading: { EmptyView() }) {
+            if let accountPicker { accountPicker }
+            switch state {
+            case .loading:
+                NotificationProgressLine(text: NotificationCopy.reading)
+            case .unavailable:
+                PrefsErrorLine(NotificationCopy.unreadable, retry: retry, retrySize: .small)
+            }
+        }
+    }
+}
+
+/// The shared form progress line with the notification pane's existing type and palette.
+struct NotificationProgressLine: View {
+    /// The present read or write's spoken status.
+    let text: String
+
+    /// The progress sign never disables the pane's independent actions.
+    var body: some View {
+        FormFeedbackLine(.progress) {
+            SlackSpinner(side: FormFeedbackStyle.progressSide)
+        } words: {
+            PrefsText(text, role: .prefsCaption, colour: .fixed(.metaText))
+        } action: {
+            EmptyView()
+        }
     }
 }
 
@@ -179,16 +233,15 @@ private struct ExceptionRow: View {
 
     /// The row.
     var body: some View {
-        HStack(spacing: 8) {
-            Image(nsImage: FabricSymbol.image(SymbolUse(.number, 13)) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.metaText))).frame(width: 20, height: 20).accessibilityHidden(true)
-            PrefsText(entry.name?.revealForDisplay() ?? entry.room.rawValue, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
-            Spacer(minLength: 8)
+        let name = entry.name?.revealForDisplay() ?? entry.room.rawValue
+        return FormLabelAccessoryRow(symbol: FabricSymbol.image(SymbolUse(.number, 13)), ink: Color(nsColor: FabricColor.color(.metaText))) {
+            PrefsText(name, role: .prefsBody, colour: .fixed(.bodyText))
+        } accessory: {
             PopUpButton(
                 items: Self.levels.map(NotificationCopy.roomSetting),
                 selection: Binding(get: { Self.levels.firstIndex(of: entry.setting) ?? 0 }, set: { choose(Self.levels[$0]) })
             )
-            .fixedSize().accessibilityLabel(entry.name?.revealForDisplay() ?? entry.room.rawValue)
+            .accessibilityLabel(name)
         }
     }
 }
@@ -222,7 +275,7 @@ struct KeywordArea: View {
 
     /// The area.
     var body: some View {
-        PrefsTextArea(NotificationCopy.keywords, text: $text, lines: 1, maxLines: 4, commit: commit) { editing = $0 }
+        PrefsTextArea(NotificationCopy.keywords, text: $text, commit: commit) { editing = $0 }
             .onChange(of: KeywordReading(keywords: keywords, settled: settled, editing: editing)) { _, reading in
                 edits.follow(reading.keywords, editing: reading.editing, settled: reading.settled)
                 if !reading.editing {

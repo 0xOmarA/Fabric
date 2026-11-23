@@ -236,8 +236,10 @@ final class CapabilityApp {
     }
 
     /// Signs `account` in through the window's sign-in form with its password, as its user would: the server's address,
-    /// then the user and password. Returns the shown session once the runtime owns the account.
-    func signIn(_ account: TestAccount) async throws -> AccountSession {
+    /// then the user and password. Returns the shown session once the runtime owns the account. First run covers the
+    /// window after a first sign-in on this Mac; unless `keepingFirstRun`, it is finished as Done would, and the session
+    /// returns once the window shows the account's conversations.
+    func signIn(_ account: TestAccount, keepingFirstRun: Bool = false) async throws -> AccountSession {
         let composition = composition
         let milestones = milestones
         try await settle("the sign-in form") { milestones.contains("firstFrame") && composition.signIn != nil }
@@ -256,7 +258,21 @@ final class CapabilityApp {
         }
         let key = session.surface.account.key
         try await settle("the runtime owns the account", untilAsync: { await coordinator.runtime(of: key) != nil })
+        if !keepingFirstRun {
+            try await finishFirstRun()
+        }
         return session
+    }
+
+    /// Ends the first run that covers the window after a first sign-in, as its Done would, and settles until the window
+    /// shows the account's conversations.
+    func finishFirstRun() async throws {
+        let composition = composition
+        try await settle("first run started or the sign-in cover gone") {
+            composition.window?.firstRun != nil || composition.window?.signInPage == nil
+        }
+        await act { composition.window?.firstRun?.finished() }
+        try await settle("the sign-in cover gone after first run") { composition.window?.signInPage == nil }
     }
 
     /// The page the window's sign-in form draws, once the window shows the sign-in (no account is signed in yet).

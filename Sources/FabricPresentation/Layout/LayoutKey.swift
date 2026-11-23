@@ -4,7 +4,7 @@ package import FabricSync
 package import FabricTextLayout
 
 /// What a cached layout depends on (ES 1.7.8; backbone CR-W3-8): the item's identity and content revision, the
-/// column width, the style sheet's revision and which `details` blocks are open. Equal keys produce equal layouts,
+/// column width, the style sheet's revision, which `details` blocks are open, and the words emphasized in search. Equal keys produce equal layouts,
 /// so a key's entry never needs revalidation; anything that changes the layout changes the key.
 ///
 /// It lives here, beside the caches, because its item identity is FabricSync's `TimelineItemID` and FabricTextLayout
@@ -20,14 +20,19 @@ nonisolated package struct LayoutKey: Sendable, Hashable {
     package let style: StyleRevision
     /// Which `details` blocks are open.
     package let details: DetailsDisclosure
+    /// Words emphasized in a search result, empty for an ordinary transcript row.
+    package let highlightedWords: [String]
 
     /// A key from its parts.
-    package init(item: TimelineItemID, revision: ContentRevision, width: LayoutWidth, style: StyleRevision, details: DetailsDisclosure) {
+    package init(
+        item: TimelineItemID, revision: ContentRevision, width: LayoutWidth, style: StyleRevision, details: DetailsDisclosure, highlightedWords: [String] = []
+    ) {
         self.item = item
         self.revision = revision
         self.width = width
         self.style = style
         self.details = details
+        self.highlightedWords = highlightedWords
     }
 }
 
