@@ -101,11 +101,13 @@ struct CenteredTextCoverageTests {
         "AppKitSheetTabsView",
         "AppKitToastView",
         "CallMenuStatusRow",
+        "ProgressListRow",
     ]
 
     /// Components that show no single line of text in a box of their own: layouts, surfaces, pictures, marks and
     /// multi-line text.
     static let exempt: Set<String> = [
+        "ProgressMeter",
         "ReactionsPopoverPlacement",
         "SearchFileLeadView",
         "TranscriptLoadState",
