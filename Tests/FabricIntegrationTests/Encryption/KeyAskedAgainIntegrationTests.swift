@@ -58,3 +58,58 @@ struct KeyAskedAgainIntegrationTests {
         return try answer.decode(Bool.self, at: "held")
     }
 }
+
+extension KeyAskedAgainIntegrationTests {
+    /// The same for a key alice's device has already replaced (the lead's item 2 of 2026-11-23): bob's laptop reads the
+    /// first message, alice's device moves to a new key for the second, and the laptop drops the FIRST key and asks for
+    /// it. A replaced key is kept for a week for the devices it was sent to, so the laptop holds it again.
+    @Test
+    func aRecipientThatLostAReplacedKeyAndAsksGetsItAgain() async throws {
+        try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
+            // Arrange
+            let bob = try await scenario.register("bob")
+            let laptop = try await scenario.nio(bob)
+            try await laptop.syncOnce()
+            let room = try await scenario.encryptedRoom(createdBy: laptop)
+            try await scenario.device.settle()
+            let device = scenario.device
+            let first = try await device.withEngine { engine in
+                try await SendDriver(device: device, engine: engine).send(try .text("under the first key"), to: room).sent()
+            }
+            try await laptop.syncOnce()
+            _ = try await laptop.waitForMessage(body: "under the first key")
+            try await device.store.write { txn throws(StoreFailure) in
+                guard case .interned(let nid) = try txn.lookup(room) else {
+                    return
+                }
+                try OutboundMegolmStore.markRetiring(room: nid, in: &txn)
+            }
+            let second = try await device.withEngine { engine in
+                try await SendDriver(device: device, engine: engine).send(try .text("under the second key"), to: room).sent()
+            }
+            try await laptop.syncOnce()
+            _ = try await laptop.waitForMessage(body: "under the second key")
+            let session = first.encrypted.session.sessionId.rawValue
+            let ask: JSONValue = [
+                "room": .string(room.rawValue), "session_id": .string(session), "user_id": .string(scenario.alice.userID.rawValue),
+                "device_id": .string(scenario.alice.deviceID.rawValue), "request_id": "ask-again-replaced",
+            ]
+
+            // Act
+            let dropped = try await laptop.peer.send("ext_ei_lose_and_ask", ask)
+            let lostAtFirst = try await Self.holds(laptop, room: room, session: session)
+            try await device.sync()
+            try await device.settle()
+            try await laptop.syncOnce()
+            try await laptop.syncOnce()
+            let heldAgain = try await Self.holds(laptop, room: room, session: session)
+
+            // Assert
+            await laptop.stop()
+            #expect(second.encrypted.session != first.encrypted.session)
+            #expect(try dropped.decode(Int.self, at: "dropped") == 1)
+            #expect(!lostAtFirst)
+            #expect(heldAgain)
+        }
+    }
+}
