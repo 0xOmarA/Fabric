@@ -174,19 +174,22 @@ nonisolated package struct NamedReader: Sendable, Equatable {
     /// same minute in name order (by user ID where the room names nobody), and readers whose receipt carried no time
     /// last, in name order (the owner's report of 2026-11-23: 25, 21, 22, 23, 24, 18 for one minute).
     package static func seenByOrder(_ readers: [NamedReader]) -> [NamedReader] {
-        func minute(_ reader: NamedReader) -> Int64 {
-            reader.reader.readAt.map { $0.milliseconds / 60_000 } ?? .min
-        }
-        func name(_ reader: NamedReader) -> String {
-            if case .named(let name) = reader.name { name.revealForDisplay() } else { reader.reader.user.rawValue }
-        }
-        return readers.sorted { first, second in
-            let (a, b) = (minute(first), minute(second))
-            if a != b {
-                return a > b
+        let keyed: [(reader: NamedReader, minute: Int64, words: String)] = readers.map { reader in
+            let minute: Int64 = reader.reader.readAt.map { $0.milliseconds / 60_000 } ?? Int64.min
+            let words: String
+            switch reader.name {
+            case .named(let shown): words = shown.revealForDisplay()
+            case .notNamed: words = reader.reader.user.rawValue
             }
-            return name(first).localizedStandardCompare(name(second)) == .orderedAscending
+            return (reader, minute, words)
         }
+        let sorted = keyed.sorted { left, right in
+            if left.minute != right.minute {
+                return left.minute > right.minute
+            }
+            return left.words.localizedStandardCompare(right.words) == .orderedAscending
+        }
+        return sorted.map(\.reader)
     }
 
     /// A reader with their name and picture.
