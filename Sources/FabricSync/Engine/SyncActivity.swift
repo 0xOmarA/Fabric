@@ -136,9 +136,9 @@ package protocol SyncObserver: Sendable {
 package enum SnapshotStanding: Sendable, Equatable {
     /// The snapshots are fetched as usual.
     case fetching
-    /// The server left the snapshot request unanswered `BootstrapJob.slowServerLimit` times in a row: the job stopped
-    /// asking until the account's next lease or skeleton. The list works from the skeleton, an opened room reads its
-    /// own history, and the rooms' complete state and receipts wait.
+    /// The server left the snapshot request unanswered `BootstrapJob.slowServerLimit` times in a row: the job waits a
+    /// long pause and asks again, for as long as it runs. The list works from the skeleton, the history sync and an
+    /// opened room read the rooms' history, and the rooms' complete state and receipts wait for the answer.
     case serverSlow
 }
 

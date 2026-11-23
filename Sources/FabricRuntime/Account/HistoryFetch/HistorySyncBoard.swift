@@ -21,6 +21,10 @@ package final class HistorySyncBoard: HistorySyncProgressSource {
     private let ticks = TrackedFanOut<Void>(buffering: .bufferingNewest(1))
     /// Ticks to the sync's loop (a Retry or an ask wakes it).
     private let wakes = TrackedFanOut<Void>(buffering: .bufferingNewest(1))
+    /// Whether a call is active in this account (`setCallActive`).
+    private let call = Mutex(false)
+    /// Moves when a call ends.
+    private let callEnded = WakeSignal()
 
     /// A board over `readers`; `running` false reports `.off` (the sync does not run in this process).
     package init(readers: ReaderPool, running: Bool) {
@@ -53,6 +57,30 @@ package final class HistorySyncBoard: HistorySyncProgressSource {
     package func ask(_ room: RoomId) {
         memory.withLock { $0.ask(room) }
         wakes.publish(())
+    }
+
+    /// Records whether a call is active in this account (the app's calls report every change). While one is, the sync
+    /// starts no page, so a call never shares the connection or the processor with history; the page keeps saying
+    /// "running" (a call is short).
+    package func setCallActive(_ active: Bool) {
+        let ended = call.withLock { current -> Bool in
+            defer { current = active }
+            return current && !active
+        }
+        if ended {
+            callEnded.notify()
+        }
+    }
+
+    /// Returns once no call is active, or the calling task is cancelled.
+    package func untilNoCall() async {
+        while true {
+            let generation = callEnded.generation
+            if !call.withLock({ $0 }) || Task.isCancelled {
+                return
+            }
+            await callEnded.wait(since: generation)
+        }
     }
 
     /// Wakes for the sync's loop: a Retry or an ask.
