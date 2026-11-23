@@ -191,6 +191,22 @@ def without_own_settings(arguments):
     return out
 
 
+def implicit_imports(package_root):
+    """Each target's implicit imports, from Package.swift's `implicitImportsByTarget`. A test target's own are flags its
+    check must carry and a template from another target's compile task has not (2026-11-23: FabricSearchTests imports
+    FabricSearchEngine implicitly; checked with another target's flags, every file of it naming IndexToken or
+    SearchTextColumns without its own import failed here while the real build passed)."""
+    try:
+        text = open(os.path.join(package_root, "Package.swift"), encoding="utf-8").read()
+    except OSError:
+        return {}
+    line = re.search(r"^let implicitImportsByTarget\b[^=]*=(.*)$", text, re.MULTILINE)
+    if not line:
+        return {}
+    return {target: re.findall(r'"(\w+)"', modules)
+            for target, modules in re.findall(r'"(\w+)"\s*:\s*\[([^\]]*)\]', line[1])}
+
+
 def completed(arguments, scratch):
     """`arguments` with every C module of the build folder added: the module map SwiftPM generated for each C target
     (`GeneratedModuleMaps/<C target>.modulemap`, the ones naming an umbrella header) and its header folder, and the
@@ -238,7 +254,9 @@ def template_from(scratch, test_targets, from_library=False):
         for name, _, tasks in stores:
             test = next((module for module in sorted(tasks) if is_test(module)), None)
             if test:
-                return completed(tasks[test], scratch), test, f"test target {test}'s compile task in build description {name}"
+                # Without the settings only that target has: each target checked gets its own back (command_for).
+                return (completed(without_own_settings(tasks[test]), scratch), test,
+                        f"test target {test}'s compile task in build description {name}")
     for name, _, tasks in stores:
         libraries = [module for module in sorted(tasks) if is_library(module, tasks[module])]
         if not libraries:
@@ -253,8 +271,9 @@ def template_from(scratch, test_targets, from_library=False):
         "(swift build --scratch-path ...)")
 
 
-def command_for(template, template_name, target, filelist, batches, jobs):
-    """The type-check command of `target` over the files listed in `filelist`, from the template's arguments."""
+def command_for(template, template_name, target, filelist, batches, jobs, imports=()):
+    """The type-check command of `target` over the files listed in `filelist`, from the template's arguments, with the
+    target's own implicit imports (`imports`)."""
     out = []
     skip = 0
     for arg in template:
@@ -272,7 +291,8 @@ def command_for(template, template_name, target, filelist, batches, jobs):
         out.append(arg.replace(f"/{template_name}-p.build/", f"/{target}-p.build/"))
     module = out.index("-module-name")
     out[module + 1] = target
-    return out + ["-typecheck", f"-j{jobs}", "-driver-batch-count", str(batches)]
+    own = [flag for name in imports for flag in ("-Xfrontend", "-import-module", "-Xfrontend", name)]
+    return out + own + ["-typecheck", f"-j{jobs}", "-driver-batch-count", str(batches)]
 
 
 def missing_modules(target, package, scratch):
@@ -508,6 +528,7 @@ def main():
     digests = {}
     records = os.path.join(scratch, "typecheck-passed")
     package_root = package.get("path", os.getcwd()) if package else os.getcwd()
+    imports = implicit_imports(package_root)
     for target in list(targets):
         missing = missing_modules(target, package, scratch) if package and target not in overrides else []
         if missing:
@@ -524,7 +545,7 @@ def main():
             handle.write("\n".join(files) + "\n")
         batches = LARGE_BATCHES if len(files) >= LARGE_FILES else MEDIUM_BATCHES if len(files) >= MEDIUM_FILES else 1
         jobs = min(batches, options.slots)
-        command = command_for(template, template_name, target, filelist, batches, jobs)
+        command = command_for(template, template_name, target, filelist, batches, jobs, imports.get(target, ()))
         if package and target not in overrides:
             digests[target] = inputs_digest(target, command, files, package, scratch, package_root)
             try:

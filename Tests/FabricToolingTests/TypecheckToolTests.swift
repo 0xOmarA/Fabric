@@ -131,6 +131,37 @@ struct TypecheckToolTests {
             "\(result.standardOutput)\(result.standardError)")
     }
 
+    /// A test target is checked with its own implicit imports from Package.swift and with no other target's.
+    /// (2026-11-23: FabricSearchTests imports FabricSearchEngine implicitly; checked with another target's flags, its
+    /// files naming IndexToken or SearchTextColumns without their own import failed while the real build passed.)
+    @Test func aTestTargetIsCheckedWithItsOwnImplicitImportsOnly() async throws {
+        // Arrange
+        let program = """
+            import importlib.util, json, sys
+            spec = importlib.util.spec_from_file_location("tool", sys.argv[1])
+            tool = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(tool)
+            imports = tool.implicit_imports(sys.argv[2])
+            other = ["swiftc", "-module-name", "FabricAPITests", "-Xfrontend", "-import-module", "-Xfrontend", "AppKit", "-g"]
+            template = tool.without_own_settings(other)
+            print(json.dumps(tool.command_for(template, "FabricAPITests", "FabricSearchTests", "unused.SwiftFileList", 1, 1,
+                                              imports.get("FabricSearchTests", ()))))
+            """
+
+        // Act
+        let result = try await Tooling.run(
+            URL(filePath: "/usr/bin/python3"),
+            arguments: ["-I", "-c", program, Tooling.script("lib/typecheck-tests.py").path(percentEncoded: false),
+                        Tooling.repositoryRoot.path(percentEncoded: false)])
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(
+            result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+                == #"["swiftc", "-module-name", "FabricSearchTests", "-g", "-Xfrontend", "-import-module", "-Xfrontend", "FabricSearchEngine", "-typecheck", "-j1", "-driver-batch-count", "1"]"#,
+            "\(result.standardOutput)\(result.standardError)")
+    }
+
     /// Appends ``planted`` to the first Swift file of `folder` and returns the two errors the compiler must print, each as
     /// `path:line` and its message.
     static func plant(in folder: URL) throws -> Set<String> {
