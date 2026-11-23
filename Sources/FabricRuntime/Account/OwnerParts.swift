@@ -502,7 +502,8 @@ struct OwnerParts: Sendable {
                 owner: searchOwner, handle: searchFile, readers: readers, storeState: OwnerSearchFileState(writer: writer, time: environment.time),
                 feed: feed,
                 clock: HomeserverReceiveClock(clock: context.homeserverClock),
-                world: OwnerSearchMoveWorld(account: context.key, attention: environment.attention, time: environment.time),
+                world: OwnerSearchMoveWorld(
+                    account: context.key, attention: environment.attention, time: environment.time, power: environment.searchMovePower),
                 activity: environment.time.activity)
             loops.append(Self.supervised(supervisor) { SearchFileOwnerLoop(parts: work) })
         }
