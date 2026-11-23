@@ -300,15 +300,18 @@ def k23(t: Row) -> None:
     steps.wait_open(t, app, ROOM, 30)
     steps.wait_transcript_shows(t, app, ROOM, "the last one, read by everyone", 30)
     problems: List[str] = []
+    not_run: List[str] = []
     for size in ((620, 428), (1200, 800)):
         t.note(app.resize(*size))
         time.sleep(1.2)
-        problems += cards_at(t, app, f"{size[0]}x{size[1]}")
+        problems += cards_at(t, app, f"{size[0]}x{size[1]}", not_run)
     t.check(not problems, "every card stays below the title bar, inside the window, with each row reachable"
             + ("" if not problems else ": " + "; ".join(problems)))
+    if not_run:
+        raise kit.Skip(f"{'; '.join(not_run)}; the parts that ran passed")
 
 
-def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
+def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
     problems: List[str] = []
 
     def escape() -> None:
@@ -413,7 +416,8 @@ def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
         try:
             front = notify.raise_app(app.pid)
         except kit.MayNotComeForward as refusal:
-            problems.append(f"{size}: the copy may not come forward for the clicks on ⋯: {refusal}")
+            not_run.append(f"{size}: the clicks on ⋯ (the hover bar answers the pointer only in the key window): {refusal}")
+            t.note(f"[the clicks on ⋯] {refusal}")
             front = None
         if front is not None:
             try:
