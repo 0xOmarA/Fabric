@@ -56,6 +56,12 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         return super.makeFirstResponder(responder)
     }
 
+    /// Whether `view` was refused the keyboard only for now: it lies under the picture of the conversation shown before
+    /// and takes the keyboard when the picture lifts.
+    package func defersFocus(to view: NSView) -> Bool {
+        conversationCover?.defers(view) == true
+    }
+
     /// Whether a sheet or alert is up on the window (DESIGN.md 3.29.2's "Under a sheet"): the window's views then answer
     /// no menu item, since the sheet is what the person works in.
     package var isUnderSheet: Bool {
