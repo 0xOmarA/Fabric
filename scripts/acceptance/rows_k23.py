@@ -356,13 +356,23 @@ def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
             problems.append(f"{what}: no message is shown")
             return
         cell = cells[0] if which == "top" else cells[-1]
+        for _ in range(4):
+            open_cards = menu_cards()
+            if not open_cards:
+                break
+            app.ax("keys", f"path={open_cards[-1]['path']}", "escape", check=False, backend=backends.IN_APP)
+            time.sleep(0.5)
+        if menu_cards():
+            problems.append(f"{what}: a menu from the step before stays open after Escape")
+            return
         app.hover(f"path={cell['path']}")
         time.sleep(0.8)
         middle = frame_of(cell)[1] + frame_of(cell)[3] / 2
         buttons = [n for n in app.tree() if kit.name_of(n).lower() == "more actions" and n.get("frame") and frame_of(n)[2] > 0]
         button = min(buttons, key=lambda n: abs(frame_of(n)[1] + frame_of(n)[3] / 2 - middle)) if buttons else None
         if button is None:
-            problems.append(f"{what}: hovering the message shows no More actions button")
+            named = sorted({kit.name_of(n) for n in app.tree() if n["role"] in ("AXButton", "AXCell", "AXRadioButton")})[:40]
+            problems.append(f"{what}: hovering the message shows no More actions button (buttons: {named})")
             return
         app.click(f"path={button['path']}")
         time.sleep(1.0)
