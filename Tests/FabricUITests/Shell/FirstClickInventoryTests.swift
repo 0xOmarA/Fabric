@@ -132,6 +132,7 @@ struct FirstClickInventoryTests {
         "ProfileCardButton": "the profile card's Message and View Profile",
         "RailTileButton": "the rail's tiles",
         "RoomListRowView": "a conversation list row, opening it",
+        "SwipeActionButton": "decides by the action: alerts and read state take it, Leave, which others see, refuses",
         "RoomListTableView": "the conversation list",
         "RoomPhotoEditButton": "decides (a FormButton titled Edit): Name and Photo's Edit, opening the photo's menu",
         "RowFixButton": "decides by its act: a failed message's Review Devices…, Learn More, Contact Administrator… and Dismiss take it; Try Again, Send as File and any act not yet decided (Send Now) refuse",

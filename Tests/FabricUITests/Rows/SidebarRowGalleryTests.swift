@@ -168,7 +168,8 @@ struct SidebarRowGalleryTests {
         #expect(!styles.isEmpty && styles.allSatisfy { $0 == .normal })
     }
 
-    /// The open Home and DM row keep their original identity clear of the full-height action surfaces.
+    /// The open Home and DM row keep their original identity clear of the full-height action surfaces, which lie in the
+    /// row's plate and share its width equally.
     @Test(arguments: [Variant.homeMedium, Variant.dmOneLine], DesignAppearance.allCases)
     func swipeStateKeepsTitleOutOfBothActions(_ variant: Variant, _ appearance: DesignAppearance) throws {
         // Arrange
@@ -211,7 +212,7 @@ struct SidebarRowGalleryTests {
         #expect(!frames.contains { action in row.shownParts.contains { $0.frame.intersects(action) } })
         #expect(row.bounds.contains(mark) && mark.size == originalMark.size)
         #expect(row.partFrames.name.minX < before.minX && row.partFrames.name.width >= prefix)
-        #expect(leave.maxX == row.bounds.maxX && alerts.minX > row.bounds.minX)
+        #expect(leave.maxX == row.selectionRect.maxX && alerts.minX > row.selectionRect.minX && abs(alerts.width - leave.width) <= 0.5)
         #expect(firstInk.deltaE(to: lastInk) > 5)
     }
 

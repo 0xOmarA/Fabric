@@ -23,6 +23,12 @@ package final class SearchResultBadge: NSTextField {
         paint()
     }
 
+    /// The cell that puts the line's capitals on the badge's middle (`CentredLineCell`).
+    override package class var cellClass: AnyClass? {
+        get { CentredLineCell.self }
+        set {}
+    }
+
     /// The result supplies the badge's roles at construction.
     package required init?(coder: NSCoder) { nil }
 

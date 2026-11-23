@@ -54,54 +54,25 @@ package final class SetupLineLabel: SetupFormLabel, SetupEditorSuffix {
     package var fittingWidth: CGFloat { unwrappedWidth }
 }
 
-/// The cell of `SetupTextInput` and `SetupLineLabel`, which takes an assistive application's typing as
-/// `AccessibleTextFieldCell` does.
-final class SetupInputCell: AccessibleTextFieldCell {
-    /// Draws the text, or the placeholder while there is none, on the field editor's line; while the field is being
-    /// edited the field editor draws instead, as AppKit's cell leaves it to.
-    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
-        guard (controlView as? NSControl)?.currentEditor() == nil else {
-            super.drawInterior(withFrame: cellFrame, in: controlView)
-            return
-        }
-        SetupEditorLine.draw(SetupFieldLine.shown(self, text: attributedStringValue), in: drawingRect(forBounds: cellFrame), cell: self)
+/// The cell of `SetupTextInput` and `SetupLineLabel`: the kit's `SetupLineTextCell`, its plain placeholder in the setup
+/// field font and the placeholder role.
+final class SetupInputCell: SetupLineTextCell {
+    /// The setup field font in `metaText`.
+    override var placeholderFallback: (font: NSFont, ink: NSColor) {
+        (SetupText.fieldFont, FabricColor.color(.metaText))
     }
 }
 
-/// The cell of `SetupSecureInput`: its placeholder on the field editor's line as `SetupInputCell` draws it; its bullets
-/// as AppKit draws them, since the secure field editor (`NSSecureTextView`, AppKit's own) draws its bullets on a line of
-/// its own, about 5 pt above where Lato's text sits (measured at 2x), and AppKit's secure cell draws them on that same
-/// line, so the bullets stay where they are when the field is clicked.
-final class SetupSecureInputCell: AccessibleSecureFieldCell {
-    /// Draws the placeholder on the field editor's line while the field holds nothing; the bullets as AppKit does.
-    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
-        guard stringValue.isEmpty, (controlView as? NSControl)?.currentEditor() == nil else {
-            super.drawInterior(withFrame: cellFrame, in: controlView)
-            return
-        }
-        SetupEditorLine.draw(SetupFieldLine.shown(self, text: attributedStringValue), in: drawingRect(forBounds: cellFrame), cell: self)
-    }
-}
-
-/// How a setup field's line is drawn at rest: with the text system's line layout from the top of the cell's drawing
-/// rectangle, after the field editor's 2 pt line fragment padding, clipped to the rectangle.
-enum SetupFieldLine {
-    /// What a cell shows: `text`, or its placeholder while it holds nothing, with how far its line sits below the top
-    /// of the field's: a placeholder in a font other than the field's (the setup field font, `SetupText.fieldFont`, over
-    /// a secure field's system font or a code's monospaced one) has its own line, centred as the field's is; one in the
-    /// field's own font (Settings' one-line input) sits on the field's line.
-    static func shown(_ cell: NSTextFieldCell, text: NSAttributedString) -> (text: NSAttributedString, drop: CGFloat) {
-        guard cell.stringValue.isEmpty else {
-            return (text, 0)
-        }
-        let content = cell.font ?? SetupText.fieldFont
-        let placeholder = cell.placeholderAttributedString
-            ?? NSAttributedString(string: cell.placeholderString ?? "", attributes: [.font: SetupText.fieldFont, .foregroundColor: FabricColor.color(.metaText)])
-        let font = (placeholder.length > 0 ? placeholder.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont : nil)
-            ?? SetupText.fieldFont
-        let drop = SetupEditorLine.centre(of: content, secure: cell is NSSecureTextFieldCell)
-            - SetupEditorLine.centre(of: font, secure: false)
-        return (placeholder, drop)
+/// The cell of `SetupSecureInput`: the kit's `SetupLineSecureCell`, which logs a client's typing as every secure field of
+/// the app does (`AccessibleSecureFieldCell`).
+final class SetupSecureInputCell: SetupLineSecureCell {
+    /// The setup field font in `metaText`.
+    override var placeholderFallback: (font: NSFont, ink: NSColor) {
+        (SetupText.fieldFont, FabricColor.color(.metaText))
     }
 
+    /// The route and disposition of a client's typing, never its text.
+    override func record(_ event: SecureEntryEvent, by route: ClientTextRoute) {
+        AccessibleSecureFieldCell.log(event, by: route)
+    }
 }
