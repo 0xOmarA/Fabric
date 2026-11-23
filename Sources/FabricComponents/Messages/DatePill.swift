@@ -254,9 +254,10 @@ package final class DatePillView: NSView {
         let width = DatePillMetrics.labelInset + labelWidth + DatePillMetrics.labelToChevron
             + DatePillMetrics.chevronSide + DatePillMetrics.endInset
         let pill = CGRect(x: ((bounds.width - width) / 2).rounded(), y: top, width: width, height: metrics.pillHeight)
+        // The label's capitals on the pill's middle (`CenteredTextTests`: centring the line's box put them off it).
         let line = CGRect(
-            x: pill.minX + DatePillMetrics.labelInset, y: pill.midY - labelHeight / 2, width: labelWidth,
-            height: labelHeight + DatePillMetrics.labelHeightAllowance)
+            x: pill.minX + DatePillMetrics.labelInset, y: SetupEditorLine.halfPoint(pill.midY - SetupEditorLine.capitalsMiddle(of: font)),
+            width: labelWidth, height: labelHeight + DatePillMetrics.labelHeightAllowance)
         let glyph = CGRect(
             x: line.maxX + DatePillMetrics.labelToChevron, y: pill.minY, width: DatePillMetrics.chevronSide, height: pill.height)
         return DatePillLayout(
