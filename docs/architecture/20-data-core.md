@@ -4704,8 +4704,11 @@ doubling to an hour, and after six failures in a row the room waits for the next
 (asked rooms, failures, pages in flight, running, paused and why, complete) is the account runtime's `HistorySyncBoard`
 (`AccountRuntime.historySync`), which with the store gives `HistorySyncProgress` (`HistorySyncProgressReading`: per room
 the messages stored, whether the beginning is reached, how far back it is covered, an estimate of what is left, and done,
-in progress with a share, not started or failed). The loop wakes on every commit and network recovery (the drain's
-wakeups) and on every Retry or ask of the board; once no room has a gap it may page, it holds no timer.
+in progress with a share, not started or failed). Once no room waits for its recent page, it asks for the whole member
+list of every joined room whose list is partial (`sync.loadMembers` through the account's commands, the member list's
+own command; most recently active first; at most two live, a room not asked again for two minutes;
+`HistoryMemberPlan`), so the people of every conversation are on the device. The loop wakes on every commit and network
+recovery (the drain's wakeups) and on every Retry or ask of the board; once no room has a gap it may page, it holds no timer.
 
 The table below is the code as built today: the interim of 2026-11-16 (the owner's two reports fixed with the engine
 as it is), which holds until the new engine replaces it with 14.5.0's meaning.
