@@ -152,9 +152,12 @@ package enum FormHosting {
     package static func encryptionSheet(
         _ sheet: EncryptionSheet, actions: SecurityActionModel, chooser: any FileChoosing, close: @escaping () -> Void
     ) -> NSViewController {
-        FormSheetHostingController(
-            rootView: SecurityInputSheetView(sheet: sheet.input, actions: actions, chooser: chooser, close: close),
-            title: SecurityInputSheet.title(of: sheet.input)
+        // The main window opens input sheets only; Verify This Mac, a choice with no input, opens from Settings alone, and
+        // its own way on to the recovery key is this sheet.
+        let input = sheet.input ?? .enterRecovery
+        return FormSheetHostingController(
+            rootView: SecurityInputSheetView(sheet: input, actions: actions, chooser: chooser, close: close),
+            title: SecurityInputSheet.title(of: input)
         )
     }
 }

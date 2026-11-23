@@ -121,7 +121,7 @@ private struct VerifyMethodRow: View {
         .accessibilityLabel(title)
         .accessibilityHint(detail)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(choose)
+        .accessibilityAction(.default, choose)
     }
 
     /// `name` at `size` in `role`.
