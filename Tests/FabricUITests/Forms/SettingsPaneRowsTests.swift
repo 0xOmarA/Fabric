@@ -589,7 +589,12 @@ struct SettingsPaneRowsTests {
         #expect(setups[0] == "claude mcp add --scope user fabric -- \"\(helper)\"")
         #expect(setups[1] == "claude mcp add --scope user fabric-live -- \"\(helper)\" --claude-channel")
         #expect(setups[2] == "{\"mcpServers\": {\"fabric\": {\"command\": \"\(helper)\"}}}")
-        #expect(setups[3] == helper)
+        #expect(setups[3] == "codex mcp add fabric -- \"\(helper)\"")
+        #expect(setups[4] == "[mcp_servers.fabric]\ncommand = \"\(helper)\"")
+        #expect(setups[5] == "opencode mcp add fabric --global -- \"\(helper)\"")
+        #expect(setups[6] == "{\"mcp\": {\"servers\": {\"fabric\": {\"type\": \"local\", \"command\": [\"\(helper)\"]}}}}")
+        #expect(setups[7] == helper)
+        #expect(setups.count == 8)
         #expect(facts.pendingRequests == 1)
         #expect(AgentsFacts(access: .known(false), apps: .reading, helperPath: helper).enabled == false)
     }
