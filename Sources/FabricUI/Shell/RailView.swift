@@ -1094,26 +1094,10 @@ package final class RailView: NSView {
 /// reacted to a click): it lies over them, draws nothing and is no element for assistive applications, and a click in it
 /// reaches the tab's tile, which tracks the click over the item (`RailTileButton.labelReach`); the tile's hover tracks
 /// the pointer over it (`PointerHover.extend(over:in:)`).
-final class RailTabReach: NSView {
-    /// The tab's tile.
-    weak var tile: RailTileButton?
-
-    /// An item that takes no click of its own.
-    init() {
-        super.init(frame: .zero)
-        setAccessibilityElement(false)
-    }
-
-    /// Built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// A click in the item reaches the tile, while the tile shows and takes clicks.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let tile, !tile.isHidden, tile.isEnabled, super.hitTest(point) != nil else {
-            return nil
-        }
-        return tile
+final class RailTabReach: ControlClickReach {
+    /// The tab's tile, which takes the item's clicks.
+    var tile: RailTileButton? {
+        get { control as? RailTileButton }
+        set { control = newValue }
     }
 }

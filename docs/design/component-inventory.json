@@ -3041,5 +3041,13 @@
     ],
     "call": "\\b(?:SplitDividerFocusStop|SidebarResizeHandle)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*SplitDividerFocusStop\\w*\\s*[:{]"
+  },
+  {
+    "name": "ControlClickReach",
+    "owners": [
+      "Sources/FabricComponents/Controls/ControlClickReach.swift"
+    ],
+    "call": "\\b(?:ControlClickReach|RailTabReach)\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*ControlClickReach\\w*\\s*[:{]"
   }
 ]
