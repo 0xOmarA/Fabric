@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import kit
+import notify
 import rows_b8 as b8
 import rows_d1_d2 as d
 import rows_d3 as d3
@@ -98,6 +99,28 @@ def check_widths(t: Row, app: kit.App, mode: str) -> None:
         else:
             t.note(f"{mode} {width}: no window foot band shown at this width")
         picture(t, app, f"{mode}-{width}")
+        if width == 760 and kit.MAY_COME_FORWARD:
+            look_in_front(t, app, f"{mode}-{width}")
+
+
+def look_in_front(t: Row, app: kit.App, name: str) -> None:
+    """Only with --may-come-forward: brings this row's own copy to the front, takes a picture of the screen where its
+    window is (what a person sees: the real compositing, not the window's own drawing), and gives the front back. Only
+    where this Mac already lets the driver capture (`axdrive capturable`, which never prompts); else nothing comes forward."""
+    if kit.drive(["capturable"]).stdout.strip() != "yes":
+        t.note(f"{name}: not looked at in front: this Mac does not let the driver capture the screen")
+        return
+    before = notify.raise_app(app.pid)
+    try:
+        window = t.wait("the copy's window in front", lambda: next(
+            (n for n in app.tree() if n.get("role") == "AXWindow" and n.get("frame")), None), 10)
+        x, y, w, h = window["frame"]
+        PICTURES.mkdir(parents=True, exist_ok=True)
+        kept = PICTURES / f"screen-{name}.png"
+        kit.run(["/usr/sbin/screencapture", "-x", "-R", f"{int(x)},{int(y)},{int(w)},{int(h)}", str(kept)], check=False)
+        t.note(f"{name}: the copy in front, the screen's picture of its window kept as {kept}")
+    finally:
+        notify.give_back(before)
 
 
 def picture(t: Row, app: kit.App, mode: str) -> Path:
