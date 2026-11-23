@@ -13,6 +13,8 @@ struct ShortcutRecorder: View {
     let commandName: String
     /// Applies the recorded candidate through Settings validation.
     let record: (MenuKeyEquivalent) -> Void
+    /// The enabled Clear and Reset controls beside the recorder.
+    let rowActions: [ShortcutEditorRowAction: () -> Void]
 
     /// Keeps the native recorder in place when Settings updates its assignment.
     var body: some View {
@@ -24,7 +26,7 @@ struct ShortcutRecorder: View {
             button.setAccessibilityIdentifier(identifier)
             return button
         }, update: { view in
-            view.setAssignment(label, commandName: commandName, record: record)
+            view.setAssignment(label, commandName: commandName, record: record, rowActions: rowActions)
         })
     }
 }
@@ -39,6 +41,8 @@ package final class ShortcutRecorderButton: ActionButtonView {
     private var commandName = ""
     /// The Settings action that receives one candidate.
     private var record: (MenuKeyEquivalent) -> Void = { _ in }
+    /// The currently available controls for this row.
+    private var rowActions: [ShortcutEditorRowAction: () -> Void] = [:]
 
     /// Installs the native activation action.
     override package init(frame: NSRect) {
@@ -59,11 +63,21 @@ package final class ShortcutRecorderButton: ActionButtonView {
     override package var acceptsFirstResponder: Bool { true }
 
     /// Shows the live binding unless the button is waiting for a key.
-    func setAssignment(_ title: String, commandName: String, record: @escaping (MenuKeyEquivalent) -> Void) {
+    func setAssignment(
+        _ title: String, commandName: String, record: @escaping (MenuKeyEquivalent) -> Void,
+        rowActions: [ShortcutEditorRowAction: () -> Void]
+    ) {
         assignment = title
         self.commandName = commandName
         self.record = record
+        self.rowActions = rowActions
         if !recording { showTitle(title) }
+    }
+
+    /// Uses the same active controls as the focused row's buttons.
+    package func action(for choice: ShortcutEditorRowAction) -> (() -> Void)? {
+        guard !recording else { return nil }
+        return choice == .record ? beginRecording : rowActions[choice]
     }
 
     /// Shows and announces the current key or recording state.

@@ -20,7 +20,7 @@ package struct ShortcutSettingsView: View {
     package var body: some View {
         LazyVStack(alignment: .leading, spacing: FormSectionMetrics.breakGap) {
             PrefsTextInput(L10n.shortcutsSearch(), text: $query)
-            Button(L10n.shortcutsRestoreDefaults()) { prompt = .restore(bindings.changedCount) }
+            Button(L10n.shortcutsRestoreDefaults(), action: askToRestore)
                 .buttonStyle(PrefsButtonStyle())
                 .accessibilityLabel(L10n.shortcutsRestoreDefaults())
                 .disabled(bindings.changedCount == 0)
@@ -40,6 +40,10 @@ package struct ShortcutSettingsView: View {
                 }
             }
         }
+        .background(FormSheetShortcutHost(actions: [
+            SheetShortcutAction(SearchCallFileShortcuts.restoreShortcutDefaults,
+                                enabled: bindings.changedCount != 0, perform: askToRestore),
+        ], bindings: bindings).frame(width: 0, height: 0))
     }
 
     /// Places the confirmation or explanation next to the affected controls.
@@ -48,28 +52,56 @@ package struct ShortcutSettingsView: View {
             PrefsText(choice.title, role: .prefsLabel, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
             PrefsText(choice.message, role: .prefsBody, colour: .fixed(.bodyText))
             HStack {
-                Button(L10n.shortcutsCancel(), role: .cancel) { prompt = nil }
+                Button(L10n.shortcutsCancel(), role: .cancel, action: cancelPrompt)
                     .buttonStyle(PrefsButtonStyle()).fixedSize()
                     .keyboardShortcut(.cancelAction).accessibilityLabel(L10n.shortcutsCancel())
                 switch choice {
                 case .restore:
-                    Button(L10n.shortcutsRestoreConfirm(), role: .destructive) {
-                        bindings.restoreDefaults()
-                        prompt = nil
-                    }
-                    .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
-                    .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.shortcutsRestoreConfirm())
+                    Button(L10n.shortcutsRestoreConfirm(), role: .destructive, action: restoreDefaults)
+                        .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                        .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.shortcutsRestoreConfirm())
                 case .move(let command, let keys, _):
-                    Button(L10n.shortcutsMove()) {
-                        bindings.set(keys, for: command, movingConflicts: true)
-                        prompt = nil
-                    }
-                    .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
-                    .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.shortcutsMove())
+                    Button(L10n.shortcutsMove()) { move(keys, to: command) }
+                        .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                        .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.shortcutsMove())
                 case .invalid:
                     EmptyView()
                 }
             }
+        }
+        .background(FormSheetShortcutHost(actions: confirmationActions(for: choice), bindings: bindings).frame(width: 0, height: 0))
+    }
+
+    /// Presents the current number of overrides before restoring defaults.
+    private func askToRestore() {
+        prompt = .restore(bindings.changedCount)
+    }
+
+    /// Closes the current confirmation or explanation.
+    private func cancelPrompt() {
+        prompt = nil
+    }
+
+    /// Restores the layout after the confirmation is accepted.
+    private func restoreDefaults() {
+        bindings.restoreDefaults()
+        cancelPrompt()
+    }
+
+    /// Transfers the keys after the confirmation is accepted.
+    private func move(_ keys: [MenuKeyEquivalent], to command: ShortcutCommand) {
+        bindings.set(keys, for: command, movingConflicts: true)
+        cancelPrompt()
+    }
+
+    /// The keyboard actions of the visible prompt.
+    private func confirmationActions(for choice: Prompt) -> [SheetShortcutAction] {
+        let cancel = SheetShortcutAction(SearchCallFileShortcuts.cancelShortcutChange, perform: cancelPrompt)
+        switch choice {
+        case .restore: return [cancel, SheetShortcutAction(SearchCallFileShortcuts.confirmShortcutDefaults, perform: restoreDefaults)]
+        case .move(let command, let keys, _):
+            return [cancel, SheetShortcutAction(SearchCallFileShortcuts.moveShortcut) { move(keys, to: command) }]
+        case .invalid: return [cancel]
         }
     }
 
@@ -106,6 +138,23 @@ package struct ShortcutSettingsView: View {
         let help = assignment.customized
             ? L10n.shortcutsCustomizedDefault(keys: assignment.defaults)
             : L10n.shortcutsDefault(keys: assignment.defaults)
+        let clear = {
+            bindings.clear(command)
+            cancelPrompt()
+        }
+        let reset = {
+            if command.pointerDefault != nil {
+                bindings.resetPointerGesture(for: command)
+                cancelPrompt()
+            } else {
+                propose(command.defaultKeys, for: command)
+            }
+        }
+        let canClear = !keys.isEmpty || pointer != nil || !assignment.customized
+        let rowActions: [ShortcutEditorRowAction: (() -> Void)?] = [
+            .clear: canClear ? clear : nil,
+            .reset: assignment.customized ? reset : nil,
+        ]
         let inlineConfirmation = prompt.flatMap { $0.commandID == command.id ? confirmation(for: $0) : nil }
         return LabeledFormRow(
             style: .field, label: PrefsText(name, role: .prefsLabel, colour: .fixed(.bodyText)),
@@ -113,25 +162,15 @@ package struct ShortcutSettingsView: View {
             help: PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText))
         ) {
             HStack {
-                ShortcutRecorder(label: assignment.current, commandID: command.id, commandName: name) { key in
-                    propose([key], for: command)
-                }
+                ShortcutRecorder(
+                    label: assignment.current, commandID: command.id, commandName: name,
+                    record: { propose([$0], for: command) }, rowActions: rowActions.compactMapValues { $0 })
                 Spacer()
-                Button(L10n.shortcutsClear()) {
-                    bindings.clear(command)
-                    prompt = nil
-                }
+                Button(L10n.shortcutsClear(), action: clear)
                     .buttonStyle(PrefsButtonStyle())
                     .accessibilityLabel(L10n.shortcutsClear() + " " + name)
-                    .disabled(keys.isEmpty && pointer == nil && assignment.customized)
-                Button(L10n.shortcutsReset()) {
-                    if command.pointerDefault != nil {
-                        bindings.resetPointerGesture(for: command)
-                        prompt = nil
-                    } else {
-                        propose(command.defaultKeys, for: command)
-                    }
-                }
+                    .disabled(!canClear)
+                Button(L10n.shortcutsReset(), action: reset)
                     .buttonStyle(PrefsButtonStyle())
                     .accessibilityLabel(L10n.shortcutsReset() + " " + name)
                     .disabled(!assignment.customized)
@@ -142,7 +181,7 @@ package struct ShortcutSettingsView: View {
     /// Saves a binding or presents the reason it needs confirmation or another choice.
     private func propose(_ keys: [MenuKeyEquivalent], for command: ShortcutCommand) {
         switch bindings.set(keys, for: command) {
-        case .available: prompt = nil
+        case .available: cancelPrompt()
         case .conflict(let ids):
             let names = ShortcutRegistry.commands.filter { ids.contains($0.id) }.map(ShortcutCatalog.title).joined(separator: ", ")
             prompt = .move(command, keys, names)

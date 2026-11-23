@@ -637,8 +637,15 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 | `settings.sheet.security.importKeys` | sheet | Unassigned |
 | `settings.sheet.security.setUpKey` | sheet | Unassigned |
 | `settings.sheet.security.submitKey` | sheet | Unassigned |
+| `settings.sheet.shortcuts.cancel` | settings | Unassigned |
+| `settings.sheet.shortcuts.confirmRestore` | settings | Unassigned |
+| `settings.sheet.shortcuts.move` | settings | Unassigned |
 | `settings.sheet.themeReview.add` | sheet | Unassigned |
 | `settings.sheet.themeReview.close` | sheet | Unassigned |
+| `settings.shortcuts.clearFocused` | settings | Unassigned |
+| `settings.shortcuts.recordFocused` | settings | Unassigned |
+| `settings.shortcuts.resetFocused` | settings | Unassigned |
+| `settings.shortcuts.restoreDefaults` | settings | Unassigned |
 | `settings.signOut` | settings | Unassigned |
 | `settings.signOutAll` | settings | Unassigned |
 | `settings.storage` | settings | Unassigned |

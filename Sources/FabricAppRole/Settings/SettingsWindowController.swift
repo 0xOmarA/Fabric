@@ -108,6 +108,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
                                       isEnabled: { [weak panes] in panes?.utilityShortcut(action, in: pane) != nil },
                                       repetition: .singlePress, perform: { [weak panes] in panes?.utilityShortcut(action, in: pane)?() })
         }
+        window.installFocusedRecorderShortcuts()
         // The accounts' photos reach the pane list's account rows as they arrive, and the ones already here at once.
         let list = columns.list
         panes.accountPhotosChanged = { [weak list] photos in list?.showPhotos(photos) }
@@ -185,6 +186,21 @@ final class SettingsWindow: NSWindow, ShortcutWindowDispatching {
     /// The commands of the Settings panes.
     let shortcuts = ShortcutDispatcher()
 
+    /// Registers the keyboard controls of the focused shortcut row.
+    func installFocusedRecorderShortcuts() {
+        for action in ShortcutEditorRowAction.allCases {
+            let control = { [weak self] in self?.focusedRecorder?.action(for: action) }
+            shortcuts.register(action.command, isInScope: { [weak self] in self?.focusedRecorder != nil },
+                               isEnabled: { control() != nil }, repetition: .singlePress, perform: { control()?() })
+        }
+    }
+
+    /// The shortcut recorder still visible in the window and receiving keys.
+    private var focusedRecorder: ShortcutRecorderButton? {
+        guard let recorder = firstResponder as? ShortcutRecorderButton, !recorder.isHiddenOrHasHiddenAncestor else { return nil }
+        return recorder
+    }
+
     /// Gives shortcut recording priority, then routes the current Settings commands.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if let recorder = firstResponder as? ShortcutRecorderButton, recorder.recordIfActive(event) { return true }
@@ -192,13 +208,13 @@ final class SettingsWindow: NSWindow, ShortcutWindowDispatching {
             firstResponder?.keyDown(with: event)
             return true
         }
-        return takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
+        return takeHostedFormShortcut(event) || takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
     }
 
     /// Also handles key-downs outside the key-equivalent path.
     override func sendEvent(_ event: NSEvent) {
         if let recorder = firstResponder as? ShortcutRecorderButton, recorder.recordIfActive(event) { return }
-        if !takesRegisteredShortcut(event) {
+        if !takeHostedFormShortcut(event) && !takesRegisteredShortcut(event) {
             super.sendEvent(event)
         }
     }

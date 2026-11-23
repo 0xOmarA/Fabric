@@ -7570,6 +7570,18 @@
 /* Keyboard shortcut settings and help. */
 "shortcutsCancel" = "Cancel";
 
+/* The command that dismisses a shortcut confirmation. */
+"shortcutsCancelChange" = "Cancel Shortcut Change";
+
+/* Keyboard shortcut for the focused row of the shortcuts editor. */
+"shortcutsRecordFocused" = "Record Shortcut for Focused Command";
+
+/* Keyboard shortcut for the focused row of the shortcuts editor. */
+"shortcutsClearFocused" = "Clear Shortcut for Focused Command";
+
+/* Keyboard shortcut for the focused row of the shortcuts editor. */
+"shortcutsResetFocused" = "Reset Shortcut for Focused Command";
+
 /* Keyboard shortcut settings and help. */
 "shortcutsMove" = "Move Shortcut";
 

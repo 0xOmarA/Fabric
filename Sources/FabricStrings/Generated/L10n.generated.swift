@@ -7074,6 +7074,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsCancel
 
+    /// The command that dismisses a shortcut confirmation.
+    case shortcutsCancelChange
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    case shortcutsRecordFocused
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    case shortcutsClearFocused
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    case shortcutsResetFocused
+
     /// Keyboard shortcut settings and help.
     case shortcutsMove
 
@@ -18221,6 +18233,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutsCancel:
             return L10nTemplate(segments: [
                 .literal("Cancel"),
+            ])
+        case .shortcutsCancelChange:
+            return L10nTemplate(segments: [
+                .literal("Cancel Shortcut Change"),
+            ])
+        case .shortcutsRecordFocused:
+            return L10nTemplate(segments: [
+                .literal("Record Shortcut for Focused Command"),
+            ])
+        case .shortcutsClearFocused:
+            return L10nTemplate(segments: [
+                .literal("Clear Shortcut for Focused Command"),
+            ])
+        case .shortcutsResetFocused:
+            return L10nTemplate(segments: [
+                .literal("Reset Shortcut for Focused Command"),
             ])
         case .shortcutsMove:
             return L10nTemplate(segments: [
@@ -39366,6 +39394,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutsCancel(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutsCancel, arguments: [])
+    }
+
+    /// The command that dismisses a shortcut confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsCancelChange(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsCancelChange, arguments: [])
+    }
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsRecordFocused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsRecordFocused, arguments: [])
+    }
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsClearFocused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsClearFocused, arguments: [])
+    }
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsResetFocused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsResetFocused, arguments: [])
     }
 
     /// Keyboard shortcut settings and help.

@@ -67,6 +67,25 @@ def record(t: Row, app: kit.App, from_keys: str, chord: str, command: str = COMM
     t.check(route in key.stdout, f"the Settings recorder takes {chord}: {key.stdout.strip()}")
 
 
+def assign_editor_command(t: Row, app: kit.App, command: str, digit: str) -> None:
+    """Assign a dormant editor action by finding it in the real pane."""
+    app.set(SEARCH, command)
+    record(t, app, "Unassigned", f"ctrl+opt+cmd+{digit}", command)
+    assignment(t, app, f"⌃⌥⌘{digit}", command)
+
+
+def editor_key(t: Row, app: kit.App, digit: str, current: str = DEFAULT) -> None:
+    """Send a bound edit command through a visible recorder in the Settings window."""
+    focused_editor_key(t, app, current, digit)
+
+
+def focused_editor_key(t: Row, app: kit.App, keys: str, digit: str) -> None:
+    """Deliver a row action while its Settings recorder has the keyboard."""
+    row = assignment(t, app, keys)
+    result = app.ax("keys", row, f"ctrl+opt+cmd+{digit}", backend=backends.IN_APP)
+    t.check("taken by the window's views" in result.stdout, f"the focused setting takes its row shortcut: {result.stdout.strip()}")
+
+
 def explanation(t: Row, app: kit.App, text: str, locator: str | None = None) -> None:
     """Match rendered copy while keeping bidirectional isolation out of the comparison."""
     def visible() -> bool:
@@ -91,25 +110,35 @@ def try_refused_and_moved_keys(t: Row, app: kit.App) -> None:
         app.press("role=AXButton;exact=Cancel")
         assignment(t, app, DEFAULT)
 
-    clash = "Currently used by Jump to Conversation…. Moving it clears the other assignment."
-    record(t, app, DEFAULT, "cmd+k")
-    explanation(t, app, clash, "Moving it clears the other assignment.")
-    app.press("role=AXButton;exact=Cancel")
+    assign_editor_command(t, app, "Record Shortcut for Focused Command", "1")
+    assign_editor_command(t, app, "Clear Shortcut for Focused Command", "2")
+    assign_editor_command(t, app, "Reset Shortcut for Focused Command", "3")
+    assign_editor_command(t, app, "Cancel Shortcut Change", "6")
+    assign_editor_command(t, app, "Move Shortcut", "7")
+    app.set(SEARCH, COMMAND)
+    focused_editor_key(t, app, DEFAULT, "1")
+    recorder = assignment(t, app, RECORDING)
+    key = app.ax("keys", recorder, "cmd+k", backend=backends.IN_APP)
+    t.check("cmd+k: taken by the window's views" in key.stdout, f"the recording command takes Command-K: {key.stdout.strip()}")
+    explanation(t, app, "Currently used by Jump to Conversation…. Moving it clears the other assignment.",
+                "Moving it clears the other assignment.")
+    editor_key(t, app, "6")
     assignment(t, app, DEFAULT)
     record(t, app, DEFAULT, "cmd+k")
-    explanation(t, app, clash, "Moving it clears the other assignment.")
-    app.press("role=AXButton;exact=Move Shortcut")
+    explanation(t, app, "Currently used by Jump to Conversation…. Moving it clears the other assignment.",
+                "Moving it clears the other assignment.")
+    editor_key(t, app, "7")
     assignment(t, app, "⌘K")
     app.set(SEARCH, "Jump to Conversation")
     assignment(t, app, "Unassigned", "Jump to Conversation…")
     app.set(SEARCH, COMMAND)
 
-    app.press("role=AXButton;exact=Clear Settings…")
+    focused_editor_key(t, app, "⌘K", "2")
     assignment(t, app, "Unassigned")
-    app.press("role=AXButton;exact=Reset Settings…")
+    focused_editor_key(t, app, "Unassigned", "3")
     assignment(t, app, DEFAULT)
     app.press("role=AXButton;exact=Restore Defaults…")
-    explanation(t, app, "1 customized command will return to its defaults.")
+    explanation(t, app, "6 customized commands will return to their defaults.")
     app.press("role=AXButton;exact=Restore Defaults")
     app.set(SEARCH, "Jump to Conversation")
     assignment(t, app, "⌘K, ⌘T", "Jump to Conversation…")
@@ -185,9 +214,13 @@ def k19(t: Row) -> None:
     select_room(t, app, name)
     open_preferences(t, app, "opt+cmd+y")
     assignment(t, app, CUSTOM)
-    app.press("role=AXButton;exact=Restore Defaults…")
-    explanation(t, app, "1 customized command will return to its defaults.")
-    app.press("role=AXButton;exact=Restore Defaults")
+    assign_editor_command(t, app, "Restore Defaults…", "8")
+    assign_editor_command(t, app, "Restore Defaults", "9")
+    app.set(SEARCH, COMMAND)
+    editor_key(t, app, "8", current=CUSTOM)
+    explanation(t, app, "3 customized commands will return to their defaults.")
+    app.wait_for("the Restore Defaults confirmation", 20, role="AXButton", exact="Restore Defaults")
+    editor_key(t, app, "9", current=CUSTOM)
     assignment(t, app, DEFAULT)
     settings.close_settings(t, app)
     no_settings_key(t, app, "opt+cmd+y")
