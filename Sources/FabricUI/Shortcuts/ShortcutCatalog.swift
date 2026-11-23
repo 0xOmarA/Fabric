@@ -93,6 +93,7 @@ extension ShortcutScope {
     /// A localized section title.
     package var title: String {
         switch self {
+        case .application: L10n.shortcutScopeApplication()
         case .window, .windowOutsideComposer, .windowOutsideSearchResults, .windowOutsideConversationTabs, .conversationTabs: L10n.shortcutsScopeWindow()
         case .sidebar, .sidebarDivider: L10n.shortcutsScopeSidebar()
         case .message: L10n.shortcutsScopeMessage()

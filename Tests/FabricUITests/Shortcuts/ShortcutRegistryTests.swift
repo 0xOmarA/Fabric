@@ -183,6 +183,26 @@ struct ShortcutRegistryTests {
         #expect(bindings.keys(for: first) == [to] && bindings.keys(for: second).isEmpty)
     }
 
+    /// Application commands clash with Settings and sheet shortcuts that can act in the same windows.
+    @Test func applicationCommandsOverlapSettingsAndSheets() throws {
+        // Arrange
+        let app = WindowShortcuts.settings
+        let pane = try #require(SearchCallFileShortcuts.settingsPanes.first?.0)
+        let sheet = ComposerShortcuts.cancelPrompt
+        let settings = ShortcutBindings(commands: [app, pane, sheet])
+        let key = MenuKeyEquivalent("j", [.command, .option, .control])
+
+        // Act
+        let assigned = settings.set([key], for: app)
+        let paneClash = settings.check([key], for: pane)
+        let sheetClash = settings.check([key], for: sheet)
+
+        // Assert
+        #expect(assigned == .available)
+        #expect(paneClash == .conflict([app.id]))
+        #expect(sheetClash == .conflict([app.id]))
+    }
+
     /// Assignments and cleared keys survive reopening a settings database. Retired commands are dropped.
     @Test(.scratchDirectory)
     func overridesPersistAndUnknownCommandsAreDropped() throws {

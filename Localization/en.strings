@@ -8399,3 +8399,6 @@
 
 /* Name of a message list command in keyboard shortcut settings. */
 "shortcutMessageFocusPoll" = "Focus Poll Options";
+
+/* Keyboard Shortcuts Settings group for commands available across the app. */
+"shortcutScopeApplication" = "Application";

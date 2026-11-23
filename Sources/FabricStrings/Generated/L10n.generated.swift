@@ -7905,6 +7905,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Name of a message list command in keyboard shortcut settings.
     case shortcutMessageFocusPoll
 
+    /// Keyboard Shortcuts Settings group for commands available across the app.
+    case shortcutScopeApplication
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -19319,6 +19322,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutMessageFocusPoll:
             return L10nTemplate(segments: [
                 .literal("Focus Poll Options"),
+            ])
+        case .shortcutScopeApplication:
+            return L10nTemplate(segments: [
+                .literal("Application"),
             ])
         }
     }
@@ -41555,5 +41562,13 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutMessageFocusPoll(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutMessageFocusPoll, arguments: [])
+    }
+
+    /// Keyboard Shortcuts Settings group for commands available across the app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutScopeApplication(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutScopeApplication, arguments: [])
     }
 }
