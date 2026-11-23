@@ -1086,18 +1086,24 @@ case "press", "action", "set", "set-date", "focus", "insert", "select":
             table = attribute(current, kAXParentAttribute).map { $0 as! AXUIElement }
         }
         guard let row, let table else { fail(3, "the match is in no table row") }
+        // A row's place: its AXIndex, else its place among the table's rows. A table may make its row elements again when
+        // a selection reloads it (the sidebar does as the conversation opens), so the chosen row is known by its place,
+        // read before the selection, not by the element.
+        func place(_ element: AXUIElement, among rows: [AXUIElement]) -> Int? {
+            (attribute(element, kAXIndexAttribute) as? NSNumber)?.intValue ?? rows.firstIndex { CFEqual($0, element) }
+        }
+        let chosen = place(row, among: (attribute(table, kAXRowsAttribute) as? [AXUIElement]) ?? [])
         let result = AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray)
-        // What the table holds now: the chosen row's place among its rows and the places of the rows it reads as
-        // selected. AppKit's answer says nothing about the outcome: kAXErrorFailure comes for a selection it made, and
-        // success for one the table refused (test_driver_press.py). So the select passes only when the table holds the
-        // row; before, any answer passed and a refused selection read as done.
+        // What the table holds now. AppKit's answer says nothing about the outcome: kAXErrorFailure comes for a
+        // selection it made, and success for one the table refused (test_driver_press.py). So the select passes only
+        // when the table holds the chosen row; before, any answer passed and a refused selection read as done.
         let rows = (attribute(table, kAXRowsAttribute) as? [AXUIElement]) ?? []
         let selectedRows = (attribute(table, kAXSelectedRowsAttribute) as? [AXUIElement]) ?? []
-        let chosen = rows.firstIndex { CFEqual($0, row) }.map(String.init) ?? "none"
-        let held = selectedRows.map { one in rows.firstIndex { CFEqual($0, one) }.map(String.init) ?? "?" }
-        let state = "AXError \(result.rawValue); the row is place \(chosen) of \(rows.count); the table holds places "
-            + (held.isEmpty ? "none" : held.joined(separator: ", "))
-        guard [.success, .failure].contains(result), selectedRows.contains(where: { CFEqual($0, row) }) else {
+        let held = selectedRows.map { place($0, among: rows) }
+        let holds = selectedRows.contains { CFEqual($0, row) } || (chosen != nil && held.contains(chosen))
+        let state = "AXError \(result.rawValue); the row is place \(chosen.map(String.init) ?? "unknown") of \(rows.count); the "
+            + "table holds places " + (held.isEmpty ? "none" : held.map { $0.map(String.init) ?? "?" }.joined(separator: ", "))
+        guard [.success, .failure].contains(result), holds else {
             fail(4, "select did not take: \(state)")
         }
         print("select: ok; \(state)")
