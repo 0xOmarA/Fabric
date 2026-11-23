@@ -71,6 +71,51 @@ import Testing
             #expect(verdicts.allSatisfy { $0.isEmpty }, "\(verdicts.filter { !$0.isEmpty }.prefix(3))")
         }
     }
+
+    /// The owner's report of 2026-11-23: quotes the message box makes reach nio as quotes. Own text, an empty line and a
+    /// quote; a quote whose last line is empty; a quote between two lines of own text with empty lines around it: each
+    /// arrives with `<blockquote>` in `formatted_body` and its quoted line starting with `> ` in nio's `body`, and
+    /// validates against the spec schema.
+    @Test func quotesReachThePeerAsQuotes() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "richtext")) { instance in
+            // Arrange
+            let alice = try await instance.registerUser(prefix: "alice")
+            let bob = try await instance.registerUser(prefix: "bob")
+            let nio = try await NioPeer.start(account: bob, homeserver: instance.baseURL)
+            try await nio.syncOnce()
+            let room = try await nio.createRoom(name: "quotes", invite: [alice.userID])
+            try await ComposerTraffic.join(room, as: alice, on: instance)
+            let drafts: [(draft: RichDocument, body: String, html: String)] = [
+                (MarkdownShortcuts.document(typing: "mine\n\n> quoted", settings: .standard), "mine\n\n> quoted", "<p>mine</p><blockquote>quoted</blockquote>"),
+                (RichDocument(blocks: [.quote([.paragraph([.text("quoted"), .lineBreak])])]), "> quoted", "<blockquote>quoted</blockquote>"),
+                (
+                    RichDocument(blocks: [.paragraph([.text("Hi,"), .lineBreak]), .quote([.paragraph([.text("quoted"), .lineBreak])]), .paragraph([.text("mine")])]),
+                    "Hi,\n\n> quoted\n\nmine", "<p>Hi,</p><blockquote>quoted</blockquote><p>mine</p>"
+                ),
+            ]
+
+            // Act
+            var sent: [EventId] = []
+            for draft in drafts {
+                let content = OutgoingText(draft: draft.draft, names: NoMentionNames()).messageContent(.text).jsonValue()
+                sent.append(try await ComposerTraffic.send(content, to: room, as: alice, on: instance))
+            }
+            try await nio.syncOnce()
+            let received = try await ComposerTraffic.messages(in: room, nio: nio)
+            let verdicts = try ComposerTraffic.schemaVerdicts(received.map(\.source))
+            await nio.stop()
+
+            // Assert
+            let byEvent = Dictionary(received.map { ($0.eventId, $0) }, uniquingKeysWith: { first, _ in first })
+            for (draft, event) in zip(drafts, sent) {
+                let message = try #require(byEvent[event.rawValue])
+                #expect(message.nioBody == draft.body)
+                #expect(message.source[member: "content"]?[member: "format"] == .string("org.matrix.custom.html"))
+                #expect(message.source[member: "content"]?[member: "formatted_body"] == .string(draft.html))
+            }
+            #expect(verdicts.allSatisfy { $0.isEmpty }, "\(verdicts.filter { !$0.isEmpty }.prefix(3))")
+        }
+    }
 }
 
 /// A composer draft and the text it shows.
