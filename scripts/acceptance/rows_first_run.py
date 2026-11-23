@@ -190,9 +190,10 @@ def longest_intervals(watch: Any, pid: int, start_us: int, end_us: int, count: i
 
 
 class SlowServer:
-    """A TCP proxy in front of the row's tuwunel that makes it as slow as a large company server: every `/sync` without
-    `since` after the first (the first sync's room snapshots; the first is the skeleton) is held `snapshot` seconds
-    before it is passed on, and every `/messages` `messages` seconds. Each connection's requests are passed on in
+    """A TCP proxy in front of the row's tuwunel that makes it as slow as a large company server: the first sync's room
+    snapshot (every `/sync` without `since` after the first, which is the skeleton) takes `snapshot` seconds to compute
+    from the first such request, as a server that keeps computing after a client gave up: a request is held until then,
+    one after it passes at once (a negative `snapshot` never answers); every `/messages` is held `messages` seconds. Each connection's requests are passed on in
     order, so holding one holds the requests behind it on that connection only, as a busy server does."""
 
     def __init__(self, port: int, upstream: int, snapshot: float, messages: float):
@@ -200,6 +201,7 @@ class SlowServer:
         self.upstream, self.snapshot, self.messages = upstream, snapshot, messages
         self.lock = threading.Lock()
         self.skeleton_seen = False
+        self.snapshot_asked: Optional[float] = None
         self.held: List[Tuple[str, float]] = []
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -233,7 +235,15 @@ class SlowServer:
             with self.lock:
                 first = not self.skeleton_seen
                 self.skeleton_seen = True
-            return 0.0 if first else self.snapshot
+            if first:
+                return 0.0
+            if self.snapshot < 0:
+                return 10.0 ** 7
+            with self.lock:
+                if self.snapshot_asked is None:
+                    self.snapshot_asked = time.monotonic()
+                ready = self.snapshot_asked + self.snapshot
+            return max(0.0, ready - time.monotonic())
         if path.endswith("/messages"):
             return self.messages
         return 0.0
