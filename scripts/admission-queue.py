@@ -43,7 +43,9 @@ STEPS = (*SUITES, "lint", "build", "lint-graphs")
 JOB_ID = r"\d{4}-\d{6}-[0-9a-f]{4}"
 STEP = re.compile(fr"^([\w-]+): ({JOB_ID}) done exit=(\d+) took=\d+s", re.MULTILINE)
 HEAD = re.compile(r"[0-9a-f]{7,64}", re.ASCII)
-PASSED_WHOLE_CHECK = re.compile(r"VERDICT: ([0-9a-f]{7,64}) passed(?: \d{2}:\d{2}:\d{2})?")
+PASSED_WHOLE_CHECK = re.compile(
+    rf"VERDICT: ([0-9a-f]{{7,64}}) passed(?: \d{{2}}:\d{{2}}:\d{{2}}| after retry {JOB_ID}(?: {JOB_ID})*)?"
+)
 FORBIDDEN = re.compile(r"co-authored-by|claude|anthropic|codex|openai|chatgpt", re.IGNORECASE)
 STOP = False
 
@@ -117,6 +119,15 @@ def atomically(path, contents):
         f.flush()
         os.fsync(f.fileno())
     os.replace(temporary, path)
+
+
+def record_retry_verdict(path, candidate, jobs):
+    verdict = f"VERDICT: {candidate[:10]} passed after retry {' '.join(sorted(set(jobs)))}"
+    log = path.read_text(errors="replace")
+    if verdict not in log.splitlines():
+        if not log.endswith("\n"):
+            log += "\n"
+        atomically(path, log + verdict + "\n")
 
 
 def load(path, default=None):
@@ -1009,6 +1020,9 @@ class Queue:
             self.advance_develop(base, candidate, local, remote)
         findings = record.get("findings") or ([record["finding"]] if record.get("finding") else [])
         if findings:
+            if retry_run := record.get("retry_run"):
+                record_retry_verdict(self.state / retry_run / "check.log", candidate,
+                                     (finding["retry_job"] for finding in findings))
             file = self.state / "findings.jsonl"
             current = file.read_text() if file.exists() else ""
             added = [json.dumps({"candidate": candidate, **finding}, sort_keys=True) for finding in findings]
@@ -1215,6 +1229,8 @@ class Queue:
                 raise Refused(summary)
             self.verify_scratch(candidate)
             record["findings"] = findings
+            if findings:
+                record["retry_run"] = folder.name
             atomically(self.publication, json.dumps(record) + "\n")
             self.audited_publication(record)
         except (Refused, GateWaiting) as error:
@@ -1699,7 +1715,8 @@ class DevelopAudit:
         receipt = self.data["advance"]
         before, after = receipt["before"], receipt["after"]
         active = self.data["active"]
-        result = load(self.q.state / active["folder"] / "certificate.json", {})
+        folder = self.q.state / active["folder"]
+        result = load(folder / "certificate.json", {})
         if active["candidate"] != after or result.get("candidate") != after:
             self.halt("green update has no matching full-check certificate")
         self.require_refs(DEVELOP, self.data["tip"])
@@ -1716,6 +1733,9 @@ class DevelopAudit:
             git(self.q.repo, "push", "origin", f"{after}:{GREEN}")
         if self.require_refs(GREEN, after) != (after, after):
             self.halt(f"could not verify green at {after}")
+        retries = {**result.get("shared_retries", {}), **result.get("quiet_retries", {})}
+        if retries:
+            record_retry_verdict(folder / "check.log", after, retries.values())
         rows = [row for row in self.data["landings"] if not self.q.ancestor(row["commit"], after)]
         repair = self.data.get("repair")
         fixed = repair and repair.get("published") and self.q.ancestor(repair["commit"], after)

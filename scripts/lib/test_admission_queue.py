@@ -528,7 +528,8 @@ done
         tip = self.git("rev-parse", "develop")
         self.git("push", "-q", "origin", "develop")
         self.write(".build/admission-queue-stopped-yesterday/run-passed/check.log",
-                   f"VERDICT: {checked[:10]} passed 19:24:59\n")
+                   f"VERDICT: {checked[:10]} FAILED 19:24:40\n"
+                   f"VERDICT: {checked[:10]} passed after retry 1120-170000-0001 1120-170000-0002\n")
         self.write(".build/admission-queue-stopped-yesterday/run-side/check.log",
                    f"VERDICT: {second[:10]} passed 19:25:00\n")
         self.write(".build/admission-queue-stopped-yesterday/run-red/check.log",
@@ -867,8 +868,14 @@ done
         repeats = [row for row in self.selector_trace() if row["stage"] == "retry-report-integration"]
         self.assertEqual([row["quiet"] for row in repeats], [False, True])
         self.assertEqual(repeats[0]["filters"], repeats[1]["filters"])
-        self.assertEqual(self.remote_ref("green"), self.remote_ref("develop"))
+        checked = self.remote_ref("green")
+        self.assertEqual(checked, self.remote_ref("develop"))
         self.assert_retry_overlapped_helper(limiter)
+        folder, = self.state.glob("audit-*")
+        certificate = json.loads((folder / "certificate.json").read_text())
+        retry = certificate["quiet_retries"]["integration"]
+        log = (folder / "check.log").read_text().splitlines()
+        self.assertEqual(log[-1], f"VERDICT: {checked[:10]} passed after retry {retry}")
 
     def test_following_records_a_failure_already_on_green_without_reverting(self):
         # Arrange
@@ -971,9 +978,13 @@ done
         report = [json.loads(line) for line in (self.state / "findings.jsonl").read_text().splitlines()]
         self.assertEqual(len(report), 4)
         self.assertEqual({row["suite"] for row in report}, {"integration", "system"})
-        self.assertEqual(len({row["retry_job"] for row in report}), 2)
+        jobs = sorted({row["retry_job"] for row in report})
+        self.assertEqual(len(jobs), 2)
         self.assertTrue(all(row["candidate"] == landing and row["failed_job"] != row["retry_job"]
                             for row in report))
+        folder, = self.state.glob("run-*")
+        log = (folder / "check.log").read_text().splitlines()
+        self.assertEqual(log[-1], f"VERDICT: {landing[:10]} passed after retry {' '.join(jobs)}")
 
     def test_red_full_check_retries_each_plan_shape(self):
         self.selector_setup()
@@ -1072,6 +1083,8 @@ done
         self.assertIn("blocked by failures outside the head's reach: OtherTests.Contract/unrelated()", status)
         self.assertIn("OtherTests.Contract/unrelatedAgain()", status)
         self.assertEqual(len(list(self.state.glob("run-*/retry.log"))), 1)
+        folder, = self.state.glob("run-*")
+        self.assertNotIn("passed after retry", (folder / "check.log").read_text())
         self.assertFalse((self.state / "findings.jsonl").exists())
 
     def test_any_inside_failure_keeps_the_single_test_retry_limit(self):
@@ -1564,6 +1577,10 @@ exit 1
         self.assertNotEqual(finding["failed_job"], finding["retry_job"])
         self.assertEqual(self.git("rev-parse", "develop"), finding["candidate"])
         self.assertEqual(self.git("rev-parse", "develop^2"), head)
+        folder, = self.state.glob("run-*")
+        log = (folder / "check.log").read_text().splitlines()
+        retry = finding["retry_job"]
+        self.assertEqual(log[-1], f"VERDICT: {finding['candidate'][:10]} passed after retry {retry}")
         self.assert_retry_overlapped_helper(limiter)
         self.assertFalse((self.repo / ".build/known-intermittent.txt").exists())
         self.assertNotIn("checking:", self.queue().stdout)
