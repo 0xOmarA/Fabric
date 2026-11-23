@@ -285,10 +285,12 @@ def answer_password_if_asked(t: Row, app: kit.App, user: matrix.User) -> bool:
 
 
 def shown_recovery_key(app: kit.App) -> Optional[str]:
-    """The recovery key the status strip shows once: a static text in the key's base58 groups of four."""
+    """The recovery key Settings shows once: its base58 groups of four, each attribute read on its own with its line
+    breaks taken as spaces, since the rebuilt key card (RecoveryKeyCard) draws the key in three lines of four groups
+    where the earlier status strip drew one line."""
     for node in app.tree():
         for key in ("value", "title", "description"):
-            text = (node.get(key) or "").strip()
+            text = " ".join(str(node.get(key) or "").split())
             if RECOVERY_KEY.match(text):
                 return text
     return None
