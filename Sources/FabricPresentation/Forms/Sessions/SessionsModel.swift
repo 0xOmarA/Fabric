@@ -300,15 +300,12 @@ package final class SessionsModel: StateModel<SessionsState> {
     /// Reads the list again and keeps what is shown until the answer comes (DESIGN 3.24.3: the list reads `/devices`
     /// again when the window becomes active, C-330): the pane asks for it when it appears and when Fabric becomes active
     /// again, so a device signed out on the account page in the browser goes from the list on return, with no loading
-    /// skeleton in between. A list still loading is left to finish; a failed one is read as `load` reads it. While an
-    /// action runs nothing is read, and an answer that comes after an action began is dropped, as is a failed one: the
-    /// rows shown stay until a list replaces them.
+    /// skeleton in between. A list still loading is left to finish, and a failed one keeps its failure and Try Again for
+    /// the person to answer. While an action runs nothing is read, and an answer that comes after an action began is
+    /// dropped, as is a failed one: the rows shown stay until a list replaces them.
     package func refresh() {
         switch state.listing {
-        case .loading:
-            return
-        case .failed:
-            load()
+        case .loading, .failed:
             return
         case .listed:
             break
