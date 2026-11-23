@@ -50,6 +50,7 @@ struct PollDetailsWindowTests {
         await open.scene.settle { surfaces.pollDetails?.content.groups.isEmpty == false }
         let groups = surfaces.pollDetails?.content.groups
         surfaces.pollDetails?.loadViewIfNeeded()
+        await open.scene.settle { surfaces.pollDetails?.avatarViews.first?.content == .photo(photo) }
         let voterPhoto = surfaces.pollDetails?.avatarViews.first?.content
         let heldWhileShown = open.session.ui.presented.contains(.pollDetails)
         surfaces.pollDetails?.dismiss?()
