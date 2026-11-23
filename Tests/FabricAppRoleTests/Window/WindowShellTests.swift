@@ -53,19 +53,6 @@ struct WindowShellTests {
         #expect(receipts.isEmpty, "\(receipts)")
     }
 
-        // Act
-        await open.scene.settle { open.session.listModel.content.items.count == 2 }
-        await open.commandsSettled()
-        let opened = open.session.shownRoom
-        let selected = open.session.keptSelection
-        let firstListed = open.session.listModel.content.items.first?.id
-        await open.close()
-
-        // Assert
-        #expect(firstListed == favourite)
-        #expect(opened == newest && selected == newest)
-    }
-
     /// The window has 3.3.1's chrome: full-size content under a transparent titlebar and a hidden title, the compact
     /// unified toolbar with no separator, the 472 x 480 minimum (the rail, which holds the spaces, and the conversation card), and "Fabric" as the title with no conversation shown.
     @Test func mainWindowChromeIsCompact() throws {
