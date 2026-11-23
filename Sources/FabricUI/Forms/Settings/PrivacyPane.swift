@@ -952,6 +952,12 @@ package struct EncryptionCard: View {
         }
     }
 
+    /// Whether `state` ended because the server or Fabric refused what the person entered, before anything changed: that
+    /// keeps the input-error ink, while a failure after acceptance uses the notice line (C-238).
+    static func rejectedInput(_ state: SecurityActionState) -> Bool {
+        if case .finished(_, let result) = state, case .refused = result.normalised { true } else { false }
+    }
+
     /// The strip and the card.
     package var body: some View {
         let status = self.status
@@ -1146,7 +1152,13 @@ private struct EncryptionStatusStrip: View {
             }
         case .finished(let sentence, let succeeded, let key, let followUp):
             FormSectionBody(.status) {
-                PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
+                // A refused entry (a wrong passphrase) keeps the input-error ink; an operation that failed after it was
+                // accepted says so in the shared notice line (C-238).
+                if succeeded || EncryptionCard.rejectedInput(actions.state) {
+                    PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
+                } else {
+                    PrefsErrorLine(sentence)
+                }
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
                     RecoveryKeyCard(key: key, label: SetupCopy.recoveryKeyLabel) { appearance, increased in

@@ -8,6 +8,21 @@ import Testing
 /// (C-238); every other action keeps the strip at the top.
 @MainActor
 struct EncryptionStripPlaceTests {
+    /// A refused entry keeps the input-error ink; a failure after the action was accepted, or a success, does not.
+    @Test func onlyARefusedEntryIsAnInputError() {
+        // Arrange
+        let importing = SecurityAction.importKeys(source: URL(filePath: "/exports/keys.txt"), passphrase: Passphrase("paper fox"))
+
+        // Act
+        let wrong = EncryptionCard.rejectedInput(.finished(importing, .refused(.recoveryInputWrong)))
+        let file = EncryptionCard.rejectedInput(.finished(importing, .failed(.file)))
+        let running = EncryptionCard.rejectedInput(.running(importing))
+
+        // Assert
+        #expect(wrong)
+        #expect(!file && !running)
+    }
+
     /// Running key transfers go under Message keys; idle, confirmation and other actions do not.
     @Test func keyTransfersShowUnderMessageKeys() {
         // Arrange
