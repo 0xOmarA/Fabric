@@ -988,7 +988,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package func openTagFilter() {
         guard let menu = filterMenu().items.compactMap(\.submenu).first else { return }
         let button = header.filter
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY + 4 : -4), in: button)
+        // Inside the sidebar column, as the Filter menu itself opens (A115).
+        menu.popUp(positioning: nil, at: Self.filterMenuOrigin(button: button.bounds, menuWidth: menu.size.width, flipped: button.isFlipped), in: button)
     }
 
     /// Opens a contextual sidebar menu at the current keyboard cursor.
