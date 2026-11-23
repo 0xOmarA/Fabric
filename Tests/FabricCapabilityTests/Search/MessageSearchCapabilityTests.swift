@@ -20,8 +20,8 @@ struct MessageSearchCapabilityTests {
     static let fillers = 24
 
     /// Bob sends an old message with "ferry", enough messages to push it out of the app's first sync, then a new one with
-    /// "ferry". Alice never opens the room (an open room reads back to fill the window): Bob's newer Lobby is the
-    /// conversation the first Home visit opens. She types "ferry" in the
+    /// "ferry". Alice never opens the room (an open room reads back to fill the window), and the launch opens none.
+    /// She types "ferry" in the
     /// toolbar's search field and presses Return. The page lists the new message from the app's own index. The
     /// account's older-history service then adds the earlier message, which only the server knew about. The two
     /// returned messages are exactly the ones tuwunel's search finds for Alice, under the events nio sent.

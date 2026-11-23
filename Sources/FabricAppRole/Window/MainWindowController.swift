@@ -338,8 +338,6 @@ package final class MainWindowController: NSWindowController {
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
     private(set) var navigationTicket = 0
-    /// The local selection read for the account's first Home visit.
-    private var firstHomeReading: ModelTask?
     /// The questions shown about one conversation, closed when the window shows another (`ask(about:of:_:answer:)`).
     var conversationPrompts: [ConversationPrompt] = []
     /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts
@@ -819,9 +817,11 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
-    /// conversation it showed last (unless `restoring` is false, for a navigation that shows another one at once), or
-    /// its saved room or newest joined conversation on the first Home visit. Its history entry is already current, so returning to an account adds no entry (3.19);
-    /// a search result the account showed beside its results is not restored, as it was never a visit.
+    /// conversation it showed last (unless `restoring` is false, for a navigation that shows another one at once): at
+    /// launch `initialRoom`, the conversation last open on this Mac; with none, no conversation until the person chooses
+    /// one, never one picked for them, which would mark it read and could send a receipt (the lead's decision of
+    /// 2026-11-23). Its history entry is already current, so returning to an account adds no entry (3.19); a search
+    /// result the account showed beside its results is not restored, as it was never a visit.
     ///
     /// A session whose account left (its UI scope is dead, `AccountUIScope.isLive`) is refused: nothing of it is drawn
     /// (its room list, rail, search or health), the window stays as it is, and false is returned; a session handed back
@@ -837,8 +837,6 @@ package final class MainWindowController: NSWindowController {
             Log.ui.notice("a session whose account left was not shown")
             return false
         }
-        firstHomeReading?.cancel()
-        firstHomeReading = nil
         leaveShownAccount(for: session)
         accountShown(session.surface.key)
         self.session = session
@@ -965,47 +963,7 @@ package final class MainWindowController: NSWindowController {
         followUndecryptableRemedies(of: session)
         statistics.sessionsShown += 1
         followShownConversation()
-        if restoring, initialRoom == nil { openFirstHomeIfNeeded(in: session) }
         return true
-    }
-
-    /// Considers the default after the first account display or an explicit return to Home with no selection yet.
-    func openFirstHomeIfNeeded(in session: AccountSession) {
-        followFirstHome(in: session, at: navigationTicket)
-    }
-
-    /// Waits for the first Home list, including a newly added account whose initial sync is still loading.
-    private func followFirstHome(in session: AccountSession, at ticket: Int) {
-        guard canChooseFirstHome(in: session, at: ticket) else { return }
-        let content = withObservationTracking {
-            session.listModel.content
-        } onChange: { [weak self, weak session] in
-            MainActor.assumeIsolated {
-                self?.tasks.onNextTurn { [weak self, weak session] in
-                    guard let self, let session else { return }
-                    self.followFirstHome(in: session, at: ticket)
-                }
-            }
-        }
-        guard case .loaded = content, !content.items.isEmpty else { return }
-        firstHomeReading?.cancel()
-        let readers = session.surface.readers
-        firstHomeReading = tasks.spawnCancellable { [weak self, weak session] in
-            let found = try? await readers.read { snapshot throws(StoreFailure) in try RoomListPages.mostRecentJoined(in: snapshot) }.value
-            guard !Task.isCancelled, let self, let session, self.canChooseFirstHome(in: session, at: ticket),
-                case .room(let found)? = found
-            else { return }
-            self.firstHomeReading = nil
-            session.show(found, anchor: session.openingAnchor(for: found), thread: .main)
-            self.focus.roomOpened(found, keepingListFocus: self.focus.hasKeyboard(.roomList))
-        }
-    }
-
-    /// An explicit navigation or a surface the person began using always takes precedence over the first Home default.
-    private func canChooseFirstHome(in session: AccountSession, at ticket: Int) -> Bool {
-        session.drawsInWindow && isCurrentNavigation(ticket) && session.shownRoom == nil && session.keptSelection == nil
-            && session.listView.tab == .home && session.listModel.filter == .all && lockedSlots.state == .active
-            && search?.isOpen != true && !searchField.focused && newMessage == nil && form == nil
     }
 
     /// The window is about to show `next` (another account, or none) in place of the account it shows: the composers of
@@ -1338,7 +1296,7 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// A destination the person chose in another account (a person's profile) supersedes every navigation still
-    /// pending, the first Home visit's newest conversation included, without the search and thread changes a
+    /// pending, without the search and thread changes a
     /// navigation to a conversation makes (`startNavigation()`).
     func supersedePendingNavigation() {
         navigationTicket += 1
