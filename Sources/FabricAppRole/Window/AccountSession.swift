@@ -1061,7 +1061,9 @@ package final class AccountSession {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
         }
-        focusAfterAcceptance = nil
+        if focusAfterAcceptance != room {
+            focusAfterAcceptance = nil
+        }
         FirstConversationCard.dismiss(in: services.pane)
         activityLines.changed = { [weak self] in self?.activityLinesChanged() }
         activityLines.follow()
@@ -1233,17 +1235,18 @@ package final class AccountSession {
                             self?.services.pane.standingBar?.endAccepting()
                         }
                     }
-                    let standingAtPress = self.standing
-                    tasks.spawn { [weak self, weak standingAtPress] in
+                    // The joined conversation's composer takes the keyboard once it shows (A74), however the room's
+                    // standing is read again on the way.
+                    self.focusAfterAcceptance = room
+                    tasks.spawn { [weak self] in
                         let outcome = await InviteAcceptance.run(
                             submit: { () throws(CommandSubmitFailure) in try await actions.accept(room) },
                             follow: { intent in await watch.end(of: intent, in: room, known: .otherOrUnknown) }, inform: inform, ended: finish)
-                        guard outcome == .joined, let self, let standingAtPress, self.standing === standingAtPress,
-                              self.drawsInWindow, self.shownRoom == room
-                        else {
+                        guard let self else { return }
+                        guard outcome == .joined, self.drawsInWindow, self.shownRoom == room else {
+                            if self.focusAfterAcceptance == room { self.focusAfterAcceptance = nil }
                             return
                         }
-                        self.focusAfterAcceptance = room
                         self.focusAcceptedComposerIfVisible(room)
                     }
                 },
