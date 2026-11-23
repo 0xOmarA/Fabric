@@ -746,12 +746,17 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package func toggle(_ section: SidebarSectionID) {
         let key = section.disclosureKey
         if !collapsedKeys.insert(key).inserted { collapsedKeys.remove(key) }
-        rememberedDisclosures[disclosureScope] = collapsedKeys
-        disclosureMemory?.save(disclosureScope, collapsedKeys.sorted())
-        model?.setUnreadRows(needsUnreadRows)
+        saveDisclosure()
         foldingSection = DisplayOptions.reading(.shared).motion == .reduced ? nil : section
         reloadRows()
         foldingSection = nil
+    }
+
+    /// Saves changed disclosure keys and updates the room pages needed to draw them.
+    private func saveDisclosure() {
+        rememberedDisclosures[disclosureScope] = collapsedKeys
+        disclosureMemory?.save(disclosureScope, collapsedKeys.sorted())
+        model?.setUnreadRows(needsUnreadRows)
     }
 
     /// The section a person is folding or unfolding during this update: its rows slide over 250 ms and its caret turns
@@ -934,12 +939,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
         })
         guard !sections.isEmpty else { return }
         let expand = (section ?? focusedHeader).map { collapsed.contains($0) } ?? sections.isSubset(of: collapsed)
+        let keys = sections.map(\.disclosureKey)
         if expand {
-            collapsed.subtract(sections)
+            collapsedKeys.subtract(keys)
         } else {
-            collapsed.formUnion(sections)
+            collapsedKeys.formUnion(keys)
         }
-        model?.setUnreadRows(needsUnreadRows)
+        saveDisclosure()
         reloadRows()
     }
 

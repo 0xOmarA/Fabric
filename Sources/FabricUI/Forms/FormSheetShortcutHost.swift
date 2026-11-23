@@ -27,7 +27,7 @@ struct FormSheetShortcutHost: View {
 
     /// Keeps the keyboard scope in place as the form's controls change.
     var body: some View {
-        NativeFormControl(make: { FormSheetKeyView(frame: .zero) }, update: { $0.show(actions) })
+        NativeFormControl<FormSheetKeyView>(make: { FormSheetKeyView(frame: .zero) }, update: { $0.show(actions) })
     }
 }
 

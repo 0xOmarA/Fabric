@@ -96,6 +96,8 @@ package final class SearchPanelDriver {
     private let tasks: ModelTasks
     /// Whether the panel was closed by Escape while the field kept its text.
     package private(set) var closedByEscape = false
+    /// The filter list opened explicitly by its keyboard command.
+    private var showsShortcutFilters = false
     /// Whether "Message @user:server" is offered for a user.
     package var canMessage: (UserId) -> Bool = { _ in true }
 
@@ -163,6 +165,7 @@ package final class SearchPanelDriver {
     /// The text or the caret changed: the reading, the asks and the panel follow; the first row is selected when the
     /// text changed (3.6.8.2).
     package func textChanged(selectFirst: Bool = true) {
+        showsShortcutFilters = false
         closedByEscape = false
         let read = queryInField()
         let text = read.text
@@ -361,7 +364,8 @@ package final class SearchPanelDriver {
         inputs.canMessage = canMessage
         inputs.now = feeds.now()
         inputs.calendar = feeds.calendar
-        let content = SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
+        let content = showsShortcutFilters ? SearchPanelRules.filterList(inputs: inputs)
+            : SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
         let kept: SearchPanelSelection = content == panel.content ? panel.selection : selection
         panel.show(content, selection: kept)
         placed()
@@ -374,6 +378,7 @@ package final class SearchPanelDriver {
 
     /// Closes the panel and invalidates any pending answer.
     package func hide() {
+        showsShortcutFilters = false
         askNumber &+= 1
         guard !panel.isHidden else {
             return
@@ -566,6 +571,24 @@ package final class SearchPanelDriver {
         perform(SearchPanelRules.action(of: rows[index], reading: reading, now: feeds.now(), calendar: feeds.calendar))
     }
 
+    /// Whether the active suggestions field can apply this saved filter command.
+    func canApplyShortcutFilter(_ filter: SearchQuickFilter) -> Bool {
+        guard !panel.isHidden else { return false }
+        switch filter {
+        case .inConversation: return feeds.open() != nil
+        case .fromMe: return searchAbilities.contains(.from)
+        case .mentionsMe: return searchAbilities.contains(.mentions)
+        case .hasLink, .inThread, .more: return true
+        }
+    }
+
+    /// Runs the original filter action in the rebuilt search field.
+    func applyShortcutFilter(_ filter: SearchQuickFilter) {
+        guard canApplyShortcutFilter(filter),
+              let action = SearchPanelRules.action(of: filter, reading: reading, open: feeds.open()) else { return }
+        perform(action)
+    }
+
     /// Writes the open conversation's `in:` clause at the start of the text, a space and the caret after it (⌥⌘F, Q14,
     /// S21); false when no conversation is open.
     @discardableResult
@@ -596,7 +619,10 @@ package final class SearchPanelDriver {
         switch action {
         case .write(let edit):
             write(edit)
-        case .showFilterList, .openMessage:
+        case .showFilterList:
+            showsShortcutFilters = true
+            show(selection: .row(0))
+        case .openMessage:
             break
         case .run(let text):
             showQuery(text)

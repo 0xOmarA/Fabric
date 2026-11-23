@@ -16,7 +16,7 @@ struct ShortcutRecorder: View {
 
     /// Keeps the native recorder in place when Settings updates its assignment.
     var body: some View {
-        NativeFormControl(make: {
+        NativeFormControl<ShortcutRecorderButton>(make: {
             let button = ShortcutRecorderButton(frame: .zero)
             let identifier = "fabric.shortcut." + commandID
             button.identifier = NSUserInterfaceItemIdentifier(identifier)
