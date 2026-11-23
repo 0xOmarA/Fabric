@@ -43,7 +43,7 @@ struct ReportView: View {
                     PrefsErrorLine(RoomCopy.problem(problem))
                 }
                 if let failure {
-                    PrefsErrorLine(RoomAdminCopy.failure(failure))
+                    PrefsErrorLine(subject.sentence(of: failure))
                 }
             case .sending:
                 progress(RoomCopy.reportSending)
