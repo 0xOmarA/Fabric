@@ -445,5 +445,21 @@
     ],
     "call": "\\bCallButtonFace\\s*\\.\\s*(?:show|placeFill)\\s*\\(",
     "bypass": "\\b(?:class|enum|struct)\\s+\\w*CallButtonFace\\s*[:{]"
+  },
+  {
+    "name": "ProgressMeter",
+    "owners": [
+      "Sources/FabricComponents/Feedback/ProgressMeter.swift"
+    ],
+    "call": "\\bProgressMeter\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*ProgressMeter\\b"
+  },
+  {
+    "name": "ProgressListRow",
+    "owners": [
+      "Sources/FabricComponents/Feedback/ProgressListRow.swift"
+    ],
+    "call": "\\bProgressListRow\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*ProgressListRow\\b"
   }
 ]

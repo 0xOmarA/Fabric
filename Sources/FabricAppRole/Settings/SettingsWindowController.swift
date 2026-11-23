@@ -597,6 +597,14 @@ package final class SettingsPanes {
                     }
                     return (session.ownPhoto, session.avatars)
                 })
+        case .sync:
+            guard let account = settings.chosenAccount else {
+                return SettingsPaneViews.line(SettingsCopy.signInFirst)
+            }
+            guard case .ready(let models) = paneState(of: account.key) else {
+                return SettingsPaneViews.line(waitingLine(for: account.key))
+            }
+            return SettingsPaneViews.sync(models.session.syncPage, settings: settings)
         case .advanced:
             return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
         }
