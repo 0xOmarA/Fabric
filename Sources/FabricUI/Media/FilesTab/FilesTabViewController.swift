@@ -263,6 +263,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Draws the model's content: the items, the count, the footer and the state.
     private func redraw() {
         let content = model.content
+        let selected = grid.selectionIndexPaths.first.map(\.item).flatMap { shownEntries.indices.contains($0) ? shownEntries[$0].id : nil }
         shownEntries = content.entries
         entries = Dictionary(content.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         standIns = standIns.filter { id, element in entries[id] == element.entry }
@@ -270,6 +271,13 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         snapshot.appendSections([0])
         snapshot.appendItems(content.entries.map(\.id))
         dataSource?.apply(snapshot, animatingDifferences: false)
+        // The selected file stays selected through a redraw, where it is still listed (the keyboard's place, rule 4).
+        if let selected, let index = content.entries.firstIndex(where: { $0.id == selected }) {
+            let path = IndexPath(item: index, section: 0)
+            if grid.selectionIndexPaths != [path] {
+                grid.selectionIndexPaths = [path]
+            }
+        }
         countLabel.stringValue = count(content)
         let footer = FilesTabFooter(content: content, backward: model.backward)
         if openingMoved(after: FilesTabState(content: content, footer: footer, loadingShown: loadingShown)) {
