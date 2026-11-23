@@ -1,4 +1,6 @@
 package import FabricCore
+internal import FabricAPI
+internal import FabricPresentation
 package import FabricComponents
 
 /// The subject and recipient the user verifies before submitting a report.
