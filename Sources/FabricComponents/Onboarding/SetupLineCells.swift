@@ -34,18 +34,30 @@ package enum SetupFieldLine {
     }
 
     /// Draws what `cell` shows on the field editor's line and answers true, or answers false where AppKit draws: what
-    /// is typed while the field is being edited (the field editor draws it), and a secure field's bullets. `held` is the
+    /// is typed while the field is being edited (the field editor draws it). A secure field's resting bullets are drawn
+    /// here too, on the editor's line. `held` is the
     /// placeholder the cell holds aside while the field editor is up (`SetupPlaceholderHold`).
     package static func drawInterior(
         of cell: NSTextFieldCell, frame: NSRect, in controlView: NSView, held: NSAttributedString?, fallback: (font: NSFont, ink: NSColor)
     ) -> Bool {
         let editor = (controlView as? NSControl)?.currentEditor()
         let empty = editor.map { $0.string.isEmpty } ?? cell.stringValue.isEmpty
-        let secure = cell is NSSecureTextFieldCell
-        guard empty || (editor == nil && !secure) else {
+        guard empty || editor == nil else {
             return false
         }
-        SetupEditorLine.draw(shown(cell, text: cell.attributedStringValue, empty: empty, held: held, fallback: fallback), in: cell.drawingRect(forBounds: frame), cell: cell)
+        var text = cell.attributedStringValue
+        if cell is NSSecureTextFieldCell, !empty {
+            // A secure field's resting bullets on the field editor's line, as the editor draws them while typing:
+            // AppKit's secure cell drew them 1 pt lower than its editor (`CenteredTextTests`).
+            let bullets = String(repeating: SetupEditorLine.bullet, count: (cell.stringValue as NSString).length)
+            let shown = NSMutableAttributedString(attributedString: text.length > 0 ? text : NSAttributedString(string: " ", attributes: [.font: cell.font ?? fallback.font]))
+            shown.replaceCharacters(in: NSRange(location: 0, length: shown.length), with: bullets)
+            text = shown
+        }
+        let tight = (cell as? SetupLineTextCell)?.tightLine ?? false
+        SetupEditorLine.draw(
+            shown(cell, text: text, empty: empty, held: held, fallback: fallback), in: cell.drawingRect(forBounds: frame), cell: cell,
+            tight: tight ? cell.font ?? fallback.font : nil)
         return true
     }
 }
@@ -104,6 +116,24 @@ open class SetupLineTextCell: AccessibleTextFieldCell {
         (font ?? .systemFont(ofSize: NSFont.systemFontSize), .placeholderTextColor)
     }
 
+    /// Whether the field keeps the tight line (`SetupEditorLine.tightHeight(of:)`) at rest and while edited: for a font
+    /// whose caret stands more than half a point above its capitals on the native line (Lato 15).
+    package var tightLine = false
+
+    /// The field editor of a field with the tight line, kept with the cell.
+    private var tightEditor: TightFieldEditor?
+
+    /// With the tight line, a field editor that keeps it (`TightFieldEditor`); otherwise AppKit's.
+    override open func fieldEditor(for controlView: NSView) -> NSTextView? {
+        guard tightLine, let font else {
+            return super.fieldEditor(for: controlView)
+        }
+        let editor = tightEditor ?? TightFieldEditor.make(for: font)
+        editor.tightStyle = SetupEditorLine.tightStyle(of: font)
+        tightEditor = editor
+        return editor
+    }
+
     /// The placeholder held aside while the field editor is up.
     private var hold = SetupPlaceholderHold()
 
@@ -126,12 +156,14 @@ open class SetupLineTextCell: AccessibleTextFieldCell {
     override open func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
         holdPlaceholder()
         super.edit(withFrame: rect, in: controlView, editor: textObj, delegate: delegate, event: event)
+        if tightLine { SetupEditorLine.tighten(textObj, font: font) }
     }
 
     /// The field editor comes up with a selection (the keyboard moved in): the placeholder is held aside first.
     override open func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
         holdPlaceholder()
         super.select(withFrame: rect, in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+        if tightLine { SetupEditorLine.tighten(textObj, font: font) }
     }
 
     /// Takes the placeholder from AppKit and holds it, once per editing.
@@ -143,6 +175,7 @@ open class SetupLineTextCell: AccessibleTextFieldCell {
 
     /// The field editor goes: the held placeholder is the cell's again.
     override open func endEditing(_ textObj: NSText) {
+        if tightLine { SetupEditorLine.tighten(textObj, font: nil) }
         super.endEditing(textObj)
         if hold.editing {
             let placeholder = hold.end()
@@ -159,10 +192,9 @@ open class SetupLineTextCell: AccessibleTextFieldCell {
     }
 }
 
-/// The cell of a setup page's secure field: its placeholder on the field editor's line as `SetupLineTextCell` draws
-/// it, with the keyboard in the field or not; its bullets as AppKit draws them, since the secure field editor draws its
-/// bullets on a line of its own and AppKit's secure cell draws them on that same line, so the bullets stay where they
-/// are when the field is clicked.
+/// The cell of a setup page's secure field: its placeholder, with the keyboard in the field or not, and its resting
+/// bullets on the field editor's line, as `SetupLineTextCell` draws its text, so the bullets stay where they are when
+/// the field is clicked (AppKit's own secure cell drew them 1 pt below its editor's).
 open class SetupLineSecureCell: SecureEntryCell {
     /// The font and ink of a placeholder given as a plain string; the host's field font and placeholder role.
     open var placeholderFallback: (font: NSFont, ink: NSColor) {
@@ -190,13 +222,15 @@ open class SetupLineSecureCell: SecureEntryCell {
     /// The field editor comes up for a click: the placeholder is held aside first.
     override open func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
         holdPlaceholder()
-        super.edit(withFrame: rect, in: controlView, editor: textObj, delegate: delegate, event: event)
+        super.edit(withFrame: rect.offsetBy(dx: 0, dy: SetupEditorLine.secureEditorDrop), in: controlView, editor: textObj, delegate: delegate, event: event)
     }
 
     /// The field editor comes up with a selection (the keyboard moved in): the placeholder is held aside first.
     override open func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
         holdPlaceholder()
-        super.select(withFrame: rect, in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+        super.select(
+            withFrame: rect.offsetBy(dx: 0, dy: SetupEditorLine.secureEditorDrop), in: controlView, editor: textObj, delegate: delegate, start: selStart,
+            length: selLength)
     }
 
     /// Takes the placeholder from AppKit and holds it, once per editing.
@@ -220,5 +254,36 @@ open class SetupLineSecureCell: SecureEntryCell {
         if !SetupFieldLine.drawInterior(of: self, frame: cellFrame, in: controlView, held: hold.held, fallback: placeholderFallback) {
             super.drawInterior(withFrame: cellFrame, in: controlView)
         }
+    }
+}
+
+/// The field editor of a field that keeps the tight line (`SetupEditorLine.tightHeight(of:)`): its typing attributes
+/// always carry that line, so an empty field's insertion point stands on it too. AppKit's shared field editor rebuilds
+/// its typing attributes whenever the field's colours or appearance change, and an empty field's insertion point then
+/// stood on the native line, half a point below a typed field's (`CenteredTextTests`).
+package final class TightFieldEditor: NSTextView {
+    /// The line kept.
+    package var tightStyle: NSParagraphStyle?
+
+    /// The typing attributes, with the tight line.
+    override package var typingAttributes: [NSAttributedString.Key: Any] {
+        get {
+            var attributes = super.typingAttributes
+            if let tightStyle {
+                attributes[.paragraphStyle] = tightStyle
+            }
+            return attributes
+        }
+        set {
+            super.typingAttributes = newValue
+        }
+    }
+
+    /// A field editor for `font`'s tight line.
+    package static func make(for font: NSFont) -> TightFieldEditor {
+        let editor = TightFieldEditor(frame: .zero)
+        editor.isFieldEditor = true
+        editor.tightStyle = SetupEditorLine.tightStyle(of: font)
+        return editor
     }
 }
