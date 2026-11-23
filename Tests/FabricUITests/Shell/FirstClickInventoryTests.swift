@@ -136,6 +136,7 @@ struct FirstClickInventoryTests {
         "RoomListTableView": "the conversation list",
         "RoomPhotoEditButton": "decides (a FormButton titled Edit): Name and Photo's Edit, opening the photo's menu",
         "RowFixButton": "decides by its act: a failed message's Review Devices…, Learn More, Contact Administrator… and Dismiss take it; Try Again, Send as File and any act not yet decided (Send Now) refuse",
+        "PersonDetailLine": "a Settings person row's passive line (a ban's reason): the click does nothing",
         "RowLabel": "a conversation list row's label",
         "SearchOutlinedButton": "a search result's button",
         "ReceiptReaderTable": "the Seen by sheet's list: a person opens their profile card on this Mac and reaches nobody",
