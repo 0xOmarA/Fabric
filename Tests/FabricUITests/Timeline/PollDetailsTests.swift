@@ -193,10 +193,14 @@ struct PollDetailsTests {
         let firstInList = first?.isDescendant(of: list.view) == true
         list.show(PopoverListContent(title: "Poll Details", groups: [PopoverListGroup(title: "Tuesday", count: 2, rows: people + people)]))
         let second = window.firstResponder as? AppKitPopoverListView
+        var dismissed = 0
+        list.dismiss = { dismissed += 1 }
+        second?.cancelOperation(nil)
 
         // Assert
         #expect(first != nil && firstInList)
         #expect(second != nil && second !== first && second?.isDescendant(of: list.view) == true)
+        #expect(dismissed == 1, "Escape in the list reaches the popover's dismissal")
         window.close()
     }
 
