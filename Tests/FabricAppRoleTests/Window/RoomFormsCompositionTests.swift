@@ -235,6 +235,39 @@ struct RoomFormsCompositionTests {
         #expect(joins == 0)
     }
 
+    /// Browse Conversations from the rail's Space menu, while another conversation is shown, names the space's topic in
+    /// the browser's second header row, as the list's header does (A102).
+    @Test func spaceBrowserFromTheRailShowsTheSpacesTopic() async throws {
+        // Arrange
+        let space = try RoomId("!space:fabric.test")
+        let topic = "Compare the first print corrections"
+        let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0]) { scene, account in
+            let topicState = SceneState(type: "m.room.topic", content: #"{"topic":"\#(topic)\nSecond line"}"#)
+            try await scene.join([SceneRoom(room: space, name: "Work", children: [try RoomId("!room0:fabric.test")], state: [topicState])], in: account.key)
+        }
+        await open.waitUntilOwned()
+        open.scene.transport.answer(.get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200, body: #"{"rooms":[]}"#)
+        await open.openRoom(open.rooms[0])
+        _ = open.session.selectSpace(try #require(SpaceSlot(rawValue: 1)))
+        await open.scene.settle {
+            if case .space(space, _, let shown) = open.session.list.scope { return shown != nil }
+            return false
+        }
+        let menu = open.window.spaceMenu(of: space)
+        let browse = try #require(menu.items.firstIndex { $0.title == L10n.spaceMenuBrowse() })
+
+        // Act
+        await open.scene.settled { menu.performActionForItem(at: browse) }
+        let page = try #require(open.window.spaceBrowserPage)
+        page.view.layoutSubtreeIfNeeded()
+        let texts = FirstClickTests.views(of: NSTextField.self, in: page.view).map(\.stringValue)
+        await open.close()
+
+        // Assert
+        #expect(page.topic == topic)
+        #expect(texts.contains(topic))
+    }
+
     /// The space browser over the wire (DESIGN.md 3.16.3): the `/hierarchy` chunks' `join_rule` and `allowed_room_ids`
     /// reach the rows, a restricted child that allows a room the account is in is marked so, the space's own
     /// `canonical_alias` is the header's second row when it has no topic, and Ask to Join sends `POST /knock` for the
