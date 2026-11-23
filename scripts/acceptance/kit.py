@@ -509,6 +509,13 @@ class RowPlace:
 
     def take(self) -> None:
         q = ["/usr/bin/python3", str(QUEUE)]
+        enclosing = self.enclosing_row_job(q)
+        if enclosing:
+            # A runner started inside a row-class job already holds a place: that job. A second place for it waited
+            # behind the very jobs that held the class's places, and with every place held by such a job no row ran
+            # (2026-11-23 10:20, four of four).
+            print(f"  row place: the enclosing row job {enclosing}", flush=True)
+            return
         self.token.write_text(f"{self.row.id} of instance {self.row.instance.number}\n")
         holder = ["/bin/sh", "-c", 'while [ -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 1; done', "row-place",
                   str(self.token), str(os.getpid())]
@@ -535,6 +542,16 @@ class RowPlace:
         print(f"  row place {self.job} after {waited:.0f} s", flush=True)
         if waited >= 10:
             self.row.note(f"waited {waited:.0f} s for a row place ({self.job}) before launching the app")
+
+    @staticmethod
+    def enclosing_row_job(q: List[str]) -> Optional[str]:
+        """The machine limiter's job this runner runs inside (TESTQ_JOB, set by the limiter for every job it starts)
+        when that job is of the row class and running, else None."""
+        job = os.environ.get("TESTQ_JOB", "")
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{6}-[0-9a-f]{4}", job):
+            return None
+        status = run(q + ["status", job], check=False).stdout
+        return job if re.search(rf"^{re.escape(job)} running \S+ \[row\] ", status, re.M) else None
 
     def give_back(self) -> None:
         self.token.unlink(missing_ok=True)
