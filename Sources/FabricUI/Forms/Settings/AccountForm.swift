@@ -1487,14 +1487,14 @@ package enum SettingsPaneViews {
 
     /// Storage.
     package static func storage(
-        _ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void,
+        _ storage: StorageSettingsModel, accounts: [StorageAccountFigures],
         remeasure: @escaping (AccountKey) -> Void = { _ in },
         warning: HealthCard? = nil, bannerActions: (any BannerActions)? = nil,
         confirm: @escaping PresentSettingsConfirmation = { _, answer in answer(false) },
         picture: @escaping (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
     ) -> AnyView {
         AnyView(StoragePane(
-            model: storage, accounts: accounts, keepAll: keepAll, remeasure: remeasure,
+            model: storage, accounts: accounts, remeasure: remeasure,
             warning: warning, bannerActions: bannerActions, confirm: confirm, picture: picture))
     }
 

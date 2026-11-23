@@ -237,6 +237,9 @@ extension MainWindowController: MenuBarFacts {
             // on a result) is opened for real: a preview, if one showed, has ended.
             publisher.showsSearchPreview = false
         }
+        if unchosenRoom != session?.shownRoom {
+            unchosenRoom = nil
+        }
         conversationWatch = nil
         showMessagesTab()
         closeDetailsOfAnotherConversation()

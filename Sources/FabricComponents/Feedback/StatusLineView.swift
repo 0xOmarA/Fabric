@@ -33,6 +33,9 @@ open class StatusLineView: NSView {
         case line
         /// Disclosure for hidden lines, aligned with the sidebar sentence.
         case overflow
+        /// One line whose words are the remedy itself (the history sync's share, which opens its page): the button
+        /// stands where the sentence starts and the sentence is not drawn, so the line never wraps onto a second.
+        case link
     }
 
     /// The decorative shape to draw with the first line.
@@ -142,7 +145,7 @@ open class StatusLineView: NSView {
             addSubview(dismissButton)
             showDismiss()
         }
-        label.isHidden = placement == .overflow
+        label.isHidden = placement != .line
         let spoken = accessibilityLabel ?? text
         label.toolTip = spoken
         setAccessibilityElement(true)
@@ -258,7 +261,7 @@ open class StatusLineView: NSView {
         if let button {
             let size = button.fittingSize
             let y = ((Self.height - size.height) / 2).rounded()
-            if placement == .overflow {
+            if placement != .line {
                 result.button = CGRect(x: metrics.textLeading, y: y, width: min(size.width, textWidth), height: size.height)
                 return result
             }

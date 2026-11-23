@@ -43,6 +43,11 @@ package final class SearchFileHandle: Sendable {
         var waiting: [TrackedResumer<File, any Error>] = []
         /// Who is told of each new file.
         var observers: [@Sendable (File) -> Void] = []
+        /// What writes into the file every change the store already holds (the owner's drain of the outbox), while the
+        /// owner's writer runs.
+        var catchUp: (@Sendable () async -> Void)?
+        /// Who waits for an owner's writer to register its drain.
+        var catchUpWaiters: [TrackedResumer<Void, Never>] = []
     }
 
     /// What the handle holds now.
@@ -79,6 +84,47 @@ package final class SearchFileHandle: Sendable {
     /// drains once more when nothing else would; it must return at once.
     package func writerConnection(onSearchCheckpoint: (@Sendable (Int64) -> Void)? = nil) throws(StoreFailure) -> SearchFileConnection {
         try connect(file.attachment, onSearchCheckpoint)
+    }
+
+    /// Makes `action` what `catchUp()` runs: the owner's drain of every outbox row the store's commits so far wrote, set
+    /// while its writer runs and cleared (nil) when it stops.
+    package func onCatchUp(_ action: (@Sendable () async -> Void)?) {
+        let waiters = state.withLock { state -> [TrackedResumer<Void, Never>] in
+            state.catchUp = action
+            guard action != nil else {
+                return []
+            }
+            defer { state.catchUpWaiters = [] }
+            return state.catchUpWaiters
+        }
+        for waiter in waiters {
+            _ = waiter.resume(returning: ())
+        }
+    }
+
+    /// Returns once an owner's writer runs and has registered the drain `catchUp()` runs (at once when it has).
+    package func untilCatchesUp() async {
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            let ready = state.withLock { state -> Bool in
+                guard state.catchUp == nil else {
+                    return true
+                }
+                state.catchUpWaiters.append(resumer)
+                return false
+            }
+            if ready {
+                _ = resumer.resume(returning: ())
+            }
+        }
+    }
+
+    /// Returns once the file holds every change the store held when it was called, written by the owner's drain (which
+    /// waits for a drain already running); at once when no writer runs. A search awaits it before it reads the file, so
+    /// a message the app has received, and shows in its conversation, is never missing from a search because the file
+    /// was a moment behind (the lead's decision of 2026-11-23 09:32, row H24 on build 58).
+    package func catchUp() async {
+        let action = state.withLock { $0.catchUp }
+        await action?()
     }
 
     /// Calls `observer` with each new file once a replacement is done, in the task of the caller that ran it.

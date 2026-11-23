@@ -644,7 +644,6 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 | `settings.storage` | settings | Unassigned |
 | `settings.storage.cancelRemoval` | settings | Unassigned |
 | `settings.storage.confirmRemoval` | settings | Unassigned |
-| `settings.storage.keepEncrypted` | settings | Unassigned |
 | `settings.storage.recoverDrafts` | settings | Unassigned |
 | `settings.storage.remeasure` | settings | Unassigned |
 | `settings.storage.removeFile` | settings | Unassigned |
