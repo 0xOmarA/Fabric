@@ -28,12 +28,14 @@ struct SearchResultsPointerWindowTests {
         let card = try #require(page.cards.first { $0.result.record.room == second })
         let target = card.result.record.event
         let frame = card.convert(card.bounds, to: nil)
-        let click = try #require(NSEvent.mouseEvent(
-            with: .leftMouseDown, location: CGPoint(x: frame.midX, y: frame.midY), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-            context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let click = try #require(Self.mouse(.leftMouseDown, at: CGPoint(x: frame.midX, y: frame.midY), in: window))
+        let release = try #require(Self.mouse(.leftMouseUp, at: CGPoint(x: frame.midX, y: frame.midY), in: window))
 
         // Act
-        await open.scene.settled { card.mouseDown(with: click) }
+        await open.scene.settled {
+            card.mouseDown(with: click)
+            card.mouseUp(with: release)
+        }
         await open.scene.settle { open.session.shownRoom == second }
         let chosen = page.cards.filter(\.chosen).map(\.result.record.event)
         let shown = open.session.shownRoom
@@ -46,5 +48,65 @@ struct SearchResultsPointerWindowTests {
         #expect(shown == second)
         #expect(visited == history)
         #expect(resultsOpen)
+    }
+
+    /// A press on a card only shows its pressed face; the release inside chooses it, and a press dragged out of the card
+    /// does nothing even when it comes back to be released (B-124, rule 6). Fails if the press opens the conversation
+    /// before the release, or a press dragged out still chooses the card.
+    @Test func aPressActsOnlyOnItsReleaseInsideTheCard() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        let controller = open.window
+        let window = try #require(controller.window)
+        let first = try #require(open.rooms.first)
+        let second = try #require(open.rooms.last)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        await open.scene.settled { open.session.show(first, anchor: .liveEnd, thread: .main) }
+        let search = try #require(controller.search)
+        let page = search.page
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { page.cards.count == 4 }
+        let card = try #require(page.cards.first { $0.result.record.room == second })
+        let frame = card.convert(card.bounds, to: nil)
+        let middle = CGPoint(x: frame.midX, y: frame.midY)
+        let press = try #require(Self.mouse(.leftMouseDown, at: middle, in: window))
+        let dragOut = try #require(Self.mouse(.leftMouseDragged, at: CGPoint(x: frame.midX, y: frame.maxY + 40), in: window))
+        let dragBack = try #require(Self.mouse(.leftMouseDragged, at: middle, in: window))
+        let release = try #require(Self.mouse(.leftMouseUp, at: middle, in: window))
+
+        // Act
+        await open.scene.settled { card.mouseDown(with: press) }
+        let shownWhileHeld = open.session.shownRoom
+        let chosenWhileHeld = card.chosen
+        await open.scene.settled {
+            card.mouseDragged(with: dragOut)
+            card.mouseDragged(with: dragBack)
+            card.mouseUp(with: release)
+        }
+        let shownAfterDragOut = open.session.shownRoom
+        let chosenAfterDragOut = card.chosen
+        await open.scene.settled {
+            card.mouseDown(with: press)
+            card.mouseUp(with: release)
+        }
+        await open.scene.settle { open.session.shownRoom == second }
+        let shownAfterRelease = open.session.shownRoom
+        let chosenAfterRelease = card.chosen
+        await open.close()
+
+        // Assert
+        #expect(shownWhileHeld == first)
+        #expect(!chosenWhileHeld)
+        #expect(shownAfterDragOut == first)
+        #expect(!chosenAfterDragOut)
+        #expect(shownAfterRelease == second)
+        #expect(chosenAfterRelease)
+    }
+
+    /// A left-button event at `point` (window coordinates) of `window`.
+    static func mouse(_ type: NSEvent.EventType, at point: CGPoint, in window: NSWindow, clickCount: Int = 1) -> NSEvent? {
+        NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+            clickCount: clickCount, pressure: 1)
     }
 }

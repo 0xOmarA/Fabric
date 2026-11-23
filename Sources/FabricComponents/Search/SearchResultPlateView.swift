@@ -11,6 +11,8 @@ package final class SearchResultPlateView: NSView {
         case hovered
         /// The current result; selection takes precedence over hover.
         case selected
+        /// A press is held on the card and its release inside will act; it takes precedence over every other state.
+        case pressed
     }
 
     /// Resolves the card's surface and edge for the requested state and appearance.

@@ -222,6 +222,8 @@ package final class SearchPageCardView: NSView {
     package var hovered = false {
         didSet { updatePlateState() }
     }
+    /// The pointer's press: a click acts on its release inside the card, never on the press (B-124).
+    private var press = ClickRelease()
     /// Told when Show More grew the card.
     package var grew: () -> Void = {}
     /// The message as its conversation draws it (`TimelineRowView`), once its item and prepared text are known: its
@@ -588,7 +590,7 @@ package final class SearchPageCardView: NSView {
 
     /// The selected outline takes precedence while the pointer is over the result.
     private func updatePlateState() {
-        plate.state = chosen ? .selected : hovered ? .hovered : .resting
+        plate.state = press.pressed ? .pressed : chosen ? .selected : hovered ? .hovered : .resting
     }
 
     /// Colours follow the appearance.
@@ -608,9 +610,29 @@ package final class SearchPageCardView: NSView {
         false
     }
 
-    /// A click chooses the card; a double click opens it.
+    /// A press shows the pressed face and does nothing else yet: the release acts (B-124).
     override package func mouseDown(with event: NSEvent) {
-        clicked(event.clickCount)
+        press.press(inside: contains(event))
+        updatePlateState()
+    }
+
+    /// Dragging out of the card cancels the press, even if the pointer comes back before the release.
+    override package func mouseDragged(with event: NSEvent) {
+        guard press.pressed, !contains(event) else { return }
+        press.press(inside: false)
+        updatePlateState()
+    }
+
+    /// A release inside the card after a press on it chooses the card; the second release of a double click opens it.
+    override package func mouseUp(with event: NSEvent) {
+        let acts = press.release(inside: contains(event))
+        updatePlateState()
+        if acts { clicked(event.clickCount) }
+    }
+
+    /// Whether `event` lies over the card.
+    private func contains(_ event: NSEvent) -> Bool {
+        bounds.contains(convert(event.locationInWindow, from: nil))
     }
 
     /// The pointing hand over the card.
