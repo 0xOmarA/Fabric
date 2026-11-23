@@ -21,7 +21,7 @@ struct PrefsAreaCaretTests {
         other.frame = CGRect(x: 0, y: 0, width: 200, height: 24)
         root.addSubview(host)
         root.addSubview(other)
-        let window = NSWindow(contentRect: root.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: root.frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = root
         window.autorecalculatesKeyViewLoop = true
@@ -55,7 +55,7 @@ struct PrefsAreaCaretTests {
         let area = PrefsTextArea("Keywords", text: Binding(get: { text.value }, set: { text.value = $0 }), lines: 1, maxLines: 4)
         let host = NSHostingView(rootView: area.frame(width: 300))
         host.frame = CGRect(x: 0, y: 0, width: 320, height: 100)
-        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.autorecalculatesKeyViewLoop = true

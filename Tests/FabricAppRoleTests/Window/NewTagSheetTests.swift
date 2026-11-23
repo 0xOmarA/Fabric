@@ -61,10 +61,19 @@ struct NewTagSheetTests {
             return false
         }
         field.setAccessibilityValue(name)
-        try await Task.sleep(for: .milliseconds(100))
+        await Self.turns(3)
         _ = field.accessibilityPerformConfirm()
-        try await Task.sleep(for: .milliseconds(100))
+        await Self.turns(3)
         return true
+    }
+
+    /// `count` turns of the main queue, for SwiftUI to apply what the field was told.
+    private static func turns(_ count: Int) async {
+        for _ in 0..<count {
+            await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in
+                DispatchQueue.main.async { turn.resume() }
+            }
+        }
     }
 
     /// The first editable text field under `view`.

@@ -362,7 +362,7 @@ struct SessionsView: View {
         if let session = sessions.first(where: { $0.id == DeviceChoice.current(model.chosenDevice.value, in: sessions.map(\.id)) }),
             session.isOldSessionOfThisMac == old
         {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: PrefsStatusLine.buttonGap) {
                 HStack(spacing: PrefsButtonRow.spacing) {
                     if !old {
                         Button(SessionsCopy.rename) {

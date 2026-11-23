@@ -137,7 +137,7 @@ struct ContactFindMeCompositionTests {
         let panes = try #require(open.window.settings?.panes)
         _ = panes.view(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
-        await open.scene.settle { form.facts.contacts == .listed(["ava@example.org"]) }
+        await open.scene.settle { form.facts.contacts == .listed(["ava@example.org"], kinds: ["ava@example.org": .email]) }
         let reads = transport.count(.get, list)
         transport.hold(.get, list)
 
@@ -148,7 +148,7 @@ struct ContactFindMeCompositionTests {
         await open.scene.settle { form.facts.failures[.contacts] != nil }
 
         // Assert
-        #expect(form.facts.contacts == .listed(["ava@example.org"]))
+        #expect(form.facts.contacts == .listed(["ava@example.org"], kinds: ["ava@example.org": .email]))
         #expect(!form.facts.addsContacts && !form.facts.removesContacts)
         #expect(form.facts.failures[.contacts]?.retry == .readContacts)
         await open.close()

@@ -55,7 +55,7 @@ struct VerifyThisMacSheet: View {
     /// The sheet.
     var body: some View {
         FormSheet(VerifyThisMacCopy.title, size: .standard, close: close) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: MethodChoiceRowMetrics.gap) {
                 PrefsText(VerifyThisMacCopy.sentence, role: .prefsHelp, colour: .fixed(.metaText))
                 DeviceListFrame(fill: colour(.cardBackground), border: colour(.hairline)) {
                     if choices.anotherDevice {
@@ -89,8 +89,6 @@ struct VerifyThisMacSheet: View {
 /// One way on in Verify This Mac (3.14.9's choice row): its symbol, its title and the line under it, in a 60 pt row that
 /// a click, or VoiceOver's press, chooses.
 private struct VerifyMethodRow: View {
-    /// The row's height.
-    static let height: CGFloat = 60
     /// The symbol.
     let symbol: SymbolName
     /// The title.
@@ -104,17 +102,17 @@ private struct VerifyMethodRow: View {
 
     /// The row.
     var body: some View {
-        HStack(spacing: 12) {
-            glyph(symbol, size: 20, role: .bodyText).frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: MethodChoiceRowMetrics.gap) {
+            glyph(symbol, size: MethodChoiceRowMetrics.symbolSize, role: .bodyText).frame(width: MethodChoiceRowMetrics.symbolColumn)
+            VStack(alignment: .leading, spacing: MethodChoiceRowMetrics.lineGap) {
                 PrefsText(title, role: .prefsBody, colour: .fixed(.bodyText))
                 PrefsText(detail, role: .prefsHelp, colour: .fixed(.metaText))
             }
             Spacer(minLength: 0)
-            glyph(.chevronRight, size: 13, role: .metaText)
+            glyph(.chevronRight, size: MethodChoiceRowMetrics.chevronSize, role: .metaText)
         }
         .padding(.horizontal, SettingsListCardMetrics.rowInset)
-        .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: MethodChoiceRowMetrics.height, alignment: .leading)
         .prefsCardRow(chosen: false)
         .onTapGesture(perform: choose)
         .accessibilityElement(children: .ignore)

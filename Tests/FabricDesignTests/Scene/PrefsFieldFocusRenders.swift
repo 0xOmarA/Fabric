@@ -16,7 +16,7 @@ struct PrefsFieldFocusRenders {
     /// At rest no edge; with the keyboard, before anything is typed, the edge; with the keyboard given to another field,
     /// no edge again.
     @Test(arguments: kinds)
-    func theEdgeFollowsTheKeyboard(kind: String) throws {
+    func theEdgeFollowsTheKeyboard(kind: String) async throws {
         // Arrange
         let text = Box()
         let binding = Binding(get: { text.value }, set: { text.value = $0 })
@@ -40,11 +40,11 @@ struct PrefsFieldFocusRenders {
         let field = try #require(Self.field(in: host))
 
         // Act
-        let resting = try Self.edgePixels(around: field, in: content, window: window)
+        let resting = try await Self.edgePixels(around: field, in: content, window: window)
         _ = window.makeFirstResponder(field)
-        let keyboard = try Self.edgePixels(around: field, in: content, window: window)
+        let keyboard = try await Self.edgePixels(around: field, in: content, window: window)
         _ = window.makeFirstResponder(other)
-        let left = try Self.edgePixels(around: field, in: content, window: window)
+        let left = try await Self.edgePixels(around: field, in: content, window: window)
 
         // Assert
         #expect(resting == 0, "\(kind) at rest: \(resting)")
@@ -54,8 +54,12 @@ struct PrefsFieldFocusRenders {
 
     /// How many pixels of the chrome around `field`, outside the field itself (whose selection may be blue), are the
     /// focus edge's blue, after SwiftUI drew its updates.
-    static func edgePixels(around field: NSTextField, in content: NSView, window: NSWindow) throws -> Int {
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    static func edgePixels(around field: NSTextField, in content: NSView, window: NSWindow) async throws -> Int {
+        for _ in 0..<3 {
+            await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in
+                DispatchQueue.main.async { turn.resume() }
+            }
+        }
         WindowRenderer.settle(window, content)
         let bitmap = try WindowRenderer.snapshot(content, scale: 2)
         let frame = content.convert(field.bounds, from: field)
