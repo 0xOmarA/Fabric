@@ -434,12 +434,15 @@ def scroll_area_of(app: kit.App, table: Dict[str, Any]) -> Optional[Dict[str, An
     return max(holders, key=lambda n: n["path"].count("/")) if holders else None
 
 
-STRIP_WORDS = "haven't verified"
+# The band above the message box about devices: since the lead's decision of 2026-11-22 its sentence that this Mac is not
+# verified takes precedence over the one about a person's devices nobody verified (ComposerTrustCopy), and alice skips
+# verifying this Mac here, so either sentence is the strip whose top the newest message must stay above.
+STRIP_WORDS = ("haven't verified", "This Mac isn't verified")
 
 
 def strip_node(app: kit.App) -> Optional[Dict[str, Any]]:
     """The strip above the message box about a person's devices nobody verified, when it shows."""
-    return next((n for n in app.tree() if STRIP_WORDS in label(n) or STRIP_WORDS in (n.get("value") or "")), None)
+    return next((n for n in app.tree() if any(words in label(n) or words in (n.get("value") or "") for words in STRIP_WORDS)), None)
 
 
 def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, strip_expected: bool) -> List[str]:
@@ -478,7 +481,7 @@ def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, st
     strip = strip_node(app)
     strip_box = frame(strip) if strip else None
     t.note(f"{step}: after scrolling to the end the newest message “{label(row or {})[:80]}” is at {row_box}; the "
-           f"transcript's visible frame {area_box}; the strip {strip_box}; the message box {composer_box}")
+           f"transcript's visible frame {area_box}; the strip “{label(strip)[:70] if strip else None}” {strip_box}; the message box {composer_box}")
     problems = []
     if not row_box or not area_box:
         return [f"{step}: the newest message's row or the transcript has no frame ({row_box}, {area_box})"]
