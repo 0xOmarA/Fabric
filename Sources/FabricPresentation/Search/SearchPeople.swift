@@ -42,17 +42,32 @@ nonisolated package struct AccountSearchPeople: SearchPeopleSource {
         return found.map { SearchPerson(user: $0.user, name: $0.displayNames.first?.revealForDisplay() ?? $0.user.rawValue) }
     }
 
-    /// The homeserver's people matching `text`, with the directory's pictures.
+    /// The homeserver's people matching `text`, with the directory's pictures: only those a word of whose name, or of
+    /// whose user ID's local part, begins with each typed word (M17, M26). The homeserver matches anywhere in the whole
+    /// user ID, its server name included, so on `localhost` every person answered "c" (row H5 on the rebuilt UI,
+    /// 2026-11-23).
     package func directory(matching text: String) async -> [SearchPerson]? {
         guard let server else {
             return nil
         }
+        let terms = text.split(whereSeparator: \.isWhitespace).map(String.init)
         do throws(PeopleDirectoryFailure) {
-            return try await server.searchDirectory(UserText(text), limit: Self.limit).map {
-                SearchPerson(user: $0.user, name: $0.displayName?.revealForDisplay() ?? $0.user.rawValue, photo: $0.photo)
-            }
+            return try await server.searchDirectory(UserText(text), limit: Self.limit)
+                .filter { Self.named($0.user, displayName: $0.displayName?.revealForDisplay(), by: terms) }
+                .map { SearchPerson(user: $0.user, name: $0.displayName?.revealForDisplay() ?? $0.user.rawValue, photo: $0.photo) }
         } catch {
             return nil
+        }
+    }
+
+    /// Whether every one of `terms` begins a word of `displayName` or of `user`'s local part, or begins the whole user
+    /// ID as typed with its `@`.
+    static func named(_ user: UserId, displayName: String?, by terms: [String]) -> Bool {
+        let local = String(user.rawValue.dropFirst().prefix { $0 != ":" })
+        return terms.allSatisfy { term in
+            displayName.map { SearchPanelRules.beginsAWord(of: $0, with: term) } == true
+                || SearchPanelRules.beginsAWord(of: local, with: term)
+                || user.rawValue.lowercased().hasPrefix(term.lowercased())
         }
     }
 }

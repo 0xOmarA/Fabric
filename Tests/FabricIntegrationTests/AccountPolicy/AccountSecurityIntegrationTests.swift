@@ -8,6 +8,8 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -118,8 +120,9 @@ struct AccountSecurityIntegrationTests {
             // Act
             let recorded = await presence.setShowOnline(false)
             let readers = surface.readers
-            let acknowledged = await PendingWaits.shared.awaiting("the owner's sync.presence acknowledged") {
-                await CommitWait.until(feed: surface.feed) { () async -> Bool? in
+            let time = scenario.time
+            let acknowledged = try await PendingWaits.shared.awaiting("the owner's sync.presence acknowledged") { () async throws in
+                try await Self.untilCommitted("the owner's sync.presence acknowledged", feed: surface.feed, time: time, idle: time.activity) { () async -> Bool? in
                     await Self.acknowledged(in: readers) ? true : nil
                 }
             }
@@ -128,8 +131,10 @@ struct AccountSecurityIntegrationTests {
             }
             let reread = PresenceSetting(readers: surface.readers, feed: surface.feed, commands: surface.commands)
             reread.startFollowing()
-            let shown = await PendingWaits.shared.awaiting("the reread setting to read the stored choice") {
-                await CommitWait.until(feed: surface.feed) { @MainActor () async -> OnlineVisibility? in
+            let shown = try await PendingWaits.shared.awaiting("the reread setting to read the stored choice") { () async throws in
+                try await Self.untilCommitted(
+                    "the reread setting to read the stored choice", feed: surface.feed, time: time, idle: AtRestBesideLongPolls(activity: time.activity)
+                ) { @MainActor () async -> OnlineVisibility? in
                     reread.showOnline == .notRead ? nil : reread.showOnline
                 }
             }
@@ -141,6 +146,27 @@ struct AccountSecurityIntegrationTests {
             #expect(acknowledged == true)
             #expect(served.state == "offline", "what set presence, in the order the proxy received it: \(wire)")
             #expect(shown == .hidden)
+        }
+    }
+
+    /// The first non-nil `read`, now and at each commit of `feed`. When the app goes idle with nothing found, its manual
+    /// clock moves to its next deadline (a sync the loaded Mac cut is tried again after its wait) and the wait goes on,
+    /// at most a minute of the clock; past that it fails with the clock's report. The plain commit wait parked here at
+    /// load 200 until the watchdog stopped it, with nothing to say why.
+    static func untilCommitted<Value: Sendable>(
+        _ what: String, feed: ChangeFeed, time: ManualTimeSource, idle: some CommitIdleSource, _ read: @escaping @Sendable () async -> Value?
+    ) async throws -> Value {
+        var passed = Duration.zero
+        while true {
+            do {
+                return try await CommitWait.until(feed: feed, idle: idle, read)
+            } catch .idle {
+                guard let next = time.nextDeadline, passed + next.after <= .seconds(60) else {
+                    throw CommitStall(what: what, report: "\(time.report)")
+                }
+                passed += next.after
+                await time.advance(by: next.after)
+            }
         }
     }
 
@@ -199,4 +225,28 @@ private enum SettingsPresenceProbe: StoreQuery {
     var sql: StaticString { "SELECT sent_revision IS NOT NULL AND sent_revision = revision FROM presence_outbox WHERE id = 1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// A commit wait that found the app idle and nothing due within its minute: what it waited for and the clock's report.
+struct CommitStall: Error, CustomStringConvertible {
+    /// What the wait was for.
+    let what: String
+    /// The manual clock's report at the stall.
+    let report: String
+
+    /// The stall in words.
+    var description: String { "\(what): the app went idle with nothing due within a minute; \(report)" }
+}
+
+/// The app at rest apart from its requests on the wire. The reread setting reads the stored choice without a commit, and
+/// the app's sync long poll waits on the network all the time, so a wait for a commit or for plain idleness parked for
+/// good when the read ended after the wait's first look; at rest beside the long polls, the wait reads once more.
+struct AtRestBesideLongPolls: CommitIdleSource {
+    /// The app's tracked activity.
+    let activity: Activity
+
+    /// Returns once no tracked task is busy and every parked one waits only on the network.
+    func untilIdle() async -> ActivityWaitEnd {
+        await activity.quiescent(waitingOnlyOn: ["net.exchange"])
+    }
 }

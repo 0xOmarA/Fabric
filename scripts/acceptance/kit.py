@@ -1897,11 +1897,22 @@ def act_on_message(app: Any, what: str, find: Callable[[], Optional[Node]], act:
     if read_back:
         again = find()
         after = window_place(app.tree(), again["path"]) if again is not None else None
-        if after != before:
+        if not same_place(before, after):
             now = f"is now at {again['path']} {after}" if again is not None else "no longer shows"
             raise Fail(f"{what}: the transcript moved under the act: the message was at {message['path']} {before} and "
                        f"{now}, so the act may have reached another message")
     return result
+
+
+def same_place(before: Optional[Tuple[Optional[str], str]], after: Optional[Tuple[Optional[str], str]]) -> bool:
+    """Whether two `window_place` reads name the same place. A window read without a title (its AXTitle empty for an
+    instant while a card opened beside the transcript, row K17 on 2026-11-23) names no window, so the place below it
+    decides; two different titles are two windows."""
+    if before is None or after is None:
+        return before == after
+    if before[1] != after[1]:
+        return False
+    return before[0] == after[0] or not before[0] or not after[0]
 
 
 def window_place(tree: List[Node], path: str) -> Tuple[Optional[str], str]:

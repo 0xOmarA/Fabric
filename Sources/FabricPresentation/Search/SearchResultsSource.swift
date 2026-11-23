@@ -351,6 +351,8 @@ nonisolated package enum SearchHitConversation: Sendable, Hashable {
     case joined
     /// Left or removed: still findable, and the card says "Left".
     case left
+    /// Never joined: a public conversation anyone may read, and the card says "Not joined".
+    case notJoined
 }
 
 /// Whether the store still holds a hit's event.
