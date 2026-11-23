@@ -171,8 +171,6 @@ package final class SettingsLocalModel: Observable {
         case .cameraPrivacy:
             guard self.facts.camera == .notAllowed else { return nil }
             return { self.actions.openPrivacySettings(.camera) }
-        case .switchSearchEngine:
-            return { self.change { $0.searchEngine = $0.searchEngine == .searchFile ? .blindIndex : .searchFile } }
         }
     }
 
