@@ -334,7 +334,8 @@ struct ComposerSurfaceTests {
     }
 
     /// B-121, B-112: the gray Send of an empty draft keeps the arrow and its rest face under the pointer; once the draft
-    /// can be sent, Send shows the hand and its green darkens a step on hover and two while pressed.
+    /// can be sent, Send shows the hand and its green darkens a step on hover and two while the cell is held down, as a
+    /// real press of this momentary-change button holds it.
     @Test func sendReactsToThePointerOnlyWhenItCanSend() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -342,21 +343,29 @@ struct ComposerSurfaceTests {
         let send = surface.sendButton
         let frame = send.convert(send.bounds, to: nil)
         let middle = CGPoint(x: frame.midX, y: frame.midY)
-        send.setHovered(true)
+        send.pointerHoverChanged(true)
         let idle = (hand: send.pointerHand.shape(at: middle), face: Self.sendFace(send))
-        send.setHovered(false)
+        send.pointerHoverChanged(false)
 
         // Act
         fixture.controller.textView.insertText("ready", replacementRange: NSRange(location: 0, length: 0))
         Self.lay(surface)
         let resting = Self.sendFace(send)
-        send.setHovered(true)
+        send.pointerHoverChanged(true)
         let ready = (hand: send.pointerHand.shape(at: middle), face: Self.sendFace(send))
+        send.isHighlighted = true
+        let held = Self.sendFace(send)
+        send.cell?.isHighlighted = false
+        let draggedOff = Self.sendFace(send)
+        send.isHighlighted = false
+        let released = Self.sendFace(send)
 
         // Assert
+        #expect(send.trackingAreas.contains { $0.owner === send.pointerHover }, "the real pointer has no route to Send's hover face")
         #expect(idle.hand == .arrow && idle.face == nil)
         #expect(send.isTinted && resting == .rest)
         #expect(ready.hand == .pointingHand && ready.face == .hovered)
+        #expect(held == .pressed && draggedOff == .hovered && released == .hovered, "\(String(describing: held)) \(String(describing: draggedOff)) \(String(describing: released))")
     }
 
     /// The green state Send draws, or nil while it draws no fill.
