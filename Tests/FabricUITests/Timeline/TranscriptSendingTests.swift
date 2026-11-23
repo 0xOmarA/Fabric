@@ -72,6 +72,8 @@ struct TranscriptSendingTests {
             ])
         #expect(fixes[0].reasons == ["Your server didn't respond, so this message wasn't sent."])
         #expect(fixes[1].reasons == ["You are not allowed to do that here."])
+        let unknown = try #require(SendingFixes(try Self.echoItem("unknown", phase: .failed(.rejected(try ErrorCode("M_UNKNOWN")))), server: "example.org"))
+        #expect(unknown.inline == .tryAgain && unknown.actions.first == .tryAgain)
         let refused = try Self.echoItem("refused", phase: phases[1])
         #expect(SendingState(refused) == .failure("Not delivered · You are not allowed to do that here."))
         #expect(fixes[2].reasons.map(Self.withoutIsolates) == ["You've reached a limit on your account at example.org.", "Your server says this limit can be raised."])
