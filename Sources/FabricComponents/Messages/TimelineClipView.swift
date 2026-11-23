@@ -12,15 +12,26 @@ package final class TimelineClipView: NSClipView {
 
     /// The document's occupied height, or nil when there are no rows to align.
     package var rowsHeight: () -> CGFloat? = { nil }
+    /// Room kept above the rows after a short, bottom-aligned list grew in place (a message opened with Show More):
+    /// the bounds may stay this far above the table, so the opened message keeps its place, until the reader scrolls
+    /// down to the table's top or below (DECISIONS rule 4).
+    package var heldTopSpace: CGFloat = 0
 
     /// The bounds AppKit proposes, moved up by the height the rows leave free when there are rows and they are shorter
     /// than the pane.
     package override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
         var bounds = super.constrainBoundsRect(proposedBounds)
-        guard let free = freeHeight(in: bounds), free > 0 else {
+        if let free = freeHeight(in: bounds), free > 0 {
+            bounds.origin.y = -free
             return bounds
         }
-        bounds.origin.y = -free
+        if heldTopSpace > 0 {
+            if proposedBounds.origin.y < 0 {
+                bounds.origin.y = max(proposedBounds.origin.y, -heldTopSpace)
+            } else {
+                heldTopSpace = 0
+            }
+        }
         return bounds
     }
 
@@ -29,6 +40,11 @@ package final class TimelineClipView: NSClipView {
     /// shorter than the pane, and to the rows' end when they grew past it from there (the reader read the newest row).
     /// Nothing moves for a list that was already taller than its pane, or for a table with no row.
     package func followRows(in bounds: NSRect) {
+        if heldTopSpace > 0 {
+            // The reader's opened message holds the place; the rows are not followed to their end meanwhile.
+            bottomAligned = false
+            return
+        }
         guard let free = freeHeight(in: bounds) else {
             bottomAligned = false
             return
