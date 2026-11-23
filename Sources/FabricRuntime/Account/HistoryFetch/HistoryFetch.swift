@@ -20,6 +20,7 @@ internal import Synchronization
 /// | Fails at a bounded pace | A room whose page fails waits 30 s, doubling to an hour; after six failures in a row it waits for the next launch or a Retry. |
 /// | Power and disk | Low Power Mode or a low battery pause it; on battery it runs at half pace (`HistoryFetchPace`); below `diskFloor` of free space on the account's volume it pauses. |
 /// | Progress | Its live state is on the `HistorySyncBoard`, which the Settings page reads. |
+/// | People | Once every conversation has its recent messages, it asks for the whole member list of each conversation whose list is partial (`sync.loadMembers`, most recently active first), at most `memberLoadLimit` live at once, so names and pictures of everyone are on the device. |
 ///
 /// `drain()` pages until nothing can be paged now and says why; `HistoryFetchLoop` calls it on every commit and recovery.
 ///
@@ -39,6 +40,10 @@ package final class HistoryFetch: Sendable {
     package static let inFlightLimit = 3
     /// The free space on the account's volume below which the sync pauses: 5 GB (`docs/research/search-coverage.md` 2.5).
     package static let diskFloor: Int64 = 5_000_000_000
+    /// The most member-list loadings the sync keeps live at once (each is one `GET /members`, which can be large).
+    package static let memberLoadLimit = 2
+    /// How long a room asked for its members is not asked again while its list is still partial.
+    package static let memberAskInterval = Duration.seconds(120)
 
     /// What the fetch works with.
     private let parts: HistoryFetchParts
@@ -84,6 +89,7 @@ package final class HistoryFetch: Sendable {
                         running += 1
                         continue
                     case .stop(let stop) where running == 0:
+                        await askForMembers()
                         return stop
                     case .stop:
                         break
@@ -108,6 +114,9 @@ package final class HistoryFetch: Sendable {
                         memory.record(result, of: outcome.room, at: now)
                         return false
                     } || leaseEnded
+                if !leaseEnded {
+                    await askForMembers()
+                }
             }
         }
         parts.board.update { memory in
@@ -159,6 +168,45 @@ package final class HistoryFetch: Sendable {
             memory.state = .running
         }
         return .start(room, interval: interval)
+    }
+
+    /// Asks for the member lists of conversations whose list is partial once no conversation still waits for its recent
+    /// messages, most recently active first, keeping at most `memberLoadLimit` loadings live (those the store shows
+    /// live, or asked in the last few seconds and not yet imported); a room asked is not asked again for
+    /// `memberAskInterval`.
+    private func askForMembers() async {
+        guard let load = parts.loadMembers else {
+            return
+        }
+        let reading: (plan: HistoryMemberPlan, recentLeft: Bool)
+        do {
+            reading = try await parts.readers.read { snapshot throws(StoreFailure) in
+                (try HistoryMemberPlan.read(in: snapshot), try HistoryFetchCandidates.read(in: snapshot).contains { $0.needsRecent })
+            }.value
+        } catch {
+            Log.search.error("history sync could not read its member plan: \(cases: error)")
+            return
+        }
+        guard !reading.recentLeft else {
+            return
+        }
+        let now = clock.elapsed()
+        let rooms = parts.board.update { memory -> [RoomId] in
+            memory.memberAsked = memory.memberAsked.filter { now - $0.value < Self.memberAskInterval }
+            let justAsked = memory.memberAsked.values.filter { now - $0 < .seconds(5) }.count
+            let budget = Self.memberLoadLimit - max(reading.plan.live, justAsked)
+            guard budget > 0 else {
+                return []
+            }
+            let chosen = Array(reading.plan.partial.filter { memory.memberAsked[$0] == nil }.prefix(budget))
+            for room in chosen {
+                memory.memberAsked[room] = now
+            }
+            return chosen
+        }
+        for room in rooms {
+            await load(room)
+        }
     }
 
     /// Waits out the pace since the last page start; records the start.
@@ -215,12 +263,15 @@ package struct HistoryFetchParts: Sendable {
     let time: TimeSource
     /// The live state the progress page reads.
     let board: HistorySyncBoard
+    /// Asks for a room's whole member list (`sync.loadMembers` through the account's commands); nil asks for none.
+    let loadMembers: (@Sendable (RoomId) async -> Void)?
 
     /// Parts from their pieces; `board` defaults to a new one over `readers`.
     package init(
         readers: ReaderPool, paging: @escaping @Sendable (PaginationDemand) async -> PaginationResult?, power: any HistoryFetchPower,
-        disk: any HistoryFetchDisk, time: TimeSource, board: HistorySyncBoard? = nil
+        disk: any HistoryFetchDisk, time: TimeSource, board: HistorySyncBoard? = nil, loadMembers: (@Sendable (RoomId) async -> Void)? = nil
     ) {
+        self.loadMembers = loadMembers
         self.readers = readers
         self.paging = paging
         self.power = power
