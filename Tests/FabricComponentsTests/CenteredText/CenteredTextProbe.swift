@@ -144,11 +144,11 @@ enum CenteredTextProbe {
         let rows = Int((area.minY * scale).rounded(.up))..<Int((area.maxY * scale).rounded(.down))
         let columns = (Int((area.minX * scale).rounded(.up)) + 1)..<(Int((area.maxX * scale).rounded(.down)) - 1)
         guard let first = columns.first, !rows.isEmpty else { return nil }
-        let fill = pixels.colour(x: first, y: Int((area.midY * scale).rounded()))
+        let fill = pixels.channels(x: first, y: Int((area.midY * scale).rounded()))
         var strengths = [CGFloat](repeating: 0, count: pixels.width)
         for x in columns {
             for y in rows {
-                strengths[x] = max(strengths[x], pixels.colour(x: x, y: y).distance(to: fill))
+                strengths[x] = max(strengths[x], pixels.distance(x: x, y: y, to: fill))
             }
         }
         return span(strengths, scale: scale)
@@ -316,17 +316,5 @@ extension NSColor {
         let pg = greenComponent * alphaComponent, qg = other.greenComponent * other.alphaComponent
         let pb = blueComponent * alphaComponent, qb = other.blueComponent * other.alphaComponent
         return max(abs(pr - qr), abs(pg - qg), abs(pb - qb), abs(alphaComponent - other.alphaComponent))
-    }
-}
-
-extension GalleryPixels {
-    /// The largest difference of any channel between this drawing and `other` at one pixel, alpha weighted.
-    func distance(to other: GalleryPixels, x: Int, y: Int) -> CGFloat {
-        let p = colour(x: x, y: y)
-        let q = other.colour(x: x, y: y)
-        let pr = p.redComponent * p.alphaComponent, qr = q.redComponent * q.alphaComponent
-        let pg = p.greenComponent * p.alphaComponent, qg = q.greenComponent * q.alphaComponent
-        let pb = p.blueComponent * p.alphaComponent, qb = q.blueComponent * q.alphaComponent
-        return max(abs(pr - qr), abs(pg - qg), abs(pb - qb), abs(p.alphaComponent - q.alphaComponent))
     }
 }
