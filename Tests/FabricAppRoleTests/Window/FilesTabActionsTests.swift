@@ -176,7 +176,8 @@ struct FilesTabActionsTests {
     /// bar's buttons (Save…, Forward…, Show in Conversation, ⋯) with the bar staying shown, and the Tab after its last
     /// button leaves the grid and the bar hides. → moves the selection to the next tile and the bar with it.
     /// The photos' files are served, so Save… is not waiting for an original (C-260) and takes its stop.
-    /// Each small photo's tile downloads the file itself, and the shown bar's Save… waits for it (C-260).
+    /// Each small photo's tile downloads the file itself, and the shown bar's Save… waits for it (C-260). The pointer is
+    /// away from the grid, as a keyboard user's is; the real pointer, which other work on the Mac moves, never decides.
     /// The grid starts without the focus: the tab can hand it the focus when it opens, and taking it again changes
     /// nothing, so the test would not see the grid gain it.
     @Test func keyboardShowsTheSelectedTilesBarAndTabWalksItsButtons() async throws {
@@ -189,6 +190,7 @@ struct FilesTabActionsTests {
             }
         }
         let tab = try await Self.showFilesTab(in: open, count: 6)
+        tab.hover.pointerSource = { CGPoint(x: -1_000, y: -1_000) }
         let window = try #require(open.window.window as? ShellWindow)
         window.keyboardNavigation = { true }
         let ids = tab.shownEntries.map(\.id)
