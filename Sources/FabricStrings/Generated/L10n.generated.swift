@@ -2971,6 +2971,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages, and clients that hide messages from unverified devices hide what is sent from it.
     case bannerThisMacUnverified
 
+    /// The window's foot banner of an unverified Mac when its full sentence does not fit a narrow window: the half that says others may not see what is sent, whole.
+    case bannerThisMacUnverifiedShort
+
     /// The link of the foot banner of an unverified Mac, which starts verifying it.
     case bannerVerifyThisMac
 
@@ -4944,6 +4947,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What VoiceOver reads after a result from a conversation the person has left.
     case searchPageLeftSpoken
 
+    /// Chip after a result's conversation when the person never joined it: a public conversation anyone may read.
+    case searchPageNotJoinedChip
+
+    /// What VoiceOver reads after a result from a public conversation the person never joined.
+    case searchPageNotJoinedSpoken
+
     /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").
     case searchPageSharedBy
 
@@ -5723,6 +5732,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Person profile: secondary identity line when the person's server did not answer.
     case detailsProfileServerUnavailable
+
+    /// Person profile: a line under the identity for a person from another server whose name looks like the name of someone the account shares a conversation with.
+    case detailsProfileLookAlike
 
     /// Person profile: static row where the verification action is unavailable after a profile read failure.
     case detailsProfileVerifyUnavailable
@@ -7577,9 +7589,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Keyboard command for retrying the selected account's storage measurement.
     case shortcutRemeasureStorage
-
-    /// Keyboard command for the selected account's encrypted history setting.
-    case shortcutKeepEncryptedHistory
 
     /// Keyboard command for the existing drafts recovery action.
     case shortcutRecoverKeptDrafts
@@ -12164,6 +12173,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("This Mac isn't verified, so it can't read your earlier encrypted messages, and some people won't see what you send from it."),
             ])
+        case .bannerThisMacUnverifiedShort:
+            return L10nTemplate(segments: [
+                .literal("This Mac isn't verified, so some people won't see what you send."),
+            ])
         case .bannerVerifyThisMac:
             return L10nTemplate(segments: [
                 .literal("Verify…"),
@@ -13029,7 +13042,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .composerTrustThisMacUnverified:
             return L10nTemplate(segments: [
-                .literal("This Mac isn't verified, so people whose apps hide messages from unverified devices won't see what you send here."),
+                .literal("This Mac isn't verified, so some people may not see what you send from it."),
             ])
         case .composerTrustThisMacUnverifiedHelp:
             return L10nTemplate(segments: [
@@ -13202,11 +13215,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .actionsMenuUnreadableThisMacUnverified:
             return L10nTemplate(segments: [
-                .literal("Some people may not see this: it was sent from this Mac, which isn't verified"),
+                .literal("Some people may not see this message"),
             ])
         case .actionsMenuUnreadableThisMacUnverifiedFix:
             return L10nTemplate(segments: [
-                .literal("Verify this Mac in Settings › Privacy & security, and their apps show it."),
+                .literal("This Mac isn't verified. Choose to verify it."),
             ])
         case .actionsMenuUnreadableListedWronglyOne:
             return L10nTemplate(segments: [
@@ -15137,6 +15150,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("you left this conversation"),
             ])
+        case .searchPageNotJoinedChip:
+            return L10nTemplate(segments: [
+                .literal("Not joined"),
+            ])
+        case .searchPageNotJoinedSpoken:
+            return L10nTemplate(segments: [
+                .literal("a public conversation you haven't joined"),
+            ])
         case .searchPageSharedBy:
             return L10nTemplate(segments: [
                 .literal("Shared by "),
@@ -16267,6 +16288,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsProfileServerUnavailable:
             return L10nTemplate(segments: [
                 .literal("Their server isn’t responding."),
+            ])
+        case .detailsProfileLookAlike:
+            return L10nTemplate(segments: [
+                .literal("This account is from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and has the same name as "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .detailsProfileVerifyUnavailable:
             return L10nTemplate(segments: [
@@ -18907,10 +18936,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutRemeasureStorage:
             return L10nTemplate(segments: [
                 .literal("Retry Measuring Account Storage"),
-            ])
-        case .shortcutKeepEncryptedHistory:
-            return L10nTemplate(segments: [
-                .literal("Toggle Keeping Encrypted History"),
             ])
         case .shortcutRecoverKeptDrafts:
             return L10nTemplate(segments: [
@@ -28016,6 +28041,14 @@ package enum L10n {
         resolver.render(.bannerThisMacUnverified, arguments: [])
     }
 
+    /// The window's foot banner of an unverified Mac when its full sentence does not fit a narrow window: the half that says others may not see what is sent, whole.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerThisMacUnverifiedShort(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerThisMacUnverifiedShort, arguments: [])
+    }
+
     /// The link of the foot banner of an unverified Mac, which starts verifying it.
     ///
     /// - Parameters:
@@ -33539,6 +33572,22 @@ package enum L10n {
         resolver.render(.searchPageLeftSpoken, arguments: [])
     }
 
+    /// Chip after a result's conversation when the person never joined it: a public conversation anyone may read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNotJoinedChip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNotJoinedChip, arguments: [])
+    }
+
+    /// What VoiceOver reads after a result from a public conversation the person never joined.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNotJoinedSpoken(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNotJoinedSpoken, arguments: [])
+    }
+
     /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").
     ///
     /// - Parameters:
@@ -35681,6 +35730,16 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsProfileServerUnavailable(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsProfileServerUnavailable, arguments: [])
+    }
+
+    /// Person profile: a line under the identity for a person from another server whose name looks like the name of someone the account shares a conversation with.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - name: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileLookAlike(server: String, name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileLookAlike, arguments: [.plain(server), .user(name)])
     }
 
     /// Person profile: static row where the verification action is unavailable after a profile read failure.
@@ -40739,14 +40798,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutRemeasureStorage(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutRemeasureStorage, arguments: [])
-    }
-
-    /// Keyboard command for the selected account's encrypted history setting.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func shortcutKeepEncryptedHistory(resolver: L10nResolver = .main) -> String {
-        resolver.render(.shortcutKeepEncryptedHistory, arguments: [])
     }
 
     /// Keyboard command for the existing drafts recovery action.

@@ -134,7 +134,7 @@ package struct RoomAdminKind: IntentKind {
         }
         switch meta.ownMembership {
         case .joined, .left, .banned: return .observed
-        case .invited, .knocked: return .notYet
+        case .invited, .knocked, .outsider: return .notYet
         }
     }
 

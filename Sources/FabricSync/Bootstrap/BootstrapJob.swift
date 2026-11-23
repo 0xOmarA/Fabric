@@ -15,8 +15,11 @@ internal import os
 ///   the maintenance backoff, the same rooms, filter and `set_presence`, so a server that finished the first computation
 ///   late answers the repeat from its cache instead of starting again; only the client's first-byte deadline grows
 ///   (`TimeoutProfile.computed(attempt:)`). After `slowServerLimit` such tries in a row without an answer the job
-///   reports `SnapshotStanding.serverSlow` and stops for this run, its rooms pending: the list works from the
-///   skeleton, an opened room reads its own `/messages`, and the next lease or skeleton tries again.
+///   reports `SnapshotStanding.serverSlow`, waits a long pause (`slowServerPause`, doubling up to
+///   `longestSlowServerPause`; a retry request of the runtime ends it early) and asks again, for as long as it runs:
+///   meanwhile the list works from the skeleton and the history sync and an opened room read `/messages`. It never
+///   leaves its rooms pending for the rest of the run (the owner's report of 2026-11-22: after half an hour some
+///   conversations had still not loaded, and only a restart helped).
 ///
 /// - Only `since` acknowledges: chunk requests carry none, their `next_batch` is discarded and their to-device,
 ///   device-list and global account-data sections are ignored (D1, C19, C55).
@@ -63,9 +66,13 @@ package actor BootstrapJob {
     /// The chunk to ask again, unchanged, after a failure outside it.
     private var retrying: PlannedChunk?
 
-    /// Tries of one chunk the server may leave unanswered in a row before the job reports a slow server and stops:
+    /// Tries of one chunk the server may leave unanswered in a row before the job reports a slow server and pauses:
     /// with first-byte deadlines of 120, 240, 480 and 900 s, about half an hour of asking.
     package static let slowServerLimit = 4
+    /// The first pause after `slowServerLimit` unanswered tries.
+    package static let slowServerPause = Duration.seconds(600)
+    /// The longest pause between rounds of tries of a slow server.
+    package static let longestSlowServerPause = Duration.seconds(3_600)
 
     /// A job over `parts`, stopped through `stop`.
     package init(parts: SyncEngineParts, stop: SyncStopSwitch) {
@@ -126,8 +133,10 @@ package actor BootstrapJob {
                 }
                 if unanswered >= Self.slowServerLimit {
                     parts.observer.bootstrap(.serverSlow)
-                    report.stoppedForSlowServer = true
-                    return report
+                    report.slowServerPauses += 1
+                    unanswered = 0
+                    try await pauseForSlowServer(report.slowServerPauses)
+                    continue
                 }
                 try await backoff(after: failure)
             case .stopped:
@@ -330,6 +339,17 @@ package actor BootstrapJob {
         }
     }
 
+    /// The pause after the `pauses`-th round of unanswered tries: `slowServerPause` doubling up to
+    /// `longestSlowServerPause`. A retry request of the runtime (connectivity back, the person's Retry) ends it early.
+    private func pauseForSlowServer(_ pauses: Int) async throws(SyncEngineFailure) {
+        let doublings = min(max(pauses - 1, 0), 8)
+        let pause = min(Self.slowServerPause * (1 << doublings), Self.longestSlowServerPause)
+        let deadline = clock.now.advanced(by: pause)
+        if case .signalled = await stop.sleep(until: deadline, on: clock, retriesAfter: retriesSeen) {
+            retriesSeen = stop.retryRequests
+        }
+    }
+
     /// One fenced write of the job.
     private func write<Value: Sendable>(
         _ job: JobName, _ trace: TraceID, _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value
@@ -382,9 +402,9 @@ package struct BootstrapReport: Sendable, Equatable {
     package var restarts = 0
     /// Chunks that failed and wait out a backoff.
     package var failedChunks = 0
-    /// Whether the job stopped because the server left the chunk unanswered `BootstrapJob.slowServerLimit` times in a
-    /// row (`SnapshotStanding.serverSlow`).
-    package var stoppedForSlowServer = false
+    /// How many times the server left the chunk unanswered `BootstrapJob.slowServerLimit` times in a row
+    /// (`SnapshotStanding.serverSlow`), each followed by a long pause and another round of tries.
+    package var slowServerPauses = 0
 
     /// An empty report.
     package init() {}

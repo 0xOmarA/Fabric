@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricNotify
 import FabricPresentation
@@ -12,8 +13,9 @@ import Testing
 /// The list pane's foot notices [C36] have their own place below every list (the owner's report of 2026-11-23: the
 /// "Syncing history, 82%" notice lay over the Mentions cards; the critic's A128: Home rows under the foot, clicks on
 /// them reaching the foot's link). For every view the rail and View menu put in the pane, every set of notices the foot
-/// shows and three window sizes, over the production window: no visible row of the list meets the foot, a click at the
-/// middle of each visible row reaches that row's list, and the last row scrolls into view clear of the foot.
+/// shows and three window sizes, over the production window: no visible row of the list meets the foot, no band wider
+/// than the list's own bottom inset lies between the list and the first notice, a click at the middle of each visible
+/// row reaches that row's list, and the last row scrolls into view clear of the foot.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FootNoticeClearanceCompositionTests {
@@ -36,8 +38,10 @@ struct FootNoticeClearanceCompositionTests {
     /// folded), with two reminders more that fold into "N more…", and the offline line alone.
     static let noticeSets: [(name: String, lines: [HealthLine])] = {
         let wording = HealthWording(server: "example.org", user: "@me:example.org")
+        // The running sync's share as the footer draws it: one line whose words are the link to Settings › Sync.
+        let syncWords = "Syncing history, 82%"
         let sync = HealthLine(
-            glyph: .syncing, text: "Syncing history, 82%", button: (SyncPageCopy.openSettings, .fix(.showSettings(.sync))), progress: 0.82, pinned: true)
+            glyph: .syncing, text: syncWords, button: (syncWords, .fix(.showSettings(.sync))), progress: 0.82, pinned: true)
         let unverified = HealthLine.of(.thisMacUnverified, wording: wording)
         let recovery = HealthLine.of(.recoveryNotSetUp, wording: wording)
         return [
@@ -185,6 +189,17 @@ struct FootNoticeClearanceCompositionTests {
         let lastRow = table.convert(table.rect(ofRow: last), to: nil)
         if lastRow.intersects(foot) {
             problems.append("the last row scrolled into view \(lastRow) lies under the foot \(foot)")
+        }
+        // No band between the list and the first notice wider than the list's own bottom inset: the room list's rule and
+        // its breathing space, and the band of its capsule while that shows (3.4.8); none for a view in its place. Read
+        // away from the list's top, where the room list may also end above a section heading it would leave alone at
+        // its foot (`SidebarFooterEdge.initialHeight`).
+        let end = clip.convert(clip.bounds, to: nil)
+        let capsule = view == .home || view == .directMessages ? open.session.list.mentionsCapsule : nil
+        let capsuleBand = capsule.map { $0.isHidden ? 0 : $0.intrinsicContentSize.height + 2 * UnreadMentionsCapsule.bottomGap } ?? 0
+        let inset = (capsule == nil ? 0 : SidebarFooterEdge.reserve) + capsuleBand
+        if end.minY - foot.maxY > inset + 1 {
+            problems.append("an empty band of \(end.minY - foot.maxY) pt between the list \(end) and the foot \(foot), the list's own inset \(inset)")
         }
         table.scrollRowToVisible(0)
         return (problems, range.length)

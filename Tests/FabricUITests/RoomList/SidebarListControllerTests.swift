@@ -704,8 +704,9 @@ struct SidebarListControllerTests {
     }
 
     /// Up and Down stop on section headers (C33), so Left and Right reach a section whatever rows it lists: Rooms,
-    /// collapsed and left by its selected row, shows only its header and is expanded from it, as is Low Priority,
-    /// which starts collapsed with no row of its own.
+    /// collapsed, still lists Alpha, the open conversation (the arrows move the highlight without opening, the owner's
+    /// rule), so Up from Zed passes Low Priority's header and Alpha before Rooms' header, which expands Rooms, as Low
+    /// Priority, which starts collapsed with no row of its own, is expanded from its header.
     @Test func upAndDownReachSectionHeadersSoAnyCollapsedSectionExpands() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -735,6 +736,7 @@ struct SidebarListControllerTests {
         let onZed = (list.focusedHeader, Self.selectedRow(list), Self.drawn(list))
         list.table.keyDown(with: up)
         list.table.keyDown(with: up)
+        list.table.keyDown(with: up)
         let onRooms = list.focusedHeader
         list.table.keyDown(with: right)
         let expanded = (list.collapsed.contains(.rooms), Self.drawn(list))
@@ -743,7 +745,7 @@ struct SidebarListControllerTests {
 
         // Assert
         #expect(onLowPriority.0 == .lowPriority && onLowPriority.1 == .room(alpha, .rooms))
-        #expect(onZed.0 == nil && onZed.1 == .room(zed, .lowPriority) && onZed.2 == [zed])
+        #expect(onZed.0 == nil && onZed.1 == .room(zed, .lowPriority) && onZed.2 == [alpha, zed])
         #expect(onRooms == .rooms)
         #expect(!expanded.0 && Set(expanded.1) == [alpha, beta, zed])
     }
@@ -868,8 +870,9 @@ struct SidebarListControllerTests {
         #expect(left.isEmpty)
     }
 
-    /// Down from a row that the Unread filter lists only while it is selected scrolls the newly selected row into view,
-    /// though selecting it drops the row above it: the scroll goes to the row's index after that change.
+    /// Down from the open conversation, which the Unread filter lists only while it is open, scrolls the highlighted row
+    /// into view. Down moves the highlight without opening (the owner's rule), so the read conversation stays the open
+    /// one and stays listed.
     @Test func downScrollsTheRowItReachedIntoViewWhenTheRowAboveLeaves() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -903,7 +906,7 @@ struct SidebarListControllerTests {
         // Assert
         #expect(readListed)
         #expect(selectedRoom != nil && selectedRoom != read)
-        #expect(Self.index(of: read, in: .rooms, list) == nil)
+        #expect(Self.index(of: read, in: .rooms, list) != nil)
         #expect(shown)
     }
 

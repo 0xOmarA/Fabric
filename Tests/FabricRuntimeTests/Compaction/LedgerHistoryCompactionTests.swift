@@ -68,9 +68,7 @@ struct LedgerHistoryCompactionTests {
     /// Production's rules with `budget`, chunks of 20 rows, a run due every `periodCommits` commits, and no event
     /// evictable (5,000 kept).
     static func policy(budget: Int64, periodCommits: Int64) throws -> CompactionPolicy {
-        CompactionPolicy(
-            keptNewestEvents: 5_000, evictableRooms: .every, budget: .fixed(try StoreBytes(budget)), periodCommits: periodCommits,
-            eventsPerChunk: 200, rowsPerChunk: 20, negativeFetchCommits: 100_000)
+        CompactionPolicy(budget: .fixed(try StoreBytes(budget)), periodCommits: periodCommits, rowsPerChunk: 20, negativeFetchCommits: 100_000)
     }
 }
 

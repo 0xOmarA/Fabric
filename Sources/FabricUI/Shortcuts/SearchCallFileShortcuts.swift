@@ -290,7 +290,6 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("settings.agents.remove", title: .agentsRemove, keys: [], scope: .settings, menu: .view), .agents, .removeAgent),
         (ShortcutCommand("settings.agents.forgetAll", title: .agentsForgetAll, keys: [], scope: .settings, menu: .view), .agents, .forgetAgents),
         (ShortcutCommand("settings.storage.remeasure", title: .shortcutRemeasureStorage, keys: [], scope: .settings, menu: .view), .storage, .remeasureStorage),
-        (ShortcutCommand("settings.storage.keepEncrypted", title: .shortcutKeepEncryptedHistory, keys: [], scope: .settings, menu: .view), .storage, .keepEncryptedHistory),
         (ShortcutCommand("settings.storage.recoverDrafts", title: .shortcutRecoverKeptDrafts, keys: [], scope: .settings, menu: .view), .storage, .recoverKeptDrafts),
         (ShortcutCommand("settings.storage.removeFile", title: .shortcutRemoveDamagedFile, keys: [], scope: .settings, menu: .view), .storage, .removeDamagedFile),
     ]
@@ -839,8 +838,6 @@ nonisolated package enum SettingsUtilityShortcut: Sendable {
     case forgetAgents
     /// Retries the chosen account's storage measurement.
     case remeasureStorage
-    /// Changes whether the chosen account keeps all encrypted history.
-    case keepEncryptedHistory
     /// Reads drafts from the focused damaged file or the sole file shown.
     case recoverKeptDrafts
     /// Offers to remove the focused damaged file or the sole file shown.
