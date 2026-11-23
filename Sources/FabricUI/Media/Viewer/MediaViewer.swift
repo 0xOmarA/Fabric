@@ -647,6 +647,11 @@ package final class MediaViewer {
         view.finishManualAnimation()
     }
 
+    /// Waits until the viewer's pending fetch or animation tasks have finished.
+    package func settled() async {
+        await tasks.settled()
+    }
+
     /// Only an autoplay change interrupts an active manual run.
     private func animationOptionsChanged(autoplay: Bool) {
         if autoplay { finishManualAnimation() }
