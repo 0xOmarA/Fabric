@@ -10,29 +10,28 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// Settings › Storage in the Settings window's own layout, pressed as VoiceOver presses it (third audit ST1, ST2): an
-/// account whose report could not be read says so with Try Again, which measures that account again; a choice that
-/// could not be recorded says so under its checkbox.
+/// Settings › Storage in the Settings window's own layout, pressed as VoiceOver presses it (third audit ST1): an account
+/// whose report could not be read says so with Try Again, which measures that account again; an account that was read
+/// shows its space and encrypted share, and nothing offers to remove messages (owner 2026-11-23).
 @MainActor
 @Suite(.serialized)
 struct StoragePanePressTests {
-    /// The unmeasured account shows its sentence and Try Again, whose press asks for that account; the failed choice's
-    /// sentence shows under the other account's checkbox.
-    @Test func anUnmeasuredAccountOffersTryAgainAndAFailedChoiceIsSaid() throws {
+    /// The unmeasured account shows its sentence and Try Again, whose press asks for that account; the measured one shows
+    /// its encrypted share and no checkbox. Fails if Try Again asked nothing or a removal choice were drawn.
+    @Test func anUnmeasuredAccountOffersTryAgainAndAMeasuredOneOffersNoRemoval() throws {
         // Arrange
         DrawnTextReader.enable()
         let unmeasured = StorageAccountFigures(account: Self.ava, store: .unmeasured)
-        let failedChoice = StorageAccountFigures(
-            account: Self.ben, store: .measured(StorageRetentionFacts(usedBytes: 2_048, encryptedBytes: 1_024, keepsAll: false, budgetBytes: 4_000_000_000)),
-            keepFailed: true)
+        let measured = StorageAccountFigures(account: Self.ben, store: .measured(StorageRetentionFacts(usedBytes: 2_048, encryptedBytes: 1_024)))
         let model = StorageSettingsModel(access: NoDamagedFiles(), drafts: NoDrafts(), time: ManualTimeSource().timeSource)
         var remeasured: [AccountKey] = []
         let window = SettingsPressWindow(account: Self.ava, pane: .storage) { _ in
-            SettingsPaneViews.storage(model, accounts: [unmeasured, failedChoice], keepAll: { _, _ in }, remeasure: { remeasured.append($0) })
+            SettingsPaneViews.storage(model, accounts: [unmeasured, measured], remeasure: { remeasured.append($0) })
         }
         let sentence = window.shows(StorageCopy.unmeasured)
-        let failure = window.shows(StorageCopy.keepFailed)
+        let share = window.shows(StorageCopy.encryptedShare(1_024))
         let measuring = window.shows(StorageCopy.measuring)
+        let removal = window.labels().contains { $0.contains("Keep all") || $0.contains("remove older messages") }
 
         // Act
         _ = window.press(AccountFormCopy.tryAgain)
@@ -40,8 +39,9 @@ struct StoragePanePressTests {
 
         // Assert
         #expect(sentence, "the window shows \(window.labels())")
-        #expect(failure)
+        #expect(share)
         #expect(!measuring)
+        #expect(!removal)
         #expect(remeasured == [Self.ava.key])
     }
 
@@ -55,7 +55,7 @@ struct StoragePanePressTests {
         let model = StorageSettingsModel(access: NoDamagedFiles(), drafts: NoDrafts(), time: ManualTimeSource().timeSource)
         let actions = StorageWarningActions()
         let window = SettingsPressWindow(account: Self.ava, pane: .storage) { _ in
-            SettingsPaneViews.storage(model, accounts: [], keepAll: { _, _ in }, warning: warning, bannerActions: actions)
+            SettingsPaneViews.storage(model, accounts: [], warning: warning, bannerActions: actions)
         }
         window.window.appearance = NSAppearance(named: appearance)
         defer { window.close() }

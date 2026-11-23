@@ -10,39 +10,11 @@ import FabricWork
 import Foundation
 import Testing
 
-/// Settings › Storage over the production composition (third audit ST1, ST2): a store whose report cannot be read is said
-/// with Try Again, never "Measuring…" for good, and Try Again reads it again; a "Keep all encrypted history" choice is
-/// shown as the store holds it once its import commits.
+/// Settings › Storage over the production composition (third audit ST1): a store whose report cannot be read is said
+/// with Try Again, never "Measuring…" for good, and Try Again reads it again.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct StorageFiguresCompositionTests {
-
-    /// Turning "Keep all encrypted history on this Mac" on shows the choice at once and then what the store holds once the
-    /// owner imported it: the record keeps all, and the figures are the store's report read after that commit.
-    @Test func aRecordedChoiceIsReadBackFromTheStore() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        await open.waitUntilOwned()
-        let key = open.account.key
-        open.window.openSettings(.storage)
-        let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .storage)
-        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention != nil }
-
-        // Act
-        panes.keepAllEncryptedHistory(true, for: key)
-        let atOnce = panes.storageFigures().first { $0.account.key == key }?.retention?.keepsAll
-        _ = await open.scene.rest()
-        let shown = panes.storageFigures().first { $0.account.key == key }
-        let stored = try await open.scene.read(key) { snapshot throws(StoreFailure) in try CompactionRecord.read(in: snapshot).settings.encryptedHistory }
-        await open.close()
-
-        // Assert
-        #expect(atOnce == true)
-        #expect(stored == .keptAll)
-        #expect(shown?.retention?.keepsAll == true)
-        #expect(shown?.keepFailed == false)
-    }
 
     /// The public storage read errors emitted while Try Again runs, when the test build can tap the log.
     private static func retryErrors(while remeasure: () async -> Void) async -> [String] {

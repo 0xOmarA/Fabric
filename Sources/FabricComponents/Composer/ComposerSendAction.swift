@@ -33,6 +33,27 @@ open class ComposerSendAction: ContentButtonView {
     /// The Send control is installed in code.
     public required init?(coder: NSCoder) { nil }
 
+    /// A real press of this momentary-change button toggles the cell's highlight, not `highlight(_:)`: the face follows
+    /// it, so Send shows its pressed green while held and drops it when the pointer is dragged off (B-112, rule 6).
+    override public var isHighlighted: Bool {
+        didSet {
+            if isHighlighted != oldValue { highlight(isHighlighted) }
+        }
+    }
+
+    /// Whether the face is following the cell, so the highlight it sets does not come back here.
+    private var followingCell = false
+
+    /// AppKit clears a press dragged off the button on its cell, not through `isHighlighted`: the face follows the cell
+    /// too, so it drops the pressed green while the pointer is outside and takes it again on the way back (rule 6).
+    override public func updateCell(_ cell: NSCell) {
+        super.updateCell(cell)
+        guard !followingCell, cell.isHighlighted != isTrackingPress else { return }
+        followingCell = true
+        defer { followingCell = false }
+        highlight(cell.isHighlighted)
+    }
+
     /// The activation click never sends to the conversation.
     override public func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         false

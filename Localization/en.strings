@@ -5323,6 +5323,12 @@
 /* What VoiceOver reads after a result from a conversation the person has left. */
 "searchPageLeftSpoken" = "you left this conversation";
 
+/* Chip after a result's conversation when the person never joined it: a public conversation anyone may read. */
+"searchPageNotJoinedChip" = "Not joined";
+
+/* What VoiceOver reads after a result from a public conversation the person never joined. */
+"searchPageNotJoinedSpoken" = "a public conversation you haven't joined";
+
 /* Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st"). */
 /* @args person:user, date:text */
 "searchPageSharedBy" = "Shared by %1$@ on %2$@";
@@ -6154,6 +6160,10 @@
 
 /* Person profile: secondary identity line when the person's server did not answer. */
 "detailsProfileServerUnavailable" = "Their server isn’t responding.";
+
+/* Person profile: a line under the identity for a person from another server whose name looks like the name of someone the account shares a conversation with. */
+/* @args server:text, name:user */
+"detailsProfileLookAlike" = "This account is from %1$@ and has the same name as %2$@.";
 
 /* Person profile: static row where the verification action is unavailable after a profile read failure. */
 "detailsProfileVerifyUnavailable" = "Verification is unavailable.";
@@ -8058,8 +8068,6 @@
 /* Keyboard command for retrying the selected account's storage measurement. */
 "shortcutRemeasureStorage" = "Retry Measuring Account Storage";
 
-/* Keyboard command for the selected account's encrypted history setting. */
-"shortcutKeepEncryptedHistory" = "Toggle Keeping Encrypted History";
 
 /* Keyboard command for the existing drafts recovery action. */
 "shortcutRecoverKeptDrafts" = "Recover Drafts from Damaged File";

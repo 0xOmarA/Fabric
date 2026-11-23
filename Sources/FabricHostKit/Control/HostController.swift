@@ -152,7 +152,6 @@ struct HostController: Sendable {
         case "repair": return try await repair(arguments)
         case "paginate": return try await paginate(arguments)
         case "prune": return try await prune(arguments)
-        case "evict": return try await evict(arguments)
         case "storageSettings": return try await storageSettings(arguments)
         case "renameSession": return try await renameSession(arguments)
         case "preview": return try await preview(arguments)
