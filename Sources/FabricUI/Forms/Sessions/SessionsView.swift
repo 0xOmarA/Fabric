@@ -263,16 +263,22 @@ struct SessionsView: View {
         }
     }
 
+    /// What the devices' card shows instead of rows for a finished read of `sessions`: the empty well's sentence and its
+    /// Refresh when the server lists none (C-332), nil when there are rows.
+    package static func emptyCard(for sessions: [DeviceSession]) -> (sentence: String, action: String)? {
+        sessions.isEmpty ? (SessionsCopy.noSessions, SessionsCopy.refresh) : nil
+    }
+
     /// The devices' card: a focusable list whose ↑ and ↓ choose the device above or below, so the keyboard reaches each
     /// device's sign-out as the pointer does.
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
         let current = DeviceChoice.current(model.chosenDevice.value, in: ids)
         return Group {
-            if sessions.isEmpty {
+            if let empty = Self.emptyCard(for: sessions) {
                 // A finished read with no session says so and offers to read again; loading has its own look (C-332).
-                PrefsEmptyWell(SessionsCopy.noSessions)
-                PrefsButtonRow([PrefsButton(SessionsCopy.refresh) { model.load() }]).padding(.top, PrefsListCard<EmptyView>.addGap)
+                PrefsEmptyWell(empty.sentence)
+                PrefsButtonRow([PrefsButton(empty.action) { model.load() }]).padding(.top, PrefsListCard<EmptyView>.addGap)
             } else {
                 devicesFrame {
                     ForEach(sessions.indices, id: \.self) { index in
