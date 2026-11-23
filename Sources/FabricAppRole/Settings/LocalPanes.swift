@@ -450,12 +450,18 @@ package final class SettingsAccountModels {
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
             status: guest || presenceOff ? nil : settings.presence.statusMessage, failures: formFailures,
-            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
+            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading && settings.contacts.contactsStale == nil,
+            removalBlocked: guest && upgradeRunning,
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
             hasPhoto: photo.removable, photo: guest ? nil : Self.ownPhoto(settings.profile.profile), photoUploading: photoUploading,
-            removesContacts: !guest && settings.contacts.changes == .native, presenceOff: presenceOff,
+            removesContacts: !guest && settings.contacts.changes == .native && settings.contacts.contactsStale == nil, presenceOff: presenceOff,
             passwordLine: guest ? nil : passwordLine)
         facts.contactChanges = Self.contactChanges(settings.contacts.changes)
+        if !guest, let stale = settings.contacts.contactsStale, facts.failures[.contacts] == nil {
+            // The list read before stays, with why it may be out of date and a local Try Again (C-283).
+            facts.failures[.contacts] = AccountFormFailure(
+                row: .contacts, sentence: AuthCopy.connection(ConnectionNotice(stale)), retry: .readContacts, attempt: 0)
+        }
         facts.identityServer = guest ? nil : identityServer.facts
         facts.findMe = guest ? nil : findMe.facts
         return facts

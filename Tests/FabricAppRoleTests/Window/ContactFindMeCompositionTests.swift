@@ -123,6 +123,37 @@ struct ContactFindMeCompositionTests {
         #expect(terms.asked == 0)
     }
 
+    /// A read of email and phone that finds no network keeps the list read before, turns its changes off and says why
+    /// under it with Try Again, rather than replacing every address with a failure (C-283).
+    @Test func anOfflineReadKeepsTheListReadBefore() async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let list = "/_matrix/client/v3/account/3pid"
+        transport.answer(.get, list, status: 200, body: #"{"threepids":[{"medium":"email","address":"ava@example.org","validated_at":1,"added_at":1}]}"#)
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let form = try #require(panes.accountModels(key)?.form)
+        await open.scene.settle { form.facts.contacts == .listed(["ava@example.org"]) }
+        let reads = transport.count(.get, list)
+        transport.hold(.get, list)
+
+        // Act
+        form.perform(.readContacts)
+        await open.scene.settle { transport.count(.get, list) == reads + 1 }
+        transport.failHeld()
+        await open.scene.settle { form.facts.failures[.contacts] != nil }
+
+        // Assert
+        #expect(form.facts.contacts == .listed(["ava@example.org"]))
+        #expect(!form.facts.addsContacts && !form.facts.removesContacts)
+        #expect(form.facts.failures[.contacts]?.retry == .readContacts)
+        await open.close()
+    }
+
     /// Resend on the add sheet, which the person closes before the server answers, and Add Email Address… opened again:
     /// the late answer changes nothing on the new sheet, which still asks for an address. Before, it replaced the new
     /// sheet with the closed one's "Check Your Email" for the old address.
