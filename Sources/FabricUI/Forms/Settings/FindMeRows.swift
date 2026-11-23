@@ -109,6 +109,11 @@ struct FindMeSheet: View {
     /// The typed code.
     @State private var code = ""
 
+    /// Whether the sheet may be closed in `state`, by Cancel or the header's Close alike: not while the bind runs.
+    static func closes(in state: FindMeSheetState) -> Bool {
+        if case .finishing = state { false } else { true }
+    }
+
     /// The sheet.
     var body: some View {
         let state = model.findMeSheet ?? .finishing(address: "")
@@ -117,10 +122,12 @@ struct FindMeSheet: View {
             switch state {
             case .confirming(let address, _, _), .finishing(let address): address
             }
+        // The header's Close follows Cancel: neither ends the sheet while the bind runs (C-289).
         let close = { model.perform(.closeFindMeSheet) }
         let submit = { model.perform(.submitFindMeCode(code)) }
-        FormSheet(L10n.findMeConfirmTitle(address: address), size: .compact, close: close, shortcuts: [
-            SheetShortcutAction(SearchCallFileShortcuts.cancelFindMe, enabled: !finishing, perform: close),
+        let closes = Self.closes(in: state)
+        FormSheet(L10n.findMeConfirmTitle(address: address), size: .compact, allowsClose: closes, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelFindMe, enabled: closes, perform: close),
             SheetShortcutAction(SearchCallFileShortcuts.submitFindMeCode, enabled: !finishing, perform: submit),
         ]) {
             if case .confirming(_, let server, let problem) = state {
@@ -135,7 +142,7 @@ struct FindMeSheet: View {
                 SlackSpinner()
             }
             Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize()
-                .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(finishing)
+                .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(!closes)
             Button(AccountFormCopy.continueTitle, action: submit).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle).disabled(finishing)
         }
