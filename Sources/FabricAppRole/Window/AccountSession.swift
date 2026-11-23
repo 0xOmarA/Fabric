@@ -1866,7 +1866,9 @@ package final class AccountSession {
             focusAfterAcceptance = nil
         default:
             // The joined conversation's composer may be drawn a turn after the pane shows it: wait for it rather than
-            // leave the keyboard in the list (A74).
+            // leave the keyboard in the list (A74). Its editor shows only once the surface lays out after the bar left,
+            // so lay it out now; nothing else does before the next display pass.
+            services.pane.composerSurface.layoutSubtreeIfNeeded()
             if services.focus.focus(.mainComposer(room)) == .focused {
                 focusAfterAcceptance = nil
                 services.focus.roomOpened(room)
