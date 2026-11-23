@@ -190,9 +190,10 @@ def longest_intervals(watch: Any, pid: int, start_us: int, end_us: int, count: i
 
 
 class SlowServer:
-    """A TCP proxy in front of the row's tuwunel that makes it as slow as a large company server: every `/sync` without
-    `since` after the first (the first sync's room snapshots; the first is the skeleton) is held `snapshot` seconds
-    before it is passed on, and every `/messages` `messages` seconds. Each connection's requests are passed on in
+    """A TCP proxy in front of the row's tuwunel that makes it as slow as a large company server: the first sync's room
+    snapshot (every `/sync` without `since` after the first, which is the skeleton) takes `snapshot` seconds to compute
+    from the first such request, as a server that keeps computing after a client gave up: a request is held until then,
+    one after it passes at once (a negative `snapshot` never answers); every `/messages` is held `messages` seconds. Each connection's requests are passed on in
     order, so holding one holds the requests behind it on that connection only, as a busy server does."""
 
     def __init__(self, port: int, upstream: int, snapshot: float, messages: float):
@@ -200,6 +201,7 @@ class SlowServer:
         self.upstream, self.snapshot, self.messages = upstream, snapshot, messages
         self.lock = threading.Lock()
         self.skeleton_seen = False
+        self.snapshot_asked: Optional[float] = None
         self.held: List[Tuple[str, float]] = []
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -233,7 +235,15 @@ class SlowServer:
             with self.lock:
                 first = not self.skeleton_seen
                 self.skeleton_seen = True
-            return 0.0 if first else self.snapshot
+            if first:
+                return 0.0
+            if self.snapshot < 0:
+                return 10.0 ** 7
+            with self.lock:
+                if self.snapshot_asked is None:
+                    self.snapshot_asked = time.monotonic()
+                ready = self.snapshot_asked + self.snapshot
+            return max(0.0, ready - time.monotonic())
         if path.endswith("/messages"):
             return self.messages
         return 0.0
@@ -395,6 +405,166 @@ def time_open(t: Row, app: kit.App, report: Report, c: Dict[str, Any], watch: An
     return reading
 
 
+# The newest messages of each joined conversation that the store holds without a gap among them, counted from outside
+# the copy (read-only beside it): a conversation holds "a screen" with at least `SCREEN` of them.
+SCREEN = 20
+SCREENS_SQL = f"""
+SELECT COUNT(*) FROM (
+  SELECT (SELECT COUNT(*) FROM timeline_item AS i WHERE i.sequence_id = s.sequence_id AND i.kind = 1
+          AND i.order_key > COALESCE((SELECT MAX(g.order_key) FROM timeline_item AS g
+                                      WHERE g.sequence_id = s.sequence_id AND g.kind = 2), x'')) AS newest
+  FROM timeline_sequence AS s JOIN room_meta AS m ON m.room_nid = s.room_nid
+  WHERE s.role = 1 AND m.own_membership = 1)
+WHERE newest >= {SCREEN}
+"""
+PENDING_SQL = "SELECT COUNT(*) FROM bootstrap_plan WHERE state != 3"
+# What else the first sync's snapshot brings: a room's full state, the account's own read positions, exact unread counts;
+# and the member lists, which the history sync also loads.
+FULL_STATE_SQL = "SELECT COUNT(*) FROM room_meta WHERE own_membership = 1 AND state_coverage = 2"
+MEMBERS_SQL = "SELECT COUNT(*) FROM room_meta WHERE own_membership = 1 AND member_coverage = 2"
+OWN_READ_SQL = ("SELECT COUNT(DISTINCT r.room_nid) FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid "
+                "WHERE u.user_id = '@main:localhost'")
+EXACT_UNREAD_SQL = "SELECT COUNT(*) FROM room_unread WHERE thread = 1 AND certainty = 0"
+# The conversations S1_FIRSTSYNC opens, and when (seconds after the first-run pages): none of them opened before.
+FIRST_SYNC_OPENS = ((10, 45), (60, 77), (300, 121))
+
+
+def first_sync(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any], slow: Optional["SlowServer"],
+               signed_in: float, until: float) -> None:
+    """S1_FIRSTSYNC=<seconds>: watches the first sync from outside for at most `until` seconds. Every 5 s: how many of
+    the conversations hold a screen of their newest messages, and how many rooms' first-sync snapshots are still
+    pending; at 10 s, 60 s and 300 s a conversation not opened before is opened and what it shows is noted. Notes the
+    second at which every conversation held a screen, and the second at which no snapshot was pending."""
+    total = len(manifest["conversations"])
+    marks: Dict[str, float] = {}
+    opens = list(FIRST_SYNC_OPENS)
+    last_line = 0.0
+    while True:
+        now = time.monotonic() - signed_in
+        full = i13.store_read(t, SCREENS_SQL) or 0
+        pending = i13.store_read(t, PENDING_SQL)
+        if full >= total and "all" not in marks:
+            marks["all"] = now
+        if pending == 0 and "snapshots" not in marks:
+            marks["snapshots"] = now
+        if now - last_line >= 30:
+            last_line = now
+            held = len(slow.held) if slow else 0
+            line = (f"{now:5.0f} s: {full} of {total} conversations hold a screen of their newest messages; "
+                    f"snapshots pending: {pending}; full state: {i13.store_read(t, FULL_STATE_SQL)}; full member lists: "
+                    f"{i13.store_read(t, MEMBERS_SQL)}; own read positions: {i13.store_read(t, OWN_READ_SQL)}; exact "
+                    f"unread counts: {i13.store_read(t, EXACT_UNREAD_SQL)}; requests the slow server held: {held}")
+            t.note(line)
+            print(f"    S1 {line}", flush=True)
+        if opens and now >= opens[0][0]:
+            at, index = opens.pop(0)
+            c = manifest["conversations"][index]
+            started = uptime_ns()
+            try:
+                way, act = opener(t, app, c["name"])
+            except Fail as missing:
+                # Search may not offer it yet under a busy sync: the next drawn cell instead, or try again in 5 s.
+                drawn = [n for n in drawn_cells(app) if n != c["name"]]
+                if not drawn:
+                    opens.insert(0, (at + 5, index))
+                    t.note(f"{c['name']} not reachable at {now:.0f} s: {missing}")
+                    continue
+                c = next((x for x in manifest["conversations"] if x["name"] == drawn[-1]), c)
+                way, act = "list", (lambda name=c["name"]: app.select(f"role=AXCell;label={name}"))
+            act()
+            time.sleep(2)
+            shown = report.rows(c["room_id"], started)
+            seen = steps.conversation(app)
+            line = (f"opened {c['name']} ({c['messages']} messages) at {now:.0f} s by {way}: "
+                    + (f"{shown[0][1]} message rows {(shown[0][0] - started) / 1e9:.2f} s after the open"
+                       if shown and shown[0][1] > 0 else "no message rows within 2 s")
+                    + f"; the transcript's last texts: {[x[:50] for x in seen.texts[-3:]]}")
+            t.note(line)
+            print(f"    S1 {line}", flush=True)
+        if ("all" in marks and not opens and "snapshots" in marks) or now > until:
+            break
+        time.sleep(5)
+    t.note(f"first sync: every conversation held a screen of its newest messages at "
+           f"{marks['all']:.0f} s" if "all" in marks else f"first sync: not every conversation held a screen after {until:g} s")
+    t.note(f"first sync: no room snapshot pending from {marks['snapshots']:.0f} s" if "snapshots" in marks
+           else f"first sync: room snapshots still pending after {time.monotonic() - signed_in:.0f} s "
+                f"({i13.store_read(t, PENDING_SQL)})")
+    t.check("all" in marks, f"every one of the {total} conversations held a screen of its newest messages within "
+            f"{until:g} s of sign-in")
+
+
+def drawn_cells(app: kit.App) -> List[str]:
+    """The names of the account's conversations whose cells the list draws now, in list order."""
+    names = []
+    for n in app.tree():
+        label = (n.get("title") or n.get("description") or "")
+        if n["role"] == "AXCell" and label.startswith(first_run_account.PREFIX + " "):
+            names.append(label.split(",")[0].strip())
+    return names
+
+
+def click_around(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any], signed_in: float, seconds: float,
+                 watch: Any = None) -> None:
+    """S1_CLICKS=<seconds>: from the end of the first-run pages, with the history sync writing, selects a conversation the
+    list draws every two seconds (the next drawn one after the last, round the list) for `seconds`. For each open, from the
+    copy's report: milliseconds from the navigation to the first message rows, and whether the pane, once the switch
+    picture lifted, drew neither rows nor its loading state (blank). Fails on a blank pane or a median over 200 ms."""
+    rooms = {c["name"]: c["room_id"] for c in manifest["conversations"]}
+    opened: List[Tuple[str, float, Optional[float], bool, float]] = []
+    last = ""
+    visited: set = set()
+    while time.monotonic() - signed_in < seconds:
+        tick = time.monotonic()
+        names = [n for n in drawn_cells(app) if n in rooms and n != last]
+        fresh = [n for n in names if n not in visited]
+        if names and not fresh:
+            visited.clear()
+            fresh = names
+        if fresh:
+            name = fresh[0]
+            last = name
+            visited.add(name)
+            room = rooms[name]
+            started = uptime_ns()
+            started_wall = time.time()
+            app.select(f"role=AXCell;label={name}")
+            deadline = time.monotonic() + 1.8
+            shown_ms: Optional[float] = None
+            navigated: Optional[int] = None
+            while time.monotonic() < deadline:
+                navigated = navigated or report.navigated(room, started)
+                rows = [stamp for stamp, count in report.rows(room, started) if count > 0]
+                if navigated and rows:
+                    shown_ms = (rows[0] - navigated) / 1e6
+                    break
+                time.sleep(0.05)
+            panes = [line for line in report.lines() if line.get("event") == "paneShown" and line.get("room") == room
+                     and int(line["uptimeNanoseconds"]) >= started]
+            blank = any(int(line["rows"]) == 0 and not line["loading"] for line in panes)
+            opened.append((name, time.monotonic() - signed_in, shown_ms, blank, (navigated - started) / 1e6 if navigated else -1))
+            line = (f"{opened[-1][1]:5.0f} s {name}: " + (f"rows {shown_ms:.0f} ms after the navigation" if shown_ms is not None
+                                                          else "no message rows within 1.8 s")
+                    + ("; BLANK pane" if blank else ""))
+            if watch is not None and shown_ms is not None and shown_ms > 200 and navigated:
+                start_us = int((started_wall + (navigated - started) / 1e9) * 1e6)
+                line += f"; longest intervals inside: {longest_intervals(watch, app.pid, start_us, start_us + int(shown_ms * 1000))}"
+            print(f"    S1 {line}", flush=True)
+            t.note(line)
+        time.sleep(max(0.0, 2.0 - (time.monotonic() - tick)))
+    times = sorted(ms for _, _, ms, _, _ in opened if ms is not None)
+    blanks = [name for name, _, _, blank, _ in opened if blank]
+    missing = [name for name, _, ms, _, _ in opened if ms is None]
+    median = statistics.median(times) if times else float("inf")
+    t.note(f"{len(opened)} opens: navigation to first rows median {median:.0f} ms, p90 "
+           f"{times[int(len(times) * 0.9)] if times else 0:.0f} ms, slowest {max(times, default=0):.0f} ms; over 200 ms: "
+           f"{sum(1 for v in times if v > 200)}; no rows within 1.8 s: {len(missing)}; blank panes: {len(blanks)} {blanks[:10]}")
+    gone = [line for line in report.lines() if line.get("event") == "transcriptRows" and int(line["messages"]) == 0]
+    t.note(f"message rows that vanished inside an open conversation: {len(gone)}")
+    t.check(not blanks, f"no pane was shown blank ({len(blanks)} were)")
+    t.check(not gone, f"no message rows vanished ({len(gone)} did)")
+    t.check(median <= 200, f"a conversation opens to its rows in a median of at most 200 ms (median {median:.0f} ms)")
+
+
 @row("S1", "Conversations open with their messages at once after a fresh sign-in on a large account", unlocked=True)
 def s1(t: Row) -> None:
     server, manifest = first_run_server(t)
@@ -411,7 +581,8 @@ def s1(t: Row) -> None:
     report = Report(t.folder / "suite-report.jsonl")
     # S1_SIGNPOSTS=1: the copy's signposts on, and the longest intervals inside each slow open printed with it.
     watch = i13.SignpostWatch() if os.environ.get("S1_SIGNPOSTS") == "1" else None
-    extra = {"FABRIC_APP_REPORT": str(report.path)}
+    # The history sync runs, as in the shipped app (a test copy leaves it off unless told); S1_HISTORY=off turns it off.
+    extra = {"FABRIC_APP_REPORT": str(report.path), "FABRIC_SUITE_HISTORY_FETCH": os.environ.get("S1_HISTORY", "on")}
     if watch is not None:
         extra["FABRIC_SIGNPOSTS"] = "on"
     app = t.launch(extra_env=extra)
@@ -420,6 +591,16 @@ def s1(t: Row) -> None:
     chosen = sample(manifest)
     t.wait("the conversation list to show the account's conversations", lambda: sidebar_parts(app.tree()), 120)
     t.note(f"the list shows the account's conversations {time.monotonic() - signed_in:.1f} s after the first-run pages")
+    if os.environ.get("S1_CLICKS"):
+        click_around(t, app, report, manifest, signed_in, float(os.environ["S1_CLICKS"]), watch)
+        return
+    if os.environ.get("S1_FIRSTSYNC"):
+        try:
+            first_sync(t, app, report, manifest, slow, signed_in, float(os.environ["S1_FIRSTSYNC"]))
+        finally:
+            if slow is not None:
+                slow.close()
+        return
     readings: List[Reading] = []
     for c in chosen:
         try:

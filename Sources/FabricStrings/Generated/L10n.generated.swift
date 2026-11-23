@@ -4947,6 +4947,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What VoiceOver reads after a result from a conversation the person has left.
     case searchPageLeftSpoken
 
+    /// Chip after a result's conversation when the person never joined it: a public conversation anyone may read.
+    case searchPageNotJoinedChip
+
+    /// What VoiceOver reads after a result from a public conversation the person never joined.
+    case searchPageNotJoinedSpoken
+
     /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").
     case searchPageSharedBy
 
@@ -5726,6 +5732,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Person profile: secondary identity line when the person's server did not answer.
     case detailsProfileServerUnavailable
+
+    /// Person profile: a line under the identity for a person from another server whose name looks like the name of someone the account shares a conversation with.
+    case detailsProfileLookAlike
 
     /// Person profile: static row where the verification action is unavailable after a profile read failure.
     case detailsProfileVerifyUnavailable
@@ -7559,9 +7568,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Keyboard command for retrying the selected account's storage measurement.
     case shortcutRemeasureStorage
-
-    /// Keyboard command for the selected account's encrypted history setting.
-    case shortcutKeepEncryptedHistory
 
     /// Keyboard command for the existing drafts recovery action.
     case shortcutRecoverKeptDrafts
@@ -15120,6 +15126,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("you left this conversation"),
             ])
+        case .searchPageNotJoinedChip:
+            return L10nTemplate(segments: [
+                .literal("Not joined"),
+            ])
+        case .searchPageNotJoinedSpoken:
+            return L10nTemplate(segments: [
+                .literal("a public conversation you haven't joined"),
+            ])
         case .searchPageSharedBy:
             return L10nTemplate(segments: [
                 .literal("Shared by "),
@@ -16250,6 +16264,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsProfileServerUnavailable:
             return L10nTemplate(segments: [
                 .literal("Their server isn’t responding."),
+            ])
+        case .detailsProfileLookAlike:
+            return L10nTemplate(segments: [
+                .literal("This account is from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and has the same name as "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .detailsProfileVerifyUnavailable:
             return L10nTemplate(segments: [
@@ -18862,10 +18884,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutRemeasureStorage:
             return L10nTemplate(segments: [
                 .literal("Retry Measuring Account Storage"),
-            ])
-        case .shortcutKeepEncryptedHistory:
-            return L10nTemplate(segments: [
-                .literal("Toggle Keeping Encrypted History"),
             ])
         case .shortcutRecoverKeptDrafts:
             return L10nTemplate(segments: [
@@ -33498,6 +33516,22 @@ package enum L10n {
         resolver.render(.searchPageLeftSpoken, arguments: [])
     }
 
+    /// Chip after a result's conversation when the person never joined it: a public conversation anyone may read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNotJoinedChip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNotJoinedChip, arguments: [])
+    }
+
+    /// What VoiceOver reads after a result from a public conversation the person never joined.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNotJoinedSpoken(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNotJoinedSpoken, arguments: [])
+    }
+
     /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").
     ///
     /// - Parameters:
@@ -35640,6 +35674,16 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsProfileServerUnavailable(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsProfileServerUnavailable, arguments: [])
+    }
+
+    /// Person profile: a line under the identity for a person from another server whose name looks like the name of someone the account shares a conversation with.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - name: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileLookAlike(server: String, name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileLookAlike, arguments: [.plain(server), .user(name)])
     }
 
     /// Person profile: static row where the verification action is unavailable after a profile read failure.
@@ -40642,14 +40686,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutRemeasureStorage(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutRemeasureStorage, arguments: [])
-    }
-
-    /// Keyboard command for the selected account's encrypted history setting.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func shortcutKeepEncryptedHistory(resolver: L10nResolver = .main) -> String {
-        resolver.render(.shortcutKeepEncryptedHistory, arguments: [])
     }
 
     /// Keyboard command for the existing drafts recovery action.

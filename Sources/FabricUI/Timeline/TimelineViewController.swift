@@ -309,6 +309,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// once for the first rows after `show` handed it a new model, with the room and the count: the suite report's
     /// measure of how long a conversation takes to show its messages and whether shown messages vanish.
     package var messageRowsChanged: (RoomId, Int) -> Void = { _, _ in }
+    /// Whether the transcript draws its load state now (`TranscriptLoadState`: the waiting line or the failure), in place
+    /// of rows not read yet.
+    package var drawsLoading: Bool {
+        loadState.state != .hidden
+    }
     /// The count of message rows last passed to `messageRowsChanged` for the model shown; nil before its first.
     private var reportedMessageRows: Int?
     /// The window edge whose button was pressed last, until the update that moves the window on keeps the reader's
