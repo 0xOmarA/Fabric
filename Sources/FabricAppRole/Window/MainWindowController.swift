@@ -498,6 +498,10 @@ package final class MainWindowController: NSWindowController {
         timeline.firstRowsShown = { [weak self] in
             self?.liftPaneCurtainIfReady()
         }
+        let recording = parts.recording
+        timeline.messageRowsChanged = { room, messages in
+            recording.record(.transcriptRows(room: room, messages: messages, .now()))
+        }
         sideCard.header.onClose = { [weak self] in
             self?.closeRightCard()
         }
