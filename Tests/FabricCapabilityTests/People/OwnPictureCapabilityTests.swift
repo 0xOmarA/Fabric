@@ -51,8 +51,22 @@ struct OwnPictureCapabilityTests {
             // Act
             try await app.settle("the rail's own avatar to draw a photo") { Self.isPhoto(window.shell.rail.ownAvatarContent) }
             let first = try #require(Self.centre(ofPhoto: window.shell.rail.ownAvatarContent))
-            let accountItem = try #require(window.accountMenu().items.first { $0.image != nil }?.image)
-            let profileHead = try #require(window.profileMenu().items.first?.image)
+            // A menu item's picture arrives from the photo cache after the item is made, so the menus are kept open until
+            // both show a photo rather than the monogram drawn meanwhile (the account menu, made first, lost that race on
+            // a loaded Mac).
+            let accountMenu = window.accountMenu()
+            let profileMenu = window.profileMenu()
+            let shown = { () -> (account: NSImage?, profile: NSImage?) in
+                (accountMenu.items.first { $0.image != nil }?.image, profileMenu.items.first?.image)
+            }
+            try await app.settle("the menus' own pictures drawn") {
+                let images = shown()
+                return [images.account, images.profile].allSatisfy { image in
+                    image.flatMap { try? Self.centre(of: $0) }.map { !Self.near($0, monogram) } == true
+                }
+            }
+            let accountItem = try #require(shown().account)
+            let profileHead = try #require(shown().profile)
             let menus = (try Self.centre(of: accountItem), try Self.centre(of: profileHead))
             let secondPicture = try await scenario.server.upload(secondFile, contentType: "image/png", as: alice)
             try await scenario.server.setAvatar(secondPicture, of: alice)
