@@ -429,7 +429,7 @@ extension MainWindowController {
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 let typed = trimmed.hasPrefix("@") ? String(trimmed.dropFirst()) : trimmed
                 let parameters = MemberListParameters(room: room, rows: PageRows(clamping: Int.max), filter: MemberFilter(typed))
-                let people = try MemberListDefinition().read(parameters, in: snapshot).members
+                let people = try MemberListDefinition(own: account).read(parameters, in: snapshot).members
                 let eligible = people.lazy.filter { person in
                     guard person.membership == .join, person.id != account, (permissions.explicitUsers[person.id] ?? baseline) <= baseline,
                         case .edit = permissions.setting(.user(person.id), to: grant)

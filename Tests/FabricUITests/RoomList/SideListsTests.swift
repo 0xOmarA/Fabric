@@ -708,8 +708,8 @@ struct SideListsTests {
         let fullWindow = Self.window(for: fullList)
 
         // Act
-        lazyList.show(MemberListModel(room: lazy, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading()))
-        fullList.show(MemberListModel(room: full, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading()))
+        lazyList.show(MemberListModel(room: lazy, own: nil, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading()))
+        fullList.show(MemberListModel(room: full, own: nil, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading()))
         await frames.run { !lazyList.displayed.isEmpty && fullList.displayed.count == 3 && scheduler.state == .paused }
 
         // Assert
