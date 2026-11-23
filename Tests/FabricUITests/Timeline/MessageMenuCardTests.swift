@@ -335,7 +335,8 @@ struct MessageMenuCardTests {
     }
 
     /// A card taller than the window scrolls and says so: its visible list ends between two rows (no row shows in part),
-    /// the edge with more beyond it has its sign, and at the end of the list only the top edge has one.
+    /// the edge with more beyond it has its sign, and at the end of the list only the top edge has one, which also falls
+    /// between two rows.
     @Test func aScrollingCardEndsBetweenRowsAndShowsWhereMoreIs() throws {
         // Arrange
         let frame = NSRect(x: 0, y: 0, width: 620, height: 480)
@@ -358,6 +359,7 @@ struct MessageMenuCardTests {
         let atStart = card.view.scrollSigns
         _ = card.view.scrollRows(by: -10_000)
         let atEnd = card.view.scrollSigns
+        let heightsAtEnd = menu.items.indices.filter { !menu.items[$0].isSeparatorItem }.map { card.view.drawnFrame(ofItem: $0).height }
         card.close(.cancelled)
         window.close()
 
@@ -366,6 +368,8 @@ struct MessageMenuCardTests {
         #expect(heights.contains(0))
         #expect(!atStart.above && atStart.below)
         #expect(atEnd.above && !atEnd.below)
+        #expect(heightsAtEnd.allSatisfy { $0 == 0 || $0 == 28 }, "\(heightsAtEnd)")
+        #expect(heightsAtEnd.last == 28)
     }
 
     /// Inserting an item above a highlighted item keeps the same item at the pointer when it can still fit.

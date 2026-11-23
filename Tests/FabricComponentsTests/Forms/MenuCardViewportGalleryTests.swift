@@ -122,7 +122,8 @@ struct MenuCardViewportGalleryTests {
     }
 
     /// A card that cannot show all its rows ends its visible list between two rows, and its knob runs from the top of
-    /// the list to the bottom as it scrolls; a card that fits keeps its own height and has no knob.
+    /// the list to the bottom as it scrolls; a card that fits keeps its own height and has no knob; scrolled to its end,
+    /// a list whose overflow falls inside a row stops at that row's top, so the top edge falls between rows too.
     @Test func aScrollingCardEndsBetweenRowsAndHasAKnob() {
         // Arrange
         let bottoms: [CGFloat] = stride(from: 40, through: 600, by: 28).map { CGFloat($0) }
@@ -135,6 +136,9 @@ struct MenuCardViewportGalleryTests {
         let first = viewport.scrollerKnob(at: 0, width: 4, inset: 4)
         let last = viewport.scrollerKnob(at: viewport.offset(.greatestFiniteMagnitude), width: 4, inset: 4)
         let short = MenuCardViewport(bounds: CGRect(x: 0, y: 0, width: 300, height: 300), listHeight: 300, pinnedStart: nil)
+        let tops: [CGFloat] = stride(from: 12, through: 600, by: 28).map { CGFloat($0) }
+        let ending = MenuCardViewport(bounds: CGRect(x: 0, y: 0, width: 300, height: 404), listHeight: 620, pinnedStart: nil, rowTops: tops)
+        let furthest = ending.offset(.greatestFiniteMagnitude)
 
         // Assert
         #expect(snapped == 404)
@@ -144,5 +148,8 @@ struct MenuCardViewportGalleryTests {
         #expect(first?.minY == 4 && (last?.maxY ?? 0) == snapped - 4)
         #expect(viewport.hasMoreBelow(at: 0) && !viewport.hasMoreAbove(at: 0))
         #expect(short.scrollerKnob(at: 0, width: 4, inset: 4) == nil && !short.scrolls)
+        // The overflow is 216; the first row top past it is 12 + 28 × 8.
+        #expect(furthest == 236)
+        #expect(ending.hasMoreAbove(at: furthest) && !ending.hasMoreBelow(at: furthest))
     }
 }

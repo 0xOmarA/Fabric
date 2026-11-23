@@ -398,7 +398,7 @@ package final class MenuCardView: NSView {
     private var pinnedStart: CGFloat?
     /// The same viewport drives drawing, selection and accessibility.
     private var viewport: MenuCardViewport {
-        MenuCardViewport(bounds: bounds, listHeight: MenuCardLayout.height(of: rows), pinnedStart: pinnedStart)
+        MenuCardViewport(bounds: bounds, listHeight: MenuCardLayout.height(of: rows), pinnedStart: pinnedStart, rowTops: rows.map(\.frame.minY))
     }
 
     /// A card of `menu`.

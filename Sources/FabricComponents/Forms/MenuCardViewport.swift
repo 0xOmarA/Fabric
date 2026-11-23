@@ -11,12 +11,34 @@ nonisolated package struct MenuCardViewport {
     private let listHeight: CGFloat
     /// Where the pinned action's separator begins in the unscrolled list.
     private let pinnedStart: CGFloat?
+    /// The furthest scroll: the first row top at or past the overflow, so the list's top edge falls between two rows at
+    /// the end too; the overflow itself when no row tops were given.
+    private let end: CGFloat
 
     /// A viewport for the measured rows. A final action can pin together with its separator when the list overflows.
-    package init(bounds: CGRect, listHeight: CGFloat, pinnedStart: CGFloat?) {
+    /// `rowTops` are the unscrolled tops of the list's rows, which the furthest scroll lands on.
+    package init(bounds: CGRect, listHeight: CGFloat, pinnedStart: CGFloat?, rowTops: [CGFloat] = []) {
         self.bounds = bounds
         self.listHeight = listHeight
-        self.pinnedStart = listHeight > bounds.height ? pinnedStart : nil
+        let pinned = listHeight > bounds.height ? pinnedStart : nil
+        self.pinnedStart = pinned
+        let overflow = max(0, listHeight - bounds.height)
+        var end = overflow
+        if overflow > 0 {
+            var index = 0
+            var found = CGFloat.greatestFiniteMagnitude
+            while index < rowTops.count {
+                let top = rowTops[index]
+                if top >= overflow - 0.5, top < found, top < (pinned ?? listHeight) {
+                    found = top
+                }
+                index += 1
+            }
+            if found < CGFloat.greatestFiniteMagnitude {
+                end = found
+            }
+        }
+        self.end = end
     }
 
     /// The portion of the host below the toolbar, in the host's own coordinates.
@@ -117,7 +139,7 @@ nonisolated package struct MenuCardViewport {
     package func hasMoreAbove(at offset: CGFloat) -> Bool { scrolls && offset > 0.5 }
 
     /// Whether rows lie below the visible part of the list at `offset`.
-    package func hasMoreBelow(at offset: CGFloat) -> Bool { scrolls && offset < overflow - 0.5 }
+    package func hasMoreBelow(at offset: CGFloat) -> Bool { scrolls && offset < end - 0.5 }
 
     /// The scroller's knob at `offset`, `width` wide and `inset` in from the trailing edge: as long as the visible share of
     /// the list, placed at the offset's share of its travel; nil while the list does not scroll.
@@ -126,15 +148,15 @@ nonisolated package struct MenuCardViewport {
             return nil
         }
         let clip = listClip
-        let scrolled = clip.height + overflow
+        let scrolled = clip.height + end
         let length = max(24, (clip.height * clip.height / scrolled).rounded())
         let travel = max(clip.height - length - 2 * inset, 0)
-        let y = clip.minY + inset + travel * min(max(offset / overflow, 0), 1)
+        let y = clip.minY + inset + travel * min(max(offset / end, 0), 1)
         return CGRect(x: clip.maxX - inset - width, y: y, width: width, height: length)
     }
 
     /// Clamps the scroll offset to the span of the list.
-    package func offset(_ proposed: CGFloat) -> CGFloat { min(max(0, proposed), overflow) }
+    package func offset(_ proposed: CGFloat) -> CGFloat { min(max(0, proposed), end) }
 
     /// The least scroll that reveals the entire row selected by keyboard.
     package func offset(revealing row: CGRect, from current: CGFloat) -> CGFloat {
