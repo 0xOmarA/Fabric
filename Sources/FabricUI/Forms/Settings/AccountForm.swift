@@ -221,6 +221,20 @@ nonisolated package enum AccountFormCopy {
     package static let statusFailed = "Fabric couldn't change your status."
     /// Show when I'm online that could not be changed.
     package static let showOnlineFailed = "Fabric couldn't change whether people see you online."
+    /// Online status when whether people see the account online could not be read.
+    package static let presenceUnreadable = "Fabric couldn't read whether people see you online."
+    /// What VoiceOver reads before an email address of the card.
+    package static let emailKind = "Email"
+    /// What VoiceOver reads before a phone number of the card.
+    package static let phoneKind = "Phone"
+
+    /// What VoiceOver reads before an address of `kind`.
+    package static func spokenKind(_ kind: ContactKind) -> String {
+        switch kind {
+        case .email: emailKind
+        case .phone: phoneKind
+        }
+    }
     /// Share my time zone that could not be changed.
     package static let timeZoneFailed = "Fabric couldn't change whether people see your time zone."
     /// A change that needs a full account.
@@ -339,17 +353,26 @@ nonisolated package enum PasswordOffer: Sendable, Hashable {
 nonisolated package enum ContactsCard: Sendable, Hashable {
     /// The list is being read.
     case loading
-    /// The server's list.
-    case listed([String])
+    /// The server's list, with each address's kind where the server named one this build knows.
+    case listed([String], kinds: [String: ContactKind] = [:])
     /// The read failed; Try Again reads it again.
     case failed
 
     /// The card's rows.
     package var addresses: [String] {
-        if case .listed(let addresses) = self {
+        if case .listed(let addresses, _) = self {
             return addresses
         }
         return []
+    }
+
+    /// Whether `address` is an email address or a phone number, nil when the server named a medium this build does not
+    /// know: its row draws the kind's symbol and VoiceOver reads the kind (C-284).
+    package func kind(of address: String) -> ContactKind? {
+        if case .listed(_, let kinds) = self {
+            return kinds[address]
+        }
+        return nil
     }
 
     /// The card's one line in place of rows: the empty, loading or failed line.
@@ -389,6 +412,9 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     /// Whether the account's server has presence switched off: Online status holds one line saying so in place of its
     /// checkbox and Status field.
     package var presenceOff: Bool
+    /// Whether whether people see the account online could not be read from its store: Online status says so with Try
+    /// Again, in place of its checkbox and Status field, rather than leaving the section out (C-287).
+    package var presenceUnreadable: Bool
     /// Share my time zone, when the server offers `m.tz` (full accounts, v1.16 or later).
     package var shareTimeZone: Bool?
     /// The email and phone card, when the account may have addresses (full accounts); nil while absent.
@@ -434,10 +460,11 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
         failures: [AccountFormRow: AccountFormFailure] = [:], addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
         photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false, photo: MxcUri? = nil, photoUploading: Bool = false,
-        removesContacts: Bool = false, presenceOff: Bool = false, passwordLine: PasswordLine? = nil
+        removesContacts: Bool = false, presenceOff: Bool = false, presenceUnreadable: Bool = false, passwordLine: PasswordLine? = nil
     ) {
         self.passwordLine = passwordLine
         self.presenceOff = presenceOff
+        self.presenceUnreadable = presenceUnreadable
         self.photo = photo
         self.photoUploading = photoUploading
         self.removesContacts = removesContacts
@@ -485,6 +512,8 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case setStatus(String)
     /// Show when I'm online.
     case showOnline(Bool)
+    /// Online status's Try Again: whether people see the account online is read again.
+    case readPresence
     /// Share my time zone.
     case shareTimeZone(Bool)
     /// Change Password…: opens its sheet.
@@ -919,6 +948,11 @@ struct AccountInformationTab: View {
                 PrefsSection(AccountFormCopy.onlineStatus) {
                     PrefsStatusLine(AccountFormCopy.presenceOff(facts.server))
                 }
+            } else if facts.presenceUnreadable {
+                PrefsSectionDivider()
+                PrefsSection(AccountFormCopy.onlineStatus) {
+                    PrefsErrorLine(AccountFormCopy.presenceUnreadable, retry: { model.perform(.readPresence) })
+                }
             } else if let showOnline = facts.showOnline {
                 PrefsSectionDivider()
                 PrefsSection(AccountFormCopy.onlineStatus) {
@@ -959,7 +993,7 @@ struct AccountInformationTab: View {
                         removal: facts.removesContacts
                             ? PrefsRowRemoval(label: { L10n.contactRemoveLabel(address: $0) }, action: { model.perform(.removeContact($0)) }) : nil
                     ) { address in
-                        FindMeAddressRow(model: model, address: address, findMe: facts.findMe)
+                        FindMeAddressRow(model: model, address: address, kind: contacts.kind(of: address), findMe: facts.findMe)
                     }
                     .padding(.bottom, contacts == .failed ? 8 : 10)
                     if contacts == .failed {

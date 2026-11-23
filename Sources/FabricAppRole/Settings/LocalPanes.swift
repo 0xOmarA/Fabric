@@ -411,6 +411,17 @@ package final class SettingsAccountModels {
         return id.split(separator: ":", maxSplits: 1).last.map(String.init) ?? id
     }
 
+    /// Each listed address's kind, for the mediums this build knows.
+    private static func contactKinds(_ list: [AccountContact]) -> [String: ContactKind] {
+        list.reduce(into: [:]) { kinds, contact in
+            switch contact.medium {
+            case .email: kinds[contact.address] = .email
+            case .msisdn: kinds[contact.address] = .phone
+            case .unknown: break
+            }
+        }
+    }
+
     /// The form's facts from the account's settings.
     private func formFacts() -> AccountFormFacts {
         let settings = session.settings
@@ -438,7 +449,7 @@ package final class SettingsAccountModels {
             } else {
                 switch settings.contacts.contacts {
                 case .notLoaded: .loading
-                case .loaded(let list): .listed(list.map(\.address))
+                case .loaded(let list): .listed(list.map(\.address), kinds: Self.contactKinds(list))
                 case .failed: .failed
                 }
             }
@@ -456,6 +467,7 @@ package final class SettingsAccountModels {
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
             hasPhoto: photo.removable, photo: guest ? nil : Self.ownPhoto(settings.profile.profile), photoUploading: photoUploading,
             removesContacts: !guest && settings.contacts.changes == .native && settings.contacts.contactsStale == nil, presenceOff: presenceOff,
+            presenceUnreadable: settings.presence.showOnline == .unreadable,
             passwordLine: guest ? nil : passwordLine)
         facts.contactChanges = Self.contactChanges(settings.contacts.changes)
         if !guest, let stale = settings.contacts.contactsStale, facts.failures[.contacts] == nil {
@@ -786,6 +798,8 @@ package final class SettingsAccountModels {
             findMe.submit(code)
         case .closeFindMeSheet:
             findMe.cancel()
+        case .readPresence:
+            session.settings.presence.reread()
         case .readContacts:
             refreshForm()
             tasks.spawn { await settings.contacts.refresh() }

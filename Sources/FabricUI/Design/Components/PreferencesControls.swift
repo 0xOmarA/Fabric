@@ -31,6 +31,8 @@ struct PrefsChoiceButton: NSViewRepresentable {
     let title: String
     /// Whether the mark is on.
     let isOn: Bool
+    /// Whether the value is not known, so the checkbox shows the mixed state over `isOn`.
+    var isMixed = false
     /// The person pressed the mark.
     let press: () -> Void
 
@@ -44,7 +46,11 @@ struct PrefsChoiceButton: NSViewRepresentable {
 
     /// Updates the native button from the current binding and environment.
     func updateNSView(_ button: PrefsChoiceMarkButton, context: Context) {
-        button.show(isOn: isOn, label: title, contrast: context.environment.fabricContrast)
+        if isMixed {
+            button.showMixed(label: title, contrast: context.environment.fabricContrast)
+        } else {
+            button.show(isOn: isOn, label: title, contrast: context.environment.fabricContrast)
+        }
         button.isEnabled = context.environment.isEnabled
         context.coordinator.press = press
     }
