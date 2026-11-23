@@ -222,7 +222,9 @@ struct InviteAcceptTests {
         await open.scene.settle { open.window.pane.standingBar?.isHidden == true }
         let composer = open.window.pane.composer?.textView
         let acceptedFocus = composer != nil && window.firstResponder === composer
-        let acceptedResponder = window.firstResponder.map { "\(type(of: $0))" } ?? "nil"
+        let acceptedResponder = (window.firstResponder.map { "\(type(of: $0))" } ?? "nil")
+            + "; composer \(composer == nil ? "missing" : composer!.isHiddenOrHasHiddenAncestor ? "hidden" : "drawn")"
+            + ", pane standing \(open.window.pane.standing)"
         let acceptedSearch = open.window.searchField.focused || !open.window.searchField.driver.panel.isHidden
         await open.close()
 
