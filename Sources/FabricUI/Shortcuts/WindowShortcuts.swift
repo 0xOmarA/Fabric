@@ -204,6 +204,11 @@ nonisolated package enum WindowShortcuts {
         "window.peopleFilter", title: .key(.menuPeopleFilter), keys: [MenuKeyEquivalent("k", [.command, .shift]), MenuKeyEquivalent("8", [.command, .control])], slackRows: [30],
         action: .fabric(.showPeople, tag: 0), trace: .feature("Direct messages, New Message"))
 
+    /// Opens the grouped unread messages.
+    package static let allUnreads = ShortcutCommand(
+        "window.allUnreads", title: .key(.menuAllUnreads), keys: [],
+        action: .fabric(.showAllUnreads, tag: 0), trace: .feature("Mark as Unread"))
+
     /// menuMentionsFilter command.
     package static let mentionsFilter = ShortcutCommand(
         "window.mentionsFilter", title: .key(.menuMentionsFilter), keys: [MenuKeyEquivalent("m", [.command, .shift]), MenuKeyEquivalent("9", [.command, .control])], slackRows: [31],
@@ -389,6 +394,11 @@ nonisolated package enum WindowShortcuts {
         "window.declineCall", title: .key(.menuDeclineCall), keys: [],
         action: .fabric(.declineCall, tag: 0), trace: .feature("Calls (voice and video)"))
 
+    /// Opens the keyboard shortcut settings.
+    package static let keyboardShortcuts = ShortcutCommand(
+        "window.keyboardShortcuts", title: .key(.menuKeyboardShortcuts), keys: [],
+        action: .fabric(.showKeyboardShortcuts, tag: 0), trace: .windowAndNavigation)
+
     /// menuFabricHelp command.
     package static let fabricHelp = ShortcutCommand(
         "window.fabricHelp", title: .key(.menuFabricHelp),
@@ -436,11 +446,11 @@ nonisolated package enum WindowShortcuts {
         showSpelling, checkDocument, checkSpellingWhileTyping,
         checkGrammar, correctSpelling, showSubstitutions, smartCopyPaste, smartQuotes, smartDashes, smartLinks, textReplacement,
         startSpeaking, stopSpeaking, emojiAndSymbols, showSidebar, showDetails, messagesScope, unreadFilter, peopleFilter,
-        mentionsFilter, threads, showJoinsAndLeaves, bigger, smaller, actualSize, enterFullScreen, replyEllipsis,
+        mentionsFilter, allUnreads, threads, showJoinsAndLeaves, bigger, smaller, actualSize, enterFullScreen, replyEllipsis,
         replyInThreadEllipsis, tapback, markAsRead, hideAlerts, pin, moveToLowPriority, copyConversationLink,
         startVideoCall, startVoiceCall, shareMyScreen, nextConversation, previousConversation, nextUnread, previousUnread,
         firstUnpinned, jumpToLatest, jumpToDate, back, forward, verify, leaveConversation, forgetConversation,
-        removeFromList, minimize, zoom, fabricWindow, callWindow, answerCall, declineCall, fabricHelp, exportLogs, reportProblem,
+        removeFromList, minimize, zoom, fabricWindow, callWindow, answerCall, declineCall, fabricHelp, keyboardShortcuts, exportLogs, reportProblem,
         contactServerSupport, bringAllToFront
     ] + SpaceSlot.allCases.map(space) + PinnedShortcut.allCases.map(pinned)
 }

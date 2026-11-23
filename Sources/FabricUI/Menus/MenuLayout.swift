@@ -118,7 +118,7 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.unreadFilter.menuItem),
             .item(WindowShortcuts.peopleFilter.menuItem),
             .item(WindowShortcuts.mentionsFilter.menuItem),
-            .item(.fabric(.menuAllUnreads, .showAllUnreads, nil, trace: .feature("Mark as Unread"))),
+            .item(WindowShortcuts.allUnreads.menuItem),
             .accounts,
             .separator,
             .item(WindowShortcuts.threads.menuItem),
@@ -158,10 +158,6 @@ nonisolated package enum MenuLayout {
                 WindowShortcuts.nextUnread.menuItem),
             .item(
                 WindowShortcuts.previousUnread.menuItem),
-        ] + PinnedShortcut.allCases.map { pin in
-            .item(WindowShortcuts.pinned(pin).menuItem)
-        } + [
-            .item(WindowShortcuts.firstUnpinned.menuItem),
             .submenu(favourites),
             .separator,
             .item(WindowShortcuts.jumpToLatest.menuItem),
@@ -181,12 +177,10 @@ nonisolated package enum MenuLayout {
     private static let favourites = MenuSpec(
         title: .menuGoToFavourite, role: .favourites,
         entries: PinnedShortcut.allCases.map { pin in
-            .item(MenuItemSpec(title: .pinned(pin), key: MenuKeyEquivalent(String(pin.rawValue), [.command]),
-                               action: .fabric(.goToPinned, tag: pin.rawValue), trace: .feature("Favourites and low priority")))
+            .item(WindowShortcuts.pinned(pin).menuItem)
         } + [
             .separator,
-            .item(.fabric(.menuFirstUnpinned, .goToFirstUnpinned, MenuKeyEquivalent("1", [.command, .option]),
-                          trace: .feature("Favourites and low priority"))),
+            .item(WindowShortcuts.firstUnpinned.menuItem),
         ])
 
     /// Format.
@@ -226,7 +220,7 @@ nonisolated package enum MenuLayout {
         title: .menuHelp, role: .help,
         entries: [
             .item(WindowShortcuts.fabricHelp.menuItem),
-            .item(.fabric(.menuKeyboardShortcuts, .showKeyboardShortcuts, nil, trace: .windowAndNavigation)),
+            .item(WindowShortcuts.keyboardShortcuts.menuItem),
             .separator,
             .item(WindowShortcuts.exportLogs.menuItem),
             .item(WindowShortcuts.reportProblem.menuItem),
