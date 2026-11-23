@@ -8,3 +8,4 @@ Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:count  # witne
 Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:childQuits  # opt-in: the gui suite's quit path, AppKit's real terminate: on the shared application, in a child process that never activates
 Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:offscreenWindow  # opt-in: the gui suite's quit path; the window lies off every display
 Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:attachSheet  # opt-in: the gui suite's quit path; AppKit attaches the sheets whose refusal is the subject
+Tests/FabricAppRoleTests/Window/NativeShortcutWindowGuiTests.swift:ownWindowActionChild  # opt-in: the gui suite's reassigned Hide and Minimize, AppKit's real menu actions in a child process that never activates; its window lies off every display

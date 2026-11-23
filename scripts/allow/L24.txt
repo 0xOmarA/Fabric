@@ -84,4 +84,5 @@ Tests/Platform/Support/Processes.swift:run  # opt-in: the platform suite's proce
 Tests/Platform/Support/Processes.swift:start  # opt-in: the platform suite's process starter
 Tests/Platform/Support/Skeleton.swift:measure  # opt-in: the platform suite measures the skeleton executable
 Tests/FabricAppRoleTests/Quit/QuitPathTests.swift:run  # real-process: AppKit's terminate: on the shared application object is the subject; each quit case runs in a process of its own so ⌘Q never ends the test runner
+Tests/FabricAppRoleTests/Window/NativeShortcutWindowGuiTests.swift:assignedWindowKeyChangesTheOffscreenChild  # real-process: AppKit's Hide and Minimize act on the application and its windows, so each case runs in a process of its own and never hides or minimizes the test runner
 Sources/FabricTestHarness/Support/StoreToolRead.swift:output  # oracle: the system's sqlite3 reads the rows the hosts wrote, waiting for the store's lock
