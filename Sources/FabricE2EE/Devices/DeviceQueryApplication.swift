@@ -94,14 +94,14 @@ package enum DeviceQueryApplication {
             // The user and device are named so the account's own exported log tells which device gets no keys and why;
             // a device's keys carry no message content.
             Log.crypto.notice(
-                "device \(LoggedIdentifier.device(id.rawValue), privacy: .public) of \(owner.user.rawValue, privacy: .public) gets no room keys: its keys don't check out (its listing does not decode, \(Self.decodingFailure(decoded), privacy: .public))"
+                "device \(id.rawValue, privacy: .public) of \(owner.user.rawValue, privacy: .public) gets no room keys: its listing does not decode (\(Self.decodingFailure(decoded), privacy: .public))"
             )
             return .refused(.malformed)
         }
         switch DeviceKeysValidation.validate(object, listedAs: owner.user, device: id) {
         case .failure(let rejection):
             Log.crypto.notice(
-                "device \(LoggedIdentifier.device(id.rawValue), privacy: .public) of \(owner.user.rawValue, privacy: .public) gets no room keys: its keys don't check out (\(rejection.words, privacy: .public); check \(rejection.name, privacy: .public))"
+                "device \(id.rawValue, privacy: .public) of \(owner.user.rawValue, privacy: .public) gets no room keys: its listing failed the check \(rejection.name, privacy: .public)"
             )
             return .refused(ListingRefusal(rejection))
         case .success(let device):
@@ -109,12 +109,12 @@ package enum DeviceQueryApplication {
             case .inserted, .unchanged, .relisted: return .stored
             case .replacedAfterDeletion:
                 Log.crypto.notice(
-                    "device \(LoggedIdentifier.device(id.rawValue), privacy: .public) of \(owner.user.rawValue, privacy: .public) was listed again with new keys after it was gone; it is a new device under the same ID"
+                    "device \(id.rawValue, privacy: .public) of \(owner.user.rawValue, privacy: .public) was listed again with new keys after it was gone; it is a new device under the same ID"
                 )
                 return .stored
             case .keysChanged:
                 Log.crypto.notice(
-                    "device \(LoggedIdentifier.device(id.rawValue), privacy: .public) of \(owner.user.rawValue, privacy: .public) gets no room keys: the server lists new keys for it while it is still listed (C64)"
+                    "device \(id.rawValue, privacy: .public) of \(owner.user.rawValue, privacy: .public) gets no room keys: the server lists new keys for it while it is still listed (C64)"
                 )
                 return .conflict
             }

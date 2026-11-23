@@ -14,7 +14,7 @@ import Testing
 /// imports it and fills the gap with its pagination controller.
 ///
 /// The runtime runs on one manual time source that nothing advances, over a homeserver that answers the `/messages`
-/// requests of an open timeline's page size (200, the fill's `visibleGap` demand) with one page reaching the room's
+/// requests of an open timeline's page size (50, the fill's `visibleGap` demand) with one page reaching the room's
 /// start and holds every other request unanswered: the ledger's own notification gap fill of the same gap asks for 100
 /// and waits, so only the history fill can place the page, and every wait is for a commit.
 @Suite(.serialized, .scratchDirectory)
@@ -34,7 +34,7 @@ struct FillHistoryRuntimeTests {
         // Arrange
         let time = ManualTimeSource()
         let history = try PagedHistory(room: try RoomId("!history:fabric.test"), owner: try UserId("@alice:fabric.test"))
-        let server = PagedHistoryServer(page: history.page, answeredLimit: 200)
+        let server = PagedHistoryServer(page: history.page, answeredLimit: 50)
         let unit = try await RuntimeUnit.make(role: role, time: time.timeSource, sender: server)
         server.forward(to: unit.server)
         let account = try await unit.signIn()

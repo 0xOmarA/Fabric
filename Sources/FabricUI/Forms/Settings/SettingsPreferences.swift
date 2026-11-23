@@ -1,5 +1,6 @@
 internal import AppKit
 package import FabricMedia
+package import FabricSearch
 internal import SwiftUI
 
 /// A capture permission as Settings › Calls reads it, without ever asking (E5).
@@ -40,6 +41,8 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Messages & Media › Typing › Correct spelling automatically: whether the message boxes correct and replace what was
     /// typed (`ComposerSpellingChoices.correctsAutomatically`).
     package var correctsSpelling: Bool
+    /// Advanced › Message search: which engine the app picks up at its next launch.
+    package var searchEngine: SearchEngineChoice
 
     /// Every row at its default.
     package static let standard = SettingsPreferenceValues(textScale: .standard, downloadLimit: AutomaticDownloadLimit.standardBytes, camera: nil)
@@ -47,13 +50,14 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Values of their parts, with optional settings at their shipped choices.
     package init(
         textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = ComposerSpellingChoices.standard.correctsAutomatically,
-        animatedImagePreference: AnimatedImagePreference = .system
+        searchEngine: SearchEngineChoice = .shipped, animatedImagePreference: AnimatedImagePreference = .system
     ) {
         self.textScale = textScale
         self.downloadLimit = downloadLimit
         self.camera = camera
         self.linkPreviews = linkPreviews
         self.correctsSpelling = correctsSpelling
+        self.searchEngine = searchEngine
         self.animatedImagePreference = animatedImagePreference
     }
 }
@@ -171,6 +175,8 @@ package final class SettingsLocalModel: Observable {
         case .cameraPrivacy:
             guard self.facts.camera == .notAllowed else { return nil }
             return { self.actions.openPrivacySettings(.camera) }
+        case .switchSearchEngine:
+            return { self.change { $0.searchEngine = $0.searchEngine == .searchFile ? .blindIndex : .searchFile } }
         }
     }
 
