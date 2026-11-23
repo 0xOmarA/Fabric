@@ -20,6 +20,8 @@ nonisolated package enum FormsCopy {
 
     /// The row's tone stays neutral while an unban waits for membership to change.
     package static let unbanPending = "Unbanning…"
+    /// The line of a blocked server whose unblock waits for the server (C-207).
+    package static let unblockPending = "Unblocking…"
     /// The Banned People footer while the next page waits.
     package static let moreBansPending = "Loading more…"
     /// The Banned People footer if its existing cursor could not be read.

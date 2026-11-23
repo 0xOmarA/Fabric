@@ -123,6 +123,18 @@ extension MainWindowController {
         _ = applyDirectoryCard(in: tab, room: room, session: session)
     }
 
+    /// Redraws the server ACL cards at once from the ACL last shown, retaining the other cards, so a change that has just
+    /// started shows before the reads come back.
+    func refreshACLCard(in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        guard let presentation = tab.adminActions as? RoomAdminCardsPresentation, let acl = details.shownACL else {
+            return
+        }
+        let actions = RoomAdminActions()
+        let cards = adminSectionCards(.acl(.read(.known(acl))), section: .acl, actions: actions, tab: tab, room: room, session: session)
+        presentation.show(.acl, cards: cards, actions: actions)
+        tab.appendix = presentation.cards
+    }
+
     /// Installs the current directory card in the shared appendix.
     private func applyDirectoryCard(in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> RoomAdminCardsPresentation {
         let presentation = (tab.adminActions as? RoomAdminCardsPresentation) ?? RoomAdminCardsPresentation()
