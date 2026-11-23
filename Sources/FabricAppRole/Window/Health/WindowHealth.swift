@@ -41,6 +41,8 @@ package final class WindowHealth {
     private var dismissedNotices: Set<EventId> = []
     /// Whether the card and the footer are in the window.
     private var installed = false
+    /// The window's resizes, which set how many notices the footer shows whole (`HealthLinesView.rowLimit`).
+    private var resizeObservation: NotificationObservation?
     /// The notices' re-reads, each on the main actor's next turn.
     private let tasks = ModelTasks()
     /// The locked state last applied to the shown session, with the reason its views show; none until applied.
@@ -76,6 +78,24 @@ package final class WindowHealth {
         refresh()
     }
 
+    /// Gives the footer its row limit for the list pane's height now and at every resize of the window; the pane runs
+    /// the height of the window's content below the toolbar, which the window knows before the split lays out.
+    private func followListHeight() {
+        guard let window, let host = window.window else {
+            return
+        }
+        let apply = { [weak self, weak host] in
+            guard let self, let height = host?.contentLayoutRect.height, height > 0 else {
+                return
+            }
+            self.footer.rowLimit = HealthLinesView.rowLimit(forListHeight: height)
+        }
+        apply()
+        resizeObservation = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: host, delivery: .duringPost) {
+            apply()
+        }
+    }
+
     /// Puts the card in the status slot and the footer under the list pane, once; the shown list follows the footer's
     /// height, so its "Unread mentions" capsule floats above the top line (3.4.8).
     private func install() {
@@ -85,6 +105,7 @@ package final class WindowHealth {
         installed = true
         window.slots.fill(.statusCard, with: cardController)
         window.split.listItem.addBottomAlignedAccessoryViewController(footerController)
+        followListHeight()
         footerController.heightFollower = { [weak self] height in
             guard let self, let session = self.session else {
                 return
