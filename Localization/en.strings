@@ -6647,6 +6647,9 @@
 /* The room preview sheet: VoiceOver's name for the list of recent messages shown before joining. */
 "roomPreviewRecentMessages" = "Recent messages";
 
+/* The room preview: the quiet line when the room's history was read and holds no messages yet. */
+"roomPreviewNoMessages" = "No messages yet";
+
 /* The space browser: a row's context menu item that takes the conversation out of the space. */
 "spaceRemoveFromSpace" = "Remove from Space";
 

@@ -217,8 +217,15 @@ package final class RoomPreviewPageController: NSViewController {
                 views.append(Self.spinner())
             case .peeked(let peek):
                 let messages = RoomPreviewText.messages(of: peek)
-                views.append(messageList(messages))
-                lines += messages.map(\.line)
+                if messages.isEmpty {
+                    // A read that found no messages says so, unlike a failed or gated one (C-101).
+                    let line = L10n.roomPreviewNoMessages()
+                    views.append(FormKit.label(line, font: FormKit.metaFont, ink: .metaText))
+                    lines.append(line)
+                } else {
+                    views.append(messageList(messages))
+                    lines += messages.map(\.line)
+                }
             case .notPeekable:
                 if let line = RoomPreviewText.contentLine(for: offer) {
                     views.append(FormKit.label(line, font: FormKit.metaFont, ink: .metaText))

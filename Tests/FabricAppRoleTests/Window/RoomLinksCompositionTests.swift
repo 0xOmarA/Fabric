@@ -252,9 +252,9 @@ struct RoomLinksCompositionTests {
         #expect(previewed)
     }
 
-    /// The room preview sheet the window shows, if any.
+    /// The room preview the window shows in its conversation card, if any.
     static func preview(in open: OpenWindow) -> RoomPreviewPageController? {
-        open.window.form?.window.contentViewController as? RoomPreviewPageController
+        open.window.roomPreviewPage
     }
 
     /// `matrix:u/…?action=chat` with nobody to reuse opens New Message with that person in "To:" as a draft: nothing is

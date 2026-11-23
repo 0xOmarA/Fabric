@@ -395,7 +395,7 @@ struct TimelineActionsTests {
         open.window.navigate(to: link)
         let restAfterOpening = await open.scene.rest()
         let joinsBeforeJoin = try await open.payloads(of: MembershipKind.self, count: Int.max, orOnceEnded: {})
-        let preview = open.window.form?.window.contentViewController as? RoomPreviewPageController
+        let preview = open.window.roomPreviewPage
 
         // Act
         preview?.actionButton.performClick(nil)

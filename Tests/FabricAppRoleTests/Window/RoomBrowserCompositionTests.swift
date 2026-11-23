@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
 import Testing
@@ -125,6 +126,35 @@ struct RoomBrowserCompositionTests {
         #expect(joins == 0)
     }
 
+    /// A world-readable room whose history holds no messages says "No messages yet" under its card, unlike a failed or
+    /// gated read (C-101), and offers its Join.
+    @Test func anEmptyReadableHistorySaysSo() async throws {
+        // Arrange
+        let open = try await Self.launch(readable: true)
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/rooms/" + Self.id + "/initialSync", status: 200,
+            body: #"{"room_id":"!directory:fabric.test","messages":{"chunk":[],"start":"s0","end":"s1"},"state":[]}"#)
+        open.window.perform(.joinRoom)
+        let directory = try #require(open.window.directoryPage)
+        let row = try await Self.firstResult(in: directory, open: open)
+
+        // Act
+        #expect(row.accessibilityPerformPress())
+        let preview = try #require(open.window.roomPreviewPage)
+        await Self.waitForOffer(in: preview, open: open)
+        await open.scene.settle {
+            if case .showing(let shown) = preview.model.state, case .peeked = shown.content { return true }
+            return false
+        }
+        open.window.window?.layoutIfNeeded()
+        let lines = preview.shownLines
+        await open.close()
+
+        // Assert
+        #expect(lines.contains(L10n.roomPreviewNoMessages()))
+        #expect(!lines.contains(L10n.roomPreviewMessagesUnavailable()))
+    }
+
     /// Only a recorded join replaces the preview and moves the keyboard.
     @Test func joinStaysInThePreviewUntilMembershipAndThenFocusesTheComposer() async throws {
         // Arrange
@@ -234,7 +264,7 @@ struct RoomBrowserCompositionTests {
     }
 
     /// An open account with two joined rooms and one public result.
-    private static func launch(rule: String = "public") async throws -> OpenWindow {
+    private static func launch(rule: String = "public", readable: Bool = false) async throws -> OpenWindow {
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
             try await scene.recordFacts(versions: ["v1.15"], of: account.key)
             scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.15"]}"#)
@@ -242,7 +272,7 @@ struct RoomBrowserCompositionTests {
         await open.waitUntilOwned()
         await open.openRoom(open.rooms[0])
         let transport = open.scene.transport
-        let summary = #"{"room_id":"!directory:fabric.test","name":"Directory Room","num_joined_members":3,"world_readable":false,"guest_can_join":false,"join_rule":"\#(rule)","room_version":"10"}"#
+        let summary = #"{"room_id":"!directory:fabric.test","name":"Directory Room","num_joined_members":3,"world_readable":\#(readable),"guest_can_join":false,"join_rule":"\#(rule)","room_version":"10"}"#
         transport.answer(.get, listingPath, status: 200, body: #"{"chunk":[\#(summary)]}"#)
         transport.answer(.get, summaryPath, status: 200, body: summary)
         transport.answer(.get, unstablePath, status: 200, body: summary)
