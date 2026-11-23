@@ -118,7 +118,7 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.unreadFilter.menuItem),
             .item(WindowShortcuts.peopleFilter.menuItem),
             .item(WindowShortcuts.mentionsFilter.menuItem),
-            .item(WindowShortcuts.allUnreads.menuItem),
+            .item(NavigationShortcuts.allUnreads.menuItem),
             .accounts,
             .separator,
             .item(WindowShortcuts.threads.menuItem),
@@ -176,9 +176,7 @@ nonisolated package enum MenuLayout {
     /// The live Favourites section, with the first conversation after it as the final choice.
     private static let favourites = MenuSpec(
         title: .menuGoToFavourite, role: .favourites,
-        entries: PinnedShortcut.allCases.map { pin in
-            .item(WindowShortcuts.pinned(pin).menuItem)
-        } + [
+        entries: PinnedShortcut.allCases.map { .item(WindowShortcuts.pinned($0).menuItem) } + [
             .separator,
             .item(WindowShortcuts.firstUnpinned.menuItem),
         ])
@@ -220,7 +218,7 @@ nonisolated package enum MenuLayout {
         title: .menuHelp, role: .help,
         entries: [
             .item(WindowShortcuts.fabricHelp.menuItem),
-            .item(WindowShortcuts.keyboardShortcuts.menuItem),
+            .item(WindowShortcuts.keyboardShortcutsMenuAlias),
             .separator,
             .item(WindowShortcuts.exportLogs.menuItem),
             .item(WindowShortcuts.reportProblem.menuItem),

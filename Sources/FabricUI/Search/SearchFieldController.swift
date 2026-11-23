@@ -159,10 +159,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             })
         }
         for (command, chip) in SearchCallFileShortcuts.searchChips {
-            dispatcher.register(command, isInScope: inField, isEnabled: { [weak self] in
-                guard let panel = self?.driver.panel, !panel.isHidden else { return false }
-                return panel.content.chips.contains(chip)
-            }, perform: { [weak self] in self?.driver.act(onChip: chip) })
+            dispatcher.register(command, isInScope: inField,
+                                isEnabled: { [weak self] in self?.driver.canApplyShortcutFilter(chip) == true },
+                                perform: { [weak self] in self?.driver.applyShortcutFilter(chip) })
         }
     }
 

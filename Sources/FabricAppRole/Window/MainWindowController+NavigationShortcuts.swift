@@ -140,16 +140,14 @@ extension MainWindowController {
         return presence.offered && presence.isKnown
     }
 
-    /// Opens the unread filter on the account's full Home list, with the list ready for keyboard navigation.
+    /// Shows the grouped Unreads view and keeps it open on repeated presses.
     private func openAllUnreads() {
-        guard let session else { return }
+        guard let session, !session.listView.showsUnreads else { return }
         closeSearch()
-        session.chooseScope(.all)
-        session.list.setFilter(SidebarFilter(unread: true))
         if split.listItem.isCollapsed {
             split.toggleListPane()
         }
-        focus.focus(.roomList)
+        toggleUnreadsView()
     }
 
     /// Distinct signed-in accounts take precedence as workspaces. A single account uses its top-level spaces.

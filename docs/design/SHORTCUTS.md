@@ -332,6 +332,7 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 | `message.cancelUpload` | message | Unassigned |
 | `message.closeThread` | thread | ← |
 | `message.contactAdministrator` | message | Unassigned |
+| `message.contactServerSupport` | message | Unassigned |
 | `message.deleteUnsent` | message | Unassigned |
 | `message.dismissNotice` | message | Unassigned |
 | `message.endPoll` | message | Unassigned |
@@ -371,6 +372,7 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 | `message.list.thirdReaction` | message | Unassigned |
 | `message.loadMissing` | message | Unassigned |
 | `message.markUnread` | window | Unassigned |
+| `message.markUnreadFromHere` | message | Unassigned |
 | `message.open` | message | Unassigned |
 | `message.openEncryptionSettings` | message | Unassigned |
 | `message.openInMaps` | message | Unassigned |

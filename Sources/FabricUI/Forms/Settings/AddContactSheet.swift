@@ -54,7 +54,9 @@ struct AddContactSheet: View {
     /// Commands of the buttons on the current confirmation page.
     private func shortcutActions(_ state: ContactSheetState) -> [SheetShortcutAction] {
         let cancel = SheetShortcutAction(SearchCallFileShortcuts.cancelAddContact) { model.perform(.closeContactSheet) }
-        let resend = SheetShortcutAction(SearchCallFileShortcuts.resendContactCode) { model.perform(.resendContact) }
+        let resend = SheetShortcutAction(SearchCallFileShortcuts.resendContactCode, enabled: state.startResending != nil) {
+            model.perform(.resendContact)
+        }
         switch state {
         case .entering(let kind, _):
             return [cancel, SheetShortcutAction(SearchCallFileShortcuts.submitContactAddress, enabled: ready(kind)) {
@@ -65,7 +67,7 @@ struct AddContactSheet: View {
         case .resending:
             return [cancel]
         case .verifiedCode(_, _, _, let canRetry):
-            return canRetry ? [cancel, SheetShortcutAction(SearchCallFileShortcuts.finishContact) { model.perform(.finishContact) }] : [cancel]
+            return [cancel, SheetShortcutAction(SearchCallFileShortcuts.finishContact, enabled: canRetry) { model.perform(.finishContact) }]
         case .enterCode:
             let hasCode = !code.trimmingCharacters(in: .whitespaces).isEmpty
             return [cancel, resend, SheetShortcutAction(SearchCallFileShortcuts.submitContactCode, enabled: hasCode) {

@@ -70,8 +70,7 @@ struct MainMenuTests {
                 "Previous Conversation",
                 "Next Unread",
                 "Previous Unread",
-            ] + (1...9).map { "Go to Pinned \($0)" } + [
-                "First Unpinned", "Go to Favourite",
+                "Go to Favourite",
                 "Jump to Latest",
                 "Jump to First Unread",
                 "Jump to Date…", "Back",
@@ -105,7 +104,7 @@ struct MainMenuTests {
         let scoped = Set(ShortcutRegistry.registered.map(\.id))
         var seen: Set<String> = []
         return menu.items.flatMap { item -> [String] in
-            guard !item.isSeparatorItem else { return [] }
+            guard !item.isSeparatorItem, item.identifier != FabricMenuBar.accountsIdentifier else { return [] }
             if let id = item.representedObject as? String, scoped.contains(id) || !seen.insert(id).inserted {
                 return []
             }
@@ -117,7 +116,10 @@ struct MainMenuTests {
     /// The grouped favourite commands retain their key equivalents and occupy one parent item.
     @Test func favouriteShortcutsAreGrouped() throws {
         // Arrange
-        let bar = MainMenuBuilder.build()
+        let bindings = ShortcutBindings()
+        let firstPinned = WindowShortcuts.pinned(try #require(PinnedShortcut(rawValue: 1)))
+        let custom = MenuKeyEquivalent("j", [.command, .option, .control])
+        let bar = MainMenuBuilder.build(bindings: bindings)
         let conversation = try #require(bar.menu(.conversation))
 
         // Act
@@ -125,11 +127,13 @@ struct MainMenuTests {
         let submenu = try #require(holder.submenu)
         let favourites = submenu.items.filter { $0.action == FabricMenuAction.goToPinned.selector }
         let after = submenu.items.first { $0.action == FabricMenuAction.goToFirstUnpinned.selector }
+        let assigned = bindings.set([custom], for: firstPinned)
 
         // Assert
-        #expect(favourites.map(\.keyEquivalent) == (1...9).map(String.init))
-        #expect(favourites.allSatisfy { $0.keyEquivalentModifierMask == .command })
-        #expect(after?.keyEquivalentModifierMask == [.command, .option])
+        #expect(favourites.count == PinnedShortcut.allCases.count)
+        #expect(assigned == .available && favourites.first.flatMap { MenuKeyEquivalent(of: $0) } == custom)
+        #expect(favourites.dropFirst().allSatisfy { MenuKeyEquivalent(of: $0) == nil })
+        #expect(after.flatMap { MenuKeyEquivalent(of: $0) } == nil)
         #expect(!conversation.items.contains { $0.action == FabricMenuAction.goToPinned.selector })
     }
 

@@ -191,9 +191,15 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("settings.devices.skipOld", title: .shortcutSkipOldSession, keys: [], scope: .settings, menu: .view), .skipOld),
         (ShortcutCommand("settings.devices.retry", title: .shortcutRetrySessions, keys: [], scope: .settings, menu: .view), .retry),
         (ShortcutCommand("settings.devices.stopSignOut", title: .shortcutStopSessionSignOut, keys: [], scope: .settings, menu: .view), .stopSignOut),
-        (ShortcutCommand("settings.devices.cancelSignOut", title: .shortcutCancelSessionSignOut, keys: [], scope: .settings, menu: .view), .cancelSignOut),
-        (ShortcutCommand("settings.devices.confirmSignOut", title: .shortcutConfirmSessionSignOut, keys: [], scope: .settings, menu: .view), .confirmSignOut),
     ]
+
+    /// Cancels the open device sign-out question.
+    package static let cancelDeviceSignOut = ShortcutCommand(
+        "settings.devices.cancelSignOut", title: .shortcutCancelSessionSignOut, keys: [], scope: .settings, menu: .view)
+
+    /// Confirms the open device sign-out question.
+    package static let confirmDeviceSignOut = ShortcutCommand(
+        "settings.devices.confirmSignOut", title: .shortcutConfirmSessionSignOut, keys: [], scope: .settings, menu: .view)
 
     /// Controls offered by the current Account Information form.
     package static let accountSettingsActions: [(ShortcutCommand, AccountSettingsShortcut)] = [
@@ -271,9 +277,15 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("settings.storage.keepEncrypted", title: .shortcutKeepEncryptedHistory, keys: [], scope: .settings, menu: .view), .storage, .keepEncryptedHistory),
         (ShortcutCommand("settings.storage.recoverDrafts", title: .shortcutRecoverKeptDrafts, keys: [], scope: .settings, menu: .view), .storage, .recoverKeptDrafts),
         (ShortcutCommand("settings.storage.removeFile", title: .shortcutRemoveDamagedFile, keys: [], scope: .settings, menu: .view), .storage, .removeDamagedFile),
-        (ShortcutCommand("settings.storage.cancelRemoval", title: .shortcutCancelDamagedRemoval, keys: [], scope: .settings, menu: .view), .storage, .cancelRemoval),
-        (ShortcutCommand("settings.storage.confirmRemoval", title: .shortcutConfirmDamagedRemoval, keys: [], scope: .settings, menu: .view), .storage, .confirmRemoval),
     ]
+
+    /// Cancels the open damaged-file removal question.
+    package static let cancelDamagedRemoval = ShortcutCommand(
+        "settings.storage.cancelRemoval", title: .shortcutCancelDamagedRemoval, keys: [], scope: .settings, menu: .view)
+
+    /// Confirms the open damaged-file removal question.
+    package static let confirmDamagedRemoval = ShortcutCommand(
+        "settings.storage.confirmRemoval", title: .shortcutConfirmDamagedRemoval, keys: [], scope: .settings, menu: .view)
 
     /// Commands offered by the account setup or authentication page's current controls.
     static let setupCommands: [ShortcutCommand] = [
@@ -722,7 +734,7 @@ nonisolated package enum SearchCallFileShortcuts {
 
     /// The commands offered inside nested Settings dialogs.
     private static let settingsSheetCommands = [
-        submitPassword, cancelPassword, finishPassword, signOutOtherDevices, saveDeviceName, cancelDeviceRename,
+        submitPassword, cancelPassword, finishPassword, signOutOtherDevices, saveDeviceName, cancelDeviceRename, cancelDeviceSignOut, confirmDeviceSignOut,
         closeThemeReview, addReviewedTheme, confirmBlock, cancelBlock, continueRecoveryRepair,
         cancelRecoveryRepair, resetBackupWithKey, resetBackupWithoutKey, cancelBackupReset,
         saveProfilePhoto, cancelProfilePhoto, submitContactAddress, submitContactCode, finishContact, resendContactCode, cancelAddContact,
@@ -731,7 +743,7 @@ nonisolated package enum SearchCallFileShortcuts {
         allowAppRequest, denyAppRequest, closeDeparture, confirmSignOutAll, confirmDeactivation, toggleEraseOnDeparture,
         stopDeparture, cancelDepartureRequest, closeGuestUpgrade, submitGuestUpgrade, createAccountAfterUpgrade,
         cancelSecurityInput, setUpRecoveryKey, changeRecoveryKey, submitRecoveryKey, chooseKeyExportFile, chooseKeyImportFile,
-        exportMessageKeys, importMessageKeys, chooseRandomRecovery, chooseRecoveryPassphrase,
+        exportMessageKeys, importMessageKeys, chooseRandomRecovery, chooseRecoveryPassphrase, cancelDamagedRemoval, confirmDamagedRemoval,
     ]
 
     /// Commands declared in this scope for the common registry.
@@ -771,10 +783,6 @@ nonisolated package enum SessionSettingsShortcut: Sendable {
     case retry
     /// Stops an ongoing sign-out that the pane says is still waiting.
     case stopSignOut
-    /// Cancels the sign-out confirmation.
-    case cancelSignOut
-    /// Accepts the sign-out confirmation.
-    case confirmSignOut
 }
 
 /// Utilities offered by the visible Settings pane.
@@ -801,10 +809,6 @@ nonisolated package enum SettingsUtilityShortcut: Sendable {
     case recoverKeptDrafts
     /// Offers to remove the focused damaged file or the sole file shown.
     case removeDamagedFile
-    /// Cancels the outstanding removal confirmation.
-    case cancelRemoval
-    /// Confirms the outstanding removal confirmation.
-    case confirmRemoval
 }
 
 extension ShortcutBindings {

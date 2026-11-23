@@ -375,10 +375,6 @@ package final class MediaViewer {
             dispatcher.register(command, isInScope: inViewer, isEnabled: { [weak self] in self?.canMove(change) == true },
                                 perform: { [weak self] in self?.move(change) })
         }
-        dispatcher.register(NavigationShortcuts.nextSection, isInScope: inViewer, isEnabled: inViewer,
-                            perform: { [weak self] in self?.moveFocus(.forward) })
-        dispatcher.register(NavigationShortcuts.previousSection, isInScope: inViewer, isEnabled: inViewer,
-                            perform: { [weak self] in self?.moveFocus(.backward) })
         dispatcher.register(SearchCallFileShortcuts.videoPlayPause, isInScope: inViewer, isEnabled: { [weak self] in self?.video != nil },
                             perform: { [weak self] in self?.togglePlayback() })
         dispatcher.register(SearchCallFileShortcuts.showMediaInConversation, isInScope: inViewer,
@@ -428,18 +424,22 @@ package final class MediaViewer {
     /// Takes the viewer's current keys before the content beneath it can act on them.
     package func key(_ event: NSEvent) -> Bool {
         guard event.type == .keyDown else { return false }
-        if let direction = ShellWindow.tabDirection(of: event) {
+        let editing = ShortcutBindings.shared
+        let region: FocusDirection? = if editing.keys(for: NavigationShortcuts.nextSection).contains(where: { $0.matches(event) }) {
+            .forward
+        } else if editing.keys(for: NavigationShortcuts.previousSection).contains(where: { $0.matches(event) }) {
+            .backward
+        } else {
+            nil
+        }
+        if let direction = ShellWindow.tabDirection(of: event) ?? region {
             moveFocus(direction)
             return true
         }
-        if event.charactersIgnoringModifiers == " ", MenuModifiers(event.modifierFlags).isEmpty,
-            let button = window?.firstResponder as? NSButton, button.isDescendant(of: view) {
-            return false
-        }
+        if focusedButtonTakesSpace(event) { return false }
         if shortcuts.handle(event, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false) == .handled {
             return true
         }
-        let editing = ShortcutBindings.shared
         let windowCommands: [(ShortcutCommand, MediaViewerCommand)] = [
             (WindowShortcuts.closeWindow, .close), (WindowShortcuts.bigger, .zoomIn),
             (WindowShortcuts.smaller, .zoomOut), (WindowShortcuts.actualSize, .actualSize),
@@ -453,6 +453,13 @@ package final class MediaViewer {
         if !MenuModifiers(event.modifierFlags).isEmpty { return false }
         let characters = event.charactersIgnoringModifiers
         return characters != "\t" && characters != "\u{19}"
+    }
+
+    /// Leaves an unmodified Space to the viewer button holding native keyboard focus.
+    func focusedButtonTakesSpace(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, MenuModifiers(event.modifierFlags).isEmpty,
+              event.charactersIgnoringModifiers == " ", let button = window?.firstResponder as? NSButton else { return false }
+        return button.isDescendant(of: view)
     }
 
     /// Keeps Tab and Shift-Tab within the visible and enabled viewer controls.
@@ -824,7 +831,7 @@ package final class MediaViewer {
     /// The native menu presented over the current picture.
     private weak var trackedMenu: NSMenu?
 
-    /// A shortcut acts on the load that is current at the key press.
+    /// Uses the More menu's guard for a shortcut on the picture currently shown.
     private func chooseCurrentFromMore(_ action: MediaViewerAction) {
         chooseFromMore(action, event: sequence.current.id, generation: generation)
     }

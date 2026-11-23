@@ -3,30 +3,29 @@ package import FabricComponents
 internal import FabricStrings
 internal import SwiftUI
 
-/// An AppKit button in the form that records the next combination once activated.
-struct ShortcutRecorder: NSViewRepresentable {
+/// Embeds the native button that records the next key after activation.
+struct ShortcutRecorder: View {
     /// The current keys.
     let label: String
     /// Stable identity for the command's accessibility control.
     let commandID: String
-    /// The name used to distinguish record controls in VoiceOver.
+    /// The command name exposed with the current assignment.
     let commandName: String
     /// Applies the recorded candidate through Settings validation.
     let record: (MenuKeyEquivalent) -> Void
 
-    /// Creates an accessible native button.
-    func makeNSView(context: Context) -> ShortcutRecorderButton {
-        let button = ShortcutRecorderButton(frame: .zero)
-        let identifier = "fabric.shortcut." + commandID
-        button.identifier = NSUserInterfaceItemIdentifier(identifier)
-        button.setAccessibilityElement(true)
-        button.setAccessibilityIdentifier(identifier)
-        return button
-    }
-
-    /// Refreshes the visible label and handler.
-    func updateNSView(_ view: ShortcutRecorderButton, context: Context) {
-        view.setAssignment(label, commandName: commandName, record: record)
+    /// Keeps the native recorder in place when Settings updates its assignment.
+    var body: some View {
+        NativeFormControl<ShortcutRecorderButton>(make: {
+            let button = ShortcutRecorderButton(frame: .zero)
+            let identifier = "fabric.shortcut." + commandID
+            button.identifier = NSUserInterfaceItemIdentifier(identifier)
+            button.setAccessibilityElement(true)
+            button.setAccessibilityIdentifier(identifier)
+            return button
+        }, update: { view in
+            view.setAssignment(label, commandName: commandName, record: record)
+        })
     }
 }
 
