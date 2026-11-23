@@ -1358,8 +1358,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             NotificationObservation(center: .default, names: [NSWindow.didBecomeKeyNotification], object: window, delivery: .duringPost) { [weak self] in
                 self?.keyState = .key
             },
-            NotificationObservation(center: .default, names: [NSWindow.didResignKeyNotification], object: window, delivery: .duringPost) { [weak self] in
-                self?.keyState = .notKey
+            NotificationObservation(center: .default, names: [NSWindow.didResignKeyNotification], object: window, delivery: .duringPost) {
+                [weak self, weak window] in
+                // Read where the window stands, as on screen changes: a suite copy that never becomes active reads as
+                // key, so a sheet that took the key status while another app had the front cannot leave Send refused.
+                guard let self else { return }
+                self.keyState = window.flatMap { self.readKeyState($0) } ?? .notKey
             },
         ]
     }

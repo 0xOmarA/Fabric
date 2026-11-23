@@ -106,6 +106,41 @@ struct ComposerSurfaceWorkTests {
         #expect(surface.sendButton.isTinted && !surface.returnHint.isHidden)
     }
 
+    /// Gate 59 (2026-11-23): in a never-active test copy (whose window reads as key), a sheet took the key status and
+    /// ended without the window becoming key again, and the composer was left refusing Send for good. After a sheet
+    /// opens and closes over such a window (AppKit's sheet and key notifications, as the window posts them, with no
+    /// window server), the composer still sends; a window that reads as not key still does not.
+    @Test func aNeverActiveWindowStillSendsAfterASheetOpensAndCloses() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let window = ComposerSurfaceBehaviourTests.window()
+        fixture.controller.window = window
+        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference())
+        surface.frame = CGRect(x: 0, y: 0, width: 900, height: 100)
+        let screen = KeyStateBox()
+        screen.state = .key
+        surface.readKeyState = { _ in screen.state }
+        surface.bind(fixture.controller)
+        fixture.type("hello")
+        ComposerSurfaceTests.lay(surface)
+
+        // Act
+        NotificationCenter.default.post(name: NSWindow.willBeginSheetNotification, object: window)
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        NotificationCenter.default.post(name: NSWindow.didEndSheetNotification, object: window)
+        ComposerSurfaceTests.lay(surface)
+        let neverActive = (sends: surface.sendability.sends, tinted: surface.sendButton.isTinted)
+        screen.state = .notKey
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        ComposerSurfaceTests.lay(surface)
+        let person = surface.sendability.sends
+        window.close()
+
+        // Assert
+        #expect(neverActive.sends && neverActive.tinted)
+        #expect(!person)
+    }
+
     /// A composer bound while its window is not yet on screen draws as a key window; when the window comes on screen
     /// without becoming key (an app opened in the background), Send loses its tint at once.
     @Test func sendFollowsTheKeyStateTheWindowComesOnScreenWith() {
