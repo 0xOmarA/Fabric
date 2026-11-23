@@ -177,6 +177,7 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
             try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
         }
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
+        await open.scene.settle { ServerACLCardsCompositionTests.card(L10n.roomAdminBlockedServersTitle(), in: tab) != nil }
         let before = open.scene.prompts.askedOn.count
         let parentsBefore = open.session.ui.sheetParents.count
 

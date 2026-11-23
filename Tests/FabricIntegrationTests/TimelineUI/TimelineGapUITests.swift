@@ -123,6 +123,32 @@ struct TimelineGapUITests {
         #expect(reader.harness.shownGaps == 0)
     }
 
+    /// The owner's report of 2026-11-22: scrolling up loaded so few messages that the next scroll loaded again at once. The
+    /// first sync gave the 60 newest of 1,000 messages, more than the window shows; the reader scrolls up six screens, a
+    /// screen at a time. The page asked for when the gap comes within reach holds enough that the rest is read from rows
+    /// already on the device: one request for six screens.
+    @Test func readingSixScreensUpAsksTheServerOnce() async throws {
+        // Arrange
+        let world = try await GapWorld.make(timelineLimit: 60)
+        try await world.bobSends(1_000, prefix: "history")
+        try await world.sync()
+        let reader = GapReader(world: world, holding: false)
+        defer { reader.close() }
+        await reader.open()
+        await reader.rest()
+        let atOpen = world.pageRequests
+
+        // Act
+        for _ in 0..<6 {
+            reader.harness.scrollUpOneScreen()
+            await reader.rest()
+        }
+
+        // Assert
+        #expect(atOpen == 0)
+        #expect(world.pageRequests == 1, "\(world.pageRequests) requests while reading six screens up; \(reader.harness.timeline.displayed.count) rows drawn in \(reader.harness.timeline.table.rowsHeight) points, a screen of \(reader.harness.clip?.bounds.height ?? 0); pages \(world.server.exchanges(matching: GapWorld.messages).map { $0.request.queryValue("limit") ?? "-" }); \(reader.probe)")
+    }
+
     /// Two gaps in a row (each sync gave the 12 newest events: the first sync's reach the room's creation and leave no
     /// gap above it, then one gap above each of the two later runs of 20 messages), all within reach of the screen,
     /// and nobody scrolls: they fill one after the other by themselves, one request at a time, and the conversation
@@ -151,6 +177,46 @@ struct TimelineGapUITests {
         #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages)
         #expect(reader.harness.shownGaps == 0)
         #expect(reader.harness.timeline.statistics.gapRequests <= 4)
+    }
+
+    /// The owner's report of 2026-11-22: "Load missing messages" sometimes did nothing. Two gaps are near the screen;
+    /// the server has not yet answered the page the window asked for by itself, and the reader presses the other gap's
+    /// button: that gap shows it is loading at once and its page is asked for, and once the server answers every message
+    /// shows in the server's order.
+    @Test func pressingAGapWhileAnotherLoadsAsksForIt() async throws {
+        // Arrange
+        let world = try await GapWorld.make(timelineLimit: 12)
+        try await world.bobSends(3, prefix: "first")
+        try await world.sync()
+        try await world.bobSends(20, prefix: "second")
+        try await world.sync()
+        try await world.bobSends(20, prefix: "third")
+        try await world.sync()
+        world.server.hold(GapWorld.messages)
+        let reader = GapReader(world: world, holding: false)
+        defer { reader.close() }
+        await reader.open()
+        await reader.harness.run { reader.harness.timeline.gapRequestsInFlight == 1 }
+        let timeline = reader.harness.timeline
+        let rows = timeline.displayed.indices.filter { reader.gapItem(at: $0) != nil }
+        let idle = try #require(rows.first { row in
+            reader.gapItem(at: row).map { timeline.historyActivity(of: $0.gap) == .idle } ?? false
+        })
+        let pressed = try #require(reader.gapItem(at: idle))
+        let messages = world.serverMessages
+
+        // Act
+        timeline.perform(.loadMissing, on: timeline.displayed[idle])
+        let activity = timeline.historyActivity(of: pressed.gap)
+        world.server.release(GapWorld.messages)
+        await reader.rest()
+        await reader.readUp()
+
+        // Assert
+        #expect(rows.count == 2)
+        #expect(activity == .loading(pressed.gap))
+        #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages)
+        #expect(reader.harness.shownGaps == 0)
     }
 
     /// The reader opens the conversation at the first of 40 messages they read before 80 more arrived and the sync gave
@@ -295,7 +361,9 @@ final class GapReader {
 
     /// Runs frames until nothing is under way: no history request of the view or the model loads, no report is held, the
     /// rows query has nothing to read and no frame is wanted. A held report is let go once the frame after its pages ran.
-    func rest() async {
+    /// Answers whether it got there within its 200 rounds.
+    @discardableResult
+    func rest() async -> Bool {
         for _ in 0..<200 {
             await harness.run { reports.held > 0 || atRest }
             await showStored()
@@ -304,9 +372,10 @@ final class GapReader {
                 continue
             }
             if atRest, reports.held == 0 {
-                return
+                return true
             }
         }
+        return false
     }
 
     /// Runs frames until the window shows what the store holds now: the model applied a read at the version of the newest
@@ -394,8 +463,8 @@ final class HeldReports: PaginationRequesting {
     private let inner: PaginationController
     /// Whether reports are held.
     private let holding: Bool
-    /// The held reports' continuations.
-    private let waiting = Mutex<[CheckedContinuation<Void, Never>]>([])
+    /// The held reports' continuations, and the waits for a report to be held.
+    private let waiting = Mutex(HeldState())
     /// Called on the main actor each time a report is held.
     private let onHold = Mutex<(@MainActor @Sendable () -> Void)?>(nil)
 
@@ -410,7 +479,14 @@ final class HeldReports: PaginationRequesting {
         let result = await inner.paginate(demand)
         if holding {
             await withCheckedContinuation { continuation in
-                waiting.withLock { $0.append(continuation) }
+                let woken = waiting.withLock { state in
+                    state.held.append(continuation)
+                    defer { state.untilHeld.removeAll() }
+                    return state.untilHeld
+                }
+                for wait in woken {
+                    wait.resume()
+                }
                 let wake = onHold.withLock { $0 }
                 Task { @MainActor in wake?() }
             }
@@ -430,17 +506,42 @@ final class HeldReports: PaginationRequesting {
 
     /// The reports held now.
     var held: Int {
-        waiting.withLock { $0.count }
+        waiting.withLock { $0.held.count }
+    }
+
+    /// Returns once a report is held: at once when one is, else when the next one is. It runs no frame, so a test can
+    /// wait for a request's pages to be stored and its end held while the window has not read them.
+    func untilHeld() async {
+        await withCheckedContinuation { continuation in
+            let now = waiting.withLock { state in
+                guard state.held.isEmpty else {
+                    return true
+                }
+                state.untilHeld.append(continuation)
+                return false
+            }
+            if now {
+                continuation.resume()
+            }
+        }
     }
 
     /// Lets every held report go.
     func releaseAll() {
-        let held = waiting.withLock { waiting in
-            defer { waiting.removeAll() }
-            return waiting
+        let held = waiting.withLock { state in
+            defer { state.held.removeAll() }
+            return state.held
         }
         for continuation in held {
             continuation.resume()
         }
     }
+}
+
+/// The reports `HeldReports` holds, and the waits for one to be held.
+private struct HeldState {
+    /// The held reports' continuations.
+    var held: [CheckedContinuation<Void, Never>] = []
+    /// The waits for a report to be held (`HeldReports.untilHeld()`).
+    var untilHeld: [CheckedContinuation<Void, Never>] = []
 }

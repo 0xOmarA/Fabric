@@ -1130,7 +1130,6 @@ extension MainWindowController: MenuBarFacts {
             session.chooseView(.home)
             followListScope()
             focus.focus(.roomList)
-            openFirstHomeIfNeeded(in: session)
             return
         }
         let action: FabricMenuAction =

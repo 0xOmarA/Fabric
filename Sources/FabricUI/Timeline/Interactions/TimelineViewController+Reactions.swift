@@ -19,6 +19,13 @@ extension TimelineViewController {
             reactions: header.reactions, times: model.formatter, avatars: environment.people?.source,
             wait: { try await clock.sleep(until: deadline) })
         _ = list.view
+        // A message out of view (its row not loaded, as VoiceOver's action or the menu can ask) comes into view first:
+        // the list springs from its reactions and fits beside them inside the window (C-415).
+        if let index = index(of: item.id), !scrollView.contentView.documentVisibleRect.intersects(table.rect(ofRow: index)) {
+            model.keepOpeningPosition()
+            table.scrollRowToVisible(index)
+            view.layoutSubtreeIfNeeded()
+        }
         showReactionsPopover(list, from: reactionsAnchor(of: item))
         let event = header.event
         tasks.spawn { [weak self, weak list] in

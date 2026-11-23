@@ -16,27 +16,41 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct WindowShellTests {
-    /// Without a saved selection, the first Home visit opens the most recently active joined conversation across sections.
-    @Test func firstHomeOpensTheNewestConversationEvenAfterFavourites() async throws {
+    /// A launch with no conversation saved as last open on this Mac opens none, and neither does Home chosen after it (the
+    /// lead's decision of 2026-11-23: Slack shows the conversation you last had open, never one picked by activity, and
+    /// the app never opens a conversation the person did not choose). Every unread conversation keeps its count and no
+    /// read receipt or read marker leaves. Fails if the launch or the first Home visit opens a conversation by itself,
+    /// as the newest-activity choice did: that clears the conversation's unread while the server still counts it and
+    /// can tell others it was read.
+    @Test func aLaunchWithUnreadConversationsOpensNoneAndSendsNoReceipt() async throws {
         // Arrange
-        let favourite = try RoomId("!room0:fabric.test")
+        let older = try RoomId("!room0:fabric.test")
         let newest = try RoomId("!room1:fabric.test")
-        let recent = SceneMessage.text("$recent-home:fabric.test", in: newest, body: "A newer conversation", at: 1_700_000_200_000)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: [recent]) { scene, account in
-            try await scene.syncRoomAccountData(favourite, type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.1}}}"#, in: account.key)
-        }
+        let unread = [
+            SceneMessage.text("$older-unread:fabric.test", in: older, body: "Are you there?", at: 1_700_000_200_000),
+            SceneMessage.text("$newest-unread:fabric.test", in: newest, body: "A newer conversation", at: 1_700_000_300_000),
+        ]
 
         // Act
-        await open.scene.settle { open.session.listModel.content.items.count == 2 }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: unread)
+        await open.scene.settle {
+            let items = open.session.listModel.content.items
+            return items.count == 2 && items.allSatisfy { $0.badge != .notCounted }
+        }
         await open.commandsSettled()
-        let opened = open.session.shownRoom
-        let selected = open.session.keptSelection
-        let firstListed = open.session.listModel.content.items.first?.id
+        open.window.perform(.home)
+        await open.commandsSettled()
+        _ = await open.scene.rest()
+        let shown = open.session.shownRoom
+        let badges = Dictionary(uniqueKeysWithValues: open.session.listModel.content.items.map { ($0.id, $0.badge) })
+        let receipts = open.scene.transport.paths.filter { $0.contains("/receipt/") || $0.contains("/read_markers") }
         await open.close()
 
         // Assert
-        #expect(firstListed == favourite)
-        #expect(opened == newest && selected == newest)
+        #expect(shown == nil)
+        #expect(badges[older].map { $0 != .none && $0 != .notCounted } == true, "\(badges)")
+        #expect(badges[newest].map { $0 != .none && $0 != .notCounted } == true, "\(badges)")
+        #expect(receipts.isEmpty, "\(receipts)")
     }
 
     /// The window has 3.3.1's chrome: full-size content under a transparent titlebar and a hidden title, the compact

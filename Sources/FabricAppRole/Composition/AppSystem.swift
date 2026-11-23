@@ -84,6 +84,9 @@ nonisolated package struct AppSystem: Sendable {
     package var historyFetch = HistoryFetchChoice.suiteDefault
     /// Where the search move reads the power: this Mac's in production; on battery, always, in a system a test builds.
     package var searchMovePower = SearchMovePowerReading.fixed(.battery)
+    /// Whether the connection is limited, for the history sync: the Mac's path monitor in a launched app, never limited in a
+    /// system a test builds.
+    package var historyNetwork: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork()
 
     /// Parts from their values with a census of their own over `time`'s activity; a process without a location source
     /// of its own has location unavailable.
@@ -165,11 +168,12 @@ nonisolated package struct AppSystem: Sendable {
             case .skipped: .skipped
             }
         let census = ResourceCensus(activity: time.activity)
+        let events = WorkspaceSystemEvents(sources: SystemEventSources.system.adding(options.systemEvents))
         var system = AppSystem(
             paths: paths, namespace: options.namespace, keychain: keychain,
             transport: systemTransport(appVersion: version, census: census, trust: options.trust),
             presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace),
-            systemEvents: WorkspaceSystemEvents(sources: SystemEventSources.system.adding(options.systemEvents)),
+            systemEvents: events,
             inputIdle: attention.inputIdle(observed: SystemInputIdle()),
             host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
             syncJitter: .random, location: options.location.source(time: time), census: census)
@@ -178,6 +182,7 @@ nonisolated package struct AppSystem: Sendable {
         system.search = MessageSearchEngines(choice: options.searchEngine, searchFile: SearchFileEngines(now: { mac.now().milliseconds }))
         system.historyFetch = options.historyFetch
         system.searchMovePower = .system
+        system.historyNetwork = events
         return system
     }
 

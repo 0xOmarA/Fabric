@@ -150,8 +150,8 @@ struct MentionsViewCapabilityTests {
     }
 
     /// A server without the notifications list (the listener answers it 404 `M_UNRECOGNIZED`): the Mentions list asks it
-    /// once and ends where it ends without it, "No Mentions" and no end line, no error. Bob's newer Lobby is the
-    /// conversation the first Home visit opens, so the archive's mention stays unread back.
+    /// once and ends where it ends without it, "No Mentions" and no end line, no error. The launch opens no
+    /// conversation, so the archive's mention stays unread back.
     @Test(arguments: HomeserverKind.allCases) func aServerWithoutTheNotificationsListEndsTheListAsBefore(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange

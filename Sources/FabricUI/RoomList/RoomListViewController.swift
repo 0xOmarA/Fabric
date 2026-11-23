@@ -264,7 +264,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         table.onRowSwipe = { [weak self] horizontal, vertical, phase, index in
             self?.trackSwipe(horizontal: horizontal, vertical: vertical, phase: phase, at: index) ?? false
         }
-        table.onOrdinaryScroll = { [weak self] in self?.swipe.close() }
+        table.onOrdinaryScroll = { [weak self] in self?.swipe.close("an ordinary scroll") }
         table.target = self
         table.action = #selector(rowClicked(_:))
         table.setAccessibilityLabel(L10n.roomListLabel())
@@ -1551,7 +1551,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func observeKeyState(of window: NSWindow?) {
         keyObservations = []
         guard let window else {
-            swipe.close()
+            swipe.close("the list left its window")
             return
         }
         keyObservations = [
@@ -1567,7 +1567,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The window became key or resigned it: the selected pill takes `listSelectedInactive` while the window is not
     /// key.
     package func windowKeyChanged(_ state: WindowKeyState) {
-        if state == .notKey { swipe.close() }
+        if state == .notKey { swipe.close("the window resigned key") }
         windowKey = state
         table.enumerateAvailableRowViews { view, _ in
             (view as? RoomListRowView)?.windowKey = state
@@ -1582,6 +1582,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func press(_ room: RoomId) -> Bool {
         guard row(of: room) != nil else {
             return false
+        }
+        // A row's own click (the first click into a window that was not key): its focus draws no keyboard ring.
+        if let type = NSApplication.shared.currentEvent?.type, Self.pointerEvents.contains(type) {
+            table.notePointerPress()
         }
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
@@ -1681,7 +1685,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Loads more rows when the viewport nears the end.
     private func scrolled() {
-        swipe.close()
+        swipe.close("the list scrolled")
         if footerHeight > 0, isViewLoaded { frameList() } else { placeLoadingRows() }
         hover.recompute(.scroll)
         updateMentionsCapsule()
@@ -1759,9 +1763,13 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         guard letsSwipe else { return false }
         return swipe.track(horizontal: horizontal, vertical: vertical, phase: phase, in: table, at: index,
                            actions: { swipeActions(forRow: $0, edge: $1) }, perform: { [weak self] kind, view in
+            // A press on an action the strip shows performs it in a window that is not key too, as Slack's does (the
+            // owner's report 6: a real click there did nothing, as `swipeActions(forRow:edge:)` offers no action
+            // outside the key window); only starting a swipe needs the key window.
             guard let self else { return }
             let index = table.row(for: view)
-            swipeActions(forRow: index, edge: kind.edge).first { $0.kind == kind }?.perform()
+            guard rows.indices.contains(index) else { return }
+            rowSwipes(rows[index]).first { $0.kind == kind }?.perform()
         })
     }
 
@@ -1907,12 +1915,18 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// A user's selection opens the room, saying whether the pointer or the keyboard chose it (which decides where
     /// keyboard focus goes, ES 1.8.7).
     package func tableViewSelectionDidChange(_ notification: Notification) {
-        swipe.close()
-        showKeyboardFocus()
+        swipe.close("the selection changed")
         let index = table.selectedRow
         guard case .idle = restoringSelection, rows.indices.contains(index), case .room(let item, let section) = rows[index] else {
+            showKeyboardFocus()
             return
         }
+        // A selection no key made (a click, the pointer's first click, an assistive app's choice) draws no keyboard
+        // ring until a key moves the cursor (C33).
+        if !table.isMovingKeyboardCursor {
+            table.notePointerPress()
+        }
+        showKeyboardFocus()
         selectedRoom = item.id
         selectedSection = section
         focus(nil)

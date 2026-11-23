@@ -432,7 +432,7 @@ struct SearchPageWindowTests {
     /// anywhere else chooses the result. The result is in a conversation the window does not show, whose member Alice is
     /// named there: only the page can teach its pill her name. Wait for the card's own layout, since prepared text
     /// arrives before AppKit places the row and its text view.
-    /// The first Home visit opens the newest conversation, the result's (A61); the window shows none instead.
+    /// The window shows no conversation.
     @Test func aResultDrawsItsMessageAsTheConversationDoes() async throws {
         // Arrange
         let room = try RoomId("!room1:fabric.test")

@@ -45,16 +45,78 @@ struct TimelineJumpUITests {
         await reader.harness.run { reader.harness.offset(ofEvent: first) != nil }
         await reader.showStored()
         let landed = reader.harness.offset(ofEvent: first)
-        await reader.rest()
+        let rested = await reader.rest()
         let after = reader.harness.offset(ofEvent: first)
         let height = reader.harness.clip?.bounds.height ?? 0
+        let shown = reader.harness.shownEvents
+        let window = "rested \(rested), \(shown.count) rows shown, first shown \(shown.first == first), \(String(describing: shown.first)) to \(String(describing: shown.last))"
 
         // Assert
         #expect(whileFetching == .loading)
         #expect(visibleWhileFetching)
         #expect(landed.map { $0 >= 0 && $0 < height } == true)
-        #expect(after.flatMap { after in landed.map { abs(after - $0) <= 1 } } == true, "landed at \(String(describing: landed)), then at \(String(describing: after))")
+        #expect(rested, "\(window)")
+        #expect(
+            after.flatMap { after in landed.map { abs(after - $0) <= 1 } } == true,
+            "landed at \(String(describing: landed)), then at \(String(describing: after)); \(window)")
         #expect(reader.harness.timeline.jumpStatus.status == .hidden)
+    }
+
+    /// The order a loaded Mac gave the I2 shape (2026-11-22): the window reads the history above the linked message and
+    /// the pages after it, and the request for those pages ends while the list still measures their rows, before the
+    /// frame that draws them; then the background history fetch joins the message's history to the room's. The message
+    /// stays where it landed and on screen: the list asks the window to move only from rows it has drawn. Asked from the
+    /// shorter rows drawn before, it moved the window onto the first row of the message's history, a place the join
+    /// removes, and the transcript went blank.
+    @Test func linkedMessageStaysWhenAPageEndsBeforeTheWindowsReadIsDrawn() async throws {
+        // Arrange
+        let world = try await GapWorld.make(timelineLimit: 20)
+        try await world.bobSends(300, prefix: "long")
+        try await world.sync()
+        let first = try #require(world.serverMessages.first)
+        let linked = try EventId(first)
+        let reader = GapReader(world: world, holding: true, anchor: .around(linked))
+        defer { reader.close() }
+        let harness = reader.harness
+        await harness.run { harness.offset(ofEvent: first) != nil }
+        await reader.showStored()
+        let landed = harness.offset(ofEvent: first)
+        await harness.run { reader.reports.held > 0 }
+        await harness.run {
+            guard case .loaded(let loaded) = harness.model.content, case .boundary = loaded.output.older else {
+                return false
+            }
+            return harness.model.queryTasks <= 1 && !harness.timeline.isPreparingRows && harness.scheduler.state == .paused
+        }
+        let readsBefore = harness.model.windowReads
+        let shownBefore = harness.timeline.displayed.count
+        reader.reports.releaseAll()
+        await reader.reports.untilHeld()
+        await harness.run { harness.model.windowReads > readsBefore }
+        let drawnBehindTheRead = harness.timeline.displayed.count == shownBefore && harness.model.rows.count > shownBefore
+
+        // Act
+        await withCheckedContinuation { (ended: CheckedContinuation<Void, Never>) in
+            harness.timeline.onHistoryRequestEnded = {
+                harness.timeline.onHistoryRequestEnded = {}
+                ended.resume()
+            }
+            reader.reports.releaseAll()
+        }
+        await reader.rest()
+        for _ in 0..<4 {
+            guard case .paged = await world.controller.paginate(.historyFetch(world.room)) else {
+                break
+            }
+        }
+        await reader.rest()
+        let after = harness.offset(ofEvent: first)
+
+        // Assert
+        #expect(drawnBehindTheRead)
+        #expect(landed.map { $0 >= 0 } == true)
+        #expect(after.flatMap { after in landed.map { abs(after - $0) <= 1 } } == true, "landed at \(String(describing: landed)), then at \(String(describing: after))")
+        #expect(harness.model.anchor == .around(linked))
     }
 
     /// The context of the linked message fails (a server error): the transcript says the message couldn't be loaded and
