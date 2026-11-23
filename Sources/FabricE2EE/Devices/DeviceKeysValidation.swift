@@ -102,19 +102,6 @@ package enum DeviceKeysRejection: Error, Sendable, Equatable {
     /// The received bytes have no canonical form (duplicate keys, repaired strings).
     case uncanonical
 
-    /// What is wrong, in words a person reading the account's own log understands.
-    package var words: String {
-        switch self {
-        case .userMismatch: "its listing names another user"
-        case .deviceMismatch: "its listing names another device (keys uploaded under another device ID)"
-        case .keysNotExactlyOnePair: "its own keys are missing from its listing"
-        case .invalidKey: "one of its keys is not a valid key"
-        case .unsigned: "its listing is not signed by its own key"
-        case .invalidSignature: "its own signature over its keys does not verify"
-        case .uncanonical: "its signed listing has no canonical form (repeated members or broken text)"
-        }
-    }
-
     /// The case name, for logs.
     package var name: String {
         switch self {
