@@ -473,10 +473,7 @@ struct InWindowMediaViewerTests {
         let stopped = !viewer.view.picture.imageView.animates && button.toolTip == L10n.mediaViewerPlay()
         button.performClick(nil)
         await time.advance(by: .milliseconds(200))
-        // The run's end is a task of the viewer, not of the clock's census: it lands on a later turn of the main actor.
-        for _ in 0..<100 where viewer.view.picture.imageView.animates {
-            await Task.yield()
-        }
+        await viewer.settled()
         let completed = !viewer.view.picture.imageView.animates && button.toolTip == L10n.mediaViewerPlay()
         let stayedPut = viewer.isShown && button.frame == originalFrame && viewer.view.picture.zoom == originalZoom
         viewer.close()

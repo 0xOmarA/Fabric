@@ -29,6 +29,9 @@ struct OwnPictureCapabilityTests {
     /// background after it answered the photo's write, so the test waits until the server serves Bob the member event
     /// with the second photo before the app looks again; a test that looked before missed it on a loaded Mac
     /// (2026-11-16: the app's parked long poll asked once at the write, found nothing new, and was never asked again).
+    /// A menu item's picture arrives from the photo cache after the item is made, so the test keeps both menus until
+    /// they show a photo rather than the monogram drawn meanwhile (the account menu, made first, lost that race on a
+    /// loaded Mac).
     @Test(arguments: HomeserverKind.allCases) func ownPictureSetElsewhereShowsOnTheRailAndInTheMenus(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -51,9 +54,6 @@ struct OwnPictureCapabilityTests {
             // Act
             try await app.settle("the rail's own avatar to draw a photo") { Self.isPhoto(window.shell.rail.ownAvatarContent) }
             let first = try #require(Self.centre(ofPhoto: window.shell.rail.ownAvatarContent))
-            // A menu item's picture arrives from the photo cache after the item is made, so the menus are kept open until
-            // both show a photo rather than the monogram drawn meanwhile (the account menu, made first, lost that race on
-            // a loaded Mac).
             let accountMenu = window.accountMenu()
             let profileMenu = window.profileMenu()
             let shown = { () -> (account: NSImage?, profile: NSImage?) in
