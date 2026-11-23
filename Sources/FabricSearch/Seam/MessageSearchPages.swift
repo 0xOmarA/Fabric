@@ -196,6 +196,8 @@ package struct MessageHitStanding: Sendable, Hashable {
         case joined
         /// Left; the card says so.
         case left
+        /// Never joined, a public conversation anyone may read; the card says so.
+        case notJoined
     }
 
     /// Whether the store still holds the event.

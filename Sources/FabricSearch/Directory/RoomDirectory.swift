@@ -36,7 +36,8 @@ enum RoomDirectory {
         try txn.execute(RoomDirectoryWrite.insertWord, values, effect: .bookkeeping)
     }
 
-    /// The row `room` should have; nil for a room the account left, was banned from, or never knew.
+    /// The row `room` should have; nil for a room the account left, was banned from, only reads without joining, or never
+    /// knew.
     static func computed<Store: SearchReading & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> RoomDirectoryRow?
     {
@@ -48,7 +49,7 @@ enum RoomDirectory {
             return try joinedRow(room, in: store)
         case .invited, .knocked:
             return try strippedRow(room, in: store)
-        case .left, .banned:
+        case .left, .banned, .outsider:
             return nil
         }
     }

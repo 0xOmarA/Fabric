@@ -133,13 +133,14 @@ struct WindowFocusOrderTests {
         #expect(committed == [.rail])
     }
 
-    /// With Keyboard Navigation off, Tab from the composer walks a closed key-view loop in reading order: the toolbar's
-    /// search field, the list (its header's scope button, then its rows), the transcript and the composer again; ⇧Tab
-    /// walks it back. Neither stops at the scope button, a custom control that passes Tab on, nor at any button, which
-    /// take focus only with Keyboard Navigation on: the setting is the window's (`ShellWindow.keyboardNavigation`), so
-    /// the walk is the same on every Mac. Each Tab is a key-down sent to the window, so each view answers it as it does
-    /// for the person: the composer moves focus on, a table selects the next key view, the toolbar's search field ends
-    /// its editing.
+    /// With Keyboard Navigation off, the key-view loop is closed and in reading order: from the stop after the composer,
+    /// Tab walks the toolbar's search field, the list (its header's scope button, then its rows), the transcript and the
+    /// composer again; ⇧Tab from the composer walks it back. Tab typed in the composer stays there, as Slack's message box
+    /// keeps it (A140: the rest of a sentence went into search); ⇧Tab is the way out. Neither walk stops at the scope
+    /// button, a custom control that passes Tab on, nor at any button, which take focus only with Keyboard Navigation on:
+    /// the setting is the window's (`ShellWindow.keyboardNavigation`), so the walk is the same on every Mac. Each Tab is a
+    /// key-down sent to the window, so each view answers it as it does for the person: a table selects the next key view,
+    /// the toolbar's search field ends its editing.
     @Test func tabWalksAClosedLoopThroughTheRegions() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
@@ -152,8 +153,11 @@ struct WindowFocusOrderTests {
         let backtab = try #require(Self.tab(backward: true, in: window))
 
         // Act
-        var responders: [String] = []
-        let forward = Self.walk(in: window, from: composer, reading: open.window) { window in
+        window.sendEvent(tab)
+        let tabInTheComposer = window.firstResponder
+        window.selectKeyView(following: composer)
+        var responders: [String] = [window.firstResponder.map { "\(type(of: $0))" } ?? "none"]
+        let forward = [open.window.focusedRegion] + Self.walk(in: window, from: composer, reading: open.window) { window in
             window.sendEvent(tab)
             responders.append(window.firstResponder.map { "\(type(of: $0))" } ?? "none")
         }
@@ -166,13 +170,14 @@ struct WindowFocusOrderTests {
         await open.close()
 
         // Assert
+        #expect(tabInTheComposer === composer, "Tab in the composer moved the keyboard to \(String(describing: tabInTheComposer))")
         #expect(forward.last == .composer, "\(responders)")
         #expect(Self.regions(forward.dropLast()) == [nil, .list, .conversation], "\(responders)")
         #expect(backward.last == .composer, "\(backResponders)")
         #expect(Self.regions(forward.dropLast()) == Array(Self.regions(backward.dropLast()).reversed()), "\(forward) \(backward)")
     }
 
-    /// With Keyboard Navigation on, every control takes focus (3.0, 3.32.5): Tab from the composer stops at every
+    /// With Keyboard Navigation on, every control takes focus (3.0, 3.32.5): Tab from the stop after the composer stops at every
     /// enabled button the window draws (the rail's tiles, the toolbar band's Help, the list header's Filter and New
     /// Message, the conversation header's star, name, facepile, capsules and selected tab, the composer's own buttons) on
     /// its way round the loop back to the composer, and ⇧Tab walks the same stops in reverse. The header's tabs are one
@@ -191,10 +196,10 @@ struct WindowFocusOrderTests {
         let buttons = Self.buttons(under: content) + Self.buttons(under: open.window.toolbar.band)
 
         // Act
-        let forward = Self.stops(in: window, from: composer, sending: tab)
+        let forward = Self.stops(in: window, after: composer, sending: tab)
         let backward = Self.stops(in: window, from: composer, sending: backtab)
         window.keyboardNavigation = { false }
-        let withoutNavigation = Self.stops(in: window, from: composer, sending: tab)
+        let withoutNavigation = Self.stops(in: window, after: composer, sending: tab)
         await open.close()
 
         // Assert
@@ -570,6 +575,30 @@ struct WindowFocusOrderTests {
     static func stops(in window: NSWindow, from start: NSView, sending key: NSEvent) -> [NSResponder] {
         window.makeFirstResponder(start)
         var stops: [NSResponder] = []
+        for _ in 0..<200 {
+            window.sendEvent(key)
+            guard let responder = window.firstResponder else {
+                break
+            }
+            if stops.last !== responder {
+                stops.append(responder)
+            }
+            if responder === start {
+                break
+            }
+        }
+        return stops
+    }
+
+    /// The stops `key` reaches from the key view after `start` (the composer keeps Tab, A140) until `start` has the
+    /// keyboard again, the first of them included.
+    static func stops(in window: NSWindow, after start: NSView, sending key: NSEvent) -> [NSResponder] {
+        window.makeFirstResponder(start)
+        window.selectKeyView(following: start)
+        guard let first = window.firstResponder, first !== start else {
+            return []
+        }
+        var stops: [NSResponder] = [first]
         for _ in 0..<200 {
             window.sendEvent(key)
             guard let responder = window.firstResponder else {

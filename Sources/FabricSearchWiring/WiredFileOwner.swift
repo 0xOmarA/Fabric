@@ -53,6 +53,10 @@ final class WiredFileOwner: SearchFileOwner {
         handle.onReplace { _ in _ = replaced.continuation.yield(()) }
         await Self.recover(index, handle: handle)
         await follower.follow()
+        handle.onCatchUp {
+            await follower.follow()
+            await Self.drain(index, handle: handle)
+        }
         let user = user
         await withTrackedDiscardingTaskGroup(in: work.activity) { group in
             group.addTask("searchFile.drains") {
@@ -72,6 +76,7 @@ final class WiredFileOwner: SearchFileOwner {
                 await Self.move(follower, work: work, me: user, replaced: replaced.stream)
             }
         }
+        handle.onCatchUp(nil)
         live.withLock { $0 = nil }
         await follower.close()
     }

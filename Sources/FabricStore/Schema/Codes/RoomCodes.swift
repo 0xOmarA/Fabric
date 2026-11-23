@@ -24,6 +24,10 @@ package enum OwnMembership: Int64, PersistedCode, CaseIterable {
     case left = 4
     /// Banned.
     case banned = 5
+    /// Never joined: a public room of the server's directory whose history anyone may read, stored so search covers it
+    /// (owner 2026-11-22). It is in no list, sends nothing (no receipt, typing or presence) and notifies nothing; a join
+    /// moves it to `joined` like any other room.
+    case outsider = 6
 }
 
 /// `held_room.kind`: why a room the user no longer belongs to stays in the room list (DC 10.5, owner decision 16,

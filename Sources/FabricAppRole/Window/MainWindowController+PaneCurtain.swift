@@ -96,6 +96,7 @@ extension MainWindowController {
         curtain.bound.cancel()
         (window as? ShellWindow)?.conversationCover = nil
         curtain.view.lift()
+        parts.recording.record(.paneShown(room: curtain.room, rows: timeline.displayed.count, loading: timeline.drawsLoading, .now()))
     }
 
     /// Whether the picture of the conversation shown before covers the pane now (tests).

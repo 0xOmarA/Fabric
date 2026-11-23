@@ -69,6 +69,22 @@ package final class AttentionPublisher: FrameClient {
             changed()
         }
     }
+    /// Whether the conversation card shows a conversation the app opened by itself (the one last open on this Mac,
+    /// shown again at launch) in which the person has not yet scrolled, clicked or typed, nor gone anywhere else. Its
+    /// timeline is then published as `previewed`, as a search preview is, so showing it sends no read receipt, moves no
+    /// read marker and leaves its row unread (DECISIONS rule 3). When the person acts in it, the rows still shown count
+    /// from then, as when attention returns.
+    package var showsUnchosenConversation = false {
+        didSet {
+            guard showsUnchosenConversation != oldValue else {
+                return
+            }
+            if !showsUnchosenConversation, case .since = attentive {
+                attentive = .since(clock.now())
+            }
+            changed()
+        }
+    }
     /// What hears `isAttended` change, in the order they asked.
     private var attendanceObservers: [@MainActor (Bool) -> Void] = []
     /// What was published last.
@@ -119,7 +135,11 @@ package final class AttentionPublisher: FrameClient {
     /// The facts as they stand now (what the next frame publishes when they differ from the last publication).
     package var facts: AttentionFacts {
         // While a search result is previewed, the conversation card and the thread card show it: every slot is a preview.
-        let previews: [TimelineSlot] = showsSearchPreview ? [.conversation, .thread, .searchPreview] : [.searchPreview]
+        // A conversation the app opened by itself is previewed too, until the person acts in it.
+        var previews: [TimelineSlot] = showsSearchPreview ? [.conversation, .thread, .searchPreview] : [.searchPreview]
+        if showsUnchosenConversation, !previews.contains(.conversation) {
+            previews.append(.conversation)
+        }
         let conversation = previews.contains(.conversation) ? .none : timelines[.conversation].map { TimelineView.showing(attended($0)) } ?? .none
         let others = previews.contains(.thread) ? [] : [timelines[.thread]].compactMap { $0.map(attended) }
         let previewed = previews.compactMap { timelines[$0].map(attended) }
