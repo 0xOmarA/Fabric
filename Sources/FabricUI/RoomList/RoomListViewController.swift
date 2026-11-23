@@ -77,6 +77,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package var emptyAccountActions: () -> [StateAction] = { [] }
     /// Keeps the roomless card in step with the account's Home state.
     package var emptyAccountChanged: () -> Void = {}
+    /// Told after the listed conversations changed (their order, names or unread counts).
+    package var displayedChanged: () -> Void = {}
     /// The current account's Explore Space action when it is available.
     package var exploreUnjoined: (RoomId) -> (() -> Void)? = { _ in nil }
     /// The observation of the clip view's scrolling, ended with the controller.
@@ -1095,6 +1097,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         moreRequested = false
         reloadRows()
         statistics.applications += 1
+        displayedChanged()
     }
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.

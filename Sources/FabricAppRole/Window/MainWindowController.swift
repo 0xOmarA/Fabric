@@ -878,6 +878,9 @@ package final class MainWindowController: NSWindowController {
             }
             self.refreshShell()
         }
+        session.showUnreads = { [weak self] in
+            self?.openAllUnreads()
+        }
         session.personNavigated = { [weak self] in
             _ = self?.startNavigation()
         }
