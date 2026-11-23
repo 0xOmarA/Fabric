@@ -13,6 +13,7 @@ import Testing
 @MainActor
 struct SessionsEmptyListTests {
     /// The empty answer draws its own sentence and Refresh, and no loading words.
+    /// SwiftUI builds its accessibility tree once an assistive client is known to read it, as VoiceOver tells an app.
     @Test func anEmptyListSaysSoAndOffersRefresh() async {
         // Arrange
         let time = ManualTimeSource().timeSource
@@ -26,7 +27,6 @@ struct SessionsEmptyListTests {
         window.isReleasedWhenClosed = false
         window.contentView = host
         host.layoutSubtreeIfNeeded()
-        // SwiftUI builds its accessibility tree once an assistive client is known to read it, as VoiceOver tells an app.
         SuiteDriverCommands.announced = false
         _ = await withCheckedContinuation { (done: CheckedContinuation<Int, Never>) in
             SuiteDriverCommands.prepare(NSApplication.shared) { done.resume(returning: $0) }
