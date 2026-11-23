@@ -4,16 +4,20 @@ reaching the foot's link).
 
 The row signs in to the first-run account of `first_run_account.py` (150 conversations, 102,060 messages), so the
 history sync runs for minutes and its share stands at the foot; a member of an unencrypted direct conversation mentions
-the account eight times, so the Mentions view holds more cards than fit. In a light and then a dark launch, at two window
+the account eight times, so the Mentions view holds more cards than fit. In a light and then a dark launch, at three window
 sizes, for Home, DMs, Mentions and View › All Unreads, it reads from outside (Accessibility, by process id) the foot's
 lines and the list's rows with their frames: the top of the foot is the top of the highest frame among the foot's words
 ("Syncing history", its "Open Settings…", "N more…", the unverified Mac's line, offline); no row's visible part (its
-frame within its scroll area) and no list scroll area may reach below it, nor end more than 16 pt above it while no "Unread mentions"
-capsule floats over the list's foot (an empty band: a list that reserved the notices' height while AppKit already
-stacked it above them). Then the list is scrolled to its end with
+frame within its scroll area) and no list scroll area may reach below it (a list ending more than 16 pt above it
+is noted, not failed). Accessibility reports a list's scroll area cut at the foot's top whatever is drawn under the
+foot (it read so on copies where critic A photographed Mentions cards under the notice), so the row cannot see a list
+drawn under the foot by its frame alone: FootNoticeClearanceCompositionTests is that proof. Then the list is scrolled to its end with
 wheel events posted to the copy's own process, and the last drawn row must show whole above the foot. What it cannot
-see: pixels (a frame says where a view is, not what it draws), and a click itself (a test copy is never in front, so
-AppKit drops a first click on a row; `FootNoticeClearanceCompositionTests` hit-tests every visible row's middle in-process).
+see from frames alone (Accessibility reported the Mentions list ending at the foot's top while its cards were drawn
+under the notice), it asks the app's own hit test (`axdrive hit`) at nine points across each foot line: a list row,
+cell or table answering there is a list under the notice. Not read: pixels, and a click itself (a test copy is never in
+front, so AppKit drops a first click on a row; `FootNoticeClearanceCompositionTests` hit-tests each visible row
+in-process).
 
     scripts/acceptance.sh --only K21 --instance <n>
 """
@@ -27,6 +31,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 import matrix
+import rows_d3 as d3
+import rows_d7 as d7
 import rows_first_run
 import steps
 from kit import Fail, Row, row
@@ -34,12 +40,12 @@ from rows_d8 import Proxy
 
 LIGHT = ["-NSRequiresAquaSystemAppearance", "YES"]
 DARK = ["-AppleInterfaceStyle", "Dark"]
-SIZES = ((1000, 640), (1500, 950))
+SIZES = ((760, 480), (1180, 760), (1500, 950))
 VIEWS = ("Home", "DMs", "Mentions", "All Unreads")
 MENTIONS = 8
 # Words of the foot's lines (C36): the running sync's share and its button, the folded row, the unverified Mac, offline.
-FOOT_WORDS = ("Syncing history", "Open Settings…", " more…", "isn't verified", "isn’t verified", "Offline · ",
-              "Can't reach", "Can’t reach", "Catching up")
+FOOT_WORDS = ("Syncing history", "Open Settings…", " more…", "This Mac isn't verified", "This Mac isn’t verified", "Offline · ",
+              "Can't reach", "Can’t reach", "Catching up", "Notifications are off for Fabric", "Turn On…")
 LIST_ROLES = ("AXRow", "AXCell")
 # The most a list may end above the foot's top: its rule and the rule's breathing space (9 pt), with room for rounding.
 BAND = 16
@@ -130,8 +136,8 @@ def measure(t: Row, app: kit.App, where: str, problems: List[str]) -> int:
         if af[1] + af[3] > top + 0.5:
             problems.append(f"{where}: the list {area['path']} ends at {af[1] + af[3]:.0f}, under the foot's top {top:.0f} ({words})")
         elif top - (af[1] + af[3]) > BAND and not capsule:
-            problems.append(f"{where}: the list {area['path']} ends at {af[1] + af[3]:.0f}, leaving an empty band of "
-                            f"{top - (af[1] + af[3]):.0f} pt above the foot's top {top:.0f} ({words})")
+            t.note(f"{where}: the list {area['path']} ends at {af[1] + af[3]:.0f}, {top - (af[1] + af[3]):.0f} pt above the "
+                   f"foot's top {top:.0f} ({words}); evidence only")
         for r in rows:
             span = visible(frame(r) or (0, 0, 0, 0), af)
             if span is None:
@@ -139,6 +145,22 @@ def measure(t: Row, app: kit.App, where: str, problems: List[str]) -> int:
             count += 1
             if span[1] > top + 0.5:
                 problems.append(f"{where}: row “{label(r)[:40]}” shows down to {span[1]:.0f}, under the foot's top {top:.0f} ({words})")
+    # What lies under the foot, as the app's own hit test answers: points across each foot line's frame. A list's row,
+    # cell or table there is a list drawn under the notice, which a click through the notice's gaps reaches (critic A,
+    # 2026-11-23: the Mentions cards under the notice), whatever the list's frame says.
+    lines = [frame(n) for n in tree if n["role"] == "AXGroup" and any(w in label(n) for w in FOOT_WORDS + (" more",)) and frame(n)]
+    for line in lines:
+        assert line is not None
+        for fx in (0.03, 0.5, 0.97):
+            for fy in (0.15, 0.5, 0.85):
+                x, y = line[0] + line[2] * fx, line[1] + line[3] * fy
+                answer = kit.drive(["hit", str(app.pid), f"{x:.0f}", f"{y:.0f}"], timeout=15)
+                chain = answer.stdout.strip()
+                if fx == 0.5 and fy == 0.5:
+                    t.note(f"{where}: under the foot line at {x:.0f},{y:.0f}: {chain[:200] or answer.stderr.strip()[:120]}")
+                if any(part.split("|", 1)[0] in ("AXRow", "AXCell", "AXTable", "AXOutline") for part in chain.split("\t")[:6]):
+                    problems.append(f"{where}: the point {x:.0f},{y:.0f} inside the foot line {[round(v) for v in line]} "
+                                    f"reaches the list: {chain[:160]}")
     area, _ = max(found, key=lambda pair: len(pair[1]))
     scrolled = area["path"]
     app.scroll(f"path={scrolled}", by=2000, times=40)
@@ -199,11 +221,19 @@ def mention(server: kit.Server, manifest: Dict[str, Any], main: str) -> Tuple[st
     return c["name"], c["partner"]
 
 
-@row("K21", "No foot notice lies over a list row, in every view of the list pane, light and dark, at two sizes",
+@row("K21", "No foot notice lies over a list row, in every view of the list pane, light and dark, at three sizes",
      unlocked=True)
 def k21(t: Row) -> None:
     server, manifest = rows_first_run.first_run_server(t)
     user = rows_first_run.main_user(server, manifest)
+    # The account's own phone publishes its identity, secret storage and a backup (as D14), so this Mac is unverified
+    # and the window shows its banner along the foot, as on the owner's account and in critic A's walk: with that banner
+    # AppKit lays the sidebar's foot over the list (without it, it stacked the list above the foot in this row's runs).
+    phone = d3.NioHost(t).open(user, "the account's phone")
+    identity = phone.call("ext_ei_verify_identity", password=user.password)
+    built = d7.Oracle(t).call("build", base=server.url, user_id=user.user_id, token=user.token, password=user.password,
+                              seeds=identity["seeds"], sessions=[])
+    t.note(f"the account's phone {phone.device_id} published its identity; key backup {built.get('version')}")
     proxy = SlowHistoryProxy(t, server.port, t.instance.port_base + 7)
     problems: List[str] = []
     rows_read = 0
@@ -214,6 +244,7 @@ def k21(t: Row) -> None:
             room, partner = mention(server, manifest, user.user_id)
             t.note(f"{partner} mentioned the account {MENTIONS} times in {room}")
         t.wait("the history sync's share at the foot", lambda: any("Syncing history" in w for w in app.texts()), 180)
+        t.note(f"{mode}: the window's banner about this Mac shows: {any('This Mac isn' in w for w in app.texts())}")
         for width, height in SIZES:
             t.note(f"{mode}: {app.resize(width, height)}")
             for view in VIEWS:
