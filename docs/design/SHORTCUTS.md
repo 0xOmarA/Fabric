@@ -648,7 +648,6 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 | `settings.storage.recoverDrafts` | settings | Unassigned |
 | `settings.storage.remeasure` | settings | Unassigned |
 | `settings.storage.removeFile` | settings | Unassigned |
-| `settings.switchSearchEngine` | settings | Unassigned |
 | `settings.toggleAutomaticSpelling` | settings | Unassigned |
 | `settings.toggleLinkPreviews` | settings | Unassigned |
 | `settings.toggleOnline` | settings | Unassigned |
