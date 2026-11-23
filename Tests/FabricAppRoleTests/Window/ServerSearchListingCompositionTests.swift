@@ -28,6 +28,42 @@ struct ServerSearchListingCompositionTests {
     /// The scene's first room.
     static let room = try! RoomId("!room0:fabric.test")
 
+    /// Mistake: the results page offering a search of older messages on the server, the earlier search the owner asked
+    /// to have removed (report 7 of 2026-11-22). A zero-result page over history that is not all on this Mac offers no
+    /// such control and asks the server nothing, while the server would have answered.
+    @Test func partialResultsNeverOfferTheServerSearch() async throws {
+        // Arrange
+        let encrypted = try RoomId("!room1:fabric.test")
+        let remote = #"{"event_id":"$old-fossil:fabric.test","room_id":"!room0:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000100000,"content":{"msgtype":"m.text","body":"the fossilrecord notes"}}"#
+        let open = try await OpenWindow.launch(rooms: 2, state: [1: [Self.encryption]]) { scene, account in
+            try await scene.sync(
+                [
+                    SceneMessage.text("$recent-fossil:fabric.test", in: Self.room, body: "a recent note", at: 1_700_000_200_000),
+                    SceneMessage.text("$recent-private:fabric.test", in: encrypted, body: "a private note", at: 1_700_000_200_000),
+                ], in: account.key, history: .gapAbove("t-older"))
+            scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [remote], highlights: ["fossilrecord"]))
+        }
+        await open.waitUntilOwned()
+        let search = try #require(open.window.search)
+        let page = search.page
+        page.model.choose(.messages)
+
+        // Act
+        search.search(for: "fossilrecord")
+        await open.scene.settle {
+            if case .shown(let shown) = page.model.state { shown.request.text == "fossilrecord" } else { false }
+        }
+        page.refresh()
+        let buttons = page.document.subviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }.map(\.title)
+        let requests = open.scene.transport.count(.post, Self.searchPath)
+        await open.close()
+
+        // Assert
+        #expect(!buttons.contains { $0.localizedCaseInsensitiveContains("server") || $0.localizedCaseInsensitiveContains("older") })
+        #expect(requests == 0)
+        #expect(page.cards.isEmpty)
+    }
+
     /// Searching "plans" finds nothing locally; the server's one result, "planning session" with the highlight
     /// "planning", is listed after the server page, labelled as the server's, with the server's word to emphasise,
     /// and stored by the runtime as an island, so opening it needs no `/context` or `/event` request.
