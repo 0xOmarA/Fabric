@@ -1583,6 +1583,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard row(of: room) != nil else {
             return false
         }
+        // A row's own click (the first click into a window that was not key): its focus draws no keyboard ring.
+        if let type = NSApplication.shared.currentEvent?.type, Self.pointerEvents.contains(type) {
+            table.notePointerPress()
+        }
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, let index = self.row(of: room), self.table.selectedRow != index else {
@@ -1908,11 +1912,17 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// keyboard focus goes, ES 1.8.7).
     package func tableViewSelectionDidChange(_ notification: Notification) {
         swipe.close()
-        showKeyboardFocus()
         let index = table.selectedRow
         guard case .idle = restoringSelection, rows.indices.contains(index), case .room(let item, let section) = rows[index] else {
+            showKeyboardFocus()
             return
         }
+        // A selection no key made (a click, the pointer's first click, an assistive app's choice) draws no keyboard
+        // ring until a key moves the cursor (C33).
+        if !table.isMovingKeyboardCursor {
+            table.notePointerPress()
+        }
+        showKeyboardFocus()
         selectedRoom = item.id
         selectedSection = section
         focus(nil)

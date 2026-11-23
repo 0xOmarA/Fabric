@@ -21,7 +21,7 @@ struct SearchNavigationTests {
     /// The person moves quickly down the list: the first conversation's draft restore is slow (held here), the second
     /// conversation opens and is kept, then the first's write lands. The next launch opens on the second, the one the
     /// person stopped on; without the order kept, the first's late write left the earlier conversation. The window
-    /// starts with no conversation, since the first Home visit opens the newest (A61).
+    /// starts with no conversation.
     @Test func anEarlierOpenWhoseDraftWasSlowerDoesNotKeepItsConversation() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)

@@ -221,7 +221,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Another destination won while the field had the keyboard and its suggestions were open, unsubmitted: the
     /// keyboard leaves the field, which closes the panel as any focus change does, and the typed text stays (C-366).
     package func giveWay() {
-        guard focused, let window, isField(window.firstResponder) else {
+        // Only open suggestions give way: with a submitted search the panel is closed and the field keeps the keyboard,
+        // so Escape there still leaves the results (A122).
+        guard focused, !driver.panel.isHidden, let window, isField(window.firstResponder) else {
             return
         }
         window.makeFirstResponder(nil)

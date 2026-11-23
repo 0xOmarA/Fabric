@@ -75,6 +75,39 @@ struct SidebarListControllerTests {
     }
 
     /// A tag filter offers its reset (Rows C-141).
+    /// A row chosen by the pointer (a selection no key made) is the open conversation without the keyboard ring, though
+    /// the list keeps keyboard focus; the next arrow key draws the ring on the row it moves to (C33, critic A 06:50).
+    @Test func aClickedRowDrawsNoKeyboardRingUntilAKeyMoves() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let rooms = (0..<3).map { Self.id("ring\($0)") }
+        try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Ring \($0)") })
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        _ = window.window.makeFirstResponder(list.table)
+        let first = try #require(list.rows.indices.first { list.room(atRow: $0) != nil })
+        let down = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0, windowNumber: window.window.windowNumber,
+            context: nil, characters: String(UnicodeScalar(NSDownArrowFunctionKey)!),
+            charactersIgnoringModifiers: String(UnicodeScalar(NSDownArrowFunctionKey)!), isARepeat: false, keyCode: 125))
+        let ringed = { (index: Int) in (list.table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView)?.keyboardFocused }
+
+        // Act
+        list.table.selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false)
+        await window.run { window.scheduler.state == .paused }
+        let afterClick = (list.table.hasKeyboardFocus, ringed(first))
+        list.table.keyDown(with: down)
+        await window.run { window.scheduler.state == .paused }
+        let afterKey = ringed(list.table.selectedRow)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(afterClick == (true, false))
+        #expect(afterKey == true)
+    }
+
     @Test func emptyFiltersNameTheirScopeAndExposeOnlyAvailableActions() async throws {
         // Arrange
         let store = try await ListsStore.make()

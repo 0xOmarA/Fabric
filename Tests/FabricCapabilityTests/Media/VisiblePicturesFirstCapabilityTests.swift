@@ -14,8 +14,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct VisiblePicturesFirstCapabilityTests {
     /// An open room draws every visible picture, and scrolling back brings every one of its forty pictures into view.
-    /// The sender's newer Lobby is the conversation the first Home visit opens, so no picture is asked for before the
-    /// test opens the room.
+    /// The launch opens no conversation, so no picture is asked for before the test opens the room.
     @Test func everyPictureOnScreenIsDrawnAfterOpeningAConversationOfFortyPictures() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange

@@ -21,6 +21,7 @@ unencrypted message is the newest, and no longer once nio sends another encrypte
 
 from __future__ import annotations
 
+import json
 import secrets
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -71,6 +72,16 @@ def painted(colour: Any) -> bool:
     return isinstance(colour, list) and len(colour) == 4 and colour[3] > 0
 
 
+def keyboard_holder(app: kit.App) -> str:
+    """Which element has the keyboard (the app's focused element), for a failure's explanation."""
+    result = app.ax("focused", check=False)
+    lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+    if result.returncode != 0 or not lines:
+        return "nothing in the window has the keyboard"
+    focused = json.loads(lines[0])
+    return f"the keyboard is on {focused.get('role')} “{focused.get('description') or focused.get('title') or ''}”"
+
+
 @row("K14", "A chosen message row draws its bar and ring and no other row is lit (the pointer's part is proven in the "
             "test targets)", unlocked=True)
 def k14(t: Row) -> None:
@@ -95,14 +106,17 @@ def k14(t: Row) -> None:
     if lit:
         problems.append(f"with no row chosen and no pointer over the window, {lit} draw a fill, bar or ring")
     focused = app.ax("focus", f"path={table['path']}", check=False)
+    t.note(f"after the focus command on the message table (exit {focused.returncode}), {keyboard_holder(app)}")
     for chosen in (texts[2], texts[4]):
         kit.act_on_message(app, f"choose “{chosen}”", lambda: b6.message_row(app, chosen), lambda query, _: app.select(query))
         time.sleep(0.5)
         now = looks()
         mine = now.get(chosen, {})
         others = [text for text, look in now.items() if text != chosen and any(look.values())]
+        node = b6.message_row(app, chosen) or {}
         t.note(f"“{chosen}” chosen through Accessibility (the table focused: exit {focused.returncode}): it draws "
-               f"{mine}; other rows lit: {others or 'none'}")
+               f"{mine}; other rows lit: {others or 'none'}; its element reads selected {node.get('selected')}; "
+               f"{keyboard_holder(app)}")
         if not (mine.get("bar") and mine.get("ring")):
             problems.append(f"the chosen row “{chosen}” draws {mine}, not its accent bar and ring")
         if others:

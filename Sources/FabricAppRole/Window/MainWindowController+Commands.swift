@@ -133,11 +133,7 @@ extension MainWindowController: MenuCommandHandling {
             searchField.noteFocus()
             searchField.driver.removeConversationScope()
         case .findInConversation: findInConversation()
-        case .home:
-            if let session {
-                session.chooseScope(.all)
-                openFirstHomeIfNeeded(in: session)
-            }
+        case .home: session?.chooseScope(.all)
         case .directMessages: session?.chooseView(.directMessages)
         case .mentions: showMentionsView()
         case .allUnreads: toggleUnreadsView()

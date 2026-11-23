@@ -373,6 +373,8 @@ struct CenteredTextCoverageTests {
         "AboutIdentityView",
         "VoiceWaveformLayout",
         "FormActivityViewport",
+        "ControlClickReach",
+        "SplitDividerFocusStop",
     ]
 
     /// Every catalogued component has exactly one place here, and every name here is in the catalogue.

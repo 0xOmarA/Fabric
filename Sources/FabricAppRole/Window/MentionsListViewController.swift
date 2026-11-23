@@ -62,6 +62,12 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         await loadingDelay.settled()
     }
 
+    /// Whether the wait before the loading line has started and not yet ended: the list starts it on the frame that
+    /// first shows a pending read, so a test moves its clock only after this is true.
+    package var loadingDelayStarted: Bool {
+        loadingDelay.count > 0
+    }
+
     /// Whether the first local read is pending.
     private var awaitsFirstRead = false
     /// Local failures replace a first read or sit just above retained rows.

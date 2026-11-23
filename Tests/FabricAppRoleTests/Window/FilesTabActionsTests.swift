@@ -178,6 +178,8 @@ struct FilesTabActionsTests {
     /// The photos' files are served, so Save… is not waiting for an original (C-260) and takes its stop.
     /// Each small photo's tile downloads the file itself, and the shown bar's Save… waits for it (C-260). The pointer is
     /// away from the grid, as a keyboard user's is; the real pointer, which other work on the Mac moves, never decides.
+    /// The grid starts without the focus: the tab can hand it the focus when it opens, and taking it again changes
+    /// nothing, so the test would not see the grid gain it.
     @Test func keyboardShowsTheSelectedTilesBarAndTabWalksItsButtons() async throws {
         // Arrange
         let png = try Self.png()
@@ -194,6 +196,7 @@ struct FilesTabActionsTests {
         let ids = tab.shownEntries.map(\.id)
         let tabKey = try #require(WindowFocusOrderTests.tab(backward: false, in: window))
         let right = try #require(WindowFocusOrderTests.key(.rightArrow, in: window))
+        window.makeFirstResponder(nil)
         tab.grid.selectionIndexPaths = [IndexPath(item: 0, section: 0)]
 
         // Act

@@ -20,7 +20,7 @@ struct MentionsFromHistoryCapabilityTests {
     /// Bob mentions Alice in the encrypted Secret plans twice while only her first Mac exists, which backs the room's key up:
     /// an old mention, 25 plain messages, then a recent one. Her new Mac signs in, opens the Mentions tab, and enters the
     /// recovery key: the recent mention, which its first sync stored undecryptable, appears in the tab without the
-    /// conversation being opened (Bob's newer Lobby is the one the first Home visit opens), and the end line says older
+    /// conversation being opened (the launch opens none), and the end line says older
     /// encrypted messages are still to be read; nothing notifies and
     /// nothing is sent. Its row opens the conversation at the message; scrolling back there loads the old mention, which
     /// takes its place below, and once the conversation is read back to its start the end line says there is nothing older.

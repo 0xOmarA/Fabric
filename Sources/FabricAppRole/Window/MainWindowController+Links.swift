@@ -735,7 +735,7 @@ extension MainWindowController {
                 guard self.show(session: session) else {
                     return
                 }
-                // The person asked for this profile, not for the account's newest conversation, which would close it.
+                // The person asked for this profile: a navigation still pending for the account would close it.
                 self.supersedePendingNavigation()
             }
             self.parts.recording.record(.navigated(.profile(account, user)))
