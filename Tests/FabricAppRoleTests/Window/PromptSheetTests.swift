@@ -53,8 +53,8 @@ struct PromptSheetTests {
     }
 
     /// The Settings commands answer the native Storage and Devices questions through their visible buttons.
-    @Test(arguments: [Confirmation.ShortcutContext.damagedFileRemoval, .deviceSignOut], [false, true])
-    func settingsShortcutsAnswerTheShownQuestion(context: Confirmation.ShortcutContext, confirm: Bool) throws {
+    @Test(arguments: [FabricAppRole.Confirmation.ShortcutContext.damagedFileRemoval, .deviceSignOut], [false, true])
+    func settingsShortcutsAnswerTheShownQuestion(context: FabricAppRole.Confirmation.ShortcutContext, confirm: Bool) throws {
         // Arrange
         let parent = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
