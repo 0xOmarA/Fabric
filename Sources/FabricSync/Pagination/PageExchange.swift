@@ -175,8 +175,11 @@ struct PageSize: Sendable, Hashable {
     /// The `limit`.
     let value: Int64
 
-    /// A page of an open timeline (DC 7.4 "page size 50").
-    static let visible = PageSize(value: 50)
+    /// A page of an open timeline (DC 7.4): 200 events, under both servers' cap of 1,000, so one page holds about ten
+    /// screens of messages and the next scroll reads stored rows instead of asking again (the owner's report of
+    /// 2026-11-22: pages of 50 were used up within the next scroll). Unlike the history fetch's 250 and the gap fill's
+    /// 100, so a request's purpose stays readable from its `limit`.
+    static let visible = PageSize(value: 200)
     /// A page of the notification gap fill (DC 7.4 "100 events").
     static let gapFill = PageSize(value: 100)
     /// A page of the history fetch for search (`docs/research/search-coverage.md` 2.2: 250 events, under both servers'

@@ -1,7 +1,6 @@
 internal import FabricAccount
 internal import FabricCore
 internal import FabricMedia
-internal import FabricSearch
 internal import AppKit
 internal import FabricStrings
 internal import Foundation
@@ -51,14 +50,6 @@ nonisolated package enum LocalPaneCopy {
     package static let microphoneBanner = "Fabric can't use your microphone, so calls can't send your voice. See Permissions below."
     /// Logs.
     package static let logs = "Logs"
-    /// Advanced › Message search.
-    package static let messageSearch = "Message search"
-    /// The new search engine's choice.
-    package static let newSearch = "New search"
-    /// The earlier search engine's choice.
-    package static let earlierSearch = "Earlier search"
-    /// When a change of search engine applies.
-    package static let searchChangeOnReopening = "A change applies the next time you open Fabric."
 
     /// The download limit's items, in `SettingsLocalPanes.limits`' order: Never, then each limit in whole megabytes.
     package static var limits: [String] {
@@ -327,7 +318,7 @@ nonisolated package enum CameraRow {
     }
 }
 
-/// Settings › Advanced (3.24.12): the message search choice and Export Logs.
+/// Settings › Advanced (3.24.12): Export Logs.
 struct AdvancedPane: View {
     /// The app-wide settings.
     let model: SettingsLocalModel
@@ -339,19 +330,6 @@ struct AdvancedPane: View {
     /// The pane.
     var body: some View {
         PrefsSectionStack {
-            // The chosen engine shows as the selected choice, and one line says when a change applies (C-361).
-            PrefsSection(LocalPaneCopy.messageSearch) {
-                PrefsRadioGroup(
-                    options: [PrefsRadioOption(LocalPaneCopy.newSearch), PrefsRadioOption(LocalPaneCopy.earlierSearch)],
-                    selection: Binding(
-                        get: { model.values.searchEngineOption },
-                        set: { index in
-                            if index != model.values.searchEngineOption {
-                                model.change { $0.chooseSearchEngine(option: index) }
-                            }
-                        }))
-                PrefsText(LocalPaneCopy.searchChangeOnReopening, role: .prefsHelp, colour: .fixed(.metaText))
-            }
             PrefsSection(LocalPaneCopy.logs) {
                 LogExportRows(model: logs, chooser: chooser)
             }
