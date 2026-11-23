@@ -135,6 +135,13 @@ package final class ManagePacksViewController: NSViewController {
         let sheet = FormSheetView(width: Self.width, title: L10n.managePacksTitle(), subtitle: sentence, body: [status, list, emptyCard], buttons: [done])
         sheet.close.target = self
         sheet.close.action = #selector(finish(_:))
+        sheet.shortcut = { [weak self] event in
+            let commands = [ComposerShortcuts.removeManagedPack, ComposerShortcuts.finishManagePacks]
+            guard let command = commands.first(where: { command in
+                ShortcutBindings.shared.keys(for: command).contains { $0.matches(event) }
+            }) else { return false }
+            return self?.performShortcut(command) == true
+        }
         view = sheet
         refreshRows()
     }
@@ -157,6 +164,20 @@ package final class ManagePacksViewController: NSViewController {
         emptyCard.isHidden = emptyHidden
         empty.isHidden = emptyHidden
         refreshStatus()
+    }
+
+    /// Runs the sheet's actions on the same controls as a click.
+    private func performShortcut(_ command: ShortcutCommand) -> Bool {
+        switch command.id {
+        case ComposerShortcuts.finishManagePacks.id:
+            finish(nil)
+            return true
+        case ComposerShortcuts.removeManagedPack.id:
+            guard let focused = FormKit.window(of: view)?.firstResponder as? NSButton, rows.contains(where: { $0.remove === focused }) else { return false }
+            removePressed(focused)
+            return true
+        default: return false
+        }
     }
 
     /// Remove and Try Again both submit this row once, without a confirmation sheet.

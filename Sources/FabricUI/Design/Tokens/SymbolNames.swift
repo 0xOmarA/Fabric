@@ -139,6 +139,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case person2 = "person.2"
     /// 2.8: Create menu.
     case squareGrid2x2 = "square.grid.2x2"
+    /// A keyboard.
+    case keyboard = "keyboard"
     /// 2.8: Create menu.
     case globe = "globe"
     /// 2.8: Group mention.
@@ -219,6 +221,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case envelope = "envelope"
     /// 2.8: System rows.
     case clockArrowCirclepath = "clock.arrow.circlepath"
+    /// 3.24: Settings › Sync in the pane list.
+    case arrowTriangle2Circlepath = "arrow.triangle.2.circlepath"
     /// 2.8: Room settings rows.
     case arrowUpCircle = "arrow.up.circle"
     /// 2.8: Room settings rows.

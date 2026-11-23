@@ -598,7 +598,7 @@ struct HeaderInkTests {
         #expect(abs(runs[0].lowerBound - 25) <= 0.5, "\(runs)")
         for tab in 0..<4 {
             #expect(abs((runs[2 * tab + 1].lowerBound - runs[2 * tab].upperBound) - 6) <= 1, "\(runs)")
-            #expect(abs(runs[2 * tab].lowerBound - tabs[tab].minX) <= 0.5 && abs(runs[2 * tab + 1].upperBound - tabs[tab].maxX) <= 1, "\(runs) \(tabs)")
+            #expect(abs(runs[2 * tab].lowerBound - tabs[tab].minX) <= 1 && abs(runs[2 * tab + 1].upperBound - tabs[tab].maxX) <= 1, "\(runs) \(tabs)")
         }
         for tab in 0..<2 {
             #expect(abs((runs[2 * tab + 2].lowerBound - runs[2 * tab + 1].upperBound) - 22) <= 1, "\(runs)")

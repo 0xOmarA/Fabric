@@ -388,6 +388,9 @@ struct InWindowMediaViewerTests {
         window.contentView?.addSubview(covered)
         window.makeFirstResponder(covered)
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        var windowRegionMoves = 0
+        let nextSection = NavigationShortcuts.nextSection
+        window.shortcuts.register(nextSection, isEnabled: { true }) { windowRegionMoves += 1 }
 
         // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: window, source: source))
@@ -401,12 +404,14 @@ struct InWindowMediaViewerTests {
         window.makeFirstResponder(view.retryButton)
         let viewerConsumedSpace = viewer.key(try Self.key(" "))
         viewer.close()
+        let windowRegionRetained = window.shortcuts.perform(nextSection.id)
 
         // Assert
         #expect(!stops.isEmpty && reached.count == stops.count)
         #expect(Set(reached.map(ObjectIdentifier.init)) == Set(stops.map(ObjectIdentifier.init)))
         #expect(tabConsumed && focusAfterTab === stops.first)
         #expect(!viewerConsumedSpace)
+        #expect(windowRegionRetained && windowRegionMoves == 1)
         #expect(window.firstResponder === covered || (window.firstResponder as? NSTextView)?.delegate === covered)
     }
 
@@ -473,6 +478,7 @@ struct InWindowMediaViewerTests {
         let stopped = !viewer.view.picture.imageView.animates && button.toolTip == L10n.mediaViewerPlay()
         button.performClick(nil)
         await time.advance(by: .milliseconds(200))
+        await viewer.settled()
         let completed = !viewer.view.picture.imageView.animates && button.toolTip == L10n.mediaViewerPlay()
         let stayedPut = viewer.isShown && button.frame == originalFrame && viewer.view.picture.zoom == originalZoom
         viewer.close()

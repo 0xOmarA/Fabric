@@ -71,7 +71,9 @@ struct SharingPolicyIntegrationTests {
     /// After bob's device received a session's key, the proxy rewrites `/keys/query` to list the same device ID
     /// with other, validly self-signed keys. Fabric keeps the first keys and marks the device; the next message
     /// rotates the session (the device that held the key no longer qualifies) and shares the new one with nobody:
-    /// no room key goes out, and nio cannot decrypt the message. Level L1 (tuwunel, nio, proxy).
+    /// no room key goes out, and nio cannot decrypt the message. The device is never left out silently: the message
+    /// records it among the devices whose keys don't check out, and the log names it (the owner's report 9). Level L1
+    /// (tuwunel, nio, proxy).
     @Test
     func serverChangedDeviceKeysRefused() async throws {
         try await EncryptionScenario.with { scenario in
@@ -92,8 +94,16 @@ struct SharingPolicyIntegrationTests {
             try await EncryptionInspection.markDirty(bob.userID, device: device)
 
             // Act
-            let second = try await device.withEngine { engine in
-                try await SendDriver(device: device, engine: engine).send(try .text("after the substitution"), to: room).sent()
+            let (second, lines) = try await LogTap.listen { tap in
+                let second = try await device.withEngine { engine in
+                    try await SendDriver(device: device, engine: engine).send(try .text("after the substitution"), to: room).sent()
+                }
+                return (second, tap.records.filter { $0.category == .crypto }.map(\.publicText))
+            }
+            let left = try await device.store.read { snapshot throws(StoreFailure) in
+                try WithheldShareRecord.devices(of: second.encrypted.session.sessionId, in: snapshot).map { share in
+                    if case .device(let id) = share.target { "\(id.rawValue):\(share.reason)" } else { "*:\(share.reason)" }
+                }
             }
             try await nio.syncOnce()
             let undecryptable = try await nio.peer.waitForEvent(named: "undecryptable") { data in
@@ -109,6 +119,8 @@ struct SharingPolicyIntegrationTests {
             #expect(try await EncryptionInspection.shares(of: second.encrypted.session, in: device.store).isEmpty)
             #expect(try await scenario.puts(containing: "/sendToDevice/m.room.encrypted/").count == 1)
             #expect(try undecryptable.data.decode(String.self, at: "event_id") == second.event.rawValue)
+            #expect(left == ["\(bob.deviceID.rawValue):listedWrongly"])
+            #expect(lines.contains("device \(bob.deviceID.rawValue) of \(bob.userID.rawValue) got no key for this message: its keys don't check out"))
         }
     }
 

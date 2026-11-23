@@ -47,6 +47,7 @@ struct NarrowWindowRightCardTests {
         await open.scene.settled { controller.perform(.replyInThread) }
         await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }
         window.layoutIfNeeded()
+        controller.shell.rightCard.view.layoutSubtreeIfNeeded()
         let during = window.frame
         let contentDuring = window.contentView?.frame.width ?? 0
         let parts = (

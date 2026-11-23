@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -145,7 +146,7 @@ struct HoverBarReachTests {
         pointer.move(to: CGPoint(x: barAbove.midX, y: barAbove.midY))
         pointer.move(to: CGPoint(x: beyondWindow, y: barAbove.midY))
         let lingering = scene.state()
-        await scene.window.wait { scene.window.timeline.hoverBar.isHidden }
+        await scene.window.endLinger { scene.window.timeline.hoverBar.isHidden }
         let gone = (scene.state(), scene.window.timeline.hoverBar.isHidden)
         await scene.close()
 
@@ -264,7 +265,7 @@ struct HoverScene {
                             at: 1_699_950_000_000 + Int64(messages) * 400_000 + 1000)
                     ]
                 } ?? []))
-        let window = TimelineWindow(store: store)
+        let window = TimelineWindow(store: store, manualMotion: true)
         if width != TimelineWindow.size.width {
             window.window.setContentSize(NSSize(width: width, height: TimelineWindow.size.height))
         }

@@ -57,29 +57,46 @@ package final class ComposerAlerts: ComposerPrompting {
     }
 
     /// The unknown-command question.
-    package static func unknownCommandAlert(_ name: String) -> NSAlert {
-        alert(title: L10n.composerUnknownCommandTitle(command: name), confirm: L10n.composerSendAsText())
+    package static func unknownCommandAlert(_ name: String, bindings: ShortcutBindings = .shared) -> NSAlert {
+        alert(title: L10n.composerUnknownCommandTitle(command: name), confirm: L10n.composerSendAsText(),
+              command: ComposerShortcuts.sendUnknownCommand, bindings: bindings)
     }
 
     /// The send-as-file question.
     package static func sendAsFileAlert() -> NSAlert {
-        alert(title: L10n.composerSendAsFileTitle(), confirm: L10n.composerSendAsFile())
+        alert(title: L10n.composerSendAsFileTitle(), confirm: L10n.composerSendAsFile(), command: ComposerShortcuts.sendLongPaste)
     }
 
     /// The link question with `field` for the address.
     package static func linkAlert(field: NSTextField) -> NSAlert {
-        let alert = alert(title: L10n.composerLinkTitle(), confirm: L10n.composerLinkApply())
+        let alert = alert(title: L10n.composerLinkTitle(), confirm: L10n.composerLinkApply(), command: ComposerShortcuts.applyLink)
         alert.accessoryView = field
         return alert
     }
 
     /// An alert with a confirming and a cancelling button.
-    private static func alert(title: String, confirm: String) -> NSAlert {
+    private static func alert(title: String, confirm: String, command: ShortcutCommand, bindings: ShortcutBindings = .shared) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = title
-        alert.addButton(withTitle: confirm)
-        alert.addButton(withTitle: L10n.composerCancel())
+        let confirmButton = alert.addButton(withTitle: confirm)
+        let cancelButton = alert.addButton(withTitle: L10n.composerCancel())
+        assign(command, to: confirmButton, bindings: bindings)
+        assign(ComposerShortcuts.cancelPrompt, to: cancelButton, bindings: bindings)
         return alert
+    }
+
+    /// Follows the assignment while the button lives and restores AppKit's default when it is cleared.
+    private static func assign(_ command: ShortcutCommand, to button: NSButton, bindings: ShortcutBindings) {
+        let defaultKey = button.keyEquivalent
+        let defaultModifiers = button.keyEquivalentModifierMask
+        let update: @MainActor () -> Void = { [weak button, weak bindings] in
+            guard let button, let bindings else { return }
+            let key = bindings.keys(for: command).first
+            button.keyEquivalent = key?.key ?? defaultKey
+            button.keyEquivalentModifierMask = key?.modifiers.mask ?? defaultModifiers
+        }
+        update()
+        bindings.observe(button, update: update)
     }
 
     /// Shows `alert` as a sheet, holding focus for it, and hands its response to `completion`.

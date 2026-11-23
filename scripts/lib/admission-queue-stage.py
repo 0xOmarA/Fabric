@@ -1,5 +1,6 @@
 """Run a stage to completion while holding the admission queue's inherited lock."""
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import nullcontext
 import json
 import os
@@ -15,6 +16,9 @@ from shadow_selector import filter_for
 
 PYTHON = "/usr/bin/python3"
 JOB_ID = re.compile(r"\d{4}-\d{6}-[0-9a-f]{4}")
+# Preferred share when all seven suites run on sixteen processors, and the
+# useful upper bound when there are fewer competing suites.
+SELECTED_WIDTHS = {"design": (5, 8), "ui": (4, 8), "integration": (3, 4), "unit": (1, 4)}
 
 
 def run(*args, capture=False, env=None):
@@ -30,12 +34,12 @@ class Limiter:
         self.candidate = candidate
         self.rehearsal = rehearsal
 
-    def job(self, kind, name, *command):
-        scheduling = ("--class", "test", "--label", f"OWNER speed act {name}") if self.rehearsal else (
+    def job(self, kind, name, *command, group=None):
+        scheduling = ("--class", kind, "--label", f"OWNER speed act {name}") if self.rehearsal else (
             "--class", kind, "--priority", "11", "--label", f"admission {self.candidate}: {name}")
         output = run(
             *self.command, "submit", *scheduling, "--cwd", self.checkout,
-            "--group", str(Path(self.checkout) / ".build/b"), "--", *command, capture=True,
+            "--group", str(group or Path(self.checkout) / ".build/b"), "--", *command, capture=True,
         )
         job = output.strip().rsplit("\n", 1)[-1]
         if not JOB_ID.fullmatch(job):
@@ -46,24 +50,48 @@ class Limiter:
             if status != 3:
                 break
         if status:
-            subprocess.run((*self.command, "log", job, "--tail", "100"))
+            transcript = run(*self.command, "log", job, "--tail", "100", capture=True)
+            print(transcript, end="")
             final = run(*self.command, "status", job, capture=True)
             if re.search(r"\bdone exit=[1-9]\d*\b", final):
-                raise CheckFailed(f"{name} failed (job {job})")
+                raise CheckFailed(f"{name} failed (job {job})", transcript)
             raise RuntimeError(f"limiter did not finish {name} (job {job}): {final.strip()}")
 
 
 class CheckFailed(RuntimeError):
-    pass
+    def __init__(self, message, transcript=""):
+        super().__init__(message)
+        self.transcript = transcript
+
+    def missing_products(self):
+        return re.search(r"^test\.sh: (.*test targets without a bundle in |--prebuilt-only: the record does not hold )",
+                         self.transcript, re.MULTILINE) is not None
 
 
-def retry_suites(limiter, suites):
+def retry_suite(limiter, suite, identities):
+    command = ("scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b")
+    if identities:
+        filters = [value for identity in identities
+                   for value in ("--filter", rf"^{re.escape(identity)}(?:/[^/]+:[0-9]+:[0-9]+)?$")]
+        command = ("/usr/bin/env", "FABRIC_TEST_PROCESS_LIMIT=1", *command, "--", *filters)
+    limiter.job("test", suite, *command)
+
+
+def retry_suites(limiter, suites, selections=None):
     red = False
     for suite in suites:
+        identities = selections[suite] if selections else ()
         try:
-            limiter.job("test", suite, "scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b")
-        except CheckFailed:
-            red = True
+            retry_suite(limiter, suite, identities)
+        except CheckFailed as error:
+            if not error.missing_products():
+                red = True
+                continue
+            limiter.job("build", "retry-build", "scripts/prebuild.sh", "--scratch-path", ".build/b")
+            try:
+                retry_suite(limiter, suite, identities)
+            except CheckFailed:
+                red = True
     if red:
         raise CheckFailed("one or more retry suites failed")
 
@@ -90,6 +118,48 @@ def build_and_lint(limiter):
     """)
 
 
+def selected_waves(suites, processors):
+    suites = list(suites)
+    for start in range(0, len(suites), processors):
+        widths = dict.fromkeys(suites[start:start + processors], 1)
+        for preference in (0, 1):
+            caps = {suite: SELECTED_WIDTHS.get(suite, (1, 1))[preference] for suite in widths}
+            for _ in range(processors - sum(widths.values())):
+                eligible = [suite for suite in widths if widths[suite] < caps[suite]]
+                if not eligible:
+                    break
+                suite = max(eligible, key=lambda item: caps[item] / widths[item])
+                widths[suite] += 1
+        yield widths
+
+
+def selected_tests(limiter, checkout, out, filters):
+    processors = os.cpu_count() or 1
+    errors = []
+    for wave in selected_waves(filters, processors):
+        print("ADMISSION TEST PLACES " + json.dumps(wave, sort_keys=True), flush=True)
+        with ThreadPoolExecutor(max_workers=len(wave)) as lanes:
+            jobs = []
+            for suite, width in wave.items():
+                arguments = [value for pattern in filter_for(filters[suite]) for value in ("--filter", pattern)]
+                jobs.append(lanes.submit(
+                    limiter.job, "test", f"selected-{suite}", "/usr/bin/env",
+                    f"FABRIC_TEST_PROCESS_LIMIT={width}", f"FABRIC_TEST_REPORT_DIR={out / 'selected-reports' / suite}",
+                    "scripts/test.sh", suite, "--prebuilt-only", "--scratch-path", ".build/b", "--", *arguments,
+                    group=checkout / ".build" / f"admission-selected-{suite}",
+                ))
+            for job in as_completed(jobs):
+                try:
+                    job.result()
+                except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                    errors.append(error)
+    for error in errors:
+        if not isinstance(error, CheckFailed):
+            raise error
+    if errors:
+        raise CheckFailed(" | ".join(str(error) for error in errors))
+
+
 def main():
     stage, root, worktree, candidate, directory, tools, *extra = sys.argv[1:]
     env = {key: value for key, value in os.environ.items()
@@ -102,7 +172,8 @@ def main():
     if rehearsal:
         extra.remove("--rehearsal")
     limiter = Limiter(repo, checkout, candidate, rehearsal=rehearsal)
-    monitor = FirstAssertion(repo, checkout, candidate, out) if stage in {"check", "selected", "retry"} else nullcontext()
+    monitor = (FirstAssertion(repo, checkout, candidate, out, each_job=stage == "selected")
+               if stage in {"check", "selected", "retry"} else nullcontext())
     with monitor:
         run_stage(stage, repo, checkout, candidate, out, tools, extra, env, limiter)
 
@@ -130,10 +201,7 @@ def run_stage(stage, repo, checkout, candidate, out, tools, extra, env, limiter)
         build_and_lint(limiter)
         limiter.job("lint", "selected-graphs", "/usr/bin/env", f"FABRIC_SCRATCH_PATH={checkout / '.build/b'}",
                     "scripts/lint.sh", "--rules", "L6,L49", "--symbol-graphs", str(checkout / ".build/symbolgraphs"))
-        for suite, filters in selection["filters"].items():
-            arguments = [value for pattern in filter_for(filters) for value in ("--filter", pattern)]
-            limiter.job("test", f"selected-{suite}", "scripts/test.sh", suite, "--prebuilt-only",
-                        "--scratch-path", ".build/b", "--", *arguments)
+        selected_tests(limiter, checkout, out, selection["filters"])
     elif stage == "retry":
         if extra and extra[0] == "--quiet-held":
             retry_suites(limiter, extra[1:])
@@ -151,6 +219,10 @@ def run_stage(stage, repo, checkout, candidate, out, tools, extra, env, limiter)
                 retry_suites(limiter, [suite])
             finally:
                 run(*command, "quiet", "off", "--by", owner)
+    elif stage in {"audit-retry", "audit-quiet-retry"}:
+        (plan,) = extra
+        selections = json.loads(plan)
+        retry_suites(limiter, selections, selections=selections)
     elif stage == "audit-tests":
         (plan,) = extra
         limiter.job("build", "audit-build", "scripts/prebuild.sh", "--scratch-path", ".build/b")

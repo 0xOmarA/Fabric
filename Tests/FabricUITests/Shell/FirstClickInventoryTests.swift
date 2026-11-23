@@ -155,6 +155,8 @@ struct FirstClickInventoryTests {
         "SetupSecureInput": "a set-up page's password field",
         "SetupTextInput": "a set-up page's text field",
         "SidebarListTable": "the native conversation list viewport",
+        "ShellSplitView": "the window's split view, its dividers",
+        "ShortcutRecorderButton": "starts recording a shortcut for this Mac",
         "SidebarSectionHeaderView": "a list section's header, folding it",
         "SlackModalButton": "decides: Delete Message's Delete refuses, its Cancel takes it",
         "StickerDisclosureButton": "the sticker picker's encryption line, showing or hiding the text under it",
@@ -285,7 +287,7 @@ struct FirstClickInventoryTests {
         "FormTitleBar.swift": (1, 0, "Closes the Settings window or uses the sheet caller’s dismissal reach"),
         "IdentityServerSection.swift": (6, 3, "Use, Accept Terms and the leave confirmation affect the address others can find. Retry reads the current addresses, and the two Cancels close."),
         "IdentityTermsSheet.swift": (2, 1, "Agree refuses; Not Now takes it"),
-        "LocalPanes.swift": (2, 0, "Clear Media Cache and Open Privacy Settings act on this Mac only"),
+        "LocalPanes.swift": (3, 0, "Clear Media Cache, Open Privacy Settings and the next-launch search choice act on this Mac only"),
         "LogExportView.swift": (2, 0, "Export Logs… asks where first; Done"),
         "NotificationSettingsView.swift": (2, 0, "the delivery fix and Open Notification Settings open something on this Mac"),
         "OwnDeviceRequestLineView.swift": (1, 0, "answers a request of the account's own device"),
@@ -301,6 +303,8 @@ struct FirstClickInventoryTests {
         "SignInCodeSheet.swift": (3, 0, "Get New Code authenticates this account only; Copy and Done act on this Mac"),
         "StorageSettingsView.swift": (2, 0, "Recover and Remove… act on this Mac's files only, with the shared native removal confirmation"),
         "ThemePane.swift": (11, 0, "Theme buttons act on this Mac's theme catalogue and files. Both retries repeat a local read or write."),
+        "ShortcutSettingsView.swift": (6, 0, "opening, cancelling and confirming a shortcut change affect only this Mac"),
+        "SyncPane.swift": (1, 0, "Try All Again asks this Mac's history sync to read the failed conversations again: GETs nobody else sees"),
     ]
 
     @Test func everySwiftUIButtonIsDecided() throws {

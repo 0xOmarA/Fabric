@@ -44,6 +44,8 @@ package struct RuntimeEnvironment: Sendable {
     package let board: HealthBoard
     /// The attention facts (`.none` in the agent).
     package let attention: AttentionSource
+    /// Where the search move reads this Mac's power (`SearchMovePowerReading`).
+    package let searchMovePower: SearchMovePowerReading
     /// Whether the person is at the Mac, as their presence shows it: judged from `attention`'s input idle time and the
     /// session's lock and sleep in a role that behaves as the app, `away` throughout in one that behaves as the
     /// background part (`PresenceAttendance`).
@@ -142,8 +144,8 @@ package struct RuntimeEnvironment: Sendable {
     /// The message search engines of this process, from the switch its root read once at launch
     /// (`SearchEngineChoice`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): every account's message search comes from here.
     package let search: MessageSearchEngines
-    /// Whether each owned account's history is fetched for search: `HistoryFetchChoice.shipped` (off) unless a test, or
-    /// a test copy's launch, chose otherwise.
+    /// Whether each owned account's history is synced: the launch's choice (`HistoryFetchChoice.shipped`, on, in
+    /// production); off in an environment a test builds unless it chose otherwise.
     package let historyFetch: HistoryFetchChoice
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
@@ -171,10 +173,11 @@ package struct RuntimeEnvironment: Sendable {
         serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
         freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch,
         attendanceSession: AttendanceSession = .followed, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped),
-        historyFetch: HistoryFetchChoice = .shipped
+        historyFetch: HistoryFetchChoice = .suiteDefault, searchMovePower: SearchMovePowerReading = .system
     ) {
         self.search = search
         self.historyFetch = historyFetch
+        self.searchMovePower = searchMovePower
         self.plaintextSweep = plaintextSweep
         self.serverClocks = serverClocks
         self.grantPresence = grantPresence

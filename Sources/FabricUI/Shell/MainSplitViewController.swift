@@ -175,23 +175,28 @@ package final class MainSplitViewController: NSSplitViewController {
     /// The cards follow every layout pass; the list pane's item clips to its bounds.
     override package func viewDidLayout() {
         super.viewDidLayout()
-        clipListPane()
+        configureListPane()
         layoutChanged()
     }
 
-    /// The list pane's item clips to its bounds, so nothing a row draws (the selected pill's fill) reaches past the
-    /// pane into the gutter.
-    private func clipListPane() {
+    /// The list pane's item clips drawing to its bounds and groups the list and its footer in accessibility order.
+    /// As the footer gains or loses lines, the entire list pane still takes one place in the split view's tree.
+    private func configureListPane() {
         guard let index = splitViewItems.firstIndex(where: { $0 === listItem }), splitView.arrangedSubviews.indices.contains(index) else {
             return
         }
-        splitView.arrangedSubviews[index].clipsToBounds = true
+        let pane = splitView.arrangedSubviews[index]
+        pane.clipsToBounds = true
+        if !pane.isAccessibilityElement() {
+            pane.setAccessibilityRole(.group)
+            pane.setAccessibilityElement(true)
+        }
     }
 
     /// The split view resized its items.
     private func itemsResized() {
         guard !exchangingRightCard else { return }
-        clipListPane()
+        configureListPane()
         layoutChanged()
     }
 
@@ -278,6 +283,31 @@ package final class MainSplitViewController: NSSplitViewController {
     /// minimum.
     package static func constrainedListWidth(_ proposed: CGFloat) -> CGFloat {
         min(max(proposed, listMinimum), listMaximum)
+    }
+
+    /// The sidebar's width from a keyboard step, clamped to the split view's usable divider range.
+    private func keyboardListWidth(by direction: Int) -> CGFloat? {
+        guard !listItem.isCollapsed else { return nil }
+        let width = listItem.viewController.view.frame.width
+        let minimum = max(Self.listMinimum, splitView.minPossiblePositionOfDivider(at: 0))
+        let maximum = min(Self.listMaximum, splitView.maxPossiblePositionOfDivider(at: 0))
+        guard width > 0, maximum >= minimum else { return nil }
+        return min(max(width + CGFloat(direction * 12), minimum), maximum)
+    }
+
+    /// Whether the divider can move one keyboard step in this direction.
+    package func canResizeList(by direction: Int) -> Bool {
+        guard let width = keyboardListWidth(by: direction) else { return false }
+        return abs(width - listItem.viewController.view.frame.width) > 0.5
+    }
+
+    /// Moves the same split divider a pointer drag uses.
+    package func resizeList(by direction: Int) {
+        guard let width = keyboardListWidth(by: direction), canResizeList(by: direction) else { return }
+        splitView.setPosition(width, ofDividerAt: 0)
+        let actual = listItem.viewController.view.frame.width
+        if actual > 0 { listWidths[listView] = actual }
+        layoutChanged()
     }
 
     /// Fits the panes into a split view `width` wide, as the window narrows or widens (3.3.3), so no pane is ever

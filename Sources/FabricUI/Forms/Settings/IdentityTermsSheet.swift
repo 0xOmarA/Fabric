@@ -92,7 +92,11 @@ struct IdentityTermsSheet: View {
 
     /// The sheet.
     var body: some View {
-        FormSheet(L10n.identityTermsTitle(server: terms.server), size: .compact, close: decline) {
+        let canAgree = AcknowledgementListLayout.allAgreed(terms.policies, selection: ticked)
+        FormSheet(L10n.identityTermsTitle(server: terms.server), size: .compact, close: decline, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.declineIdentityTerms, perform: decline),
+            SheetShortcutAction(SearchCallFileShortcuts.agreeIdentityTerms, enabled: canAgree, perform: agree),
+        ]) {
             PrefsText(L10n.identityTermsBody(server: terms.server), role: .prefsBody, colour: .fixed(.bodyText))
             AcknowledgementList(terms.policies, selection: $ticked) { policy, accepted in
                 PrefsCheckboxRow(policy.name, isOn: accepted)
@@ -105,7 +109,7 @@ struct IdentityTermsSheet: View {
             Button(L10n.identityTermsNotNow(), action: decline).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(L10n.identityTermsNotNow())
             Button(L10n.identityTermsAgree(), action: agree).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
-                .accessibilityLabel(L10n.identityTermsAgree()).disabled(!AcknowledgementListLayout.allAgreed(terms.policies, selection: ticked))
+                .accessibilityLabel(L10n.identityTermsAgree()).disabled(!canAgree)
         }
     }
 }

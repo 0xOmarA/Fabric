@@ -23,6 +23,7 @@ package final class RoomListTableView: SidebarListTable {
             return SidebarFirstClick.takes(event, in: view)
         }
         onFocusChanged = { [weak self] focused in self?.onKeyboardFocus(focused ? .focused : .unfocused) }
+        onShortcutKey = { [weak self] event in self?.takeSidebarShortcut(event) == true }
         onArrowKey = { [weak self] key in
             guard let self else { return false }
             return switch key {
@@ -37,6 +38,33 @@ package final class RoomListTableView: SidebarListTable {
 
     /// Views are built in code only.
     package required init?(coder: NSCoder) { nil }
+
+    /// Up and Down step through rows and section headers, Left collapses the focused section and Right expands it,
+    /// Return opens the row or toggles the header under the cursor; every other key is the table's.
+    private func takeSidebarShortcut(_ event: NSEvent) -> Bool {
+        if let move = NavigationShortcuts.sidebarMovement.first(where: { matchesSidebarKey(event, command: $0.1) }) {
+            if !isCurrentSidebarKey(event, command: move.1) || onStepKey(move.0) { return true }
+        } else if matchesSidebarKey(event, command: NavigationShortcuts.openSidebarRow) {
+            if !isCurrentSidebarKey(event, command: NavigationShortcuts.openSidebarRow) || onOpenKey() { return true }
+        } else if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            switch event.specialKey {
+            case .leftArrow? where onDisclosureKey(.collapse): return true
+            case .rightArrow? where onDisclosureKey(.expand): return true
+            default: break
+            }
+        }
+        return false
+    }
+
+    /// Also recognizes a removed default so AppKit cannot run the old action after it moves.
+    private func matchesSidebarKey(_ event: NSEvent, command: ShortcutCommand) -> Bool {
+        command.defaultKeys.contains { $0.matches(event) } || isCurrentSidebarKey(event, command: command)
+    }
+
+    /// Keys still assigned to this sidebar action.
+    private func isCurrentSidebarKey(_ event: NSEvent, command: ShortcutCommand) -> Bool {
+        ShortcutBindings.shared.keys(for: command).contains { $0.matches(event) }
+    }
 }
 
 /// What Left and Right ask of a section from the keyboard.

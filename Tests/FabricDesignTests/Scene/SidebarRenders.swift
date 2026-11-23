@@ -98,6 +98,8 @@ struct SidebarRenders {
         }
     }
 
+    /// Trail Planning's mention is below the small window's rows; at the standard size it is in view, and only
+    /// unread conversations without a mention may lie below, which the capsule names as such (C-421).
     @Test func homeListRendersItsSectionsInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "sidebar")
@@ -171,8 +173,6 @@ struct SidebarRenders {
         #expect(run.value.headers.first == "example.org")
         #expect(run.value.ringed["space"] == true && run.value.ringed["home"] == false)
         #expect(run.value.sections.last == [])
-        // Trail Planning's mention is below the small window's rows; at the standard size it is in view, and only
-        // unread conversations without a mention may lie below, which the capsule names as such (C-421).
         #expect(run.value.capsule["home-small"] == "Unread mentions")
         #expect(run.value.capsule["home"] == nil || run.value.capsule["home"] == "Unread messages")
         for output in run.value.outputs {

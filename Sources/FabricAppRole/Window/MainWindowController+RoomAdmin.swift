@@ -437,7 +437,9 @@ extension MainWindowController {
                     return true
                 }
                 return Array(eligible.prefix(RoomRoleMemberPicker.resultLimit).map { person in
-                    let name: UserText? = if case .named(let name) = person.label { name } else { nil }
+                    // The picker shows each person's user ID under their name, so a name the room disambiguates with
+                    // that ID ("Sam (@sam:example.org)") is shown without it.
+                    let name: UserText? = if case .named(let name) = person.label { RoomRoleMemberPicker.nameWithoutOwnID(name, of: person.id) } else { nil }
                     let photo: MxcUri? = if case .media(let photo) = person.avatar { photo } else { nil }
                     return PersonSuggestion(user: person.id, displayName: name, showsUserID: true, photo: photo)
                 })

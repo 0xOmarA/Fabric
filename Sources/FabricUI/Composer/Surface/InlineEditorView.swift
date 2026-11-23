@@ -286,6 +286,17 @@ package final class InlineEditorView: ComposerFlippedView {
         refresh()
     }
 
+    /// The format and emoji actions this edit shares with the full composer.
+    package func action(for command: ComposerControlCommand) -> (() -> Void)? {
+        guard !composer.textView.hasMarkedText() else { return nil }
+        switch command {
+        case .toggleFormatting: return { [weak self] in self?.toggleFormatting(nil) }
+        case .moreFormatting: return formattingRow.canOpenMore ? { [weak self] in self?.formattingRow.openMore(nil) } : nil
+        case .emoji: return { [weak self] in self?.openEmoji(nil) }
+        default: return nil
+        }
+    }
+
     /// Aa shows or hides the formatting bar.
     @objc private func toggleFormatting(_ sender: Any?) {
         formatting.shown.toggle()

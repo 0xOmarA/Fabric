@@ -57,6 +57,11 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     private let loadingDelay = ModelTasks()
     /// "Loading mentions…" with the kit's arc, while the first local read has not answered after C38's delay.
     package private(set) var loadingState: TranscriptLoadStateView?
+    /// Waits for the loading timer task to end after its clock advances or the timer is cancelled.
+    package func loadingDelaySettled() async {
+        await loadingDelay.settled()
+    }
+
     /// Whether the first local read is pending.
     private var awaitsFirstRead = false
     /// Local failures replace a first read or sit just above retained rows.
@@ -303,12 +308,12 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         emptyState != nil
     }
 
-    /// The end line's cell while the table shows it.
+    /// The end line's cell when the table includes its row.
     package var endCell: MentionsEndCell? {
         guard endLine != nil, table.numberOfRows > displayed.count else {
             return nil
         }
-        return table.view(atColumn: 0, row: displayed.count, makeIfNecessary: false) as? MentionsEndCell
+        return table.view(atColumn: 0, row: displayed.count, makeIfNecessary: true) as? MentionsEndCell
     }
 
     /// Try Again on the end line.

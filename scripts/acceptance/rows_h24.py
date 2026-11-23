@@ -1,0 +1,101 @@
+"""H24. Show Conversations opens from a search whose history includes messages waiting for their keys."""
+
+from __future__ import annotations
+
+import json
+import secrets
+
+import backends
+import kit
+import rows_h as h
+import search_switch
+import steps
+from kit import Fail, Row, row
+from rows_a16 import open_menu_items
+
+LINK = "Show Conversations"
+NOTE = f"role=AXStaticText;label={LINK}"
+
+
+def link_point(app: kit.App, note: dict) -> tuple[float, float]:
+    """Finds the drawn link's hit area. The rest of the note passes clicks through to the page underneath."""
+    _, _, width, height = note["frame"]
+    for y in range(7, int(height), 15):
+        for x in range(12, int(width), 24):
+            result = app.ax("first-click", NOTE, app.point((x, y)), check=False, backend=backends.IN_APP)
+            if result.returncode == 0 and json.loads(result.stdout.splitlines()[0]).get("hit") == "SearchLinkTextView":
+                return x, y
+    raise Fail(f"the coverage note has no drawn link hit area: {h.labels(note)}")
+
+
+def choose_conversation(t: Row, app: kit.App, note: dict, room: str) -> list[str]:
+    """Clicks the drawn link and picks a room from the native menu it produces."""
+    point = link_point(app, note)
+    watch = app.ax("watch-menu", room, LINK, check=False, backend=backends.IN_APP)
+    if watch.returncode not in (0, 64):
+        raise Fail(f"the background menu capture did not start: {watch.stderr.strip()}")
+    # The link takes a mouse-down instead of AXPress. Command-click reaches the inactive copy.
+    app.click(NOTE, at=point, modifiers=("command",))
+    if watch.returncode == 0:
+        t.in_app_steps.append("the menu built by a real click on Show Conversations, captured at AppKit's pop-up call")
+
+        def picked() -> list[str]:
+            """Reads the result of the click after AppKit receives the menu."""
+            result = app.ax("pressed-menu", check=False, backend=backends.IN_APP)
+            if result.returncode == 3:
+                return []
+            if result.returncode:
+                raise Fail(result.stderr.strip())
+            return json.loads(result.stdout)["items"]
+
+        return t.wait("Show Conversations to build its menu and open the chosen room", picked, 8)
+
+    # Old suite builds can only read a menu while it is on screen.
+    items = open_menu_items(t, app, LINK)
+    target = next((item for item in items if item["title"] == room and item.get("enabled")), None)
+    if target is None:
+        raise Fail(f"Show Conversations offers no enabled item for {room}")
+    if target.get("popup"):
+        app.ax("popup-menu", "--press", room)
+    else:
+        app.press(f"role=AXMenuItem;exact={room}")
+    return [item["title"] for item in items]
+
+
+@row("H24", "Show Conversations lists the rooms whose unreadable messages were skipped", unlocked=True)
+def h24(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    suffix = secrets.token_hex(3)
+    locked = [f"Locked plans {suffix}", f"Locked notes {suffix}"]
+    peer_host = h.NioHost(t)
+    try:
+        peer = peer_host.peer(bob)
+        for name in locked:
+            room = peer_host.call(peer, "create_room", {"name": name, "invite": [alice.user_id],
+                                                         "encrypted": True})["room_id"]
+            alice.join(room)
+            peer_host.call(peer, "sync_once", {"timeout_ms": 0})
+            sent = peer_host.call(peer, "send_text", {"room": room, "body": f"Sealed record for {name}"})["event_id"]
+            t.check(any(e.get("event_id") == sent and e["type"] == "m.room.encrypted" for e in alice.messages(room)),
+                    f"{name} has a real Megolm message from before this Mac signed in")
+    finally:
+        peer_host.close()
+
+    room = bob.create_room(f"Open plans {suffix}", invite=[alice.user_id])
+    alice.join(room)
+    app = t.launch(agent=False)
+    h.ready(t, app, server, alice)
+    for name in locked:
+        steps.wait_listed(t, app, name)
+    words = f"coverage{suffix}"
+    bob.send_text(room, words)
+    search_switch.wait_until_the_file_answers(t, app, words)
+    h.hits(t, app, words, 30)
+    note = app.wait_for("the search coverage note with Show Conversations", 30, role="AXStaticText", label=LINK)
+    t.check("can't be read yet" in h.labels(note), f"the coverage note reads {h.labels(note)!r}")
+
+    items = choose_conversation(t, app, note, locked[0])
+    t.check(set(locked) <= set(items), f"Show Conversations lists both rooms with unreadable messages: {items}")
+    t.check("Verify this Mac or enter your recovery key to read them." in items, "the menu explains how to read those messages")
+    steps.wait_open(t, app, locked[0], 30)

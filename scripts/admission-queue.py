@@ -28,7 +28,9 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
+sys.path.insert(0, str(HERE))
 import shadow_selector as selector
+from preview.certificate import certificate_path, is_whole_check
 
 PYTHON = "/usr/bin/python3"
 DEVELOP = "refs/heads/develop"
@@ -41,6 +43,7 @@ STEPS = (*SUITES, "lint", "build", "lint-graphs")
 JOB_ID = r"\d{4}-\d{6}-[0-9a-f]{4}"
 STEP = re.compile(fr"^([\w-]+): ({JOB_ID}) done exit=(\d+) took=\d+s", re.MULTILINE)
 HEAD = re.compile(r"[0-9a-f]{7,64}", re.ASCII)
+PASSED_WHOLE_CHECK = re.compile(r"VERDICT: ([0-9a-f]{7,64}) passed(?: \d{2}:\d{2}:\d{2})?")
 FORBIDDEN = re.compile(r"co-authored-by|claude|anthropic|codex|openai|chatgpt", re.IGNORECASE)
 STOP = False
 
@@ -51,6 +54,10 @@ class Refused(RuntimeError):
 
 class Blocked(RuntimeError):
     """The worker must stop modifying refs until the operational problem is resolved."""
+
+
+class Stopped(BaseException):
+    """An operator asked the worker to stop without judging the candidate."""
 
 
 class GateWaiting(RuntimeError):
@@ -124,6 +131,15 @@ def stop(*_):
     STOP = True
 
 
+def interruptible_sleep(seconds):
+    deadline = time.monotonic() + seconds
+    while not STOP:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        time.sleep(min(0.5, remaining))
+
+
 class Queue:
     def __init__(self, args, lock):
         self.repo, self.scratch, self.state = args.repo, args.scratch, args.state
@@ -146,6 +162,7 @@ class Queue:
         self.signers = self.find_signers()
         self.revisions = {}
         self.active = set()
+        self.stages = {}
         self.held = []
         self.waiting = 0
         self.current = None
@@ -382,6 +399,15 @@ class Queue:
         return result.returncode == 0
 
     def verify(self, base, request):
+        common = Path(git(self.repo, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip())
+        guard = common / "history-rewrite/guard.sh"
+        if guard.parent.exists():
+            result = subprocess.run((guard, "check-range", f"{base}..{request.head}"),
+                                    cwd=self.repo, capture_output=True, text=True)
+            if result.returncode == 1:
+                raise Refused(result.stderr.strip() or "the history rewrite guard rejected the range")
+            if result.returncode:
+                raise Blocked(result.stderr.strip() or "the history rewrite guard could not check the range")
         for commit in git(self.repo, "rev-list", f"{base}..{request.head}").stdout.splitlines():
             self.require_signature(commit)
             message = git(self.repo, "show", "-s", "--no-notes", "--format=%B", commit).stdout
@@ -441,38 +467,144 @@ class Queue:
                           "-p", request.head, "-m", title).stdout.strip()
         return current
 
+    @staticmethod
+    def assertion_detail(candidate, finding):
+        place = f" at {finding['file']}:{finding['line']}" if finding["file"] else ""
+        return f"{candidate} {finding['test']}{place} | {finding['message']} | job {finding['job']}"
+
     def report_first_assertion(self, candidate, folder):
         finding = load(folder / "first-assertion.json")
         if finding and finding.get("candidate") == candidate:
-            place = f" at {finding['file']}:{finding['line']}" if finding["file"] else ""
-            detail = f"{candidate} {finding['test']}{place} | {finding['message']} | job {finding['job']}"
+            detail = self.assertion_detail(candidate, finding)
             if " ".join(detail.split()) != self.history["last"].get("first assertion"):
                 self.event("first assertion", detail, persist=True)
+            return finding
+
+    def selected_assertion_job(self, candidate, finding, scratch=None):
+        if not finding or finding.get("candidate") != candidate:
+            return None
+        job = finding["job"]
+        receipt = self.job_metadata(job, scratch)
+        label = receipt.get("label", "") if receipt else ""
+        for prefix in (f"admission {candidate}: selected-", "OWNER speed act selected-"):
+            if label.startswith(prefix) and label[len(prefix):] in SUITES:
+                return job
+        return None
+
+    def selected_findings(self, candidate, folder, scratch=None):
+        findings = {}
+        for path in (folder / "first-assertion.json", *sorted(folder.glob("first-assertion-*.json"))):
+            finding = load(path)
+            job = self.selected_assertion_job(candidate, finding, scratch)
+            if job:
+                findings[job] = finding
+        return findings
 
     def start_stage(self, stage, candidate, folder, *args, scratch=None):
+        scratch = scratch or self.scratch
         log = folder / f"{stage}.log"
+        started = time.time()
         with log.open("w", encoding="utf-8") as output:
-            return subprocess.Popen(
-                (PYTHON, "-I", "-B", HERE / "lib/admission-queue-stage.py", stage, self.repo, scratch or self.scratch,
+            process = subprocess.Popen(
+                (PYTHON, "-I", "-B", HERE / "lib/admission-queue-stage.py", stage, self.repo, scratch,
                  candidate, folder, self.tools, *args), stdout=output, stderr=subprocess.STDOUT,
                 pass_fds=(self.lock,), start_new_session=True)
+        self.stages[process] = (candidate, scratch, started)
+        return process
+
+    def stage_jobs(self, candidate, scratch, started):
+        for path in (self.repo / ".tools/testq/state/jobs").glob("*.json"):
+            try:
+                job = load(path, {})
+            except ValueError:
+                continue
+            if (job.get("cwd") != str(scratch) or job.get("submitted", job.get("started", 0)) < started
+                    or job.get("status") not in ("waiting", "running", "cancelling")):
+                continue
+            label = job.get("label", "")
+            owner = label.partition(":")[0]
+            check = owner.removeprefix("merge check ")
+            if (owner == f"admission {candidate}"
+                    or (check != owner and len(check) >= 7 and candidate.startswith(check))
+                    or (self.args.check_only and label.startswith("OWNER speed act "))):
+                yield path.stem, job["status"]
+
+    def stop_stage(self, process):
+        candidate, scratch, started = self.stages.pop(process)
+        jobs = dict(self.stage_jobs(candidate, scratch, started))
+        if process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait(timeout=1)
+        jobs.update(self.stage_jobs(candidate, scratch, started))
+        cancel = [job for job, status in jobs.items() if status != "cancelling"]
+        if cancel:
+            try:
+                subprocess.run((*self.limiter, "cancel", *cancel), check=True, timeout=2)
+            except (OSError, subprocess.SubprocessError) as error:
+                self.event("shutdown pending", f"limiter could not cancel {' '.join(cancel)}: {error}")
+                return
+        deadline = time.monotonic() + 3
+        while jobs and time.monotonic() < deadline:
+            time.sleep(0.1)
+            jobs = dict(self.stage_jobs(candidate, scratch, started))
+        if jobs:
+            self.event("shutdown pending", f"limiter is still cancelling {' '.join(jobs)}")
+
+    def shutdown(self):
+        for process in list(self.stages):
+            self.stop_stage(process)
+        if STOP and self.audit and self.audit.running:
+            self.audit.running = None
+            self.audit.save(active=None, last_start=0)
+            self.write_status()
 
     def stage(self, stage, candidate, folder, *args, scratch=None):
-        with self.start_stage(stage, candidate, folder, *args, scratch=scratch) as process:
+        if STOP:
+            raise Stopped()
+        process = self.start_stage(stage, candidate, folder, *args, scratch=scratch)
+        try:
             next_refresh = time.monotonic() + self.args.poll
-            while True:
+            reported = set()
+            while not STOP:
                 try:
                     code = process.wait(timeout=min(self.args.poll, 1))
-                    self.report_first_assertion(candidate, folder)
-                    break
                 except subprocess.TimeoutExpired:
-                    self.report_first_assertion(candidate, folder)
-                    if time.monotonic() >= next_refresh:
-                        if self.args.check_only:
-                            self.write_status()
-                        else:
-                            self.pending()
-                        next_refresh = time.monotonic() + self.args.poll
+                    code = None
+                first = self.report_first_assertion(candidate, folder)
+                if stage == "selected":
+                    for job, finding in self.selected_findings(candidate, folder, scratch).items():
+                        if job in reported:
+                            continue
+                        reported.add(job)
+                        if not first or first["job"] != job:
+                            self.event("selected assertion", self.assertion_detail(candidate, finding))
+                        if code is None:
+                            subprocess.run((*self.limiter, "cancel", job))
+                if code is not None:
+                    break
+                if time.monotonic() >= next_refresh:
+                    if self.args.check_only:
+                        self.write_status()
+                    else:
+                        self.pending()
+                    next_refresh = time.monotonic() + self.args.poll
+            if STOP:
+                raise Stopped()
+        finally:
+            if STOP or process.poll() is None:
+                self.stop_stage(process)
+            else:
+                self.stages.pop(process)
         return code, (folder / f"{stage}.log").read_text(errors="replace")
 
     def quiet_command(self, *args):
@@ -509,7 +641,7 @@ class Queue:
         self.event("helper break", f"waiting until {datetime.fromtimestamp(deadline).astimezone():%H:%M:%S}")
         while not STOP and time.time() < deadline:
             self.pending()
-            time.sleep(max(0, min(self.args.poll, deadline - time.time())))
+            interruptible_sleep(max(0, min(self.args.poll, deadline - time.time())))
 
     def quiet_drained(self, status, wait):
         result = self.quiet_command("wait", "--max", str(wait))
@@ -628,7 +760,8 @@ class Queue:
             transcripts[job] = excerpt
         if retry.exists():
             log = retry.read_text()
-            for name, job in re.findall(rf"^ADMISSION JOB (\w+) ({JOB_ID})$", log, re.MULTILINE):
+            jobs = dict(re.findall(rf"^ADMISSION JOB (\w+) ({JOB_ID})$", log, re.MULTILINE))
+            for name, job in jobs.items():
                 metadata = self.job_metadata(job)
                 seconds = metadata["ended"] - metadata["started"] if metadata and (
                     metadata.get("ended") and metadata.get("started")) else None
@@ -669,6 +802,22 @@ class Queue:
             return False
         return all(selector.selected_set_passed(selection, suite, self.job_report(jobs[f"selected-{suite}"]))
                    for suite in selection["suites"])
+
+    def selected_failure(self, candidate, folder, log):
+        failures = {job: f"{finding['test']}: {finding['message']} (job {job})"
+                    for job, finding in self.selected_findings(candidate, folder).items()}
+        jobs = dict(re.findall(rf"^ADMISSION JOB (selected-[\w-]+) ({JOB_ID})$", log, re.MULTILINE))
+        for suite in SUITES:
+            job = jobs.get(f"selected-{suite}")
+            if not job or job in failures:
+                continue
+            receipt = self.job_metadata(job)
+            if receipt and receipt.get("exit") == 1:
+                failed = self.assertion_failures(self.job_report(job), require_complete=False)
+                if failed:
+                    failures[job] = f"{failed[0]['id']} (job {job})"
+        if failures:
+            return "selected proof failed " + " | ".join(failures.values())
 
     def full_check_proven(self, log, scratch=None):
         steps = STEP.findall(log)
@@ -712,7 +861,7 @@ class Queue:
         self.verify_scratch(candidate)
         return code, log
 
-    def assertion_failures(self, report):
+    def assertion_failures(self, report, *, require_complete=True):
         if not report or report.get("passed") is not False:
             return []
         tests = [test for test in report["tests"] if test["outcome"] == "failed"]
@@ -723,9 +872,12 @@ class Queue:
             if line in runner_exits:
                 continue
             match = re.fullmatch(r"FAILED (.+) \(([^()]+)\): \d+ issue\(s\)", line)
-            if not match:
+            if match:
+                observed.add(match.groups())
+            elif require_complete:
                 return []
-            observed.add(match.groups())
+        if not require_complete:
+            return [test for test in tests if (test["id"], test["suite"]) in observed]
         return tests if expected == observed else []
 
     def failed_suites(self, check_log, scratch=None):
@@ -760,7 +912,7 @@ class Queue:
             return None
         tests = [test for _, _, group in failures.values() for test in group]
         # A file filter alone cannot rule out sibling tests in the same target.
-        # A plan that says only "everything" names no targets and no files (the selector returns it bare).
+        # Accept older plans that omitted empty collections.
         reached = set(selection.get("targets", ())) | set(selection.get("files", {}))
         outside = False
         if selection["scope"] == "affected":
@@ -937,12 +1089,27 @@ class Queue:
         if git(scratch, "rev-parse", "HEAD").stdout.strip() != candidate:
             raise Blocked("scratch HEAD changed during candidate check")
 
+    def refuse_candidate_fault(self, requests, error):
+        lines = str(error).rstrip().splitlines()
+        summary = f"{type(error).__name__}: {lines[-1]}" if lines else type(error).__name__
+        members = ", ".join(f"{request.branch} {request.head}" for request in requests)
+        heads = [request.head for request in requests]
+        self.event("refused", f"{members}: candidate check raised {summary}", heads, "refused")
+
     def attempt(self, requests):
         if STOP:
             return
         self.active = {request.head for request in requests}
         try:
             split = self.check_candidate(requests)
+        except Blocked:
+            raise
+        except Exception as error:
+            if self.publication.exists() or any(
+                    self.history["resolved"].get(request.head) == "landed" for request in requests):
+                raise
+            self.refuse_candidate_fault(requests, error)
+            return
         finally:
             self.active.clear()
             self.current = None
@@ -1014,19 +1181,22 @@ class Queue:
                 if STOP or not self.eligible(heads, base):
                     self.record_shadow(folder, disposition="cancelled-before-full-check")
                     return
+                failure = self.selected_failure(candidate, folder, log)
+                if failure:
+                    raise Refused(failure)
                 if code == 0 and self.verify_selected(selection, log):
                     record["audit_run"] = folder.name
                     atomically(self.publication, json.dumps(record) + "\n")
                     self.audited_publication(record)
                     return
-                self.event("selected fallback", f"{candidate[:12]} selected proof was red or incomplete ({folder})")
+                self.event("selected fallback", f"{candidate[:12]} selected proof had incomplete evidence ({folder})")
             code, check = self.full_check(candidate, folder, " ".join(branches))
             eligible = not STOP and self.eligible(heads, base)
             proved = code == 0 and self.full_check_proven(check)
             findings, waiting = None, False
             try:
                 if code and eligible:
-                    findings = self.retry(check, candidate, folder, selection.get("retry", selection))
+                    findings = self.retry(check, candidate, folder, selection["retry"])
             except GateWaiting:
                 waiting = True
                 raise
@@ -1083,21 +1253,26 @@ class Queue:
             try:
                 self.verify(base, request)
                 tree = self.merge_tree(base, request)
+                if not self.ancestor(request.head, tip):
+                    if tip != base:
+                        try:
+                            tree = self.merge_tree(tip, request)
+                        except Refused:
+                            # This head passed on develop. Reconsider it after the batch.
+                            continue
+                    # Keep both parents for the next three-way merge. Only the
+                    # eventual checked candidate is signed and may be published.
+                    tip = git(self.repo, "commit-tree", "--no-gpg-sign", tree, "-p", tip,
+                              "-p", request.head, "-m", "Trial batch merge").stdout.strip()
             except Refused as error:
                 self.event("refused", f"{request.branch} {request.head}: {error}",
                            (request.head,), "refused")
                 continue
-            if not self.ancestor(request.head, tip):
-                if tip != base:
-                    try:
-                        tree = self.merge_tree(tip, request)
-                    except Refused:
-                        # This head passed on develop. Reconsider it after the batch.
-                        continue
-                # Keep both parents for the next three-way merge. Only the
-                # eventual checked candidate is signed and may be published.
-                tip = git(self.repo, "commit-tree", "--no-gpg-sign", tree, "-p", tip,
-                          "-p", request.head, "-m", "Trial batch merge").stdout.strip()
+            except Blocked:
+                raise
+            except Exception as error:
+                self.refuse_candidate_fault([request], error)
+                continue
             selected.append(request)
             if len(selected) >= self.args.max_batch:
                 break
@@ -1141,10 +1316,13 @@ class Queue:
                     if selection["scope"] == "affected":
                         code, log = self.stage("selected", candidate, folder, "--rehearsal")
                         self.verify_scratch(candidate)
-                        if code == 0 and self.verify_selected(selection, log):
+                        failure = self.selected_failure(candidate, folder, log)
+                        if failure:
+                            reason = failure
+                        elif code == 0 and self.verify_selected(selection, log):
                             result, reason = "PASSED", "preflight and the selected check passed"
                         else:
-                            reason = "selected check was red or had missing job evidence"
+                            reason = "selected check had missing job evidence"
                     else:
                         reason = "path rules require the full check"
                 elif not STOP:
@@ -1156,6 +1334,8 @@ class Queue:
                                       "full check was red or had missing job evidence")
                         if code == 0:
                             reason = "full check had missing job evidence"
+        except Stopped:
+            reason = "rehearsal stopped"
         except (Refused, GateWaiting, Blocked, OSError, ValueError) as error:
             reason = str(error)
         jobs = {}
@@ -1199,10 +1379,7 @@ class Queue:
             if self.args.once and not (self.audit and self.audit.running):
                 return
             self.write_status()
-            time.sleep(self.args.poll)
-        if self.audit:
-            self.audit.finish_running()
-
+            interruptible_sleep(self.args.poll)
 
 
 class DevelopAudit:
@@ -1234,6 +1411,12 @@ class DevelopAudit:
         self.q.event("audit hold", reason)
         raise Blocked(reason)
 
+    def defer_check(self, reason):
+        active = self.data.get("active")
+        candidate = active["candidate"] if active else self.data["tip"]
+        self.save(hold=None, active=None, evidence_hold={"candidate": candidate, "reason": reason})
+        self.q.event("audit hold", reason)
+
     def open(self):
         self.q.check_scratch_available(self.scratch)
         if self.data is None:
@@ -1243,16 +1426,101 @@ class DevelopAudit:
             green, origin_green = self.pairs(GREEN)
             self.data = {}
             self.save(tip=tip, checkpoint=green, landings=[], last_start=0, scratch=str(self.scratch))
-            if tip != remote or green != origin_green or green not in (None, tip):
+            if (not tip or tip != remote or green != origin_green
+                    or (green and green != tip and green not in self.first_parents(tip))):
                 self.halt("foreign tip at audit activation; origin and local refs need a lead review")
+            if green and green != tip:
+                self.save(landings=self.prior_landings(green, tip))
         if self.data["scratch"] != str(self.scratch):
             raise Blocked("use the audit checkout recorded in the journal")
-        if self.data.get("hold"):
-            raise Blocked(self.data["hold"])
+        if reason := self.data.get("hold"):
+            if not reason.startswith(("missing full-check evidence", "missing or incomplete full-check evidence",
+                                      "missing quiet retry evidence", "missing quiet retry report",
+                                      "missing verdict for interrupted whole check")):
+                raise Blocked(reason)
+            self.defer_check(reason)
         if self.data.get("active") and not self.data.get("advance"):
-            self.halt(f"missing verdict for interrupted whole check {self.data['active']['candidate']}")
+            self.defer_check(f"missing verdict for interrupted whole check {self.data['active']['candidate']}")
         if self.data.get("advance"):
             self.advance_green()
+        elif not self.data["checkpoint"] and not self.data.get("red"):
+            self.bootstrap(self.data["tip"])
+
+    def first_parents(self, tip):
+        return git(self.q.repo, "rev-list", "--first-parent", tip).stdout.split()
+
+    def prior_landings(self, checkpoint, tip):
+        if checkpoint == tip:
+            return []
+        repo = self.q.repo
+        commits = git(repo, "log", "--first-parent", "--reverse", "--format=%H%x09%P%x09%ct%x09%s",
+                      f"{checkpoint}..{tip}").stdout.splitlines()
+        reflog = git(repo, "reflog", "show", "--date=unix", "--format=%gD%x09%H", DEVELOP).stdout.splitlines()
+        published = {}
+        for line in reversed(reflog):
+            match = re.search(r"@\{(\d+)\}\t([0-9a-f]+)$", line)
+            if match:
+                published[match[2]] = int(match[1])
+        rows, waiting = [], []
+        for line in commits:
+            commit, parents, at, subject = line.split("\t", 3)
+            parents = parents.split()
+            merge = re.match(r"Merge (\S+)(?: \(|$)", subject)
+            head, branch = (parents[1], merge[1]) if len(parents) == 2 and merge else (commit, commit[:12])
+            row = dict(commit=commit, parent=parents[0], head=head, branch=branch, at=int(at))
+            rows.append(row)
+            waiting.append(row)
+            # A batch advances develop only at its last merge. Its earlier
+            # merges share that timestamp, rather than their preflight dates.
+            if commit in published:
+                for row in waiting:
+                    row["at"] = published[commit]
+                waiting.clear()
+        return rows
+
+    def bootstrap(self, tip):
+        repo = self.q.repo
+        manual = certificate_path(repo)
+        try:
+            attestation = load(manual)
+        except (OSError, ValueError):
+            attestation = None
+        checks = {}
+        folders = {*((repo / ".build").glob("admission-queue*")), self.q.state}
+        for folder in sorted(folders):
+            for log in (*folder.glob("run-*/check.log"), *folder.glob("audit-*/check.log")):
+                try:
+                    lines = log.read_text(errors="replace").splitlines()
+                except OSError:
+                    continue
+                verdict = next((line for line in reversed(lines) if line.startswith("VERDICT:")), "")
+                match = PASSED_WHOLE_CHECK.fullmatch(verdict)
+                if match:
+                    checks[match[1]] = log
+        lengths = sorted({len(head) for head in checks}, reverse=True)
+        for commit in self.first_parents(tip):
+            if isinstance(attestation, dict) and attestation.get("commit") == commit:
+                tree = git(repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
+                if is_whole_check(attestation, commit, tree):
+                    self.import_certificate(commit, tip, manual)
+                    return
+            for length in lengths:
+                head = commit[:length]
+                if head not in checks:
+                    continue
+                resolved = git(repo, "rev-parse", "--verify", "--end-of-options", f"{head}^{{commit}}", check=False)
+                if resolved.returncode == 0 and resolved.stdout.strip() == commit:
+                    self.import_certificate(commit, tip, checks[head])
+                    return
+
+    def import_certificate(self, commit, tip, source):
+        folder = Path(tempfile.mkdtemp(prefix="audit-", dir=self.q.state))
+        receipt = {"candidate": commit, "source": str(source),
+                   "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
+        atomically(folder / "certificate.json", json.dumps(receipt, sort_keys=True) + "\n")
+        self.save(active={"candidate": commit, "folder": folder.name},
+                  landings=self.prior_landings(commit, tip), advance={"before": None, "after": commit})
+        self.advance_green()
 
     def require_refs(self, name, *allowed):
         refs = self.pairs(name)
@@ -1279,6 +1547,8 @@ class DevelopAudit:
         notes = []
         if red:
             notes.append("develop is red: " + ", ".join(test for tests in red["tests"].values() for test in tests))
+        if evidence := self.data.get("evidence_hold"):
+            notes.append("Audit evidence pending: " + evidence["reason"])
         if self.data.get("hold"):
             notes.append("Publication frozen: " + self.data["hold"])
         elif self.data.get("advance"):
@@ -1305,7 +1575,8 @@ class DevelopAudit:
             if actual != expected:
                 self.halt(f"foreign tip for local {ref}: {actual}; journal expects {expected}")
         now = time.time()
-        if not self.running and self.data["checkpoint"] != tip and now - self.data["last_start"] >= AUDIT_INTERVAL:
+        needs_check = self.data["checkpoint"] != tip or self.data.get("evidence_hold")
+        if not self.running and needs_check and now - self.data["last_start"] >= AUDIT_INTERVAL:
             self.require_refs(DEVELOP, tip)
             self.require_refs(GREEN, self.data["checkpoint"])
             self.q.checkout(tip, self.scratch)
@@ -1314,11 +1585,6 @@ class DevelopAudit:
             self.q.event("whole check", f"{tip} ({folder})")
             self.running = self.q.start_stage("check", tip, folder, scratch=self.scratch)
         return self.limit()
-
-    def finish_running(self):
-        if self.running:
-            self.running.wait()
-            self.collect()
 
     def collect(self):
         if not self.running:
@@ -1329,54 +1595,83 @@ class DevelopAudit:
         code = self.running.poll()
         if code is None:
             return
+        self.q.stages.pop(self.running)
         self.running = None
         self.q.verify_scratch(tip, self.scratch)
         self.require_refs(DEVELOP, self.data["tip"])
-        log = (folder / "check.log").read_text(errors="replace")
+        try:
+            log = (folder / "check.log").read_text(errors="replace")
+        except OSError:
+            return self.defer_check(f"missing whole-check log for {tip} ({folder})")
+        if "retry" in active:
+            return self.finish_retry(tip, folder, log, code, active["retry"])
         if code == 0:
             if not self.q.full_check_proven(log, self.scratch):
-                self.halt(f"missing full-check evidence for {tip} ({folder})")
+                return self.defer_check(f"missing full-check evidence for {tip} ({folder})")
             self.certify(tip, log)
             return
         try:
             failures = self.q.failed_suites(log, self.scratch)
         except GateWaiting as error:
-            self.halt(f"missing or incomplete full-check evidence for {tip}: {error} ({folder})")
+            return self.defer_check(f"missing or incomplete full-check evidence for {tip}: {error} ({folder})")
         if not failures:
-            self.halt(f"whole check has no attributable assertions for {tip} ({folder})")
+            return self.defer_check(f"whole check has no attributable assertions for {tip} ({folder})")
         tests = {suite: sorted({test["id"] for test in group}) for suite, (_, _, group) in failures.items()}
-        # Record the first failure before the retry, even if that retry is green.
+        jobs = {suite: job for suite, (job, _, _) in failures.items()}
         self.q.event("whole check retry", f"{tip} {tests} ({folder})")
-        with self.q.quiet(self.q.args.quiet_seconds or 3600) as quiet:
-            if not quiet or STOP:
-                self.halt(f"whole-check quiet retry interrupted for {tip} ({folder})")
-            rc, retry_log = self.q.stage("retry", tip, folder, "--quiet-held", *tests, scratch=self.scratch)
-            self.q.verify_scratch(tip, self.scratch)
-            if self.q.quiet_command("show") != quiet:
-                self.halt(f"whole-check quiet retry lost quiet for {tip} ({folder})")
-        repeats = self.jobs(retry_log)
-        if rc not in (0, 1) or repeats.keys() != tests.keys():
-            self.halt(f"missing quiet retry evidence for {tip} ({folder})")
+        self.save(active={**active, "retry": {"tests": tests, "jobs": jobs}})
+        self.running = self.q.start_stage("audit-retry", tip, folder, json.dumps(tests), scratch=self.scratch)
+
+    def retry_result(self, code, log, tests):
+        jobs = self.jobs(log)
+        jobs.pop("retry-build", None)
+        if code not in (0, 1) or jobs.keys() != tests.keys():
+            return None
         found = {}
-        for suite, job in repeats.items():
+        for suite, job in jobs.items():
             report = self.q.job_report(job, self.scratch)
-            first_job, first, _ = failures[suite]
-            expected = {test["id"] for test in first["tests"] if test["outcome"] in ("passed", "failed")}
-            executed = self.executed(report)
-            failed = {test["id"] for test in self.q.assertion_failures(report)}
-            if not expected <= executed or not report or (not report.get("passed") and not failed):
-                self.halt(f"missing quiet retry report for {suite} {job} ({folder})")
+            failed = sorted({test["id"] for test in self.q.assertion_failures(report)})
+            if (not report or self.executed(report) != set(tests[suite])
+                    or report.get("passed") is not (not failed)):
+                return None
             if failed:
-                found[suite] = sorted(failed)
-            self.finding(tip, suite, tests[suite], first_job=first_job, retry_job=job, repeated=bool(failed))
-        if rc == 0 and not found:
-            self.certify(tip, log, retries=repeats)
-            return
+                found[suite] = failed
+        return (jobs, found) if bool(code) == bool(found) else None
+
+    def finish_retry(self, tip, folder, log, code, retry):
+        tests = retry["tests"]
+        try:
+            retry_log = (folder / "audit-retry.log").read_text(errors="replace")
+        except OSError:
+            return self.defer_check(f"missing shared retry log for {tip} ({folder})")
+        shared = self.retry_result(code, retry_log, tests)
+        if shared is None:
+            return self.defer_check(f"missing shared retry evidence for {tip} ({folder})")
+        shared_jobs, found = shared
+        quiet_jobs = {}
+        if found:
+            self.q.event("whole check quiet retry", f"{tip} {found} ({folder})")
+            with self.q.quiet(self.q.args.quiet_seconds or 3600) as quiet:
+                if not quiet or STOP:
+                    return self.defer_check(f"whole-check quiet retry interrupted for {tip} ({folder})")
+                rc, quiet_log = self.q.stage("audit-quiet-retry", tip, folder, json.dumps(found), scratch=self.scratch)
+                self.q.verify_scratch(tip, self.scratch)
+                if self.q.quiet_command("show") != quiet:
+                    return self.defer_check(f"whole-check quiet retry lost quiet for {tip} ({folder})")
+            result = self.retry_result(rc, quiet_log, found)
+            if result is None:
+                return self.defer_check(f"missing quiet retry evidence for {tip} ({folder})")
+            quiet_jobs, found = result
+        for suite, identities in tests.items():
+            for identity in identities:
+                self.finding(tip, suite, [identity], first_job=retry["jobs"][suite],
+                             retry_job=quiet_jobs.get(suite, shared_jobs[suite]),
+                             shared_retry_job=shared_jobs[suite], repeated=identity in found.get(suite, ()))
         if not found:
-            self.halt(f"quiet retry verdict disagrees with reports for {tip} ({folder})")
-        combined = {suite: sorted(set(tests[suite]) | set(found.get(suite, ()))) for suite in tests}
-        self.save(active=None, red={"candidate": tip, "folder": folder.name, "tests": combined})
-        self.q.event("develop is red", f"{tip} {combined} ({folder})")
+            self.certify(tip, log, retries=quiet_jobs, shared_retries=shared_jobs)
+            return
+        self.save(active=None, red={"candidate": tip, "folder": folder.name, "tests": found})
+        self.q.event("develop is red", f"{tip} {found} ({folder})")
 
     @staticmethod
     def jobs(log):
@@ -1392,9 +1687,10 @@ class DevelopAudit:
             for test in tests:
                 print(json.dumps({"candidate": candidate, "suite": suite, "test": test, **evidence}), file=file)
 
-    def certify(self, candidate, log, retries=None):
+    def certify(self, candidate, log, retries=None, shared_retries=None):
         folder = self.q.state / self.data["active"]["folder"]
-        result = {"candidate": candidate, "jobs": STEP.findall(log), "quiet_retries": retries or {}}
+        result = {"candidate": candidate, "jobs": STEP.findall(log),
+                  "shared_retries": shared_retries or {}, "quiet_retries": retries or {}}
         atomically(folder / "certificate.json", json.dumps(result, sort_keys=True) + "\n")
         self.save(advance={"before": self.data["checkpoint"], "after": candidate})
         self.advance_green()
@@ -1423,9 +1719,15 @@ class DevelopAudit:
         rows = [row for row in self.data["landings"] if not self.q.ancestor(row["commit"], after)]
         repair = self.data.get("repair")
         fixed = repair and repair.get("published") and self.q.ancestor(repair["commit"], after)
+        evidence = self.data.get("evidence_hold")
+        recovered = evidence and "source" not in result and self.q.ancestor(evidence["candidate"], after)
         self.save(checkpoint=after, landings=rows, advance=None, active=None,
+                  evidence_hold=None if recovered else evidence,
                   red=None if fixed else self.data.get("red"), repair=None if fixed else repair)
         self.q.event("certified", f"green {after}; {len(rows)} later heads still uncertified")
+
+        if recovered:
+            self.q.event("audit resumed", f"{after} supplied the missing evidence")
 
     def publish(self, record):
         base, candidate = record["base"], record["candidate"]
@@ -1551,7 +1853,7 @@ class DevelopAudit:
         self.q.checkout(revert)
         try:
             self.q.verify(tip, Request("restoration", revert, "", "", time.time()))
-            self.q.preflight(revert, proof, "restoration")
+            self.q.preflight(revert, proof, "restoration", base=tip)
         except Refused as error:
             self.halt(f"develop is red; restoration proof failed: {error} ({proof})")
         if self.focused(revert, tests, proof):
@@ -1559,7 +1861,8 @@ class DevelopAudit:
         selection = self.q.prepare_selection(tip, revert, [], proof)
         if selection["scope"] == "affected":
             code, log = self.q.stage("selected", revert, proof)
-            passed = not code and self.q.verify_selected(selection, log)
+            passed = (not self.q.selected_failure(revert, proof, log)
+                      and not code and self.q.verify_selected(selection, log))
         else:
             code, log = self.q.full_check(revert, proof, "restoration proof")
             passed = not code and self.q.full_check_proven(log)
@@ -1661,6 +1964,11 @@ def main():
             else:
                 print(f"admission: {error}", file=sys.stderr)
             return 1
+        except Stopped:
+            queue.event("stopped", "queue stopped")
+        finally:
+            if queue:
+                queue.shutdown()
     return 0
 
 

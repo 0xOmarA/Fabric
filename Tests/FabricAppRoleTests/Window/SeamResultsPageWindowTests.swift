@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricComponents
 import FabricCore
@@ -30,7 +31,7 @@ struct SeamResultsPageWindowTests {
         let engines = try Self.launchEngines(time: time.timeSource)
         let open = try await OpenWindow.launch(
             rooms: 1, extra: [.text(event.rawValue, in: room, body: "the observatory opens tonight", at: 1_700_000_100_000)], time: time,
-            search: engines)
+            search: engines, attention: .standIn(SuiteAttention(.idle)))
         await open.waitUntilOwned()
         let messages = open.session.surface.messageSearch
         for _ in 0..<120 {
@@ -109,7 +110,7 @@ struct SeamResultsPageWindowTests {
         let other = try RoomId("!beta22:example.org")
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(override: engine == .blindIndex ? "blind-index" : nil, time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines, attention: .standIn(SuiteAttention(.idle))) { scene, account in
             try await Self.seedPrivateConversations(room, other: other, in: scene, account: account.key)
         }
         await open.waitUntilOwned()
@@ -211,7 +212,7 @@ struct SeamResultsPageWindowTests {
         let body = "Could Jordan help with the launch?"
         let older = SceneMessage.text("$older-name:example.org", in: room, body: body, at: start)
         let inside = SceneMessage.text("$inside-name:example.org", in: room, body: body, at: start + 20)
-        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines, attention: .standIn(SuiteAttention(.idle))) { scene, account in
             try await scene.join([SceneRoom(room: room, name: "Mentions")], in: account.key)
             try await scene.name(account.userId, "Jordan", in: room, of: account.key)
             try await scene.sync([older, inside], in: account.key)
@@ -333,13 +334,15 @@ struct SeamResultsPageWindowTests {
     }
 
     /// With the default app composition, the gate turns once the move writes the account into the file.
+    /// The input source stays idle so the move can write during the test's manual clock advances.
     /// C-358: the toolbar offers matching names and queries. The results page exposes the file engine's complete
     /// facet bar and sorts once the move finishes.
     @Test func theDefaultAppOffersFacetsOnResultsAfterTheMoveEnds() async throws {
         // Arrange
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines, attention: .standIn(SuiteAttention(.idle)))
+        open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
         await open.waitUntilOwned()
         let search = open.session.surface.messageSearch
         var seconds = 0

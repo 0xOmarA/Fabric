@@ -117,7 +117,12 @@ struct FindMeSheet: View {
             switch state {
             case .confirming(let address, _, _), .finishing(let address): address
             }
-        FormSheet(L10n.findMeConfirmTitle(address: address), size: .compact, close: { model.perform(.closeFindMeSheet) }) {
+        let close = { model.perform(.closeFindMeSheet) }
+        let submit = { model.perform(.submitFindMeCode(code)) }
+        FormSheet(L10n.findMeConfirmTitle(address: address), size: .compact, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelFindMe, enabled: !finishing, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.submitFindMeCode, enabled: !finishing, perform: submit),
+        ]) {
             if case .confirming(_, let server, let problem) = state {
                 PrefsText(L10n.findMeConfirmBody(server: server, address: address), role: .prefsBody, colour: .fixed(.bodyText))
                 PrefsTextInput(AccountFormCopy.code, text: $code)
@@ -129,9 +134,9 @@ struct FindMeSheet: View {
             if finishing {
                 SlackSpinner()
             }
-            Button(AccountFormCopy.cancel) { model.perform(.closeFindMeSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+            Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize()
                 .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(finishing)
-            Button(AccountFormCopy.continueTitle) { model.perform(.submitFindMeCode(code)) }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
+            Button(AccountFormCopy.continueTitle, action: submit).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle).disabled(finishing)
         }
     }

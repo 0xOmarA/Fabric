@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricE2EE
 package import FabricSearch
 package import FabricStore
@@ -33,8 +33,6 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     static let directoryLimit = 24
     /// The most filter values a popover offers.
     static let valueLimit = 8
-    /// The most incomplete conversations the coverage note names.
-    static let incompleteLimit = 20
 
     /// The account's message search.
     let search: any AccountMessageSearch
@@ -506,7 +504,8 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     // MARK: - Coverage
 
-    /// The coverage note's facts of an answer's coverage, the incomplete conversations named from the store.
+    /// The coverage note's facts of an answer's coverage, every incomplete conversation named from the store: Show
+    /// Conversations lists them all, never a sample (C4).
     func facts(of report: SearchCoverageReport) async -> SearchCoverageFacts {
         var facts = SearchCoverageFacts()
         if let preparing = report.preparing, preparing.total > 0, preparing.searchable < preparing.total {
@@ -529,13 +528,18 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         if let oldest = short.max() {
             facts.downloading = SearchShortHistory(oldest: oldest, conversations: short.count)
         }
-        let limited = report.incomplete.prefix(Self.incompleteLimit).compactMap { conversation -> (RoomId, SearchCoverageLimit)? in
-            Self.limit(of: conversation).map { (conversation.room, $0) }
-        }
+        let limited = Self.limits(of: report)
         let named = await conversations(of: limited.map(\.0))
         let names = Dictionary(named.map { ($0.room, $0.name) }, uniquingKeysWith: { first, _ in first })
         facts.incomplete = limited.map { room, limit in SearchIncompleteConversation(room: room, name: names[room] ?? room.rawValue, limit: limit) }
         return facts
+    }
+
+    /// Every conversation of `report` whose search is short, with what keeps it short, in the report's order.
+    package static func limits(of report: SearchCoverageReport) -> [(room: RoomId, limit: SearchCoverageLimit)] {
+        report.incomplete.compactMap { conversation in
+            Self.limit(of: conversation).map { (conversation.room, $0) }
+        }
     }
 
     /// What keeps one conversation's search short, if anything the note can say.
@@ -545,9 +549,11 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         case .notDownloaded?, .nothing?: return .notDownloaded
         case .all?, nil: break
         }
+        // Messages waiting for their keys name the nearer limit: they appear once the keys arrive, so a conversation that
+        // also has history to fetch reads as waiting until none is left (the owner's report 12 of 2026-11-22).
         let waiting = conversation.waitingForKeys + conversation.queued
-        if conversation.history == .gapsRemain { return .notDownloaded }
-        return waiting > 0 ? .waitingForKeys(messages: waiting) : nil
+        if waiting > 0 { return .waitingForKeys(messages: waiting) }
+        return conversation.history == .gapsRemain ? .notDownloaded : nil
     }
 
     // MARK: - Conversations and people

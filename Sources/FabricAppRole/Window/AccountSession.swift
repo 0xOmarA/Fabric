@@ -240,6 +240,8 @@ package final class AccountSession {
     private var ownProfileListening: OwnProfileRegistration?
     /// The shown conversation's typing line, which follows who else is typing in it (C59).
     package private(set) var shownTyping: ShownTyping?
+    /// How far the history of every conversation is on this Mac, as Settings › Sync and the window's status show it.
+    package let syncPage: SyncPageWatch
 
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
     /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
@@ -249,6 +251,9 @@ package final class AccountSession {
         activityLines firstActivityLines: ActivityLinesRead? = nil
     ) {
         tasks = ModelTasks(census: surface.feed.census)
+        syncPage = SyncPageWatch(
+            source: LeaseSyncPageSource(owner: surface.owner, readers: surface.readers, locale: services.locale, time: surface.time),
+            census: surface.feed.census)
         activityLines = SessionActivityLines(readers: surface.readers, feed: surface.feed, tasks: tasks, first: firstActivityLines)
         standingTasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
@@ -1035,8 +1040,10 @@ package final class AccountSession {
             }
             return
         }
+        // An invitation shows its bar in the composer's place, so nothing there takes the keyboard (A74).
+        let invitation = if case .invitation? = list.displayed.first(where: { $0.id == room })?.preview { true } else { false }
         show(room, anchor: openingAnchor(for: room), thread: .main)
-        services.focus.roomOpened(room, keepingListFocus: origin == .selection)
+        services.focus.roomOpened(room, keepingListFocus: origin == .selection || invitation)
         services.recording.record(.navigated(.room(surface.key, room)))
     }
 
@@ -1059,7 +1066,9 @@ package final class AccountSession {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
         }
-        focusAfterAcceptance = nil
+        if focusAfterAcceptance != room {
+            focusAfterAcceptance = nil
+        }
         FirstConversationCard.dismiss(in: services.pane)
         activityLines.changed = { [weak self] in self?.activityLinesChanged() }
         activityLines.follow()
@@ -1231,17 +1240,18 @@ package final class AccountSession {
                             self?.services.pane.standingBar?.endAccepting()
                         }
                     }
-                    let standingAtPress = self.standing
-                    tasks.spawn { [weak self, weak standingAtPress] in
+                    // The joined conversation's composer takes the keyboard once it shows (A74), however the room's
+                    // standing is read again on the way.
+                    self.focusAfterAcceptance = room
+                    tasks.spawn { [weak self] in
                         let outcome = await InviteAcceptance.run(
                             submit: { () throws(CommandSubmitFailure) in try await actions.accept(room) },
                             follow: { intent in await watch.end(of: intent, in: room, known: .otherOrUnknown) }, inform: inform, ended: finish)
-                        guard outcome == .joined, let self, let standingAtPress, self.standing === standingAtPress,
-                              self.drawsInWindow, self.shownRoom == room
-                        else {
+                        guard let self else { return }
+                        guard outcome == .joined, self.drawsInWindow, self.shownRoom == room else {
+                            if self.focusAfterAcceptance == room { self.focusAfterAcceptance = nil }
                             return
                         }
-                        self.focusAfterAcceptance = room
                         self.focusAcceptedComposerIfVisible(room)
                     }
                 },
@@ -1850,15 +1860,27 @@ package final class AccountSession {
     }
 
     /// Focuses the composer once both the accepted join and its visible editor are available.
-    private func focusAcceptedComposerIfVisible(_ room: RoomId) {
+    private func focusAcceptedComposerIfVisible(_ room: RoomId, turnsLeft: Int = 10) {
         guard focusAfterAcceptance == room, case .composer = services.pane.standing else { return }
-        focusAfterAcceptance = nil
-        guard !services.focus.hasKeyboard(.searchField) else { return }
+        guard !services.focus.hasKeyboard(.searchField) else {
+            focusAfterAcceptance = nil
+            return
+        }
         switch services.focus.current {
         case .transient?, .rightCard?:
-            return
+            focusAfterAcceptance = nil
         default:
-            services.focus.roomOpened(room)
+            // The joined conversation's composer may be drawn a turn after the pane shows it: wait for it rather than
+            // leave the keyboard in the list (A74).
+            if services.focus.focus(.mainComposer(room)) == .focused {
+                focusAfterAcceptance = nil
+                services.focus.roomOpened(room)
+            } else if turnsLeft > 0 {
+                tasks.onNextTurn { [weak self] in self?.focusAcceptedComposerIfVisible(room, turnsLeft: turnsLeft - 1) }
+            } else {
+                focusAfterAcceptance = nil
+                services.focus.roomOpened(room)
+            }
         }
     }
 

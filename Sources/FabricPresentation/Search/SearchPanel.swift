@@ -634,6 +634,12 @@ nonisolated package enum SearchPanelRules {
         }
     }
 
+    /// The explicitly opened filter list, with the rebuilt panel's available modifier rows.
+    package static func filterList(inputs: SearchPanelInputs) -> SearchPanelContent {
+        let rows = SearchPanelModifier.allCases.filter { offersSuggestions(for: $0, inputs: inputs) }.map(SearchPanelRow.modifier)
+        return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: .filterList, rows: rows)], footer: true)
+    }
+
     /// The modifier completions that can narrow to a person or conversation.
     private static func offersSuggestions(for modifier: SearchPanelModifier, inputs: SearchPanelInputs) -> Bool {
         switch modifier {

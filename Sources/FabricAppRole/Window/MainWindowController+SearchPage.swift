@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricAPI
 package import Foundation
 internal import FabricCore
 internal import FabricE2EE
@@ -66,8 +67,16 @@ extension MainWindowController {
         page.committed = { [weak self] result in
             self?.commitSearchResult(Self.destination(of: result, account: account))
         }
+        page.openedConversation = { [weak self] room in
+            self?.commitSearchResult(.room(account, .room(room), via: []))
+        }
         page.escaped = { [weak self] in
             self?.searchField.escape()
+        }
+        if let window = window as? ShellWindow {
+            page.installShortcuts(in: window.shortcuts) { [weak self, weak page] in
+                self?.search?.isOpen == true && self?.search?.page === page
+            }
         }
         return page
     }
@@ -90,21 +99,23 @@ extension MainWindowController {
         return nil
     }
 
-    /// ⌘G and ⇧⌘G (Edit > Find > Find Next, Find Previous): while the results page is open they choose the next and
-    /// the previous result from anywhere in the window (S20, O11), the composer and the transcript included, so the
-    /// window answers them before a focused text view can take them; with the page closed they go to the menus as before.
-    func stepSearchResults(_ event: NSEvent) -> KeyEquivalentAnswer {
-        guard let search, search.isOpen, event.type == .keyDown,
-            event.charactersIgnoringModifiers?.lowercased() == "g"
-        else {
-            return .notHandled
+    /// Routes the search menu, its aliases and the open-results keys in their own contexts.
+    func installSearchShortcuts(in dispatcher: ShortcutDispatcher) {
+        searchField.installShortcuts(in: dispatcher)
+        dispatcher.register(
+            SearchCallFileShortcuts.search, isInScope: { [weak self] in self?.search?.isOpen != true },
+            isEnabled: { [weak self] in self?.canPerform(.search) == true },
+            perform: { [weak self] in self?.perform(.search) })
+        dispatcher.register(
+            SearchCallFileShortcuts.findInConversation, isEnabled: { [weak self] in self?.canPerform(.findInConversation) == true },
+            perform: { [weak self] in self?.perform(.findInConversation) })
+        let steps = [(SearchCallFileShortcuts.findNext, 1), (SearchCallFileShortcuts.findPrevious, -1)]
+        for (command, step) in steps {
+            dispatcher.register(
+                command, isInScope: { [weak self] in self?.search?.isOpen == true },
+                isEnabled: { [weak self] in self?.search?.page.cards.isEmpty == false },
+                perform: { [weak self] in self?.search?.page.step(step, wrapping: true) })
         }
-        switch event.modifierFlags.intersection([.command, .option, .control, .shift]) {
-        case [.command]: search.page.step(1, wrapping: true)
-        case [.command, .shift]: search.page.step(-1, wrapping: true)
-        default: return .notHandled
-        }
-        return .handled
     }
 
     /// The step Find Next or Find Previous (Edit › Find, `sender`'s tag the text finder's action) takes through the results

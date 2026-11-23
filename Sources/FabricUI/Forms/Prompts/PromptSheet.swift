@@ -122,6 +122,16 @@ package final class PromptSheet: FormSheetController {
         onCancel = { [weak self] in self?.onEnd(.alertFirstButtonReturn) }
     }
 
+    /// Gives the visible answer buttons their configurable commands while this sheet owns the keyboard.
+    package func registerAnswerShortcuts(cancel: ShortcutCommand, confirm: ShortcutCommand) {
+        window.shortcuts.register(
+            cancel, isEnabled: { [weak self] in self?.cancelButton?.isEnabled == true },
+            repetition: .singlePress, perform: { [weak self] in self?.cancelPressed() })
+        window.shortcuts.register(
+            confirm, isEnabled: { [weak self] in self?.confirmButton?.isEnabled == true },
+            repetition: .singlePress, perform: { [weak self] in self?.confirmPressed() })
+    }
+
     /// Controllers are built in code only.
     package required init?(coder: NSCoder) {
         nil

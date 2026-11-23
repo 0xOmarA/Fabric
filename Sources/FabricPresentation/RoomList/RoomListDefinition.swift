@@ -26,6 +26,16 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         self.own = own
     }
 
+    /// The joined rooms with unread work, independent of the sidebar filter and loaded page.
+    package static func unreadJoinedRooms(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
+        try snapshot.query(RoomListPageQuery.unread, Int64.max).compactMap { row in
+            guard row.standing == .member, row.section != .invites else {
+                return nil
+            }
+            return row.room
+        }
+    }
+
     /// The projections a list row is made of, the trust its preview's authenticity is read from, the push rules its
     /// Hide Alerts mark is read from and the room state its join-rule glyph and the space scope's name and topic are.
     package var interest: Set<InputKind> {
@@ -117,7 +127,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 }
             }
             var suspended = false
-            if case .summarised(let record) = summary, case .none = record.preview, case .outgoing(let transaction) = record.latest {
+            if case .summarised(let record) = summary, case .outgoing(let transaction) = record.latest {
                 suspended = try OutgoingParking.waitsForSuspension(transaction, in: row.room, snapshot: snapshot)
             }
             entries.append(
@@ -359,6 +369,10 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         if let inviter {
             return .invitation(from: inviter)
         }
+        // A send a suspension holds says it waits, whatever it says (C-244).
+        if suspended, case .outgoing(let transaction) = summary.latest {
+            return .waitingSuspended(transaction)
+        }
         switch latest {
         case .refused: return .undecryptable
         case .described(let line): return .event(line)
@@ -375,7 +389,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case (.undecryptable, _): .undecryptable
         case (.redacted, _): .redacted
         case (.media, _): .media
-        case (.none, .outgoing(let transaction)): suspended ? .waitingSuspended(transaction) : .outgoing(transaction)
+        case (.none, .outgoing(let transaction)): .outgoing(transaction)
         case (.none, .event), (.none, .none): .none
         }
     }

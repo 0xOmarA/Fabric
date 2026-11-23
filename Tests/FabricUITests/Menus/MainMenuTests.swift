@@ -15,125 +15,111 @@ struct MainMenuTests {
         menu.items.flatMap { item in [item] + (item.submenu.map(items(of:)) ?? []) }
     }
 
-    /// One expected item: its title and its key as 3.29 writes it (none when it has no key).
-    struct Expected: Equatable, CustomStringConvertible {
-        /// The title.
-        let title: String
-        /// The key, as `MenuKeyEquivalent.description` writes it.
-        let key: String?
-
-        /// The item as a line.
-        var description: String {
-            key.map { "\(title) \($0)" } ?? title
-        }
-    }
-
-    /// An item `title` with `key` (modifiers then the character).
-    static func item(_ title: String, _ key: MenuKeyEquivalent? = nil) -> Expected {
-        Expected(title: title, key: key?.description)
-    }
-
-    /// 3.29's table, transcribed with keys as values: the menus in Messages' order, each with its items in order (separators
-    /// and the Services, Spelling, Substitutions and Speech submenus' insides left out).
-    static let table: [(menu: String, items: [Expected])] = [
+    /// Stable menu order and names for the standard menu entries.
+    static let table: [(menu: String, items: [String])] = [
         (
             "Fabric",
             [
-                item("About Fabric"), item("Settings…", MenuKeyEquivalent(",", [.command])), item("Services"),
-                item("Hide Fabric", MenuKeyEquivalent("h", [.command])), item("Hide Others", MenuKeyEquivalent("h", [.command, .option])),
-                item("Show All"), item("Quit Fabric", MenuKeyEquivalent("q", [.command])),
+                "About Fabric", "Settings…", "Services",
+                "Hide Fabric", "Hide Others",
+                "Show All", "Quit Fabric",
             ]
         ),
         (
             "File",
             [
-                item("New Message", MenuKeyEquivalent("n", [.command])), item("New Group or Room…", MenuKeyEquivalent("n", [.command, .shift])),
-                item("Create Space…"), item("Browse Public Rooms…", MenuKeyEquivalent("j", [.command])),
-                item("Open Link…", MenuKeyEquivalent("o", [.command])), item("Close Window", MenuKeyEquivalent("w", [.command])),
+                "New Message", "New Group or Room…",
+                "Create Space…", "Browse Public Rooms…",
+                "Open Link…", "Close Window",
             ]
         ),
         (
             "Edit",
             [
-                item("Undo", MenuKeyEquivalent("z", [.command])), item("Redo", MenuKeyEquivalent("z", [.command, .shift])),
-                item("Cut", MenuKeyEquivalent("x", [.command])), item("Copy", MenuKeyEquivalent("c", [.command])),
-                item("Paste", MenuKeyEquivalent("v", [.command])),
-                item("Paste and Match Style", MenuKeyEquivalent("v", [.command, .option, .shift])), item("Paste as Formatted Markdown"),
-                item("Delete"), item("Select All", MenuKeyEquivalent("a", [.command])), item("Find"),
-                item("Search", MenuKeyEquivalent("f", [.command])), item("Find in Conversation", MenuKeyEquivalent("f", [.command, .option])),
-                item("Find Next", MenuKeyEquivalent("g", [.command])), item("Find Previous", MenuKeyEquivalent("g", [.command, .shift])),
-                item("Use Selection for Find"), item("Spelling and Grammar"), item("Substitutions"), item("Speech"),
-                item("Emoji & Symbols", MenuKeyEquivalent(" ", [.command, .control])),
+                "Undo", "Redo",
+                "Cut", "Copy",
+                "Paste",
+                "Paste and Match Style", "Paste as Formatted Markdown",
+                "Delete", "Select All", "Find",
+                "Search", "Find in Conversation",
+                "Find Next", "Find Previous",
+                "Use Selection for Find", "Spelling and Grammar", "Substitutions", "Speech",
+                "Emoji & Symbols",
             ]
         ),
         (
             "View",
             [
-                item("Show Sidebar", MenuKeyEquivalent("s", [.command, .control])), item("Show Details", MenuKeyEquivalent("i", [.command, .option])),
-                item("Messages", MenuKeyEquivalent("1", [.command, .control])),
-            ] + (1...5).map { item("Space \($0)", MenuKeyEquivalent(String($0 + 1), [.command, .control])) } + [
-                item("Unread", MenuKeyEquivalent("7", [.command, .control])), item("People", MenuKeyEquivalent("8", [.command, .control])),
-                item("Mentions", MenuKeyEquivalent("9", [.command, .control])), item("All Unreads"), item("Threads"),
-                item("Show Joins and Leaves"), item("Bigger", MenuKeyEquivalent("+", [.command])), item("Smaller", MenuKeyEquivalent("-", [.command])),
-                item("Actual Size"), item("Enter Full Screen", MenuKeyEquivalent("f", [.command, .control])),
+                "Show Sidebar", "Show Details",
+                "Messages",
+            ] + (1...9).map { "Space \($0)" } + [
+                "Unread", "People",
+                "Mentions", "All Unreads", "Threads",
+                "Show Joins and Leaves", "Bigger", "Smaller",
+                "Actual Size", "Enter Full Screen",
             ]
         ),
         (
             "Conversation",
             [
-                item("Reply…", MenuKeyEquivalent("r", [.command])), item("Reply in Thread…", MenuKeyEquivalent("r", [.command, .shift])),
-                item("Tapback…", MenuKeyEquivalent("t", [.command])), item("Edit Last Message", MenuKeyEquivalent("e", [.command])),
-                item("Mark as Read", MenuKeyEquivalent("u", [.command, .shift])), item("Hide Alerts", MenuKeyEquivalent("m", [.command, .option])),
-                item("Pin"), item("Move to Low Priority"), item("Tags"), item("Copy Link to Conversation"), item("Start Video Call"),
-                item("Start Voice Call"), item("Share My Screen…"), item("Next Conversation", MenuKeyEquivalent("\t", [.control])),
-                item("Previous Conversation", MenuKeyEquivalent("\t", [.control, .shift])),
-                item("Next Unread", MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option, .shift])),
-                item("Previous Unread", MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option, .shift])),
-                item("Go to Favourite"),
-                item("Jump to Latest", MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.command])),
-                item("Jump to First Unread", MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift])),
-                item("Jump to Date…", MenuKeyEquivalent("t", [.command, .shift])), item("Back", MenuKeyEquivalent("[", [.command])),
-                item("Forward", MenuKeyEquivalent("]", [.command])), item("Verify…"), item("Leave Conversation…"), item("Forget Conversation…"),
-                item("Remove from List…"),
+                "Reply…", "Reply in Thread…",
+                "Tapback…", "Edit Last Message",
+                "Mark as Read", "Hide Alerts",
+                "Pin", "Move to Low Priority", "Tags", "Copy Link to Conversation", "Start Video Call",
+                "Start Voice Call", "Share My Screen…", "Next Conversation",
+                "Previous Conversation",
+                "Next Unread",
+                "Previous Unread",
+                "Go to Favourite",
+                "Jump to Latest",
+                "Jump to First Unread",
+                "Jump to Date…", "Back",
+                "Forward", "Verify…", "Leave Conversation…", "Forget Conversation…",
+                "Remove from List…",
             ]
         ),
         (
             "Format",
             [
-                item("Bold", MenuKeyEquivalent("b", [.command])), item("Italic", MenuKeyEquivalent("i", [.command])),
-                item("Underline", MenuKeyEquivalent("u", [.command])), item("Strikethrough", MenuKeyEquivalent("x", [.command, .shift])),
-                item("Add Link…", MenuKeyEquivalent("u", [.command, .shift])), item("Inline Code", MenuKeyEquivalent("c", [.command, .shift])),
-                item("Quote", MenuKeyEquivalent("9", [.command, .shift])), item("Bulleted List", MenuKeyEquivalent("8", [.command, .shift])),
-                item("Numbered List", MenuKeyEquivalent("7", [.command, .shift])), item("Code Block", MenuKeyEquivalent("c", [.command, .option, .shift])),
+                "Bold", "Italic",
+                "Underline", "Strikethrough",
+                "Add Link…", "Inline Code",
+                "Quote", "Bulleted List",
+                "Numbered List", "Code Block",
             ]
         ),
         (
             "Window",
             [
-                item("Minimize", MenuKeyEquivalent("m", [.command])), item("Zoom"), item("Fabric", MenuKeyEquivalent("0", [.command])),
-                item("Call Window"), item("Answer Call", MenuKeyEquivalent("a", [.command, .control])),
-                item("Decline Call", MenuKeyEquivalent("x", [.command, .control])), item("Bring All to Front"),
+                "Minimize", "Zoom", "Fabric",
+                "Call Window", "Answer Call",
+                "Decline Call", "Bring All to Front",
             ]
         ),
-        ("Help", [item("Fabric Help"), item("Keyboard Shortcuts"), item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]),
+        ("Help", ["Fabric Help", "Keyboard Shortcuts", "Export Logs…", "Report a Problem…", "Contact Server Support…"]),
     ]
 
-    /// The items of one menu as the test compares them: no separators, no account holder filled only while several
-    /// accounts are signed in, and only Find's submenu opened.
-    static func compared(_ menu: NSMenu) -> [Expected] {
-        menu.items.filter { !$0.isSeparatorItem && $0.identifier != FabricMenuBar.accountsIdentifier }.flatMap { item -> [Expected] in
-            let own = Expected(title: item.title, key: MenuKeyEquivalent(of: item)?.description)
-            guard let submenu = item.submenu, item.title == "Find" else {
-                return [own]
+    /// Standard menu titles, including the opened Find submenu.
+    static func compared(_ menu: NSMenu) -> [String] {
+        let scoped = Set(ShortcutRegistry.registered.map(\.id))
+        var seen: Set<String> = []
+        return menu.items.flatMap { item -> [String] in
+            guard !item.isSeparatorItem, item.identifier != FabricMenuBar.accountsIdentifier else { return [] }
+            if let id = item.representedObject as? String, scoped.contains(id) || !seen.insert(id).inserted {
+                return []
             }
-            return [own] + compared(submenu)
+            guard let submenu = item.submenu, item.title == "Find" else { return [item.title] }
+            return [item.title] + compared(submenu)
         }
     }
 
     /// The grouped favourite commands retain their key equivalents and occupy one parent item.
     @Test func favouriteShortcutsAreGrouped() throws {
         // Arrange
-        let bar = MainMenuBuilder.build()
+        let bindings = ShortcutBindings()
+        let firstPinned = WindowShortcuts.pinned(try #require(PinnedShortcut(rawValue: 1)))
+        let custom = MenuKeyEquivalent("j", [.command, .option, .control])
+        let bar = MainMenuBuilder.build(bindings: bindings)
         let conversation = try #require(bar.menu(.conversation))
 
         // Act
@@ -141,20 +127,22 @@ struct MainMenuTests {
         let submenu = try #require(holder.submenu)
         let favourites = submenu.items.filter { $0.action == FabricMenuAction.goToPinned.selector }
         let after = submenu.items.first { $0.action == FabricMenuAction.goToFirstUnpinned.selector }
+        let assigned = bindings.set([custom], for: firstPinned)
 
         // Assert
-        #expect(favourites.map(\.keyEquivalent) == (1...9).map(String.init))
-        #expect(favourites.allSatisfy { $0.keyEquivalentModifierMask == .command })
-        #expect(after?.keyEquivalentModifierMask == [.command, .option])
+        #expect(favourites.count == PinnedShortcut.allCases.count)
+        #expect(assigned == .available && favourites.first.flatMap { MenuKeyEquivalent(of: $0) } == custom)
+        #expect(favourites.dropFirst().allSatisfy { MenuKeyEquivalent(of: $0) == nil })
+        #expect(after.flatMap { MenuKeyEquivalent(of: $0) } == nil)
         #expect(!conversation.items.contains { $0.action == FabricMenuAction.goToPinned.selector })
     }
 
     /// The menus, their titles, keys and order are 3.29's table; every Fabric item sends a `FabricMenuActions` selector,
-    /// every action but W14.4's Tags submenu items is on exactly one item, every item names a row of 1.5's feature trace,
+    /// each selector and tag belongs to one command, including its aliases, and each item names a feature trace row,
     /// and with no responder registered every Fabric item is disabled, not missing (CR-W14-6).
     @Test func mainMenuFollowsTheSpecTable() throws {
         // Arrange
-        let bar = MainMenuBuilder.build()
+        let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let router = FabricMenuRouter()
         let traceRows = try SpecTables.table(under: "### 1.5").map { $0.first ?? "" }
 
@@ -162,13 +150,30 @@ struct MainMenuTests {
         let built = bar.menu.items.compactMap { item in item.submenu.map { (menu: $0.title, items: Self.compared($0)) } }
         let fabricItems = Self.items(of: bar.menu).filter { $0.action.flatMap(FabricMenuAction.init(selector:)) != nil }
         let actions = fabricItems.compactMap { $0.action.flatMap(FabricMenuAction.init(selector:)) }
-        let slots = fabricItems.compactMap { item in item.action.flatMap(FabricMenuAction.init(selector:)).map { "\($0)#\(item.tag)" } }
+        let helpCommand = WindowShortcuts.fabricHelp
+        let helpKeys = Self.items(of: bar.menu).filter { $0.representedObject as? String == helpCommand.id }
+            .compactMap { MenuKeyEquivalent(of: $0) }
+        let slots = Dictionary(grouping: fabricItems) { item in
+            "\(item.action.map(NSStringFromSelector) ?? "")#\(item.tag)"
+        }
+        let competingCommands = slots.filter { _, items in
+            let ids = items.map { $0.representedObject as? String }
+            return items.count > 1 && (ids.contains(nil) || Set(ids).count > 1)
+        }.keys.sorted()
         let untraced = Self.traces(of: MenuLayout.menus).filter { trace in
             guard case .feature(let prefix) = trace else {
                 return false
             }
             return !traceRows.contains { $0.hasPrefix(prefix) }
         }
+        let projected = Self.items(of: bar.menu).compactMap { item in
+            (item.representedObject as? String).map { (id: $0, key: MenuKeyEquivalent(of: item)) }
+        }
+        let byID = Dictionary(grouping: projected, by: \.id)
+        let keyMismatches = ShortcutRegistry.commands.filter { command in
+            byID[command.id, default: []].compactMap(\.key) != command.defaultKeys.filter { !$0.modifiers.isEmpty }
+        }.map(\.id)
+        let missingScopedItems = ShortcutRegistry.registered.filter { byID[$0.id] == nil }.map(\.id)
         let enabledStubs = fabricItems.filter { item in
             guard let action = item.action.flatMap(FabricMenuAction.init(selector:)), action.routing == .registered else {
                 return false
@@ -178,12 +183,15 @@ struct MainMenuTests {
 
         // Assert
         #expect(built.map(\.menu) == Self.table.map(\.menu))
+        #expect(helpKeys == helpCommand.defaultKeys)
         for (builtMenu, expected) in zip(built, Self.table) {
             #expect(builtMenu.items == expected.items, "the \(expected.menu) menu")
         }
         #expect(Set(actions) == Set(FabricMenuAction.allCases).subtracting([.toggleUserTag, .newTag, .toggleShowTimes]))
-        #expect(slots.count == Set(slots).count, "\(slots)")
+        #expect(competingCommands.isEmpty, "\(competingCommands)")
         #expect(untraced == [])
+        #expect(keyMismatches.isEmpty)
+        #expect(missingScopedItems.isEmpty)
         #expect(enabledStubs.map(\.title) == [])
         #expect(bar.menu(.conversation)?.delegate === bar)
         #expect(bar.helpMenu?.delegate === bar)
@@ -202,26 +210,33 @@ struct MainMenuTests {
         }
     }
 
-    /// No two items share a key equivalent but the one pair DESIGN.md 3.29.8 names (⇧⌘U: Add Link… in the message box,
-    /// Mark as Read or Unread elsewhere), and no item uses a reserved shortcut except the one system action it stands for.
+    /// Menu shortcuts are unique in overlapping scopes and macOS keeps its reserved actions.
     @Test func keyEquivalentsAreUniqueAndNeverReserved() {
         // Arrange
-        let items = Self.items(of: MainMenuBuilder.build().menu)
+        let items = Self.items(of: MainMenuBuilder.build(bindings: ShortcutBindings()).menu)
+        let registry = Dictionary(uniqueKeysWithValues: ShortcutRegistry.commands.map { ($0.id, $0) })
 
         // Act
-        let shortcuts = items.compactMap { item in MenuKeyEquivalent(of: item).map { (shortcut: $0, action: item.action.map(NSStringFromSelector)) } }
+        let shortcuts = items.compactMap { item in
+            MenuKeyEquivalent(of: item).map {
+                let scope = (item.representedObject as? String).flatMap { registry[$0]?.scope } ?? .window
+                return (shortcut: $0, scope: scope, action: item.action.map(NSStringFromSelector))
+            }
+        }
         let grouped = Dictionary(grouping: shortcuts, by: \.shortcut)
-        let duplicates = grouped.filter { $0.value.count > 1 && $0.key != ReservedShortcuts.sharedWithTheMessageBox }.keys.map(\.description).sorted()
-        let shared = (grouped[ReservedShortcuts.sharedWithTheMessageBox] ?? []).compactMap(\.action).sorted()
+        let duplicates = grouped.filter { _, matches in
+            matches.enumerated().contains { index, match in
+                matches.dropFirst(index + 1).contains { $0.scope.overlaps(match.scope) }
+            }
+        }.keys.map(\.description).sorted()
         let misused = ReservedShortcuts.all.flatMap { entry in
             (grouped[entry.shortcut] ?? []).filter { $0.action != entry.allowedAction }.map { "\(entry.shortcut) → \($0.action ?? "none")" }
         }
 
         // Assert
-        #expect(duplicates == [])
-        #expect(shared == [NSStringFromSelector(FabricMenuAction.insertComposerLink.selector), NSStringFromSelector(FabricMenuAction.toggleRead.selector)].sorted())
-        #expect(misused == [])
-        #expect(shortcuts.count > 60)
+        #expect(duplicates.isEmpty)
+        #expect(misused.isEmpty)
+        #expect(!shortcuts.isEmpty)
     }
 
     /// ⌘G and ⌘Z are bound to the text system's standard actions with the standard tags, and ⌘B, ⌘I and ⌘U to the message
@@ -229,11 +244,13 @@ struct MainMenuTests {
     /// two exceptions of CR-W14-6.
     @Test func textSystemShortcutsKeepTheirStandardActionsExceptSearchAndEdit() {
         // Arrange
-        let items = Self.items(of: MainMenuBuilder.build().menu)
+        let items = Self.items(of: MainMenuBuilder.build(bindings: ShortcutBindings()).menu)
 
         // Act
         let wrong = ReservedShortcuts.textSystem.compactMap { binding -> String? in
-            let bound = items.filter { MenuKeyEquivalent(of: $0) == binding.shortcut }
+            let bound = items.filter {
+                MenuKeyEquivalent(of: $0) == binding.shortcut && $0.representedObject as? String != SearchCallFileShortcuts.search.id
+            }
             guard bound.count == 1, let item = bound.first, item.action.map(NSStringFromSelector) == binding.action, item.tag == binding.tag else {
                 return binding.shortcut.description
             }
@@ -244,7 +261,7 @@ struct MainMenuTests {
 
         // Assert
         #expect(wrong == [])
-        #expect(commandF == FabricMenuAction.searchConversations.selector)
+        #expect(commandF == FabricMenuAction.findInConversation.selector)
         #expect(commandE == FabricMenuAction.editLastMessage.selector)
     }
 
@@ -252,7 +269,7 @@ struct MainMenuTests {
     /// responder's own answer; withdrawing it disables the items again, and a later registration takes over an action.
     @Test func registeredRespondersCarryTheirActionsAndOthersStayDisabled() throws {
         // Arrange
-        let bar = MainMenuBuilder.build()
+        let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let router = FabricMenuRouter()
         let first = RecordingResponder(enabled: true)
         let second = RecordingResponder(enabled: false)
@@ -280,7 +297,8 @@ struct MainMenuTests {
     /// separators it would leave doubled, and a fact's title replaces the base title until the fact goes.
     @Test func menuNeedsUpdateShowsHidesAndRetitlesFromTheFacts() throws {
         // Arrange
-        let bar = MainMenuBuilder.build()
+        let bindings = ShortcutBindings()
+        let bar = MainMenuBuilder.build(bindings: bindings)
         let conversation = try #require(bar.menu(.conversation))
         let facts = FixedFacts()
         let pin = try #require(conversation.items.first { $0.action == FabricMenuAction.togglePin.selector })
@@ -288,7 +306,7 @@ struct MainMenuTests {
 
         // Act
         bar.menuNeedsUpdate(conversation)
-        let withoutFacts = conversation.items.filter(\.isHidden).map(\.title)
+        let withoutFacts = conversation.items.filter(\.isHidden)
         bar.facts = facts
         facts.answers = [.action(.togglePin): .titled("Unpin"), .tags: .absent]
         bar.menuNeedsUpdate(conversation)
@@ -298,7 +316,11 @@ struct MainMenuTests {
         bar.menuNeedsUpdate(conversation)
 
         // Assert
-        #expect(withoutFacts == [])
+        #expect(withoutFacts.allSatisfy { item in
+            guard let id = item.representedObject as? String else { return false }
+            return ShortcutRegistry.registered.contains { $0.id == id }
+                && bindings.keys(for: id).allSatisfy { $0.modifiers.isEmpty }
+        })
         #expect(pinTitle == "Unpin")
         #expect(tagsHidden)
         #expect(pin.title == "Pin")
@@ -308,7 +330,7 @@ struct MainMenuTests {
     /// Hiding every item between two separators hides one of the separators, so no doubled line shows.
     @Test func hidingAGroupLeavesNoDoubledSeparator() throws {
         // Arrange
-        let bar = MainMenuBuilder.build()
+        let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let conversation = try #require(bar.menu(.conversation))
         let facts = FixedFacts()
         facts.answers = [.action(.startVideoCall): .absent, .action(.startVoiceCall): .absent, .action(.shareMyScreen): .absent]

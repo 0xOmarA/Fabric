@@ -259,7 +259,7 @@ struct ComposerRenders {
                 #expect(visibleNotice ? pane.headerHeight > 79 : pane.headerHeight == 79)
                 if state == "new-message-empty" {
                     let entry = pane.field.input
-                    #expect(entry.placeholderAttributedString?.string == L10n.newMessageToPlaceholder())
+                    #expect(entry.placeholder.string == L10n.newMessageToPlaceholder())
                     #expect(entry.stringValue.isEmpty && !entry.isHiddenOrHasHiddenAncestor)
                     #expect(pane.view.bounds.contains(pane.view.convert(entry.bounds, from: entry)))
                 }

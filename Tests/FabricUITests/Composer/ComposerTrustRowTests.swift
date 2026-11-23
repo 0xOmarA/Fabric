@@ -95,6 +95,41 @@ struct ComposerTrustRowTests {
         #expect(reviews == 1)
     }
 
+    /// This Mac not verified (the owner's report 9): every person here whose client follows the specification hides what is
+    /// sent from it, so the row says so before anything but a changed identity, its Verify This Mac… asks the host to start
+    /// verifying, and its close covers this Mac's line itself (the host keeps it closed until the next launch); it never
+    /// blames the people here.
+    @Test func anUnverifiedMacSaysPeopleMayNotSeeWhatIsSentAndOffersVerifyThisMac() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
+        var verifies = 0
+        var reviews = 0
+        surface.verifyThisMac = { verifies += 1 }
+        surface.reviewDevices = { reviews += 1 }
+        let unsigned = [UnsignedDevicesOwner(user: Self.bob, name: UserText("Bob"), devices: 1)]
+
+        // Act
+        surface.showTrust(ConversationTrust(changed: [], unsigned: unsigned, thisMacUnverified: true))
+        ComposerSurfaceTests.lay(surface)
+        let words = Self.plain(surface.trustRow.sentence.stringValue)
+        let link = surface.trustReview.isHidden ? nil : surface.trustReview.title
+        let closable = !surface.trustClose.isHidden
+        _ = surface.trustReview.sendAction(surface.trustReview.action, to: surface.trustReview.target)
+        let behindChange = ComposerTrustCopy(
+            ConversationTrust(changed: [HeldPerson(user: Self.alice, name: UserText("Alice"), verified: true)], unsigned: [], thisMacUnverified: true))
+
+        // Assert
+        #expect(words == "This Mac isn't verified, so people whose apps hide messages from unverified devices won't see what you send here.")
+        #expect(link == "Verify This Mac…")
+        #expect(closable)
+        #expect(ComposerTrustCopy(ConversationTrust(changed: [], unsigned: unsigned, thisMacUnverified: true))?.covers == [ComposerTrustCopy.thisMacCover])
+        #expect(verifies == 1)
+        #expect(reviews == 0)
+        #expect(behindChange?.offersReview == true)
+        #expect(!ConversationTrust(changed: [], unsigned: [], thisMacUnverified: true).isQuiet)
+    }
+
     /// Review Devices sits on the first line of a wrapped trust notice.
     @Test func wrappedTrustNoticeAlignsItsActionWithTheFirstLine() throws {
         // Arrange
@@ -303,8 +338,9 @@ struct ComposerTrustRowTests {
         #expect(withChange?.offersReview == true)
     }
 
-    /// Devices a server lists wrongly come last: the row says so only when no one has unverified devices, counts one
-    /// person's devices, names two people and counts more, and offers nothing to press, since nothing changes it.
+    /// Devices whose keys failed the check come last: the row says so only when no one has unverified devices, counts one
+    /// person's devices, names two people and counts more, says what fixes it (signing in again on that device, which is
+    /// the other person's to do), and offers nothing to press here; it never blames verification or the server.
     @Test func devicesAServerListsWronglyComeLastWithNothingToPress() {
         // Arrange
         let wrong = [(Self.alice, "alice"), (Self.bob, "bob"), (Self.carol, "carol")].map {
@@ -321,10 +357,15 @@ struct ComposerTrustRowTests {
         let behindUnsigned = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: unsigned, wronglyListed: wrong))
 
         // Assert
-        #expect(one.map { Self.plain($0.sentence) } == "alice's server lists one of their devices wrongly, so it can't read what you send here.")
-        #expect(oneMany.map { Self.plain($0.sentence) } == "bob's server lists 2 of their devices wrongly, so those devices can't read what you send here.")
-        #expect(two.map { Self.plain($0.sentence) }?.hasPrefix("The servers of alice and bob list some of their devices wrongly") == true)
-        #expect(many.map { Self.plain($0.sentence) }?.hasPrefix("The servers of 3 people here list some of their devices wrongly") == true)
+        #expect(
+            one.map { Self.plain($0.sentence) }
+                == "One of alice's devices has keys that don't check out, so it won't get what you send here. Signing in again on that device fixes it.")
+        #expect(
+            oneMany.map { Self.plain($0.sentence) }
+                == "2 of bob's devices have keys that don't check out, so they won't get what you send here. Signing in again on those devices fixes it.")
+        #expect(two.map { Self.plain($0.sentence) }?.hasPrefix("Devices of alice and bob have keys that don't check out") == true)
+        #expect(many.map { Self.plain($0.sentence) }?.hasPrefix("3 people here have a device with keys that don't check out") == true)
+        #expect([one, oneMany, two, many].allSatisfy { copy in copy.map { !$0.sentence.contains("server") && !$0.sentence.contains("verif") } == true })
         #expect(behindUnsigned.map { Self.plain($0.sentence) }?.contains("haven't verified") == true)
         #expect(one?.offersReview == false)
         #expect(!ConversationTrust(changed: [], unsigned: [], wronglyListed: Array(wrong.prefix(1))).isQuiet)

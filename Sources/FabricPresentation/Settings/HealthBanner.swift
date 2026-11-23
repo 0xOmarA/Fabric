@@ -219,8 +219,9 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     /// The name a closed encryption reminder is kept under across launches, until its state changes; nil for every
     /// other fact, whose close lasts the launch.
     package var rememberedName: String? {
+        // This Mac unverified is not kept closed across launches: until it is verified, some people may not see what is
+        // sent from it, so the person hears again at the next launch (the lead's decision of 2026-11-22).
         switch self {
-        case .thisMacUnverified: "thisMacUnverified"
         case .backupKeyNotHere: "backupKeyNotHere"
         default: nil
         }
@@ -228,7 +229,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
 
     /// The reminder kept under `name`, if one is.
     package static func remembered(named name: String) -> HealthBanner? {
-        [HealthBanner.thisMacUnverified, .backupKeyNotHere].first { $0.rememberedName == name }
+        [HealthBanner.backupKeyNotHere].first { $0.rememberedName == name }
     }
 
     /// The fact's tier (MAP §20's table): nil for a state that is neither a card nor a line (the locked account, which

@@ -91,19 +91,67 @@ package enum DeviceQueryApplication {
         _ decoded: Decoded<DeviceKeysObject>, id: DeviceId, owner: PendingQuery, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> DeviceOutcome {
         guard case .valid(let object, _) = decoded else {
+            // The user and device are named so the account's own exported log tells which device gets no keys and why;
+            // a device's keys carry no message content.
+            Log.crypto.notice(
+                "device \(id.rawValue, privacy: .public) of \(owner.user.rawValue, privacy: .public) gets no room keys: its listing does not decode (\(Self.decodingFailure(decoded), privacy: .public))"
+            )
             return .refused(.malformed)
         }
         switch DeviceKeysValidation.validate(object, listedAs: owner.user, device: id) {
         case .failure(let rejection):
-            Log.crypto.notice("device keys refused: \(rejection.name, privacy: .public)")
+            Log.crypto.notice(
+                "device \(id.rawValue, privacy: .public) of \(owner.user.rawValue, privacy: .public) gets no room keys: its listing failed the check \(rejection.name, privacy: .public)"
+            )
             return .refused(ListingRefusal(rejection))
         case .success(let device):
             switch try DeviceStore.upsertListed(device, user: owner.nid, in: &txn) {
             case .inserted, .unchanged, .relisted: return .stored
+            case .replacedAfterDeletion:
+                Log.crypto.notice(
+                    "device \(id.rawValue, privacy: .public) of \(owner.user.rawValue, privacy: .public) was listed again with new keys after it was gone; it is a new device under the same ID"
+                )
+                return .stored
             case .keysChanged:
-                Log.crypto.notice("a listed device presented new keys for a known device ID; refused (C64)")
+                Log.crypto.notice(
+                    "device \(id.rawValue, privacy: .public) of \(owner.user.rawValue, privacy: .public) gets no room keys: the server lists new keys for it while it is still listed (C64)"
+                )
                 return .conflict
             }
+        }
+    }
+}
+
+extension DeviceQueryApplication {
+    /// Why a listing did not decode, by the failing field's path and the kind of failure: names of JSON members only,
+    /// never a value.
+    static func decodingFailure(_ decoded: Decoded<DeviceKeysObject>) -> String {
+        switch decoded {
+        case .valid: "none"
+        case .unrecognized: "unrecognized"
+        case .malformed(_, let error):
+            "at /\(error.path.map(Self.component).joined(separator: "/")): \(Self.failure(error.failure))"
+        }
+    }
+
+    /// A path component as written in the log.
+    private static func component(_ component: JSONPathComponent) -> String {
+        switch component {
+        case .key(let key): key.rawValue
+        case .index(let index): String(index)
+        }
+    }
+
+    /// A decoding failure's kind as written in the log.
+    private static func failure(_ failure: JSONDecodingFailure) -> String {
+        switch failure {
+        case .missingKey: "missing"
+        case .typeMismatch(let expected, let found): "expected \(expected), found \(found)"
+        case .invalidNumber: "invalid number"
+        case .numberOutOfRange: "number out of range"
+        case .depthLimitExceeded: "nested too deeply"
+        case .constraint(let violation): violation.rule
+        case .unrecognized: "unrecognized"
         }
     }
 }

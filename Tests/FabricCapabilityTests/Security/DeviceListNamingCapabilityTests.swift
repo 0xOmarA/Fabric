@@ -83,6 +83,7 @@ struct DeviceListNamingCapabilityTests {
             let path = "/_matrix/client/v3/profile/\(user.rawValue)/displayname"
             _ = try await scenario.server.tenant.request(RawAdminRequest(method: .put, path: path, body: ["displayname": "Bob B"]), as: bob.account)
                 .requiring(status: 200..<300, path: path)
+            try await Self.untilServerRenames(user, to: "Bob B", in: rooms, peer: bob, server: scenario.server, reader: alice)
             try await app.settle("the new name in every room", untilAsync: { await named("Bob B") })
             try await scenario.server.timeline.advance(by: .milliseconds(DeviceTracker.restAfterAnswer))
             try await app.settle("Bob's device list fresh again", untilAsync: { try await read().fresh })
@@ -95,6 +96,30 @@ struct DeviceListNamingCapabilityTests {
             print("device lists on \(server): one profile change in \(Self.rooms) rooms named bob \(after.generation - before.generation) times; the app read his devices \(reads) times")
             #expect(reads <= 1, "Bob's devices read \(reads) times for one profile change")
         }
+    }
+
+    /// The most long polls `untilServerRenames` waits through.
+    static let renamePolls = 12
+
+    /// Returns once the server holds `name` in `user`'s membership of every room. Synapse writes those events from a
+    /// background task after the profile request returned, on real time, while the app's clock is simulated: a settle
+    /// that ran ahead of it passed its patience in two idle long polls whenever the Mac was busy. Each wait is the
+    /// peer's own long poll at the server, which returns as soon as one of the new events is there.
+    static func untilServerRenames(
+        _ user: UserId, to name: String, in rooms: [RoomId], peer: SecurityPeer, server: CapabilityServer, reader: TestAccount
+    ) async throws {
+        var named: [String?] = []
+        for _ in 0..<renamePolls {
+            named = []
+            for room in rooms {
+                named.append(try await server.membership(of: user, in: room, as: reader)?.string("displayname"))
+            }
+            if named.allSatisfy({ $0 == name }) {
+                return
+            }
+            try await peer.nio.syncOnce(timeout: .seconds(10))
+        }
+        throw CapabilityFailure.rested("the server's new name in every room", report: "the server holds \(named) after \(renamePolls) long polls")
     }
 }
 
