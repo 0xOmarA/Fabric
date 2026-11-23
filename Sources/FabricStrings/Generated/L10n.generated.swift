@@ -1582,14 +1582,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sidebar section header menu item that marks every unread conversation of the section read.
     case sidebarMarkAllAsRead
 
-    /// Title of the question that asks for a new tag's name.
-    case sidebarNewTagQuestion
+    /// Title of the sheet that asks for a new tag's name.
+    case sidebarNewTagTitle
 
-    /// What adding a new tag does.
-    case sidebarNewTagDetail
+    /// Label of the New Tag sheet's field.
+    case sidebarNewTagName
+
+    /// The New Tag sheet's line while the name is longer than a tag may be.
+    case sidebarNewTagTooLong
+
+    /// The button that closes the New Tag sheet without adding a tag.
+    case sidebarNewTagCancel
 
     /// The button that adds the new tag.
-    case sidebarNewTagConfirm
+    case sidebarNewTagAdd
 
     /// Placeholder of the new tag's name field.
     case sidebarNewTagPlaceholder
@@ -10121,17 +10127,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Mark All as Read"),
             ])
-        case .sidebarNewTagQuestion:
+        case .sidebarNewTagTitle:
             return L10nTemplate(segments: [
-                .literal("New tag"),
+                .literal("New Tag"),
             ])
-        case .sidebarNewTagDetail:
+        case .sidebarNewTagName:
             return L10nTemplate(segments: [
-                .literal("The conversation is tagged with it, and the tag shows as a section of the sidebar."),
+                .literal("Name"),
             ])
-        case .sidebarNewTagConfirm:
+        case .sidebarNewTagTooLong:
             return L10nTemplate(segments: [
-                .literal("Add Tag"),
+                .literal("This name is too long."),
+            ])
+        case .sidebarNewTagCancel:
+            return L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .sidebarNewTagAdd:
+            return L10nTemplate(segments: [
+                .literal("Add"),
             ])
         case .sidebarNewTagPlaceholder:
             return L10nTemplate(segments: [
@@ -24149,28 +24163,44 @@ package enum L10n {
         resolver.render(.sidebarMarkAllAsRead, arguments: [])
     }
 
-    /// Title of the question that asks for a new tag's name.
+    /// Title of the sheet that asks for a new tag's name.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func sidebarNewTagQuestion(resolver: L10nResolver = .main) -> String {
-        resolver.render(.sidebarNewTagQuestion, arguments: [])
+    package static func sidebarNewTagTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagTitle, arguments: [])
     }
 
-    /// What adding a new tag does.
+    /// Label of the New Tag sheet's field.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func sidebarNewTagDetail(resolver: L10nResolver = .main) -> String {
-        resolver.render(.sidebarNewTagDetail, arguments: [])
+    package static func sidebarNewTagName(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagName, arguments: [])
+    }
+
+    /// The New Tag sheet's line while the name is longer than a tag may be.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarNewTagTooLong(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagTooLong, arguments: [])
+    }
+
+    /// The button that closes the New Tag sheet without adding a tag.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarNewTagCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagCancel, arguments: [])
     }
 
     /// The button that adds the new tag.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func sidebarNewTagConfirm(resolver: L10nResolver = .main) -> String {
-        resolver.render(.sidebarNewTagConfirm, arguments: [])
+    package static func sidebarNewTagAdd(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagAdd, arguments: [])
     }
 
     /// Placeholder of the new tag's name field.

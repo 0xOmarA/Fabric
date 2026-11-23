@@ -1665,14 +1665,20 @@
 /* Sidebar section header menu item that marks every unread conversation of the section read. */
 "sidebarMarkAllAsRead" = "Mark All as Read";
 
-/* Title of the question that asks for a new tag's name. */
-"sidebarNewTagQuestion" = "New tag";
+/* Title of the sheet that asks for a new tag's name. */
+"sidebarNewTagTitle" = "New Tag";
 
-/* What adding a new tag does. */
-"sidebarNewTagDetail" = "The conversation is tagged with it, and the tag shows as a section of the sidebar.";
+/* Label of the New Tag sheet's field. */
+"sidebarNewTagName" = "Name";
+
+/* The New Tag sheet's line while the name is longer than a tag may be. */
+"sidebarNewTagTooLong" = "This name is too long.";
+
+/* The button that closes the New Tag sheet without adding a tag. */
+"sidebarNewTagCancel" = "Cancel";
 
 /* The button that adds the new tag. */
-"sidebarNewTagConfirm" = "Add Tag";
+"sidebarNewTagAdd" = "Add";
 
 /* Placeholder of the new tag's name field. */
 "sidebarNewTagPlaceholder" = "Tag name";
