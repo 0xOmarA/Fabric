@@ -122,7 +122,7 @@ struct AccountSecurityIntegrationTests {
             let readers = surface.readers
             let time = scenario.time
             let acknowledged = try await PendingWaits.shared.awaiting("the owner's sync.presence acknowledged") { () async throws in
-                try await Self.untilCommitted("the owner's sync.presence acknowledged", feed: surface.feed, time: time) { () async -> Bool? in
+                try await Self.untilCommitted("the owner's sync.presence acknowledged", feed: surface.feed, time: time, idle: time.activity) { () async -> Bool? in
                     await Self.acknowledged(in: readers) ? true : nil
                 }
             }
@@ -132,7 +132,9 @@ struct AccountSecurityIntegrationTests {
             let reread = PresenceSetting(readers: surface.readers, feed: surface.feed, commands: surface.commands)
             reread.startFollowing()
             let shown = try await PendingWaits.shared.awaiting("the reread setting to read the stored choice") { () async throws in
-                try await Self.untilCommitted("the reread setting to read the stored choice", feed: surface.feed, time: time) { @MainActor () async -> OnlineVisibility? in
+                try await Self.untilCommitted(
+                    "the reread setting to read the stored choice", feed: surface.feed, time: time, idle: AtRestBesideLongPolls(activity: time.activity)
+                ) { @MainActor () async -> OnlineVisibility? in
                     reread.showOnline == .notRead ? nil : reread.showOnline
                 }
             }
@@ -152,12 +154,12 @@ struct AccountSecurityIntegrationTests {
     /// at most a minute of the clock; past that it fails with the clock's report. The plain commit wait parked here at
     /// load 200 until the watchdog stopped it, with nothing to say why.
     static func untilCommitted<Value: Sendable>(
-        _ what: String, feed: ChangeFeed, time: ManualTimeSource, _ read: @escaping @Sendable () async -> Value?
+        _ what: String, feed: ChangeFeed, time: ManualTimeSource, idle: some CommitIdleSource, _ read: @escaping @Sendable () async -> Value?
     ) async throws -> Value {
         var passed = Duration.zero
         while true {
             do {
-                return try await CommitWait.until(feed: feed, idle: time.activity, read)
+                return try await CommitWait.until(feed: feed, idle: idle, read)
             } catch .idle {
                 guard let next = time.nextDeadline, passed + next.after <= .seconds(60) else {
                     throw CommitStall(what: what, report: "\(time.report)")
@@ -234,4 +236,17 @@ struct CommitStall: Error, CustomStringConvertible {
 
     /// The stall in words.
     var description: String { "\(what): the app went idle with nothing due within a minute; \(report)" }
+}
+
+/// The app at rest apart from its requests on the wire. The reread setting reads the stored choice without a commit, and
+/// the app's sync long poll waits on the network all the time, so a wait for a commit or for plain idleness parked for
+/// good when the read ended after the wait's first look; at rest beside the long polls, the wait reads once more.
+struct AtRestBesideLongPolls: CommitIdleSource {
+    /// The app's tracked activity.
+    let activity: Activity
+
+    /// Returns once no tracked task is busy and every parked one waits only on the network.
+    func untilIdle() async -> ActivityWaitEnd {
+        await activity.quiescent(waitingOnlyOn: ["net.exchange"])
+    }
 }
