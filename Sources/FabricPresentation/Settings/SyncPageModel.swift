@@ -149,7 +149,7 @@ nonisolated package struct SyncPageOverview: Sendable, Hashable {
     package var counts: Counts {
         var counts = Counts()
         for conversation in conversations {
-            switch conversation.state {
+            switch SyncPageGroup(conversation.state) {
             case .done: counts.done += 1
             case .inProgress: counts.inProgress += 1
             case .notStarted: counts.notStarted += 1
@@ -229,10 +229,12 @@ nonisolated package enum SyncPageGroup: Int, CaseIterable, Sendable {
     /// Done.
     case done
 
-    /// The group `state` falls in.
+    /// The group `state` falls in; a conversation in progress with under 1% fetched waits with those not started, so
+    /// "In progress" lists only conversations that are moving.
     package init(_ state: SyncPageState) {
         switch state {
         case .failed: self = .failed
+        case .inProgress(let fraction) where fraction < 0.01: self = .notStarted
         case .inProgress: self = .inProgress
         case .notStarted: self = .notStarted
         case .done: self = .done

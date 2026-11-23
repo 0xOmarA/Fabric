@@ -210,6 +210,13 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     /// Whether the footer never folds the line into "N more…": it needs the person now (this Mac unverified) or is a
     /// running sync's share (`footerRows(_:limit:)`).
     package let pinned: Bool
+    /// Whether the line is its button alone, one line whose words are the link (`StatusLineView.Placement.link`).
+    package var linkOnly: Bool {
+        guard let button else {
+            return false
+        }
+        return button.title == text
+    }
 
     /// A line of its parts.
     package init(

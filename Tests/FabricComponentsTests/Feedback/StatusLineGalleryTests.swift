@@ -237,6 +237,36 @@ struct StatusLineGalleryTests {
         }
     }
 
+    /// A link line is one line at the narrowest sidebar: its words are the button, standing where a sentence starts, no
+    /// sentence drawn beside it, and a press runs the remedy; the same words as a sentence with a remedy stack to two
+    /// lines (A128). Fails if the link line wrapped, drew its words twice, or sat at the trailing edge.
+    @Test func aLinkLineStaysOneLine() throws {
+        // Arrange
+        var pressed = 0
+        let font = NSFont.systemFont(ofSize: 12.5)
+        let palette = Self.colours(Placement(appearance: .light, surface: .sidebar))
+        let words = "Syncing history 82%"
+        let link = StatusLineView(
+            text: words, placement: .link, glyph: .waiting, attributes: [.font: font], font: font,
+            button: NSButton(title: words, target: nil, action: nil), look: { _ in palette }, reducesMotion: { true }, action: { pressed += 1 })
+        let sentence = StatusLineView(
+            text: words, glyph: .waiting, attributes: [.font: font], font: font,
+            button: NSButton(title: "Open Settings…", target: nil, action: nil), look: { _ in palette }, reducesMotion: { true })
+        let width: CGFloat = 175
+
+        // Act
+        link.frame = CGRect(x: 0, y: 0, width: width, height: link.rowHeight(forWidth: width))
+        link.layoutSubtreeIfNeeded()
+        link.button?.performClick(nil)
+
+        // Assert
+        #expect(link.rowHeight(forWidth: width) == StatusLineView.height)
+        #expect(sentence.rowHeight(forWidth: width) > StatusLineView.height)
+        #expect(link.label.isHidden)
+        #expect(abs((link.button?.frame.minX ?? 0) - link.label.frame.minX) < 0.5)
+        #expect(pressed == 1)
+    }
+
     /// A mounted wait follows motion changes and releases its observation when the row detaches.
     @Test func waitingIndicatorStopsWhenMotionChanges() throws {
         // Arrange
