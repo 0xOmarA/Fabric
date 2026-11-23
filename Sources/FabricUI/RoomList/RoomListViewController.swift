@@ -1329,10 +1329,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         let clearance = mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
-        let rowRect = table.rect(ofRow: row)
-        // The last rows have no room below them for the capsule's clearance: reveal what the table holds.
-        let reveal = Self.revealRect(ofRow: rowRect, clearing: clearance).intersection(table.bounds)
-        table.scrollToVisible(reveal.isEmpty ? rowRect : reveal)
+        table.scrollToVisible(Self.revealRect(ofRow: table.rect(ofRow: row), clearing: clearance))
         updateMentionsCapsule()
     }
 
