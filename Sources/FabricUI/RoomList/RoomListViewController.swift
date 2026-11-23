@@ -385,7 +385,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
         headerRule.isHidden = layout.headerRule.height == 0
         heldStrip.frame = layout.held
         let pair = footerHeight > 0 && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: layout.availableListHeight) : nil
-        let frame = layout.listFrame(endingIn: pair)
+        var frame = layout.listFrame(endingIn: pair)
+        listFoot = frame.minY
+        if capsuleBand > 0 {
+            // The capsule's band at the list's foot: rows end above it, so the capsule covers no row in view.
+            frame.origin.y += min(capsuleBand, frame.height)
+            frame.size.height = max(frame.height - capsuleBand, 0)
+        }
         if scrollView.frame != frame { scrollView.frame = frame }
         footerEdge.frame = layout.footerRule
         footerEdge.isHidden = !layout.showsFooterRule
@@ -1354,6 +1360,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The 1 pt rule at the list's foot, shown while rows continue below the visible ones, so a row cut by the footer
     /// or the pane's edge reads as scrolled, not broken (C-421).
     package let footEdge = SidebarDropLayerView()
+    /// The height kept at the list's foot for the shown capsule (its height and a gap above and below), 0 while it
+    /// hides: the list's rows end above it, so the capsule never lies on a row in view, the selected one included.
+    private var capsuleBand: CGFloat = 0
+    /// The list's foot before the capsule's band, where the capsule sits.
+    private var listFoot: CGFloat = 0
 
     /// Places and shows the foot rule.
     private func updateFootEdge() {
@@ -1387,6 +1398,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 mentionsCapsuleHost.removeFromSuperview()
                 capsulePlacement = .detached
             }
+            keepCapsuleBand(0)
             return
         }
         let direction = target.direction
@@ -1404,10 +1416,21 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         mentionsCapsule.isHidden = false
         let size = mentionsCapsule.intrinsicContentSize
+        keepCapsuleBand(size.height + 2 * UnreadMentionsCapsule.bottomGap)
         mentionsCapsuleHost.frame = NSRect(
-            x: ((view.bounds.width - size.width) / 2).rounded(), y: scrollView.frame.minY + UnreadMentionsCapsule.bottomGap,
+            x: ((view.bounds.width - size.width) / 2).rounded(), y: listFoot + UnreadMentionsCapsule.bottomGap,
             width: size.width, height: size.height)
         mentionsCapsule.frame = mentionsCapsuleHost.bounds
+    }
+
+    /// Keeps `band` at the list's foot for the capsule, laying the list out again when it changes.
+    private func keepCapsuleBand(_ band: CGFloat) {
+        guard band != capsuleBand else {
+            return
+        }
+        capsuleBand = band
+        frameList()
+        updateFootEdge()
     }
 
     /// Scrolls the nearest row with an unread mention into view; the selection stays.
