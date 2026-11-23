@@ -84,6 +84,42 @@ struct SuiteDrawnStateTests {
         #expect(views[1]["borderWidth"] as? Double == 2)
     }
 
+    /// An element inside a table row answers the row view's own look as `row`: its background and its views (row K14
+    /// reads a chosen message's fill, selection bar and ring there, on the row view around the message's element); an
+    /// element in no row answers none.
+    @Test func anElementInATableRowAnswersTheRowsLook() throws {
+        // Arrange
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.borderless], backing: .buffered, defer: true)
+        let content = try #require(window.contentView)
+        let row = NSTableRowView(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
+        row.wantsLayer = true
+        row.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).cgColor
+        let bar = NSView(frame: NSRect(x: 0, y: 0, width: 2, height: 40))
+        bar.wantsLayer = true
+        bar.layer?.backgroundColor = NSColor(srgbRed: 0, green: 1, blue: 0, alpha: 1).cgColor
+        let cell = NSView(frame: NSRect(x: 10, y: 0, width: 280, height: 40))
+        let element = NSView(frame: cell.bounds)
+        cell.addSubview(element)
+        row.addSubview(bar)
+        row.addSubview(cell)
+        content.addSubview(row)
+        let outside = NSView(frame: NSRect(x: 0, y: 50, width: 300, height: 40))
+        content.addSubview(outside)
+
+        // Act
+        let inRow = try #require(SuiteDrawnState.read(element, in: [window]))
+        let alone = try #require(SuiteDrawnState.read(outside, in: [window]))
+
+        // Assert
+        let look = try #require(inRow["row"] as? [String: Any])
+        let views = try #require(look["views"] as? [[String: Any]])
+        #expect(look["class"] as? String == "NSTableRowView")
+        #expect(look["background"] as? [Double] == [1, 0, 0, 1])
+        #expect(views.contains { $0["background"] as? [Double] == [0, 1, 0, 1] })
+        #expect((inRow["views"] as? [[String: Any]])?.isEmpty == true)
+        #expect(alone["row"] == nil)
+    }
+
     /// A text field's runs drawn with a background colour are its marks, with their place and text; a field with none
     /// lists none.
     @Test func markedRunsOfTextFieldsAreRead() throws {
