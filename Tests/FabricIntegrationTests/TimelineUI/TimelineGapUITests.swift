@@ -123,6 +123,32 @@ struct TimelineGapUITests {
         #expect(reader.harness.shownGaps == 0)
     }
 
+    /// The owner's report of 2026-11-22: scrolling up loaded so few messages that the next scroll loaded again at once. The
+    /// first sync gave the 60 newest of 1,000 messages, more than the window shows; the reader scrolls up six screens, a
+    /// screen at a time. The page asked for when the gap comes within reach holds enough that the rest is read from rows
+    /// already on the device: one request for six screens.
+    @Test func readingSixScreensUpAsksTheServerOnce() async throws {
+        // Arrange
+        let world = try await GapWorld.make(timelineLimit: 60)
+        try await world.bobSends(1_000, prefix: "history")
+        try await world.sync()
+        let reader = GapReader(world: world, holding: false)
+        defer { reader.close() }
+        await reader.open()
+        await reader.rest()
+        let atOpen = world.pageRequests
+
+        // Act
+        for _ in 0..<6 {
+            reader.harness.scrollUpOneScreen()
+            await reader.rest()
+        }
+
+        // Assert
+        #expect(atOpen == 0)
+        #expect(world.pageRequests == 1, "\(world.pageRequests) requests while reading six screens up; \(reader.harness.timeline.displayed.count) rows drawn in \(reader.harness.timeline.table.rowsHeight) points, a screen of \(reader.harness.clip?.bounds.height ?? 0); pages \(world.server.exchanges(matching: GapWorld.messages).map { $0.request.queryValue("limit") ?? "-" }); \(reader.probe)")
+    }
+
     /// Two gaps in a row (each sync gave the 12 newest events: the first sync's reach the room's creation and leave no
     /// gap above it, then one gap above each of the two later runs of 20 messages), all within reach of the screen,
     /// and nobody scrolls: they fill one after the other by themselves, one request at a time, and the conversation
@@ -151,6 +177,46 @@ struct TimelineGapUITests {
         #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages)
         #expect(reader.harness.shownGaps == 0)
         #expect(reader.harness.timeline.statistics.gapRequests <= 4)
+    }
+
+    /// The owner's report of 2026-11-22: "Load missing messages" sometimes did nothing. Two gaps are near the screen;
+    /// the server has not yet answered the page the window asked for by itself, and the reader presses the other gap's
+    /// button: that gap shows it is loading at once and its page is asked for, and once the server answers every message
+    /// shows in the server's order.
+    @Test func pressingAGapWhileAnotherLoadsAsksForIt() async throws {
+        // Arrange
+        let world = try await GapWorld.make(timelineLimit: 12)
+        try await world.bobSends(3, prefix: "first")
+        try await world.sync()
+        try await world.bobSends(20, prefix: "second")
+        try await world.sync()
+        try await world.bobSends(20, prefix: "third")
+        try await world.sync()
+        world.server.hold(GapWorld.messages)
+        let reader = GapReader(world: world, holding: false)
+        defer { reader.close() }
+        await reader.open()
+        await reader.harness.run { reader.harness.timeline.gapRequestsInFlight == 1 }
+        let timeline = reader.harness.timeline
+        let rows = timeline.displayed.indices.filter { reader.gapItem(at: $0) != nil }
+        let idle = try #require(rows.first { row in
+            reader.gapItem(at: row).map { timeline.historyActivity(of: $0.gap) == .idle } ?? false
+        })
+        let pressed = try #require(reader.gapItem(at: idle))
+        let messages = world.serverMessages
+
+        // Act
+        timeline.perform(.loadMissing, on: timeline.displayed[idle])
+        let activity = timeline.historyActivity(of: pressed.gap)
+        world.server.release(GapWorld.messages)
+        await reader.rest()
+        await reader.readUp()
+
+        // Assert
+        #expect(rows.count == 2)
+        #expect(activity == .loading(pressed.gap))
+        #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages)
+        #expect(reader.harness.shownGaps == 0)
     }
 
     /// The reader opens the conversation at the first of 40 messages they read before 80 more arrived and the sync gave

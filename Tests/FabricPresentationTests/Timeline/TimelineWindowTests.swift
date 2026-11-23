@@ -154,7 +154,7 @@ struct TimelineModelWindowTests {
 
         // Assert
         #expect(inFlight == .loading(.room(gap)))
-        #expect(pagination.demands == [.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(30))])
+        #expect(pagination.demands == [.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(TimelineModel.pageTarget))])
         #expect(model.backward == .unavailable(.room(gap)))
         await store.release()
     }
