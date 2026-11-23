@@ -95,16 +95,16 @@ struct MenuCardViewportGalleryTests {
 
     /// A card opens down from its control's top where it fits, flips up to its control's bottom where it does not, and
     /// takes the whole room under the title bar when it fits on neither side (the lead's decision of 2026-11-24), in
-    /// flipped and unflipped hosts alike.
+    /// flipped and unflipped hosts alike. Each control is 28 pt tall, `fromTop` points below the host's top; the card's
+    /// top edge is measured from the host's top. Flipped up, a 200 pt card under a control whose bottom is 380 + 28 below
+    /// the top starts at 208 (one literal: a sum of literals compared unequal under Swift 6.4).
     @Test(arguments: [true, false])
     func aCardOpensDownFlipsUpOrTakesTheRoom(flipped: Bool) {
         // Arrange
         let host = CGRect(x: 0, y: 0, width: 620, height: 432)
-        // Visual top and bottom edges of a control `fromTop` points below the host's top, 28 pt tall.
         let edges = { (fromTop: CGFloat) -> (top: CGFloat, bottom: CGFloat) in
             flipped ? (fromTop, fromTop + 28) : (host.maxY - fromTop, host.maxY - fromTop - 28)
         }
-        // The card's top edge, measured from the host's top, for a y the rule returns.
         let topOf = { (y: CGFloat, height: CGFloat) -> CGFloat in flipped ? y - host.minY : host.maxY - y - height }
 
         // Act
@@ -116,14 +116,14 @@ struct MenuCardViewportGalleryTests {
 
         // Assert
         #expect(down == 40)
-        // The control's bottom 380 + 28 below the top, less the card's 200: one literal, as a sum of literals compared unequal in Swift 6.4.
         #expect(up == 208)
         #expect(tall == MenuCardViewport.margin)
     }
 
     /// A card that cannot show all its rows ends its visible list between two rows, and its knob runs from the top of
     /// the list to the bottom as it scrolls; a card that fits keeps its own height and has no knob; scrolled to its end,
-    /// a list whose overflow falls inside a row stops at that row's top, so the top edge falls between rows too.
+    /// a list whose overflow falls inside a row stops at that row's top, so the top edge falls between rows too. With a
+    /// pinned 57, the last whole row ends at 348 (405 in all); an overflow of 216 stops at the row top 12 + 28 × 8 = 236.
     @Test func aScrollingCardEndsBetweenRowsAndHasAKnob() {
         // Arrange
         let bottoms: [CGFloat] = stride(from: 40, through: 600, by: 28).map { CGFloat($0) }
@@ -142,13 +142,11 @@ struct MenuCardViewportGalleryTests {
 
         // Assert
         #expect(snapped == 404)
-        // The last whole row at 348 plus the pinned 57.
         #expect(pinned == 405)
         #expect(fits == 300)
         #expect(first?.minY == 4 && (last?.maxY ?? 0) == snapped - 4)
         #expect(viewport.hasMoreBelow(at: 0) && !viewport.hasMoreAbove(at: 0))
         #expect(short.scrollerKnob(at: 0, width: 4, inset: 4) == nil && !short.scrolls)
-        // The overflow is 216; the first row top past it is 12 + 28 × 8.
         #expect(furthest == 236)
         #expect(ending.hasMoreAbove(at: furthest) && !ending.hasMoreBelow(at: furthest))
     }

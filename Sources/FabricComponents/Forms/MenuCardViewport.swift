@@ -20,14 +20,20 @@ nonisolated package struct MenuCardViewport {
     package init(bounds: CGRect, listHeight: CGFloat, pinnedStart: CGFloat?, rowTops: [CGFloat] = []) {
         self.bounds = bounds
         self.listHeight = listHeight
+        /// The pinned start while the list overflows.
         let pinned = listHeight > bounds.height ? pinnedStart : nil
         self.pinnedStart = pinned
+        /// How far the list reaches past the card.
         let overflow = max(0, listHeight - bounds.height)
+        /// The furthest scroll found.
         var end = overflow
         if overflow > 0 {
+            /// The row top read next.
             var index = 0
+            /// The least row top at or past the overflow so far.
             var found = CGFloat.greatestFiniteMagnitude
             while index < rowTops.count {
+                /// The row top at `index`.
                 let top = rowTops[index]
                 if top >= overflow - 0.5, top < found, top < (pinned ?? listHeight) {
                     found = top
@@ -87,11 +93,15 @@ nonisolated package struct MenuCardViewport {
         guard natural > limit else {
             return natural
         }
+        /// The height the scrolling rows may take.
         let room = limit - pinnedHeight
         // A plain index loop: a closure, or a `for … where` over a mutated variable, crashed Swift 6.4's emit-module.
+        /// The lowest row bottom within `room` so far.
         var edge: CGFloat = 0
+        /// The row bottom read next.
         var index = 0
         while index < rowBottoms.count {
+            /// The row bottom at `index`.
             let candidate = rowBottoms[index]
             if candidate <= room, candidate > edge {
                 edge = candidate
