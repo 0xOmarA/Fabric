@@ -608,6 +608,14 @@ nonisolated package enum SearchPanelRules {
     /// The most closest matches under an unresolved filter (S7).
     package static let closestLimit = 5
 
+    /// The place among `content`'s rows of the first matching conversation while text is typed, which jumping to a
+    /// conversation selects (B-132); nil when no conversation matches.
+    package static func firstConversation(in content: SearchPanelContent) -> Int? {
+        content.rows.firstIndex {
+            if case .conversation = $0 { true } else { false }
+        }
+    }
+
     /// Suggestions beyond the native field and the text used to match value labels.
     package static func content(reading: SearchTextReading, inputs: SearchPanelInputs, label: (SearchValueOffer) -> String) -> SearchPanelContent {
         switch reading.place {

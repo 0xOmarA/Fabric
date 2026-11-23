@@ -159,6 +159,53 @@ struct SearchPanelWindowTests {
         #expect(selection == .row(0))
     }
 
+    /// ⌘K jumps to a conversation (B-132): with a conversation's name typed, that conversation holds the selection and
+    /// Return opens it, and "Search for" stays one ↑ away; ⌘F's panel for the same text keeps "Search for" first. Fails
+    /// if ⌘K leaves "Search for" selected, so Return runs a message search instead of opening the conversation, or if
+    /// ⌘F's panel starts jumping too.
+    @Test func commandKSelectsTheMatchingConversationAndReturnOpensIt() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch(rooms: 3)
+        let window = try #require(open.window.window as? ShellWindow)
+        let panel = field.driver.panel
+        let selectedRow = { () -> SearchPanelRow? in
+            guard case .row(let index) = panel.selection, panel.content.rows.indices.contains(index) else { return nil }
+            return panel.content.rows[index]
+        }
+
+        // Act
+        let jumped = window.shortcuts.perform("navigation.switcher")
+        await field.driver.settled()
+        await open.scene.settled {}
+        await Self.type("Room 2", open, field)
+        await open.scene.settle { panel.headerViews.map(\.header) == [.conversations] }
+        let jumpRow = selectedRow()
+        await Self.key(#selector(NSResponder.moveUp(_:)), open, field)
+        let upRow = selectedRow()
+        await Self.key(#selector(NSResponder.moveDown(_:)), open, field)
+        await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
+        await open.scene.settle { open.session.shownRoom == open.rooms[2] }
+        let shown = open.session.shownRoom
+        let searched = open.window.search?.isOpen == true
+        await Self.focus(open, field)
+        await Self.type("Room 2", open, field)
+        await open.scene.settle { panel.headerViews.map(\.header) == [.conversations] }
+        let findRow = selectedRow()
+        await open.close()
+
+        // Assert
+        #expect(jumped)
+        if case .conversation(let conversation, _)? = jumpRow {
+            #expect(conversation.room == open.rooms[2])
+        } else {
+            Issue.record("⌘K selected \(String(describing: jumpRow)), not the conversation")
+        }
+        #expect(upRow.map { if case .queryIn = $0 { true } else { false } } == true, "\(String(describing: upRow))")
+        #expect(shown == open.rooms[2])
+        #expect(!searched)
+        #expect(findRow == .query("Room 2"))
+    }
+
     /// The field and the panel are one surface, as Slack's field grows into its panel (`search/005` to `search/008`):
     /// focused, the field widens and draws as the panel's first row (no fill of its own), inside the panel's frame, and
     /// the panel is the field and 12 pt each side, at most 720 pt, and ends before Help (which the toolbar draws over

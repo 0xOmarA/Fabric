@@ -129,6 +129,7 @@ extension MainWindowController: MenuCommandHandling {
         case .openLink: askForLinkToOpen()
         case .searchAllRooms: showSearch()
         case .search:
+            searchField.driver.jumpsToConversations = false
             focus.focus(.searchField)
             searchField.noteFocus()
             searchField.driver.removeConversationScope()
