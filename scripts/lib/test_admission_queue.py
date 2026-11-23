@@ -87,7 +87,7 @@ if verb == 'submit':
                                  start_new_session=independent,
                                  env={**os.environ, 'TOY_LIMITER_LABEL': f'admission rehearsal: {step}' if rehearsal else label})
         fields = dict(child_pid=child.pid, cwd=cwd, started=start, status='running', cmd=call, label=label,
-                      group=opts.get('--group'),
+                      group=opts.get('--group'), klass=opts.get('--class'),
                       independent=independent, stage_group=os.getpgrp())
         metadata = jobs / (id + '.json')
         save(metadata, fields)
@@ -1406,6 +1406,14 @@ assert Path('.build/{other}').exists(), 'static lint and the build must overlap'
                                                "selected-unit"})
         self.assertEqual(self.git("rev-parse", "develop"), self.base)
         self.assertEqual(self.git("ls-remote", "origin", "develop").split()[0], self.base)
+
+    def test_the_source_check_takes_a_lint_place_and_never_a_test_place(self):
+        # 2026-11-23 06:57: the 20-second source check, a test job, waited 637 s for a test place.
+        head = self.submit("source", "Sources/guide.txt", "first\n")
+        self.queue("--check-only", head)
+        job = self.rehearsal_verdict()["jobs"]["source"]
+        record = json.loads((self.repo / f".tools/testq/state/jobs/{job}.json").read_text())
+        self.assertEqual(record["klass"], "lint")
 
     def test_preflight_runs_python_runner_only_for_the_two_input_families(self):
         for family in ("acceptance", "lib"):
