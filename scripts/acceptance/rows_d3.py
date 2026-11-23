@@ -198,6 +198,13 @@ def sheet_emoji(app: kit.App, table: List[Tuple[str, str]]) -> Optional[Tuple[Li
     after = [bare(s) for s in texts[start + 1:]]
     emoji = [s for s in after if plain(s) in glyphs]
     names = [s for s in after if plain(s) not in glyphs and s != SHEET_TITLE][:7]
+    if not emoji:
+        # The comparison card hides each glyph from assistive tools and reads its name alone (VerificationContent since
+        # 09bc721357, C-36 to C-38): the seven names, in order, give the emoji through the SAS table.
+        by_name = {name.lower(): glyph for glyph, name in table}
+        named = [s for s in after if s.lower() in by_name][:7]
+        if len(named) == 7:
+            return [by_name[s.lower()] for s in named], named
     return (emoji, names) if len(emoji) == 7 and len(names) == 7 else None
 
 

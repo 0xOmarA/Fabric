@@ -58,5 +58,19 @@ class MethodChoiceTests(unittest.TestCase):
         self.assertIsNone(shown)
 
 
+class HiddenGlyphTests(unittest.TestCase):
+    def test_seven_names_give_the_emoji_when_the_glyphs_are_hidden(self) -> None:
+        # Arrange
+        table = [("🐶", "Dog"), ("🐱", "Cat"), ("🦁", "Lion"), ("🐎", "Horse"), ("🦄", "Unicorn"), ("🐷", "Pig"), ("🐘", "Elephant"),
+                 ("🐰", "Rabbit")]
+        app = FakeApp("Check that these symbols are the same on your other device's screen.")
+        app.nodes += [node(f"w0/5/{i + 2}", "AXStaticText", value=name) for i, name in
+                      enumerate(["Cat", "Dog", "Pig", "Lion", "Horse", "Elephant", "Unicorn"])]
+        # Act
+        shown = rows_d3.sheet_emoji(app, table)
+        # Assert
+        self.assertEqual(shown and shown[0], ["🐱", "🐶", "🐷", "🦁", "🐎", "🐘", "🦄"])
+
+
 if __name__ == "__main__":
     unittest.main()
