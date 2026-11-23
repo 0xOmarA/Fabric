@@ -348,6 +348,16 @@ def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
             problems.extend(row_problems(t, app, card["path"], f"{size} {what}"))
         t.note(f"{size} {what}: {frame_of(card)}")
 
+    def close_by_click() -> None:
+        """Closes an open menu as a person does, with a real click outside it, on the composer's text (the card reads
+        Escape through its event monitor, which the in-app driver's keys, handed straight to a view, never reach)."""
+        if not menu_cards():
+            return
+        field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
+        if field is not None:
+            app.click(f"path={field['path']}")
+            time.sleep(0.8)
+
     def click_more(which: str) -> None:
         """A real click on the ⋯ of the `which` message's hover bar; the menu must sit at that button."""
         what = f"{size} More menu of the {which} message, opened by a click on its ⋯"
@@ -356,16 +366,9 @@ def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
             problems.append(f"{what}: no message is shown")
             return
         cell = cells[0] if which == "top" else cells[-1]
-        for _ in range(4):
-            open_cards = menu_cards()
-            if not open_cards:
-                break
-            # A person's Escape, posted to the copy's own process: the card reads keys through its event monitor, which a key
-            # handed straight to a view (the in-app driver's) never reaches.
-            app.ax("keys", "role=AXWindow", "escape", check=False, backend=backends.OUTSIDE)
-            time.sleep(0.5)
+        close_by_click()
         if menu_cards():
-            problems.append(f"{what}: a menu from the step before stays open after Escape")
+            problems.append(f"{what}: a menu from the step before stays open after a click outside it")
             return
         app.hover(f"path={cell['path']}")
         time.sleep(0.8)
@@ -395,6 +398,12 @@ def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
     if not shown:
         return [f"{size}: no message of {ROOM} is shown"]
     tag = "" if size.startswith("620") else "-" + size
+    if size.startswith("1200"):
+        click_more("top")
+        capture(t, app, "after-2a-click-1200x800")
+        close_by_click()
+        click_more("last")
+        close_by_click()
     top_card = open_menu("top")
     capture(t, app, f"after-2a{tag}")
     if top_card is not None and size.startswith("620"):
@@ -434,12 +443,6 @@ def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
             problems.append(f"{size} Seen By list: it opened neither beside the menu nor in its place under a Back row")
         capture(t, app, f"after-7{tag}")
     escape()
-    if size.startswith("1200"):
-        click_more("top")
-        capture(t, app, "after-2a-click-1200x800")
-        escape()
-        click_more("last")
-        escape()
     open_menu("top")
     react = item("Add reaction")
     if react is not None:
