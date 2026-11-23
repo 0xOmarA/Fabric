@@ -1127,8 +1127,8 @@ package struct StatusFieldRow: View {
     let commit: (String) -> Void
     /// The text between saves.
     @State private var draft: PrefsFieldDraft
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
+    /// Whether the field has focus, as the field says; set, it asks the field to take the keyboard.
+    @State private var focused = false
 
     /// A field over `value`; `draft` starts it with typed text (renders and window tests).
     package init(value: String, enabled: Bool, settings: SettingsModel?, draft: String? = nil, commit: @escaping (String) -> Void) {

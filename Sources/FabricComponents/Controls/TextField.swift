@@ -27,6 +27,8 @@ package struct TextFieldCallbacks {
 package final class TextFieldEditor: NSObject, NSTextFieldDelegate {
     /// The binding for the current host identity.
     package var callbacks: TextFieldCallbacks
+    /// Whether the field has the keyboard, as it last said.
+    private var hasKeyboard = false
 
     /// A native editor binding whose callbacks are refreshed when its host updates.
     package init(_ callbacks: TextFieldCallbacks) {
@@ -52,6 +54,9 @@ package final class TextFieldEditor: NSObject, NSTextFieldDelegate {
     /// Names the active field and installs its edit, confirm, and focus routes. Leaving the field sends no submit.
     package func install(on field: NSTextField, label: String, value: String, sendsCommands: Bool) {
         field.delegate = self
+        let heard: (Bool) -> Void = { [weak self] taken in self?.keyboard(taken) }
+        (field as? AccessibleTextFieldView)?.keyboardChanged = heard
+        (field as? AccessibleSecureFieldView)?.keyboardChanged = heard
         show(value, in: field, enabled: field.isEnabled, label: label)
         if sendsCommands {
             field.target = self
@@ -94,12 +99,29 @@ package final class TextFieldEditor: NSObject, NSTextFieldDelegate {
 
     /// The editor took focus.
     package func controlTextDidBeginEditing(_ notification: Notification) {
-        callbacks.focusChanged(true)
+        keyboard(true)
     }
 
     /// The editor released focus.
     package func controlTextDidEndEditing(_ notification: Notification) {
-        callbacks.focusChanged(false)
+        keyboard(false)
+    }
+
+    /// The field took (true) or gave away the keyboard: the form hears it once per change.
+    private func keyboard(_ taken: Bool) {
+        guard taken != hasKeyboard else { return }
+        hasKeyboard = taken
+        callbacks.focusChanged(taken)
+    }
+
+    /// A form asked for the keyboard (`requested`, a destination's focus request): the field takes it once it is in a
+    /// window, after the current update, unless it has it already. A form never takes the keyboard away this way.
+    package func follow(focus requested: Bool, in field: NSTextField) {
+        guard requested, !hasKeyboard else { return }
+        DispatchQueue.main.async { [weak self, weak field] in
+            guard let self, let field, !self.hasKeyboard, let window = AppKitFormWindow.containing(field) else { return }
+            _ = window.makeFirstResponder(field)
+        }
     }
 
     /// Native accessibility confirm and the field's target/action route share Return's action.

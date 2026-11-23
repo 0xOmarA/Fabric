@@ -469,8 +469,8 @@ struct RenameDeviceSheet: View {
     let save: () -> Void
     /// Cancel and the close button.
     let close: () -> Void
-    /// Whether the field has the focus.
-    @FocusState private var focused: Bool
+    /// Whether the field has the focus, as the field says.
+    @State private var focused = false
 
     /// The sheet.
     var body: some View {

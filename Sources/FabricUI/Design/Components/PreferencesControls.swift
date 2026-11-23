@@ -276,8 +276,8 @@ package struct PrefsTextArea: View {
     let commit: () -> Void
     /// Hears the area take and lose focus (after `commit` when it loses it).
     let focusChanged: (Bool) -> Void
-    /// Whether the area has focus.
-    @FocusState private var focused: Bool
+    /// Whether the area has focus, as its field says.
+    @State private var focused = false
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
@@ -370,7 +370,7 @@ struct PrefsSecureField: NSViewRepresentable {
     /// The most it takes, and who hears of a larger entry.
     let limit: EntryLimit?
     /// Whether the field is being edited, which draws the chrome's focus look.
-    var focused: FocusState<Bool>.Binding
+    var focused: Binding<Bool>
 
     /// Whether the text shows as bullets; false draws it in the clear, in the chrome's body font.
     var secure = true
@@ -397,6 +397,7 @@ struct PrefsSecureField: NSViewRepresentable {
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.callbacks = callbacks
         context.coordinator.show(text, in: field, enabled: context.environment.isEnabled, label: label)
+        context.coordinator.follow(focus: focused.wrappedValue, in: field)
     }
 
     /// The native text and secure field edit binding.
@@ -430,7 +431,7 @@ package struct PrefsTextField: NSViewRepresentable {
     /// The text.
     @Binding var text: String
     /// Whether the field is being edited, which draws the chrome's focus look; nil when nothing reads it.
-    let focused: FocusState<Bool>.Binding?
+    let focused: Binding<Bool>?
     /// Whether the field takes the keyboard focus once it is shown (a sheet's one field).
     let takesFocus: Bool
     /// The lines a wrapping field shows; nil for one line.
@@ -442,7 +443,7 @@ package struct PrefsTextField: NSViewRepresentable {
 
     /// A field for `text`, read as `label`, showing `placeholder` while empty.
     package init(
-        label: String, placeholder: String, text: Binding<String>, focused: FocusState<Bool>.Binding? = nil, takesFocus: Bool = false,
+        label: String, placeholder: String, text: Binding<String>, focused: Binding<Bool>? = nil, takesFocus: Bool = false,
         lines: ClosedRange<Int>? = nil, submit: (() -> Void)? = nil, exit: (() -> Void)? = nil
     ) {
         self.label = label
@@ -489,6 +490,7 @@ package struct PrefsTextField: NSViewRepresentable {
     package func updateNSView(_ field: AccessibleTextField, context: Context) {
         context.coordinator.callbacks = callbacks
         context.coordinator.show(text, in: field, enabled: context.environment.isEnabled, label: label)
+        context.coordinator.follow(focus: focused?.wrappedValue == true, in: field)
     }
 
     /// Measures the native line height and the word wrapping of the field.
