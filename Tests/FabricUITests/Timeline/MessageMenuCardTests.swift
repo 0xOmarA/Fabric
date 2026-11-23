@@ -279,9 +279,12 @@ struct MessageMenuCardTests {
         let backTitle = card.view.cardMenu.items.first?.title
         let readersCard = card.view
         let allBefore = readersCard.drawnFrame(ofItem: readers.index(of: showAll))
-        let scrolled = readersCard.scrollRows(by: -200)
+        let scrolled = readersCard.scrollRows(by: -1_000)
         let lastReader = readersCard.drawnFrame(ofItem: readers.indexOfItem(withTitle: "Reader 20"))
-        let allAfter = readersCard.drawnFrame(ofItem: readers.index(of: showAll))
+        let showAllIndex = readers.index(of: showAll)
+        let allAfter = readersCard.drawnFrame(ofItem: showAllIndex)
+        let hitBeside = readersCard.item(at: NSPoint(x: -1, y: allAfter.midY))
+        let hitShowAll = readersCard.item(at: NSPoint(x: allAfter.midX, y: allAfter.midY))
         _ = card.view.key(try Self.key(123, "\u{F702}", in: window))
         let backInMenu = card.view.cardMenu === menu && !card.view.showsSubmenuInPlace && readers.items.first?.title.hasPrefix("Reader Reader") == true
 
@@ -293,8 +296,8 @@ struct MessageMenuCardTests {
         #expect(inPlace && shownMenu === readers && backTitle == L10n.menuBack())
         #expect(scrolled && lastReader.height == 28)
         #expect(allBefore == allAfter && allAfter.height == 28)
-        #expect(readersCard.item(at: NSPoint(x: -1, y: allAfter.midY)) == nil)
-        #expect(readersCard.item(at: NSPoint(x: allAfter.midX, y: allAfter.midY)) != nil)
+        #expect(hitBeside == nil)
+        #expect(hitShowAll == showAllIndex)
         #expect(backInMenu)
     }
 
