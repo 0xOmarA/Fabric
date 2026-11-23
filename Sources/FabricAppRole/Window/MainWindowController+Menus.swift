@@ -45,7 +45,7 @@ extension MainWindowController {
     /// The accounts `menu` may name: every signed-in account for the account tile's menu and the Dock menu (and its
     /// Show All Mentions submenu); for a menu that opened in the Settings window, the account of an account's pane,
     /// every signed-in account for the panes that list or choose among the accounts (Notifications and Privacy &
-    /// Security with their Account pop-up, Agents, Storage) and none for the panes of the Mac's own settings; otherwise
+    /// Security with their Account pop-up, Agents, Storage, Sync) and none for the panes of the Mac's own settings; otherwise
     /// the account the window shows.
     func accountsNamed(by menu: NSMenu) -> [AccountKey] {
         if menu.identifier == Self.accountMenuIdentifier || menu.identifier == DockMenuBuilder.menuIdentifier {
@@ -54,7 +54,7 @@ extension MainWindowController {
         if let settings, let settingsWindow = settings.window, menuWindow(menu) === settingsWindow {
             switch settings.model.pane {
             case .account(let account, _): return [account]
-            case .notifications, .privacyAndSecurity, .agents, .storage: return signedInAccounts.map(\.key)
+            case .notifications, .privacyAndSecurity, .agents, .storage, .sync: return signedInAccounts.map(\.key)
             case .appearance, .messagesAndMedia, .shortcuts, .accessibility, .calls, .advanced: return []
             }
         }

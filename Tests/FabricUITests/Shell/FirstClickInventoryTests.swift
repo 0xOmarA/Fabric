@@ -304,6 +304,7 @@ struct FirstClickInventoryTests {
         "StorageSettingsView.swift": (2, 0, "Recover and Remove… act on this Mac's files only, with the shared native removal confirmation"),
         "ThemePane.swift": (11, 0, "Theme buttons act on this Mac's theme catalogue and files. Both retries repeat a local read or write."),
         "ShortcutSettingsView.swift": (6, 0, "opening, cancelling and confirming a shortcut change affect only this Mac"),
+        "SyncPane.swift": (1, 0, "Try All Again asks this Mac's history sync to read the failed conversations again: GETs nobody else sees"),
     ]
 
     @Test func everySwiftUIButtonIsDecided() throws {

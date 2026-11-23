@@ -183,6 +183,8 @@ nonisolated package struct HealthLine: Sendable, Equatable {
         case weather
         /// Tier 2: the filled triangle, multicolour.
         case attention
+        /// The history sync: `arrow.triangle.2.circlepath`, still, so a sync of hours draws no animation.
+        case syncing
     }
 
     /// What a line's button does.
