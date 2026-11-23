@@ -408,6 +408,13 @@ SELECT COUNT(*) FROM (
 WHERE newest >= {SCREEN}
 """
 PENDING_SQL = "SELECT COUNT(*) FROM bootstrap_plan WHERE state != 3"
+# What else the first sync's snapshot brings: a room's full state, the account's own read positions, exact unread counts;
+# and the member lists, which the history sync also loads.
+FULL_STATE_SQL = "SELECT COUNT(*) FROM room_meta WHERE own_membership = 1 AND state_coverage = 2"
+MEMBERS_SQL = "SELECT COUNT(*) FROM room_meta WHERE own_membership = 1 AND member_coverage = 2"
+OWN_READ_SQL = ("SELECT COUNT(DISTINCT r.room_nid) FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid "
+                "WHERE u.user_id = '@main:localhost'")
+EXACT_UNREAD_SQL = "SELECT COUNT(*) FROM room_unread WHERE thread = 1 AND certainty = 0"
 # The conversations S1_FIRSTSYNC opens, and when (seconds after the first-run pages): none of them opened before.
 FIRST_SYNC_OPENS = ((10, 45), (60, 77), (300, 121))
 
@@ -434,7 +441,9 @@ def first_sync(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any], s
             last_line = now
             held = len(slow.held) if slow else 0
             line = (f"{now:5.0f} s: {full} of {total} conversations hold a screen of their newest messages; "
-                    f"snapshots pending: {pending}; requests the slow server held: {held}")
+                    f"snapshots pending: {pending}; full state: {i13.store_read(t, FULL_STATE_SQL)}; full member lists: "
+                    f"{i13.store_read(t, MEMBERS_SQL)}; own read positions: {i13.store_read(t, OWN_READ_SQL)}; exact "
+                    f"unread counts: {i13.store_read(t, EXACT_UNREAD_SQL)}; requests the slow server held: {held}")
             t.note(line)
             print(f"    S1 {line}", flush=True)
         if opens and now >= opens[0][0]:
@@ -452,13 +461,14 @@ def first_sync(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any], s
                     + f"; the transcript's last texts: {[x[:50] for x in seen.texts[-3:]]}")
             t.note(line)
             print(f"    S1 {line}", flush=True)
-        if ("all" in marks and not opens) or now > until:
+        if ("all" in marks and not opens and "snapshots" in marks) or now > until:
             break
         time.sleep(5)
     t.note(f"first sync: every conversation held a screen of its newest messages at "
            f"{marks['all']:.0f} s" if "all" in marks else f"first sync: not every conversation held a screen after {until:g} s")
     t.note(f"first sync: no room snapshot pending from {marks['snapshots']:.0f} s" if "snapshots" in marks
-           else f"first sync: room snapshots still pending after {until:g} s ({i13.store_read(t, PENDING_SQL)})")
+           else f"first sync: room snapshots still pending after {time.monotonic() - signed_in:.0f} s "
+                f"({i13.store_read(t, PENDING_SQL)})")
     t.check("all" in marks, f"every one of the {total} conversations held a screen of its newest messages within "
             f"{until:g} s of sign-in")
 
