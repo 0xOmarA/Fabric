@@ -872,6 +872,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
             if let pendingOriginal {
                 seekOriginal(pendingOriginal, asked: .again)
             }
+            // The opening chose the first unread message after these very rows were shown (a short conversation's
+            // newest page and its unread page are the same rows, so no update follows): the New line is placed now, as
+            // an update that lands there places it (B46: once in twelve under load the list stayed at its end).
+            if model.needsOpeningUnreadPlacement, let marker = displayed.firstIndex(where: { $0.content == .readMarker }) {
+                scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
+                model.placedUnreadOpening()
+                viewportChanged()
+            }
             // A window that grew through stored rows that draw nothing changes no row either: the list asks beyond it
             // again, until it draws rows or the store holds no more (`TimelineModel.loadOlder()`).
             askForHistory()

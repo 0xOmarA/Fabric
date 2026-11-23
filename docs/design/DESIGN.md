@@ -4006,8 +4006,12 @@ Title row, leading to trailing, vertically centred on y 22:
 With a conversation available, notification permission and optional recovery setup use the list pane's tier-2 footer (3.20.2).
 
 - Place: the list pane's bottom accessory (`addBottomAlignedAccessoryViewController(_:)`). The lines are text
-  outside glass with no backdrop, so the list ends at the top line (`footerHeight`, 3.4.8) and nothing scrolls under
-  them: no row is drawn under a line at rest or scrolled, and the last row scrolls into view above them. Lines stack
+  outside glass with no backdrop, so every view of the pane (the room list, Mentions, All Unreads and any view in the
+  list's place) ends at the top line and nothing scrolls under them: no row is drawn or takes a click under a line at
+  rest or scrolled, and the last row scrolls into view above them. The sidebar measures how much of its content the
+  lines cover where AppKit placed them, at times over the content, at times with the content above them
+  (`SessionSidebarController.footInset`), and gives it to the room list (`footerHeight`, 3.4.8) and to a view in the
+  list's place (`ListContentHost.footInset`), whose own surface runs on under the lines. Lines stack
   upward; the lowest line's bottom is 8 pt above the pane's bottom edge. The "Unread mentions" capsule floats 8 pt
   above the top line (3.4.8).
 - A line is 28 pt (36 pt with a progress bar): the glyph at 13 pt centred in the row glyph column (x 16 to 34), the
@@ -9501,8 +9505,8 @@ Motion), and is an opaque `floatingPillOpaque` capsule under Reduce
 Transparency. Its glass takes the pane's tone: dark over the dark aubergine pane in light mode [D43] and over the near-black plum pane in dark mode.
 It sits in its host, a clear view as large as the capsule whose identifier
 names 5.5's `list-capsule-host` region (`UnreadMentionsCapsuleHost`), the one
-place on the list pane where glass may sit; the window tells the list the
-footer's height as it changes (`footerHeight`), so the capsule stays 8 pt
+place on the list pane where glass may sit; the sidebar tells the list how much
+of it the footer covers as that changes (`footerHeight`), so the capsule stays 8 pt
 above the top line and the list ends at that line, never drawing a row under
 the lines. VoiceOver: "Unread mentions below, button". Checks:
 `unreadMentionsCapsuleShowsOnlyWhileMentionsAreOutOfView` (rows above, below,

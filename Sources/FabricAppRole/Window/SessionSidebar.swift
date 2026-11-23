@@ -13,6 +13,55 @@ package final class SessionSidebarController: NSViewController {
     package let list: RoomListViewController
     /// The view shown in the list's place (the Mentions list, DESIGN.md 3.5.6), or nil while the room list shows.
     package private(set) var replacement: NSViewController?
+    /// The window's notices at the list pane's foot [C36] (`WindowHealth`'s footer), which AppKit places as the pane's
+    /// bottom accessory: at times over the pane's content, at times with the content stacked above it.
+    package weak var foot: NSView? {
+        didSet {
+            placeFoot()
+        }
+    }
+    /// How much of the pane's content the foot covers, from the content's bottom edge, 0 when it covers none (no notice,
+    /// or AppKit stacked the content above it). Every view the pane shows ends above it, so no row draws or takes a click
+    /// under a notice and the last row scrolls clear of them: the room list through its `footerHeight`, any view in its
+    /// place through the host (`ListContentHost.footInset`). Measured from where the foot and the content are, never
+    /// from the notices' own height: a list that reserved that height while AppKit stacked it above the foot left an
+    /// empty band as tall as the notices (rebuilt UI, real window, 2026-11-23).
+    package private(set) var footInset: CGFloat = 0 {
+        didSet {
+            guard footInset != oldValue else {
+                return
+            }
+            list.footerHeight = footInset
+            (viewIfLoaded as? ListContentHost)?.footInset = footInset
+        }
+    }
+
+    /// Measures again how much of the content the foot covers; `WindowHealth` calls it whenever AppKit placed, resized,
+    /// showed or hid the foot, and every layout of the pane's content does. Returns whether the cover changed.
+    @discardableResult
+    package func placeFoot() -> Bool {
+        let before = footInset
+        let shown = foot.map { !$0.isHiddenOrHasHiddenAncestor && $0.bounds.height > 0 } ?? false
+        if list.footerShown != shown {
+            list.footerShown = shown
+        }
+        footInset = viewIfLoaded.map { SessionSidebarController.cover(of: foot, over: $0) } ?? 0
+        return footInset != before
+    }
+
+    /// The part of `view`'s bounds, from its bottom edge, that `foot` covers: 0 with no foot, a hidden or empty one,
+    /// one outside the view's hierarchy, or one that does not reach into the view.
+    package static func cover(of foot: NSView?, over view: NSView) -> CGFloat {
+        guard let foot, !foot.isHiddenOrHasHiddenAncestor, foot.bounds.height > 0, view.bounds.height > 0, foot.ancestorShared(with: view) != nil else {
+            return 0
+        }
+        let covered = foot.convert(foot.bounds, to: view).intersection(view.bounds)
+        guard !covered.isNull, covered.height > 0.5, covered.width > 0.5 else {
+            return 0
+        }
+        let top = view.isFlipped ? view.bounds.maxY - covered.minY : covered.maxY
+        return min(max(top - view.bounds.minY, 0), view.bounds.height)
+    }
 
     /// The pane's content over `list`.
     package init(list: RoomListViewController) {
@@ -30,7 +79,15 @@ package final class SessionSidebarController: NSViewController {
     /// `PaneTone`).
     package override func loadView() {
         addChild(list)
-        view = ListContentHost(content: list.view, size: ListContentHost.sidebarSize)
+        let host = ListContentHost(content: list.view, size: ListContentHost.sidebarSize)
+        host.footInset = footInset
+        view = host
+    }
+
+    /// The content's frame or the foot's may have moved: the cover is measured again.
+    package override func viewDidLayout() {
+        super.viewDidLayout()
+        placeFoot()
     }
 
     /// Shows `controller` in the room list's place, or the room list again with nil. The room list keeps its scope,
