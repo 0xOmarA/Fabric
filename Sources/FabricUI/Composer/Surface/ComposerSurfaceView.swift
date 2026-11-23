@@ -1033,7 +1033,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 if let focused { self?.removeChip(focused) }
             }
         case .reviewDevices:
-            guard trustCopy != nil, trustCopy?.showsPeople.isEmpty != false, reviewDevices != nil else { return nil }
+            guard trustCopy?.offersReview == true, reviewDevices != nil else { return nil }
             return { [weak self] in self?.reviewTrust(nil) }
         case .showPeople:
             guard trustCopy?.showsPeople.isEmpty == false, showPeople != nil else { return nil }

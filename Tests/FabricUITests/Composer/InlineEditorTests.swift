@@ -92,6 +92,54 @@ struct InlineEditorTests {
         #expect(ends == ["unchanged", "escaped"])
     }
 
+    /// Cancel Edit ends the row editor and preserves the room draft when the key is reassigned.
+    @Test func assignedCancelEditEndsTheEditWithoutSaving() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        fixture.type("room draft")
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
+        let view = editor.composer.textView
+        let bindings = ShortcutBindings(commands: ComposerShortcuts.editingCommands)
+        view.shortcutBindings = bindings
+        let keys = ComposerShortcutActionWindow(view: editor.view, commands: [], bindings: bindings, isInScope: { true }, action: { _ in nil })
+        defer { keys.window.close() }
+        editor.composer.window = keys.window
+        let focused = keys.window.makeFirstResponder(view)
+        view.insertText(" maybe", replacementRange: NSRange(location: view.string.utf16.count, length: 0))
+        var ends = 0
+        editor.onEnd = { ends += 1 }
+
+        // Act
+        let handled = try keys.press(ComposerShortcuts.cancelEdit)
+
+        // Assert
+        #expect(focused && handled && ends == 1 && !editor.isEditing)
+        #expect(fixture.sender.sent.isEmpty && fixture.controller.textView.string == "room draft")
+    }
+
+    /// Cancel Reply leaves the text ready to send as a new message when the key is reassigned.
+    @Test func assignedCancelReplyPreservesTheDraft() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let view = fixture.controller.textView
+        let bindings = ShortcutBindings(commands: ComposerShortcuts.editingCommands)
+        view.shortcutBindings = bindings
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let keys = ComposerShortcutActionWindow(view: surface, commands: [], bindings: bindings, isInScope: { true }, action: { _ in nil })
+        defer { keys.window.close() }
+        fixture.controller.window = keys.window
+        let focused = keys.window.makeFirstResponder(view)
+        let beganReply = fixture.controller.beginReply(to: try Self.message().event, thread: .main)
+        fixture.type("keep this draft")
+
+        // Act
+        let handled = try keys.press(ComposerShortcuts.cancelReply)
+
+        // Assert
+        #expect(focused && beganReply && handled && fixture.controller.model.mode == .new)
+        #expect(view.string == "keep this draft" && fixture.sender.sent.isEmpty)
+    }
+
     /// Slack's box (`message-actions/033`): 8 pt radius; the message box's 39 pt formatting bar along its top, the text
     /// 13 pt in and 8 pt under the bar, 4 pt over a 44 pt bottom row; Aa and Emoji as the message box's 28 pt cells 8 pt
     /// in and 4 pt apart; Save 8 pt from the trailing and bottom edges and Cancel 8 pt before it, both 28 pt tall, inside
