@@ -1,12 +1,21 @@
 package import AppKit
 internal import FabricComponents
-internal import FabricCore
+package import FabricCore
 
 /// The Add Role step chooses one eligible room member through the shared people field and suggestions.
 @MainActor
 package final class RoomRoleMemberPicker {
     /// The role picker reads one visible page of eligible people.
     nonisolated package static let resultLimit = 8
+
+    /// `name` without the " (user ID)" the room's disambiguation appends for `user`: the picker shows each person's
+    /// user ID under their name, so the name is shown without it.
+    nonisolated package static func nameWithoutOwnID(_ name: UserText, of user: UserId) -> UserText {
+        let shown = name.revealForDisplay()
+        let suffix = " (\(user.rawValue))"
+        guard shown.hasSuffix(suffix), shown.count > suffix.count else { return name }
+        return UserText(String(shown.dropLast(suffix.count)))
+    }
     /// The shared picture field used for the one selected member.
     package let field = PeopleFieldBox(placeholder: FormsCopy.findRoleMember)
     /// The form contains the field, selected ID and matched rows.

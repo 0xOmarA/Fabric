@@ -17,6 +17,7 @@ struct AdministrationFormRenders {
     private static let agent = "FabricClient/6.0 desktop session on macOS 26.1 (English, independent connection 456)"
 
     /// Captures empty, mixed, loaded, pending, offline and refused states of the production sheet.
+    /// Without sessions a viewport shows only when the whole body scrolls in a narrow or short parent.
     @Test func administrationStatesAtBothWidths() throws {
         // Arrange
         DrawnTextReader.enable()
@@ -73,7 +74,6 @@ struct AdministrationFormRenders {
                 #expect((sample.viewport ?? 0) > 0, "\(sample.fixture.state) at \(sample.width): \(String(describing: sample.viewport))")
                 #expect(sample.fullAddress == Self.address && sample.fullAgent == Self.agent)
             } else {
-                // Without sessions a viewport shows only when the whole body scrolls in a narrow or short parent.
                 #expect(sample.viewport == nil || (sample.wholeBody && (sample.viewport ?? 0) > 0), "\(sample.fixture.state) at \(sample.width)")
             }
         }
