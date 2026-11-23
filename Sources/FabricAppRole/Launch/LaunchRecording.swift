@@ -43,6 +43,9 @@ nonisolated package enum LaunchMilestone: Sendable, Equatable {
     /// this uptime (a message, a picture or file, a poll, a removed message or one that cannot be read yet each count):
     /// how long a conversation takes to show its messages after it is opened, and whether shown messages vanish.
     case transcriptRows(room: RoomId, messages: Int, UptimeInstant)
+    /// The picture laid over the conversation pane while it switched to this room lifted at this uptime, and the
+    /// transcript then drew this many rows and its loading state or not: a pane with neither showed nothing.
+    case paneShown(room: RoomId, rows: Int, loading: Bool, UptimeInstant)
 }
 
 /// What a navigation opened, as the suite report names it.
@@ -156,6 +159,7 @@ nonisolated extension LaunchMilestone {
         case .callNotOffered: "callNotOffered"
         case .suiteBrowser: "suiteBrowser"
         case .transcriptRows: "transcriptRows"
+        case .paneShown: "paneShown"
         }
     }
 
@@ -206,6 +210,11 @@ nonisolated extension LaunchMilestone {
         case .transcriptRows(let room, let messages, let instant):
             object["room"] = .string(room.rawValue)
             object["messages"] = .number(JSONNumber(Int64(messages)))
+            object["uptimeNanoseconds"] = .string(String(instant.nanoseconds))
+        case .paneShown(let room, let rows, let loading, let instant):
+            object["room"] = .string(room.rawValue)
+            object["rows"] = .number(JSONNumber(Int64(rows)))
+            object["loading"] = .bool(loading)
             object["uptimeNanoseconds"] = .string(String(instant.nanoseconds))
         }
         return .object(object)
