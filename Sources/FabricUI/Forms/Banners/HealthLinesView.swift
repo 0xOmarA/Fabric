@@ -473,7 +473,7 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
             }
         }
         super.init(
-            text: line.text, glyph: artwork.glyph, attributes: Self.attributes(palette), font: FabricFont.font(.healthLine),
+            text: line.text, placement: line.linkOnly ? .link : .line, glyph: artwork.glyph, attributes: Self.attributes(palette), font: FabricFont.font(.healthLine),
             progress: line.progress, button: button, dismissButton: close,
             look: { Self.look(palette, artwork: artwork, appearance: $0) },
             reducesMotion: { options.options.motion == .reduced },

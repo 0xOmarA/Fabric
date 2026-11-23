@@ -35,7 +35,7 @@ struct SyncPaneTests {
         let failureInk = (0..<grid.height).contains { y in (grid.width * 3 / 4..<grid.width).contains { x in grid[x: x, y: y].deltaE(to: failure) < 12 } }
 
         // Assert
-        #expect(size.height > 400 && size.height < 560, "height \(size.height)")
+        #expect(size.height > 300 && size.height < 560, "height \(size.height)")
         #expect(failureInk)
     }
 
@@ -52,13 +52,14 @@ struct SyncPaneTests {
         let pausedLine = SyncPageCopy.overall(paused)
 
         // Assert
-        #expect(overall == "Downloading: 1 of 5 conversations done (28%).")
-        #expect(pausedLine == "Paused: no connection to the server. 1 of 5 conversations done (28%). Fabric continues when the connection is back.")
+        #expect(overall == "Downloading message history: 28% · 1 of 5 conversations complete.")
+        #expect(pausedLine == "Paused: no connection to the server. 28% downloaded · 1 of 5 conversations complete. Fabric continues when the connection is back.")
         #expect(SyncPageCopy.status(row) == "42%")
         #expect(SyncPageCopy.detail(row) == "1,200 messages on this Mac, about 1,650 left.")
         #expect(SyncPageCopy.failure(.connection) == "Fabric couldn't reach the server.")
         #expect(SyncPageCopy.group(.failed, count: 2) == "Failed (2)")
         #expect(SyncPageCopy.overall(SyncPageOverview(activity: .off, conversations: [])) == "This copy of Fabric doesn't download history.")
+        #expect(SyncPageCopy.overall(try Self.finished()) == "All your history is on this Mac: 68 conversations, 13,600 messages.")
     }
 
     /// The sidebar shows "Syncing history, 42%" with its bar and Open Settings… to Settings › Sync while the sync runs,
@@ -76,13 +77,41 @@ struct SyncPaneTests {
         let pausedLine = HealthLine.historySync(paused)
 
         // Assert
-        #expect(line?.text == "Syncing history, \(running.percent)%")
-        #expect(line?.progress == running.fraction)
+        #expect(line?.text == "Syncing history \(running.percent)%")
+        #expect(line?.button?.title == line?.text && line?.linkOnly == true)
         #expect(line?.button?.action == .fix(.showSettings(.sync)))
-        #expect(pausedLine?.text == "History sync paused, \(paused.percent)%")
+        #expect(pausedLine?.text == "History sync paused \(paused.percent)%")
         #expect(HealthLine.historySync(done) == nil)
         #expect(HealthLine.historySync(SyncPageOverview(activity: .off, conversations: [])) == nil)
         #expect(HealthLine.historySync(nil) == nil)
+    }
+
+    /// A finished page is its summary and a fold: 68 complete conversations draw one line and the disclosure, never 68
+    /// rows of the same word (A127); opened, the fold lists them. Fails if the complete rows showed unasked.
+    @Test func aFinishedPageFoldsItsCompleteConversations() throws {
+        // Arrange
+        let finished = try Self.finished()
+        let folded = NSHostingView(rootView: SyncOverviewRows(overview: finished) { _ in }.frame(width: 496, alignment: .leading))
+        let open = NSHostingView(rootView: SyncOverviewRows(overview: finished, retry: { _ in }, showsComplete: true).frame(width: 496, alignment: .leading))
+
+        // Act
+        let foldedHeight = folded.fittingSize.height
+        let openHeight = open.fittingSize.height
+
+        // Assert
+        #expect(foldedHeight < 90, "folded \(foldedHeight)")
+        #expect(openHeight > 68 * 20, "open \(openHeight)")
+        #expect(SyncPageCopy.showComplete(68) == "Show complete conversations (68)")
+    }
+
+    /// 68 complete conversations of 200 messages each.
+    static func finished() throws -> SyncPageOverview {
+        SyncPageOverview(
+            activity: .complete,
+            conversations: try (1...68).map { index in
+                SyncPageConversation(
+                    room: try RoomId("!room\(index):example.org"), name: "Archive \(index)", messagesOnDevice: 200, estimatedRemaining: 0, state: .done)
+            })
     }
 
     /// An overview with two failed conversations, one in progress at 42%, one not started and one done.

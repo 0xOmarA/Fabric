@@ -197,6 +197,13 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     package let progress: Double?
     /// The fact the line's close ✕ dismisses, or nil for a line that goes only when its fact clears.
     package let dismissal: HealthBanner?
+    /// Whether the line is its button alone, one line whose words are the link (`StatusLineView.Placement.link`).
+    package var linkOnly: Bool {
+        guard let button else {
+            return false
+        }
+        return button.title == text
+    }
 
     /// A line of its parts.
     package init(glyph: Glyph, text: String, button: (title: String, action: Action)? = nil, progress: Double? = nil, dismissal: HealthBanner? = nil) {
