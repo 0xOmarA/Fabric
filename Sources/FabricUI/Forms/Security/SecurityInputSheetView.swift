@@ -1,5 +1,6 @@
 internal import FabricComponents
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricStrings
 package import Foundation
 package import SwiftUI

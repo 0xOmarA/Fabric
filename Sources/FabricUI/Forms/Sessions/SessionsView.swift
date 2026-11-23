@@ -407,7 +407,7 @@ struct SessionsView: View {
             Button {
                 open(link.url)
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: SettingsRowGlyphMetrics.gap) {
                     Text(SessionsCopy.pageLink(link.action))
                     Image(nsImage: FabricSymbol.image(SymbolUse(.arrowUpForwardApp, Self.websiteGlyphSize)) ?? NSImage())
                         .renderingMode(.template)
@@ -426,7 +426,7 @@ struct SessionsView: View {
     }
 
     /// The point size of the account page link's website glyph, the size of the button's title.
-    static let websiteGlyphSize: CGFloat = 13
+    static let websiteGlyphSize = SettingsRowGlyphMetrics.size
 
     /// The old sessions of this Mac in a section of their own under the devices (C-333): a card of their rows, and under
     /// it Remove… and Not Now for the chosen one. Nothing while the list holds none.

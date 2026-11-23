@@ -83,7 +83,7 @@ struct FindMeAddressRow: View {
             .accessibilityLabel(spoken(L10n.findMeBoxLabel(address: address)))
             .accessibilityValue(box == .unknown ? L10n.findMeNotChecked() : "")
         } else {
-            HStack(spacing: 6) {
+            HStack(spacing: SettingsRowGlyphMetrics.gap) {
                 if let symbol {
                     PrefsKindSymbol(symbol, colour: .fixed(.metaText))
                 }

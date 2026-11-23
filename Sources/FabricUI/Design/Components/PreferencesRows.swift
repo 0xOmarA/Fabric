@@ -109,7 +109,7 @@ private struct PrefsChoiceTitle: View {
     /// Forwards the available native mark's action from the label.
     var body: some View {
         ChoiceRowTitle(press: press) {
-            HStack(spacing: 6) {
+            HStack(spacing: SettingsRowGlyphMetrics.gap) {
                 if let symbol {
                     PrefsKindSymbol(symbol.name, colour: symbol.colour)
                 }
@@ -508,7 +508,7 @@ package struct PrefsEmptyWell: View {
 /// VoiceOver skips it: the row says the kind in its label.
 struct PrefsKindSymbol: View {
     /// The symbol's point size, the size of the row's 15 pt text's capitals.
-    static let size: CGFloat = 13
+    static let size = SettingsRowGlyphMetrics.size
     /// The symbol.
     let name: SymbolName
     /// Its paint.
