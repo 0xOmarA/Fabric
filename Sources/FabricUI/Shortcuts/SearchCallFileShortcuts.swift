@@ -471,6 +471,7 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("settings.useDefaultCamera", title: .callDefaultCamera, keys: [], scope: .settings, menu: .view), .calls, .useDefaultCamera),
         (ShortcutCommand("settings.microphonePrivacy", title: .shortcutOpenMicrophonePrivacy, keys: [], scope: .settings, menu: .view), .calls, .microphonePrivacy),
         (ShortcutCommand("settings.cameraPrivacy", title: .shortcutOpenCameraPrivacy, keys: [], scope: .settings, menu: .view), .calls, .cameraPrivacy),
+        (ShortcutCommand("settings.switchSearchEngine", title: .shortcutSwitchSearchEngine, keys: [], scope: .settings, menu: .view), .advanced, .switchSearchEngine),
     ]
 
     /// The call More menu's hold or resume action.
@@ -853,6 +854,8 @@ nonisolated package enum LocalSettingsShortcut: Sendable {
     case microphonePrivacy
     /// Applies the camera privacy control.
     case cameraPrivacy
+    /// Applies the switch search engine control.
+    case switchSearchEngine
 }
 
 

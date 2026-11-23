@@ -71,7 +71,7 @@ extension CryptoIngest {
         }
         let decision = try repair.trigger(peer: stored.curve25519, user: user, at: context.serverTime, in: &txn)
         Log.crypto.notice(
-            "device \(LoggedIdentifier.device(requester.rawValue), privacy: .public) of \(user.rawValue, privacy: .public) asked again for a key it was sent: \(cases: decision)"
+            "device \(requester.rawValue, privacy: .public) of \(user.rawValue, privacy: .public) asked again for a key it was sent: \(cases: decision)"
         )
     }
 

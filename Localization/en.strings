@@ -7826,6 +7826,9 @@
 /* Keyboard command to open this Mac's camera privacy settings. */
 "shortcutOpenCameraPrivacy" = "Open Camera Privacy Settings";
 
+/* Keyboard command for changing the search engine in Advanced Settings. */
+"shortcutSwitchSearchEngine" = "Switch Message Search";
+
 /* Configurable command to hold or resume a call. */
 "shortcutToggleHoldCall" = "Hold or Resume Call";
 
