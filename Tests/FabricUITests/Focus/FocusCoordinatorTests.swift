@@ -4,7 +4,7 @@ import FabricUI
 import Testing
 
 /// Keyboard focus (ES 1.8.7, DESKTOP-05): synchronous first responder changes, transient surfaces, typing forwarded
-/// from the timeline, the sidebar's search field taking every key from the one after ⌘F, and the overlay composer.
+/// from the timeline, the sidebar's search field taking every key from the one after ⌘G, and the overlay composer.
 @MainActor
 @Suite
 struct FocusCoordinatorTests {
@@ -73,9 +73,9 @@ struct FocusCoordinatorTests {
             charactersIgnoringModifiers: character, isARepeat: false, keyCode: 0)
     }
 
-    /// The ⌘F item of the built menu bar.
+    /// The ⌘G item of the built menu bar.
     static func searchItem() -> NSMenuItem? {
-        var pending = MainMenuBuilder.build().menu.items
+        var pending = MainMenuBuilder.build(bindings: ShortcutBindings()).menu.items
         while let item = pending.popLast() {
             if item.action == FabricMenuAction.searchConversations.selector {
                 return item
@@ -85,11 +85,11 @@ struct FocusCoordinatorTests {
         return nil
     }
 
-    /// ⌘F makes the toolbar's search field first responder inside the shortcut's handler (DESIGN.md 3.3.6, 3.6,
+    /// ⌘G makes the toolbar's search field first responder inside the shortcut's handler (DESIGN.md 3.3.6, 3.6,
     /// CR-W14-5), so the twenty keys typed right after it all reach the field, in order, and none reaches the composer
     /// that had focus. The fixture's field stands in for the toolbar's `NSSearchToolbarItem` field, which lays out only
     /// in a shown window.
-    @Test func commandFFocusesTheToolbarSearchFieldInsideTheShortcut() throws {
+    @Test func commandGFocusesTheToolbarSearchFieldInsideTheShortcut() throws {
         // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
@@ -114,7 +114,7 @@ struct FocusCoordinatorTests {
         }
 
         // Assert
-        #expect(item.keyEquivalent == "f")
+        #expect(item.keyEquivalent == "g")
         #expect(item.keyEquivalentModifierMask == .command)
         #expect(delivery == .delivered)
         #expect(ownerAfterShortcut == .searchField)

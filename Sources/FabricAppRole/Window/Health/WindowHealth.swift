@@ -115,8 +115,8 @@ package final class WindowHealth {
         }
     }
 
-    /// Follows `session`'s server notices and its list's stream standing, which are not health facts (its health and
-    /// migration call `changed`).
+    /// Follows `session`'s server notices, its list's stream standing and its history sync, which are not health facts
+    /// (its health and migration call `changed`).
     private func follow(_ session: AccountSession?) {
         guard let session else {
             return
@@ -125,6 +125,7 @@ package final class WindowHealth {
             _ = session.serverNotices.current
             _ = session.listModel.standing
             _ = session.listModel.bootstrap
+            _ = session.syncPage.overview
         } onChange: { [weak self, weak session] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self, weak session] in
@@ -156,11 +157,12 @@ package final class WindowHealth {
             standing: session.listModel.standing, bootstrap: session.listModel.bootstrap, pathOffline: session.health.isOffline)
         card.show(drawn.card)
         let lines = footer.lines
-        footer.show(drawn.lines)
+        let shownLines = drawn.lines + [HealthLine.historySync(session.syncPage.overview)].compactMap { $0 }
+        footer.show(shownLines)
         let width = footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth
-        session.list.footerHeight = drawn.lines.isEmpty ? 0 : footer.contentHeight(forWidth: width)
+        session.list.footerHeight = shownLines.isEmpty ? 0 : footer.contentHeight(forWidth: width)
         let bannerChanged = showBanner(drawn.banner)
-        if lines.count != drawn.lines.count || bannerChanged {
+        if lines.count != shownLines.count || bannerChanged {
             // The ring mirror sits 8 pt above the footer lines when they show (3.25.3), and the banner moves the pane's foot.
             window?.placeRingMirrors()
         }

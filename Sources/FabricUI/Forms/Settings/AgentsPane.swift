@@ -677,6 +677,8 @@ package final class AgentsPaneModel: Observable {
     private let registrar = ObservationRegistrar()
     /// The facts.
     private var storedFacts: AgentsFacts
+    /// The currently selected setup target.
+    private var storedSetupTarget = 0
     /// Carries out an action.
     package let perform: (AgentsAction) -> Void
 
@@ -690,6 +692,42 @@ package final class AgentsPaneModel: Observable {
     package var facts: AgentsFacts {
         registrar.access(self, keyPath: \.facts)
         return storedFacts
+    }
+
+    /// The target of the pane's Copy Setup button.
+    var setupTarget: Int {
+        get {
+            registrar.access(self, keyPath: \.setupTarget)
+            return storedSetupTarget
+        }
+        set {
+            registrar.withMutation(of: self, keyPath: \.setupTarget) { storedSetupTarget = newValue }
+        }
+    }
+
+    /// The offered action of the keyboard command in the same pane state.
+    package func shortcutAction(_ command: SettingsUtilityShortcut) -> AgentsAction? {
+        let facts = facts
+        let app = facts.chosenApp?.row
+        switch command {
+        case .toggleAgentAccess where facts.access != .reading:
+            return .enable(!facts.enabled)
+        case .retryAgentAccess where facts.accessWriteFailed || facts.access == .unreadable || (facts.enabled && facts.apps == .unreadable):
+            return .reread
+        case .copyAgentSetup where facts.enabled:
+            return .copySetup(setupTarget)
+        case .reviewAgent where facts.enabled:
+            guard case .listed(let rows) = facts.apps, let chosen = facts.selectedRequest else { return nil }
+            return rows.first { $0.id == chosen }?.review
+        case .agentActivity where facts.enabled:
+            return app.map { .showActivity($0.id) }
+        case .removeAgent where facts.enabled:
+            return app.map { .ask(.remove($0.id, name: $0.name)) }
+        case .forgetAgents where facts.enabled && facts.hasApps:
+            return .ask(.forgetAll)
+        default:
+            return nil
+        }
     }
 
     /// The composition read new facts; turning access on or off shows at once.
@@ -708,8 +746,6 @@ package final class AgentsPaneModel: Observable {
 struct AgentsPane: View {
     /// The pane's model.
     let model: AgentsPaneModel
-    /// The chosen set-up target.
-    @State private var target = 0
 
     /// The pane.
     var body: some View {
@@ -736,9 +772,11 @@ struct AgentsPane: View {
                 PrefsSectionDivider()
                 PrefsSection(AgentsCopy.setUp) {
                     HStack(alignment: .center, spacing: 8) {
-                        PopUpButton(items: AgentsCopy.targets, selection: $target).controlSize(.large).frame(minWidth: 240, alignment: .leading).fixedSize()
+                        PopUpButton(items: AgentsCopy.targets, selection: Binding(get: { model.setupTarget }, set: { model.setupTarget = $0 }))
+                            .controlSize(.large).frame(minWidth: 240, alignment: .leading).fixedSize()
                             .accessibilityLabel(AgentsCopy.setUp)
-                        Button(AgentsCopy.copySetup) { model.perform(.copySetup(target)) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AgentsCopy.copySetup)
+                        Button(AgentsCopy.copySetup) { model.perform(.copySetup(model.setupTarget)) }
+                            .buttonStyle(PrefsButtonStyle()).accessibilityLabel(AgentsCopy.copySetup)
                     }
                     PrefsText(AgentsCopy.uses(facts.helperPath), role: .prefsHelp, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
                         .padding(.top, 4).padding(.bottom, 10)
@@ -913,7 +951,13 @@ package struct AgentApprovalSheet: View {
     /// The sheet.
     package var body: some View {
         let current = choice ?? approval.initialChoice
-        FormSheet(approval.title, close: { perform(.deny(approval.code)) }) {
+        let deny = { perform(.deny(approval.code)) }
+        let allow = { perform(.allow(approval.code, current)) }
+        let canAllow = current.canAllow(approval)
+        FormSheet(approval.title, close: deny, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.denyAppRequest, perform: deny),
+            SheetShortcutAction(SearchCallFileShortcuts.allowAppRequest, enabled: canAllow, perform: allow),
+        ]) {
             VStack(alignment: .leading, spacing: 6) {
                 AgentAppIconView(icon: approval.icon, side: Self.iconSide).frame(width: Self.iconSide, height: Self.iconSide)
                 ForEach(approval.lines, id: \.self) { line in
@@ -975,10 +1019,10 @@ package struct AgentApprovalSheet: View {
                 }
             }
         } footer: {
-            Button(AgentsCopy.dontAllow) { perform(.deny(approval.code)) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.defaultAction)
+            Button(AgentsCopy.dontAllow, action: deny).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(AgentsCopy.dontAllow)
-            Button(AgentsCopy.allow) { perform(.allow(approval.code, current)) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize()
-                .accessibilityLabel(AgentsCopy.allow).disabled(!current.canAllow(approval))
+            Button(AgentsCopy.allow, action: allow).buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize()
+                .accessibilityLabel(AgentsCopy.allow).disabled(!canAllow)
         }
     }
 

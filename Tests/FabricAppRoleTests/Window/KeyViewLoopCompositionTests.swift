@@ -211,7 +211,8 @@ enum KeyViewLoopCheck {
 
     /// The controls a keyboard user operates in `window`: every enabled control that shows (labels aside) and every
     /// other view that takes focus, in the content view or in a toolbar item, outside another control. The titlebar's
-    /// window buttons are the system's.
+    /// window buttons are the system's. The sidebar divider is reached by the region shortcuts, covered in
+    /// `WindowFocusOrderTests`.
     static func controls(of window: NSWindow) -> [NSView] {
         let roots = [window.contentView].compactMap(\.self) + (window.toolbar?.items.compactMap(\.view) ?? [])
         return roots.flatMap(controls(under:))
@@ -219,7 +220,7 @@ enum KeyViewLoopCheck {
 
     /// The enabled controls and the other views that take focus under `root`, depth first, none inside a control.
     static func controls(under root: NSView) -> [NSView] {
-        guard !root.isHidden else {
+        guard !root.isHidden, !(root is SidebarResizeHandle) else {
             return []
         }
         // A scroll view and its clip view are AppKit's way into the document they show, not stops of their own.

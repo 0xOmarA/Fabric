@@ -91,6 +91,8 @@ struct HistoryFetchMemory: Sendable {
     var inFlight: Set<RoomId> = []
     /// When the last page started (awake time).
     var lastStart: Duration?
+    /// Rooms whose member list the sync asked for, and when (awake time).
+    var memberAsked: [RoomId: Duration] = [:]
 
     /// Whether `room` may be paged at `now`: not in flight, and not failing or past its backoff.
     func eligible(_ room: RoomId, at now: Duration) -> Bool {

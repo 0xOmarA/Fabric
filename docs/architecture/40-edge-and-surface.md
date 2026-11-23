@@ -236,7 +236,7 @@ package enum TimeoutProfile: Sendable, Hashable {
     /// health a repeat is a long poll like any other (1.3.7).
     case longPoll(serverTimeout: Duration, attempt: Int)
     /// A request that makes the server compute a large response (`/sync` with `timeout=0`, the skeleton,
-    /// bootstrap chunks, `GET /state` of a large room): first-byte deadline 120 s × 2^attempt, capped at
+    /// bootstrap chunks, `GET /state` of a large room, a history page `/messages`): first-byte deadline 120 s × 2^attempt, capped at
     /// 15 minutes, where `attempt` counts consecutive first-byte timeouts of the same request kind and resets
     /// on any success; idle 60 s after the first byte; no total limit while bytes flow.
     case computed(attempt: Int)

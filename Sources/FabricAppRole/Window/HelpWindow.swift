@@ -1,9 +1,7 @@
 package import AppKit
 internal import FabricUI
 
-/// Help › Fabric Help: a window listing every menu command that has a keyboard shortcut, read from the main menu Fabric
-/// builds (ES 1.8.8: every command is a menu item, so the menus are the reference), as "Menu › Command  shortcut" lines.
-/// Fabric ships no help book, so this is the help that cannot fall out of date.
+/// Help › Fabric Help: the window listing the current assignments from the shortcut registry.
 ///
 /// ```swift
 /// let help = HelpWindowController(menu: MainMenuBuilder.build().menu)
@@ -20,15 +18,7 @@ package final class HelpWindowController: NSWindowController {
             contentRect: NSRect(x: 0, y: 0, width: 480, height: 560), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.title = AppCopy.helpTitle
         window.isReleasedWhenClosed = false
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 480, height: 560))
-        scroll.hasVerticalScroller = true
-        let text = NSTextView(frame: scroll.bounds)
-        text.isEditable = false
-        text.autoresizingMask = [.width]
-        text.string = ([AppCopy.helpIntroduction, ""] + lines).joined(separator: "\n")
-        text.setAccessibilityLabel(AppCopy.helpTitle)
-        scroll.documentView = text
-        window.contentView = scroll
+        window.contentViewController = ShortcutHelpView.controller()
         super.init(window: window)
     }
 

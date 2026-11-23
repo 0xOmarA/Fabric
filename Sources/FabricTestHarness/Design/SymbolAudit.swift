@@ -49,7 +49,7 @@ package enum SymbolAudit {
         "exclamationmark.triangle.fill", "externaldrive.badge.exclamationmark", "eye", "fabric.face.smiling",
         "fabric.face.smiling.badge.plus", "fabric.shield.dotted", "fabric.slash.square", "film.fill", "flag",
         "fork.knife", "gearshape", "globe", "hand.raised", "heart", "heart.square",
-        "info.circle", "info.circle.fill", "internaldrive", "iphone", "italic", "key.fill", "laptopcomputer",
+        "info.circle", "info.circle.fill", "internaldrive", "iphone", "italic", "key.fill", "keyboard", "laptopcomputer",
         "laptopcomputer.and.iphone", "leaf", "lightbulb", "line.3.horizontal.decrease",
         "line.3.horizontal.decrease.circle.fill", "link", "list.bullet", "list.number", "location", "location.fill",
         "lock", "lock.fill", "magnifyingglass", "megaphone", "message", "message.badge", "message.badge.filled.fill",
