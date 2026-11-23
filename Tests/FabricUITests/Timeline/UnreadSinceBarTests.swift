@@ -55,10 +55,11 @@ struct UnreadSinceBarTests {
 
     /// B46: the opening's choice of its first unread message arrives after the window's rows already showed, the rows
     /// unchanged (a short conversation's newest page is its unread page); the list stood at its end with the New line far
-    /// above. The next frame places the New line at its rest under the bar, and the opening's placement is spent.
+    /// above. The next frame places the New line at its rest under the bar, and the opening's placement is spent. The
+    /// conversation is short, all of it in one window as B46's, so its end asks for no newer rows; the choice arrives not
+    /// yet placed before the list stands at its end, as in the failing run.
     @Test func aLateUnreadChoiceOnUnchangedRowsPlacesTheNewLine() async throws {
         // Arrange
-        // A short conversation, all of it in one window, as B46's: its end asks for no newer rows.
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
         _ = try await store.sync(Array(Self.messages.prefix(80)))
@@ -70,7 +71,6 @@ struct UnreadSinceBarTests {
         let timeline = window.timeline
         let marker = try #require(timeline.displayed.firstIndex { $0.content == .readMarker })
         let rows = timeline.displayed.map(\.id)
-        // As in the failing run: the choice not yet placed while the list stands at its end.
         model.receiveLateUnreadChoice()
         let stagedState = model.openingStateForTests
         timeline.scrollToLiveEdge()
