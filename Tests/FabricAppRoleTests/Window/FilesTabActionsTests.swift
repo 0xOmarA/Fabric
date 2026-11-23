@@ -128,7 +128,8 @@ struct FilesTabActionsTests {
 
     /// A photo's VoiceOver actions do what the menu's items do: Copy Link puts the message's matrix.to link on the
     /// window's pasteboard, Copy Image the picture the server serves, Forward… offers the conversations to send it to,
-    /// Show in Conversation goes back to the Messages tab, and Save… asks the save panel's stand-in.
+    /// Show in Conversation goes back to the Messages tab, and Save… asks the save panel's stand-in. Copy Image is offered
+    /// once the picture's file is in (C-260).
     @Test func voiceOverActionsCopyForwardShowAndSave() async throws {
         // Arrange
         let png = try Self.png()
@@ -148,6 +149,7 @@ struct FilesTabActionsTests {
         await open.scene.settle { board.string(forType: .string) != nil }
         let link = board.string(forType: .string)
         board.clearContents()
+        await open.scene.settle { tab.itemView(of: beach)?.accessibilityCustomActions()?.contains { $0.name == L10n.filesTabCopyImage() } == true }
         let copied = Self.perform(L10n.filesTabCopyImage(), on: beach, in: tab)
         await open.scene.settle { board.canReadObject(forClasses: [NSImage.self]) }
         let image = board.readObjects(forClasses: [NSImage.self])?.first as? NSImage
