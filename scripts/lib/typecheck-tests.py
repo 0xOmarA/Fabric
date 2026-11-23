@@ -200,11 +200,18 @@ def implicit_imports(package_root):
         text = open(os.path.join(package_root, "Package.swift"), encoding="utf-8").read()
     except OSError:
         return {}
-    line = re.search(r"^let implicitImportsByTarget\b[^=]*=(.*)$", text, re.MULTILINE)
-    if not line:
+    # The dictionary literal from its `=` to its closing bracket, on one line or across several (develop writes one
+    # entry per line since the UI test targets gained FabricComponents).
+    start = re.search(r"^let implicitImportsByTarget\b[^=]*=\s*\[", text, re.MULTILINE)
+    if not start:
         return {}
+    depth, end = 1, start.end()
+    while end < len(text) and depth:
+        depth += {"[": 1, "]": -1}.get(text[end], 0)
+        end += 1
+    literal = text[start.end():end - 1]
     return {target: re.findall(r'"(\w+)"', modules)
-            for target, modules in re.findall(r'"(\w+)"\s*:\s*\[([^\]]*)\]', line[1])}
+            for target, modules in re.findall(r'"(\w+)"\s*:\s*\[([^\]]*)\]', literal)}
 
 
 def completed(arguments, scratch):
