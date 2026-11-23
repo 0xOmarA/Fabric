@@ -7557,9 +7557,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard command for retrying the selected account's storage measurement.
     case shortcutRemeasureStorage
 
-    /// Keyboard command for the selected account's encrypted history setting.
-    case shortcutKeepEncryptedHistory
-
     /// Keyboard command for the existing drafts recovery action.
     case shortcutRecoverKeptDrafts
 
@@ -18855,10 +18852,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutRemeasureStorage:
             return L10nTemplate(segments: [
                 .literal("Retry Measuring Account Storage"),
-            ])
-        case .shortcutKeepEncryptedHistory:
-            return L10nTemplate(segments: [
-                .literal("Toggle Keeping Encrypted History"),
             ])
         case .shortcutRecoverKeptDrafts:
             return L10nTemplate(segments: [
@@ -40627,14 +40620,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutRemeasureStorage(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutRemeasureStorage, arguments: [])
-    }
-
-    /// Keyboard command for the selected account's encrypted history setting.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func shortcutKeepEncryptedHistory(resolver: L10nResolver = .main) -> String {
-        resolver.render(.shortcutKeepEncryptedHistory, arguments: [])
     }
 
     /// Keyboard command for the existing drafts recovery action.

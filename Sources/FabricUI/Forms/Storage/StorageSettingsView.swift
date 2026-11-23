@@ -29,30 +29,12 @@ nonisolated package enum StorageCopy {
     package static let onThisMac = "On this Mac"
     /// A figure being measured.
     package static let measuring = "Measuring…"
-    /// The checkbox of DC 16's retention.
-    package static let keepAllEncryptedHistory = "Keep all encrypted history on this Mac"
     /// An account whose store's report could not be read.
     package static let unmeasured = "Fabric couldn't measure this account's storage."
-    /// A retention choice that could not be recorded.
-    package static let keepFailed = "Fabric couldn't save this choice. The checkbox shows what is kept now."
-
-    /// The server part of a user ID ("example.org" of "@ava:example.org").
-    package static func server(of userID: String) -> String {
-        guard let colon = userID.firstIndex(of: ":") else {
-            return userID
-        }
-        return String(userID[userID.index(after: colon)...])
-    }
 
     /// The encrypted share of an account's space.
     package static func encryptedShare(_ bytes: Int64) -> String {
         "Encrypted conversations use \(Self.bytes(bytes)) of it."
-    }
-
-    /// DC 16's rule in the account's words: past `budget`, older messages of conversations not opened for 30 days may
-    /// be removed and load again from `server`.
-    package static func keepAllHelp(budget: Int64, server: String) -> String {
-        "When Fabric's storage passes \(Self.bytes(budget)), it may remove older messages of conversations you haven't opened for 30 days; they load again from \(server) when you scroll back. Turn this on to keep every message of encrypted conversations on this Mac."
     }
 
     /// A number of bytes in the system's file style, in figures also when there are none ("0 bytes", never "Zero kB").
@@ -111,14 +93,11 @@ nonisolated package struct StorageAccountFigures: Sendable, Equatable {
     package let account: SettingsAccount
     /// Its store's report.
     package let store: StorageStoreReading
-    /// Whether the last "Keep all encrypted history" choice could not be recorded.
-    package let keepFailed: Bool
 
     /// Figures of their parts.
-    package init(account: SettingsAccount, store: StorageStoreReading, keepFailed: Bool = false) {
+    package init(account: SettingsAccount, store: StorageStoreReading) {
         self.account = account
         self.store = store
-        self.keepFailed = keepFailed
     }
 
     /// The bytes its store uses, from the store's own report; nil until read.
@@ -126,7 +105,7 @@ nonisolated package struct StorageAccountFigures: Sendable, Equatable {
         retention?.usedBytes
     }
 
-    /// What its store says of its space and encrypted history, once read.
+    /// What its store says of its space, once read.
     package var retention: StorageRetentionFacts? {
         if case .measured(let facts) = store {
             return facts
@@ -147,30 +126,19 @@ nonisolated package enum StorageStoreReading: Sendable, Equatable {
     case unmeasured
 }
 
-/// One account store's own report (DC 16, 3.24.11): the space it uses (`StorageReport`'s live pages, the figure its
-/// budget is held to), the bytes its encrypted conversations' events take, whether "Keep all encrypted history on this
-/// Mac" is on, and the budget past which older messages may be removed.
+/// One account store's own report (3.24.11): the space it uses (`StorageReport`'s live pages) and the bytes its
+/// encrypted conversations' events take. Fabric keeps every message on this Mac (owner 2026-11-23), so there is no
+/// budget and no choice of what to keep.
 nonisolated package struct StorageRetentionFacts: Sendable, Equatable {
     /// The bytes the store uses: its pages that hold data.
     package let usedBytes: Int64
     /// The bytes of the encrypted conversations' stored events.
     package let encryptedBytes: Int64
-    /// Whether every message of encrypted conversations is kept (`keptAll`).
-    package let keepsAll: Bool
-    /// The store budget.
-    package let budgetBytes: Int64
 
     /// Facts of their parts.
-    package init(usedBytes: Int64, encryptedBytes: Int64, keepsAll: Bool, budgetBytes: Int64) {
+    package init(usedBytes: Int64, encryptedBytes: Int64) {
         self.usedBytes = usedBytes
         self.encryptedBytes = encryptedBytes
-        self.keepsAll = keepsAll
-        self.budgetBytes = budgetBytes
-    }
-
-    /// The same facts with the checkbox at `keep`.
-    package func keeping(_ keep: Bool) -> StorageRetentionFacts {
-        StorageRetentionFacts(usedBytes: usedBytes, encryptedBytes: encryptedBytes, keepsAll: keep, budgetBytes: budgetBytes)
     }
 }
 
@@ -185,8 +153,6 @@ struct StoragePane: View {
     let model: StorageSettingsModel
     /// The accounts' figures, in the pane list's order.
     let accounts: [StorageAccountFigures]
-    /// Turns "Keep all encrypted history on this Mac" on or off for an account.
-    let keepAll: (AccountKey, Bool) -> Void
     /// Measures an account's store again (Try Again under a report that could not be read).
     let remeasure: (AccountKey) -> Void
     /// The exact C37 card projected by the main window.
@@ -233,7 +199,7 @@ struct StoragePane: View {
                         if let figures = accounts.first(where: { $0.account.key.rawValue == key }) {
                             let (photo, source) = picture(figures.account.key)
                             StorageAccountRow(
-                                figures: figures, keepAll: { keepAll(figures.account.key, $0) }, remeasure: { remeasure(figures.account.key) },
+                                figures: figures, remeasure: { remeasure(figures.account.key) },
                                 photo: photo, avatars: source)
                         }
                     }
@@ -303,12 +269,10 @@ extension StorageSettingsModel {
 }
 
 /// One account's block: the 28 pt monogram, the name over the user ID, and the space used trailing; under them, once
-/// the store was read, the encrypted share and the "Keep all encrypted history on this Mac" checkbox with its help.
+/// the store was read, the encrypted share.
 private struct StorageAccountRow: View {
     /// The figures.
     let figures: StorageAccountFigures
-    /// Turns the checkbox on or off.
-    let keepAll: (Bool) -> Void
     /// Measures the store again.
     let remeasure: () -> Void
     /// The account profile's photo address, if loaded.
@@ -328,17 +292,8 @@ private struct StorageAccountRow: View {
                 PrefsErrorLine(StorageCopy.unmeasured, retry: remeasure).padding(.leading, 38).padding(.bottom, 8)
             }
             if let retention = figures.retention {
-                VStack(alignment: .leading, spacing: 8) {
-                    PrefsText(StorageCopy.encryptedShare(retention.encryptedBytes), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                    PrefsCheckboxRow(
-                        StorageCopy.keepAllEncryptedHistory,
-                        help: StorageCopy.keepAllHelp(budget: retention.budgetBytes, server: StorageCopy.server(of: figures.account.userId.rawValue)),
-                        isOn: Binding(get: { retention.keepsAll }, set: { keepAll($0) }))
-                    if figures.keepFailed {
-                        PrefsErrorLine(StorageCopy.keepFailed)
-                    }
-                }
-                .padding(.leading, 38).padding(.bottom, 8)
+                PrefsText(StorageCopy.encryptedShare(retention.encryptedBytes), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    .padding(.leading, 38).padding(.bottom, 8)
             }
         }
     }
