@@ -120,7 +120,7 @@ struct ComposerTrustRowTests {
             ConversationTrust(changed: [HeldPerson(user: Self.alice, name: UserText("Alice"), verified: true)], unsigned: [], thisMacUnverified: true))
 
         // Assert
-        #expect(words == "This Mac isn't verified, so people whose apps hide messages from unverified devices won't see what you send here.")
+        #expect(words == "This Mac isn't verified, so some people may not see what you send from it.")
         #expect(link == "Verify This Mac…")
         #expect(closable)
         #expect(ComposerTrustCopy(ConversationTrust(changed: [], unsigned: unsigned, thisMacUnverified: true))?.covers == [ComposerTrustCopy.thisMacCover])
@@ -128,6 +128,30 @@ struct ComposerTrustRowTests {
         #expect(reviews == 0)
         #expect(behindChange?.offersReview == true)
         #expect(!ConversationTrust(changed: [], unsigned: [], thisMacUnverified: true).isQuiet)
+    }
+
+    /// The line about this Mac at the narrowest composer (the critic's A124): it wraps instead of being cut, every word of
+    /// it shows, and its link and close sit beside its first line; the closable line about unverified devices still takes
+    /// one line.
+    @Test func theUnverifiedMacLineWrapsWholeAtTheNarrowestWidth() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
+        surface.frame.size.width = 380
+
+        // Act
+        surface.showTrust(ConversationTrust(changed: [], unsigned: [], thisMacUnverified: true))
+        ComposerSurfaceTests.lay(surface)
+        let row = surface.trustRow
+        let lines = row.lines(forWidth: row.bounds.width)
+        let needed = row.sentence.sizeThatFits(CGSize(width: row.sentence.frame.width, height: .greatestFiniteMagnitude)).height
+
+        // Assert
+        #expect(lines >= 2)
+        #expect(row.sentence.frame.height >= needed.rounded(.down))
+        #expect(row.sentence.lineBreakMode == .byWordWrapping)
+        #expect(abs(surface.trustClose.frame.midY - surface.trustReview.frame.midY) <= 4)
+        #expect(surface.trustClose.frame.minY < row.sentence.frame.midY)
     }
 
     /// Review Devices sits on the first line of a wrapped trust notice.

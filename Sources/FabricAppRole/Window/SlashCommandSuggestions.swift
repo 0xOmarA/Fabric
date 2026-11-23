@@ -14,12 +14,14 @@ nonisolated package struct SlashCommandSuggestions: AutocompleteSource {
     /// The source.
     package init() {}
 
-    /// The commands starting with the typed text, at most `limit`.
+    /// The commands starting with the typed text, at most `limit`, each with what it takes and does (C-424).
     @concurrent package func suggestions(for query: AutocompleteQuery, limit: Int) async -> [AutocompleteSuggestion] {
         guard case .command = query.kind else {
             return []
         }
         let typed = query.text.lowercased()
-        return Self.commands.filter { $0.hasPrefix(typed) }.prefix(limit).map { AutocompleteSuggestion(title: "/" + $0, insertion: .text("/" + $0 + " ")) }
+        return Self.commands.filter { $0.hasPrefix(typed) }.prefix(limit).map {
+            AutocompleteSuggestion(title: "/" + $0, insertion: .text("/" + $0 + " "), detail: AppCopy.slashCommandDetails[$0])
+        }
     }
 }

@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricProtocol
 package import FabricE2EE
 package import FabricRuntime
 package import FabricStore
@@ -35,6 +36,8 @@ package final class RoomListModel: Observable {
     private let tasks: ModelTasks
     /// What is shown.
     private var storedContent = RoomListContent.loading
+    /// The parameters of the most recent failing read, while its result is still shown.
+    private var failedFilter: RoomListFilter?
     /// The freshness shown beside the list.
     private var storedFreshness: StreamFreshness
     /// The standing the freshness comes from.
@@ -76,6 +79,14 @@ package final class RoomListModel: Observable {
         return storedContent
     }
 
+    /// Tag choices for the account, even while a space or a filtered list has no matching rooms.
+    package var accountTags: [UserTag] {
+        switch content {
+        case .loaded(let read), .failedKeeping(let read, _): read.output.accountTags
+        case .loading, .failed: []
+        }
+    }
+
     /// The account's stream freshness, rendered with the list (STARTUP-06).
     package var freshness: StreamFreshness {
         registrar.access(self, keyPath: \.freshness)
@@ -98,7 +109,15 @@ package final class RoomListModel: Observable {
 
     /// The current filter.
     package var filter: RoomListFilter {
-        query.parameters.filter
+        registrar.access(self, keyPath: \.filter)
+        return query.parameters.filter
+    }
+
+    /// The current space whose scoped read failed, even if its previous content is still usable.
+    package var failedSpace: RoomId? {
+        registrar.access(self, keyPath: \.content)
+        guard case .space(let room)? = failedFilter, filter == failedFilter else { return nil }
+        return room
     }
 
     /// The query's counts (tests and diagnostics).
@@ -109,7 +128,12 @@ package final class RoomListModel: Observable {
     /// Shows `filter`, starting again from the first page.
     package func setFilter(_ filter: RoomListFilter) {
         let current = query.parameters
-        query.update(RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: current.locale, unreadRows: current.unreadRows))
+        let next = RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: current.locale, unreadRows: current.unreadRows)
+        guard next != current else { return }
+        registrar.withMutation(of: self, keyPath: \.filter) {
+            query.update(next)
+            failedFilter = nil
+        }
     }
 
     /// Whether the read adds the unread rooms past its page, for the sidebar's Unread filter and collapsed sections.
@@ -153,6 +177,10 @@ package final class RoomListModel: Observable {
             }
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
+            switch next {
+            case .failed, .failedKeeping: failedFilter = query.parameters.filter
+            case .loading, .loaded: failedFilter = nil
+            }
         }
         refreshFreshness()
     }

@@ -24,6 +24,15 @@ package enum RoomSummaryRead {
         return .summarised(try RoomSummaryRecord(value, in: snapshot))
     }
 
+    /// The display name the summary projection stored for `room`, also for a room it keeps no full summary of (an
+    /// invitation, which the sidebar names by it); nil when it stored none.
+    package static func storedDisplayName(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomDisplayName? {
+        guard case .interned(let nid) = try snapshot.lookup(room), let bytes = try snapshot.query(PackRoomNameQuery.ofRoom, nid).first else {
+            return nil
+        }
+        return try EncodedRoomDisplayName(bytes: bytes).decoded()
+    }
+
     /// The disambiguated name of `user` in `room` (DC 9.3), `nil` when the projection has not named the member. A person
     /// the room's current members do not hold (members are loaded lazily: the sender of an older page, of a message
     /// reached by a link, in a large room whose list was never fetched) is named by the member event this Mac stored

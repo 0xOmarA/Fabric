@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricCore
 
 /// One gesture and one open action strip for a conversation list. Scroll and selection remain native AppKit operations.
 @MainActor
@@ -66,7 +67,8 @@ final class SidebarRowSwipeController {
             row = target
             target.installSwipe(actions: commands, edge: edge) { [weak self, weak target] kind in
                 guard let self, let target, self.row === target else { return }
-                self.close()
+                Log.ui.notice("swipe action performed")
+                self.close("the action was performed")
                 perform(kind, target)
             }
             gesture = Gesture(sign: actualSign, distance: 0, wasOpen: false)
@@ -90,8 +92,12 @@ final class SidebarRowSwipeController {
         }
     }
 
-    /// Closes the old row when moving the viewport, the selection or window focus.
-    func close() {
+    /// Closes the old row when moving the viewport, the selection or window focus; `reason` goes to the app's log while
+    /// a strip is open, so a strip that closes under a click can be traced (the owner's report 6).
+    func close(_ reason: StaticString = "other") {
+        if row?.swipeActionsView != nil {
+            Log.ui.notice("swipe strip closed: \(reason, privacy: .public)")
+        }
         gesture = nil
         row?.removeSwipe()
         row = nil
@@ -102,12 +108,35 @@ final class SidebarRowSwipeController {
     }
 
     /// Closes on ordinary presses while leaving the buttons under an open strip alone.
-    func dismiss(onMouseDownAt point: CGPoint, in window: NSWindow?) {
-        guard let row, let window, window === FormKit.window(of: row), let button = row.swipeButton(atWindowPoint: point),
-              window.contentView?.hitTest(point) === button else {
-            close()
+    func dismiss(onMouseDown event: NSEvent) {
+        guard let row, Self.pressesAction(event, on: row) else {
+            close("a press beside the actions")
             return
         }
+        Log.ui.notice("swipe strip: a press on an action")
+    }
+
+    /// Whether the left mouse-down `event` lands on one of `row`'s exposed actions. A press posted to a window that is
+    /// not key can come without its window (`event.window` nil), its location then in screen coordinates: it is read
+    /// in the row's window (the owner's report 6: such a press closed the strip under the action it was pressing, and
+    /// nothing happened).
+    static func pressesAction(_ event: NSEvent, on row: RoomListRowView) -> Bool {
+        guard let window = FormKit.window(of: row) else {
+            return false
+        }
+        let point: CGPoint
+        if let own = event.window {
+            guard own === window else {
+                return false
+            }
+            point = event.locationInWindow
+        } else {
+            point = window.convertPoint(fromScreen: event.locationInWindow)
+        }
+        guard let button = row.swipeButton(atWindowPoint: point) else {
+            return false
+        }
+        return window.contentView?.hitTest(point) === button
     }
 
     /// Only the active strip installs a local monitor, and all events continue to their original target.
@@ -115,9 +144,9 @@ final class SidebarRowSwipeController {
         clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             MainActor.assumeIsolated {
                 if event.type == .leftMouseDown, !event.modifierFlags.contains(.control) {
-                    self?.dismiss(onMouseDownAt: event.locationInWindow, in: event.window)
+                    self?.dismiss(onMouseDown: event)
                 } else {
-                    self?.close()
+                    self?.close("another button's press")
                 }
             }
             return event

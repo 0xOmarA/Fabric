@@ -125,15 +125,26 @@ package struct MarkerImport: Sendable {
     /// Imports the marked-unread flag; a flag the account already holds changes nothing, so the reset the app
     /// submits each time the user opens a room (PN 1.11.3) writes account data only for a room the server may still
     /// show as marked unread: one marked locally or on the server, or one an own unthreaded receipt cleared only
-    /// locally (DC 11.3, `MarkedUnreadStanding`).
-    func markedUnread(room: RoomId, flag: MarkedUnread, source: MarkerSource, in txn: inout WriteTransaction)
+    /// locally (DC 11.3, `MarkedUnreadStanding`). A flag set from a message (`from`) is written whenever that message is
+    /// placed in the room's main timeline, since it moves where the room is unread from; one that is not placed sets the
+    /// room-level flag only.
+    func markedUnread(room: RoomId, flag: MarkedUnread, from: EventId? = nil, source: MarkerSource, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
         let nid = try txn.intern(room)
-        if case .agreed(let held) = try MarkedUnreadStanding.read(room: nid, in: txn), held == flag {
+        var boundary: EventId?
+        if let from, try placedEvent(from, in: room, txn: txn) != nil {
+            boundary = from
+        }
+        if from != nil, boundary == nil {
+            Log.sync.notice("mark-unread boundary ignored: the event is not placed in the room's main timeline")
+        }
+        if boundary == nil, case .agreed(let held) = try MarkedUnreadStanding.read(room: nid, in: txn), held == flag,
+            try MarkedUnreadFlag.boundary(room: nid, in: txn) == nil
+        {
             return
         }
-        try MarkedUnreadEcho.write(flag, room: room, nid: nid, in: &txn)
+        try MarkedUnreadEcho.write(flag, from: boundary, room: room, nid: nid, in: &txn)
         try ensureIntent(room: room, target: .markedUnread, source: source, in: &txn)
     }
 
@@ -314,7 +325,8 @@ struct SetMarkedUnreadHandler: CommandHandler {
 
     /// Imports the flag.
     func handle(_ command: ImportedCommand<SetMarkedUnreadCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try markers.markedUnread(room: command.payload.room, flag: command.payload.flag, source: .command(command.context), in: &txn)
+        try markers.markedUnread(
+            room: command.payload.room, flag: command.payload.flag, from: command.payload.from, source: .command(command.context), in: &txn)
     }
 }
 

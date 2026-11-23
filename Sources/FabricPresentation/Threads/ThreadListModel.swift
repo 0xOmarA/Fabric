@@ -77,6 +77,14 @@ package final class ThreadListModel: Observable {
         }
     }
 
+    /// Repeats a transient failed local read without issuing another server request.
+    package func retryRead() {
+        guard storedThreads.canRetryRead else {
+            return
+        }
+        query.refresh()
+    }
+
     /// How the server thread-list fetch stands.
     package var fetch: ThreadFetch {
         registrar.access(self, keyPath: \.fetch)
@@ -550,6 +558,16 @@ package enum ThreadListContent {
     case failedKeeping(ThreadListOutput, StoreFailure)
     /// The first read failed.
     case failed(StoreFailure)
+
+    /// Whether the failed local read can be repeated under the store's failure policy.
+    package var canRetryRead: Bool {
+        let failure: StoreFailure
+        switch self {
+        case .failed(let error), .failedKeeping(_, let error): failure = error
+        case .loading, .loaded: return false
+        }
+        return failure.failureClass(under: .salvageReadOnly) == .storageTransient
+    }
 
     /// The Threads tab's cards shown now; none while nothing is shown.
     package var cards: [ThreadsTabCard] {

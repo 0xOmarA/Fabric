@@ -267,7 +267,7 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
             }
         return MemberListOutput(
             items: page.members, knocking: page.knocking, diff: diff, coverage: coverage, present: page.present, invited: page.invited, knocks: page.knocks,
-            more: page.more, pendingInvites: page.pendingInvites, leading: page.leading)
+            more: page.more, pendingInvites: page.pendingInvites, leading: page.leading, filter: parameters.filter)
     }
 }
 
@@ -349,20 +349,32 @@ nonisolated package struct MemberListItem: Sendable, Identifiable, Equatable {
     /// The member's avatar.
     package let avatar: RoomAvatar
 
+    /// The stored time of a request to join, if applicable.
+    package let requestedAt: ServerInstant?
+    /// The request's reason as supplied by the person.
+    package let requestReason: UserText?
+
     /// The item of a page row.
     init(row: MemberPageRow) {
         id = row.user
         membership = row.membership
         label = row.name.map { .named(UserText($0)) } ?? .userId(row.user)
         avatar = row.avatar.map(RoomAvatar.media) ?? .none
+        requestedAt = row.requestedAt
+        requestReason = row.requestReason
     }
 
-    /// An item of these parts.
-    package init(id: UserId, membership: Membership, label: SenderLabel, avatar: RoomAvatar) {
+    /// An item of these parts, with the original time and reason for a request to join when available.
+    package init(
+        id: UserId, membership: Membership, label: SenderLabel, avatar: RoomAvatar,
+        requestedAt: ServerInstant? = nil, requestReason: UserText? = nil
+    ) {
         self.id = id
         self.membership = membership
         self.label = label
         self.avatar = avatar
+        self.requestedAt = requestedAt
+        self.requestReason = requestReason
     }
 }
 
@@ -397,11 +409,13 @@ nonisolated package struct MemberListOutput: Sendable {
     /// The joined members the list leads with (`MemberListModel.lead(_:)`), whether or not the page reached them; the
     /// page holds them too when it reaches them.
     package let leading: [MemberListItem]
+    /// The filter that produced these rows, even while another query is running.
+    package let filter: MemberFilter
 
     /// An output of these parts.
     package init(
         items: [MemberListItem], knocking: [MemberListItem] = [], diff: ListDiff, coverage: MemberListCoverage, present: MemberCount, invited: Int = 0,
-        knocks: Int = 0, more: PageMore, pendingInvites: PendingThirdPartyInvites, leading: [MemberListItem] = []
+        knocks: Int = 0, more: PageMore, pendingInvites: PendingThirdPartyInvites, leading: [MemberListItem] = [], filter: MemberFilter = MemberFilter("")
     ) {
         self.items = items
         self.knocking = knocking
@@ -413,6 +427,7 @@ nonisolated package struct MemberListOutput: Sendable {
         self.more = more
         self.pendingInvites = pendingInvites
         self.leading = leading
+        self.filter = filter
     }
 }
 

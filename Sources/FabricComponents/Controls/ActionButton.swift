@@ -18,6 +18,9 @@ open class ActionButtonView: NSButton {
     /// When supplied, the host window's current Keyboard Navigation setting.
     package var keyboardNavigation: (() -> Bool)?
 
+    /// A focused row action can take Return without becoming the window's default.
+    package var activatesFocusedReturn = false
+
     /// Installs the system's button and its native activation and accessibility.
     override public init(frame: NSRect) {
         super.init(frame: frame)
@@ -46,6 +49,21 @@ open class ActionButtonView: NSButton {
             return super.canBecomeKeyView
         }
         return isEnabled && !isHiddenOrHasHiddenAncestor && acceptsFirstResponder && keyboardNavigation?() == true
+    }
+
+    /// Runs an explicit row activation while leaving the window's default-key behavior to AppKit.
+    override open func keyDown(with event: NSEvent) {
+        if activatesFocusedReturn, Self.isUnmodifiedReturn(event) {
+            performClick(nil)
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    /// Return or Enter without modifiers activates a focused directory action.
+    private static func isUnmodifiedReturn(_ event: NSEvent) -> Bool {
+        event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+            && [.carriageReturn, .enter].contains(event.specialKey)
     }
 
     /// Return reaches the default action. Space, mouse tracking and VoiceOver remain native.

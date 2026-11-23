@@ -84,17 +84,18 @@ enum PressRecording {
 /// never outlives the join.
 @MainActor
 enum InviteAcceptance {
-    /// Records the join with `submit`, follows it with `follow` and calls `ended` once it is decided or refused.
+    /// Records and follows the join, returning its outcome and calling `ended` even when recording fails.
+    @discardableResult
     static func run(
         submit: () async throws(CommandSubmitFailure) -> IntentID, follow: (IntentID) async -> JoinWatchEnd, inform: (String) -> Void,
         ended: () -> Void
-    ) async {
+    ) async -> JoinWatchEnd? {
         defer {
             ended()
         }
         guard let intent = await PressRecording.record(.acceptInvite, inform: inform, submit) else {
-            return
+            return nil
         }
-        _ = await follow(intent)
+        return await follow(intent)
     }
 }

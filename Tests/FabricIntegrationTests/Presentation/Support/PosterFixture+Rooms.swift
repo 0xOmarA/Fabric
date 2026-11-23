@@ -13,8 +13,12 @@ extension PosterFixture {
     /// snapshot (the create event and every member event) DC's state ingest applies in a live sync segment, so the
     /// state map, the member index, its count and the member names are the rows DC's writers leave (an end-of-scenario
     /// audit, BB-A9, rebuilds the names from that index).
-    func createRoom(_ room: RoomId, members: [UserId]) async throws {
-        let state = try ([PosterState.create(by: Self.me)] + ([Self.me] + members).map(PosterState.member)).map { try $0.decoded(in: room) }
+    func createRoom(_ room: RoomId, members: [UserId], name: String? = nil) async throws {
+        var stateEvents = [PosterState.create(by: Self.me)] + ([Self.me] + members).map(PosterState.member)
+        if let name {
+            stateEvents.append(PosterState(type: "m.room.name", stateKey: "", sender: Self.me, content: ["name": .string(name)]))
+        }
+        let state = try stateEvents.map { try $0.decoded(in: room) }
         let delta = RoomDelta(
             room: room, section: .join, state: .after(StateBlock(events: state), scope: .complete(types: StateTypeSelection(types: .all, members: .complete))),
             timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(1_000)), receipts: [],

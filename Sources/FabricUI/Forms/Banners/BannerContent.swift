@@ -36,6 +36,8 @@ nonisolated package enum BannerButton: Sendable, Equatable {
     case restoreFromRecoveryKey
     /// Continue…: answers the password or single sign-on the identity's setup waits for, as This Mac's row does.
     case continueIdentitySetup
+    /// Retries the failed preparation of one forward in the shown account.
+    case retryForward(UUID)
 }
 
 /// How loudly a banner speaks.
@@ -102,6 +104,9 @@ nonisolated package struct BannerContent: Sendable, Equatable {
         case .changeNotSaved:
             severity = .attention
             button = nil
+        case .forwardFailure(let notice):
+            severity = .attention
+            button = notice.offersRetry ? .retryForward(notice.id) : nil
         }
     }
 

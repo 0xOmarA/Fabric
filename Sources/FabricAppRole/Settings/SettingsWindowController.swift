@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricAccount
 internal import FabricAPI
 internal import FabricCallMedia
@@ -47,15 +48,15 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         columns = SettingsColumnsController(
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
             addAccount: { [weak panes] in panes?.addAccount() })
-        let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
+        let window = SettingsWindow(contentRect: SettingsWindowLayout.initialFrame,
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         let modal = SettingsModalController(columns: columns) { [weak window] in window?.performClose(nil) }
         window.contentViewController = modal
-        Self.configure(window)
+        SettingsWindowLayout.configure(window, autosaveName: "FabricSettingsWindow")
         super.init(window: window)
         modal.didLayout = { [weak window] in
             if let window {
-                Self.hideWindowButtons(of: window)
+                SettingsWindowLayout.hideWindowButtons(of: window)
             }
         }
         followTitle()
@@ -112,10 +113,9 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         panes.accountPhotosChanged = { [weak list] photos in list?.showPhotos(photos) }
         list.showPhotos(panes.shownAccountPhotos)
         model.beforeLeaving = { [weak panes] _ in
-            // Another pane or tab takes the place of a shown recovery key: the key's text leaves the window and memory.
-            // That is never "I saved it": this Mac keeps the key sealed until the person confirms, the Recovery row
-            // and the window's foot keep reminding, and Show Recovery Key… brings it back.
-            panes?.dropShownRecoveryKeys()
+            // Switching panes removes ephemeral secrets from the window. A recovery key stays sealed on this Mac
+            // until the person confirms saving it.
+            panes?.dropShownAccountSecrets()
             return false
         }
     }
@@ -124,6 +124,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// so a request that arrived (or was decided) while the person was elsewhere is listed and counted.
     package func windowDidBecomeKey(_ notification: Notification) {
         columns.list.keyState = .key
+        panes.refreshCaptureFacts()
         panes.readAgents()
     }
 
@@ -135,45 +136,13 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// The window closed: a recovery key still shown (a quit, an account leaving) is dropped with it, never kept in
     /// memory for a window nobody sees.
     package func windowWillClose(_ notification: Notification) {
-        panes.dropShownRecoveryKeys()
+        panes.dropShownAccountSecrets()
         model.close()
     }
 
     /// Controllers are built in code only.
     package required init?(coder: NSCoder) {
         nil
-    }
-
-    /// 3.24's window: titled, closable, resizable in height only, the full-size content under a transparent titlebar,
-    /// no toolbar, and no window buttons: the content's modal header draws Slack's close × (⌘W and Escape close too),
-    /// 780 by 640 pt, its frame autosaved.
-    static func configure(_ window: NSWindow) {
-        window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.titlebarSeparatorStyle = .none
-        window.toolbar = nil
-        window.isReleasedWhenClosed = false
-        window.collectionBehavior.insert(.fullScreenNone)
-        let width = SettingsColumnMetrics.windowWidth
-        window.contentMinSize = NSSize(width: width, height: SettingsColumnMetrics.minimumHeight)
-        window.contentMaxSize = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
-        window.setContentSize(NSSize(width: width, height: SettingsColumnMetrics.windowHeight))
-        window.setFrameAutosaveName("FabricSettingsWindow")
-        hideWindowButtons(of: window)
-        window.standardWindowButton(.miniaturizeButton)?.isEnabled = false
-        window.standardWindowButton(.zoomButton)?.isEnabled = false
-    }
-
-    /// Takes the close, minimise and zoom buttons out of the titlebar: the modal header's × stands for them, as in
-    /// Slack's Preferences, and ⌘W and Escape close the window (`SettingsWindow`).
-    static func hideWindowButtons(of window: NSWindow) {
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            if let shown = window.standardWindowButton(button) {
-                shown.isHidden = true
-                shown.removeFromSuperview()
-            }
-        }
     }
 
     /// Keeps the window's title the chosen pane's name, which the Window menu, Mission Control and VoiceOver read; the
@@ -285,14 +254,16 @@ package final class SettingsPanes {
     private var answering: Set<String> = []
     /// The activity sheet's reads started, so only the newest one's answer is shown.
     private var activityReads = 0
+    /// The current activity page source, supplied by the window.
+    package var activityPage: (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage?
+    /// The most recent request for the device cache’s usage.
+    private var mediaReads = ReadOrder()
     /// The Review… reads started, so only the newest one's sheet is shown: the sheet names its program, and a review of
     /// another program started after it is the one the person asked for last.
     private var reviewReads = 0
     /// Runs once a Review… read answered and before its sheet is shown (`review`); nothing in the app. Tests hold an
     /// earlier review's read here, as a busy Mac or a slow store would, and let a later one land first.
     package var reviewRead: @MainActor () async -> Void = {}
-    /// The oldest seq the activity sheet shows, where Show More reads on from.
-    private var activityOldest = Int64.max
     /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
     private var rows: [RegisteredAccount]?
     /// Whether the registry could be read the last time: while it cannot, the rows last read stay and the pane list says
@@ -325,6 +296,7 @@ package final class SettingsPanes {
     package init(window: SettingsWindowParts, settings: SettingsModel) {
         self.window = window
         self.settings = settings
+        activityPage = window.agents.activity
         tasks = ModelTasks(census: ResourceCensus(activity: window.time.activity))
         showAccounts()
         measure()
@@ -520,6 +492,10 @@ package final class SettingsPanes {
                         return
                     }
                     switch self.settings.pane {
+                    case .notifications:
+                        if let account = self.settings.chosenAccount, case .ready(let models) = self.paneState(of: account.key) {
+                            models.session.settings.retryNotifications()
+                        }
                     case .agents: self.readAgents()
                     case .storage: self.rereadStoreReports()
                     default: break
@@ -547,7 +523,24 @@ package final class SettingsPanes {
             case .accountInformation:
                 models.readUpgradeState()
                 return SettingsPaneViews.accountInformation(models.form, settings: settings)
-            case .devices: return SettingsPaneViews.devices(models.session.settings.sessions, open: window.openURL)
+            case .devices:
+                let parts = window
+                let accountSettings = models.session.settings
+                let code = SignInCodePresentation(
+                    account: models.session.surface.account.userId.rawValue, model: accountSettings.loginTokens,
+                    copy: parts.copySecret, announce: { words in
+                        guard parts.screenReader.state == .running, let view = parts.settingsWindow()?.contentView else { return }
+                        parts.poster.announce(words, priority: .medium, from: view)
+                    })
+                let ui = models.session.ui
+                return SettingsPaneViews.devices(
+                    accountSettings.sessions, confirm: { [weak ui] question, answer in
+                        guard let ui, ui.isLive else {
+                            answer(false)
+                            return
+                        }
+                        ui.confirm(Self.settingsConfirmation(question, shortcuts: .deviceSignOut), on: parts.settingsWindow()) { answer($0 == .confirmed) }
+                    }, signInCode: code, open: parts.openURL)
             case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
             }
         case .notifications:
@@ -557,20 +550,20 @@ package final class SettingsPanes {
             guard case .ready(let models) = paneState(of: account.key) else {
                 return SettingsPaneViews.line(waitingLine(for: account.key))
             }
-            guard let notifications = models.notifications else {
-                return SettingsPaneViews.line(models.notificationsLine)
+            switch models.notificationState {
+            case .notStarted, .loading:
+                return SettingsPaneViews.notificationReadState(.loading, settings: settings)
+            case .unreadable(let failure):
+                let canRetry = failure == .transient || failure == .full
+                return SettingsPaneViews.notificationReadState(
+                    .unavailable, settings: settings, retry: canRetry ? { [weak models] in models?.session.settings.retryNotifications() } : nil)
+            case .ready(let notifications):
+                return SettingsPaneViews.notifications(notifications, actions: window.bannerActions, settings: settings)
             }
-            return SettingsPaneViews.notifications(notifications, actions: window.bannerActions, settings: settings)
         case .appearance:
             return SettingsPaneViews.appearance(local, themes: window.themes)
         case .messagesAndMedia:
-            guard window.activityLinesOffered else {
-                return SettingsPaneViews.messagesAndMedia(local, activity: .notOffered, settings: settings)
-            }
-            guard let account = settings.chosenAccount, case .ready(let models) = paneState(of: account.key) else {
-                return SettingsPaneViews.messagesAndMedia(local, activity: .noAccount, settings: settings)
-            }
-            return SettingsPaneViews.messagesAndMedia(local, activity: .account(models.activityLines), settings: settings)
+            return SettingsPaneViews.messagesAndMedia(local, activity: activitySectionChoice(), settings: settings)
         case .shortcuts:
             return SettingsPaneViews.keyboardShortcuts()
         case .accessibility:
@@ -591,6 +584,8 @@ package final class SettingsPanes {
             return SettingsPaneViews.storage(
                 storage(), accounts: storageFigures(), keepAll: { [weak self] key, keep in self?.keepAllEncryptedHistory(keep, for: key) },
                 remeasure: { [weak self] key in self?.remeasure(key) },
+                warning: window.storageWarning(), bannerActions: window.bannerActions,
+                confirm: confirmDamagedStoreRemoval,
                 picture: { [weak self] key in
                     guard let session = self?.openSessions().first(where: { $0.surface.key == key }) else {
                         return (nil, nil)
@@ -608,6 +603,19 @@ package final class SettingsPanes {
         case .advanced:
             return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
         }
+    }
+
+    /// Asks before removing an app-wide damaged UI store file from this Mac.
+    private func confirmDamagedStoreRemoval(_ question: PromptQuestion, _ answer: @escaping @MainActor (Bool) -> Void) {
+        let confirmation = Self.settingsConfirmation(question, shortcuts: .damagedFileRemoval)
+        window.prompts.confirm(confirmation, on: window.settingsWindow()) { answer($0 == .confirmed) }
+    }
+
+    /// Carries the pane's complete prompt into the window's presenter.
+    private static func settingsConfirmation(_ question: PromptQuestion, shortcuts: Confirmation.ShortcutContext? = nil) -> Confirmation {
+        Confirmation(
+            message: question.title, detail: question.detail, confirmTitle: question.confirm,
+            destructive: question.destructive, defaultButton: question.defaultButton, reach: question.reach, shortcuts: shortcuts)
     }
 
     /// Looks up the displayed Privacy and Security control in its current account.
@@ -631,7 +639,15 @@ package final class SettingsPanes {
     /// Looks up the selected control on the open account's Devices tab.
     func deviceShortcut(_ shortcut: SessionSettingsShortcut) -> (() -> Void)? {
         guard case .account(let key, .devices) = settings.pane, let models = accounts[key] else { return nil }
-        return models.session.settings.sessions.shortcutAction(shortcut, open: window.openURL)
+        let ui = models.session.ui
+        let host = window.settingsWindow()
+        return models.session.settings.sessions.shortcutAction(shortcut, open: window.openURL) { [weak ui, weak host] question, answer in
+            guard let ui, ui.isLive else {
+                answer(false)
+                return
+            }
+            ui.confirm(Self.settingsConfirmation(question, shortcuts: .deviceSignOut), on: host) { answer($0 == .confirmed) }
+        }
     }
 
     /// The action of the visible local preference control.
@@ -666,13 +682,10 @@ package final class SettingsPanes {
             guard let file = files.first(where: { $0.name == focus }) ?? (files.count == 1 ? files.first : nil) else { return nil }
             switch action {
             case .recoverKeptDrafts: return { storageModel.recoverDrafts(from: file) }
-            default: return { storageModel.requestRemoval(of: file) }
+            default: return { [weak self] in
+                guard let self else { return }
+                storageModel.askToRemove(file, confirm: self.confirmDamagedStoreRemoval)
             }
-        case .cancelRemoval, .confirmRemoval:
-            guard let storageModel, case .confirmingRemoval = storageModel.state.activity else { return nil }
-            switch action {
-            case .cancelRemoval: return storageModel.cancelRemoval
-            default: return storageModel.confirmRemoval
             }
         default:
             return nil
@@ -765,6 +778,17 @@ package final class SettingsPanes {
             case .some(let facts): figure.value = StorageFigure(reading: .measured(facts), keepFailed: keepFailed)
             case .none: figure.value = StorageFigure(reading: .unmeasured, keepFailed: keepFailed)
             }
+        }
+    }
+
+    /// The selected account's activity section, including the opening and unavailable states used in Settings.
+    package func activitySectionChoice() -> ActivityLinesSectionChoice {
+        guard window.activityLinesOffered else { return .notOffered }
+        guard let account = settings.chosenAccount else { return .noAccount }
+        return switch paneState(of: account.key) {
+        case .opening: .account(.waiting(SettingsCopy.accountLoading))
+        case .unavailable: .account(.waiting(SettingsCopy.accountUnavailable))
+        case .ready(let models): .account(.ready(models.activityLines))
         }
     }
 
@@ -874,11 +898,11 @@ package final class SettingsPanes {
         return model
     }
 
-    /// Drops every shown recovery key's text (the window closes, or another pane shows), as Later does: the key stays
-    /// sealed on this Mac until the person confirms they saved it.
-    package func dropShownRecoveryKeys() {
+    /// Clears the shown recovery keys and sign-in codes when the window closes or another pane is chosen.
+    package func dropShownAccountSecrets() {
         for models in accounts.values {
             models.session.settings.dropShownRecoveryKey()
+            models.session.settings.dismissLoginCode()
         }
     }
 
@@ -886,10 +910,13 @@ package final class SettingsPanes {
     /// the question says "from this Mac", and reads the figures again; a cache that could not be cleared is said under
     /// the row with Try Again (fourth audit S-C7).
     func clearMediaCache() {
+        guard local.facts.mediaCache != .clearing else { return }
         window.prompts.confirm(AppCopy.clearMediaCacheQuestion, on: window.settingsWindow()) { [weak self] answer in
-            guard case .confirmed = answer, let self else {
+            guard case .confirmed = answer, let self, local.facts.mediaCache != .clearing else {
                 return
             }
+            _ = mediaReads.begin()
+            local.showMediaCache(.clearing)
             let caches = window.mediaCaches
             tasks.spawn { [weak self] in
                 let cleared = await SettingsMediaCache.clear(await caches())
@@ -941,7 +968,7 @@ package final class SettingsPanes {
         case .reviewAbilities(let client):
             review(client) { parts, client, listed in await parts.abilities(client, listed) }
         case .allow(let code, let choice):
-            answer(code) { parts, accounts in await parts.allow(code, choice, accounts) }
+            answer(code, choice: choice) { parts, accounts in await parts.allow(code, choice, accounts) }
         case .deny(let code):
             if let shown = agents.facts.approval, shown.code == code, shown.subject == .newAbilities {
                 closeReview(code)
@@ -965,18 +992,19 @@ package final class SettingsPanes {
             showAgents { $0.confirming = nil }
         case .confirm(let confirmation):
             confirm(confirmation)
-        case .showActivity(let filter):
+        case .showActivity(let filter), .filterActivity(let filter):
             showAgents {
                 $0.activity = AgentActivityFacts(filter: filter, apps: $0.activity?.apps ?? [], rows: .reading)
                 $0.changeFailed = false
             }
             readActivity(filter: filter, before: .max)
-        case .filterActivity(let filter):
-            showAgents { $0.activity?.filter = filter }
-            readActivity(filter: filter, before: .max)
         case .moreActivity:
-            if let shown = agents.facts.activity {
-                readActivity(filter: shown.filter, before: activityOldest)
+            if let shown = agents.facts.activity, let cursor = shown.cursorForMore {
+                showAgents {
+                    $0.activity?.loadingMore = true
+                    $0.activity?.failedMore = false
+                }
+                readActivity(filter: shown.filter, before: cursor)
             }
         case .closeActivity:
             activityReads += 1
@@ -1008,10 +1036,11 @@ package final class SettingsPanes {
                 facts.selectedRequest = nil
             }
         case .clearHistory:
-            change { parts, accounts in await parts.clearActivity(accounts) } then: { facts in
-                if facts.activity != nil {
-                    facts.activity?.rows = .listed([], more: false)
-                }
+            change { parts, accounts in await parts.clearActivity(accounts) } then: { [weak self] facts in
+                self?.activityReads += 1
+                facts.activity?.rows = .listed([], more: false)
+                facts.activity?.loadingMore = false
+                facts.activity?.failedMore = false
             }
         }
     }
@@ -1038,9 +1067,6 @@ package final class SettingsPanes {
             }
             // The pane then shows what is stored, after a write that failed too, so a box never stays as clicked when
             // the change was not kept (audit T-28).
-            if kept {
-                activityReads += 1
-            }
             readAgents()
         }
     }
@@ -1050,28 +1076,27 @@ package final class SettingsPanes {
     private func readActivity(filter: String?, before: Int64) {
         activityReads += 1
         let read = activityReads
-        let parts = window.agents
+        let activityPage = activityPage
         let accounts = window.accounts
         tasks.spawn { [weak self] in
             let listed = await accounts().accounts ?? self?.rows ?? []
-            let page = await parts.activity(AgentActivityRequest(filter: filter, before: before), listed)
+            let page = await activityPage(AgentActivityRequest(filter: filter, before: before), listed)
             guard let self, activityReads == read else {
                 return
             }
-            if let page, before == .max || !page.entries.isEmpty {
-                activityOldest = page.entries.last?.id ?? .max
-            }
             showAgents {
-                guard $0.activity != nil else {
-                    return
+                guard var snapshot = $0.activity, snapshot.filter == filter else { return }
+                snapshot.loadingMore = false
+                if let page {
+                    let previous = before == .max ? [] : snapshot.entries
+                    snapshot.apps = page.apps
+                    snapshot.rows = .listed(previous + page.entries, more: page.more && !page.entries.isEmpty)
+                } else if before == .max {
+                    snapshot.rows = .unreadable
+                } else {
+                    snapshot.failedMore = true
                 }
-                guard let page else {
-                    $0.activity?.rows = .unreadable
-                    return
-                }
-                let shown = before == .max ? [] : $0.activity?.entries ?? []
-                $0.activity?.apps = page.apps
-                $0.activity?.rows = .listed(shown + page.entries, more: page.more)
+                $0.activity = snapshot
             }
         }
     }
@@ -1085,6 +1110,8 @@ package final class SettingsPanes {
         showAgents {
             $0.approval = nil
             $0.approvalFailed = false
+            $0.approvalSaving = false
+            $0.submittedApproval = nil
         }
     }
 
@@ -1093,6 +1120,7 @@ package final class SettingsPanes {
     /// none and the apps are read again, and one waiting while the agent has published no catalog shows none and says
     /// the agent hasn't started yet (AA 4.3). Only the newest Review…'s read shows its sheet.
     private func review(_ code: String, _ read: @escaping (SettingsAgentParts, String, [RegisteredAccount]) async -> AgentApprovalReading) {
+        guard !answering.contains(code) else { return }
         reviewReads += 1
         let number = reviewReads
         let parts = window.agents
@@ -1112,6 +1140,8 @@ package final class SettingsPanes {
             showAgents {
                 $0.approval = approval
                 $0.approvalFailed = false
+                $0.approvalSaving = false
+                $0.submittedApproval = nil
                 $0.agentNotStarted = reading == .agentNotStarted
             }
             if reading == .notWaiting {
@@ -1124,9 +1154,12 @@ package final class SettingsPanes {
     /// one is written (Escape during an in-flight Allow) is ignored, so it never overwrites the first. A kept answer, or
     /// one that finds the request already answered, closes the sheet and reads the apps again; one that could not be
     /// kept leaves the sheet open, saying so, and may be given again.
-    private func answer(_ code: String, _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> AgentAnswerOutcome) {
-        guard answering.insert(code).inserted else {
-            return
+    private func answer(_ code: String, choice: AgentApprovalChoice? = nil, _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> AgentAnswerOutcome) {
+        guard agents.facts.approval?.code == code, answering.insert(code).inserted else { return }
+        showAgents {
+            $0.approvalSaving = true
+            $0.approvalFailed = false
+            $0.submittedApproval = choice
         }
         let parts = window.agents
         let accounts = window.accounts
@@ -1137,16 +1170,21 @@ package final class SettingsPanes {
                 return
             }
             answering.remove(code)
-            switch outcome {
-            case .kept, .alreadyAnswered:
-                showAgents {
+            showAgents {
+                guard $0.approval?.code == code else { return }
+                $0.approvalSaving = false
+                switch outcome {
+                case .kept, .alreadyAnswered:
                     $0.approval = nil
                     $0.approvalFailed = false
+                    $0.submittedApproval = nil
                     $0.selectedRequest = nil
+                case .failed:
+                    $0.approvalFailed = true
                 }
+            }
+            if outcome != .failed {
                 readAgents()
-            case .failed:
-                showAgents { $0.approvalFailed = $0.approval?.code == code }
             }
         }
     }
@@ -1259,14 +1297,32 @@ package final class SettingsPanes {
         local.show(facts)
     }
 
-    /// Reads the cameras, the capture permissions and the media cache's use, without asking for any permission.
-    private func measure(notCleared: Bool = false) {
-        let cameras = window.cameras.cameras()
-        let camera = Self.permission(window.captureAccess.authorization(for: .camera))
-        let microphone = Self.permission(window.captureAccess.authorization(for: .microphone))
-        let reach = window.linkPreviewReach()
-        var measuring = SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: .measuring, linkPreviews: reach)
-        measuring.mediaCacheNotCleared = notCleared
+    /// Refreshes the camera choices and privacy rows when Settings returns from another app.
+    package func refreshCaptureFacts() {
+        var facts = local.facts
+        readCaptureFacts(into: &facts)
+        local.show(facts)
+    }
+
+    /// Reads the device choices and permissions without requesting access.
+    private func readCaptureFacts(into facts: inout SettingsMachineFacts) {
+        facts.cameras = window.cameras.cameras()
+        facts.camera = Self.permission(window.captureAccess.authorization(for: .camera))
+        facts.microphone = Self.permission(window.captureAccess.authorization(for: .microphone))
+    }
+
+    /// Reads device facts immediately and then measures only the media cache’s use.
+    private func measure(notCleared: Bool? = nil) {
+        var measuring = local.facts
+        readCaptureFacts(into: &measuring)
+        measuring.linkPreviews = window.linkPreviewReach()
+        if measuring.mediaCache == .clearing, notCleared == nil {
+            local.show(measuring)
+            return
+        }
+        let read = mediaReads.begin()
+        measuring.mediaCache = .measuring
+        measuring.mediaCacheNotCleared = notCleared ?? false
         local.show(measuring)
         let mediaCaches = window.mediaCaches
         tasks.spawn { [weak self] in
@@ -1282,14 +1338,8 @@ package final class SettingsPanes {
                     }
                 }
             }
-            guard let self else {
-                return
-            }
-            var measured = SettingsMachineFacts(
-                cameras: cameras, camera: camera, microphone: microphone, mediaCache: failed ? .unreadable : .measured(total),
-                linkPreviews: self.local.facts.linkPreviews)
-            measured.mediaCacheNotCleared = notCleared
-            self.local.show(measured)
+            guard let self, mediaReads.isLatest(read) else { return }
+            local.showMediaCache(failed ? .unreadable : .measured(total))
         }
     }
 

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricAPI
 import FabricAccount
 import FabricAppRole
@@ -54,11 +55,38 @@ struct WindowFocusOrderTests {
         #expect(withoutRightCard == [.rail, .list, .sidebarDivider, .conversation, .composer])
     }
 
+    /// With Mentions in the list pane's place, F6 from the rail lands on the Mentions list's own target, never on the
+    /// Home list it replaced, and the window's region targets name that same view (C-229).
+    @Test func f6LandsOnTheMentionsListWhenItReplacedHome() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.perform(.mentions)
+        await open.scene.settle { open.window.mentionsList != nil }
+        let window = try #require(open.window.window)
+        let mentions = try #require(open.window.mentionsList)
+        window.makeFirstResponder(open.window.shell.rail.accountTile)
+
+        // Act
+        let regions = try Self.press(.forward, times: 1, in: window, reading: open.window)
+        let responder = window.firstResponder
+        let target = open.window.regionTargets()[.list]
+        await open.close()
+
+        // Assert
+        #expect(regions == [.list])
+        #expect(responder === mentions.keyboardTarget)
+        #expect(target === mentions.keyboardTarget)
+        #expect(responder !== open.session.list.table)
+    }
+
     /// With no conversation shown, F6 from the list passes over the conversation card and the composer, which draw no
     /// transcript or field, and comes back to the list through the rail.
     @Test func f6PassesOverRegionsThatAreNotDrawn() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let window = try #require(open.window.window)
         window.makeFirstResponder(open.session.list.table)
 
@@ -371,7 +399,7 @@ struct WindowFocusOrderTests {
         let collapsed = try Self.press(.forward, times: 3, in: window, reading: open.window)
         open.window.perform(.toggleSidebar)
         try await open.show(try RoomId("!invite:fabric.test"), expecting: .invited)
-        await open.scene.settle { open.window.pane.standing != .composer }
+        await open.scene.settle { open.window.pane.standing != .composer && !open.window.paneCurtainShows }
         window.makeFirstResponder(open.session.list.table)
         let invite = try Self.press(.forward, times: 4, in: window, reading: open.window)
         open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
@@ -457,7 +485,9 @@ struct WindowFocusOrderTests {
         window.sendEvent(enter)
         let expandedAfterReturn = !list.collapsed.contains(section)
         let listFocusAfterReturn = window.firstResponder === list.table
-        await open.scene.settle { !open.window.timeline.displayed.isEmpty }
+        await open.scene.settle {
+            open.window.timeline.displayed.contains { $0.id == .item(.event(ThreadCardEntryCompositionTests.root)) } && !open.window.paneCurtainShows
+        }
         let timeline = open.window.timeline
         let root = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(ThreadCardEntryCompositionTests.root)) })
         open.window.focus.focus(.timeline(open.rooms[0]))
@@ -520,13 +550,18 @@ struct WindowFocusOrderTests {
         return section
     }
 
-    /// The enabled buttons the window draws under `root`.
+    /// The enabled buttons the window draws under `root`, outside any control that is one stop of the loop.
     static func buttons(under root: NSView) -> [NSButton] {
         root.subviews.flatMap { view -> [NSButton] in
             guard !view.isHidden else {
                 return []
             }
             let own: [NSButton] = (view as? NSButton).map { $0.isEnabled && $0.frame.width > 0 && $0.frame.height > 0 ? [$0] : [] } ?? []
+            // A control other than a button (the transcript's table) is one stop with everything in it, as the loop
+            // takes it (`KeyViewLeaf`, 3.32.5): what it holds is reached by its own keys, not by Tab.
+            guard view is NSButton || !(view is NSControl) else {
+                return own
+            }
             return own + buttons(under: view)
         }
     }

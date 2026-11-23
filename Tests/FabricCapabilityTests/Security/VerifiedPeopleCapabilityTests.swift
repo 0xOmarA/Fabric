@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricPresentation

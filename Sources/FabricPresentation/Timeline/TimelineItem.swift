@@ -34,7 +34,7 @@ nonisolated extension TimelineItem {
         switch id {
         case .item(.event(let event)): event
         case .item(.outgoing): TimelineBuilder.header(of: content)?.event
-        case .item, .daySeparator, .readMarker, .collapsed, .windowEdge: nil
+        case .item, .daySeparator, .readMarker, .collapsed, .windowEdge, .invitationStart: nil
         }
     }
 
@@ -93,6 +93,9 @@ nonisolated package enum TimelineRowID: Sendable, Hashable {
     case collapsed(first: TimelineItemID)
     /// The row at one end of a window that moves it on by a press ("Older messages", "Newer messages").
     case windowEdge(WindowEdge)
+    /// The start of a conversation the account is only invited to, whose store holds no start of its own: the intro
+    /// that says who invited the account (DESIGN 3.15.2, A80). Presentation derives it, so no stored identity is made up.
+    case invitationStart
 }
 
 /// An end of a conversation's window past which more stored events lie than the window may hold while they draw too
@@ -801,6 +804,8 @@ nonisolated package struct MediaItem: Sendable, Equatable {
     /// Whether the push rules highlighted the event. The row draws no caption, so no pill or marked word of it says so,
     /// and a highlighted media row always draws the badge.
     package let mentionsOfYou: MentionsOfYou
+    /// The recording's facts when an `m.audio` event is a voice message; `nil` for an audio file and other kinds (C-417).
+    package var voice: VoiceClip? = nil
 }
 
 /// A media caption as the bubble shows it.

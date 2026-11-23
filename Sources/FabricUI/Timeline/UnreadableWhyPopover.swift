@@ -1,3 +1,4 @@
+internal import FabricComponents
 package import AppKit
 package import FabricPresentation
 internal import FabricStrings
@@ -37,8 +38,7 @@ nonisolated package struct UnreadableWhy: Sendable, Equatable {
     }
 }
 
-/// The popover's content: the sentence in 13 pt `bodyText`, 280 pt wide, and the fix's button under it, 16 pt in from
-/// the card's edges. Escape closes it.
+/// Connects the explanation and its remedy controls to the message and popover.
 package final class UnreadableWhyController: NSViewController {
     /// What it shows.
     package let why: UnreadableWhy
@@ -61,41 +61,14 @@ package final class UnreadableWhyController: NSViewController {
 
     /// The sentence over the fix.
     override package func loadView() {
-        let root = NSView()
-        root.translatesAutoresizingMaskIntoConstraints = false
-        let label = NSTextField(wrappingLabelWithString: why.sentence)
-        label.font = FabricFont.font(.bannerBody)
-        label.textColor = FabricColor.color(.bodyText)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.preferredMaxLayoutWidth = 280
-        root.addSubview(label)
-        var constraints = [
-            root.widthAnchor.constraint(equalToConstant: 312),
-            label.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
-            label.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            label.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-        ]
-        var previous: NSView?
-        for (index, fix) in why.fixes.enumerated() {
+        let buttons = why.fixes.enumerated().map { index, fix in
             let button = FormKit.dialogButton(fix.title, style: .outlined)
             button.tag = index
             button.target = self
             button.action = #selector(fixPressed)
-            button.translatesAutoresizingMaskIntoConstraints = false
-            root.addSubview(button)
-            constraints += [
-                button.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 12),
-                button.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
-                previous.map { button.leadingAnchor.constraint(equalTo: $0.trailingAnchor, constant: 8) }
-                    ?? button.leadingAnchor.constraint(equalTo: label.leadingAnchor),
-            ]
-            previous = button
+            return button
         }
-        if why.fixes.isEmpty {
-            constraints.append(label.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16))
-        }
-        NSLayoutConstraint.activate(constraints)
-        view = root
+        view = MessageExplanationView(sentence: why.sentence, font: FabricFont.font(.popoverSentence), ink: FabricColor.color(.bodyText), buttons: buttons)
     }
 
     /// The fix was pressed: it runs and the popover closes.

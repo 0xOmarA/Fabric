@@ -55,4 +55,17 @@ package struct MarkedUnreadContent: JSONCodable, Sendable, Hashable {
         writer.write("unread", unread)
         return writer.finish(extensions: extensions)
     }
+
+    /// The member Fabric adds to `m.marked_unread` for Mark Unread from Here: the message from which the room is unread.
+    /// It rides in the flag's own document, so the flag and its boundary are written in one request, other clients
+    /// keep the room-level flag and ignore it, and any client that clears or sets the flag again drops it.
+    package static let unreadFromKey: JSONKey = "fabric.unread_from"
+
+    /// The message from which the room is unread, when the flag is set and carries a well-formed one.
+    package var unreadFrom: EventId? {
+        guard unread, case .string(let text)? = extensions[Self.unreadFromKey] else {
+            return nil
+        }
+        return try? EventId(text)
+    }
 }

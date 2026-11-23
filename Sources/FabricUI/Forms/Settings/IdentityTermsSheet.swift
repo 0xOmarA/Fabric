@@ -22,21 +22,46 @@ nonisolated package struct IdentityTermsShown: Sendable, Hashable {
 
     /// The terms the identity session's `request` asks for.
     package init(_ request: IdentityTermsRequest) {
+        let server = request.server.serverName
         self.init(
-            server: request.server.serverName,
-            policies: request.policies.map { IdentityTermsPolicyShown(name: $0.name.revealForDisplay(), url: URL(string: $0.url)) })
+            server: server,
+            policies: request.policies.map {
+                IdentityTermsPolicyShown(
+                    id: IdentityTermsPolicyKey(server: server, policy: $0.id, version: $0.version),
+                    name: $0.name.revealForDisplay(), url: URL(string: $0.url))
+            })
+    }
+}
+
+/// Policy identity survives duplicate translations and changes when the server or version changes.
+nonisolated package struct IdentityTermsPolicyKey: Sendable, Hashable {
+    /// The server offering the policy.
+    package let server: String
+    /// The stable ID in its offered map.
+    package let policy: String
+    /// The current version being acknowledged.
+    package let version: String
+
+    /// A policy's identity independent of its display name, link or language.
+    package init(server: String, policy: String, version: String) {
+        self.server = server
+        self.policy = policy
+        self.version = version
     }
 }
 
 /// One policy of the terms sheet.
-nonisolated package struct IdentityTermsPolicyShown: Sendable, Hashable {
+nonisolated package struct IdentityTermsPolicyShown: Sendable, Hashable, Identifiable {
+    /// The server's policy key and version.
+    package let id: IdentityTermsPolicyKey
     /// The policy's name, the server's text.
     package let name: String
     /// Its page.
     package let url: URL?
 
     /// A policy named `name` at `url`.
-    package init(name: String, url: URL?) {
+    package init(id: IdentityTermsPolicyKey, name: String, url: URL?) {
+        self.id = id
         self.name = name
         self.url = url
     }
@@ -54,7 +79,7 @@ struct IdentityTermsSheet: View {
     /// Not Now and the close ×.
     let decline: () -> Void
     /// The ticked policies.
-    @State private var ticked: Set<IdentityTermsPolicyShown> = []
+    @State private var ticked: Set<IdentityTermsPolicyKey> = []
     /// Opens a policy's address, as SwiftUI's `Link` does.
     @Environment(\.openURL) private var openURL
 
@@ -67,28 +92,17 @@ struct IdentityTermsSheet: View {
 
     /// The sheet.
     var body: some View {
-        let canAgree = ticked.count >= terms.policies.count
+        let canAgree = AcknowledgementListLayout.allAgreed(terms.policies, selection: ticked)
         FormSheet(L10n.identityTermsTitle(server: terms.server), size: .compact, close: decline, shortcuts: [
             SheetShortcutAction(SearchCallFileShortcuts.declineIdentityTerms, perform: decline),
             SheetShortcutAction(SearchCallFileShortcuts.agreeIdentityTerms, enabled: canAgree, perform: agree),
         ]) {
             PrefsText(L10n.identityTermsBody(server: terms.server), role: .prefsBody, colour: .fixed(.bodyText))
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(terms.policies, id: \.self) { policy in
-                    PrefsCheckboxRow(
-                        policy.name,
-                        isOn: Binding(
-                            get: { ticked.contains(policy) },
-                            set: { on in
-                                if on {
-                                    ticked.insert(policy)
-                                } else {
-                                    ticked.remove(policy)
-                                }
-                            }))
-                    if let url = policy.url {
-                        PrefsQuietLink(L10n.identityTermsRead(policy: policy.name)) { openURL(url) }.fixedSize().padding(.leading, 26)
-                    }
+            AcknowledgementList(terms.policies, selection: $ticked) { policy, accepted in
+                PrefsCheckboxRow(policy.name, isOn: accepted)
+                if let url = policy.url {
+                    PrefsQuietLink(L10n.identityTermsRead(policy: policy.name)) { openURL(url) }.fixedSize()
+                        .padding(.leading, AcknowledgementListLayout.linkInset)
                 }
             }
         } footer: {

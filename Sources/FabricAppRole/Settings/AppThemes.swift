@@ -20,6 +20,8 @@ package final class AppThemes {
     package private(set) lazy var model = ThemeSettingsModel(actions: actions)
     /// The open store, once the process opened `ui.sqlite`.
     private var store: ThemeStore?
+    /// Only the latest read can replace the confirmed catalogue and appearance.
+    private var catalogueRead = 0
     /// The open windows, every one of which follows a change.
     private let windows: () -> [NSWindow]
     /// The panels Import Theme… and Export… ask with.
@@ -47,10 +49,10 @@ package final class AppThemes {
         self.running = running
     }
 
-    /// Reads the stored themes from `store` and draws the chosen one; a store that cannot be read leaves Aubergine.
+    /// Reads the stored themes from `store` and draws the confirmed choice, retaining the existing look if unreadable.
     package func open(_ store: ThemeStore) async {
         self.store = store
-        await reload(choosing: nil)
+        await reload()
     }
 
     /// The pane's actions.
@@ -70,18 +72,15 @@ package final class AppThemes {
                 }
                 chooser.chooseExportDestination(suggestedName: name, on: host(), chosen: chosen)
             },
-            keep: { [weak self] theme in self?.write { store throws(StoreFailure) in .some(try await store.add(file: theme.json())) } },
-            choose: { [weak self] id in
-                self?.write { store throws(StoreFailure) in
-                    try await store.choose(id)
-                    return nil
+            write: { [weak self] change, done in
+                guard let self else {
+                    done(false)
+                    return
                 }
+                write(change, done: done)
             },
-            remove: { [weak self] id in
-                self?.write { store throws(StoreFailure) in
-                    try await store.remove(id)
-                    return nil
-                }
+            readCatalogue: { [weak self] in
+                self?.tasks.spawn { [weak self] in await self?.reload() }
             },
             chooseSchemaDestination: { [weak self] name, chosen in
                 guard let self, let chooser = chooser() else {
@@ -93,37 +92,48 @@ package final class AppThemes {
             copyText: { [weak self] text in self?.copyText(text) })
     }
 
-    /// Runs `change` on the store, then reads it again and draws the chosen theme; a change that returns an added
-    /// theme's id chooses it.
-    private func write(_ change: @escaping @Sendable (ThemeStore) async throws(StoreFailure) -> Int64?) {
+    /// Persists the confirmed change, then reads the catalogue to update the visible data and running appearance.
+    private func write(_ change: ThemeChange, done: @escaping @MainActor (Bool) -> Void) {
         guard let store else {
+            done(false)
             return
         }
         tasks.spawn { [weak self] in
-            do {
-                let added = try await change(store)
-                await self?.reload(choosing: added)
+            do throws(StoreFailure) {
+                switch change {
+                case .keep(let theme, _): _ = try await store.add(file: theme.json(), choosing: true)
+                case .choose(let id): try await store.choose(id)
+                case .remove(let id): try await store.remove(id)
+                }
             } catch {
                 Log.ui.error("a theme change could not be kept: \(cases: error)")
+                done(false)
+                return
             }
+            await self?.reload()
+            done(true)
         }
     }
 
-    /// Reads the store, choosing `added` first when given, and makes every window draw the chosen theme.
-    private func reload(choosing added: Int64?) async {
+    /// Applies a new catalogue only after a successful read from the current store.
+    private func reload() async {
+        catalogueRead &+= 1
+        let read = catalogueRead
         guard let store else {
+            model.catalogueUnavailable()
             return
         }
         let stored: StoredThemes
         do {
-            if let added {
-                try await store.choose(added)
-            }
             stored = try await store.contents()
         } catch {
             Log.ui.error("the themes could not be read: \(cases: error)")
-            stored = .none
+            if catalogueRead == read, self.store === store {
+                model.catalogueUnavailable()
+            }
+            return
         }
+        guard catalogueRead == read, self.store === store else { return }
         let listings = stored.themes.compactMap { row -> ThemeListing? in
             guard let theme = ThemeFile.read(Array(row.file.utf8)).theme else {
                 Log.ui.error("a stored theme no longer reads; it is not listed")

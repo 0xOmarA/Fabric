@@ -1,6 +1,7 @@
 package import AppKit
 package import AVKit
 package import FabricCallMedia
+internal import FabricComponents
 internal import FabricCore
 internal import os
 
@@ -29,15 +30,10 @@ package final class AVMediaViewerController: NSWindowController, NSWindowDelegat
         self.file = file
         self.onClose = onClose
         player = AVPlayer(url: url)
-        playerView = AVPlayerView(frame: NSRect(x: 0, y: 0, width: 640, height: 400))
+        playerView = AVPlayerView(frame: NativeMediaPreviewWindow.Kind.playback.frame)
         playerView.player = player
         playerView.controlsStyle = .inline
-        let window = NSWindow(
-            contentRect: playerView.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered,
-            defer: true)
-        window.title = file.title
-        window.contentView = playerView
-        window.isReleasedWhenClosed = false
+        let window = NativeMediaPreviewWindow(.playback, title: file.title, content: playerView)
         super.init(window: window)
         window.delegate = self
     }

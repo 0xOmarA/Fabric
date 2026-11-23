@@ -246,7 +246,10 @@ struct SettingsPaneRowsTests {
         // Assert
         #expect(failed == .failed)
         #expect(failed.overview == nil)
-        #expect(kept == .read(overview))
+        #expect(kept == .retained(overview))
+        #expect(kept.overview == overview)
+        #expect(kept.warning == PrivacyCopy.encryptionRetained)
+        #expect(EncryptionRead(.loaded(overview)).warning == nil)
         #expect(loading == .loading)
         #expect(none == .loading)
     }

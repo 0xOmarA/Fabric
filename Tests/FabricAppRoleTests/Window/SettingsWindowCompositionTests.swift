@@ -333,6 +333,64 @@ struct SettingsWindowCompositionTests {
         #expect(shown == AgentRequestFixture.secondCode)
     }
 
+    /// Choosing an app clears the old page and its cursor immediately, so Show More cannot overtake the new first page.
+    @Test func activityPagingWaitsForTheSelectedAppsFirstPage() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.agents(request: nil))
+        let panes = try #require(open.window.settings?.panes)
+        let agents = panes.agents
+        let held = HeldFirstPass()
+        let apps = [AgentActivityApp(id: "first", name: "First App"), AgentActivityApp(id: "second", name: "Second App")]
+        var reads: [AgentActivityRequest] = []
+        panes.activityPage = { request, _ in
+            reads.append(request)
+            if request.filter == "second", request.before == .max { await held.pass() }
+            let id: Int64 = request.filter == "first" ? 42 : request.before == .max ? 25 : 9
+            let entry = AgentActivityEntry(
+                id: id, at: nil, app: request.filter ?? "All Apps", account: AgentActivityCopy.noAccount,
+                action: "List accounts", conversation: AgentActivityCopy.noConversation, result: "Done")
+            return AgentActivityPage(entries: [entry], more: request.before == .max, apps: apps)
+        }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        agents.perform(.showActivity("first"))
+        await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [42] }
+
+        // Act
+        agents.perform(.filterActivity("second"))
+        await open.scene.settle { held.gate.waiting == 1 }
+        agents.perform(.moreActivity)
+        let whileHeld = agents.facts.activity
+        let requestedWhileHeld = reads
+        held.gate.release()
+        await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [25] }
+        agents.perform(.moreActivity)
+        await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [25, 9] }
+        let afterPaging = agents.facts.activity
+        await open.close()
+
+        // Assert
+        #expect(whileHeld?.filter == "second" && whileHeld?.rows == .reading)
+        #expect(whileHeld?.cursorForMore == nil)
+        #expect(requestedWhileHeld == [.init(filter: "first", before: .max), .init(filter: "second", before: .max)])
+        #expect(reads.last == .init(filter: "second", before: 25))
+        #expect(afterPaging?.entries.map(\.app) == ["second", "second"])
+    }
+
+    /// A cache measurement already in progress stops being current as soon as a new measurement starts.
+    @Test func mediaMeasurementRejectsEarlierOutstandingReads() {
+        // Arrange
+        var reads = ReadOrder()
+
+        // Act
+        let old = reads.begin()
+        let new = reads.begin()
+
+        // Assert
+        #expect(!reads.isLatest(old))
+        #expect(reads.isLatest(new))
+    }
+
     /// Escape during an in-flight Allow: Don't Allow given while Allow is being written is ignored, so the client is
     /// approved with its grant and the card says it can read, never "Not allowed".
     @Test func escapeDuringAllowNeverTurnsTheApprovalIntoARefusal() async throws {
@@ -350,13 +408,17 @@ struct SettingsWindowCompositionTests {
 
         // Act
         agents.perform(.allow(AgentRequestFixture.code, choice))
+        let pending = agents.facts
         agents.perform(.deny(AgentRequestFixture.code))
         await open.scene.settle { agents.facts.approval == nil && agents.facts.pendingRequests == 0 }
         let rows = agents.facts.apps
         let snapshot = try await open.scene.settled(throwing: { try await AgentAccessRegistry.open(process.system.paths, profile: .app).snapshot() })
+        let settled = agents.facts
         await open.close()
 
         // Assert
+        #expect(pending.approvalSaving && pending.submittedApproval == choice)
+        #expect(!settled.approvalSaving && settled.submittedApproval == nil)
         #expect(snapshot.clients.map(\.decision) == [.approved])
         #expect(snapshot.grants.count == 1)
         #expect(rows.withoutDetails == .listed([AgentAppRow(id: AgentRequestFixture.identity.key.hex, name: "Claude Code", status: AgentsCopy.canRead)]))

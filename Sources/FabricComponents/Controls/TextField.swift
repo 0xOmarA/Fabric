@@ -34,6 +34,21 @@ package final class TextFieldEditor: NSObject, NSTextFieldDelegate {
         super.init()
     }
 
+    /// Supplies the existing editor font and roles while leaving its visible plate to the field chrome.
+    package func configureChrome(
+        for field: NSTextField, font: NSFont, ink: NSColor, placeholder: (text: String, ink: NSColor)? = nil
+    ) {
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = font
+        field.textColor = ink
+        if let placeholder {
+            field.placeholderAttributedString = NSAttributedString(
+                string: placeholder.text, attributes: [.font: font, .foregroundColor: placeholder.ink])
+        }
+    }
+
     /// Names the active field and installs its edit, confirm, and focus routes. Leaving the field sends no submit.
     package func install(on field: NSTextField, label: String, value: String, sendsCommands: Bool) {
         field.delegate = self

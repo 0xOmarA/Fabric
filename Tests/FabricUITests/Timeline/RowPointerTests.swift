@@ -1,8 +1,10 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -58,7 +60,7 @@ struct RowPointerTests {
         let store = try await ListsStore.make()
         try await store.join(room, name: "Pointer", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync(events())
-        let window = TimelineWindow(store: store)
+        let window = TimelineWindow(store: store, manualMotion: true)
         window.timeline.view.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         let model = await window.show(room)
         await window.run { model.backward == .idle && window.scheduler.state == .paused && HoverBarCells.sendPermission(window.timeline.rowContext) == .allowed }
@@ -121,8 +123,9 @@ struct RowPointerTests {
 
     /// The pointer walks from Alice's first message onto its continuation, along the continuation, then out of the
     /// window: at each place only the row under the pointer is lit, the continuation shows its gutter time only while
-    /// hovered, nothing is lit after the pointer left, no row was laid out, and each crossing between rows redraws two
+    /// hovered, nothing is lit after the hover bar's linger ends, no row was laid out, and each crossing between rows redraws two
     /// looks (the row left and the row entered) while a move inside a row redraws none.
+    /// Out of the window the hover bar lingers (`hoverBarLinger`) before the row lets its look go.
     @Test(arguments: PointerPath.Order.allCases)
     func onlyTheRowUnderThePointerIsLitAndAMoveLaysNothingOut(order: PointerPath.Order) async throws {
         // Arrange
@@ -137,14 +140,18 @@ struct RowPointerTests {
         let gutter = { more.drawnLines.contains { $0.style == .gutterTime } }
         pointer.move(to: inFirst)
         let layoutsBefore = Self.layouts(in: window)
+        let lookChanges = { window.rowViews().values.reduce(0) { $0 + $1.hoverLookChanges } }
 
         // Act
         var seen: [String] = ["first: \(Self.lit(in: window)), gutter \(gutter())"]
         var looks: [Int] = []
         for (name, point) in [("more", inMore), ("along more", alongMore), ("outside", NSPoint(x: -40, y: inMore.y))] {
-            HoverWork.reset()
+            let before = lookChanges()
             pointer.move(to: point)
-            looks.append(HoverWork.lookChanges)
+            if name == "outside" {
+                await window.endLinger { Self.lit(in: window).isEmpty }
+            }
+            looks.append(lookChanges() - before)
             seen.append("\(name): \(Self.lit(in: window)), gutter \(gutter())")
         }
         let laidOut = Self.layouts(in: window) - layoutsBefore
@@ -277,7 +284,9 @@ struct RowPointerTests {
         let card = Self.middle(of: try #require(file.openTargetFrame, "no card target"), in: file)
 
         // Act
-        let shapes = [picture.mediaBox.click.shape(at: box), picture.openTarget.click.shape(at: name), file.openTarget.click.shape(at: card)]
+        let shapes = [
+            picture.mediaBox.click.shape(at: box), picture.openTargetClick.shape(at: name), file.openTargetClick.shape(at: card),
+        ]
         try Self.click(at: box, releasedAt: NSPoint(x: box.x, y: box.y + 300), in: window)
         let afterDraggedOff = window.actions.performed.count
         try Self.click(at: box, in: window)

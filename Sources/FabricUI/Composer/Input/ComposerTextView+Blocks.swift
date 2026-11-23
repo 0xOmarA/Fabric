@@ -1,4 +1,5 @@
 internal import AppKit
+package import FabricComponents
 internal import FabricRichText
 internal import FabricStrings
 
@@ -86,7 +87,7 @@ extension ComposerTextView {
                 continue
             }
             if let list = line.list {
-                text.addAttribute(NSAttributedString.Key("AXListItemPrefix"), value: NSAttributedString(string: list.marker + " "), range: local)
+                text.addAttribute(NSAttributedString.Key("AXListItemPrefix"), value: ComposerNativeEditor.accessibilityListPrefix(list.marker), range: local)
                 text.addAttribute(NSAttributedString.Key("AXListItemIndex"), value: NSNumber(value: list.position), range: local)
                 text.addAttribute(NSAttributedString.Key("AXListItemLevel"), value: NSNumber(value: list.depth + 1), range: local)
             } else if case .quote = line.paragraph?.block {

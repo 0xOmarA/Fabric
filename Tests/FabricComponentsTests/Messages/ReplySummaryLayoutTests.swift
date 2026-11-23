@@ -50,6 +50,51 @@ struct ReplySummaryLayoutTests {
 /// Offscreen cases for the shipped summary face.
 @MainActor
 struct ReplySummaryGalleryTests {
+    /// The narrow bar elides the time on hover and holds an eight-point gap before the cue in either direction.
+    @Test(arguments: [ComponentGalleryAppearance.light, .dark], [false, true])
+    func theTimeKeepsItsLaneWhenViewThreadAppears(appearance: ComponentGalleryAppearance, rightToLeft: Bool) throws {
+        // Arrange
+        let canvas = CGSize(width: 320, height: 64)
+        let bounds = CGRect(x: 0, y: 0, width: 300, height: 28)
+        let type = NSFont.systemFont(ofSize: 13)
+        let picture = NSImage(systemSymbolName: rightToLeft ? "chevron.left" : "chevron.right", accessibilityDescription: nil)
+        let icon = picture?.withSymbolConfiguration(.init(paletteColors: [appearance == .dark ? .white : .black]))
+        let ink = ReplySummaryInk(
+            labels: ("3 replies", "Last reply Wednesday at 12:48 PM", "View thread"), type: (type, type, type),
+            countColour: .linkColor, secondary: .labelColor, chevron: icon, edge: .separatorColor,
+            background: .controlBackgroundColor, dot: .systemBlue, rightToLeft: rightToLeft)
+        let geometry = ReplySummaryLayout(
+            bounds: bounds, variant: .bar, faceCount: 0, countSize: ink.count.size(), lastSize: ink.last.size(),
+            cueSize: ink.cue.size(), chevronSize: CGSize(width: 10, height: 10),
+            rightToLeft: rightToLeft, metrics: ReplySummaryLayoutTests.metrics)
+
+        // Act
+        let rest = try #require(geometry.lastReply)
+        let time = try #require(geometry.lastReplyOnHover)
+        let cue = try #require(geometry.cue)
+        let stem = "reply-lanes-\(appearance)-\(rightToLeft)"
+        for hovered in [false, true] {
+            let rendered = try #require(ComponentGallery.bitmap(size: canvas, appearance: appearance) { _ in
+                let frame = CGRect(origin: .zero, size: canvas)
+                let host = NSView(frame: frame)
+                host.addSubview(MessageGalleryPictures.panel(frame))
+                let view = ReplySummaryView(ink: { _ in ink }, pixel: { _ in 0.5 })
+                view.frame = bounds.offsetBy(dx: 10, dy: 18)
+                view.show(geometry)
+                view.hovered = hovered
+                host.addSubview(view)
+                return host
+            })
+            try MessageGalleryPictures.save(rendered, as: stem + (hovered ? "-hover" : "-rest"))
+        }
+
+        // Assert
+        #expect(time.width < rest.width)
+        #expect(!time.intersects(geometry.count) && !time.intersects(cue))
+        #expect(abs((rightToLeft ? time.minX - cue.maxX : cue.minX - time.maxX) - 8) < 0.01)
+        #expect(geometry.chevron != nil && geometry.hover != nil)
+    }
+
     /// All applicable variants of reply summary ink.
     @Test(arguments: ComponentGalleryAppearance.allCases, ReplySummarySample.allCases)
     func theSelectedVariantUsesItsMeasuredInk(appearance: ComponentGalleryAppearance, state: ReplySummarySample) throws {
@@ -98,18 +143,16 @@ enum ReplySummarySample: CaseIterable, Sendable {
     /// Creates the production view with a measured fixture in the current appearance.
     @MainActor
     func view(size: CGSize) -> ReplySummaryView {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor]
-        let count = NSAttributedString(string: "3 replies", attributes: attributes)
-        let last = NSAttributedString(string: "Yesterday", attributes: attributes)
-        let cue = NSAttributedString(string: "View thread", attributes: attributes)
+        let type = NSFont.systemFont(ofSize: 13)
+        let ink = ReplySummaryInk(
+            labels: ("3 replies", "Yesterday", "View thread"), type: (type, type, type), countColour: .labelColor,
+            secondary: .labelColor, chevron: nil, edge: .labelColor, background: .windowBackgroundColor,
+            dot: self == .mention ? .systemRed : .systemBlue)
         let geometry = ReplySummaryLayout(
             bounds: CGRect(origin: .zero, size: size), variant: self == .divider ? .divider : .bar,
-            faceCount: 0, countSize: count.size(), lastSize: last.size(), cueSize: cue.size(),
+            faceCount: 0, countSize: ink.count.size(), lastSize: ink.last.size(), cueSize: ink.cue.size(),
             unread: self == .unread || self == .mention, metrics: ReplySummaryLayoutTests.metrics)
-        let view = ReplySummaryView(ink: { _ in
-            ReplySummaryInk(count: count, last: last, cue: cue, chevron: nil, edge: .labelColor,
-                            background: .windowBackgroundColor, dot: self == .mention ? .systemRed : .systemBlue)
-        }, pixel: { _ in 1 })
+        let view = ReplySummaryView(ink: { _ in ink }, pixel: { _ in 1 })
         view.hovered = self == .hovered
         view.show(geometry)
         return view

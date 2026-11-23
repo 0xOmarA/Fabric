@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricAPI
 import FabricCore
 import FabricPresentation
@@ -290,19 +291,21 @@ struct SetupPagesTests {
         view.layoutSubtreeIfNeeded()
         let box = try #require(view.box(of: .password)).boxFrame
         let sentence = try #require(refused.notice?.sentence)
-        let label = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupLabel }.first { $0.stringValue == sentence })
+        let (label, triangle) = try Self.warning(in: view.column, sentence: sentence)
+        let notice = try #require(view.column.subviews.compactMap { $0 as? InlineNoticeView }.first { $0.sentence === label })
+        let labelFrame = view.column.convert(label.frame, from: notice)
         let font = try #require(Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
         let ink = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]
         var lightInk: CGColor?
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { lightInk = ink?.cgColor }
-        let glyph = try #require(view.column.subviews.lazy.compactMap { $0 as? NSImageView }.first { $0.frame.minY >= box.maxY && $0.frame.maxY <= label.frame.maxY })
+        let glyph = view.column.convert(triangle.frame, from: notice)
 
         // Assert
         #expect(font.pointSize == 13 && font.familyName == "Lato", "\(font)")
         #expect(Self.near(Self.hex(lightInk), 0xB02B46), "\(String(describing: ink))")
-        #expect(abs(label.frame.minX + label.textInset - (box.minX + 17)) <= 0.5, "the sentence starts \(label.frame.minX + label.textInset - box.minX) pt in")
-        #expect(abs(glyph.frame.minX - (box.minX + 1.5)) <= 0.5, "\(glyph.frame) beside \(box)")
-        #expect(glyph.frame.maxX <= box.minX + 16, "\(glyph.frame) beside \(box)")
+        #expect(abs(labelFrame.minX + label.textInset - (box.minX + 17)) <= 0.5, "the sentence starts \(labelFrame.minX + label.textInset - box.minX) pt in")
+        #expect(abs(glyph.minX - (box.minX + 1.5)) <= 0.5, "\(glyph) beside \(box)")
+        #expect(glyph.maxX <= box.minX + 16, "\(glyph) beside \(box)")
         window.close()
     }
 
@@ -690,6 +693,13 @@ struct SetupPagesTests {
         view.subviews.flatMap { child in [child] + (child is NSControl ? [] : descendants(of: child)) }
     }
 
+    /// The warning sentence and its triangle in the setup column: the shared inline notice (`InlineNoticeView`) that
+    /// carries `sentence`. Both lie in the notice's coordinates.
+    static func warning(in column: NSView, sentence: String) throws -> (SetupLabel, NSImageView) {
+        let notice = try #require(column.subviews.compactMap { $0 as? InlineNoticeView }.first { $0.sentence.stringValue == sentence })
+        return (try #require(notice.sentence as? SetupLabel), notice.glyph)
+    }
+
     /// VoiceOver reads each field's placeholder and the region pop-up's "Country or Region" (3.22.2): no field or pop-up
     /// of the method page, step 1, Create Account or the reset is unlabelled.
     @Test func fieldsAndTheRegionPopUpReadTheirLabels() throws {
@@ -800,5 +810,23 @@ struct SetupPagesTests {
         #expect(untrusted == .weather(SetupCopy.resetUntrustedServer("example.org"), []))
         #expect(noCountry == .weather(AuthCopy.notice(.phoneRegionNeeded), []))
         #expect(emptyCode == .refusal(AuthCopy.validationCodeProblem(.empty)))
+    }
+
+    /// A text-message link presents one Continue and no typed code or unavailable resend.
+    @Test func linkOnlyPhoneResetExplainsTheLinkAndOffersNoResend() throws {
+        // Arrange
+        let server = SetupServer(name: "example.org")
+        let number = try PhoneNumber(country: "GB", number: "07700900123")
+        let session = PasswordResetSession(
+            contact: .phone(number), validation: ThreePidValidation(sid: "s", clientSecret: "c", submitURL: nil), hosts: AuthFixtures.hosts,
+            interactiveSession: nil)
+
+        // Act
+        let page = SetupResetPages.page(.followingLink(session, nil), media: .phone, server: server, context: Self.named, mismatch: false)
+
+        // Assert
+        #expect(page.title == SetupCopy.checkMessagesTitle)
+        #expect(page.body == .text(SetupCopy.runs(SetupCopy.sentText(server.name, to: number.number), emphasising: number.number)))
+        #expect(page.parts.isEmpty && page.footer.trailing?.action == .submitResetCode)
     }
 }

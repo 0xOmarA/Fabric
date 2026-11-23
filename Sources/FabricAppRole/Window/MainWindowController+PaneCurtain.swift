@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricPlatform
 internal import FabricPresentation
@@ -13,29 +14,22 @@ final class PaneCurtain {
     /// The conversation whose header and rows lift it.
     var room: RoomId
     /// The picture, over the conversation pane.
-    let view: NSView
+    let view: ConversationTransitionCover
     /// The bound past which it goes whatever is read (`MainWindowController.paneCurtainBound`).
     let bound: ModelTask
 
     /// A curtain waiting for `room`.
-    init(room: RoomId, view: NSView, bound: ModelTask) {
+    init(room: RoomId, view: ConversationTransitionCover, bound: ModelTask) {
         self.room = room
         self.view = view
         self.bound = bound
     }
 }
 
-/// The curtain's picture, which no click or pointer reaches: the pane under it takes them as it would. While the
-/// in-app driver records drawn rows, it holds the rows of the pane as they were drawn when it was taken, which the driver
-/// reads in place of the views under it, as the screen shows them (row B41).
-final class PaneCurtainView: NSImageView, SuiteRowsPicture {
-    /// The rows the picture shows, read when it was taken while a recording ran; none otherwise.
+/// The cover carries the previous room's recorded rows while its picture is in the window (B41).
+final class PaneCurtainView: ConversationTransitionCover, SuiteRowsPicture {
+    /// Rows read when the image was taken, if the recorder was active.
     var pictured: [[String: Any]] = []
-
-    /// No point of the picture is hit: clicks and the pointer go to the pane under it.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
 }
 
 extension MainWindowController {
@@ -61,15 +55,15 @@ extension MainWindowController {
         pane.cacheDisplay(in: pane.bounds, to: picture)
         let image = NSImage(size: pane.bounds.size)
         image.addRepresentation(picture)
-        let view = PaneCurtainView(frame: pane.bounds)
+        let appearance = DesignAppearance(pane.effectiveAppearance, contrast: shell.options.options.contrast)
+        let backing = FabricColor.resolved(.cardBackground, in: appearance).color
+        let view = PaneCurtainView(frame: pane.bounds, backing: backing)
         if SuiteRows.isRecording, let window {
             view.pictured = SuiteRows.rows(under: pane, in: window)
         }
         view.image = image
-        view.imageScaling = .scaleAxesIndependently
-        view.autoresizingMask = [.width, .height]
-        view.hideFromVoiceOver()
-        pane.addSubview(view, positioned: .above, relativeTo: nil)
+        view.cover(pane, in: window)
+        (window as? ShellWindow)?.conversationCover = view
         let clock = OpenedClock.continuous(of: parts.time)
         let bound = tasks.spawnCancellable { [weak self] in
             do throws(CancellationError) {
@@ -100,7 +94,8 @@ extension MainWindowController {
         }
         paneCurtain = nil
         curtain.bound.cancel()
-        curtain.view.removeFromSuperview()
+        (window as? ShellWindow)?.conversationCover = nil
+        curtain.view.lift()
     }
 
     /// Whether the picture of the conversation shown before covers the pane now (tests).

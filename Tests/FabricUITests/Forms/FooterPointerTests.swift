@@ -22,6 +22,10 @@ struct FooterPointerTests {
     static let loginItems = HealthLine.of(.delivery(.loginItemNeedsApproval), wording: wording)
     /// The one dismissible line.
     static let unverified = HealthLine.of(.thisMacUnverified, wording: wording)
+    /// A dismissible line the footer may fold, so it keeps its rank below the login item's (the unverified Mac's line is
+    /// pinned first since the foot's order of 23 November).
+    static let dismissibleReminder = HealthLine(
+        glyph: .attention, text: unverified.text, button: unverified.button, dismissal: unverified.dismissal)
 
     /// Two lines, the second dismissible: its ✕ is drawn only while the pointer is over its row, never over the other
     /// row and never after the pointer leaves; the ✕'s plate lights only under the pointer; each link and the ✕ show the
@@ -29,7 +33,7 @@ struct FooterPointerTests {
     @Test(arguments: PointerPath.Order.allCases)
     func theCloseMarkShowsOnlyOnTheRowUnderThePointer(order: PointerPath.Order) throws {
         // Arrange
-        let bench = try FooterBench(lines: [Self.loginItems, Self.unverified], order: order)
+        let bench = try FooterBench(lines: [Self.loginItems, Self.dismissibleReminder], order: order)
         let first = try #require(bench.footer.rows.first)
         let second = try #require(bench.footer.rows.last)
         let close = try #require(second.dismissButton)
@@ -43,7 +47,7 @@ struct FooterPointerTests {
         bench.move(to: bench.point(in: close))
         let overClose = (second.showsDismiss, try bench.plate(of: close))
         let hands = [first.button, second.button, close].map { control in control.map { bench.shape(of: $0) } }
-        let arrowOnSentence = (second.button as? HealthLineLink)?.pointerHand.shape(at: bench.point(in: second.label))
+        let arrowOnSentence = (second.button as? ContentLinkButton)?.pointerHand.shape(at: bench.point(in: second.label))
         bench.move(to: bench.point(in: first.button ?? first))
         let backOnFirst = (second.showsDismiss, try bench.plate(of: close))
         bench.move(to: bench.outside)
@@ -105,6 +109,76 @@ struct FooterPointerTests {
         #expect(Self.loginItems.dismissal == nil && Self.unverified.dismissal == .thisMacUnverified)
     }
 
+    /// In a short list pane two notices no longer take the list's room: the first shows and the second becomes "1 more…";
+    /// in a tall one both show whole, and the limit follows the pane back (Rows' report for feedback, STATES.md).
+    @Test func aShortListShowsOneNoticeAndTheRestAsMore() throws {
+        // Arrange
+        let bench = try FooterBench(lines: [Self.loginItems, HealthLine.of(.offline, wording: Self.wording)], order: .exitsFirst)
+        let whole = bench.footer.rows.map { $0.line != nil }
+
+        // Act
+        bench.footer.rowLimit = HealthLinesView.rowLimit(forListHeight: 700)
+        let short = (bench.footer.rows.map { $0.line != nil }, bench.footer.rows.last?.button?.title)
+        bench.footer.rowLimit = HealthLinesView.rowLimit(forListHeight: 900)
+        let tall = bench.footer.rows.map { $0.line != nil }
+        bench.close()
+
+        // Assert
+        #expect(whole == [true, true])
+        #expect(short.0 == [true, false] && short.1 == "1 more…")
+        #expect(tall == [true, true])
+    }
+
+    /// The foot's order (DECISIONS, feedback 07:55): this Mac unverified and a running sync's share are never folded and
+    /// come first in that order at any limit; the reminders take the rows left and fold into "N more…"; with nothing
+    /// pinned the first reminder shows above "N more…". Fails if a pinned line folds or a reminder outranks it.
+    @Test func theFootNeverFoldsWhatNeedsYouNowOrARunningSync() {
+        // Arrange
+        let sync = HealthLine(glyph: .syncing, text: "Syncing history, 42%", progress: 0.42, pinned: true)
+        let reminders = [HealthLine.of(.recoveryNotSetUp, wording: Self.wording), Self.loginItems]
+
+        // Act
+        let all = HealthLine.footerRows(reminders + [Self.unverified, sync], limit: 2)
+        let shortPane = HealthLine.footerRows(reminders + [sync], limit: 1)
+        let syncAndOne = HealthLine.footerRows([reminders[0], sync], limit: 2)
+        let remindersOnly = HealthLine.footerRows(reminders + [HealthLine.of(.offline, wording: Self.wording)], limit: 2)
+        let fits = HealthLine.footerRows(reminders, limit: 2)
+
+        // Assert
+        #expect(Self.unverified.pinned && !reminders.contains { $0.pinned })
+        #expect(all.shown == [Self.unverified, sync] && all.folded == 2)
+        #expect(shortPane.shown == [sync] && shortPane.folded == 2)
+        #expect(syncAndOne.shown == [sync, reminders[0]] && syncAndOne.folded == 0)
+        #expect(remindersOnly.shown == [reminders[0]] && remindersOnly.folded == 2)
+        #expect(fits.shown == reminders && fits.folded == 0)
+    }
+
+    /// In a 760 × 480 window's foot (A128) a running sync with the recovery reminder shows the sync's share and "1 more…",
+    /// never the two notices; the unverified Mac's reminder (A129) draws its whole sentence, past the two lines a
+    /// reminder keeps, and is never behind "N more…". Fails if the share folds or the reminder's second half is cut.
+    @Test func theShortFootKeepsTheShareAndTheWholeUnverifiedSentence() throws {
+        // Arrange
+        let sync = HealthLine(glyph: .syncing, text: "Syncing history, 82%", button: ("Open Settings…", .fix(.showSettings(.sync))), progress: 0.82, pinned: true)
+        let recovery = HealthLine.of(.recoveryNotSetUp, wording: Self.wording)
+        let bench = try FooterBench(lines: [recovery, sync], order: .exitsFirst)
+        let cut = HealthLine(glyph: .attention, text: Self.unverified.text, button: Self.unverified.button, dismissal: Self.unverified.dismissal)
+        let width: CGFloat = 220
+
+        // Act
+        bench.footer.rowLimit = HealthLinesView.rowLimit(forListHeight: 420)
+        let short = bench.footer.rows.map { $0.line?.text ?? $0.button?.title ?? "" }
+        bench.footer.show([recovery, Self.unverified])
+        let withUnverified = bench.footer.rows.map { $0.line?.text ?? $0.button?.title ?? "" }
+        let whole = HealthLineRowView(line: Self.unverified, palette: .listPane) { _ in }.rowHeight(forWidth: width)
+        let twoLines = HealthLineRowView(line: cut, palette: .listPane) { _ in }.rowHeight(forWidth: width)
+        bench.close()
+
+        // Assert
+        #expect(short == ["Syncing history, 82%", "1 more…"])
+        #expect(withUnverified == [Self.unverified.text, "1 more…"])
+        #expect(whole > twoLines, "whole \(whole), two lines \(twoLines)")
+    }
+
     /// With three lines the second row is "N more…": its plain button lights the pane's hover plate only while the
     /// pointer is over it, shows the hand, takes the first click, and the first row's link stays as it was.
     @Test func moreLightsItsPlateUnderThePointer() throws {
@@ -124,7 +198,8 @@ struct FooterPointerTests {
         let after = try bench.plate(of: more)
         let hovered = bench.plateColour(.hovered, for: more)
         let appearance = DesignAppearance(more.effectiveAppearance)
-        let pressed = HealthPlateButton.plate(on: .listPane, in: .pressed, appearance: appearance)
+        let hoverInk = HealthPlateButton.hoverInk(on: .listPane, in: appearance)
+        let pressed = StatusPlateButton.plate(for: .pressed, hover: hoverInk)
         let firstClick = more.acceptsFirstMouse(for: nil)
         bench.close()
 
@@ -133,8 +208,46 @@ struct FooterPointerTests {
         #expect(FooterBench.same(overMore, hovered) && hovered != nil, "\(String(describing: overMore)) against \(String(describing: hovered))")
         #expect(after == nil)
         #expect(hand == .pointingHand)
-        #expect(pressed.alphaComponent > HealthPlateButton.plate(on: .listPane, in: .hovered, appearance: appearance).alphaComponent)
+        #expect(pressed.alphaComponent > StatusPlateButton.plate(for: .hovered, hover: hoverInk).alphaComponent)
         #expect(firstClick)
+    }
+
+    /// A progress update keeps the detail and its focused button mounted until the disclosure leaves.
+    @Test func migrationProgressKeepsTheOpenDetailsAndTheirAnchor() throws {
+        // Arrange
+        let prefix = [Self.loginItems, HealthLine.offline]
+        let bench = try FooterBench(lines: prefix + [.migration(fraction: 0.421)], order: .exitsFirst)
+        defer { bench.close() }
+        let more = try #require(bench.footer.rows.last)
+        more.button?.performClick(nil)
+        let surface = try #require(bench.footer.detail)
+        let popover = try #require(surface.content as? HealthLinesPopoverController)
+        let row = try #require(popover.rows.last)
+        let firstResponder = bench.window.firstResponder
+
+        // Act
+        bench.footer.show(prefix + [.migration(fraction: 0.422)])
+        bench.layout()
+        let beforeWordChange = row.label.stringValue
+        let stayed = bench.footer.detail === surface && bench.window.firstResponder === firstResponder && bench.footer.rows.last === more
+        bench.footer.show(prefix + [.migration(fraction: 0.439), Self.unverified])
+        bench.layout()
+        surface.layoutSubtreeIfNeeded()
+        let afterWordChange = row.label.stringValue
+        let drew = row.barFillWidth
+        let track = row.barTrackWidth
+        let retainedProgress = popover.rows.dropFirst(prefix.count).first === row
+        let roundedHeight = surface.card.frame.height
+        let desiredHeight = popover.rows.map(\.frame.height).reduce(12, +)
+        let disclosure = more.button?.title
+        bench.footer.show([.offline])
+
+        // Assert
+        #expect(stayed && retainedProgress)
+        #expect(beforeWordChange == "Updating your messages… 42%" && afterWordChange == "Updating your messages… 43%")
+        #expect(drew == track.map { ($0 * 0.439).rounded() })
+        #expect(roundedHeight == desiredHeight && disclosure == "3 more…")
+        #expect(surface.isClosed && bench.footer.detail == nil)
     }
 
     /// The foot banner's link in the shell's foot slot: in light it is underlined only while the pointer is over it, in
@@ -181,7 +294,7 @@ struct FooterPointerTests {
         capsule.setFrameOrigin(CGPoint(x: 40, y: 30))
         window.contentView?.addSubview(capsule)
         capsule.layoutSubtreeIfNeeded()
-        let button = capsule.button
+        let button = try #require(capsule.button as? UnreadMentionsCapsuleButton)
 
         // Act
         let mask = try Self.mask(of: button)
@@ -243,7 +356,7 @@ final class FooterBench {
     init(lines: [HealthLine], order: PointerPath.Order, appearance: NSAppearance.Name = .aqua) throws {
         (shell, window) = FieldCoverTests.shell()
         window.appearance = NSAppearance(named: appearance)
-        shell.split.listItem.addBottomAlignedAccessoryViewController(HealthLinesViewController(footer: footer))
+        shell.split.listItem.addBottomAlignedAccessoryViewController(StatusLineAccessoryController(footer: footer, initialWidth: MainSplitViewController.listWidth))
         footer.show(lines)
         pointer = PointerPath(window: window, order: order)
         layout()
@@ -274,7 +387,7 @@ final class FooterBench {
     func shape(of control: NSControl) -> PointerShape? {
         let point = point(in: control)
         switch control {
-        case let link as HealthLineLink: return link.pointerHand.shape(at: point)
+        case let button as HealthPlateButton: return button.pointerHand.shape(at: point)
         case let button as KeyStopButton: return button.pointerHand.shape(at: point)
         case let button as ContentButton: return button.pointerHand.shape(at: point)
         default: return nil
@@ -290,8 +403,9 @@ final class FooterBench {
     }
 
     /// The list pane's plate in `state`, as `button`'s appearance resolves it.
-    func plateColour(_ state: ContentButtonState, for button: NSView) -> NSColor? {
-        let colour = HealthPlateButton.plate(on: .listPane, in: state, appearance: DesignAppearance(button.effectiveAppearance))
+    func plateColour(_ state: ButtonFaceState, for button: NSView) -> NSColor? {
+        let ink = HealthPlateButton.hoverInk(on: .listPane, in: DesignAppearance(button.effectiveAppearance))
+        let colour = StatusPlateButton.plate(for: state, hover: ink)
         return NSColor(cgColor: colour.cgColor)
     }
 

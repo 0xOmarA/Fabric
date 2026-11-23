@@ -1,6 +1,6 @@
 package import FabricAPI
 package import FabricAccount
-internal import FabricPresentation
+package import FabricPresentation
 internal import Foundation
 
 /// Where an interactive-authentication stage is drawn (DESIGN 3.22.10, 3.22.12): a page of the sign-in window during
@@ -47,9 +47,9 @@ nonisolated package enum SetupStagePages {
     /// The page of `request` with `accepted` ticked on a terms stage; `busy` while the answer is on its way, which draws
     /// the page's primary with Slack's spinner.
     package static func page(
-        _ request: UIAStageRequest, accepted: Set<String>, busy: Bool, form: SetupStageForm, problem: SetupStageProblem?, context: SetupContext
+        _ request: UIAStageRequest, accepted: Set<String>, busy: Bool, form: SetupStageForm, problem: SetupStageProblem?, context: SetupContext, flow: StageFlow? = nil
     ) -> SetupPage {
-        let stage = content(of: request, accepted: accepted, busy: busy, form: form, problem: problem, context: context)
+        let stage = content(of: request, accepted: accepted, busy: busy, form: form, problem: problem, context: context, flow: flow)
         var parts = stage.parts
         if busy {
             parts.append(.notice(.status(SetupCopy.checkingCode)))
@@ -101,14 +101,19 @@ nonisolated package enum SetupStagePages {
 
     /// The title, body, parts and primary of `request`'s stage.
     private static func content(
-        of request: UIAStageRequest, accepted: Set<String>, busy: Bool, form: SetupStageForm, problem: SetupStageProblem?, context: SetupContext
+        of request: UIAStageRequest, accepted: Set<String>, busy: Bool, form: SetupStageForm, problem: SetupStageProblem?, context: SetupContext, flow: StageFlow?
     ) -> Stage {
         let continues = SetupFooterButton(SetupCopy.continueButton, action: .submitStage)
-        let sentence = AuthCopy.stage(request, form: form)
+        let sentence = AuthCopy.stage(request, form: form, flow: flow)
         switch request.step {
-        case .collectPassword:
+        case .collectPassword(let identifier):
+            let body: SetupBody = if flow == .deactivateAccount, case .user(let account) = identifier {
+                .accountDetails(SetupCopy.runs(sentence, emphasising: account))
+            } else {
+                .plain(sentence)
+            }
             var stage = Stage(
-                title: SetupCopy.confirmPasswordTitle, body: .plain(sentence),
+                title: SetupCopy.confirmPasswordTitle, body: body,
                 parts: [.field(SetupField(.password, placeholder: SetupCopy.passwordPlaceholder, kind: .secure))], primary: continues)
             stage.shakes = typedRefusal(request, into: &stage.parts, unfilled: problem, field: .password, refusal: SetupCopy.passwordRefusal)
             return stage

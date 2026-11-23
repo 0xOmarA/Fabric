@@ -22,36 +22,10 @@ internal import os
 /// (`openPolicyServerSheet`); Remove asks before clearing it. Changes go through
 /// `settle`, which says a refusal or failure and reads the cards again; handlers hold the window, tab and session weakly.
 extension MainWindowController {
-    /// The room's ACL and policy server, read for the cards.
-    nonisolated static func moderationReading(of room: RoomId, admin: RoomSettingsAdmin, capabilities: AccountCapabilities?) async -> ModerationCardsReading {
-        let acl = await admin.serverACL(of: room)
-        let policy: PolicyServerSetting =
-            if let capabilities {
-                await admin.policyServer(of: room, capabilities: capabilities)
-            } else {
-                .notSupported
-            }
-        return ModerationCardsReading(acl: acl, policy: policy)
-    }
-
-    /// The Blocked Servers card and, where the server offers it, the Policy Server card.
-    func moderationCards(
-        _ reading: ModerationCardsReading, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
-    ) -> [NSView] {
-        var cards: [NSView] = []
-        if let acl = aclCard(reading.acl, actions: actions, tab: tab, room: room, session: session) {
-            cards.append(acl)
-        }
-        if let policy = policyCard(reading.policy, actions: actions, tab: tab, room: room, session: session) {
-            cards.append(policy)
-        }
-        return cards
-    }
-
     // MARK: Blocked Servers
 
     /// The Blocked Servers card; nil while the room's ACL is not known.
-    private func aclCard(
+    func aclCard(
         _ reading: AdminStoreReading<ServerACLDisplay>, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
     ) -> NSView? {
         let acl: ServerACLDisplay?
@@ -268,7 +242,7 @@ extension MainWindowController {
     /// The Policy Server card on a server that advertises v1.18; on an older one only a policy server the room already
     /// names, read-only, with the line that this server does not check with it; nil otherwise and while the room's state is
     /// not read.
-    private func policyCard(
+    func policyCard(
         _ setting: PolicyServerSetting, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
     ) -> NSView? {
         let state: PolicyServerState
@@ -428,12 +402,4 @@ final class PolicySheetMembersWatch {
 final class PolicyServerOffers {
     /// The offers read.
     var byServer: [String: PolicyServerOffer] = [:]
-}
-
-/// What Moderation's Blocked Servers and Policy Server cards read.
-struct ModerationCardsReading: Sendable {
-    /// The room's server ACL.
-    let acl: AdminStoreReading<ServerACLDisplay>
-    /// The room's policy server setting.
-    let policy: PolicyServerSetting
 }

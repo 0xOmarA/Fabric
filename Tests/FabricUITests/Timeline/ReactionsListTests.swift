@@ -115,6 +115,39 @@ struct ReactionsListTests {
         #expect(anchor === row.pills, "the list springs from \(String(describing: anchor))")
     }
 
+    /// C-415: View reactions on a message scrolled out of view brings it into view first and the list springs from its
+    /// pills, which the list fits beside inside the window; from the whole list it would have no room and never open.
+    @Test func viewReactionsOnAMessageOutOfViewBringsItIntoView() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Reactions", members: [ListsStore.alice, ListsStore.bob])
+        let later = (1...40).map { n in
+            ListsMessage("$later-\(n)", in: Self.room, from: ListsStore.bob, body: "later note \(n)", at: 1_700_000_200_000 + Int64(n) * 1_000)
+        }
+        try await store.sync(Self.events() + later)
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        await window.run { model.backward == .idle && window.scheduler.state == .paused }
+        _ = MessageContextMenuTests.hostInTheMainWindowsField(window)
+        window.layout()
+        let presented = PresentedReactions()
+        window.timeline.presentReactions = presented.record
+        let item = try #require(TimelineItem.row(.item(.event(try EventId("$message"))), in: window.timeline.displayed))
+        let index = try #require(window.timeline.displayed.firstIndex { $0.id == item.id })
+        let hiddenBefore = !window.timeline.scrollView.contentView.documentVisibleRect.intersects(window.timeline.table.rect(ofRow: index))
+
+        // Act
+        window.timeline.perform(.viewReactions, on: item)
+        let row = window.timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
+        let anchor = presented.anchor
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(hiddenBefore)
+        #expect(row != nil && anchor === row?.pills, "the list springs from \(String(describing: anchor))")
+    }
+
     /// VoiceOver reaches the same list without a pointer: each pill's View Reactions action opens it from the pills.
     @Test func aPillsAccessibilityActionOpensTheList() async throws {
         // Arrange
@@ -122,7 +155,7 @@ struct ReactionsListTests {
         let presented = PresentedReactions()
         scene.window.timeline.presentReactions = presented.record
         let row = try RowPointerTests.rowView("$message", in: scene.window)
-        let pill = try #require(row.pills.subviews.compactMap { $0 as? ReactionPill }.first)
+        let pill = try #require(row.pills.pills.first)
         let action = try #require(pill.accessibilityCustomActions()?.first)
 
         // Act
@@ -196,6 +229,31 @@ struct ReactionsListTests {
         #expect(views.compactMap { $0.accessibilityLabel() } == list.rows.map(\.spoken))
         #expect(views.allSatisfy { $0.subviews.allSatisfy { !$0.isAccessibilityElement() } })
         #expect(views.last?.accessibilityLabel()?.hasPrefix(L10n.actionsReactorYou()) == true)
+    }
+
+    /// C-416: a person's row says when they reacted in the short form that fits: the time today, "Yesterday" the day
+    /// before, never the year and date that cut the time off.
+    @Test func reactionTimesAreShortAndRelative() throws {
+        // Arrange
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let times = TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US"))
+        let now = Date(timeIntervalSince1970: 1_700_049_600)
+        let reaction = ReactionItem(key: "🎉", count: 2, own: .none)
+        let list = ReactionsListController(reactions: [reaction], times: times, now: { now })
+        let today = ReactionListPerson(
+            user: try UserId("@tern:example.org"), label: .named(UserText("Tern")), isAccount: false, time: ServerInstant(milliseconds: 1_700_040_000_000))
+        let yesterday = ReactionListPerson(
+            user: try UserId("@wren:example.org"), label: .named(UserText("Wren")), isAccount: false, time: ServerInstant(milliseconds: 1_699_960_000_000))
+
+        // Act
+        list.show(.groups([ReactionListGroup(key: "🎉", people: [today, yesterday])]))
+        let shown = list.rows.compactMap { row -> String? in if case .person(_, _, let time) = row { time } else { nil } }
+
+        // Assert
+        #expect(shown.count == 2)
+        #expect(shown.first?.replacingOccurrences(of: "\u{202F}", with: " ") == "9:20 AM")
+        #expect(shown.last == "Yesterday")
     }
 
     /// A pill names three people and then how many more: "and 2 others", in its card and its VoiceOver help.

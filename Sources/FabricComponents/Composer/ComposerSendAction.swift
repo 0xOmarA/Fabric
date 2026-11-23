@@ -1,0 +1,71 @@
+public import AppKit
+
+/// The native Send action follows the editor's sendability and waits for a key window on first click.
+open class ComposerSendAction: ContentButtonView {
+    /// Resolves the app's idle and ready palettes in the current appearance; the face state is hover or press only while
+    /// the draft can be sent, so the gray idle face never reacts (B-112, B-121).
+    private let palette: (NSAppearance, Bool, ButtonFaceState) -> ContentButtonColours
+
+    /// The editor currently has content that can be sent.
+    package var isTinted = false {
+        didSet {
+            if isTinted != oldValue { refresh() }
+        }
+    }
+
+    /// Puts the Send control on the shared native content button.
+    package init(image: NSImage?, label: String, palette: @escaping (NSAppearance, Bool, ButtonFaceState) -> ContentButtonColours) {
+        self.palette = palette
+        super.init(
+            .icon(image, label),
+            metrics: ContentButtonMetrics(
+                height: ComposerToolbarMetrics.sendSize.height, radius: ComposerToolbarMetrics.sendRadius,
+                padding: 0, outlineWidth: 0, fixedWidth: ComposerToolbarMetrics.sendSize.width),
+            reach: .shared,
+            palette: ContentButtonPalette { appearance, _, _ in
+                palette(appearance, false, .rest)
+            }
+        )
+        setButtonType(.momentaryChange)
+        refresh()
+    }
+
+    /// The Send control is installed in code.
+    public required init?(coder: NSCoder) { nil }
+
+    /// The activation click never sends to the conversation.
+    override public func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
+    }
+
+    /// Native accessibility answers whether Send was available at press time, before the action empties the editor.
+    override public func accessibilityPerformPress() -> Bool {
+        guard isEnabled, isAccessibilityEnabled() else { return false }
+        performClick(nil)
+        return true
+    }
+
+    /// Rotates the native plane glyph to the measured right-pointing orientation.
+    package static func rightPointingPlane(_ symbol: NSImage) -> NSImage {
+        let side = ComposerToolbarMetrics.sendCanvas
+        let image = NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.translateBy(x: rect.midX, y: rect.midY)
+            context.rotate(by: -.pi / 4)
+            symbol.draw(in: CGRect(x: -symbol.size.width / 2, y: -symbol.size.height / 2, width: symbol.size.width, height: symbol.size.height))
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    /// Applies the same sendability to the painted state and accessibility.
+    private func refresh() {
+        let tinted = isTinted
+        let palette = palette
+        setAccessibilityEnabled(tinted)
+        setColours { appearance, state, _ in
+            palette(appearance, tinted, tinted ? state : .rest)
+        }
+    }
+}

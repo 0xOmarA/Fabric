@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// Right-to-left placement of frames a view computes by hand (DESIGN.md 3.0): in a right-to-left language every
 /// horizontal value is measured from the container's right edge instead of its left, corner marks included. A view that
@@ -36,18 +37,20 @@ nonisolated package struct LayoutMirror: Equatable {
         self.init(minX: view.bounds.minX, maxX: view.bounds.maxX, direction: view.userInterfaceLayoutDirection)
     }
 
+    /// The shared geometry for the app's existing layout API.
+    private var horizontal: HorizontalLayoutMirror {
+        HorizontalLayoutMirror(minX: minX, maxX: maxX, direction: rightToLeft ? .rightToLeft : .leftToRight)
+    }
+
     /// `rect`, given from the container's left edge, measured from its leading edge: the same rect left to right, its
     /// reflection across the container's middle right to left.
     package func callAsFunction(_ rect: CGRect) -> CGRect {
-        guard rightToLeft else {
-            return rect
-        }
-        return CGRect(x: minX + maxX - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
+        horizontal(rect)
     }
 
     /// The left edge of a span `width` wide whose leading edge is at `x`, measured from the container's leading edge.
     package func x(_ x: CGFloat, width: CGFloat) -> CGFloat {
-        rightToLeft ? minX + maxX - x - width : x
+        horizontal.x(x, width: width)
     }
 
     /// Mirrors the frame of each of `views`, which must all be subviews of the container.

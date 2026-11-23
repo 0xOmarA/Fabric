@@ -37,7 +37,7 @@ struct ActivityLinesRenders {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let section = ActivityLinesSettingsModel(facts: facts) { _ in }
                 let local = SettingsLocalModel(values: .standard, actions: .inert)
-                let view = SettingsPaneViews.messagesAndMedia(local, activity: .account(section), settings: SettingsModel())
+                let view = SettingsPaneViews.messagesAndMedia(local, activity: .account(.ready(section)), settings: SettingsModel())
                 let window = Self.window(NSHostingController(rootView: view.frame(width: 560).padding(32)), appearance: appearance)
                 outputs.append((try Self.render(window, surface: "s24-activity", state: state, appearance: appearance, into: folder), words, state))
                 window.close()
@@ -51,6 +51,48 @@ struct ActivityLinesRenders {
             for word in words {
                 #expect(RenderedText.contains(word, in: texts), "\(state): \(word) not drawn")
             }
+        }
+    }
+
+    /// Both appearances keep the chosen account reachable while its activity settings open or fail.
+    @Test func messagesAndMediaKeepsTheAccountDuringAnUnavailableRead() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "activity-lines")
+        let selected = try AccountKey(String(repeating: "a", count: 32))
+        let next = try AccountKey(String(repeating: "b", count: 32))
+        let settings = SettingsModel()
+        settings.showAccounts([
+            SettingsAccount(key: selected, userId: try UserId("@noor:example.org"), displayName: nil, access: .member),
+            SettingsAccount(key: next, userId: try UserId("@ben:example.org"), displayName: nil, access: .member),
+        ])
+        settings.chooseAccount(next)
+        let local = SettingsLocalModel(values: .standard, actions: .inert)
+        let states: [(String, ActivityLinesSectionChoice, String?, Bool)] = [
+            ("account-not-offered", .notOffered, nil, false),
+            ("account-signed-out", .noAccount, SettingsCopy.signInFirst, false),
+            ("account-opening", .account(.waiting(SettingsCopy.accountLoading)), SettingsCopy.accountLoading, true),
+            ("account-unavailable", .account(.waiting(SettingsCopy.accountUnavailable)), SettingsCopy.accountUnavailable, true),
+        ]
+        var samples: [([String], String?, Bool)] = []
+
+        // Act
+        for (state, choice, message, hasPicker) in states {
+            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+                let body = SettingsPaneViews.messagesAndMedia(local, activity: choice, settings: settings)
+                let window = Self.window(NSHostingController(rootView: body.frame(width: 560).padding(32)), appearance: appearance)
+                let output = try Self.render(window, surface: "s24-activity", state: state, appearance: appearance, into: folder)
+                let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
+                samples.append((words, message, hasPicker))
+                window.close()
+            }
+        }
+
+        // Assert
+        #expect(samples.count == states.count * 2)
+        let statuses = [SettingsCopy.signInFirst, SettingsCopy.accountLoading, SettingsCopy.accountUnavailable]
+        for (words, message, hasPicker) in samples {
+            #expect(statuses.filter { RenderedText.contains($0, in: words) } == [message].compactMap { $0 })
+            #expect(words.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines) == "Account" } == hasPicker)
         }
     }
 

@@ -250,8 +250,12 @@ struct ShareCompletion {
         }
         // A share `encrypted` already carries its ciphertext in its own to-device request, which goes out by the outbox's
         // retries without this session; only a share still `pending`, or waiting on `m.no_olm`, needs the session.
-        let owesStill = try KeyShareStore.rows(of: session, in: txn).contains { $0.progress.isOwed || ($0.progress.mayCatchUp && reaches) }
-        if !owesStill, try DeferredRecipientStore.recipients(of: session, in: txn).isEmpty {
+        let left = try KeyShareStore.rows(of: session, in: txn)
+        let owesStill = left.contains { $0.progress.isOwed || ($0.progress.mayCatchUp && reaches) }
+        // A session sent to some device stays for the week `RetiredOutboundStore.bound` keeps it: that device may ask for
+        // its key again (its channel broke, or it lost the key) and gets it from where it began.
+        let givenWithinReach = reaches && left.contains(where: \.progress.wasGiven)
+        if !owesStill, !givenWithinReach, try DeferredRecipientStore.recipients(of: session, in: txn).isEmpty {
             Log.crypto.info("a retired outbound session owes no one any more and is discarded")
             try RetiredOutboundStore.discard(session, room: room, in: &txn)
         }

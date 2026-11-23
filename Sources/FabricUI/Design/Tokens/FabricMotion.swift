@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import QuartzCore
 
 /// The motion tokens of DESIGN.md 2.10. The raw value is the token's name in the table, so the token test finds each
@@ -94,7 +95,7 @@ nonisolated package enum FabricMotion {
     /// The typing dots' opacity while they hold still under Reduce Motion.
     package static let reducedTypingOpacity: Float = 0.6
     /// The scale a new reaction pill starts from.
-    package static let reactionFromScale: CGFloat = 0.9
+    package static let reactionFromScale: CGFloat = ReactionPillView.startScale
 
     /// The animation of `property` timed by `token`, or a fade over `quick` under Reduce Motion when it moves.
     package static func animation(for token: MotionToken, property: AnimatedProperty, options: DisplayOptions) -> CABasicAnimation {

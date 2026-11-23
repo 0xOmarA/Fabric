@@ -315,7 +315,7 @@ nonisolated struct EventClassifier {
         guard let filename = media.filename, !filename.isEmpty, filename != shown.body else {
             return MediaItem(
                 header: header, kind: kind, media: media, body: UserText(shown.body), caption: nil, reply: reply,
-                mentionsOfYou: mentionsOfYou(event, document: nil))
+                mentionsOfYou: mentionsOfYou(event, document: nil), voice: kind == .audio ? VoiceClip.of(shown.extensions) : nil)
         }
         let document = RichContent.document(for: shown)
         let caption = MessageCaption(document: document, mentions: Self.mentions(of: shown, document: document))
@@ -323,7 +323,7 @@ nonisolated struct EventClassifier {
         // are read from no drawn text, and a highlighted picture whose caption names the user or `@room` keeps the badge.
         return MediaItem(
             header: header, kind: kind, media: media, body: UserText(shown.body), caption: caption, reply: reply,
-            mentionsOfYou: mentionsOfYou(event, document: nil))
+            mentionsOfYou: mentionsOfYou(event, document: nil), voice: kind == .audio ? VoiceClip.of(shown.extensions) : nil)
     }
 
     /// How the message mentions the account's user (A123): the pills of `document` that name the user, on a message

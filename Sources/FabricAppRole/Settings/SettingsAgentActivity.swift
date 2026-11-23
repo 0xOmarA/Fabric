@@ -30,6 +30,13 @@ nonisolated package struct AgentActivityPage: Sendable, Hashable {
     package let more: Bool
     /// The apps the sheet's pop-up offers: the apps the person decided on, by name.
     package let apps: [AgentActivityApp]
+
+    /// A page of activity rows and their available app filters.
+    package init(entries: [AgentActivityEntry], more: Bool, apps: [AgentActivityApp]) {
+        self.entries = entries
+        self.more = more
+        self.apps = apps
+    }
 }
 
 /// The activity log of Settings › Agents (AA 11, 16): reads `access_activity` in `agent.sqlite` newest first, a page at a

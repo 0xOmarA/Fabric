@@ -96,7 +96,7 @@ struct FocusCoordinatorTests {
         let field = NSSearchField(frame: NSRect(x: 0, y: 0, width: 200, height: 28))
         fixture.window.contentView?.addSubview(field)
         fixture.focus.register(field, as: .searchField, in: fixture.window)
-        fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
+        fixture.focus.roomOpened(ComposerFixture.room)
         let commands = SearchCommands(focus: fixture.focus)
         let shell = MenuCommandResponder(handler: commands)
         let router = FabricMenuRouter()
@@ -133,7 +133,7 @@ struct FocusCoordinatorTests {
         let root = try EventId("$root:fabric.test")
         let owner = FocusOwner.overlayComposer(ComposerFixture.room, root: root)
         fixture.focus.register(overlay, as: owner, in: fixture.window)
-        fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
+        fixture.focus.roomOpened(ComposerFixture.room)
 
         // Act
         fixture.focus.push(owner)
@@ -152,16 +152,16 @@ struct FocusCoordinatorTests {
         #expect(fixture.window.firstResponder === fixture.composer.view)
     }
 
-    /// A pointer click opens the room into its composer; Return on a row keeps focus in the list.
-    @Test func pointerFocusesTheComposerAndKeyboardKeepsTheList() {
+    /// A room opens in its composer. Stepping the list cursor keeps the keyboard on the list.
+    @Test func openingFocusesTheComposerAndSteppingKeepsTheList() {
         // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
 
         // Act
-        fixture.focus.roomOpened(ComposerFixture.room, by: .keyboardInList)
+        fixture.focus.roomOpened(ComposerFixture.room, keepingListFocus: true)
         let afterKeyboard = fixture.window.firstResponder
-        fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
+        fixture.focus.roomOpened(ComposerFixture.room)
         let afterPointer = fixture.window.firstResponder
 
         // Assert
@@ -174,7 +174,7 @@ struct FocusCoordinatorTests {
         // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
-        fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
+        fixture.focus.roomOpened(ComposerFixture.room)
         fixture.focus.focus(.timeline(ComposerFixture.room))
         let event = try #require(Self.key("h", in: fixture.window))
         let command = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: fixture.window.windowNumber, context: nil, characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8))
@@ -196,7 +196,7 @@ struct FocusCoordinatorTests {
         // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
-        fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
+        fixture.focus.roomOpened(ComposerFixture.room)
         fixture.focus.focus(.timeline(ComposerFixture.room))
         let event = try #require(Self.key("h", in: fixture.window))
         fixture.window.contentView?.isHidden = true
@@ -220,7 +220,7 @@ struct FocusCoordinatorTests {
         let sheetField = FocusableView()
         fixture.window.contentView?.addSubview(sheetField)
         fixture.focus.register(sheetField, as: .transient(.sheet), in: fixture.window)
-        fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
+        fixture.focus.roomOpened(ComposerFixture.room)
 
         // Act
         fixture.focus.push(.transient(.sheet))

@@ -68,6 +68,12 @@ nonisolated package enum StorageCopy {
         "\(file.name) will be deleted. Drafts you did not recover from it are lost; nothing else is."
     }
 
+    /// The default-safe confirmation before discarding unrecovered drafts.
+    static func removalQuestion(_ file: DamagedUIFile) -> PromptQuestion {
+        PromptQuestion(title: "Remove damaged interface data?", detail: removalWarning(file),
+                       confirm: confirmRemove, cancel: cancel, destructive: true, defaultButton: .cancel, reach: .onlyHere)
+    }
+
     /// The size of a file in words.
     package static func size(_ file: DamagedUIFile) -> String {
         file.byteCount.formatted(.byteCount(style: .file))
@@ -183,6 +189,12 @@ struct StoragePane: View {
     let keepAll: (AccountKey, Bool) -> Void
     /// Measures an account's store again (Try Again under a report that could not be read).
     let remeasure: (AccountKey) -> Void
+    /// The exact C37 card projected by the main window.
+    var warning: HealthCard? = nil
+    /// Carries out the same storage remedy as the main window.
+    var bannerActions: (any BannerActions)? = nil
+    /// Presents the C68 question above this pane.
+    var confirm: PresentSettingsConfirmation = { _, answer in answer(false) }
     /// The photo address and media source, scoped to each account.
     var picture: (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
     /// The damaged-file button taking the keyboard, if any.
@@ -206,6 +218,13 @@ struct StoragePane: View {
     /// The pane.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let warning {
+                let action = warning.buttons.first.flatMap { button in
+                    bannerActions.map { actions in StateAction(title: BannerCopy.label(of: button)) { actions.perform(button) } }
+                }
+                PrefsBannerRow(kind: warning.kind, text: BannerText(title: warning.title, body: warning.body), action: action)
+                    .id(warning.title + warning.body)
+            }
             PrefsSection(StorageCopy.onThisMac) {
                 if accounts.isEmpty {
                     PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
@@ -245,27 +264,40 @@ struct StoragePane: View {
             PrefsStatusLine(StorageCopy.recovering)
         case .removing:
             PrefsStatusLine(StorageCopy.removing)
-        case .confirmingRemoval(let file):
-            PrefsStatusLine(StorageCopy.removalWarning(file))
-            PrefsButtonRow([PrefsButton(StorageCopy.cancel) { model.cancelRemoval() }, PrefsButton(StorageCopy.confirmRemove) { model.confirmRemoval() }])
-                .padding(.top, 8)
-        case .idle:
-            PrefsListCard(rows: model.state.files.map(\.name), empty: StorageCopy.nothingKept) { name in
-                if let file = model.state.files.first(where: { $0.name == name }) {
-                    HStack(spacing: 8) {
-                        PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
-                        PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                        Spacer(minLength: 8)
-                        Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
-                            .focused($focusedButton, equals: .recover(file.name))
-                        Button(StorageCopy.remove) { model.requestRemoval(of: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
-                            .focused($focusedButton, equals: .remove(file.name))
-                    }
-                }
-            }
+        case .confirmingRemoval, .idle:
+            damagedFiles.disabled(model.state.activity != .idle)
         }
         if let notice = model.state.notice {
             PrefsText(StorageCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
+        }
+    }
+
+    /// The same damaged-file list remains behind the removal sheet.
+    private var damagedFiles: some View {
+        PrefsListCard(rows: model.state.files.map(\.name), empty: StorageCopy.nothingKept) { name in
+            if let file = model.state.files.first(where: { $0.name == name }) {
+                HStack(spacing: 8) {
+                    PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
+                    PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    Spacer(minLength: 8)
+                    Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
+                        .focused($focusedButton, equals: .recover(file.name))
+                    Button(StorageCopy.remove) { model.askToRemove(file, confirm: confirm) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
+                        .focused($focusedButton, equals: .remove(file.name))
+                }
+            }
+        }
+    }
+
+}
+
+extension StorageSettingsModel {
+    /// Opens the same removal question from a pointer or a shortcut.
+    package func askToRemove(_ file: DamagedUIFile, confirm: PresentSettingsConfirmation) {
+        requestRemoval(of: file)
+        guard state.activity == .confirmingRemoval(file) else { return }
+        confirm(StorageCopy.removalQuestion(file)) { confirmed in
+            if confirmed { self.confirmRemoval() } else { self.cancelRemoval() }
         }
     }
 }

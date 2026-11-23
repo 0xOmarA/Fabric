@@ -55,7 +55,7 @@ struct PersonPictureGalleryTests {
         for (role, state, size, centreColumn, cornerAlpha) in pixels {
             let expectedSide: CGFloat = switch role {
             case .avatar(let side): side
-            case .profile(let width): width == 180 ? 94 : 210
+            case .profile(let width): width == 180 ? 140 : 240
             }
             #expect(size == CGSize(width: expectedSide, height: expectedSide))
             #expect(cornerAlpha == 0)

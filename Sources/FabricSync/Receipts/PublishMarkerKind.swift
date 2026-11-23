@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricCore
 internal import FabricJSON
+internal import FabricProtocol
 package import FabricStore
 package import FabricWork
 
@@ -105,7 +106,15 @@ package struct PublishMarkerKind: IntentKind {
                 _ = try await sender.send(
                     SetAccountDataPerRoom(userId: account, roomId: payload.room, type: AccountDataTypes.markedUnread, content: content),
                     scope: scope, options: options)
-            case (.receipt, .flag), (.fullyRead, .flag), (.markedUnread, .event):
+            case (.markedUnread, .unreadFrom(let from)):
+                let content = JSONObject(members: [
+                    JSONObject.Member(key: "unread", value: .bool(true)),
+                    JSONObject.Member(key: MarkedUnreadContent.unreadFromKey, value: .string(from.rawValue)),
+                ])
+                _ = try await sender.send(
+                    SetAccountDataPerRoom(userId: account, roomId: payload.room, type: AccountDataTypes.markedUnread, content: content),
+                    scope: scope, options: options)
+            case (.receipt, .flag), (.fullyRead, .flag), (.markedUnread, .event), (.receipt, .unreadFrom), (.fullyRead, .unreadFrom):
                 throw RemoteFailure.classified(.localFault)
             }
         } catch let failure as NetworkFailure {

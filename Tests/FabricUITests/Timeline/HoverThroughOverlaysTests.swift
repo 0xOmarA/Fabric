@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSync
@@ -67,12 +68,8 @@ struct HoverThroughOverlaysTests {
         let card = NSViewController()
         card.view = NSView(frame: NSRect(x: 0, y: 0, width: HealthDetailSurface.width, height: 80))
         var closedCards = 0
-        let surface = HealthDetailSurface(content: card, label: "Details") { _ in closedCards += 1 }
-        surface.hostWindow = window
-        surface.runsDown = content.isFlipped
-        surface.frame = content.bounds
-        content.addSubview(surface)
-        surface.place(beside: CGRect(x: 0, y: 0, width: 10, height: 10))
+        let surface = HealthLinesView.makeDetailSurface(content: card, label: "Details") { _ in closedCards += 1 }
+        surface.mount(in: window, over: content, beside: CGRect(x: 0, y: 0, width: 10, height: 10))
         let lower = scene.lowerRowFrame()
         let upper = scene.upperRowFrame()
 

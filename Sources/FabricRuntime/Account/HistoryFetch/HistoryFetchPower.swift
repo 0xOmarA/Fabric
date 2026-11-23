@@ -48,6 +48,34 @@ package enum HistoryFetchPauseReason: Sendable, Equatable {
     case lowBattery
     /// Less free space on the account's volume than `HistoryFetch.diskFloor`.
     case diskAlmostFull
+    /// A limited connection (Low Data Mode, or an expensive path such as a phone's hotspot): every conversation's recent
+    /// messages are fetched, older history waits.
+    case limitedConnection
+}
+
+/// What the network costs, as the history sync reads it.
+package enum NetworkCost: Sendable, Equatable {
+    /// An ordinary connection.
+    case normal
+    /// Low Data Mode (`NWPath.isConstrained`) or an expensive path (`NWPath.isExpensive`: cellular, a phone's hotspot).
+    case limited
+}
+
+/// The network's cost now, for the history sync's limited-connection rule.
+package protocol HistoryFetchNetwork: Sendable {
+    /// The cost now.
+    func cost() -> NetworkCost
+}
+
+/// A network that is never limited: tests and processes without a path monitor.
+package struct UnlimitedHistoryFetchNetwork: HistoryFetchNetwork {
+    /// One.
+    package init() {}
+
+    /// Always normal.
+    package func cost() -> NetworkCost {
+        .normal
+    }
 }
 
 /// Free space where the account's store lives, as the history sync's disk floor reads it.

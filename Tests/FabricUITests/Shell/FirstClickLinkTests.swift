@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricTestScratchTesting
 import Testing
@@ -6,7 +7,7 @@ import Testing
 
 /// The first click from another app on the link kinds no app scene of the real window shows without a server's
 /// preview (batch B24): the link preview card, the shared text link (`LinkButton`) and a footer line's link
-/// (`HealthLineLink`). In a window whose content view is flipped, as the main window's is, the view the window's own
+/// (a C36 status link). In a window whose content view is flipped, as the main window's is, the view the window's own
 /// hit test finds at each is that view, and it answers `acceptsFirstMouse(for:)` with true; the card's Hide Preview is
 /// its own target. No mouse-down is sent: a real one starts AppKit's tracking loop. The card fails without its override
 /// in `FirstClick.swift`; the two link buttons take the first click as AppKit's buttons do, and this keeps them so.
@@ -50,7 +51,9 @@ struct FirstClickLinkTests {
         link.translatesAutoresizingMaskIntoConstraints = true
         link.frame = CGRect(x: 40, y: 320, width: 60, height: 20)
         host.addSubview(link)
-        let footer = HealthLineLink(title: "Open Settings…", ink: .theme(.listMeta), target: host, action: #selector(NSResponder.cancelOperation(_:)))
+        let footer = ContentLinkButton(title: "Open Settings…", ink: .theme(.listMeta), underline: .always, role: .status)
+        footer.target = host
+        footer.action = #selector(NSResponder.cancelOperation(_:))
         footer.frame = CGRect(x: 200, y: 320, width: 140, height: 20)
         host.addSubview(footer)
 

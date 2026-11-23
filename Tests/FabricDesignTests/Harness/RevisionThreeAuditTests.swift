@@ -97,7 +97,7 @@ struct RevisionThreeAuditTests {
         let card = FabricColor.resolved(.cardBackground, in: dark)
         let body = FabricColor.resolved(.bodyText, in: dark)
         let newLine = FabricColor.resolved(.newLine, in: dark)
-        let wash = FabricColor.resolved(.listWashOpaque, in: dark)
+        let wash = FabricColor.resolved(.listWashOpaque, in: dark, theme: .aubergine)
         let star = FabricColor.resolved(.favouriteStar, in: dark)
         let glassLabel = FabricColor.resolved(.glassLabel, in: dark)
         let red = FabricColor.resolved(.failure, in: dark)
@@ -164,7 +164,7 @@ struct RevisionThreeAuditTests {
     /// examples as `settingsCarriesNoThemeColourOutsideExamples`.
     @Test func colourAuditKeepsThemeRolesInTheFrameAndOutOfSettings() throws {
         // Arrange
-        let wash = ColourPalettes.srgb(FabricColor.resolved(.listWashOpaque, in: .light))
+        let wash = ColourPalettes.srgb(FabricColor.resolved(.listWashOpaque, in: .light, theme: .aubergine))
         let frame = DesignRect(x: 0, y: 0, width: 100, height: 100)
         let views = [
             ColourFixture.view(0, parent: nil, region: nil, frame: DesignRect(x: 0, y: 0, width: 1440, height: 900)),

@@ -142,9 +142,9 @@ struct HealthTierTests {
 
         // Assert
         #expect(news.fact == .notice(newer.event) && news.body == "Newer")
-        #expect(news.quotes == ["and 1 more notice"])
+        #expect(news.additionalNotices == "and 1 more notice")
         #expect(usage.fact == .notice(newUsage.event) && usage.body == "New limit")
-        #expect(usage.quotes == ["and 2 more notices"])
+        #expect(usage.additionalNotices == "and 2 more notices")
     }
 
     /// Each card's kind, words, buttons and close button follow 3.20.4 and 3.20.5: the suspension quotes the server; a
@@ -154,7 +154,7 @@ struct HealthTierTests {
     @Test func bannerKindFollowsTheFact() throws {
         // Arrange
         let mailto = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: UserText("Limit reached"))
-        let text = ResourceLimit(adminContact: UserText("Priya in #ops"), message: nil)
+        let text = ResourceLimit(adminContact: UserText("@administrator:example.org"), message: UserText("Wait until Monday"))
         let usage = try Self.notice("$usage", type: .usageLimitReached, contact: "https://example.org/help", limit: .monthlyActiveUser)
         let announcement = try Self.notice("$news", type: .unknown("m.server_notice.announcement"))
 
@@ -165,17 +165,24 @@ struct HealthTierTests {
         let usageCard = try #require(HealthCard.notices([announcement, usage], wording: Self.wording, limit: nil, dismissed: []))
         let newsCard = try #require(HealthCard.notices([announcement], wording: Self.wording, limit: nil, dismissed: []))
         let closedNews = HealthCard.notices([announcement], wording: Self.wording, limit: nil, dismissed: [announcement.event])
+        let namedNotice = try Self.notice("$named", type: .usageLimitReached, contact: "@admin:example.org")
+        let namedCard = try #require(HealthCard.notices([namedNotice, announcement], wording: Self.wording, limit: nil, dismissed: []))
 
         // Assert
         #expect(suspended.kind == .warning && suspended.dismissible && suspended.title == "Your account is suspended")
         #expect(suspended.quotes == ["example.org says: \u{201C}Spam reports\u{201D}"])
         #expect(limited.buttons == [.contactAdministrator(try #require(URL(string: "mailto:admin@example.org")))] && limited.dismissible)
         #expect(limited.title == "example.org has reached a usage limit")
-        #expect(retrying.buttons.isEmpty && !retrying.dismissible && retrying.quotes == ["Administrator: Priya in #ops"])
+        #expect(limited.administrator == nil)
+        #expect(retrying.buttons.isEmpty && !retrying.dismissible && retrying.administrator == "Administrator: @administrator:example.org")
+        #expect(retrying.quotes == ["example.org says: \u{201C}Wait until Monday\u{201D}"])
         #expect(usageCard.kind == .warning && !usageCard.dismissible && usageCard.fact == .notice(usage.event))
         #expect(usageCard.body == "example.org has reached its limit of monthly users. New connections are refused until an administrator raises it.")
         #expect(usageCard.buttons.map(BannerCopy.label(of:)) == ["Contact Administrator…", "Show Notice"])
-        #expect(usageCard.quotes == ["and 1 more notice"])
+        #expect(usageCard.additionalNotices == "and 1 more notice" && usageCard.administrator == nil)
+        #expect(namedCard.administrator == "Administrator: @admin:example.org")
+        #expect(namedCard.quotes.isEmpty && namedCard.additionalNotices == "and 1 more notice")
+        #expect(namedCard.buttons.map(BannerCopy.label(of:)) == ["Show Notice"])
         #expect(newsCard.kind == .info && newsCard.dismissible && newsCard.body == "Maintenance on Sunday." && newsCard.buttons.count == 1)
         #expect(closedNews == nil)
     }

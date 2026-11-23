@@ -13,7 +13,8 @@ import Testing
 /// the rule that nothing another person sees follows from looking): Alice searches, chooses Bob's message, which shows
 /// its conversation beside the results, and types into its composer. The server never serves her as typing there.
 /// Return makes the result her conversation, and the next keystroke reaches the server, so the silence before was the
-/// preview's.
+/// preview's. The server serves the keystroke's notice before the app's clock moves, as the app's idle stop would clear
+/// it first on a loaded Mac.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PreviewTypingCapabilityTests {
@@ -41,6 +42,7 @@ struct PreviewTypingCapabilityTests {
             await app.act { window.search?.page.commitChosen() }
             try await app.settle("the result opened as the conversation") { window.search?.isOpen != true }
             try await app.type("!")
+            try await scenario.server.untilTyping(alice.userID, in: room, as: bob.account)
             try await app.settle("Alice's typing back from her own sync") {
                 (try? app.ephemeral().typing[room]?.contains(alice.userID)) == true
             }

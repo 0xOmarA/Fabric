@@ -22,7 +22,7 @@ internal import os
 ///
 /// Every model reads the account's UI reader pool and change feed (`AccountSurface`), which outlive handovers, so the
 /// window drawn at launch from the last owner's store keeps updating when this process or the agent owns. A room
-/// opened by a pointer click moves focus to its composer; one opened from the keyboard keeps focus in the list
+/// explicitly opened moves focus to its visible composer; stepping through list rows keeps focus in the list
 /// (ES 1.8.7). A navigation (a notification click, a link) shows its room at the asked anchor, selects the row without
 /// opening it a second time, and reports the event once the timeline shows it (`LaunchMilestone.eventShown`).
 ///
@@ -79,6 +79,8 @@ package final class AccountSession {
     package let actions: RoomActions
     /// The account's calls.
     package let calls: AccountCalls
+    /// A late call result to tell the user when they return to the conversation that asked for it.
+    var pendingCallMessages: [RoomId: String] = [:]
     /// The per-room notification edits of Conversation › Hide Alerts (W7.2's backend, DESIGN.md 3.29).
     package let alerts: NotificationSettingsBackend
     /// The account's verification flows and their sheets.
@@ -182,6 +184,16 @@ package final class AccountSession {
     /// The rooms whose Accept still runs, so a bar built for one again (the conversation shown again before its join
     /// ended) says "Joining…" too.
     private var acceptsRunning: Set<RoomId> = []
+    /// Reopens a failed decision with its invitation and keeps pending actions from being sent twice.
+    private let invitationBlocks = ObservedValue<[RoomId: InvitationBlockDecision]>([:])
+    /// The rooms for which a block confirmation is being prepared or shown.
+    private var askingToBlock: Set<RoomId> = []
+    /// The invitation remains identifiable while its bulk decline waits or after a refusal.
+    private let bulkDeclines = ObservedValue<[RoomId: BulkInvitationDecline]>([:])
+    /// Only one confirmed subset uses this account's departure queue at a time.
+    private var bulkDeclineRunning = false
+    /// An accepted invitation waiting for the joined room's composer to become visible.
+    private var focusAfterAcceptance: RoomId?
     /// Shows Ask Again's request popover under its button: a transient popover, as a directory row's ([C66]); a test
     /// replaces it so no popover window opens.
     package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
@@ -265,12 +277,14 @@ package final class AccountSession {
         list = RoomListViewController(
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
-                listSize: ListSize.reading(.standard), avatars: avatars, open: { room, origin in opener(room, origin) }))
+                listSize: ListSize.reading(.standard), avatars: avatars, options: services.timeline.environment.options,
+                open: { room, origin in opener(room, origin) }))
+        if let disclosure = services.sidebarDisclosure?(surface.key) { list.rememberDisclosure(disclosure) }
         list.workspaceName = surface.account.userId.server.rawValue
         let filtered = listModel
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale, account: surface.account.userId,
-            avatars: avatars, choose: { filter in filtered.setFilter(filter) })
+            avatars: avatars, clock: services.clock, choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(list: list)
         let receiptSwitches = services.conversations, receiptAccount = surface.key
         actions = RoomActions(
@@ -289,7 +303,8 @@ package final class AccountSession {
         pollSends = PollSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
         let macClock = surface.time.mac
         mediaOpener = MediaOpener(
-            files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }), downloads: surface.downloads)
+            files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }), downloads: surface.downloads,
+            originalActivity: OriginalMediaActivity())
         viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
@@ -344,13 +359,54 @@ package final class AccountSession {
         list.onFilterChange = { [weak self] filter in
             self?.announce(filter.announcement)
         }
+        list.emptyAccountActions = { [weak self] in
+            guard let self, let router = self.services.pane.hostWindow?.delegate as? FabricMenuRouter else { return [] }
+            return Self.firstConversationActions(through: router)
+        }
+        list.emptyAccountChanged = { [weak self] in self?.updateFirstConversationCard() }
+        list.exploreUnjoined = { [weak self] space in
+            guard let self, self.drawsInWindow, let owner = self.services.pane.hostWindow?.windowController as? MainWindowController,
+                  owner.offered(.browseSpace, in: self) else { return nil }
+            return { [weak self, weak owner] in
+                guard let self, self.drawsInWindow, self.listModel.filter == .space(space) else { return }
+                owner?.presentSpaceExplorer(of: space)
+            }
+        }
         list.show(listModel)
         followPresence()
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
             self?.migrationChanged(progress)
         }
         followServerFacts()
+        refreshDraftMarks()
         ownWindows()
+    }
+
+    /// Takes the visibility, validation and commands from the existing File menu.
+    private static func firstConversationActions(through router: FabricMenuRouter) -> [StateAction] {
+        let choices: [(FabricMenuAction, String)] = [
+            (.newMessage, L10n.menuNewMessage()), (.browsePublicRooms, L10n.menuBrowsePublicRooms()),
+        ]
+        return choices.compactMap { action, title in
+            let item = NSMenuItem(title: title, action: action.selector, keyEquivalent: "")
+            guard router.presence(of: action) == .shown, router.validateMenuItem(item) else { return nil }
+            return StateAction(title: title) { [weak router] in
+                guard let router, router.presence(of: action) == .shown, router.validateMenuItem(item) else { return }
+                router.perform(action, sender: item)
+            }
+        }
+    }
+
+    /// Keeps the roomless conversation card in step with the confirmed empty Home list.
+    private func updateFirstConversationCard() {
+        guard drawsInWindow, shownRoom == nil else { return }
+        let pane = services.pane
+        if list.emptyAccountView == nil {
+            FirstConversationCard.dismiss(in: pane)
+        } else if case .status(let message) = pane.content,
+                  message == AppCopy.noRoomSelected || FirstConversationCard.isShown(in: pane) {
+            FirstConversationCard.show(in: pane, actions: list.emptyAccountActions())
+        }
     }
 
     /// Registers with the account's scope the containers that open windows of their own: the media viewers (each
@@ -469,6 +525,19 @@ package final class AccountSession {
             return false
         }
         return versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion)
+    }
+
+    /// Reads which of the account's rooms hold an unsent draft and gives them to the sidebar's rows, after a draft was
+    /// kept for the conversation the person left and when the session starts (C-241).
+    package func refreshDraftMarks() {
+        let drafts = services.drafts
+        let account = surface.key
+        tasks.spawn { [weak self] in
+            guard let rooms = try? await drafts.roomsWithDrafts(of: account) else {
+                return
+            }
+            self?.list.draftRooms = rooms
+        }
     }
 
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
@@ -961,12 +1030,20 @@ package final class AccountSession {
     /// The room list chose `room`: it opens at its first unread message under the New line when it has unread
     /// messages, else at its live end (R10, as Slack opens a channel), unless it is already shown.
     package func open(_ room: RoomId, origin: OpenOrigin) {
-        personNavigated()
-        if case .room(let current, _, _) = shown, current == room {
+        guard drawsInWindow else {
             return
         }
+        personNavigated()
+        if case .room(let current, _, _) = shown, current == room {
+            if origin == .keyboard {
+                services.focus.roomOpened(room)
+            }
+            return
+        }
+        // An invitation shows its bar in the composer's place, so nothing there takes the keyboard (A74).
+        let invitation = if case .invitation? = list.displayed.first(where: { $0.id == room })?.preview { true } else { false }
         show(room, anchor: openingAnchor(for: room), thread: .main)
-        services.focus.roomOpened(room, by: origin == .pointer ? .pointerInList : .keyboardInList)
+        services.focus.roomOpened(room, keepingListFocus: origin == .selection || invitation)
         services.recording.record(.navigated(.room(surface.key, room)))
     }
 
@@ -984,11 +1061,15 @@ package final class AccountSession {
     ///
     /// Only a session that `drawsInWindow` shows anything: a navigation that ends after the account left, or after the
     /// window moved on to another account, leaves the window as it is.
-    package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection) {
+    package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection, focusConversation: Bool = false) {
         guard drawsInWindow else {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
         }
+        if focusAfterAcceptance != room {
+            focusAfterAcceptance = nil
+        }
+        FirstConversationCard.dismiss(in: services.pane)
         activityLines.changed = { [weak self] in self?.activityLinesChanged() }
         activityLines.follow()
         // Where the person reads the window now, before anything of the next conversation replaces it: Back returns there.
@@ -1015,6 +1096,7 @@ package final class AccountSession {
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
             leaving.keepDraftNow()
+            refreshDraftMarks()
             composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
@@ -1034,6 +1116,8 @@ package final class AccountSession {
         if acceptsRunning.contains(room) {
             bar.showAccepting()
         }
+        retainListFocusBeforeHiding(pane.composerSurface)
+        retainListFocusBeforeHiding(pane.standingBar)
         pane.showRoom(composer: composer, bar: bar)
         shownTyping = ShownTyping(room: room, surface: surface, strip: pane.composerSurface, announcer: services.typing) { [weak self, weak pane, weak composer] in
             guard let self, let pane, let composer else {
@@ -1049,6 +1133,9 @@ package final class AccountSession {
         let preview = showsPreview
         if !preview {
             selectRow(of: room)
+            if focusConversation {
+                services.focus.roomOpened(room)
+            }
         }
         watchForEvent(of: anchor, in: room)
         undeliveredWatch = nil
@@ -1132,10 +1219,14 @@ package final class AccountSession {
         let pane = services.pane
         let inform: @MainActor (String) -> Void = { [weak ui, weak pane] message in ui?.inform(message, on: pane?.hostWindow) }
         let watch = JoinWatch(readers: surface.readers, feed: surface.feed, own: surface.account.userId, access: capabilities.current.tokenAccess)
-        return RoomStandingBar(
+        let bar = RoomStandingBar(
             actions: RoomStandingActions(
                 accept: { [weak self] ended in
                     guard let self else {
+                        ended()
+                        return
+                    }
+                    guard self.invitationBlocks.value[room] == nil, self.bulkDeclines.value[room] != .pending else {
                         ended()
                         return
                     }
@@ -1149,10 +1240,19 @@ package final class AccountSession {
                             self?.services.pane.standingBar?.endAccepting()
                         }
                     }
-                    tasks.spawn {
-                        await InviteAcceptance.run(
+                    // The joined conversation's composer takes the keyboard once it shows (A74), however the room's
+                    // standing is read again on the way.
+                    self.focusAfterAcceptance = room
+                    tasks.spawn { [weak self] in
+                        let outcome = await InviteAcceptance.run(
                             submit: { () throws(CommandSubmitFailure) in try await actions.accept(room) },
                             follow: { intent in await watch.end(of: intent, in: room, known: .otherOrUnknown) }, inform: inform, ended: finish)
+                        guard let self else { return }
+                        guard outcome == .joined, self.drawsInWindow, self.shownRoom == room else {
+                            if self.focusAfterAcceptance == room { self.focusAfterAcceptance = nil }
+                            return
+                        }
+                        self.focusAcceptedComposerIfVisible(room)
                     }
                 },
                 decline: { [weak self] in
@@ -1160,6 +1260,15 @@ package final class AccountSession {
                 },
                 block: { [weak self] in
                     self?.blockInviter(of: room)
+                },
+                retryBlock: { [weak self] in
+                    self?.retryInvitationBlock(in: room)
+                },
+                declineWithoutBlocking: { [weak self] in
+                    self?.declineWithoutBlocking(in: room)
+                },
+                retryDecline: { [weak self] in
+                    self?.retryInvitationDecline(in: room)
                 },
                 askAgain: { [weak self] anchor in
                     guard let self, case .requestRefused(let request) = self.standing?.standing, self.standing?.room == room else {
@@ -1174,7 +1283,7 @@ package final class AccountSession {
                     self?.goToSuccessor(of: room, mayJoin: true, inform: inform)
                 },
                 cancelRequest: { [weak self] in
-                    guard let self, self.drawsInWindow, self.shownRoom == room, case .requestPending = self.standing?.standing,
+                    guard let self, self.drawsInWindow, self.shownRoom == room, self.showsPendingRequest(in: room),
                           self.capabilities.current.availability(of: .leave) == .offered else {
                         return
                     }
@@ -1224,6 +1333,10 @@ package final class AccountSession {
                         }
                     }
                 }))
+        bar.beforeAccept = { [weak self, weak bar] in
+            self?.retainListFocusBeforeHiding(bar)
+        }
+        return bar
     }
 
     /// Opens the request popover for a held conversation or a request the server previously refused.
@@ -1264,10 +1377,19 @@ package final class AccountSession {
     /// Declines the invite to `room`, followed to the server's answer: one that could not be recorded, or that the server
     /// refused (the server notices room, `server_notices.md`, which keeps the invite), is said through `inform`.
     package func declineInvite(_ room: RoomId, inform: @escaping @MainActor (String) -> Void) {
-        guard !acceptsRunning.contains(room) else {
+        guard !acceptsRunning.contains(room), canDeclineInvitation(in: room) else {
+            return
+        }
+        if let decision = invitationBlocks.value[room] {
+            switch decision {
+            case .blockRefused: declineWithoutBlocking(in: room)
+            case .declineRefused: retryInvitationDecline(in: room)
+            case .blocking, .declining: break
+            }
             return
         }
         let actions = actions
+        let declined = services.followDecline(room, self, true)
         standingTasks.spawn {
             let end: DepartureEnd
             do {
@@ -1277,106 +1399,311 @@ package final class AccountSession {
                 inform(RoomAdminCopy.failure(.storage))
                 return
             }
-            if case .refused(let refusal) = end {
-                inform(AppCopy.departureRefused(refusal, of: .decline))
+            switch end {
+            case .left: declined()
+            case .refused(let refusal): inform(AppCopy.departureRefused(refusal, of: .decline))
+            case .stoppedWaiting: break
             }
         }
     }
 
-    /// `content` without Block… where the account cannot ignore people (a guest, or a server that does not let it):
-    /// never a control the server cannot honour.
+    /// The combined command is available only where the account can carry out both steps.
     static func gated(_ content: PaneStanding, capabilities: AccountCapabilities) -> PaneStanding {
-        guard case .bar(let bar) = content, bar.buttons.contains(.block), capabilities.availability(of: .ignoreUser) != .offered else {
+        guard case .bar(let bar) = content, bar.buttons.contains(.block), !canBlockInvitation(capabilities) else {
             return content
         }
         return .bar(bar.without(.block))
     }
 
-    /// Block… on an invitation (hostile-input B17): asks first, naming the inviter by user ID, which their display name
-    /// cannot imitate; then ignores them, which hides every invitation they sent or send (DC 9.2) and their messages, and
-    /// declines this one. An invitation that names no inviter offers nothing to block.
+    /// Whether an account can carry out the two commands offered by Block… on an invitation.
+    static func canBlockInvitation(_ capabilities: AccountCapabilities) -> Bool {
+        capabilities.availability(of: .ignoreUser) == .offered && capabilities.availability(of: .declineInvite) == .offered
+    }
+
+    /// Asks by user ID before blocking the sender of the invitation.
     package func blockInviter(of room: RoomId) {
-        guard !acceptsRunning.contains(room) else {
+        guard !stopped, !acceptsRunning.contains(room), Self.canBlockInvitation(capabilities.current),
+              invitationBlocks.value[room] == nil, bulkDeclines.value[room] != .pending, askingToBlock.insert(room).inserted else {
             return
         }
-        let readers = surface.readers
-        let own = surface.account.userId
-        let ui = ui
-        let pane = services.pane
-        let ignored = surface.ignoredUsers
-        let capabilities = capabilities.current
-        let actions = actions
-        let tasks = standingTasks
-        tasks.spawn { [weak self] in
-            let membership = try? await readers.read { snapshot throws(StoreFailure) in try RoomFacts(account: own).ownMembership(of: room, in: snapshot) }
-                .value
-            guard case .known(.invited(inviter: .named(let inviter)))? = membership, self?.acceptsRunning.contains(room) == false else {
+        standingTasks.spawn { [weak self] in
+            guard let self else { return }
+            guard let inviter = try? await self.inviter(of: room), !self.stopped, self.drawsInWindow, !self.acceptsRunning.contains(room) else {
+                self.askingToBlock.remove(room)
                 return
             }
             let question = Confirmation(
                 message: L10n.detailsBlockQuestion(name: UserText(inviter.rawValue)), detail: L10n.invitationBlockDetail(name: UserText(inviter.rawValue)),
                 confirmTitle: L10n.detailsBlockConfirm(), destructive: true, defaultButton: .cancel)
-            ui.confirm(question, on: pane.hostWindow) { [weak self] answer in
-                guard case .confirmed = answer, self?.acceptsRunning.contains(room) == false else {
+            self.ui.confirm(question, on: self.services.pane.hostWindow) { [weak self] answer in
+                guard let self else { return }
+                self.askingToBlock.remove(room)
+                guard case .confirmed = answer, self.drawsInWindow, self.invitationBlocks.value[room] == nil else { return }
+                self.runInvitationBlock(inviter, in: room)
+            }
+        }
+    }
+
+    /// Reads the invitation again so a delayed response cannot decline a room joined elsewhere or target a new inviter.
+    private func inviter(of room: RoomId) async throws(StoreFailure) -> UserId? {
+        let own = surface.account.userId
+        let reading = try await surface.readers.read { snapshot throws(StoreFailure) in
+            try RoomFacts(account: own).ownMembership(of: room, in: snapshot)
+        }.value
+        guard case .known(.invited(inviter: .named(let inviter))) = reading else { return nil }
+        return inviter
+    }
+
+    /// Records the choice beside this room and hands off focus before its controls disappear.
+    private func setInvitationBlock(_ decision: InvitationBlockDecision?, in room: RoomId) {
+        guard invitationBlocks.value[room] != decision else { return }
+        if decision?.pending == true, drawsInWindow, shownRoom == room {
+            retainListFocusBeforeHiding(services.pane.standingBar)
+        }
+        invitationBlocks.value[room] = decision
+    }
+
+    /// The native menu offers the same remedies as the invitation itself during a split result.
+    func invitationDecisionContent(in room: RoomId) -> StandingBarContent? {
+        guard let decision = invitationBlocks.value[room] else { return nil }
+        return RoomStandingBar.invitationDecision(decision, canBlock: Self.canBlockInvitation(capabilities.current),
+                                                  canDecline: capabilities.current.availability(of: .declineInvite) == .offered)
+    }
+
+    /// Retries the block the person already chose, without advancing to a decline on refusal.
+    func retryInvitationBlock(in room: RoomId) {
+        guard case .blockRefused(let inviter, _) = invitationBlocks.value[room] else { return }
+        runInvitationBlock(inviter, in: room)
+    }
+
+    /// Waits for a confirmed block before starting the dependent decline.
+    private func runInvitationBlock(_ inviter: UserId, in room: RoomId) {
+        guard !stopped, drawsInWindow, !acceptsRunning.contains(room), bulkDeclines.value[room] != .pending,
+              Self.canBlockInvitation(capabilities.current) else { return }
+        setInvitationBlock(.blocking(inviter), in: room)
+        standingTasks.spawn { [weak self] in
+            guard let self else { return }
+            do {
+                guard try await self.inviter(of: room) == inviter else {
+                    self.setInvitationBlock(nil, in: room)
                     return
                 }
-                tasks.spawn {
-                    let outcome = await ignored.ignore(inviter, capabilities: capabilities)
-                    if outcome != .recorded {
-                        Log.ui.notice("an inviter's block was not recorded: \(cases: outcome)")
-                    }
-                    do {
-                        _ = try await actions.decline(room)
-                    } catch {
-                        Log.ui.error("a blocked inviter's invite could not be declined: \(cases: error)")
-                    }
-                }
+            } catch {
+                self.showInvitationRefusal(.blockRefused(inviter, .storage), in: room)
+                return
             }
+            guard !self.stopped, self.invitationBlocks.value[room] == .blocking(inviter) else { return }
+            let result = await self.surface.ignoredUsers.ignoreAndWait(inviter, capabilities: self.capabilities.current)
+            guard !self.stopped, self.invitationBlocks.value[room] == .blocking(inviter) else { return }
+            switch result {
+            case .accepted: self.runInvitationDecline(inviter, blocked: true, in: room)
+            case .failed(let refusal): self.showInvitationRefusal(.blockRefused(inviter, refusal), in: room)
+            case .withdrawn, .stoppedWaiting: self.showInvitationRefusal(.blockRefused(inviter, .connection(.cancelled)), in: room)
+            }
+        }
+    }
+
+    /// Sends only the decline after the person explicitly chooses its separate action.
+    func declineWithoutBlocking(in room: RoomId) {
+        guard drawsInWindow, case .blockRefused(let inviter, _) = invitationBlocks.value[room] else { return }
+        runInvitationDecline(inviter, blocked: false, in: room)
+    }
+
+    /// Retries a decline without writing the account's block list again.
+    func retryInvitationDecline(in room: RoomId) {
+        guard drawsInWindow, case .declineRefused(let inviter, let blocked, let refusal) = invitationBlocks.value[room],
+              refusal != .serverNoticeRoom else { return }
+        runInvitationDecline(inviter, blocked: blocked, in: room)
+    }
+
+    /// Follows an independent or dependent decline and keeps a failed attempt beside the invitation.
+    private func runInvitationDecline(_ inviter: UserId, blocked: Bool, in room: RoomId) {
+        guard bulkDeclines.value[room] != .pending else { return }
+        guard !stopped, !acceptsRunning.contains(room), capabilities.current.availability(of: .declineInvite) == .offered else {
+            if blocked { showInvitationRefusal(.declineRefused(inviter, blocked: true, .other(.connection(.cancelled))), in: room) }
+            return
+        }
+        let waiting = InvitationBlockDecision.declining(inviter, blocked: blocked)
+        let declined = services.followDecline(room, self, true)
+        setInvitationBlock(waiting, in: room)
+        standingTasks.spawn { [weak self] in
+            guard let self else { return }
+            do {
+                guard try await self.inviter(of: room) == inviter else {
+                    self.setInvitationBlock(nil, in: room)
+                    return
+                }
+                guard !self.stopped, self.invitationBlocks.value[room] == waiting else { return }
+                let result = try await self.actions.decline(room)
+                guard !self.stopped else { return }
+                switch result {
+                case .left: declined()
+                case .refused(let reason) where self.invitationBlocks.value[room] == waiting:
+                    self.showInvitationRefusal(.declineRefused(inviter, blocked: blocked, reason), in: room)
+                case .stoppedWaiting where self.invitationBlocks.value[room] == waiting:
+                    self.showInvitationRefusal(.declineRefused(inviter, blocked: blocked, .other(.connection(.cancelled))), in: room)
+                case .refused, .stoppedWaiting: break
+                }
+            } catch {
+                guard !self.stopped, self.invitationBlocks.value[room] == waiting else { return }
+                self.showInvitationRefusal(.declineRefused(inviter, blocked: blocked, .other(.storage)), in: room)
+            }
+        }
+    }
+
+    /// Keeps an inline refusal with its room. A background decline can also be retried on the invoking window.
+    private func showInvitationRefusal(_ decision: InvitationBlockDecision, in room: RoomId) {
+        guard !stopped else { return }
+        setInvitationBlock(decision, in: room)
+        guard drawsInWindow, shownRoom != room else { return }
+        let window = services.pane.hostWindow
+        switch decision {
+        case .blockRefused:
+            ui.inform(decision.sentence, on: window)
+        case .declineRefused(_, _, let reason) where reason != .serverNoticeRoom && capabilities.current.availability(of: .declineInvite) == .offered:
+            ui.informRetrying(decision.sentence, on: window) { [weak self] answer in
+                guard answer == .tryAgain else { return }
+                self?.retryInvitationDecline(in: room)
+            }
+        default:
+            ui.inform(decision.sentence, on: window)
         }
     }
 
     /// Decline All Invitations… (hostile-input B17): reads from the store, at the press, every invitation the
     /// Invitations section lists (`ShownInvitations`: never a request to join, a dismissed or a hidden invitation, and
     /// not only the rows the sidebar has loaded), asks first with their count, and only after Decline All declines each,
-    /// one after another through the departure queue, which paces them; nothing is asked or sent for fewer than two, and
-    /// Cancel sends nothing.
+    /// one after another through the departure queue. A changed list or unreadable store is explained at the window
+    /// before there is any question or command.
     package func declineAllInvitations() {
+        guard drawsInWindow, canDeclineBulkInvitations else { return }
         let readers = surface.readers
-        let actions = actions
         let tasks = standingTasks
         let ui = ui
         let pane = services.pane
-        tasks.spawn {
+        tasks.spawn { [weak self] in
             let rooms: [RoomId]
             do {
                 rooms = try await readers.read { snapshot throws(StoreFailure) in try ShownInvitations.rooms(in: snapshot) }.value
             } catch {
                 Log.ui.error("the invitations of Decline All could not be read: \(cases: error)")
+                guard self?.drawsInWindow == true, self?.capabilities.current.availability(of: .declineInvite) == .offered else { return }
+                ui.informRetrying("Fabric couldn’t read your invitations.", on: pane.hostWindow) { [weak self] answer in
+                    guard answer == .tryAgain else { return }
+                    self?.declineAllInvitations()
+                }
                 return
             }
+            guard self?.drawsInWindow == true, self?.capabilities.current.availability(of: .declineInvite) == .offered else { return }
             guard rooms.count > 1 else {
+                ui.inform("Your invitations changed. Fewer than two remain.", on: pane.hostWindow)
                 return
             }
             let question = Confirmation(
                 message: L10n.invitationsDeclineAllQuestion(count: rooms.count), detail: L10n.invitationsDeclineAllDetail(),
                 confirmTitle: L10n.invitationsDeclineAllConfirm(), destructive: true, defaultButton: .cancel)
-            ui.confirm(question, on: pane.hostWindow) { answer in
-                guard case .confirmed = answer else {
-                    return
-                }
-                tasks.spawn {
-                    for room in rooms {
-                        do {
-                            _ = try await actions.decline(room)
-                        } catch {
-                            Log.ui.error("an invite of Decline All could not be declined: \(cases: error)")
-                        }
-                    }
-                }
+            ui.confirm(question, on: pane.hostWindow) { [weak self] answer in
+                guard case .confirmed = answer else { return }
+                self?.performBulkDecline(rooms)
             }
         }
     }
 
+    /// Follows only the invitations that the person confirmed or explicitly chose to retry.
+    private func performBulkDecline(_ rooms: [RoomId]) {
+        guard !rooms.isEmpty, !bulkDeclineRunning, drawsInWindow,
+              capabilities.current.availability(of: .declineInvite) == .offered else { return }
+        let presentedRoom = shownRoom
+        bulkDeclineRunning = true
+        standingTasks.spawn { [weak self] in
+            guard let self else { return }
+            var failed: [(RoomId, DepartureRefusal)] = []
+            for room in rooms {
+                guard !self.stopped, !Task.isCancelled else { break }
+                if let refusal = await self.bulkDecline(room, announce: presentedRoom == room) {
+                    failed.append((room, refusal))
+                }
+            }
+            self.bulkDeclineRunning = false
+            self.showBulkDeclineResult(failed)
+        }
+    }
+
+    /// A stale approval cannot send a leave for a room the account has since joined.
+    private func bulkDecline(_ room: RoomId, announce: Bool) async -> DepartureRefusal? {
+        guard !acceptsRunning.contains(room), invitationBlocks.value[room]?.pending != true,
+              bulkDeclines.value[room] != .refused(.serverNoticeRoom) else { return nil }
+        let own = surface.account.userId
+        let declined = services.followDecline(room, self, announce)
+        let result: DepartureEnd
+        do {
+            let membership = try await surface.readers.read { snapshot throws(StoreFailure) in
+                try RoomFacts(account: own).ownMembership(of: room, in: snapshot)
+            }.value
+            guard case .known(.invited) = membership else {
+                setBulkDecline(nil, in: room)
+                return nil
+            }
+            guard !stopped, !Task.isCancelled, !acceptsRunning.contains(room), invitationBlocks.value[room]?.pending != true,
+                  capabilities.current.availability(of: .declineInvite) == .offered else { return nil }
+            setInvitationBlock(nil, in: room)
+            setBulkDecline(.pending, in: room)
+            result = try await actions.decline(room)
+        } catch {
+            result = .refused(.other(.storage))
+        }
+        guard !stopped, !Task.isCancelled else { return nil }
+        switch result {
+        case .left:
+            setBulkDecline(nil, in: room)
+            declined()
+            return nil
+        case .stoppedWaiting:
+            setBulkDecline(nil, in: room)
+            return nil
+        case .refused(let refusal):
+            setBulkDecline(.refused(refusal), in: room)
+            return refusal
+        }
+    }
+
+    /// Restyles this invitation without reopening the room list or moving its selection.
+    private func setBulkDecline(_ state: BulkInvitationDecline?, in room: RoomId) {
+        guard bulkDeclines.value[room] != state else { return }
+        if state == .pending, drawsInWindow, shownRoom == room {
+            retainListFocusBeforeHiding(services.pane.standingBar)
+        }
+        bulkDeclines.value[room] = state
+        list.showInvitationDecline(state?.rowStatus, in: room)
+    }
+
+    /// The native menu leaves out a decline already pending or known to be unavailable.
+    func canDeclineInvitation(in room: RoomId) -> Bool {
+        switch bulkDeclines.value[room] {
+        case .pending, .refused(.serverNoticeRoom): false
+        case .refused, nil: capabilities.current.availability(of: .declineInvite) == .offered
+        }
+    }
+
+    /// A second bulk action is unavailable while this account is already declining invitations.
+    var canDeclineBulkInvitations: Bool {
+        !bulkDeclineRunning && capabilities.current.availability(of: .declineInvite) == .offered
+    }
+
+    /// Gives one summary and keeps the retry scoped to the failed invitations that can still be declined.
+    private func showBulkDeclineResult(_ failed: [(RoomId, DepartureRefusal)]) {
+        guard !failed.isEmpty, drawsInWindow else { return }
+        let message = failed.count == 1 ? "Fabric couldn’t decline one invitation." : "Fabric couldn’t decline \(failed.count) invitations."
+        let retry = failed.compactMap { room, refusal in refusal == .serverNoticeRoom ? nil : room }
+        guard !retry.isEmpty, capabilities.current.availability(of: .declineInvite) == .offered else {
+            ui.inform(message, on: services.pane.hostWindow)
+            return
+        }
+        ui.informRetrying(message, on: services.pane.hostWindow) { [weak self] answer in
+            guard let self, answer == .tryAgain else { return }
+            self.performBulkDecline(retry.filter { self.bulkDeclines.value[$0] != nil })
+        }
+    }
 
     /// Go to New Room or Join New Room on the replaced `room`: the successor at once when the account is in it;
     /// otherwise, for Join New Room only, joined through the tombstone sender's server first, then shown
@@ -1433,11 +1760,25 @@ package final class AccountSession {
         applyStanding(of: model)
     }
 
+    /// Whether the bar shows `room`'s request as pending: its read standing says so, or, before the standing is read, the
+    /// list row's knock does (the bar's Cancel Request is offered from that row at once).
+    private func showsPendingRequest(in room: RoomId) -> Bool {
+        switch standing?.standing {
+        case .requestPending?:
+            return true
+        case .notRead?, nil:
+            if case .knocked? = list.displayed.first(where: { $0.id == room })?.standing { return true }
+            return false
+        default:
+            return false
+        }
+    }
+
     /// Gives the pane what `model` says now, and again at its next change while it is the shown room's; the pane is the
     /// window's, so a session whose room the pane no longer shows (another room, another account) leaves it alone.
     private func applyStanding(of model: RoomStandingModel) {
-        let standing = withObservationTracking {
-            model.standing
+        let (standing, blockDecision, bulkDecline) = withObservationTracking {
+            (model.standing, invitationBlocks.value[model.room], bulkDeclines.value[model.room])
         } onChange: { [weak self, weak model] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self, weak model] in
@@ -1458,15 +1799,43 @@ package final class AccountSession {
         }
         let resolved: RoomStanding
         if standing == .notRead {
-            switch list.displayed.first(where: { $0.id == room })?.standing {
-            case .held(.banned)?: resolved = .banned
-            case .knocked?: resolved = .requestPending
+            let row = list.displayed.first { $0.id == room }
+            switch (row?.standing, row?.preview) {
+            case (.held(.banned)?, _): resolved = .banned
+            case (.knocked?, _): resolved = .requestPending
+            case (_, .invitation?): resolved = .invited(.open(nil))
+            case _ where blockDecision != nil || bulkDecline != nil: resolved = .invited(.open(nil))
             default: resolved = standing
             }
         } else {
             resolved = standing
         }
-        let content = Self.standingContent(resolved, capabilities: capabilities.current)
+        let content: PaneStanding
+        if let blockDecision, case .invited(let invitation) = resolved,
+           invitation.belongsTo(blockDecision.inviter) {
+            content = .bar(RoomStandingBar.invitationDecision(
+                blockDecision, canBlock: Self.canBlockInvitation(capabilities.current),
+                canDecline: capabilities.current.availability(of: .declineInvite) == .offered))
+        } else {
+            if let blockDecision, invitationBlocks.value[room] == blockDecision {
+                setInvitationBlock(nil, in: room)
+            }
+            let base = Self.standingContent(resolved, capabilities: capabilities.current)
+            if let bulkDecline, case .invited = resolved, case .bar(let bar) = base {
+                content = .bar(bulkDecline.content(replacing: bar))
+            } else {
+                if let bulkDecline, bulkDeclines.value[room] == bulkDecline { setBulkDecline(nil, in: room) }
+                content = base
+            }
+        }
+        switch (services.pane.standing, content) {
+        case (.composer, .bar):
+            retainListFocusBeforeHiding(services.pane.composerSurface)
+        case (.bar, .composer):
+            retainListFocusBeforeHiding(services.pane.standingBar)
+        default:
+            break
+        }
         switch (resolved, content) {
         case (.replaced, _):
             showReplacedBar(of: model)
@@ -1474,6 +1843,46 @@ package final class AccountSession {
             showReplacedBar(of: model, held: held)
         default:
             services.pane.showStanding(content)
+        }
+        focusAcceptedComposerIfVisible(room)
+    }
+
+    /// Hands the keyboard to the list before AppKit chooses a new field for a removed room control.
+    private func retainListFocusBeforeHiding(_ view: NSView?) {
+        guard let view, let window = services.pane.hostWindow, let responder = window.firstResponder as? NSView,
+              responder === view || responder.isDescendant(of: view)
+        else {
+            return
+        }
+        if services.focus.focus(.roomList) == .notRegistered {
+            window.makeFirstResponder(nil)
+        }
+    }
+
+    /// Focuses the composer once both the accepted join and its visible editor are available.
+    private func focusAcceptedComposerIfVisible(_ room: RoomId, turnsLeft: Int = 10) {
+        guard focusAfterAcceptance == room, case .composer = services.pane.standing else { return }
+        guard !services.focus.hasKeyboard(.searchField) else {
+            focusAfterAcceptance = nil
+            return
+        }
+        switch services.focus.current {
+        case .transient?, .rightCard?:
+            focusAfterAcceptance = nil
+        default:
+            // The joined conversation's composer may be drawn a turn after the pane shows it: wait for it rather than
+            // leave the keyboard in the list (A74). Its editor shows only once the surface lays out after the bar left,
+            // so lay it out now; nothing else does before the next display pass.
+            services.pane.composerSurface.layoutSubtreeIfNeeded()
+            if services.focus.focus(.mainComposer(room)) == .focused {
+                focusAfterAcceptance = nil
+                services.focus.roomOpened(room)
+            } else if turnsLeft > 0 {
+                tasks.onNextTurn { [weak self] in self?.focusAcceptedComposerIfVisible(room, turnsLeft: turnsLeft - 1) }
+            } else {
+                focusAfterAcceptance = nil
+                services.focus.roomOpened(room)
+            }
         }
     }
 
@@ -1540,12 +1949,14 @@ package final class AccountSession {
     }
 
     /// Puts `text`, a notification's Reply that could not be recorded, into the shown conversation's message box.
-    package func keepUnsentReply(_ text: UserText) {
+    package func keepUnsentReply(_ text: UserText, otherwise: @escaping @MainActor () -> Void) {
         guard case .room(_, _, let composer) = shown else {
+            otherwise()
             return
         }
         tasks.spawn {
-            await composer.keepUnsentReply(text)
+            let kept = await composer.keepUnsentReply(text)
+            if !kept { otherwise() }
         }
     }
 
@@ -1567,6 +1978,8 @@ package final class AccountSession {
             return
         }
         services.pane.showStatus(AppCopy.noRoomSelected)
+        // Account and draft navigation reset conversation tabs before this replacement takes its slot.
+        tasks.onNextTurn { [weak self] in self?.updateFirstConversationCard() }
     }
 
     /// Selects `room`'s row in the list (once it shows it), without opening it again.
@@ -1648,6 +2061,8 @@ package enum ShownRoom {
 package struct SessionServices {
     /// The window's frame scheduler.
     package let scheduler: any FrameScheduling
+    /// Access to saved sidebar disclosures for each account on this Mac.
+    package let sidebarDisclosure: ((AccountKey) -> SidebarDisclosureMemory)?
     /// The window's timeline controller.
     package let timeline: TimelineViewController
     /// The window's content pane.
@@ -1700,6 +2115,8 @@ package struct SessionServices {
     package let rejoinHeldRoom: (RoomId, AccountSession) -> Void
     /// Withdraws the pending request through the sidebar's route.
     package let withdrawRoomRequest: (RoomId, AccountSession) -> Void
+    /// Captures where a decline began. The completion leaves the declined room and can also confirm the result.
+    package let followDecline: @MainActor (RoomId, AccountSession, _ announce: Bool) -> @MainActor () -> Void
     /// Shows the same destination preview as a link from this account.
     package let previewSuccessor: (RoomId, [ServerName], AccountSession) -> Void
     /// The sidebar's confirm-before-removing routes.
@@ -1717,11 +2134,14 @@ package struct SessionServices {
         readingPlaces: @escaping () -> LeftPlaces = { LeftPlaces(main: nil) }, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
         typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil,
+        sidebarDisclosure: ((AccountKey) -> SidebarDisclosureMemory)? = nil,
         rejoinHeldRoom: @escaping (RoomId, AccountSession) -> Void,
         withdrawRoomRequest: @escaping (RoomId, AccountSession) -> Void,
+        followDecline: @escaping @MainActor (RoomId, AccountSession, _ announce: Bool) -> @MainActor () -> Void = { _, _, _ in {} },
         previewSuccessor: @escaping (RoomId, [ServerName], AccountSession) -> Void,
         heldRoomListAction: @escaping (HeldRoomListAction, RoomId, AccountSession) -> Void
     ) {
+        self.sidebarDisclosure = sidebarDisclosure
         self.storedRowCap = storedRowCap
         self.activityLinesOffered = activityLinesOffered
         self.scheduler = scheduler
@@ -1749,6 +2169,7 @@ package struct SessionServices {
         self.attention = attention
         self.rejoinHeldRoom = rejoinHeldRoom
         self.withdrawRoomRequest = withdrawRoomRequest
+        self.followDecline = followDecline
         self.previewSuccessor = previewSuccessor
         self.heldRoomListAction = heldRoomListAction
     }
@@ -1850,12 +2271,16 @@ package final class SessionListView {
     package private(set) var tab = RailTab.home
     /// The Home view's filter while another view is shown.
     package private(set) var home = RoomListFilter.all
+    /// Whether View › All Unreads shows every conversation's unread messages in the Home list's place; choosing any
+    /// view, Home included, or a space ends it.
+    package var showsUnreads = false
 
     /// Home, showing every conversation.
     package init() {}
 
     /// A space tile or Go › Space chose `scope`: the Home view's scope, and the Home view shows (3.5.1).
     package func scoped(_ scope: RoomListFilter) {
+        showsUnreads = false
         tab = .home
         home = scope
     }
@@ -1867,6 +2292,7 @@ package final class SessionListView {
     package func choose(_ tab: RailTab, showing current: RoomListFilter) -> RoomListFilter {
         let leaving = self.tab
         self.tab = tab
+        showsUnreads = false
         if leaving == .home, tab != .home {
             home = current
         }

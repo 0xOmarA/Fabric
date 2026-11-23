@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricRichText
 
 /// What the composer draws round its text so each block looks as the sent message will (DESIGN.md 3.11.8, the owner's
@@ -119,26 +120,6 @@ nonisolated struct ComposerListPlace: Equatable {
     let position: Int
     /// How many items its list has.
     let count: Int
-}
-
-/// One mark as drawn: what it is and where, in the text view's coordinates.
-nonisolated package struct ComposerDrawnMark: Equatable {
-    /// What is drawn.
-    package let kind: ComposerMarkKind
-    /// Where.
-    package let rect: CGRect
-}
-
-/// The kinds of mark.
-nonisolated package enum ComposerMarkKind: Equatable {
-    /// A list item's bullet or number, drawn in the text's colour.
-    case marker(String)
-    /// A quote's bar, the message list's `quoteBar`.
-    case quoteBar
-    /// A code block's box behind its lines, the message list's `codeBlockFill` with its `codeBlockEdge`.
-    case codeBox
-    /// Inline code's chip behind its run, the message list's `inlineCodeFill` with its `inlineCodeEdge`.
-    case inlineCode
 }
 
 /// The composer's marks laid out over the view's TextKit 2 layout and drawn.
@@ -262,38 +243,5 @@ enum ComposerMarkPainter {
             }
         }
         return marks
-    }
-
-    /// Draws `marks`: boxes, bars and chips behind the text, markers in the text's colour in the indent.
-    static func draw(_ marks: [ComposerDrawnMark], typography: ComposerTypography) {
-        for mark in marks {
-            switch mark.kind {
-            case .codeBox:
-                let box = NSBezierPath(roundedRect: mark.rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
-                FabricColor.color(.codeBlockFill).setFill()
-                box.fill()
-                FabricColor.color(.codeBlockEdge).setStroke()
-                box.lineWidth = 1
-                box.stroke()
-            case .inlineCode:
-                let border = ComposerInlineCode.border
-                let radius = ComposerInlineCode.radius
-                let chip = NSBezierPath(roundedRect: mark.rect.insetBy(dx: border / 2, dy: border / 2), xRadius: radius, yRadius: radius)
-                FabricColor.color(.inlineCodeFill).setFill()
-                chip.fill()
-                FabricColor.color(.inlineCodeEdge).setStroke()
-                chip.lineWidth = border
-                chip.stroke()
-            case .quoteBar:
-                FabricColor.color(.quoteBar).setFill()
-                NSBezierPath(roundedRect: mark.rect, xRadius: mark.rect.width / 2, yRadius: mark.rect.width / 2).fill()
-            case .marker(let marker):
-                let font = typography.font(for: .plain, in: nil)
-                let text = NSAttributedString(string: marker, attributes: [.font: font, .foregroundColor: FabricColor.color(.composerText)])
-                let size = text.size()
-                let point = CGPoint(x: mark.rect.minX, y: mark.rect.midY - size.height / 2)
-                text.draw(at: point)
-            }
-        }
     }
 }

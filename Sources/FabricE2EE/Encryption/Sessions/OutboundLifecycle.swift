@@ -57,9 +57,10 @@ struct OutboundLifecycle {
 
     /// Retires the replaced session `stored`: when a device is still owed its key (a share `pending`, or `withheldRetrying`
     /// after an `m.no_olm` that said the key follows), a device refused as unverified may still qualify (`mayCatchUp`, EI
-    /// 1.18), or a recipient is deferred, the session is kept in
+    /// 1.18), a recipient is deferred, or a device was sent its key (`encrypted`, `sent`), the session is kept in
     /// `retired_outbound` with those rows, so a late share can still give each its key from its recorded index (the
-    /// audit's A-1); every other row of it goes. Retired sessions of the room older than `RetiredOutboundStore.bound` go,
+    /// audit's A-1), and a device it was sent to that lost it and asks again gets it again (the lead's item 2 of
+    /// 2026-11-23: `CryptoIngest.askedAgain`, `ChannelRepair`); every other row of it goes. Retired sessions of the room older than `RetiredOutboundStore.bound` go,
     /// with their rows.
     private static func retire(
         _ stored: StoredOutboundSession, id: FabricCore.MegolmSessionId, rows: [KeyShareRow], room: RoomId, now: ServerInstant, in txn: inout WriteTransaction
@@ -71,12 +72,13 @@ struct OutboundLifecycle {
         let owed = rows.filter(\.progress.isOwed)
         let refused = rows.filter(\.progress.mayCatchUp)
         let deferred = try DeferredRecipientStore.recipients(of: id, in: txn)
-        guard !owed.isEmpty || !refused.isEmpty || !deferred.isEmpty else {
+        let given = rows.filter(\.progress.wasGiven)
+        guard !owed.isEmpty || !refused.isEmpty || !deferred.isEmpty || !given.isEmpty else {
             try KeyShareStore.deleteSession(id, room: room, in: &txn)
             try DeferredRecipientStore.deleteSession(id, room: room, in: &txn)
             return
         }
-        for row in rows where !row.progress.isOwed && !row.progress.mayCatchUp {
+        for row in rows where !row.progress.isOwed && !row.progress.mayCatchUp && !row.progress.wasGiven {
             try KeyShareStore.delete(user: row.user, device: row.device, session: id, room: room, in: &txn)
         }
         try RetiredOutboundStore.keep(stored, retiredAt: now, in: &txn)
@@ -84,7 +86,7 @@ struct OutboundLifecycle {
         // nothing to do: now that the session is a kept replaced one, its people are marked again for the catch-up (EI 1.18).
         try ShareCatchUp.mark(Array(Set(refused.map(\.user))), in: &txn)
         Log.crypto.notice(
-            "a replaced outbound session is kept for \(owed.count, privacy: .public) owed devices, \(refused.count, privacy: .public) refused devices that may qualify and \(deferred.count, privacy: .public) deferred users"
+            "a replaced outbound session is kept for \(owed.count, privacy: .public) owed devices, \(refused.count, privacy: .public) refused devices that may qualify, \(deferred.count, privacy: .public) deferred users and \(given.count, privacy: .public) devices it was sent to"
         )
     }
 

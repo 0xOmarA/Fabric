@@ -44,7 +44,7 @@ struct RoomReduction {
         if case .at(let at) = position, !OrderBytes.precedes(at.key.bytes, order) {
             switch at.term {
             case .ownEvent: return .ownLaterEvent
-            case .receipt, .ownJoin: return .receipt
+            case .receipt, .ownJoin, .markedUnread: return .receipt
             }
         }
         guard thread == nil else {

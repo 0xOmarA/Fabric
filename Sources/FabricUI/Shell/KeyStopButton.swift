@@ -16,18 +16,23 @@ package import FabricComponents
 /// ```
 package class KeyStopButton: ActionButtonView {
     /// The pointing hand while the pointer is over the enabled button where a click reaches it.
-    package let pointerHand = PointerHand()
+    package let pointerHand: PointerHand
 
     /// A button with its hand.
     override package init(frame frameRect: NSRect) {
+        let hand = PointerHand()
+        self.pointerHand = hand
         super.init(frame: frameRect)
-        keyboardNavigation = { [weak self] in
-            guard let self else {
-                return false
-            }
-            return ShellWindow.keyboardNavigation(for: self)
+        Self.installShellInput(on: self, pointerHand: hand)
+    }
+
+    /// Uses the window's keyboard setting and pointer reach for a component-backed action.
+    package static func installShellInput(on button: ActionButtonView, pointerHand: PointerHand) {
+        button.keyboardNavigation = { [weak button] in
+            guard let button else { return false }
+            return ShellWindow.keyboardNavigation(for: button)
         }
-        pointerHand.install(on: self)
+        pointerHand.install(on: button)
     }
 
     /// Buttons are built in code only.

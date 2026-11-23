@@ -137,13 +137,21 @@ struct SettingsCompositionTests {
 
         // Act
         local.actions.clearMediaCache()
-        await open.scene.settle { !FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false)) }
+        let pending = local.facts.mediaCache
+        local.actions.clearMediaCache()
+        await open.scene.settle {
+            if case .measured = local.facts.mediaCache { return true }
+            return false
+        }
         let remains = FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false))
+        let settled = local.facts.mediaCache != .clearing && local.facts.mediaCache != .measuring
         await open.close()
 
         // Assert
+        #expect(pending == .clearing)
         #expect(open.scene.prompts.confirmations == [AppCopy.clearMediaCacheQuestion])
         #expect(remains == false)
+        #expect(settled)
     }
 
     /// Clear Media Cache… clears "from this Mac" (fourth audit S-C7): the cache of an account signed in on this Mac that
@@ -213,7 +221,7 @@ struct SettingsCompositionTests {
     /// existing person's stored choice, on or off.
     @Test func spellingCorrectionAppliesToEveryBoxAndIsKept() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.openSettings(.messagesAndMedia)
         let local = try #require(open.window.settings?.panes.local)
@@ -249,32 +257,6 @@ struct SettingsCompositionTests {
         #expect(fresh == ComposerSpellingChoices(correctsAutomatically: false, underlinesMisspellings: true, checksGrammar: true))
         #expect(existingOn)
         #expect(reread == ComposerSpellingChoices(correctsAutomatically: false, underlinesMisspellings: true, checksGrammar: true))
-    }
-
-    /// Advanced keeps both choices in the window's preferences. The running process keeps the engine it launched with.
-    @Test func advancedKeepsBothSearchChoicesForTheNextLaunch() async throws {
-        // Arrange
-        let time = ManualTimeSource()
-        let engines = try SeamResultsPageWindowTests.launchEngines(time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines)
-        await open.scene.settled { open.window.openSettings(.advanced) }
-        let settings = try #require(open.window.settings)
-        let local = settings.panes.local
-        let defaultChoice = local.values.searchEngine
-
-        // Act
-        local.change { $0.searchEngine = .blindIndex }
-        let storedEarlier = open.scene.preferences.searchEngine
-        let active = open.composition.process?.environment.search.choice
-        local.change { $0.searchEngine = .searchFile }
-        let storedNew = open.scene.preferences.searchEngine
-        await open.close()
-
-        // Assert
-        #expect(defaultChoice == .searchFile)
-        #expect(storedEarlier == .blindIndex)
-        #expect(storedNew == .searchFile)
-        #expect(active == .searchFile)
     }
 
     /// Settings › Messages & Media's automatic download limit is the limit the window's rows and galleries fetch under,

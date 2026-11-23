@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricStrings
 import FabricSync
+import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
 import Foundation
@@ -73,9 +74,6 @@ struct WindowHealthTests {
         #expect([merged, ranked, whileLocked, lockedOverSuspension].allSatisfy { $0.banner == nil })
     }
 
-    /// A notifications permission problem is the banner along the window's foot (Slack's permission banner,
-    /// `states/038`), never a footer line: the banner carries the fact its ✕ dismisses and the fix its link carries out,
-    /// and the other lines stay; while the account is locked it is still the banner.
     /// A server too slow to send the rooms' details (the bootstrap's `serverSlow`) is a tier-1 footer line naming the
     /// server; while the snapshots are fetched as usual, and while the account is locked, there is none.
     @Test func slowSnapshotsAreAFooterLineNamingTheServer() {
@@ -99,24 +97,29 @@ struct WindowHealthTests {
         #expect(!whileLocked.lines.contains(HealthLine.snapshotsSlow(Self.wording)))
     }
 
-    @Test func notificationsPermissionIsTheFootBanner() {
+    /// Optional permission and recovery setup stay in the sidebar while the transcript is visible.
+    @Test func permissionAndRecoveryKeepTheConversationHeight() {
         // Arrange
         let problem = DeliveryProblem.notificationsNotAuthorized(.denied)
+        let permission = HealthBanner.delivery(problem)
         let denied = Self.tiers(delivery: .degraded(problem))
+        let recovery = NotificationsBannerContent.of(.recoveryNotSetUp)?.sidebarLine
+        let visible = HealthTiers(card: denied.card, lines: denied.lines + [.recoveryNotSetUp], catchingUp: denied.catchingUp)
         let locked = Self.tiers(session: .restricted(.locked), delivery: .degraded(problem))
 
         // Act
         let drawn = WindowHealth.drawn(
-            tiers: denied, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .running(processed: 3, total: 6), wording: Self.wording)
+            tiers: visible, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .running(processed: 3, total: 6), wording: Self.wording)
         let whileLocked = WindowHealth.drawn(
             tiers: locked, restriction: .restricted(.locked, reason: nil), notices: [], dismissedNotices: [], migration: .none, wording: Self.wording)
 
         // Assert
-        #expect(drawn.banner?.fact == .delivery(problem))
-        #expect(drawn.banner?.content.fix == .openNotificationPermissionSettings)
-        #expect(drawn.banner?.content.sentence == "Notifications are off for Fabric.")
-        #expect(drawn.lines.map(\.text) == ["Updating your messages… 50%"])
-        #expect(drawn.card == nil)
+        #expect(drawn.banner == nil && drawn.card == nil)
+        #expect(drawn.lines.count == 3)
+        #expect(drawn.lines.first?.button?.action == .fix(.openNotificationPermissionSettings))
+        #expect(drawn.lines.first?.dismissal == permission)
+        #expect(drawn.lines.dropFirst().first == recovery)
+        #expect(drawn.lines.last?.text == "Updating your messages… 50%")
         #expect(whileLocked.banner?.fact == .delivery(problem))
         #expect(!whileLocked.lines.contains { $0.text == "Notifications are off for Fabric" })
     }
@@ -136,14 +139,61 @@ struct WindowHealthTests {
             tiers: afterPermission, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording)
 
         // Assert
-        #expect(competing.banner?.fact == permission)
+        #expect(competing.banner?.fact == backup)
         #expect(competing.lines.count == 1)
         let fallback = try #require(competing.lines.first)
-        #expect(fallback.button?.action == .fix(.restoreFromRecoveryKey))
-        #expect(fallback.dismissal == backup)
+        #expect(fallback.button?.action == .fix(.openNotificationPermissionSettings))
+        #expect(fallback.dismissal == permission)
         #expect(promoted.banner?.fact == backup)
         #expect(promoted.banner?.content.fix == .restoreFromRecoveryKey)
         #expect(promoted.lines.isEmpty)
+    }
+
+    /// The lock keeps one reachability explanation and notification permission while hiding recovery in both placements.
+    @Test func lockKeepsReachabilityAndPermissionWithoutOfferingRecovery() {
+        // Arrange
+        let restriction = RestrictionFact.restricted(.locked, reason: nil)
+        let denied = HealthBanner.delivery(.notificationsNotAuthorized(.denied))
+        let recovery = HealthBanner.recoveryNotSetUp
+        let withReminders = HealthTiers(card: nil, lines: [recovery, denied], catchingUp: nil)
+        let offlineTiers = HealthTiers(card: nil, lines: [.offline, recovery], catchingUp: nil)
+
+        // Act
+        let unreachable = WindowHealth.drawn(
+            tiers: withReminders, restriction: restriction, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording,
+            standing: .serverUnreachable)
+        let offline = WindowHealth.drawn(
+            tiers: offlineTiers, restriction: restriction, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording,
+            standing: .serverUnreachable, pathOffline: true)
+        let unlocked = WindowHealth.drawn(
+            tiers: offlineTiers, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording)
+
+        // Assert
+        #expect(unreachable.card == nil && unreachable.banner?.fact == denied)
+        #expect(unreachable.lines == [HealthLine.serverUnreachable(Self.wording)])
+        #expect(offline.card == nil && offline.banner == nil && offline.lines == [.offline])
+        #expect(unlocked.banner == nil && unlocked.lines.last?.button?.action == .fix(.setUpRecovery))
+    }
+
+    /// An action from a former reminder cannot start recovery while the account is locked.
+    @Test(.scratchDirectory) func staleRecoveryActionDoesNotOpenAFormUnderLock() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 0)
+        let window = open.window
+        let process = try #require(open.composition.process)
+        process.restrictions.apply(.restricted(open.account.key, .locked, reason: nil))
+        await open.scene.settle { window.lockedSlots.state == .locked }
+        let actions = try #require(open.session.health.actions as? WindowBannerActions)
+
+        // Act
+        actions.perform(.setUpRecovery)
+        let form = window.form
+        let performed = actions.performed
+        await open.close()
+
+        // Assert
+        #expect(form == nil)
+        #expect(!performed.contains(.setUpRecovery))
     }
 
     /// The list's stream standing is a footer line [C36] drawn once and one way, worded from the board's standing

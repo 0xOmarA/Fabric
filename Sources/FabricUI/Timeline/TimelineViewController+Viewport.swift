@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 package import FabricAPI
 internal import FabricCore
 internal import FabricMedia
@@ -36,15 +37,27 @@ extension TimelineViewController {
         }
         let viewport = scrollView.contentView.documentVisibleRect
         let near = viewport.insetBy(dx: 0, dy: -viewport.height * TimelineLinkPreviews.nearScreens)
-        let access: TokenAccess = rowContext.capabilities.availability(of: .linkPreviews) == .offered ? .member : .guest
-        previews.viewportChanged(
-            frames: rowFrames(in: near), viewport: viewport, room: PreviewRoomEncryption(rowContext.room.encryption),
-            roomSetting: rowContext.room.previewSetting, access: access)
+        let scope = previewScope(in: rowContext)
+        previews.viewportChanged(frames: rowFrames(in: near), viewport: viewport, room: scope.room, roomSetting: scope.roomSetting, access: scope.access)
     }
 
-    /// The person changed the link preview settings: every card goes or comes under the new settings.
+    /// The same scoped decision governs reads, existing cards and later replies.
+    private func previewScope(in context: TimelineRowContext) -> TimelineLinkPreviews.Scope {
+        let access: TokenAccess = context.capabilities.availability(of: .linkPreviews) == .offered ? .member : .guest
+        return .init(room: PreviewRoomEncryption(context.room.encryption), roomSetting: context.room.previewSetting, access: access)
+    }
+
+    /// Reconciles the full table before height measurement. The viewport alone decides which retained permits to read.
+    func reconcilePreviews(in items: [TimelineItem], context: TimelineRowContext) -> IndexSet {
+        guard let previews = environment.previews else { return [] }
+        let changed = previews.reconcile(items, scope: previewScope(in: context))
+        guard !changed.isEmpty else { return [] }
+        return IndexSet(items.indices.filter { changed.contains(items[$0].id) })
+    }
+
+    /// The person changed link preview settings. Current rows lose revoked cards together at the same scroll anchor.
     package func linkPreviewSettingsChanged() {
-        environment.previews?.settingsChanged()
+        previewsChanged(in: reconcilePreviews(in: displayed, context: rowContext))
         followPreviews()
     }
 
@@ -84,7 +97,10 @@ extension TimelineViewController {
     /// A window that draws no row at all asks too: its stored rows may all draw nothing (hidden activity lines), and the
     /// model grows it through them (`TimelineModel.loadOlder()`). Nothing is asked while an update is applied: it asks
     /// from the position it ends at, and nothing while the list is held for swapping between two sets of rows on its
-    /// own (`ListLoopAlarm`) until the person acts.
+    /// own (`ListLoopAlarm`) until the person acts. Older and newer rows are asked for only while the table shows the
+    /// model's last read: between a read and the frame that draws it, the table's edges are those of the window before,
+    /// and a gap request that ended then asked the model to move a window it had not drawn yet (a linked message that
+    /// left the screen after it landed, 2026-11-22); the frame that draws the read asks again.
     func askForHistory() {
         guard let model, !applyingUpdate, !loopAlarm.held else {
             return
@@ -93,6 +109,9 @@ extension TimelineViewController {
         let distance = viewport.height * Self.paginationDistance
         if !displayed.isEmpty, let next = gapToFill(near: viewport, within: distance) {
             requestGap(next.gap, reading: next.reading)
+        }
+        guard drawnReads == model.windowReads else {
+            return
         }
         let asked = AskedAt.update(rows: revision, window: model.windowReads)
         let topIsGap = if case .gap = displayed.first?.content { true } else { false }
@@ -126,9 +145,11 @@ extension TimelineViewController {
 
     /// Fills `gap` through the account's pagination controller for a reader going `reading`, one request at a time (a
     /// thread's gap through `/relations`, DC 8.5); the pages arrive as commits and the window updates through the model
-    /// like any other change, keeping the row the reader reads where it was.
-    func requestGap(_ gap: HistoryGap, reading: ReadingDirection = .up, retrying: Bool = false) {
-        guard let model, let history, !gapRequests.values.contains(where: { if case .loading = $0 { true } else { false } }),
+    /// like any other change, keeping the row the reader reads where it was. A gap the person `pressed` is asked for
+    /// even while another gap of the window loads (the controller pages a room's gaps one after another): a press never
+    /// does nothing (the owner's report of 2026-11-22).
+    func requestGap(_ gap: HistoryGap, reading: ReadingDirection = .up, retrying: Bool = false, pressed: Bool = false) {
+        guard let model, let history, pressed || !gapRequests.values.contains(where: { if case .loading = $0 { true } else { false } }),
             gapRequests[gap] == nil, let target = try? VisibleItemTarget(TimelineModel.pageTarget)
         else {
             return
@@ -163,19 +184,28 @@ extension TimelineViewController {
         } else {
             Log.ui.notice("a timeline's gap request ended: \(cases: result)")
         }
-        if Self.madeProgress(result) {
+        if Self.madeProgress(result), !Self.placedRows(result) {
             // A page of events the store already holds moves the gap on without changing a row: the gap is asked again
-            // all the same, or it would wait for an unrelated change.
+            // all the same, or it would wait for an unrelated change. A page that placed rows is asked again only once
+            // they are shown and the gap is still within reach: asked now, from the rows of before the
+            // page, the same gap went out again at once (the owner's report of 2026-11-22, "the next scroll loads again").
             gapAsked[gap] = nil
         }
         requestFrame()
         askForHistory()
+        onHistoryRequestEnded()
     }
 
-    /// Whether a request leaves its gap worth asking again at once: it placed events, stopped with the gap still open after
+    /// Whether a request placed events that draw rows, which change the window's rows at its next read.
+    static func placedRows(_ result: PaginationResult) -> Bool {
+        if case .paged(let report) = result { report.visible > 0 } else { false }
+    }
+
+    /// Whether a request leaves its gap worth asking again: it placed events, stopped with the gap still open after
     /// pages that made progress (enough rows, the demand's budget, its one page), or found the gap changed under it (a
     /// sync rewrote it) and wrote nothing. A request that made no progress or found nothing to fill did not, and its gap
     /// waits for the rows to change before it is asked again (no loop; a non-progressing gap waits out the retry delay).
+    /// One that placed rows is asked again only after they are shown (`gapFinished`).
     static func madeProgress(_ result: PaginationResult) -> Bool {
         guard case .paged(let report) = result else {
             return false
@@ -292,7 +322,7 @@ extension TimelineViewController: TimelineRowHandling {
             case .loading, .none:
                 retrying = gap.fill == .retrying
             }
-            requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying)
+            requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying, pressed: true)
         case .pollDetails:
             // The window opens the popover, springing from the poll's answers.
             let row = shownRowView(of: item.id) as? TimelineRowView
@@ -306,7 +336,8 @@ extension TimelineViewController: TimelineRowHandling {
             }
             model.showFromUnverifiedDevice(event)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
+            .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,
+            .markUnreadFromHere:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }
@@ -343,6 +374,7 @@ extension TimelineViewController: TimelineRowHandling {
 
     /// Records which row an assistive application focused.
     package func accessibilityFocusChanged(_ row: TimelineRowID, focus change: RowFocus) {
+        defer { placeUnreadLandingCover() }
         switch change {
         case .focused:
             focus = .accessibility(row)

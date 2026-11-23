@@ -11,7 +11,7 @@ nonisolated package enum FormSectionMetrics {
     /// Space before and after a divider, or between undivided groups.
     package static let breakGap: CGFloat = 24
     /// The divider's stroke height.
-    fileprivate static let ruleHeight: CGFloat = 1
+    static let ruleHeight: CGFloat = 1
 }
 
 /// A form section places its description and rows below its heading. A section without rows takes no space and
@@ -74,4 +74,109 @@ package struct FormSectionBreak: View {
             Color.clear.frame(width: 0, height: FormSectionMetrics.breakGap).accessibilityHidden(true)
         }
     }
+}
+
+/// A column whose visible sections always have the same measured break between them.
+package struct FormSectionStack<Sections: View>: View {
+    /// The section rule's appearance-aware ink.
+    private let ink: Color
+    /// The visible sections, in reading order.
+    private let sections: Sections
+
+    /// Supplies whole sections. A conditional section can omit itself before the column adds its breaks.
+    package init(ink: Color, @ViewBuilder sections: () -> Sections) {
+        self.ink = ink
+        self.sections = sections()
+    }
+
+    /// Inserts the shared break between sections with no gap at either end.
+    package var body: some View {
+        Group(subviews: sections) { parts in
+            VStack(alignment: .leading, spacing: 0) {
+                let first = parts.first?.id
+                ForEach(parts) { section in
+                    if section.id != first { FormSectionBreak(ink: ink) }
+                    section
+                }
+            }
+        }
+    }
+}
+
+/// The vertical rhythm of a form body's fields, status, or supporting copy.
+nonisolated package enum FormSectionBodyStyle {
+    /// Related controls whose own rows already include their insets.
+    case adjoiningControls
+    /// A field with nearby directions and validation.
+    case fieldNotes
+    /// Separate fields in a sheet's body.
+    case sheetFields
+    /// A confirmation or result above the form it belongs to.
+    case status
+    /// A field followed by its confirmation actions.
+    case confirmation
+    /// Settings help and its optional refusal.
+    case settingsNotes
+    /// Separate Settings status and action groups within a pane.
+    case settingsGroups
+    /// A Settings group title and its status line.
+    case settingsGroupBody
+
+    /// The distance between groups in the encryption section.
+    package static let settingsGroupGap: CGFloat = 20
+
+    /// The gap between visible children.
+    fileprivate var spacing: CGFloat {
+        switch self {
+        case .adjoiningControls: 0
+        case .fieldNotes: 8
+        case .sheetFields: FormSectionMetrics.rowGap
+        case .status, .confirmation: 6
+        case .settingsNotes: 10
+        case .settingsGroups: Self.settingsGroupGap
+        case .settingsGroupBody: 4
+        }
+    }
+
+    /// The separation from the next row in the surrounding form.
+    fileprivate var bottom: CGFloat {
+        switch self {
+        case .status: 12
+        case .settingsNotes, .settingsGroups: 10
+        case .adjoiningControls, .fieldNotes, .sheetFields, .confirmation, .settingsGroupBody: 0
+        }
+    }
+}
+
+/// Places related form controls and notes in their reading order.
+package struct FormSectionBody<Content: View>: View {
+    /// The design placement inside the form.
+    private let style: FormSectionBodyStyle
+    /// The rows in their reading order.
+    private let content: Content
+
+    /// A non-drawing marker used to locate the form's presentation host.
+    private let attachment: AnyView?
+
+    /// Uses the spacing for the supplied form placement and mounts any presentation marker behind it.
+    package init(_ style: FormSectionBodyStyle, attachment: AnyView? = nil, @ViewBuilder content: () -> Content) {
+        self.style = style
+        self.attachment = attachment
+        self.content = content()
+    }
+
+    /// Visibility of the child rows drives the height of the group.
+    package var body: some View {
+        VStack(alignment: .leading, spacing: style.spacing) {
+            content
+        }
+        .padding(.bottom, style.bottom)
+        .background { attachment }
+    }
+
+    /// The gap before actions that confirm entered data.
+    package static var actionTop: CGFloat { 4 }
+
+    /// The inset after a field confirmation's actions.
+    package static var confirmationBottom: CGFloat { 10 }
 }

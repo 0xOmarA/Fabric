@@ -1,3 +1,5 @@
+package import AppKit
+internal import FabricComponents
 internal import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -26,6 +28,29 @@ nonisolated package enum PollDetailsContent {
             groups.append(PopoverListGroup(title: L10n.pollDetailsNoVotes(), count: absent.count, rows: absent.map(row)))
         }
         return PopoverListContent(title: L10n.pollDetailsTitle(), groups: groups)
+    }
+
+    /// A slow read shows the same progress indicator and quiet type as the timeline.
+    @MainActor package static func loading(in appearance: DesignAppearance) -> (view: NSView, height: CGFloat) {
+        let words = L10n.pollDetailsLoading()
+        let spinner = SlackSpinnerView()
+        spinner.contrast = ContrastSetting(appearance)
+        let label = stateLabel(words, role: .popoverRow, colour: .fixed(.metaText), appearance: appearance)
+        let body = ContentStateView(placement: .card, spokenText: words, illustration: spinner, details: [label])
+        return (body, AppKitPopoverListView.rowHeight * 2)
+    }
+
+    /// An unavailable tally leaves an explanation in the open popover.
+    @MainActor package static func empty(in appearance: DesignAppearance) -> (view: NSView, height: CGFloat) {
+        let body = TextStateView(title: nil, body: L10n.pollDetailsEmpty(), appearance: appearance)
+        return (body, AppKitPopoverListView.rowHeight * 2)
+    }
+
+    /// A failed read uses the same native retry as other content states.
+    @MainActor package static func failed(in appearance: DesignAppearance, retry: @escaping () -> Void) -> (view: NSView, height: CGFloat) {
+        let body = TextStateView(
+            title: nil, body: L10n.pollDetailsFailed(), actions: [.tryAgain(perform: retry)], appearance: appearance)
+        return (body, AppKitPopoverListView.rowHeight * 3)
     }
 
     /// `person`'s row: their name in the room, else their user ID.

@@ -29,7 +29,11 @@ def picture_parts(ticks: list[dict[str, Any]], event: str) -> list[set[str]]:
 @row("B55", "A conversation plays a GIF inline without a click, and obeys the autoplay preference", unlocked=True)
 def b55(t: kit.Row) -> None:
     fixture = t.folder / "dance.gif"
-    kit.run(["/usr/bin/xcrun", "swift", str(Path(__file__).with_name("animated_picture_fixture.swift")), str(fixture)], timeout=60)
+    source = Path(__file__).with_name("animated_picture_fixture.swift")
+    prebuilt = kit.WORK / "bin" / "animated-picture-fixture"
+    ready = prebuilt.is_file() and prebuilt.stat().st_mtime >= source.stat().st_mtime
+    command = [str(prebuilt)] if ready else ["/usr/bin/xcrun", "swift", str(source)]
+    kit.run([*command, str(fixture)], timeout=60)
     data = fixture.read_bytes()
     server = t.server()
     proxy = CountingProxy(server.port, t.instance.port_base + 9)

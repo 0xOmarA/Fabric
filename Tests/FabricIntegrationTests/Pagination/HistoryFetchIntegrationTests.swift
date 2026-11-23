@@ -489,6 +489,43 @@ struct HistoryFetchIntegrationTests {
         }
     }
 
+    /// A history page's commit lets announced live work go first (`WriteUrgency`): while a live commit is announced the
+    /// page is fetched but not stored; once it ends, the page is stored and the room reaches its start. Fails if the
+    /// history page took the writer while live work waited for it.
+    @Test func aHistoryPageCommitWaitsWhileLiveWorkIsAnnounced() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            let room = try await fixture.sharedRoom(name: "Live first")
+            try await fixture.bobSends(30, prefix: "l", in: room)
+            try await fixture.syncer.sync(limit: 5)
+            let urgent = fixture.writer.urgency.begin()
+            let fetch = HistoryFetch(parts: Self.parts(fixture))
+            let done = Shared<HistoryFetchStop?>(nil)
+
+            // Act
+            let run = fixture.time.activity.root("test.fetch") {
+                let stop = await fetch.drain()
+                done.withLock { $0 = stop }
+            }
+            for _ in 0..<8 {
+                await fixture.time.activity.quiescent()
+                await fixture.net.advance(by: .milliseconds(250), step: .milliseconds(250))
+            }
+            _ = await fixture.time.activity.idle()
+            let requestsWhileHeld = try await fixture.fabricRequests(startingWith: "/messages")
+            let reachWhileHeld = try await Self.searched([room], fixture)[room]
+            urgent.end()
+            let stop = try await Self.finish(run, done, fixture)
+            let reach = try await Self.searched([room], fixture)[room]
+
+            // Assert
+            #expect(requestsWhileHeld == 1, "\(requestsWhileHeld)")
+            #expect(reachWhileHeld.map { if case .notDownloaded = $0 { true } else { false } } == true)
+            #expect(stop == .finished)
+            #expect(reach == .all(.roomStart))
+        }
+    }
+
     /// People: once every conversation has its recent messages, the sync asks for the whole member list of conversations
     /// whose list is partial (marked so here, as a lazily loaded large room's is), at most two at a time, and never before
     /// the recent pages (five rooms, so some pages start after others ended); a room asked is not asked again, and the
@@ -545,18 +582,68 @@ struct HistoryFetchIntegrationTests {
         }
     }
 
+    /// On a limited connection (Low Data Mode, a phone's hotspot) every conversation still gets its recent page, one page
+    /// at a time, then the sync pauses before older history and the board says why; a conversation the person asked for
+    /// still gets its older pages. Fails if older history was fetched on a limited connection, pages ran at once, or the
+    /// recent pages did not come.
+    @Test func onALimitedConnectionOnlyRecentPagesComeOneAtATime() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            var rooms: [RoomId] = []
+            for name in ["Metered One", "Metered Two", "Metered Three"] {
+                let room = try await fixture.sharedRoom(name: name)
+                try await fixture.bobSends(300, prefix: name, in: room)
+                rooms.append(room)
+            }
+            try await fixture.syncer.sync(limit: 5)
+            let flights = Shared(PageFlights())
+            let controller = fixture.controller
+            let board = HistorySyncBoard(readers: fixture.readers, running: true)
+            let fetch = HistoryFetch(
+                parts: Self.parts(
+                    fixture, board: board, network: FixedNetwork(cost: .limited),
+                    paging: { demand in
+                        guard case .historyFetch(let room) = demand else {
+                            return nil
+                        }
+                        flights.withLock { $0.start(room) }
+                        let result = await controller.paginate(demand)
+                        flights.withLock { $0.end(room) }
+                        return result
+                    }))
+
+            // Act
+            let stop = try await Self.drainToEnd(fetch, fixture)
+            let paused = try await board.progress()
+            let afterRecent = flights.withLock { $0 }
+            let reach = try await Self.searched(rooms, fixture)
+            board.ask(rooms[0])
+            let askedStop = try await Self.drainToEnd(fetch, fixture)
+            let asked = try await Self.searched([rooms[0]], fixture)[rooms[0]]
+
+            // Assert
+            #expect(stop == .paused(.limitedConnection))
+            #expect(paused.state == .paused(.limitedConnection))
+            #expect(afterRecent.started == 3 && afterRecent.most == 1, "\(afterRecent)")
+            #expect(rooms.allSatisfy { if case .back = reach[$0] { true } else { false } }, "\(reach)")
+            #expect(askedStop == .paused(.limitedConnection))
+            #expect(asked == .all(.roomStart))
+        }
+    }
+
     // MARK: - Support
 
     /// The fetch's parts over the fixture: its readers, the controller (or `paging`), a Mac on mains, a disk (unknown free
     /// space unless given), the manual clocks.
     static func parts(
         _ fixture: HistoryFixture, board: HistorySyncBoard? = nil, disk: any HistoryFetchDisk = FixedDisk(free: nil),
-        paging: (@Sendable (PaginationDemand) async -> PaginationResult?)? = nil, loadMembers: (@Sendable (RoomId) async -> Void)? = nil
+        network: any HistoryFetchNetwork = FixedNetwork(cost: .normal), paging: (@Sendable (PaginationDemand) async -> PaginationResult?)? = nil,
+        loadMembers: (@Sendable (RoomId) async -> Void)? = nil
     ) -> HistoryFetchParts {
         let controller = fixture.controller
         return HistoryFetchParts(
-            readers: fixture.readers, paging: paging ?? { await controller.paginate($0) }, power: MainsPower(), disk: disk, time: fixture.time,
-            board: board, loadMembers: loadMembers)
+            readers: fixture.readers, paging: paging ?? { await controller.paginate($0) }, power: MainsPower(), disk: disk, network: network,
+            time: fixture.time, board: board, loadMembers: loadMembers)
     }
 
     /// Runs `fetch.drain()` as a tracked root, moving the clocks a page's pace at a time until it returns.
@@ -659,6 +746,22 @@ struct FixedDisk: HistoryFetchDisk {
     /// The free bytes.
     func freeBytes() -> Int64? {
         free
+    }
+}
+
+/// A connection of a fixed cost.
+struct FixedNetwork: HistoryFetchNetwork {
+    /// The cost.
+    let value: NetworkCost
+
+    /// A connection that always costs `cost`.
+    init(cost: NetworkCost) {
+        value = cost
+    }
+
+    /// The cost.
+    func cost() -> NetworkCost {
+        value
     }
 }
 

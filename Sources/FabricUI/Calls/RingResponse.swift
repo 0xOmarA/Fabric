@@ -1,3 +1,5 @@
+internal import FabricComponents
+
 /// Whether an account can send anything to its server now, as answering or declining a call needs (DESIGN.md 3.25.3,
 /// 3.29.6): an account the server locked or suspended, one whose sign-in ended (signed out, or asked to sign in again),
 /// one whose secrets cannot be read and one whose store a newer Fabric wrote cannot.
@@ -37,6 +39,8 @@ nonisolated package struct RingStanding: Sendable, Equatable {
 nonisolated package enum RingButton: Sendable, Equatable {
     /// Not drawn and not offered: the server cannot honour it.
     case absent
+    /// The first room read has not confirmed permission.
+    case pending
     /// Drawn and offered, but a press would do nothing now, for this reason.
     case disabled(UnavailableReason)
     /// Drawn, offered, and a press acts.
@@ -54,8 +58,8 @@ nonisolated package enum RingButton: Sendable, Equatable {
 ///
 /// - An account that cannot send (locked, suspended, signed out, its secrets unreadable, its store newer) is offered
 ///   neither: nothing it sends reaches the server, and a control the server cannot honour is never shown.
-/// - Answering needs the room to let the user send `m.call.answer` (3.25.5's answering fact; not read yet, the server
-///   decides) and a network path: offline it is disabled, since no answer can be sent then.
+/// - Answering needs a confirmed room permission for `m.call.answer` (3.25.5) and a network path.
+///   The first reading leaves Join pending, and the confirmed action is disabled while offline.
 /// - Declining stops the ring on this Mac whatever the room and the network say, and sends `m.call.reject` only where it
 ///   can, so it is offered whenever the account can send.
 ///
@@ -79,12 +83,13 @@ nonisolated package struct RingResponse: Sendable, Equatable {
             return
         }
         decline = .enabled
-        if answering == false {
+        switch RingAnswerRead(answering) {
+        case .pending:
+            answer = .pending
+        case .denied:
             answer = .absent
-        } else if case .offline = standing.connection {
-            answer = .disabled(.offline)
-        } else {
-            answer = .enabled
+        case .allowed:
+            answer = standing.connection == .offline ? .disabled(.offline) : .enabled
         }
     }
 

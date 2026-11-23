@@ -23,6 +23,34 @@ extension MainWindowController {
         header.onTab = { [weak self] tab in
             self?.showTab(tab)
         }
+        pane.focusTabContent = { [weak self] content in
+            self?.moveFocusToTab(content)
+        }
+    }
+
+    /// Transfers focus before AppKit reassigns it when the composer or transcript disappears.
+    private func moveFocusToTab(_ content: NSViewController) {
+        guard let window else {
+            return
+        }
+        if ShellWindow.keyboardNavigation(for: header),
+            let index = HeaderTab.allCases.firstIndex(of: header.selectedTab),
+            window.makeFirstResponder(header.tabs[index])
+        {
+            return
+        }
+        let target: NSView
+        switch content {
+        case let threads as ThreadListViewController:
+            target = threads.table
+        case let pins as PinsTabViewController:
+            target = pins.shownCards.first(where: \.canBecomeKeyView) ?? pins.view
+        case let files as FilesTabViewController:
+            target = files.grid
+        default:
+            target = content.view
+        }
+        window.makeFirstResponder(target.isHiddenOrHasHiddenAncestor ? content.view : target)
     }
 
     /// The tab the conversation card shows.
@@ -62,6 +90,7 @@ extension MainWindowController {
     /// Shows the content of `tab`, which the header has just selected. Each tab is its own case, so a tab's content is
     /// connected without touching another's.
     private func showTab(_ tab: HeaderTab) {
+        searchField.giveWay()
         switch tab {
         case .messages:
             pane.showTabContent(nil)
@@ -166,7 +195,7 @@ extension MainWindowController {
             })
         let files = FilesTabViewController(
             model: GalleryModel(context: context, room: room, filter: .photosAndVideos), files: surface.media.repository, limit: downloadLimit,
-            formatter: formatter, clock: parts.clock, actions: actions)
+            formatter: formatter, clock: parts.clock, actions: actions, originals: session.mediaOpener.originalActivity)
         pane.showTabContent(files)
         if let window = window as? ShellWindow {
             files.installShortcuts(in: window)

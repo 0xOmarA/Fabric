@@ -240,6 +240,9 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
             guard case .left(let line) = try RoomDepartures.read(parameters.room, own: parameters.own, access: parameters.access, in: snapshot) else {
                 return .other
             }
+            guard !line.withdrewRequest else {
+                return .left(line)
+            }
             return .left(line, reentry: try Self.reentry(parameters, facts: facts, in: snapshot))
         case .known(.knocked):
             return .requestPending

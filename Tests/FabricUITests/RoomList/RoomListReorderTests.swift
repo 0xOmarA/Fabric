@@ -63,6 +63,46 @@ struct RoomListReorderTests {
         await store.release()
     }
 
+    /// A failed space read keeps the prior rooms actionable and retrying reads the requested space.
+    @Test func aFailedSpaceKeepsThePriorListAndRetriesTheSpace() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let outside = try RoomId("!outside:example.org")
+        let inside = try RoomId("!inside:example.org")
+        let space = try RoomId("!reading:example.org")
+        try await store.joinAll([
+            ListsRoom(room: outside, name: "General"), ListsRoom(room: inside, name: "Reading"),
+            ListsRoom(room: space, name: "Book club", kind: .space, children: [inside]),
+        ])
+        let reader = FailingReader(store.readers)
+        let window = RoomListWindow(store: store, reader: reader)
+        await window.run { Set(window.list.shownRooms) == [inside, outside] }
+
+        // Act
+        reader.failing(true)
+        window.model.setFilter(.space(space))
+        await window.run {
+            if case .failedKeeping = window.model.content { return window.scheduler.state == .paused }
+            return false
+        }
+        let retry = try #require(window.list.scopeRetryButton)
+        let before = window.list.shownRooms
+        let previous = try #require(window.list.row(of: outside))
+        window.list.table.selectRowIndexes(IndexSet(integer: previous), byExtendingSelection: false)
+        reader.failing(false)
+        retry.performClick(nil)
+        await window.run { window.list.scopeRetryButton == nil && window.list.shownRooms == [inside] }
+        let after = window.list.shownRooms
+        let opened = window.opened
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(Set(before) == [inside, outside])
+        #expect(opened.last?.room == outside)
+        #expect(after == [inside])
+    }
+
     /// A mouse user selects a room and keeps the pointer over the list: the list never takes keyboard focus, a
     /// reorder waits at most 2 s for the pointer and then applies, and the selection follows the selected room to
     /// its new row (R2-PERFORMANCE-14).

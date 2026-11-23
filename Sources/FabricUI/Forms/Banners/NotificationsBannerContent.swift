@@ -1,5 +1,6 @@
 package import FabricPresentation
 internal import FabricNotify
+internal import FabricStrings
 package import FabricRuntime
 
 /// The account fact that can occupy the window's foot band and its sidebar fallback.
@@ -15,18 +16,23 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
     package let glyph: String
     /// The same fact presented in the sidebar when another fact occupies the window's foot.
     package let sidebarLine: HealthLine
+    /// A complete shorter sentence the window's foot band shows when the full one does not fit its width; nil cuts it.
+    package let shortSentence: String?
 
     /// The two placements of a reminder whose action is available.
     private init(
         sentence: String, link: String, fix: BannerButton, glyph: String, sidebarSentence: String? = nil,
-        sidebarLink: String? = nil, sidebarDismissal: HealthBanner? = nil
+        sidebarLink: String? = nil, sidebarDismissal: HealthBanner? = nil, sidebarWrapsFullText: Bool = false, sidebarPinned: Bool = false,
+        shortSentence: String? = nil
     ) {
+        self.shortSentence = shortSentence
         self.sentence = sentence
         self.link = link
         self.fix = fix
         self.glyph = glyph
         sidebarLine = HealthLine(
-            glyph: .attention, text: sidebarSentence ?? sentence, button: (sidebarLink ?? link, .fix(fix)), dismissal: sidebarDismissal)
+            glyph: .attention, text: sidebarSentence ?? sentence, button: (sidebarLink ?? link, .fix(fix)),
+            dismissal: sidebarDismissal, wrapsFullText: sidebarWrapsFullText, pinned: sidebarPinned)
     }
 
     /// The reminder for a chosen account fact, if it can occupy the window's foot.
@@ -44,9 +50,16 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
             case .thisMacUnverified, .backupKeyNotHere: banner
             default: nil
             }
+            let recovery = banner == .recoveryNotSetUp
+            // This Mac unverified and identity setup stop it reading encrypted messages now: the footer never folds them
+            // and shows their whole sentence; the recovery and key reminders may fold into "N more…". This Mac's reminder
+            // has a whole shorter sentence for a window too narrow for the full one along its foot (the critic's A129).
+            let needsYouNow = banner == .thisMacUnverified || banner == .identitySetupNeedsYou
             return NotificationsBannerContent(
-                sentence: sentence, link: link, fix: fix, glyph: "\u{1F512}", sidebarDismissal: dismissal)
-        case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved:
+                sentence: sentence, link: link, fix: fix, glyph: "\u{1F512}",
+                sidebarSentence: recovery ? BannerCopy.recoverySidebar : nil, sidebarDismissal: dismissal, sidebarWrapsFullText: recovery || needsYouNow,
+                sidebarPinned: needsYouNow, shortSentence: banner == .thisMacUnverified ? L10n.bannerThisMacUnverifiedShort() : nil)
+        case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved, .forwardFailure:
             return nil
         }
     }
@@ -62,6 +75,6 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
         }
         return NotificationsBannerContent(
             sentence: sentence, link: BannerCopy.notificationsBannerLink, fix: fix, glyph: "\u{1F514}",
-            sidebarSentence: "Notifications are off for Fabric", sidebarLink: "Turn On…")
+            sidebarSentence: "Notifications are off for Fabric", sidebarLink: "Turn On…", sidebarDismissal: .delivery(problem))
     }
 }

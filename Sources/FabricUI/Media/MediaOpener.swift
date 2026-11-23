@@ -146,12 +146,18 @@ package struct MediaOpener: Sendable {
     package let mark: ReceivedFileMark
     /// Where the byte counts of an original's download come from, for the viewer's bar.
     private let downloads: any DownloadProgressSource
+    /// The account's original operations that can temporarily withhold another action on the same file.
+    package let originalActivity: OriginalMediaActivity?
 
-    /// An opener over `files` whose files carry `mark`, its downloads' byte counts read from `downloads`.
-    package init(files: any MediaFiles, mark: ReceivedFileMark, downloads: any DownloadProgressSource = NoDownloadProgress()) {
+    /// An opener that reports byte counts and the originals currently being prepared.
+    package init(
+        files: any MediaFiles, mark: ReceivedFileMark, downloads: any DownloadProgressSource = NoDownloadProgress(),
+        originalActivity: OriginalMediaActivity? = nil
+    ) {
         self.files = files
         self.mark = mark
         self.downloads = downloads
+        self.originalActivity = originalActivity
     }
 
     /// The local file of `entry`'s original for a viewer (Quick Look, the player): `open(_:)`, refusing web content
@@ -174,6 +180,15 @@ package struct MediaOpener: Sendable {
         case .noSource: throw .noSource
         case .undecryptable(let failure): throw .undecryptable(failure)
         }
+        originalActivity?.begin(request.key)
+        defer { originalActivity?.finish(request.key) }
+        return try await openOriginal(request, entry: entry, progress: progress)
+    }
+
+    /// Obtains and checks the original and finishes decryption before the caller can read the file.
+    private func openOriginal(
+        _ request: MediaRequest, entry: GalleryEntry, progress: @escaping @MainActor (MediaViewerProgress) -> Void
+    ) async throws(MediaOpenFailure) -> OpenedFile {
         let subscription = await files.subscribe(request, for: MediaConsumer())
         // While the bytes arrive, their count goes to `progress` as a fraction of the size (C71): the repository names the
         // transfer when it starts, and a follower reads the transfer's counts until the subscription settles.

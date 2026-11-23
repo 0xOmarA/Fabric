@@ -6,6 +6,12 @@ internal import FabricStrings
 internal import FabricSync
 package import Foundation
 
+/// The access rule's glyph in the sidebar.
+extension RoomAccessGlyph {
+    /// The glyph shown beside this access rule in the sidebar and Mentions.
+    package var sidebarSymbol: SymbolName { self == .open ? .number : .lock }
+}
+
 /// The words of a room row (ES 1.8.4, 1.8.9): its title, preview, badge, and the label VoiceOver reads ("name, unread
 /// and mention counts, preview"), from FabricStrings and the badge formatter.
 nonisolated package enum RoomListText {
@@ -36,6 +42,7 @@ nonisolated package enum RoomListText {
         case .redacted: L10n.timelineRedacted()
         case .media: L10n.roomPreviewAttachment()
         case .outgoing: L10n.timelineSending()
+        case .waitingSuspended: L10n.timelineWaitingSuspended()
         case .invitation(let inviter): InviterText.invitedYou(inviter)
         case .requestSent: L10n.listRowRequestSent()
         case .event(let line): Self.line(line)

@@ -255,7 +255,7 @@ struct MenuReachabilityTests {
     static let viewItems: Set<String> = [
         "Fabric › Settings…", "View › Show Sidebar", "View › Hide Sidebar", "View › Use Compact Rows", "View › Bigger", "View › Smaller",
         "View › Actual Size", "Window › Fabric", "Window › Call Window", "Help › Fabric Help", "Help › Export Logs…", "Help › Report a Problem…",
-        "Help › Contact Server Support…",
+        "Help › Contact Server Support…", "Help › Keyboard Shortcuts",
     ]
 
     /// The shown Fabric items of `entries` that reach something other than the window's router (an item still open
@@ -446,7 +446,7 @@ struct MenuReachabilityTests {
         await open.close()
 
         // Assert
-        #expect(targets.count == 9)
+        #expect(targets.count == 10, "every app-wide action, Help › Keyboard Shortcuts included")
         #expect(targets.allSatisfy { $0 === delegate })
         #expect(enabled)
         #expect(settingsEnabled)

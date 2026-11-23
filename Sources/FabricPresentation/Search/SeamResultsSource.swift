@@ -160,26 +160,22 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     }
 
     /// The people or conversations a popover offers for `typed`, from the directories.
-    package func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async -> [SearchFacetValue] {
+    package func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchFacetValue] {
         let text = typed.trimmingCharacters(in: .whitespaces)
-        switch facet {
-        case .people:
-            let people: [ResolvedPerson]
-            do throws(StoreFailure) {
-                people = try await resolver.people(beginning: text, limit: Self.valueLimit)
-            } catch {
-                return []
+        do throws(StoreFailure) {
+            switch facet {
+            case .people:
+                let people = try await resolver.people(beginning: text, limit: Self.valueLimit)
+                return people.map { SearchFacetValue(value: $0.userID.rawValue, name: $0.displayName, mark: .person($0.userID), recent: false) }
+            case .conversations:
+                let found = try await resolver.conversations(beginning: text, limit: Self.valueLimit)
+                let facts = try await readConversations(of: found.map(\.roomID))
+                return facts.map {
+                    SearchFacetValue(value: $0.room.rawValue, name: $0.name, mark: .room($0.mark), recent: false, address: $0.addresses.first)
+                }
             }
-            return people.map { SearchFacetValue(value: $0.userID.rawValue, name: $0.displayName, mark: .person($0.userID), recent: false) }
-        case .conversations:
-            let found: [ResolvedConversation]
-            do throws(StoreFailure) {
-                found = try await resolver.conversations(beginning: text, limit: Self.valueLimit)
-            } catch {
-                return []
-            }
-            let facts = await conversations(of: found.map(\.roomID))
-            return facts.map { SearchFacetValue(value: $0.room.rawValue, name: $0.name, mark: .room($0.mark), recent: false) }
+        } catch {
+            throw .unavailable
         }
     }
 
@@ -488,8 +484,11 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         case .notDownloaded?, .nothing?: return .notDownloaded
         case .all?, nil: break
         }
+        // Messages waiting for their keys name the nearer limit: they appear once the keys arrive, so a conversation that
+        // also has history to fetch reads as waiting until none is left (the owner's report 12 of 2026-11-22).
         let waiting = conversation.waitingForKeys + conversation.queued
-        return waiting > 0 ? .waitingForKeys(messages: waiting) : nil
+        if waiting > 0 { return .waitingForKeys(messages: waiting) }
+        return conversation.history == .gapsRemain ? .notDownloaded : nil
     }
 
     // MARK: - Conversations and people
@@ -537,21 +536,20 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// The facts of `rooms`, in order; none when the store cannot be read.
     func conversations(of rooms: [RoomId]) async -> [SearchConversation] {
-        guard !rooms.isEmpty else {
-            return []
-        }
+        (try? await readConversations(of: rooms)) ?? []
+    }
+
+    /// Reads the actual directory answer, preserving failure for a visible filter lookup.
+    private func readConversations(of rooms: [RoomId]) async throws(StoreFailure) -> [SearchConversation] {
+        guard !rooms.isEmpty else { return [] }
         let reader = RoomReader(account: own, locale: locale, title: title)
-        do {
-            return try await readers.read { snapshot throws(StoreFailure) -> [SearchConversation] in
-                var listed: [SearchConversation] = []
-                for room in rooms {
-                    listed.append(try reader.conversation(room, in: snapshot))
-                }
-                return listed
-            }.value
-        } catch {
-            return []
-        }
+        return try await readers.read { snapshot throws(StoreFailure) -> [SearchConversation] in
+            var listed: [SearchConversation] = []
+            for room in rooms {
+                listed.append(try reader.conversation(room, in: snapshot))
+            }
+            return listed
+        }.value
     }
 
     /// The local part of `user`'s ID, without the `@`: what names someone with no display name.

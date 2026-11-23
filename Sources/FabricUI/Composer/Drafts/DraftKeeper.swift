@@ -48,6 +48,22 @@ package final class DraftKeeper: DraftStoring {
         self.store = store
     }
 
+    /// The rooms of `account` with a draft: the file's, with the drafts held here, which the file may not have yet, in
+    /// place of what it has for their keys; a held empty draft is one being deleted (C-241).
+    nonisolated package func roomsWithDrafts(of account: AccountKey) async throws(StoreFailure) -> Set<RoomId> {
+        var rooms = try await store.roomsWithDrafts(of: account)
+        let held = await heldRooms(of: account)
+        rooms.subtract(held.emptied)
+        rooms.formUnion(held.kept)
+        return rooms
+    }
+
+    /// The rooms of `account`'s held drafts: those with words, and those whose held draft is empty.
+    private func heldRooms(of account: AccountKey) -> (kept: Set<RoomId>, emptied: Set<RoomId>) {
+        let mine = held.filter { $0.key.account == account }
+        return (Set(mine.filter { !$0.value.document.blocks.isEmpty }.map(\.key.room)), Set(mine.filter { $0.value.document.blocks.isEmpty }.map(\.key.room)))
+    }
+
     /// How many drafts are held that the file does not have (those still saving and those whose save failed).
     package var unsavedCount: Int {
         held.count
@@ -140,8 +156,8 @@ package final class DraftKeeper: DraftStoring {
         waiters[key, default: []].append(body)
     }
 
-    /// Tries every held draft once more now (Quit), and returns how many the file still does not have.
-    package func saveHeld() async -> Int {
+    /// Tries every held draft once more now (Quit) and identifies the drafts the file still lacks.
+    package func saveHeld() async -> Set<DraftKey> {
         for (key, kept) in held {
             do {
                 try await store.save(kept.document, for: key)
@@ -151,7 +167,7 @@ package final class DraftKeeper: DraftStoring {
                 Log.ui.error("a held draft could not be saved at quit: \(cases: error)")
             }
         }
-        return held.count
+        return Set(held.keys)
     }
 
     /// Holds `document` for `key` as the newest hand-over, returning its number.

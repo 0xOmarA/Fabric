@@ -28,8 +28,11 @@ extension MainWindowController {
     func openPersonPanel(of user: UserId, in session: AccountSession, namedIn conversation: RoomId? = nil) {
         details.personOpening &+= 1
         let opening = details.personOpening
+        let openedFromShownConversation = conversation != nil && session.shownRoom == conversation
         let open = { [weak self, weak session] (prefetched: PrefetchedPerson?) in
-            guard let self, let session, self.details.personOpening == opening, self.session === session else {
+            guard let self, let session, self.details.personOpening == opening, self.session === session,
+                !openedFromShownConversation || session.shownRoom == conversation
+            else {
                 return
             }
             // The first of the read and the bound opens the page; the other finds it opened and does nothing.
@@ -114,7 +117,12 @@ extension MainWindowController {
             details.images[DetailsPhotoKey(uri: photo, size: .full)] = image
         }
         peopleTrust?.follow(user)
-        let panel = ProfilePanelController(content: personPanelContent(of: user, name: firstName, in: session), embedsHeader: false) {
+        prepareSharedConversations(with: user, in: session)
+        let panel = ProfilePanelController(
+            content: personPanelContent(of: user, name: firstName, in: session), embedsHeader: false,
+            origin: conversation.flatMap { profileContext(in: $0) },
+            focusConversation: conversation.flatMap { profileConversationFocus(in: $0, session: session) }
+        ) {
             [weak self, weak session] command in
             guard let self, let session else {
                 return
@@ -128,8 +136,9 @@ extension MainWindowController {
         releaseThreadForOtherContent()
         inspector.show(.profile(user), controller: panel)
         sideCard.slots.fill(.header, with: panel.headerController)
-        split.showRightCard(true)
+        split.showRightCard(true, animated: true)
         followPanelPresence(of: user, in: session)
+        readGuestMessageAvailability(for: [user], in: session)
         if let room {
             readMembership(of: user, in: room, session: session)
         }
@@ -154,7 +163,7 @@ extension MainWindowController {
                 return
             }
             let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: nil)
-            self.details.panelPerson = PanelPerson(user: user, name: name, photo: photo)
+            self.details.panelPerson = PanelPerson(user: user, name: name, photo: photo, serverUnavailable: Self.serverUnavailable(profile.lookup))
             self.details.timeZones[user] = profile.timeZone
             if let facts, let room {
                 self.details.facts = facts
@@ -197,7 +206,8 @@ extension MainWindowController {
             return
         }
         let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: shown.name)
-        details.panelPerson = PanelPerson(user: user, name: name, photo: photo)
+        details.panelPerson = PanelPerson(
+            user: user, name: name, photo: photo, serverUnavailable: Self.serverUnavailable(profile.lookup, keeping: shown.serverUnavailable))
         details.timeZones[user] = profile.timeZone
         if let photo, photo != shown.photo {
             statistics.profilePhotos.append(photo)
@@ -205,6 +215,15 @@ extension MainWindowController {
         }
         redrawDetails(in: session)
         followLocalTime(in: session)
+    }
+
+    /// Keeps a previous trouble report through cancellation; an empty successful read clears it.
+    private static func serverUnavailable(_ lookup: ProfileLookup, keeping previous: Bool = false) -> Bool {
+        switch lookup {
+        case .failed(.connectivity), .failed(.outcomeUnknown), .failed(.serverTransient), .failed(.rateLimited), .failed(.protocolViolation): true
+        case .found, .notFound, .failed: false
+        case .cancelled: previous
+        }
     }
 
     /// The name and photo the person panel shows: the member event's that `stored` states, when the panel was opened from
@@ -247,6 +266,14 @@ extension MainWindowController {
         }
         let presence = Self.profilePresence(of: user, in: session)
         next = next.with(presence: presence.line, status: presence.status, localTime: localTime(of: user))
+        let unavailable = Self.serverUnavailable(profile.lookup, keeping: next.serverUnavailable)
+        if unavailable != next.serverUnavailable {
+            next = DetailsPlan.personPage(
+                of: user, name: next.name, own: session.surface.account.userId, account: session.capabilities.current,
+                offersMessage: next.buttons.contains(.message), presence: next.presence, status: next.status, localTime: next.localTime,
+                trust: trust(of: user), serverUnavailable: unavailable).with(photo: next.photo)
+                .with(sharedConversationsCount: sharedConversationsCount(for: user))
+        }
         if next != page.content {
             page.show(next)
         }
@@ -265,7 +292,12 @@ extension MainWindowController {
             closeDetails()
             openDirectMessage(with: user, in: session)
         case .verify:
+            guard details.panel?.content.serverUnavailable != true else {
+                return
+            }
             verify(user, name: details.panelPerson.map { $0.user == user ? $0.name : user.rawValue } ?? user.rawValue, in: session)
+        case .sharedConversations:
+            pushSharedConversations(with: user, in: session)
         default:
             if let room = details.room {
                 handleDetails(command, room: room, person: user)
@@ -282,8 +314,41 @@ extension MainWindowController {
         let presence = Self.profilePresence(of: user, in: session)
         return DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: account, photo: photo,
-            offersMessage: account.availability(of: .startDirectChat) == .offered, presence: presence.line, status: presence.status,
-            localTime: localTime(of: user), trust: trust(of: user))
+            offersMessage: offersProfileMessage(to: user, in: session), presence: presence.line, status: presence.status,
+            localTime: localTime(of: user), trust: trust(of: user), serverUnavailable: details.panelPerson?.serverUnavailable ?? false)
+            .with(sharedConversationsCount: sharedConversationsCount(for: user))
+    }
+
+    /// An account may create a new chat, or the details already know a guest can open an existing one.
+    func offersProfileMessage(to person: UserId, in session: AccountSession) -> Bool {
+        person != session.surface.account.userId && (session.capabilities.current.availability(of: .startDirectChat) == .offered
+            || (details.owner === session && details.guestMessageAvailability[person] == true))
+    }
+
+    /// Reads existing chats before the Members menu or the person page needs their Message action.
+    func readGuestMessageAvailability(for people: Set<UserId>, in session: AccountSession) {
+        guard session.capabilities.current.tokenAccess == .guest, details.owner === session else { return }
+        let readers = session.surface.links
+        let own = session.surface.account.userId
+        let unread = Set(people.filter { $0 != own && details.guestMessageAvailability[$0] == nil && !details.guestMessageReads.contains($0) })
+        guard !unread.isEmpty else { return }
+        details.guestMessageReads.formUnion(unread)
+        let ticket = details.ticket
+        session.ui.spawn { [weak self, weak session] _ in
+            let available = await readers.directPeers(in: unread)
+            guard let self, let session, self.details.owner === session, self.details.ticket == ticket else { return }
+            self.details.guestMessageReads.subtract(unread)
+            guard let available else { return }
+            for person in unread {
+                self.details.guestMessageAvailability[person] = available.contains(person)
+            }
+            if let page = self.details.personPage, let user = try? UserId(page.content.userID), available.contains(user) {
+                page.show(page.content.withMessageAction())
+            }
+            if let user = self.details.panelPerson?.user, available.contains(user) {
+                self.redrawDetails(in: session)
+            }
+        }
     }
 
     /// Follows the account's presence reports while the profile panel of `user` is open: a change of their presence or
@@ -311,16 +376,19 @@ extension MainWindowController {
     /// was asked for shows nothing.
     package func showProfileCard(of user: UserId, in session: AccountSession, at point: CGPoint, clickedIn clicked: RoomId? = nil) {
         closeProfileCard()
-        details.cardReading += 1
+        guard let host = window?.contentView, host.bounds.contains(point) else { return }
+        let origin = ProfileCardOrigin(account: session.surface.key, room: session.shownRoom)
+        details.cardOrigin = origin
         let reading = details.cardReading
         let landing = profileCardRead
         let me = session.surface.account.userId
         let account = session.capabilities.current
         let report = session.surface.ephemeral.snapshot().presence[user]
         let readers = session.surface.readers
+        let links = session.surface.links
         let guest = account.tokenAccess == .guest
         let room = clicked ?? session.shownRoom
-        session.ui.spawn { [weak self, weak session] ui in
+        session.ui.spawn { [weak self, weak session, weak host] ui in
             // Read again once when the store was busy for a moment: a failed read shows the bare user ID and no seal (Y-57).
             let read = await StoreReadRetry.once {
                 try await readers.read { snapshot throws(StoreFailure) in
@@ -329,8 +397,14 @@ extension MainWindowController {
             }
             let stored = read?.0
             let trust = user == me ? PersonTrust.unverified : read?.1 ?? .unverified
+            let hasChat: Bool
+            if guest, user != me, case .existing = await links.directChat(with: user) {
+                hasChat = true
+            } else {
+                hasChat = false
+            }
             await landing(user)
-            guard let self, let session, self.session === session, self.details.cardReading == reading else {
+            guard let self, let session, self.session === session, self.details.cardReading == reading, session.shownRoom == origin.room else {
                 return
             }
             var name = user.rawValue
@@ -339,10 +413,11 @@ extension MainWindowController {
             }
             let photo = stored?.photo.uri
             let presence = Self.presenceMark(of: report, guest: guest)
+            let local = self.details.owner === session ? self.localTime(of: user)?.time : nil
             let content = ProfileCardContent(
                 name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user), isVerified: trust.isVerified, presence: presence,
-                status: guest ? nil : report?.statusMessage, localTime: nil,
-                offersMessage: user != me && account.availability(of: .startDirectChat) == .offered, isYou: user == me)
+                status: guest ? nil : report?.statusMessage, localTime: local,
+                offersMessage: user != me && (hasChat || account.availability(of: .startDirectChat) == .offered), isYou: user == me)
             let card = ProfileCardController(content: content) { [weak self, weak session] command in
                 guard let self, let session else {
                     return
@@ -360,15 +435,14 @@ extension MainWindowController {
                 self.statistics.profilePhotos.append(photo)
                 self.showCardPhoto(photo, on: card, in: session)
                 await self.waitForTheCardsPhoto(card)
-                guard self.session === session, self.details.cardReading == reading else {
-                    return
-                }
             }
+            guard self.session === session, self.details.cardReading == reading, session.shownRoom == origin.room,
+                let host, self.window?.contentView === host, host.bounds.contains(point)
+            else { return }
             // Slack's own card (`people/024`): 8 pt corners, a 1 pt edge and the card's shadow, no arrow and no
             // system popover material.
             let popover = CardPopover(content: card)
             let slot = PresentationSlot()
-            let host = self.window?.contentView
             // The scope's one close path: the card closing itself (a click outside, Escape) or the departure closing
             // it releases the card, its popover and its photo, not only the next card or panel.
             slot.presentation = ui.show(
@@ -410,8 +484,11 @@ extension MainWindowController {
 
     /// Closes the profile card, if one is open, and releases it, its popover and its photo.
     package func closeProfileCard() {
-        details.cardPresentation?.end()
+        details.cardReading &+= 1
+        details.cardOrigin = nil
+        let presentation = details.cardPresentation
         details.cardPresentation = nil
+        presentation?.end()
         let popover = details.cardPopover
         details.cardPopover = nil
         details.card = nil
@@ -444,6 +521,14 @@ extension MainWindowController {
         }
         picture.observe(uri, pixels: pixels, from: photos)
     }
+}
+
+/// The window's selected surface when someone opened a profile card.
+nonisolated struct ProfileCardOrigin: Sendable {
+    /// The account whose window accepted the click.
+    let account: AccountKey
+    /// The shown conversation, if any, when the person was clicked.
+    let room: RoomId?
 }
 
 extension MainWindowController {
@@ -555,8 +640,8 @@ extension MainWindowController {
         let rebuilt = DetailsPlan.personPage(
             of: user, name: shown.name, own: session.surface.account.userId, account: account,
             offersMessage: shown.buttons.contains(.message), presence: shown.presence, status: shown.status, localTime: shown.localTime,
-            trust: trust(of: user))
-        page.show(rebuilt.with(photo: shown.photo))
+            trust: trust(of: user), serverUnavailable: shown.serverUnavailable)
+        page.show(rebuilt.with(photo: shown.photo).with(sharedConversationsCount: sharedConversationsCount(for: user)))
     }
 
     /// The mark a person's presence `report` draws (C29): Slack's dot while online, its ring while away, nothing while
@@ -617,8 +702,17 @@ struct PanelPerson: Equatable {
     let name: String
     /// Their photo, as a stored member event of theirs states it; nil until read and without one.
     let photo: MxcUri?
-}
+    /// Whether the last completed lookup reported a failure.
+    let serverUnavailable: Bool
 
+    /// The last identity and read state for the panel.
+    init(user: UserId, name: String, photo: MxcUri?, serverUnavailable: Bool = false) {
+        self.user = user
+        self.name = name
+        self.photo = photo
+        self.serverUnavailable = serverUnavailable
+    }
+}
 
 /// A person page's name and photo read before it opened (`MainWindowController.openPersonPanel`): the photo's address,
 /// and its image when it was decoded in time.

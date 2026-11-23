@@ -81,6 +81,14 @@ package final class MutualRoomsModel: Observable {
         }
     }
 
+    /// Tries the first page again after a failure the server may recover from.
+    package func retry() {
+        guard case .shown(let list) = storedState, list.server.canRetry else {
+            return
+        }
+        load()
+    }
+
     /// Loads the page of the server's list after the one shown.
     package func loadMore() {
         guard !loading, case .shown(let list) = storedState, case .more(_, let next) = list.server else {
@@ -224,6 +232,14 @@ package enum MutualServerList {
     /// The server does not serve the list (no v1.19, or an account that may not ask); the list shows what the store
     /// knows, and nothing was or will be asked.
     case notServed
+
+    /// A retry can recover a failed connection or a refused pagination token.
+    package var canRetry: Bool {
+        switch self {
+        case .unavailable(.unavailable), .unavailable(.refused): true
+        case .loading, .more, .complete, .notServed, .unavailable(.notAllowed), .unavailable(.notFound): false
+        }
+    }
 
     /// The server's count, when it has given one.
     var total: Int64? {

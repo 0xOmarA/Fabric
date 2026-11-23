@@ -1,3 +1,4 @@
+package import FabricComponents
 internal import AppKit
 internal import FabricStrings
 package import Foundation
@@ -23,7 +24,7 @@ nonisolated package enum AgentsCopy {
     /// Apps.
     package static let apps = "Apps"
     /// The empty card.
-    package static let noApps = "No apps yet. Use Set Up to connect one."
+    package static let noApps = "No apps connected. Copy Setup gives you a command to run in Terminal or configuration to paste into the app's settings."
     /// The card when the apps could not be read.
     package static let appsUnreadable = "Fabric couldn't read the apps that use it."
     /// The line under the checkbox when the preference could not be read.
@@ -99,6 +100,8 @@ nonisolated package enum AgentsCopy {
     package static let dontAllow = "Don't Allow"
     /// Grants the access chosen.
     package static let allow = "Allow"
+    /// The one progress sentence while recording a consent decision.
+    package static let approvalSaving = "Saving your answer…"
     /// The answer could not be written.
     package static let approvalFailed = "Fabric couldn't save your answer. Try again."
 
@@ -402,6 +405,11 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
     package var approval: AgentApproval?
     /// Whether the last answer on the approval sheet could not be written (the sheet stays, saying so).
     package var approvalFailed: Bool
+    /// The current approval's decision is being saved.
+    package var approvalSaving: Bool = false
+    /// The submitted choices remain visible during that write and after its failure.
+    package var submittedApproval: AgentApprovalChoice?
+
     /// Whether the last Review… found the request waiting with no catalog published by the agent, so no approval is
     /// offered (AA 4.3).
     package var agentNotStarted: Bool
@@ -421,7 +429,7 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
     /// Facts of their parts.
     package init(
         access: AgentAccessState, accessWriteFailed: Bool = false, apps: AgentAppsState, selectedRequest: String? = nil, helperPath: String,
-        approval: AgentApproval? = nil, approvalFailed: Bool = false, agentNotStarted: Bool = false, confirming: AgentsConfirmation? = nil,
+        approval: AgentApproval? = nil, approvalFailed: Bool = false, submittedApproval: AgentApprovalChoice? = nil, agentNotStarted: Bool = false, confirming: AgentsConfirmation? = nil,
         changeFailed: Bool = false, activity: AgentActivityFacts? = nil, steps: [AgentPendingStep] = [], stepAnswerFailed: Bool = false
     ) {
         self.steps = steps
@@ -433,6 +441,7 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
         self.helperPath = helperPath
         self.approval = approval
         self.approvalFailed = approvalFailed
+        self.submittedApproval = submittedApproval
         self.agentNotStarted = agentNotStarted
         self.confirming = confirming
         self.changeFailed = changeFailed
@@ -807,7 +816,9 @@ struct AgentsPane: View {
                 model.perform(.deny(code))
             }
         })) { approval in
-            AgentApprovalSheet(approval: approval, failed: model.facts.approvalFailed, perform: model.perform)
+            AgentApprovalSheet(
+                approval: approval, failed: model.facts.approvalFailed, saving: model.facts.approvalSaving,
+                submitted: model.facts.submittedApproval, perform: model.perform)
         }
         .background {
             // The activity sheet and the alerts hang off a view no section dims or disables, so neither inherits a
@@ -878,47 +889,14 @@ struct AgentsPane: View {
     }
 }
 
-/// The approval sheet's icon (AA 4.5) in an image view, as AppKit's alert draws its icon: the image is read once for the
-/// icon shown, never again on each redraw of the sheet (a checkbox's change), and VoiceOver passes over it, since the
-/// title names the app.
-struct AgentAppIconView: NSViewRepresentable {
-    /// The icon.
-    let icon: AgentAppIcon
-    /// Its side in points.
-    let side: CGFloat
+/// The decorative icon of an approval sheet's app, loaded only when the app or display size changes.
+package typealias AgentAppIconImageView = CachedFormIconImageView<AgentAppIcon>
 
-    /// The image view, showing the icon.
-    func makeNSView(context: Context) -> AgentAppIconImageView {
-        let view = AgentAppIconImageView()
-        view.imageScaling = .scaleProportionallyUpOrDown
-        view.hideFromVoiceOver()
-        view.show(icon, side: side)
-        return view
-    }
-
-    /// Shows the icon, reading it only when it changed.
-    func updateNSView(_ view: AgentAppIconImageView, context: Context) {
-        view.show(icon, side: side)
-    }
-
-    /// Exactly the side, square.
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: AgentAppIconImageView, context: Context) -> CGSize? {
-        CGSize(width: side, height: side)
-    }
-}
-
-/// The image view of the approval sheet's icon, which keeps the icon it shows.
-package final class AgentAppIconImageView: NSImageView {
-    /// The icon shown, `nil` before the first.
-    package private(set) var icon: AgentAppIcon?
-
-    /// Shows `icon` at `side` points, reading its image only when it differs from the icon shown.
-    func show(_ icon: AgentAppIcon, side: CGFloat) {
-        guard icon != self.icon else {
-            return
-        }
-        self.icon = icon
-        image = icon.image(side: side)
+/// Displays the measured app's icon beside the approval heading.
+@MainActor
+private func agentAppIconView(icon: AgentAppIcon, side: CGFloat) -> some View {
+    NativeFormControl(size: CGSize(width: side, height: side), make: { AgentAppIconImageView() }) { view in
+        view.show(icon, side: side) { icon.image(side: side) }
     }
 }
 
@@ -933,33 +911,42 @@ package struct AgentApprovalSheet: View {
     let approval: AgentApproval
     /// Whether the last answer could not be written.
     let failed: Bool
+    /// Whether the current decision waits for the account's write.
+    let saving: Bool
+    /// The choices the request actually captured.
+    let submitted: AgentApprovalChoice?
     /// Carries out Allow or Don't Allow.
     let perform: (AgentsAction) -> Void
     /// What the person chose so far.
     @State private var choice: AgentApprovalChoice?
 
     /// The icon's side (C68's alert icon).
-    package static let iconSide: CGFloat = 48
+    package static let iconSide = SheetReviewRowStyle.approvalIconSide
 
     /// The sheet of `approval`, saying so when its last answer could not be written; its buttons run `perform`.
-    package init(approval: AgentApproval, failed: Bool, perform: @escaping (AgentsAction) -> Void) {
+    package init(
+        approval: AgentApproval, failed: Bool, saving: Bool = false, submitted: AgentApprovalChoice? = nil,
+        perform: @escaping (AgentsAction) -> Void
+    ) {
         self.approval = approval
         self.failed = failed
+        self.saving = saving
+        self.submitted = submitted
         self.perform = perform
     }
 
     /// The sheet.
     package var body: some View {
-        let current = choice ?? approval.initialChoice
+        let current = (saving ? submitted : nil) ?? choice ?? submitted ?? approval.initialChoice
         let deny = { perform(.deny(approval.code)) }
         let allow = { perform(.allow(approval.code, current)) }
-        let canAllow = current.canAllow(approval)
-        FormSheet(approval.title, close: deny, shortcuts: [
-            SheetShortcutAction(SearchCallFileShortcuts.denyAppRequest, perform: deny),
+        let canAllow = !saving && current.canAllow(approval)
+        FormSheet(approval.title, allowsClose: !saving, bodyFit: .settingsReview, close: deny, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.denyAppRequest, enabled: !saving, perform: deny),
             SheetShortcutAction(SearchCallFileShortcuts.allowAppRequest, enabled: canAllow, perform: allow),
         ]) {
-            VStack(alignment: .leading, spacing: 6) {
-                AgentAppIconView(icon: approval.icon, side: Self.iconSide).frame(width: Self.iconSide, height: Self.iconSide)
+            SheetReviewRows(.approval) {
+                agentAppIconView(icon: approval.icon, side: Self.iconSide).frame(width: Self.iconSide, height: Self.iconSide)
                 ForEach(approval.lines, id: \.self) { line in
                     PrefsText(line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 }
@@ -1018,9 +1005,19 @@ package struct AgentApprovalSheet: View {
                     PrefsStatusLine(AgentsCopy.approvalFailed)
                 }
             }
+            .disabled(saving)
         } footer: {
+            if saving {
+                FormFeedbackLine(.progress) {
+                    SlackSpinner().frame(width: FormFeedbackStyle.progressSide, height: FormFeedbackStyle.progressSide)
+                } words: {
+                    PrefsText(AgentsCopy.approvalSaving, role: .prefsHelp, colour: .fixed(.metaText))
+                } action: {
+                    EmptyView()
+                }
+            }
             Button(AgentsCopy.dontAllow, action: deny).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.defaultAction)
-                .accessibilityLabel(AgentsCopy.dontAllow)
+                .accessibilityLabel(AgentsCopy.dontAllow).disabled(saving)
             Button(AgentsCopy.allow, action: allow).buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize()
                 .accessibilityLabel(AgentsCopy.allow).disabled(!canAllow)
         }

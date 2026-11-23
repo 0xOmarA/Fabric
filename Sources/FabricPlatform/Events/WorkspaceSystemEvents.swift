@@ -29,9 +29,11 @@ internal import os
 /// let events = WorkspaceSystemEvents()
 /// for await event in events.events() { runtime.systemEvent(event) }
 /// ```
-package final class WorkspaceSystemEvents: SystemEvents {
+package final class WorkspaceSystemEvents: SystemEvents, HistoryFetchNetwork {
     /// The subscribers and the state events are computed from.
     private let hub: SystemEventHub
+    /// The connection's cost the path monitor last reported, for the history sync.
+    private let networkCost: NetworkCostBox
     /// The observers of the notification centers, removed at release.
     private let observers: Mutex<[ObserverRegistration]>
     /// The process's one path monitor.
@@ -45,11 +47,14 @@ package final class WorkspaceSystemEvents: SystemEvents {
         let hub = SystemEventHub()
         observers = Mutex(Self.observe(sources, on: operations) { change in queue.async { hub.receive(change) } })
         monitor = NWPathMonitor()
+        let networkCost = NetworkCostBox()
         monitor.pathUpdateHandler = { path in
             autoreleasepool {
+                networkCost.set(Self.cost(constrained: path.isConstrained, expensive: path.isExpensive))
                 hub.receive(.path(PathStatusReading(status: path.status, interfaces: path.availableInterfaces.map(\.name))))
             }
         }
+        self.networkCost = networkCost
         self.hub = hub
         monitor.start(queue: queue)
     }
@@ -64,6 +69,17 @@ package final class WorkspaceSystemEvents: SystemEvents {
             registrations = []
         }
         hub.finish()
+    }
+
+    /// The connection's cost for the history sync: limited while the current path is in Low Data Mode (`isConstrained`) or
+    /// expensive (`isExpensive`: cellular, a phone's hotspot), normal otherwise and before the monitor's first update.
+    package func cost() -> NetworkCost {
+        networkCost.get()
+    }
+
+    /// The cost of a path that is `constrained` (Low Data Mode) or `expensive`.
+    package static func cost(constrained: Bool, expensive: Bool) -> NetworkCost {
+        constrained || expensive ? .limited : .normal
     }
 
     /// The latest path status, if the monitor has reported one, then every later event in arrival order.
@@ -290,4 +306,20 @@ enum ObservedCenter {
     case local(NotificationCenter)
     /// The distributed center.
     case distributed(DistributedNotificationCenter)
+}
+
+/// The last connection cost the path monitor reported, shared by its update handler and the history sync's reads.
+private final class NetworkCostBox: Sendable {
+    /// The cost.
+    private let value = Mutex(NetworkCost.normal)
+
+    /// The cost now.
+    func get() -> NetworkCost {
+        value.withLock { $0 }
+    }
+
+    /// Records `cost`.
+    func set(_ cost: NetworkCost) {
+        value.withLock { $0 = cost }
+    }
 }

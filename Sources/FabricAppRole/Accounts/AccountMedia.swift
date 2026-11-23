@@ -43,6 +43,13 @@ nonisolated package struct AccountMedia: Sendable {
     package let temporary: TemporaryPlaintextArea
     /// Keeps the repository's endpoint generation on the stored server facts.
     private let follower: ServerFactsFollower
+    /// The current server advertisement, shared with the download bound.
+    private let advertisedMediaLimit: DownloadLimitSource
+
+    /// The raw attachment upload limit the server advertised, if known.
+    package var uploadLimit: Int64? {
+        if case .advertised(let bytes) = advertisedMediaLimit.current { bytes } else { nil }
+    }
     /// The account's user, whom a media message's `m.mentions` never names.
     package let user: UserId
     /// Reads a thread's latest message, which a file sent into the thread falls back to (R021, R086).
@@ -69,6 +76,7 @@ nonisolated package struct AccountMedia: Sendable {
         user = account.userId
         threadFallback = StoredThreadFallback(readers: readers)
         let downloadLimit = DownloadLimitSource(DownloadLimit(facts.values.mediaConfig))
+        advertisedMediaLimit = downloadLimit
         let repository = MediaRepository(
             MediaDependencies(
                 scope: .account(account.key), homeserver: account.userId.server, generation: facts.mediaEndpointGeneration(for: account.access),

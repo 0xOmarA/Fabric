@@ -94,3 +94,26 @@ package struct ChoiceRowLayout<Mark: View, Label: View, Help: View>: View {
         .padding(.bottom, placement == .inline ? 0 : ChoiceRowMetrics.rowGap)
     }
 }
+
+
+/// Forwards taps on a choice's visible title to the same action as its native mark.
+package struct ChoiceRowTitle<Label: View>: View {
+    /// The supplied visible title.
+    private let label: Label
+    /// The native mark's action.
+    private let press: () -> Void
+    /// Disabled dependent choices do not accept a tap.
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// Adds the same target around text in different hosts.
+    package init(press: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.press = press
+        self.label = label()
+    }
+
+    /// Keeps the title's full line clickable while the native mark speaks.
+    package var body: some View {
+        label.padding(.vertical, ChoiceRowMetrics.lineInset)
+            .contentShape(Rectangle()).onTapGesture { if isEnabled { press() } }.accessibilityHidden(true)
+    }
+}

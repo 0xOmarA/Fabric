@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -50,13 +50,6 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
 
     /// How many readers one page holds.
     package static let pageSize = 200
-    /// One row's height.
-    static let rowHeight = CompactListRowVariant.receipt(scroller: FormKit.listScrollerWidth).height
-    /// The list's height.
-    static let listHeight: CGFloat = 360
-    /// The sheet's width.
-    static let width: CGFloat = 440
-
     /// The readers named so far, in the order taken when the sheet opened.
     package private(set) var readers: [NamedReader] = []
     /// The order taken when the sheet opened (or was reloaded), nil until it was read.
@@ -67,8 +60,14 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
     package private(set) var failed = false
     /// How many people have read the message since the order was taken, as the last look found.
     package private(set) var newSince = 0
-    /// The list.
-    package let table = SeenByTableView()
+    /// The readers and their native viewport.
+    private lazy var readerList = ReceiptReaderList.viewport(for: table)
+    /// The table's data source and selection are owned here.
+    package let table = ReceiptReaderList.table(label: L10n.seenByReadUpToHereOrLater())
+    /// The window this sheet fits into.
+    private weak var parentWindow: NSWindow?
+    /// Follows the host window as it resizes.
+    private var parentResize: NotificationObservation?
     /// Load More, while readers remain.
     package let loadMoreButton = FormKit.button(FormsCopy.loadMore, style: .outlined)
     /// Try Again, after a failed read.
@@ -125,44 +124,50 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         super.viewDidLoad()
         table.dataSource = self
         table.delegate = self
-        table.headerView = nil
-        table.rowHeight = Self.rowHeight
-        table.intercellSpacing = .zero
-        table.backgroundColor = .clear
-        table.style = .plain
-        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("reader")))
         table.target = self
         table.action = #selector(rowClicked)
         table.onOpen = { [weak self] row in self?.open(row: row) }
-        table.setAccessibilityLabel(L10n.seenByReadUpToHereOrLater())
-        let scroll = NSScrollView()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.documentView = table
-        scroll.heightAnchor.constraint(equalToConstant: Self.listHeight).isActive = true
         for (button, action) in [(loadMoreButton, #selector(loadMorePressed)), (tryAgainButton, #selector(tryAgainPressed)), (reloadButton, #selector(reloadPressed))] {
             button.target = self
             button.action = action
         }
         let line = FormKit.label(L10n.seenByReadUpToHereOrLater(), font: FormKit.metaFont, ink: .metaText, lines: 2)
-        let spacer = NSView()
-        spacer.translatesAutoresizingMaskIntoConstraints = false
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        showing.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let footer = FormKit.row([showing, spacer, tryAgainButton, reloadButton, loadMoreButton], spacing: 12)
+        let footer = ReceiptReaderList.statusLine(label: showing, actions: [tryAgainButton, reloadButton, loadMoreButton])
         let done = FormKit.dialogButton(FormsCopy.done, style: .green)
         done.target = self
         done.action = #selector(donePressed)
         done.keyEquivalent = "\r"
-        show(FormSheetView(width: Self.width, title: title(), body: [line, scroll, footer], spacing: 12, buttons: [done]), firstResponder: table)
-        if let body = sheet?.body {
-            for view in [line, scroll, footer] {
-                view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
-            }
-        }
         drawFooter()
+        let form = FormSheetView(
+            width: ReceiptReaderList.sheetWidth, title: title(), body: [line, readerList, footer],
+            spacing: ReceiptReaderList.spacing, buttons: [done])
+        if let parentWindow {
+            readerList.fit(in: form, parentHeight: parentWindow.contentLayoutRect.height)
+        }
+        show(form, firstResponder: table)
+    }
+
+    /// Fits the reader viewport to the presenting window and keeps the title and both kinds of footer visible.
+    package func fit(to parent: NSWindow?) {
+        guard let parent else { return }
+        parentWindow = parent
+        parentResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: parent, delivery: .duringPost) {
+            [weak self] in
+            self?.fitReaderList()
+        }
+        fitReaderList()
+    }
+
+    /// Measures the new viewport before the sheet's fitting size reaches AppKit.
+    override package func viewDidLayout() {
+        fitReaderList()
+        super.viewDidLayout()
+    }
+
+    /// The viewport absorbs space changes while the current selection and scroll remain in the same table.
+    private func fitReaderList() {
+        guard let sheet, let parentWindow else { return }
+        readerList.fit(in: sheet, parentHeight: parentWindow.contentLayoutRect.height)
     }
 
     /// The title: "Seen by 76", "Seen by" while no count is known.
@@ -253,6 +258,7 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
 
     /// The sheet closed: it follows the room's read positions no more, and its feed subscription goes.
     package func stopFollowing() {
+        parentResize = nil
         following.cancelAll()
         followed = nil
         let waiting = lookWaiters
@@ -313,6 +319,7 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
             showing.stringValue = ""
         }
         showing.isHidden = showing.stringValue.isEmpty
+        fitReaderList()
     }
 
     /// A count with its separators.
@@ -342,7 +349,13 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
     /// A reader's row: picture, name and time.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let words = rowWords(row)
-        return SeenByRowView(name: words.name, time: words.time, face: rowFace(row))
+        let portrait = AvatarView(side: ReceiptReaderList.rowVariant.leadingSide, surface: .card)
+        portrait.show(rowFace(row))
+        let spoken = words.time.isEmpty ? words.name : L10n.actionsMenuSeenByPerson(person: UserText(words.name), time: words.time)
+        return ReceiptReaderList.Cell(
+            portrait: portrait, name: words.name, time: words.time, spoken: spoken,
+            nameFont: FormKit.dialogButtonFont, nameInk: FabricColor.color(.nameText),
+            timeFont: FormKit.metaFont, timeInk: FabricColor.color(.metaText))
     }
 
     /// A row was clicked: the person's profile card opens.
@@ -376,62 +389,5 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
     /// Done closes the sheet.
     @objc private func donePressed() {
         cancel()
-    }
-}
-
-/// The Seen by list: Return (and VoiceOver's press on a row) opens the selected person's profile card.
-@MainActor
-package final class SeenByTableView: NSTableView {
-    /// Opens row `row`'s person.
-    var onOpen: ((Int) -> Void)?
-
-    /// Return and Enter open the selected row's person; other keys move through the list as a table's do.
-    override package func keyDown(with event: NSEvent) {
-        if event.keyCode == 36 || event.keyCode == 76, selectedRow >= 0 {
-            onOpen?(selectedRow)
-            return
-        }
-        super.keyDown(with: event)
-    }
-
-    /// Opens row `row`'s person, as Return on it does (tests and VoiceOver's press through the row).
-    package func openRow(_ row: Int) {
-        onOpen?(row)
-    }
-}
-
-/// One reader's row: their 28 pt picture, their name and the time at the trailing end; VoiceOver reads the name and the
-/// time, and its press opens the person's profile card.
-@MainActor
-final class SeenByRowView: NSTableCellView {
-    /// What the avatar shows.
-    let face: AvatarContent
-
-    /// A row of `name` read `time`, showing `face`.
-    init(name: String, time: String, face: AvatarContent) {
-        self.face = face
-        super.init(frame: .zero)
-        let variant = CompactListRowVariant.receipt(scroller: FormKit.listScrollerWidth)
-        let portrait = AvatarView(side: variant.leadingSide, surface: .card)
-        portrait.show(face)
-        let body = CompactListRowView(variant: variant, leading: portrait)
-        body.title.stringValue = name
-        body.title.font = FabricFont.font(size: 15, weight: .bold, design: .standard)
-        body.title.textColor = FabricColor.color(.nameText)
-        body.detail.stringValue = time
-        body.detail.font = FormKit.metaFont
-        body.detail.textColor = FabricColor.color(.metaText)
-        body.detail.isHidden = time.isEmpty
-        body.frame = bounds
-        body.autoresizingMask = [.width, .height]
-        addSubview(body)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.cell)
-        setAccessibilityLabel(time.isEmpty ? name : L10n.actionsMenuSeenByPerson(person: UserText(name), time: time))
-    }
-
-    /// Rows are built in code only.
-    required init?(coder: NSCoder) {
-        nil
     }
 }

@@ -59,6 +59,64 @@ nonisolated package struct ThemeContrastReview: Sendable, Equatable {
     }
 }
 
+/// A change confirmed in Appearance.
+nonisolated package enum ThemeChange: Sendable, Equatable {
+    /// Keeps and selects the imported draft, with its review where one was required.
+    case keep(ImportedTheme, reviewed: Bool)
+    /// Selects an imported theme or the default appearance.
+    case choose(Int64?)
+    /// Removes one imported theme.
+    case remove(Int64)
+
+    /// Whether the change originated within the review sheet.
+    package var belongsToReview: Bool {
+        if case .keep(_, let reviewed) = self { return reviewed }
+        return false
+    }
+}
+
+/// Feedback belonging to the one change currently being made or retried.
+nonisolated package enum ThemeWriteState: Sendable, Equatable {
+    /// No change is pending or failed.
+    case idle
+    /// The exact change being persisted.
+    case saving(ThemeChange)
+    /// The exact change offered for retry.
+    case failed(ThemeChange)
+
+    /// Whether other writes must wait for the current change.
+    package var isSaving: Bool {
+        if case .saving = self { return true }
+        return false
+    }
+
+    /// Whether the feedback belongs under the selection pop-up.
+    package var belongsToChoice: Bool {
+        switch self {
+        case .saving(.choose), .failed(.choose): true
+        default: false
+        }
+    }
+
+    /// Whether the feedback belongs inside the review sheet.
+    package var belongsToReview: Bool {
+        switch self {
+        case .idle: false
+        case .saving(let change), .failed(let change): change.belongsToReview
+        }
+    }
+}
+
+/// What the theme catalogue confirmed after a read.
+nonisolated package enum ThemeCatalogueState: Sendable, Equatable {
+    /// The catalogue has not finished reading.
+    case reading
+    /// The listed themes and selected appearance are confirmed.
+    case ready
+    /// The saved catalogue is unavailable. The last available appearance is retained.
+    case unreadable
+}
+
 /// What the theme rows do beyond showing: the composition supplies each.
 @MainActor
 package struct ThemeSettingsActions {
@@ -66,12 +124,10 @@ package struct ThemeSettingsActions {
     package let chooseFile: (@escaping @MainActor (URL?) -> Void) -> Void
     /// Asks where to write a theme's file, offering a name; nil when the person cancelled.
     package let chooseDestination: (String, @escaping @MainActor (URL?) -> Void) -> Void
-    /// Keeps a checked theme and chooses it.
-    package let keep: (ImportedTheme) -> Void
-    /// Chooses a stored theme, or Aubergine for nil.
-    package let choose: (Int64?) -> Void
-    /// Removes a stored theme.
-    package let remove: (Int64) -> Void
+    /// Persists the change and reports whether it was kept.
+    package let write: (ThemeChange, @escaping @MainActor (Bool) -> Void) -> Void
+    /// Reads the saved catalogue again.
+    package let readCatalogue: () -> Void
     /// Asks where to write the schema as JSON.
     package let chooseSchemaDestination: (String, @escaping @MainActor (URL?) -> Void) -> Void
     /// Copies text to the pasteboard.
@@ -80,20 +136,19 @@ package struct ThemeSettingsActions {
     /// Actions of their parts.
     package init(
         chooseFile: @escaping (@escaping @MainActor (URL?) -> Void) -> Void, chooseDestination: @escaping (String, @escaping @MainActor (URL?) -> Void) -> Void,
-        keep: @escaping (ImportedTheme) -> Void, choose: @escaping (Int64?) -> Void, remove: @escaping (Int64) -> Void,
+        write: @escaping (ThemeChange, @escaping @MainActor (Bool) -> Void) -> Void, readCatalogue: @escaping () -> Void = {},
         chooseSchemaDestination: ((String, @escaping @MainActor (URL?) -> Void) -> Void)? = nil, copyText: @escaping (String) -> Void = { _ in }
     ) {
         self.chooseFile = chooseFile
         self.chooseDestination = chooseDestination
-        self.keep = keep
-        self.choose = choose
-        self.remove = remove
+        self.write = write
+        self.readCatalogue = readCatalogue
         self.chooseSchemaDestination = chooseSchemaDestination ?? chooseDestination
         self.copyText = copyText
     }
 
     /// Actions that keep nothing and open nothing, for a window without a composition.
-    package static let inert = ThemeSettingsActions(chooseFile: { _ in }, chooseDestination: { _, _ in }, keep: { _ in }, choose: { _ in }, remove: { _ in })
+    package static let inert = ThemeSettingsActions(chooseFile: { _ in }, chooseDestination: { _, _ in }, write: { _, done in done(false) })
 }
 
 /// The theme rows' model (DESIGN.md 2.7.6, 3.24.9): the themes brought in, the one chosen, and the import sheet. A file
@@ -115,6 +170,12 @@ package final class ThemeSettingsModel: Observable {
     private var storedReview: ThemeReview?
     /// The line under the rows after a file could not be read or written.
     private var storedNotice: String?
+    /// The last catalogue read state.
+    private var storedCatalogue: ThemeCatalogueState = .reading
+    /// The write state and retained request, if any.
+    private var storedWrite: ThemeWriteState = .idle
+    /// Identifies the completion that still owns the current write.
+    private var writeGeneration = 0
     /// The actions.
     package let actions: ThemeSettingsActions
 
@@ -153,6 +214,28 @@ package final class ThemeSettingsModel: Observable {
         return storedNotice
     }
 
+    /// The catalogue's current availability, including when last-known themes still show.
+    package var catalogue: ThemeCatalogueState {
+        registrar.access(self, keyPath: \.catalogue)
+        return storedCatalogue
+    }
+
+    /// The current change and its own feedback.
+    package var write: ThemeWriteState {
+        registrar.access(self, keyPath: \.write)
+        return storedWrite
+    }
+
+    /// Reads the catalogue again without replacing the last usable values.
+    package func retryCatalogue() {
+        guard storedCatalogue == .unreadable else { return }
+        setCatalogue(.reading)
+        actions.readCatalogue()
+    }
+
+    /// Records that the current catalogue could not be obtained.
+    package func catalogueUnavailable() { setCatalogue(.unreadable) }
+
     /// The composition read the stored themes, or kept a change.
     package func show(_ listings: [ThemeListing], chosen: Int64?) {
         if listings != storedListings {
@@ -161,6 +244,7 @@ package final class ThemeSettingsModel: Observable {
         if chosen != storedChosen {
             registrar.withMutation(of: self, keyPath: \.chosen) { storedChosen = chosen }
         }
+        setCatalogue(.ready)
     }
 
     /// Chooses the theme at `index` of the pop-up: 0 is Aubergine, then the listings in order.
@@ -169,11 +253,12 @@ package final class ThemeSettingsModel: Observable {
         guard id != chosen else {
             return
         }
-        actions.choose(id)
+        persist(.choose(id))
     }
 
     /// Import Theme…: asks for a file, then reviews it.
     package func importTheme() {
+        guard !storedWrite.isSaving else { return }
         actions.chooseFile { [weak self] url in
             if let url {
                 self?.bringIn(url)
@@ -198,6 +283,8 @@ package final class ThemeSettingsModel: Observable {
     /// Checks `bytes`, the file named `file`: a refused file opens the sheet with each problem by line; a theme with
     /// pairs under their floor opens it with each pair; a theme that passes is kept and chosen.
     package func review(_ bytes: [UInt8], file: String) {
+        guard !storedWrite.isSaving else { return }
+        setWrite(.idle)
         setNotice(nil)
         let reading = ThemeFile.read(bytes)
         guard let theme = reading.theme else {
@@ -209,12 +296,13 @@ package final class ThemeSettingsModel: Observable {
             setReview(.contrast(ThemeContrastReview(theme: theme, lines: reading.lines, failures: failures)))
             return
         }
-        actions.keep(theme)
+        setReview(nil)
+        persist(.keep(theme, reviewed: false))
     }
 
     /// Takes the nearest passing colour of `failure` in the sheet.
     package func takeNearest(_ failure: ThemeContrastFailure) {
-        guard case .contrast(var review) = storedReview else {
+        guard !storedWrite.isSaving, case .contrast(var review) = storedReview else {
             return
         }
         review.take(failure)
@@ -226,13 +314,16 @@ package final class ThemeSettingsModel: Observable {
         guard case .contrast(let review) = storedReview, review.remaining.isEmpty else {
             return
         }
-        setReview(nil)
-        actions.keep(review.adjusted)
+        persist(.keep(review.adjusted, reviewed: true))
     }
 
     /// Closes the sheet; nothing is kept.
     package func closeReview() {
+        guard !storedWrite.isSaving else { return }
         setReview(nil)
+        if storedWrite.belongsToReview {
+            setWrite(.idle)
+        }
     }
 
     /// Export…: writes the chosen theme's file where the person says.
@@ -277,7 +368,40 @@ package final class ThemeSettingsModel: Observable {
         guard let listing = chosenListing else {
             return
         }
-        actions.remove(listing.id)
+        persist(.remove(listing.id))
+    }
+
+    /// Retries the captured request without taking values from a later pane or cleared draft.
+    package func retryWrite() {
+        guard case .failed(let change) = storedWrite else { return }
+        persist(change)
+    }
+
+    /// Holds the initiating control and its draft until the composition says what was kept.
+    private func persist(_ change: ThemeChange) {
+        guard !storedWrite.isSaving else { return }
+        writeGeneration &+= 1
+        let generation = writeGeneration
+        setWrite(.saving(change))
+        actions.write(change) { [weak self] kept in
+            guard let self, writeGeneration == generation, storedWrite == .saving(change) else { return }
+            setWrite(kept ? .idle : .failed(change))
+            if kept, change.belongsToReview {
+                setReview(nil)
+            }
+        }
+    }
+
+    /// Publishes a read result without clearing any confirmed listings.
+    private func setCatalogue(_ state: ThemeCatalogueState) {
+        guard state != storedCatalogue else { return }
+        registrar.withMutation(of: self, keyPath: \.catalogue) { storedCatalogue = state }
+    }
+
+    /// Publishes the initiating request's current outcome.
+    private func setWrite(_ state: ThemeWriteState) {
+        guard state != storedWrite else { return }
+        registrar.withMutation(of: self, keyPath: \.write) { storedWrite = state }
     }
 
     /// Shows `review`.

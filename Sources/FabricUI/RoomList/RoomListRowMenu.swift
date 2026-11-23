@@ -18,8 +18,8 @@ package struct RowSwipe {
 
     /// The kit action, invoking the host's live command lookup on release.
     func buttonAction(perform: @escaping @MainActor () -> Void) -> RowSwipeActionsView.Action {
-        let image = kind.symbol.flatMap { FabricSymbol.image(SymbolUse($0, 15, .medium)) }
-        return .init(title: kind.title, image: image, fill: kind.colour, ink: RowSwipeKind.titleInk, perform: perform)
+        let image = kind.symbol.flatMap { FabricSymbol.image(SymbolUse($0, 13, .semibold)) }
+        return .init(title: kind.title, image: image, fill: kind.colour, ink: RowSwipeKind.titleInk, reachesOthers: kind == .leave, perform: perform)
     }
 }
 
@@ -60,14 +60,15 @@ nonisolated package enum RowSwipeKind: Sendable, Hashable, CaseIterable {
         self == .leave ? L10n.menuLeaveConversation() : title
     }
 
-    /// Its symbol; Leave shows its word alone.
+    /// Its symbol; every action has one, so the actions beside each other read alike (the owner's report 6 of
+    /// 2026-11-22).
     package var symbol: SymbolName? {
         switch self {
         case .markRead: .messageFill
         case .markUnread: .messageBadgeFilledFill
         case .hideAlerts: .bellSlashFill
         case .showAlerts: .bellFill
-        case .leave: nil
+        case .leave: .rectanglePortraitAndArrowRight
         }
     }
 

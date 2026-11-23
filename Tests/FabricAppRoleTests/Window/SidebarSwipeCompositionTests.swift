@@ -99,6 +99,32 @@ struct SidebarSwipeCompositionTests {
         #expect(writes == 1)
     }
 
+    /// The owner's report 6 (2026-11-23, row U1122S): a real click on Hide Alerts in a window that is not key reaches
+    /// the action's button outside the test driver's row input, and the alerts are hidden as when the window is key.
+    @Test func aPressOnAVisibleActionActsInAWindowThatIsNotKey() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let list = open.session.list
+        let room = try #require(open.rooms.first)
+        let window = try #require(open.window.window)
+        window.contentView?.layoutSubtreeIfNeeded()
+        let index = try #require(list.row(of: room))
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)
+        let buttons = try Self.reveal(row, in: window)
+        let button = try #require(buttons.first { $0.title == L10n.menuHideAlerts() })
+
+        // Act
+        let isKey = window.isKeyWindow
+        await open.scene.settled { button.performClick(nil) }
+        await open.scene.settle { list.displayed.first { $0.id == room }?.alerts == .hidden }
+        let after = try await open.session.surface.notifications.state(of: room)
+        await open.close()
+
+        // Assert
+        #expect(!isKey)
+        #expect(after.alertsHidden)
+    }
+
     /// AppKit's scroll, selection and key-resign notifications close the mounted strip.
     @Test func windowAndListTransitionsDismissTheRevealedActions() async throws {
         // Arrange

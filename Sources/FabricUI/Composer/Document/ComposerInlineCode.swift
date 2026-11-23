@@ -1,25 +1,26 @@
 internal import AppKit
 internal import FabricRichText
+internal import FabricTextLayout
 
 /// Matches the message chip's dimensions. These attributes are for TextKit's layout copy only, so they never
 /// participate in typing, undo, drafts, or the message body.
 @MainActor
 final class ComposerInlineCode: NSObject, NSTextContentStorageDelegate {
     /// The inset on each horizontal side, inside the border.
-    static let horizontalPadding: CGFloat = 3
+    static let horizontalPadding = CGFloat(InlineCodeLayout.horizontalPadding)
     /// The inset above the code, inside the border.
-    static let topPadding: CGFloat = 2
+    static let topPadding = CGFloat(InlineCodeLayout.topPadding)
     /// The inset below the code, inside the border.
-    static let bottomPadding: CGFloat = 1
+    static let bottomPadding = CGFloat(InlineCodeLayout.bottomPadding)
     /// The thickness of the chip's edge.
-    static let border: CGFloat = 1
-    /// The radius of the chip's corners.
-    static let radius: CGFloat = 3
+    static let border = CGFloat(InlineCodeLayout.border)
 
-    /// One point of clearance beyond the border keeps a neighbouring insertion point clear.
-    static let edgeAdvance = horizontalPadding + border + 1
+    /// The clearance that keeps a neighbouring caret or stacked chip outside this chip's edge.
+    private static let clearance = CGFloat(InlineCodeLayout.lineClearance)
+    /// Extra width reserved by TextKit outside a run on each horizontal side.
+    static let edgeAdvance = horizontalPadding + border + clearance
     /// Extra line height for the padding, border, and clearance between stacked chips.
-    static let lineAdvance = topPadding + bottomPadding + 2 * border + 2
+    static let lineAdvance = topPadding + bottomPadding + 2 * (border + clearance)
 
     /// The field's fonts and paragraph styles.
     private let typography: ComposerTypography

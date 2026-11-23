@@ -41,7 +41,7 @@ enum ColourPalettes {
         let theme = FabricTheme.aubergine
         var roles: [FabricTestHarness.ColourRole] = []
         for role in FabricUI.ColourRole.allCases {
-            roles.append(made(role.rawValue, theme: theme) { FabricColor.resolved(role, in: $0) })
+            roles.append(made(role.rawValue, theme: theme) { FabricColor.resolved(role, in: $0, theme: theme) })
         }
         for role in ThemeColourRole.allCases {
             roles.append(made(role.rawValue, theme: theme, isTheme: true) { FabricColor.resolved(role, in: $0, theme: theme) })

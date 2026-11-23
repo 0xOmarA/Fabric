@@ -1,29 +1,69 @@
 package import AppKit
-internal import SwiftUI
+package import FabricComponents
 
-/// The paths the components draw, built through `CGMutablePath`'s value-transform methods, so no pointer-taking
-/// `CGPath` initialiser is needed (strict memory safety).
+/// The app's names for geometry supplied by the component library.
 nonisolated package enum Shapes {
-    /// A rounded rectangle with circular corners of `radius` (continuous corners come from the layers).
+    /// A rounded rectangle with circular corners.
     package static func roundedRect(_ rect: CGRect, radius: CGFloat) -> CGPath {
-        let path = CGMutablePath()
-        let clamped = max(0, min(radius, min(rect.width, rect.height) / 2))
-        path.addRoundedRect(in: rect, cornerWidth: clamped, cornerHeight: clamped)
-        return path
+        ComponentShapes.roundedRect(rect, radius: radius)
     }
 
-    /// A rounded rectangle with continuous corners of `radius`, the curve a layer's `cornerCurve = .continuous` draws,
-    /// so an edge stroked along it stays concentric with the layer's own rounded fill.
+    /// A rounded rectangle with continuous corners.
     package static func continuousRoundedRect(_ rect: CGRect, radius: CGFloat) -> CGPath {
-        let clamped = max(0, min(radius, min(rect.width, rect.height) / 2))
-        return RoundedRectangle(cornerRadius: clamped, style: .continuous).path(in: rect).cgPath
+        ComponentShapes.continuousRoundedRect(rect, radius: radius)
     }
 
-    /// An ellipse inscribed in `rect`.
+    /// An ellipse inscribed in the rectangle.
     package static func ellipse(_ rect: CGRect) -> CGPath {
-        let path = CGMutablePath()
-        path.addEllipse(in: rect)
-        return path
+        ComponentShapes.ellipse(rect)
+    }
+}
+
+/// The shared inside edge with the app's existing construction and placement API.
+nonisolated package final class InsideEdgeLayer: ComponentInsideEdgeLayer {
+    /// An empty, unanimated edge.
+    override package init() { super.init() }
+
+    /// The copy Core Animation makes for presentation.
+    override package init(layer: Any) { super.init(layer: layer) }
+
+    /// Edges are built in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Draws a continuous rounded border just inside the rectangle.
+    package func place(in rect: CGRect, radius: CGFloat, width: CGFloat, colour: CGColor?) {
+        placeEdge(in: rect, radius: radius, width: width, colour: colour)
+    }
+
+    /// Uses the supplied outline, inset by half the border's width.
+    package func place(in rect: CGRect, width: CGFloat, colour: CGColor?, outline: (CGRect, CGFloat) -> CGPath) {
+        placeEdge(in: rect, width: width, colour: colour, outline: outline)
+    }
+}
+
+/// The shared focus metrics used by the app's components.
+nonisolated package enum SlackFocus {
+    /// The visible focus edge's width.
+    package static let edge = ComponentSlackFocus.edge
+    /// The halo outside the focus edge.
+    package static let halo = ComponentSlackFocus.halo
+    /// The opacity of the focus halo.
+    package static let haloOpacity = ComponentSlackFocus.haloOpacity
+}
+/// The shared focus decoration with the app's existing construction and placement API.
+nonisolated package final class FocusHaloLayer: ComponentFocusHaloLayer {
+    /// A hidden, unanimated halo.
+    override package init() { super.init() }
+
+    /// The copy Core Animation makes for presentation.
+    override package init(layer: Any) { super.init(layer: layer) }
+
+    /// Halos are built in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Places the halo just outside the control's edge.
+    package func place(around rect: CGRect, radius: CGFloat, link: CGColor?, shown: Bool) {
+        placeHalo(around: rect, radius: radius, link: link, shown: shown)
     }
 }
 
@@ -85,112 +125,5 @@ package enum GradientDrawing {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
         draw()
         NSGraphicsContext.restoreGraphicsState()
-    }
-}
-
-/// An edge drawn wholly inside a rounded rectangle: a stroke of `width` along the outline inset by half the width, so
-/// the edge is one even line all the way round, as wide along the sides as around the corners (G21).
-///
-/// A layer's own `borderWidth` is not used for 1 pt edges: `cacheDisplay(in:to:)` draws a layer border centred on the
-/// layer's bounds and clips its outer half along the straight sides, while the corner arcs keep their full width, so
-/// every render showed a notch where each corner meets a side. A shape layer stroking an inset path draws the same
-/// edge on screen and offscreen.
-///
-/// ```swift
-/// edge.place(in: bounds, radius: 6, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
-/// ```
-nonisolated package final class InsideEdgeLayer: CAShapeLayer {
-    /// An edge with no outline yet, never animated, drawn above its siblings.
-    override package init() {
-        super.init()
-        fillColor = nil
-        zPosition = 1
-        actions = ["path": NSNull(), "strokeColor": NSNull(), "lineWidth": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
-    }
-
-    /// The copy Core Animation makes for presentation.
-    override package init(layer: Any) {
-        super.init(layer: layer)
-    }
-
-    /// Edges are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Strokes `width` inside `rect`'s rounded rectangle of `radius` (continuous corners) in `colour`; nothing when
-    /// `colour` is nil or `width` is 0.
-    package func place(in rect: CGRect, radius: CGFloat, width: CGFloat, colour: CGColor?) {
-        place(in: rect, width: width, colour: colour) { inset, half in
-            Shapes.continuousRoundedRect(inset, radius: max(0, radius - half))
-        }
-    }
-
-    /// Strokes `width` inside the outline `outline` gives for a rectangle inset by half the width (the half width is
-    /// its second argument, to shrink its radii by), in `colour`.
-    package func place(in rect: CGRect, width: CGFloat, colour: CGColor?, outline: (CGRect, CGFloat) -> CGPath) {
-        guard let colour, width > 0 else {
-            isHidden = true
-            return
-        }
-        isHidden = false
-        frame = rect
-        let half = width / 2
-        path = outline(CGRect(origin: .zero, size: rect.size).insetBy(dx: half, dy: half), half)
-        lineWidth = width
-        strokeColor = colour
-    }
-}
-
-/// Slack's focus look for its own controls (a focused select, field or people box, `preferences/026`'s Font select,
-/// `gallery-2026-11/03…/02-create-channel/02`'s Name field): a 1 pt `link` edge and, outside it, a 4 pt halo of `link`
-/// at 30% (#B7D0E4 over white). Fabric's own controls draw it; system controls keep the system ring.
-nonisolated package enum SlackFocus {
-    /// The focus edge's width.
-    package static let edge: CGFloat = 1
-    /// The halo's width outside the edge.
-    package static let halo: CGFloat = 4
-    /// The halo's opacity of `link`.
-    package static let haloOpacity: CGFloat = 0.3
-}
-
-/// The halo of `SlackFocus` as a layer: a ring `SlackFocus.halo` wide just outside a rounded rectangle, drawn as a
-/// shape (not a layer shadow), so offscreen captures draw it as the screen does. Its host keeps `masksToBounds` off.
-nonisolated package final class FocusHaloLayer: CAShapeLayer {
-    /// A hidden halo, never animated, drawn under its host's content.
-    override package init() {
-        super.init()
-        fillRule = .evenOdd
-        strokeColor = nil
-        zPosition = -1
-        isHidden = true
-        actions = ["path": NSNull(), "fillColor": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
-    }
-
-    /// The copy Core Animation makes for presentation.
-    override package init(layer: Any) {
-        super.init(layer: layer)
-    }
-
-    /// Halos are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows the ring around `rect`'s rounded rectangle of `radius` in `link` at the halo's opacity, or hides it.
-    package func place(around rect: CGRect, radius: CGFloat, link: CGColor?, shown: Bool) {
-        guard shown, let link else {
-            isHidden = true
-            return
-        }
-        isHidden = false
-        let halo = SlackFocus.halo
-        let outer = rect.insetBy(dx: -halo, dy: -halo)
-        frame = outer
-        let path = CGMutablePath()
-        path.addPath(Shapes.roundedRect(CGRect(origin: .zero, size: outer.size), radius: radius + halo))
-        path.addPath(Shapes.roundedRect(CGRect(x: halo, y: halo, width: rect.width, height: rect.height), radius: radius))
-        self.path = path
-        fillColor = link.copy(alpha: SlackFocus.haloOpacity)
     }
 }

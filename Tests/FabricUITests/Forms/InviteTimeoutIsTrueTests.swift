@@ -44,7 +44,7 @@ struct InviteTimeoutIsTrueTests {
         await model.settled()
         Self.apply(sheet)
         let rows = Self.rows(in: sheet.view)
-        sheet.retryPressed()
+        model.retryFailed()
         await model.settled()
         window.close()
 

@@ -55,6 +55,27 @@ struct SearchCallShortcutTests {
         #expect(query.isEmpty)
     }
 
+    /// Saved filter commands edit the query and open the rebuilt filter list in the actual search field.
+    @Test func savedQuickFiltersUseTheRebuiltSearchField() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = try #require(open.window.window as? ShellWindow)
+        let search = open.window.searchField
+
+        // Act
+        let focused = try Self.press(MenuKeyEquivalent("g", [.command]), in: open.window)
+        let filtered = window.shortcuts.perform("search.hasLink")
+        let query = search.field.stringValue
+        let openedFilters = window.shortcuts.perform("search.moreFilters")
+        let filters = search.driver.panel.content.sections.first
+        await open.close()
+
+        // Assert
+        #expect(focused && filtered && query.contains("has:link"))
+        #expect(openedFilters && filters?.header == .filterList)
+        #expect(filters?.rows.contains(.modifier(.in)) == true)
+    }
+
     /// A conversation shortcut cannot take focus while the input method has marked text.
     @Test func conversationSearchLeavesMarkedTextWithTheComposer() async throws {
         // Arrange

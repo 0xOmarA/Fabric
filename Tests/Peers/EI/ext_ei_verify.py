@@ -49,6 +49,7 @@ ext_ei_nio_sas_confirm    {"txn", "duplicate"?}  nio confirms the codes and send
 ext_ei_nio_sas_state      {"txn"}               {"known", "verified", "canceled", "device_verified"}.
 """
 
+import datetime
 import json
 import uuid
 
@@ -400,6 +401,11 @@ async def ext_ei_nio_sas_state(peer, args):
 
 
 def register(peer):
+    # nio's SAS flows expire on real time (a minute between events, five minutes in all) and nio's sync drops an
+    # expired flow, while the Mac under test runs on a simulated clock: on a loaded Mac the flow was gone before the
+    # test's next step reached it (a KeyError on the transaction). The peer keeps its flows for a test's whole length.
+    nio.crypto.Sas._max_age = datetime.timedelta(hours=2)
+    nio.crypto.Sas._max_event_timeout = datetime.timedelta(hours=2)
     for name, command in list(globals().items()):
         if name.startswith(("ext_ei_verify_", "ext_ei_sas_", "ext_ei_secret_", "ext_ei_nio_")):
             peer.commands[name] = command

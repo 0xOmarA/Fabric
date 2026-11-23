@@ -111,6 +111,8 @@ struct OpenedAdd: Sendable {
     let revision: PresentedRevision
     /// The ledger's request.
     let request: PresentationRequest
+    /// Whether this account's conversation summary identifies it as direct.
+    let isDirect: Bool
     /// How the add is recorded.
     let record: AddRecord
     /// The add's sound.
@@ -130,10 +132,11 @@ struct OpenedAdd: Sendable {
     /// How the add sounds.
     private let voice: AddVoice
 
-    /// `planned` with the request its payload holds.
-    init(_ planned: PlannedAdd, request: PresentationRequest) {
+    /// `planned` with the request its payload holds and the resolved conversation kind.
+    init(_ planned: PlannedAdd, request: PresentationRequest, isDirect: Bool) {
         revision = planned.revision
         self.request = request
+        self.isDirect = isDirect
         record = planned.record
         voice = planned.voice
     }

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricStore
 import FabricStrings
@@ -18,6 +19,30 @@ struct DetailsSheetTests {
         return DetailsSheetContent(
             title: "Design Review", kind: kind, notEncrypted: false, star: .off, notifications: .defaultLevel(.mentionsAndKeywords), members: members,
             settings: .plain, about: Array(repeating: DetailsCard(rows: rows), count: 4))
+    }
+
+    /// Shared conversation placeholders and resolved names take one compact slot and only real targets can open.
+    @Test(arguments: [DetailsConversationRow.Style.pending, .shared, .unavailable], ComponentGalleryAppearance.allCases)
+    func sharedConversationRowsKeepTheCompactPitch(style: DetailsConversationRow.Style, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let room = try RoomId("!room:fabric.test")
+        let title = style == .pending ? "" : style == .shared ? "Design Review" : L10n.detailsSharedRoomUnavailable()
+        let row = DetailsRowView(row: .conversation(.init(
+            name: title, avatar: .roomMonogram(roomID: room.rawValue, name: title), command: .openConversation(room), style: style))) { _ in }
+        let size = CGSize(width: 300, height: row.height(forWidth: 300))
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
+        let skeleton = row.subviews.compactMap { $0 as? SkeletonView }.first
+        let picture = row.subviews.compactMap { $0 as? AvatarView }.first
+
+        // Assert
+        #expect(bitmap.pixelsHigh == 56)
+        #expect((skeleton != nil) == (style == .pending))
+        #expect((picture?.frame.size == CGSize(width: 20, height: 20)) == (style == .shared))
+        #expect((row.rowCommand == .openConversation(room)) == (style == .shared))
+        #expect(row.title.isHidden == (style == .pending))
+        #expect(!row.title.stringValue.contains(room.rawValue))
     }
 
     /// The sheet's window is Slack's channel details modal's 580 pt wide and min(640 pt, the window's height minus
@@ -233,9 +258,7 @@ struct DetailsSheetTests {
         #expect(!pills.contains { $0.symbol == .phone })
     }
 
-    /// The profile panel follows Slack's profile pane: its header is the 44 pt title row with no edge; the photo is
-    /// min(210 pt, the width less 86 pt) square, centred, 10 pt under the header, the name 16 pt under the photo at the
-    /// pane's 14 pt inset.
+    /// With context the profile uses a 78 pt header; the photo fits up to 240 pt and shares the body inset with the name.
     @Test func detailsGeometryMatchesSpec() {
         // Arrange
         let content = ProfileContent(
@@ -254,21 +277,80 @@ struct DetailsSheetTests {
         let narrowPhoto = narrow.subviews.first { $0.frame.width == $0.frame.height && $0.frame.width >= 150 }
 
         // Assert
-        #expect(wide.scrollView.frame.minY == 44)
+        #expect(wide.scrollView.frame.minY == 78)
+        #expect(wide.header.conversationLink.isHidden)
+        #expect(wide.header.contextRule.frame.height == 1)
         #expect(abs(wide.titleLabel.frame.midY - 22) <= 1)
-        #expect(photo?.frame.size == CGSize(width: 210, height: 210))
+        #expect(photo?.frame.size == CGSize(width: 240, height: 240))
         #expect(photo?.layer?.sublayers?.first?.cornerRadius == 12)
-        #expect(photo?.frame.minY == 10)
-        #expect(photo?.frame.midX == (wide.body.bounds.width / 2).rounded())
-        #expect(abs(wide.body.name.frame.minY - (10 + 210 + 16)) < 0.5)
-        #expect(wide.body.name.frame.minX == 14)
-        #expect(narrowPhoto?.frame.width == 174)
+        #expect(photo?.frame.origin == CGPoint(x: 20, y: 16))
+        #expect(abs(wide.body.name.frame.minY - (16 + 240 + 16)) < 0.5)
+        #expect(wide.body.name.frame.minX == 20)
+        #expect(narrowPhoto?.frame.width == 220)
         #expect(narrowPhoto?.layer?.sublayers?.first?.cornerRadius == 12)
+    }
+
+    /// The panel and member page use the same clock and align it with the presence text (A6).
+    @Test(arguments: [14.0, 20.0], ComponentGalleryAppearance.allCases)
+    func profilePresenceAndLocalTimeAlign(inset: Double, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let profile = ProfileBodyView(
+            content: ProfileContent(
+                context: nil, photo: .person("@mara:example.org"), name: "Mara", userID: "@mara:example.org",
+                isVerified: false, presence: .online, status: nil, localTime: ProfileLocalTime(time: "4:25 PM"), buttons: [], cards: []),
+            inset: CGFloat(inset)) { _ in }
+        let size = CGSize(width: 370, height: profile.height(forWidth: 370))
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in profile })
+        let clock = profile.subviews.compactMap { $0 as? NSImageView }.first { !$0.isHidden }
+
+        // Assert
+        #expect(bitmap.pixelsWide == 740)
+        #expect(!profile.presence.isHidden && !profile.localTime.isHidden)
+        let expectedX = CGFloat(inset) + 20
+        #expect(profile.presence.frame.minX == expectedX)
+        #expect(profile.presence.frame.minX == profile.localTime.frame.minX)
+        #expect(abs(profile.localTime.frame.midY - profile.presence.frame.midY - 26) <= 0.5)
+        #expect(clock?.frame.size == CGSize(width: 12, height: 12))
+        #expect(profile.localTime.font?.pointSize == 13)
+    }
+
+    /// The narrow body fits long names, IDs and status text across a presence and time update.
+    @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
+    func narrowProfileKeepsItsActionsDuringAnIdentityUpdate(offersMessage: Bool, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let width: CGFloat = 320
+        let name = "Marina Alexandra Marina Alexandra Marina Alexandra"
+        let user = "@marina.profile.with.a.long.user.id:example.org"
+        let status = "Away from this conversation for the morning and back later in the afternoon."
+        let content = ProfileContent(
+            context: nil, photo: .person(user), name: name, userID: user, isVerified: false, presence: .online, status: status,
+            localTime: ProfileLocalTime(time: "4:25 PM"), buttons: offersMessage ? [.message, .overflow] : [.overflow],
+            cards: [DetailsCard(rows: [.disclosure(DetailsDisclosureRow(title: "Shared conversations", command: .sharedConversations))])])
+        let profile = ProfileBodyView(content: content, inset: 14) { _ in }
+        let size = CGSize(width: width, height: profile.height(forWidth: width))
+
+        // Act
+        let before = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in profile })
+        let actions = profile.buttons.map(ObjectIdentifier.init)
+        let card = profile.cardViews.first
+        let next = content.with(presence: .away, status: status, localTime: ProfileLocalTime(time: "4:26 PM"))
+        profile.show(next)
+        let after = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in profile })
+
+        // Assert
+        #expect(before.pixelsWide == 640 && after.pixelsWide == 640)
+        #expect(profile.buttons.count == (offersMessage ? 2 : 1))
+        #expect(profile.buttons.map(ObjectIdentifier.init) == actions && profile.cardViews.first === card)
+        #expect(profile.name.frame.maxX <= width && profile.userID.frame.maxX <= width)
+        #expect(profile.status.frame.height > profile.presence.frame.height)
+        #expect(profile.localTime.stringValue.contains("4:26 PM"))
     }
 
     /// The profile panel's body is as wide as its clip view through every change of the scroll view made without the
     /// panel laying out again, a change of scroller style or a narrower scroll view, so its cards keep equal side insets
-    /// and its photo stays centred.
+    /// and its photo keeps the same leading alignment as the cards.
     @Test func profilePanelBodyFollowsItsClipView() {
         // Arrange
         let content = ProfileContent(

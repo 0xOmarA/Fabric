@@ -8,6 +8,13 @@ package import FabricRuntime
 /// Text(NotificationCopy.state(snapshot.effective))
 /// ```
 nonisolated package enum NotificationCopy {
+    /// A first read or retry is in progress.
+    package static let reading = "Reading the notification settings…"
+    /// The store could not provide the account's notification facts.
+    package static let unreadable = "Fabric couldn't read this account's notification settings."
+    /// A preference is being written; its previous value remains visible.
+    package static let saving = "Saving this setting…"
+
     /// Title of the pane.
     package static let title = "Notifications"
     /// The app-wide section.

@@ -49,10 +49,10 @@ import Testing
         #expect(strip.maxY == bare.maxY)
         #expect(shifted.maxY == strip.minY)
         #expect(shifted.minY == bare.minY)
-        #expect(first.words.frame.minY > second.words.frame.minY)
+        #expect(list.heldStrip.convert(first.words.bounds, from: first.words).minY > list.heldStrip.convert(second.words.bounds, from: second.words).minY)
         for row in rows {
             let controls = [row.createNow, row.delete].compactMap { $0 }
-            #expect(controls.allSatisfy { list.heldStrip.bounds.contains($0.frame) })
+            #expect(controls.allSatisfy { list.heldStrip.bounds.contains(list.heldStrip.convert($0.bounds, from: $0)) })
             #expect(controls.allSatisfy { row.words.frame.maxX <= $0.frame.minX })
         }
         #expect(opened == [0])
@@ -80,7 +80,7 @@ import Testing
             "Not sent: a message to \u{2068}@first:example.org\u{2069}",
             "Not sent: a message to \u{2068}@second:example.org\u{2069}",
         ])
-        #expect(first.words.frame.minY > second.words.frame.minY)
+        #expect(list.heldStrip.convert(first.words.bounds, from: first.words).minY > list.heldStrip.convert(second.words.bounds, from: second.words).minY)
         #expect(opened == [1])
     }
 

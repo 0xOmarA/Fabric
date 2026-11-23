@@ -26,6 +26,8 @@ internal import SwiftUI
 package final class SearchResultsPageController: NSViewController {
     /// The page's state.
     package let model: SearchPageModel
+    /// The account's connection notice while this page covers the sidebar.
+    private var accountConnection: SearchAccountConnection?
     /// Shows a chosen message beside the results (S18).
     package var opened: (SearchMessageResult) -> Void = { _ in }
     /// Makes a message the window's conversation (Return, a double click).
@@ -45,6 +47,13 @@ package final class SearchResultsPageController: NSViewController {
     package var messageRows: SearchPageRows? {
         didSet {
             followPhotos()
+            followFileTiles()
+        }
+    }
+    /// A picture that arrives grows its card's row from the waiting tile, as a person's photo does.
+    private func followFileTiles() {
+        if let media = messageRows?.media {
+            media.onTile = { [weak self] _, _ in self?.relayout() }
         }
     }
     /// Opens a link or pill of a result's message, in its conversation, as the transcript does.
@@ -103,16 +112,21 @@ package final class SearchResultsPageController: NSViewController {
     package let correctionAction = ContentLinkButton(title: "", font: FabricFont.font(size: 13.5, weight: .regular, design: .standard), takesFirstClick: false)
     /// The message cards shown, by event.
     package private(set) var cards: [SearchPageCardView] = []
+    /// The request whose result views are mounted.
+    private var displayedRequest: SearchPageRequest?
     /// The rows of the other kinds.
     private(set) var rows: [NSView] = []
+    /// The Files kind's rows with the event that carries each file, in the page's order: their leads show the file's
+    /// picture as its conversation has it (C-62).
+    package private(set) var fileRows: [(event: EventId, row: SearchPageFileCard)] = []
     /// The skeleton cards while loading.
-    package private(set) var skeletons: [SearchPageSkeletonCard] = []
+    package private(set) var skeletons: [SkeletonPlaceholderRow] = []
     /// The quiet line after the last result when only the newest matches were ranked.
     package let rankedLine = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard), lines: 2)
     /// The empty state's title and sentence, the error's sentence.
-    package let emptyTitle = searchLabel(FabricFont.font(size: 17, weight: .bold, design: .standard))
+    package let emptyTitle = SetupFormLabel(text: "", font: FabricFont.font(.emptyTitle), ink: FabricColor.color(.nameText), lines: 1)
     /// The empty state's sentence.
-    package let emptyHint = searchLabel(FabricFont.font(size: 15, weight: .regular, design: .standard), lines: 3)
+    package let emptyHint = ContentStateView.makeLabel(.init(), lines: 3)
     /// The outline `exclamationmark.triangle` before the error's sentence.
     package let emptyGlyph = DecorativeImageView()
     /// An unresolved filter's closest matches, each a link that writes it in the filter's place (S7).
@@ -125,6 +139,10 @@ package final class SearchResultsPageController: NSViewController {
     package private(set) var chosen: EventId?
     /// The From or In popover, while open.
     package private(set) var popover: SearchFacetPopover?
+    /// The live control that opened the facet and receives focus after Escape.
+    private weak var facetOpener: NSView?
+    /// Only the last requested text can populate the open picker.
+    private var facetLookupSequence: UInt64 = 0
     /// Whether the skeletons are due: 150 ms after loading began.
     private var skeletonsDue = false
     /// The loading whose skeleton timer runs.
@@ -213,8 +231,6 @@ package final class SearchResultsPageController: NSViewController {
         correctionAction.action = #selector(correctionPressed(_:))
         emptyTitle.textColor = FabricColor.color(.nameText)
         emptyTitle.alignment = .center
-        emptyHint.textColor = FabricColor.color(.bodyText)
-        emptyHint.alignment = .center
         emptyButton.target = self
         emptyButton.action = #selector(emptyButtonPressed(_:))
         emptyGlyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
@@ -264,6 +280,8 @@ package final class SearchResultsPageController: NSViewController {
         if let selected {
             reveal(selected)
         }
+        positionFacet()
+        startTextLayout()
     }
 
     // MARK: Following the model
@@ -291,6 +309,15 @@ package final class SearchResultsPageController: NSViewController {
         }
         isStale = false
         follow()
+    }
+
+    /// Shows the account's current connection state without replacing hits, selection or the request.
+    package func showAccountConnection(_ connection: SearchAccountConnection?) {
+        guard accountConnection != connection else { return }
+        accountConnection = connection
+        guard isViewLoaded else { return }
+        refreshNote(state: model.state)
+        view.needsLayout = true
     }
 
     /// Shows what the model holds.
@@ -431,7 +458,6 @@ package final class SearchResultsPageController: NSViewController {
                 chip.show(words: want.2, chosen: want.3, symbol: want.1)
             }
         }
-        divider.isHidden = !filtering || honoured.toggles.isEmpty || honoured.facets.isEmpty
         clearFilters.isHidden = !text.hasFilters
     }
 
@@ -457,35 +483,37 @@ package final class SearchResultsPageController: NSViewController {
 
     /// The coverage note: the facts given to the page and the page's ranking bound, 3.6.3's words.
     private func refreshNote(state: SearchPageState) {
-        let sentences = SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale)
+        let failedFilter: Bool = if case .failed(let request) = state { keepsVisibleResults(during: request) } else { false }
+        let sentences = if failedFilter {
+            [SearchCoverageSentence(text: L10n.searchPageUnavailable(), link: .tryAgain)]
+        } else {
+            SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale, connection: accountConnection)
+        }
         let shows = !sentences.isEmpty
         note.isHidden = !shows
+        noteGlyph.image = FabricSymbol.image(SymbolUse(failedFilter ? .exclamationmarkTriangle : .checkmarkShield, 13))
         noteGlyph.isHidden = !shows || sentences.contains(where: \.spinner)
         noteSpinner.isHidden = !shows || !sentences.contains(where: \.spinner)
         guard shows else {
             return
         }
-        let text = NSMutableAttributedString()
-        var links: [SearchTextLink] = []
-        let meta: [NSAttributedString.Key: Any] = [.font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText)]
+        var segments: [SearchResultLinkContent.Segment] = []
         for (index, sentence) in sentences.enumerated() {
-            text.append(NSAttributedString(string: (index > 0 ? " " : "") + sentence.text, attributes: meta))
+            segments.append(.init((index > 0 ? " " : "") + sentence.text))
             if let link = sentence.link {
-                text.append(NSAttributedString(string: " ", attributes: meta))
-                links.append(SearchTextLink(range: NSRange(location: text.length, length: (link.words as NSString).length), link: Self.noteLink(link)))
-                text.append(
-                    NSAttributedString(
-                        string: link.words,
-                        attributes: [
-                            .font: FabricFont.font(size: 12.5, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.link),
-                            .link: Self.noteLink(link),
-                        ]))
+                segments.append(.init(" "))
+                segments.append(.init(link.words, link: Self.noteLink(link)))
             }
         }
-        note.show(text, links: links)
+        let size = SearchPageMetrics.coverageFont
+        let content = SearchResultLinkContent(
+            segments,
+            plain: [.font: FabricFont.font(size: size, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText)],
+            linked: [.font: FabricFont.font(size: size, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.link)])
+        note.show(content.text, links: content.links)
         note.setAccessibilityElement(true)
         note.setAccessibilityRole(.staticText)
-        note.setAccessibilityLabel(text.string)
+        note.setAccessibilityLabel(content.text.string)
     }
 
     /// The link string of a note's link.
@@ -532,12 +560,19 @@ package final class SearchResultsPageController: NSViewController {
         var loading = false
         switch state {
         case .idle:
-            break
-        case .loading:
+            displayedRequest = nil
+        case .loading(let request, _):
+            // The header already says Searching. Swap the mounted results only when a filter's replacement arrives.
+            if keepsVisibleResults(during: request) {
+                stopSkeletonTimer()
+                return
+            }
+            displayedRequest = nil
             loading = true
             startSkeletonTimer()
         case .shown(let shown):
             stopSkeletonTimer()
+            displayedRequest = shown.request
             items = shown.items
             if let unresolved = shown.page.unresolved.first {
                 empty = (Self.unresolved(unresolved), "", nil)
@@ -550,14 +585,20 @@ package final class SearchResultsPageController: NSViewController {
                     model.text.hasFilters ? L10n.searchPageClearFilters() : nil
                 )
             }
-        case .failed:
+        case .failed(let request):
             stopSkeletonTimer()
+            if keepsVisibleResults(during: request) { return }
+            displayedRequest = nil
             empty = (L10n.searchPageUnavailable(), "", L10n.searchTryAgain())
         }
         let showSkeletons = loading && (skeletonsDue || clock == nil)
         if showSkeletons != !skeletons.isEmpty {
             skeletons.forEach { $0.removeFromSuperview() }
-            skeletons = showSkeletons ? (0..<3).map { _ in SearchPageSkeletonCard() } : []
+            skeletons = showSkeletons ? (0..<3).map { _ in
+                SkeletonPlaceholderRow(.searchResult, plate: searchResultPlate()) { appearance in
+                    FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
+                }
+            } : []
             skeletons.forEach(document.addSubview)
         }
         emptyTitle.isHidden = empty == nil
@@ -571,9 +612,14 @@ package final class SearchResultsPageController: NSViewController {
             showCandidates(of: unresolvedNow)
         }
         if let empty {
+            emptyTitle.maximumNumberOfLines = failed ? 0 : 1
+            emptyTitle.lineBreakMode = failed ? .byWordWrapping : .byTruncatingTail
+            emptyTitle.cell?.wraps = failed
             emptyTitle.stringValue = empty.title
-            emptyHint.stringValue = empty.hint
-            emptyButton.title = empty.button ?? ""
+            emptyHint.attributedStringValue = stateText(
+                empty.hint, role: .fullPageBody, colour: .fixed(.bodyText),
+                appearance: DesignAppearance(view.effectiveAppearance, contrast: displayOptions.options.contrast), alignment: .center)
+            emptyButton.showTitle(empty.button ?? "")
             if failed {
                 // 3.6.8.6: 13 pt `metaText` after an outline triangle; never red.
                 emptyTitle.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
@@ -623,9 +669,31 @@ package final class SearchResultsPageController: NSViewController {
         rankedLine.isHidden = line == nil
         rankedLine.stringValue = line ?? ""
         rows.forEach { $0.removeFromSuperview() }
-        rows = items.compactMap { item in SearchPageRow.make(item) }
+        let sharedStyle = RelativeTimeStyle(formatter: TimeFormatter(calendar: model.calendar, locale: locale))
+        var files: [(event: EventId, row: SearchPageFileCard)] = []
+        rows = items.compactMap { item in
+            let row = SearchPageRow.make(item, now: model.now, style: sharedStyle)
+            if case .file(let hit) = item, let card = row as? SearchPageFileCard {
+                files.append((hit.event, card))
+            }
+            return row
+        }
+        fileRows = files
         rows.forEach(document.addSubview)
+        showFilePictures()
         _ = kind
+    }
+
+    /// Retain the document only for a changed filter of the same query, category and order.
+    private func keepsVisibleResults(during request: SearchPageRequest) -> Bool {
+        guard let before = displayedRequest, before.kind == request.kind, before.sort == request.sort,
+            before.text != request.text, !cards.isEmpty || !rows.isEmpty
+        else {
+            return false
+        }
+        let original = SearchFilterText(before.text).clearingFilters().text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = SearchFilterText(request.text).clearingFilters().text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return original == current
     }
 
     // MARK: Drawing messages as their conversations do
@@ -648,7 +716,6 @@ package final class SearchResultsPageController: NSViewController {
             messageRows.textLayout.names.learn(people: model.mentionedNames(of: event))
         }
         messageRows.people?.want(TimelinePeoplePhotos.wanted(by: shown, intro: .unknown))
-        startTextLayout()
     }
 
     /// A person's picture arriving lays the page out again.
@@ -673,15 +740,18 @@ package final class SearchResultsPageController: NSViewController {
         }
         let items = model.items
         var byTimeline: [TimelineKey: [TimelineItem]] = [:]
+        var wordsByRow: [TimelineRowID: [String]] = [:]
         for card in cards {
             if let item = items[card.result.record.event] {
                 byTimeline[messageRows.layoutTimeline(of: card.result.record.room), default: []].append(item)
+                wordsByRow[item.id] = Self.markedWords(of: card.result)
             }
         }
         let layout = messageRows.textLayout
+        let highlighting: (TimelineItem) -> [String] = { wordsByRow[$0.id] ?? [] }
         let work = byTimeline.map { key, items in
-            (key, layout.unmeasured(items, in: key, width: width).filter { !done.contains($0.key) },
-             layout.unprepared(items, in: key, width: width).filter { !done.contains($0.key) })
+            (key, layout.unmeasured(items, in: key, width: width, highlighting: highlighting).filter { !done.contains($0.key) },
+             layout.unprepared(items, in: key, width: width, highlighting: highlighting).filter { !done.contains($0.key) })
         }.filter { !$0.1.isEmpty || !$0.2.isEmpty }
         guard !work.isEmpty else {
             return
@@ -703,9 +773,8 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
-    /// Lays `card` out `width` wide: its message drawn by the timeline's row once its item is read and its text
-    /// measured, three lines unless Show More grew it; the card's own drawing of the record before.
-    func cardHeight(_ card: SearchPageCardView, width: CGFloat) -> CGFloat {
+    /// Measures a result's transcript before its first visible frame. Offscreen text takes the existing background batch.
+    func cardHeight(_ card: SearchPageCardView, width: CGFloat, preparingVisibleText: Bool) -> CGFloat {
         cardWidth = width
         let event = card.result.record.event
         guard let messageRows, let item = model.items[event], let layoutWidth = rowLayoutWidth else {
@@ -713,14 +782,21 @@ package final class SearchResultsPageController: NSViewController {
             return card.height(forWidth: width)
         }
         let key = messageRows.layoutTimeline(of: card.result.record.room)
-        let full = messageRows.textLayout.preparedText(of: item, in: key, width: layoutWidth)
-        guard let measured = full?.size.height ?? messageRows.textLayout.textHeight(of: item, in: key, width: layoutWidth) else {
+        let layout = messageRows.textLayout
+        let words = Self.markedWords(of: card.result)
+        var full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
+        if full == nil, preparingVisibleText, let row = layout.textRow(for: item, width: layoutWidth, highlighting: words) {
+            _ = layout.prepareNow(row, in: key)
+            full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
+        }
+        // A picture or file without a caption has no text to measure: its row is the media alone, as in Pins.
+        let textless = full == nil && layout.textRow(for: item, width: layoutWidth, highlighting: words) == nil
+        guard let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) ?? (textless ? 0 : nil) else {
             card.showRow(nil, height: 0, cut: false, marks: [])
             return card.height(forWidth: width)
         }
         let shown = card.whole ? full : full?.limited(toLines: SearchPageMetrics.bodyLines)
-        let marks = Self.markedWords(of: card.result)
-        if let full, let shown, Self.firstMarkFolded(in: full, shown: shown, marks: marks) {
+        if let full, let shown, Self.firstMarkFolded(in: full, shown: shown, marks: words) {
             // The match lies past the lines a folded card shows: the card's own excerpt shows the lines around it, as
             // Slack's result does, until Show More opens the whole message (the owner's report 10 of 2026-11-22).
             card.showRow(nil, height: 0, cut: false, marks: [])
@@ -736,7 +812,7 @@ package final class SearchResultsPageController: NSViewController {
         let configuration = TimelineRowConfiguration(
             item: item, prepared: shown, textHeight: textHeight, image: messageRows.media.image(for: item.id), context: messageRows.context, handler: handler,
             photos: messageRows.people?.images ?? [:])
-        card.showRow(configuration, height: rowHeight, cut: cut, marks: marks)
+        card.showRow(configuration, height: rowHeight, cut: cut, marks: words)
         return card.height(forWidth: width)
     }
 
@@ -754,7 +830,7 @@ package final class SearchResultsPageController: NSViewController {
     }
 
     /// The words a result's row marks: its matched spans as the message has them.
-    static func markedWords(of result: SearchMessageResult) -> [String] {
+    package static func markedWords(of result: SearchMessageResult) -> [String] {
         let text = result.record.text as NSString
         var words: [String] = []
         for span in result.matches where span.range.upperBound <= text.length {
@@ -766,13 +842,24 @@ package final class SearchResultsPageController: NSViewController {
         return words
     }
 
-    /// The media of the cards' rows follow where they are on the page.
+    /// The media of the cards' rows and the Files rows follow where they are on the page.
     func followMedia() {
         guard let messageRows else {
             return
         }
-        let frames = cards.compactMap { card in model.items[card.result.record.event].map { RowFrame(item: $0, rect: card.frame) } }
+        let items = model.items
+        let frames = cards.compactMap { card in items[card.result.record.event].map { RowFrame(item: $0, rect: card.frame) } }
+            + fileRows.compactMap { file in items[file.event].map { RowFrame(item: $0, rect: file.row.frame) } }
         messageRows.media.viewportChanged(frames: frames, viewport: document.visibleRect)
+        showFilePictures()
+    }
+
+    /// Each Files row shows its file's picture once its conversation's media has it, and its glyph until then (C-62).
+    func showFilePictures() {
+        let items = model.items
+        for file in fileRows {
+            file.row.showPicture(items[file.event].flatMap { messageRows?.media.image(for: $0.id) })
+        }
     }
 
     /// The link of the candidate at `index`.
@@ -787,22 +874,18 @@ package final class SearchResultsPageController: NSViewController {
         let plain: [NSAttributedString.Key: Any] = [
             .font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText), .paragraphStyle: paragraph,
         ]
-        let text = NSMutableAttributedString()
-        var links: [SearchTextLink] = []
+        var segments: [SearchResultLinkContent.Segment] = []
         for (index, candidate) in filter.candidates.enumerated() {
             if index > 0 {
-                text.append(NSAttributedString(string: " · ", attributes: plain))
+                segments.append(.init(" · "))
             }
-            var link = plain
-            link[.foregroundColor] = FabricColor.color(.link)
-            link[.link] = Self.candidateLink(index)
-            links.append(SearchTextLink(range: NSRange(location: text.length, length: (candidate.name as NSString).length), link: Self.candidateLink(index)))
-            text.append(NSAttributedString(string: candidate.name, attributes: link))
+            segments.append(.init(candidate.name, link: Self.candidateLink(index)))
         }
-        candidates.show(text, links: links)
+        let content = SearchResultLinkContent(segments, plain: plain, linked: [.foregroundColor: FabricColor.color(.link)])
+        candidates.show(content.text, links: content.links)
         candidates.setAccessibilityElement(true)
         candidates.setAccessibilityRole(.group)
-        candidates.setAccessibilityLabel(text.string)
+        candidates.setAccessibilityLabel(content.text.string)
     }
 
     /// A closest match was chosen: it is written in the unresolved filter's place.
@@ -1036,6 +1119,7 @@ package final class SearchResultsPageController: NSViewController {
 
     /// The page scrolled: near the end, the next page is asked for.
     private func scrolled() {
+        positionFacet()
         let visible = scroll.contentView.bounds
         if visible.maxY > document.frame.height - 400 {
             model.loadMore()
@@ -1155,35 +1239,94 @@ package final class SearchResultsPageController: NSViewController {
     /// unless More's With… or Mentions… asks for `with:` or `mentions:`), or closes it when it is open there.
     package func openFacet(_ facet: SearchFilterFacet, writing written: SearchModifier? = nil, under chip: NSView) {
         let modifier = written ?? (facet == .people ? .from : .in)
-        let wasOpen = popover.map { ($0.facet, $0.modifier) }
-        closePopover()
-        guard wasOpen?.0 != facet || wasOpen?.1 != modifier else {
+        if popover?.facet == facet, popover?.modifier == modifier {
+            dismissFacetByEscape()
             return
         }
+        closePopover()
         let shown = SearchFacetPopover(facet: facet, modifier: modifier, avatars: avatars)
         shown.typed = { [weak self, weak shown] text in
-            guard let self, let shown else {
-                return
-            }
-            self.model.offer(facet, typed: text) { [weak shown, weak self] values in
-                shown?.show(values, chosen: Set(self?.model.text.values(of: modifier) ?? []))
-            }
+            guard let shown else { return }
+            self?.offerValues(in: shown, typed: text)
         }
-        shown.checked = { [weak self] value, on in
-            self?.model.check(modifier, value, on: on)
+        shown.checked = { [weak self, weak shown] value, on in
+            guard let self, let shown, popover === shown, shown.rows.contains(where: { $0.value.value == value }) else { return }
+            model.check(modifier, value, on: on)
         }
-        shown.frame.origin = CGPoint(x: chip.frame.minX, y: chip.frame.maxY + 4)
+        shown.cancelled = { [weak self] in _ = self?.dismissFacetByEscape() }
+        shown.contentChanged = { [weak self] in self?.positionFacet() }
         document.addSubview(shown)
         popover = shown
-        model.offer(facet, typed: "") { [weak shown, weak self] values in
-            shown?.show(values, chosen: Set(self?.model.text.values(of: modifier) ?? []))
+        facetOpener = chip
+        positionFacet()
+        shown.layoutSubtreeIfNeeded()
+        FormKit.window(of: shown)?.makeFirstResponder(shown.field)
+        offerValues(in: shown, typed: "")
+    }
+
+    /// Clears stale actions and accepts only the latest lookup of this instance of the picker.
+    private func offerValues(in picker: SearchFacetPopover, typed: String) {
+        guard popover === picker else { return }
+        facetLookupSequence &+= 1
+        let sequence = facetLookupSequence
+        picker.showLoading()
+        model.offer(picker.facet, typed: typed) { [weak self, weak picker] result in
+            guard let self, let picker, popover === picker, sequence == facetLookupSequence else { return }
+            switch result {
+            case .success(let values): picker.show(values, chosen: Set(model.text.values(of: picker.modifier)))
+            case .failure: picker.showFailure()
+            }
         }
+    }
+
+    /// Uses the actual visible results area and scrolls choices when neither side fits the full card.
+    private func positionFacet() {
+        guard let picker = popover, let opener = facetOpener else { return }
+        let anchor = opener.convert(opener.bounds, to: document)
+        let gap = SearchPageMetrics.facetAnchorGap
+        let visible = scroll.contentView.documentVisibleRect
+        guard !visible.isEmpty else {
+            picker.frame.origin = CGPoint(x: anchor.minX, y: anchor.maxY + gap)
+            return
+        }
+        let width = min(SearchFacetPopover.width, visible.width)
+        let leading = document.userInterfaceLayoutDirection == .rightToLeft ? anchor.maxX - width : anchor.minX
+        let x = min(max(leading, visible.minX), visible.maxX - width)
+        let spaceBelow = max(visible.maxY - anchor.maxY - gap, 0)
+        let spaceAbove = max(anchor.minY - gap - visible.minY, 0)
+        let naturalHeight = picker.height(forWidth: width)
+        let below = naturalHeight <= spaceBelow || spaceBelow >= spaceAbove
+        let available = below ? spaceBelow : spaceAbove
+        let height = min(naturalHeight, available < picker.editorBottom ? visible.height : min(available, visible.height))
+        let desiredY = below ? anchor.maxY + gap : anchor.minY - gap - height
+        let y = min(max(desiredY, visible.minY), visible.maxY - height)
+        let frame = CGRect(x: x, y: y, width: width, height: height)
+        if picker.frame != frame { picker.frame = frame }
     }
 
     /// Closes the open popover.
     package func closePopover() {
         popover?.removeFromSuperview()
         popover = nil
+        facetOpener = nil
+    }
+
+    /// Escape returns only from the picker, keeping the result document and its current query mounted.
+    @discardableResult
+    package func dismissFacetByEscape() -> Bool {
+        guard let popover else { return false }
+        let place = scrollOffset
+        if let window = FormKit.window(of: popover) {
+            let restored = if let chip = facetOpener as? SearchFilterChip {
+                chip.restorePopoverFocus(in: window)
+            } else if let facetOpener {
+                window.makeFirstResponder(facetOpener)
+            } else { false }
+            if !restored { window.makeFirstResponder(document) }
+        }
+        closePopover()
+        if scrollOffset != place { scrollOffset = place }
+        return true
     }
 
     /// A sort was chosen.
@@ -1330,65 +1473,34 @@ private final class MoreChoice: NSObject {
 }
 
 /// The page's content, laid out top to bottom.
-package final class SearchPageDocumentView: NSView {
-    /// The page.
-    weak var page: SearchResultsPageController?
-    /// How many times the page was laid out: at rest it does not grow (tests count redraws with it).
-    package private(set) var layoutPasses = 0
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
+package final class SearchPageDocumentView: SearchResultsDocumentView {
+    /// The page resolves the focused document's native commands.
+    weak var page: SearchResultsPageController? {
+        didSet { bindCommands(to: page) }
     }
 
-    /// Records the document's AppKit draw pass during a suite frame recording.
+    /// The number of page layouts, so the idle proof can check that the contents stay still.
+    package private(set) var layoutPasses = 0
+
+    /// Records a draw of the shared document during a frame measurement.
     override package func viewWillDraw() {
         super.viewWillDraw()
         SuiteRows.noteDraw("search-results")
     }
 
-    /// The list takes the keyboard: arrows, Return, Escape (S20).
-    override package var acceptsFirstResponder: Bool {
-        true
-    }
-
-    /// The click that only brings Fabric forward does nothing.
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-
-    /// ↑ and ↓ choose; Return opens; Escape closes.
-    override package func keyDown(with event: NSEvent) {
-        interpretKeyEvents([event])
-    }
-
-    /// ↓ chooses the next card.
-    override package func moveDown(_ sender: Any?) {
-        page?.step(1)
-    }
-
-    /// ↑ chooses the previous card.
-    override package func moveUp(_ sender: Any?) {
-        page?.step(-1)
-    }
-
-    /// Return opens the chosen card's message.
-    override package func insertNewline(_ sender: Any?) {
-        page?.commitChosen()
-    }
-
-    /// Escape closes an open popover, else the results.
-    override package func cancelOperation(_ sender: Any?) {
-        if page?.popover != nil {
-            page?.closePopover()
-        } else {
-            page?.escaped()
+    /// Sends the document's native commands to `page`, held weakly.
+    private func bindCommands(to page: SearchResultsPageController?) {
+        command = { [weak page] command in
+            guard let page else { return }
+            switch command {
+            case .previous: page.step(-1)
+            case .next: page.step(1)
+            case .commit: page.commitChosen()
+            case .cancel:
+                if !page.dismissFacetByEscape() { page.escaped() }
+            case .background: page.closePopover()
+            }
         }
-    }
-
-    /// A click on the page outside an open popover closes it.
-    override package func mouseDown(with event: NSEvent) {
-        page?.closePopover()
     }
 
     /// Lays the page out `width` wide and sizes the document to its content.
@@ -1404,16 +1516,20 @@ package final class SearchPageDocumentView: NSView {
         let inset: CGFloat = 0
         let lineWidth = column
         page.titleLabel.frame = CGRect(x: left + inset, y: (SearchPageMetrics.titleRow - 24) / 2, width: lineWidth, height: 24)
-        // The category menu starts the filter row, which wraps with the available width.
-        var x = left + inset
+        // Wrap in reading order and mirror the physical frame of each control together.
+        let mirrorsFilters = userInterfaceLayoutDirection == .rightToLeft
+        let lineStart = left + inset
+        let lineEnd = lineStart + lineWidth
+        var x = lineStart
         var y = SearchPageMetrics.titleRow + SearchPageMetrics.rowTop
         let place: (CGFloat, CGFloat) -> CGRect = { viewWidth, height in
             let fittedWidth = min(viewWidth, lineWidth)
-            if x > left + inset, x + fittedWidth > left + inset + lineWidth {
-                x = left + inset
+            if x > lineStart, x + fittedWidth > lineEnd {
+                x = lineStart
                 y += SearchPageMetrics.chipHeight + SearchPageMetrics.chipLineGap
             }
-            let frame = CGRect(x: x, y: y + (SearchPageMetrics.chipHeight - height) / 2, width: fittedWidth, height: height)
+            let physicalX = mirrorsFilters ? lineStart + lineEnd - x - fittedWidth : x
+            let frame = CGRect(x: physicalX, y: y + (SearchPageMetrics.chipHeight - height) / 2, width: fittedWidth, height: height)
             x += fittedWidth + SearchPageMetrics.chipGap
             return frame
         }
@@ -1421,12 +1537,19 @@ package final class SearchPageDocumentView: NSView {
         page.categoryPicker.frame = place(pickerSize.width, pickerSize.height)
         // The divider follows the last available From or In chip.
         let lastPopoverChip = page.chips.last { $0.role == .from || $0.role == .in }
-        for chip in page.chips {
+        page.divider.isHidden = true
+        for (index, chip) in page.chips.enumerated() {
             chip.frame = place(chip.intrinsicContentSize.width, SearchPageMetrics.chipHeight)
-            if chip === lastPopoverChip, !page.divider.isHidden {
-                x += SearchPageMetrics.divider.side - SearchPageMetrics.chipGap
-                page.divider.frame = place(1, SearchPageMetrics.divider.height)
-                x += SearchPageMetrics.divider.side - SearchPageMetrics.chipGap
+            if chip === lastPopoverChip, page.chips.indices.contains(index + 1), case .toggle = page.chips[index + 1].role {
+                let gap = SearchPageMetrics.divider.side
+                let nextWidth = min(page.chips[index + 1].intrinsicContentSize.width, lineWidth)
+                let logicalChipEnd = x - SearchPageMetrics.chipGap
+                if page.divider.fits(after: logicalChipEnd, before: nextWidth, gap: gap, lineEnd: lineEnd) {
+                    x = logicalChipEnd + gap
+                    page.divider.frame = place(page.divider.stroke, SearchPageMetrics.divider.height)
+                    x += gap - SearchPageMetrics.chipGap
+                    page.divider.isHidden = false
+                }
             }
         }
         if !page.clearFilters.isHidden {
@@ -1479,19 +1602,22 @@ package final class SearchPageDocumentView: NSView {
         y += SearchPageMetrics.firstResultTop
         let cardX = left
         let cardWidth = column
+        let loadingHeight = SkeletonPlaceholderRow.Placement.searchResult.height
         for skeleton in page.skeletons {
-            skeleton.frame = CGRect(x: cardX, y: y, width: cardWidth, height: SearchPageSkeletonCard.height)
-            y += SearchPageSkeletonCard.height + SearchPageMetrics.cardGap
+            skeleton.frame = CGRect(x: cardX, y: y, width: cardWidth, height: loadingHeight)
+            y += loadingHeight + SearchPageMetrics.cardGap
         }
+        let visibleEnd = page.scrollOffset.y + visibleHeight
         for card in page.cards {
-            let height = page.cardHeight(card, width: cardWidth)
+            let height = page.cardHeight(card, width: cardWidth, preparingVisibleText: y < visibleEnd)
             card.frame = CGRect(x: cardX, y: y, width: cardWidth, height: height)
             card.needsLayout = true
             y += height + SearchPageMetrics.cardGap
         }
         for row in page.rows {
-            row.frame = CGRect(x: left, y: y, width: column, height: 46)
-            y += 46
+            let height = SearchPageRow.height(of: row)
+            row.frame = CGRect(x: left, y: y, width: column, height: height)
+            y += height + SearchPageRow.gap(after: row)
         }
         if !page.rankedLine.isHidden {
             y += 4
@@ -1500,30 +1626,39 @@ package final class SearchPageDocumentView: NSView {
         }
         if !page.emptyTitle.isHidden {
             y += 48 - SearchPageMetrics.firstResultTop
-            let width = min(460, lineWidth)
-            page.emptyTitle.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: 24)
-            if !page.emptyGlyph.isHidden {
-                // The triangle sits before the sentence, the pair centred.
-                let words = ceil(page.emptyTitle.attributedStringValue.size().width)
-                let start = left + (column - words - 19) / 2
-                page.emptyGlyph.frame = CGRect(x: start, y: y + 4, width: 14, height: 14)
-                page.emptyTitle.frame = CGRect(x: start + 19, y: y, width: words + 4, height: 24)
+            let width = min(SearchPageMetrics.stateColumn, lineWidth)
+            let titleHeight: CGFloat
+            if page.emptyGlyph.isHidden {
+                titleHeight = SearchPageMetrics.stateLine
+                page.emptyTitle.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: titleHeight)
+            } else {
+                let mark = SearchPageMetrics.failureMark
+                let markSlot = min(width, mark.side + mark.gap)
+                let label = page.emptyTitle
+                let labelWidth = min(width - markSlot, label.unwrappedWidth + 2 * label.inkInset)
+                titleHeight = max(SearchPageMetrics.stateLine, label.height(forColumnWidth: labelWidth))
+                let start = left + (column - labelWidth - markSlot) / 2
+                let rtl = userInterfaceLayoutDirection == .rightToLeft
+                page.emptyGlyph.frame = CGRect(x: rtl ? start + labelWidth + max(markSlot - mark.side, 0) : start,
+                                               y: y + mark.top, width: min(markSlot, mark.side), height: mark.side)
+                label.frame = CGRect(x: rtl ? start : start + markSlot, y: y, width: labelWidth, height: titleHeight)
             }
-            y += 30
+            y += titleHeight + SearchPageMetrics.stateGap
             if !page.candidates.isHidden {
                 let height = page.candidates.height(forWidth: width)
                 page.candidates.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: height)
                 y += height + 6
             }
             if !page.emptyHint.isHidden {
-                page.emptyHint.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: 66)
-                y += 66
+                let height = page.emptyHint.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height.rounded(.up)
+                page.emptyHint.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: height)
+                y += height
             }
             if !page.emptyButton.isHidden {
-                y += 12
+                y += SearchPageControlMetrics.emptyActionGap
                 let size = page.emptyButton.intrinsicContentSize
-                page.emptyButton.frame = CGRect(x: left + (column - size.width) / 2, y: y, width: size.width, height: 28)
-                y += 28
+                page.emptyButton.frame = CGRect(x: left + (column - size.width) / 2, y: y, width: size.width, height: size.height)
+                y += size.height
             }
         }
         y += 24
@@ -1535,142 +1670,50 @@ package final class SearchPageDocumentView: NSView {
     }
 }
 
-/// A link-coloured button of the page: Clear Filters (13 pt Semibold) and the sort's name with its chevron (12.5 pt).
-package final class SearchPageLink: NSButton {
-    /// The words.
-    private var words = ""
-    /// The size.
-    private var size: CGFloat = 13
-    /// Whether the chevron follows.
-    private var chevron = false
-    /// The link's own name for VoiceOver, which the words it shows never replace (the sort control is "Sorted by",
-    /// its value the order shown); none names it by its words, as a plain link.
-    package var spokenName: String? {
-        didSet {
-            setVoiceOverLabel(spokenName ?? (words.isEmpty ? nil : words))
+/// C64's static indicator shown beside the progress words.
+package final class SearchArcSpinner: ProgressArcView {
+    /// Uses the indicator's measured three-quarter arc without turning it.
+    init() {
+        super.init(
+            side: SearchPageMetrics.countSpinnerSide, animates: false,
+            arc: .init(stroke: SearchPageMetrics.countSpinnerStroke, fraction: SearchPageMetrics.countSpinnerFraction, inset: SearchPageMetrics.countSpinnerInset)
+        ) { appearance in
+            FabricColor.resolved(.spinnerArc, in: DesignAppearance(appearance)).color
         }
     }
 
-    /// A link.
-    package init() {
-        super.init(frame: .zero)
-        isBordered = false
-        title = ""
-    }
-
-    /// Links are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows `words` at `size`, with a chevron or not.
-    package func show(_ words: String, size: CGFloat, chevron: Bool) {
-        self.words = words
-        self.size = size
-        self.chevron = chevron
-        if spokenName == nil, !chevron {
-            setVoiceOverLabel(words)
-        }
-        invalidateIntrinsicContentSize()
-        needsDisplay = true
-    }
-
-    /// The words shown.
-    package var shownWords: String {
-        words
-    }
-
-    /// The words' attributes.
-    private var attributes: [NSAttributedString.Key: Any] {
-        [.font: FabricFont.font(size: size, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.link)]
-    }
-
-    /// The words and the chevron.
-    override package var intrinsicContentSize: NSSize {
-        NSSize(width: ceil((words as NSString).size(withAttributes: attributes).width + (chevron ? 5 + 9 : 0)), height: 17)
-    }
-
-    /// Draws the words and the chevron.
-    override package func draw(_ dirtyRect: NSRect) {
-        let size = (words as NSString).size(withAttributes: attributes)
-        (words as NSString).draw(at: CGPoint(x: 0, y: (bounds.height - size.height) / 2), withAttributes: attributes)
-        if chevron, let image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold), hierarchicalColour: FabricColor.color(.link)) {
-            image.draw(in: CGRect(x: size.width + 5, y: (bounds.height - image.size.height) / 2, width: image.size.width, height: image.size.height))
-        }
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The click that only brings Fabric forward does nothing.
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-
-    /// The pointing hand.
-    override package func resetCursorRects() {
-        addCursorRect(bounds, cursor: .pointingHand)
-    }
+    /// The page creates its decorative indicator.
+    package required init?(coder: NSCoder) { nil }
 }
 
-/// The 12 pt arc spinner before "Searching…" (`spinnerArc`), drawn still: the arc is the state, not a clock.
-package final class SearchArcSpinner: NSView {
-    /// Draws a three-quarter arc.
-    override package func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath()
-        let centre = CGPoint(x: bounds.midX, y: bounds.midY)
-        path.appendArc(withCenter: centre, radius: min(bounds.width, bounds.height) / 2 - 1, startAngle: 90, endAngle: 360)
-        path.lineWidth = 1.5
-        path.lineCapStyle = .round
-        FabricColor.color(.spinnerArc).setStroke()
-        path.stroke()
-    }
-
-    /// Not read by VoiceOver: "Searching…" says it.
-    override package func isAccessibilityElement() -> Bool {
-        false
-    }
-}
-
-/// A skeleton card while results load (C38): a 28 pt rounded block and 8 pt bars at 210 and 420 pt, no shimmer.
-package final class SearchPageSkeletonCard: NSView {
-    /// Its height.
-    static let height: CGFloat = 72
-
-    /// Draws the block and the bars.
-    override package func draw(_ dirtyRect: NSRect) {
-        let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: SearchPageMetrics.cardRadius, yRadius: SearchPageMetrics.cardRadius)
-        FabricColor.color(.resultCard).setFill()
-        card.fill()
-        FabricColor.color(.resultCardEdge).setStroke()
-        card.stroke()
-        FabricColor.color(.skeleton).setFill()
-        NSBezierPath(roundedRect: CGRect(x: 16, y: 14, width: 28, height: 28), xRadius: 6, yRadius: 6).fill()
-        NSBezierPath(roundedRect: CGRect(x: 54, y: 18, width: min(210, bounds.width - 70), height: 8), xRadius: 4, yRadius: 4).fill()
-        NSBezierPath(roundedRect: CGRect(x: 54, y: 36, width: min(420, bounds.width - 70), height: 8), xRadius: 4, yRadius: 4).fill()
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-}
-
-/// The rows of the Files, Conversations and People kinds: the next piece of the page draws them as 3.6.3 says.
+/// The rows of the Files, Conversations and People kinds. A file is DESIGN 3.6.3's 52 pt row: its 36 pt lead, its name
+/// and "sender · conversation · date"; the next piece of the page draws the others as 3.6.3 says.
 enum SearchPageRow {
-    /// A row for `item`, when it is not a message.
+    /// A row for `item`, when it is not a message; a file's date is written for `now` in `style`.
     @MainActor
-    static func make(_ item: SearchResultItem) -> NSView? {
+    static func make(_ item: SearchResultItem, now: Date, style: RelativeTimeStyle) -> NSView? {
         let label = searchLabel(FabricFont.font(size: 14, weight: .semibold, design: .standard))
         switch item {
         case .message: return nil
-        case .file(let file): label.stringValue = file.file.name
+        case .file(let file):
+            let line = [file.sender.name, file.roomName, style.resultTime(of: file.sent, now: now)].joined(separator: " · ")
+            return SearchPageFileCard(file: file.file, shared: line)
         case .conversation(let conversation): label.stringValue = conversation.conversation.name
         case .person(let person): label.stringValue = person.name
         }
         label.textColor = FabricColor.color(.bodyText)
         return label
+    }
+
+    /// The height `row` is laid out at.
+    @MainActor
+    static func height(of row: NSView) -> CGFloat {
+        row is SearchPageFileCard ? SearchPageMetrics.fileRowHeight : SearchPageMetrics.otherRowHeight
+    }
+
+    /// The space laid out under `row`.
+    @MainActor
+    static func gap(after row: NSView) -> CGFloat {
+        row is SearchPageFileCard ? SearchPageMetrics.fileRowGap : 0
     }
 }

@@ -25,6 +25,22 @@ package struct ComposerTypography {
         attributes(for: .plain, in: nil)
     }
 
+    /// Makes a native text run with the editor's paragraph and span attributes.
+    func text(_ value: String, format: InlineFormat = .plain, in paragraph: ComposerParagraph? = nil) -> NSAttributedString {
+        NSAttributedString(string: value, attributes: attributes(for: format, in: paragraph))
+    }
+
+    /// Makes an indivisible native attachment with the attributes of its surrounding text.
+    func attachmentText(_ value: NSTextAttachment, in paragraph: ComposerParagraph?, followedBySpace: Bool = false) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: NSAttributedString(attachment: value))
+        let style = attributes(for: .plain, in: paragraph)
+        result.addAttributes(style, range: NSRange(location: 0, length: result.length))
+        if followedBySpace {
+            result.append(NSAttributedString(string: " ", attributes: style))
+        }
+        return result
+    }
+
     /// The attributes of text in `format` inside `paragraph` (`nil` for a plain paragraph). Inline code and code blocks
     /// take the message list's code inks (DESIGN.md 2.6.9, C41), so the box shows code as the sent message will.
     func attributes(for format: InlineFormat, in paragraph: ComposerParagraph?) -> [NSAttributedString.Key: Any] {

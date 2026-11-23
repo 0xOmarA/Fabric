@@ -95,10 +95,10 @@ struct SlackPromptTests {
         window.close()
     }
 
-    /// The modal holds the keyboard while it shows and gives it back when it closes, as the sheet it replaced did: Delete
-    /// has it first; Tab and Shift-Tab move it round ✕, Cancel and Delete, never to the composer behind; a typed letter is
-    /// the modal's; Return presses the button that has it (Cancel here). After Cancel, and after Delete, the composer has
-    /// the keyboard again.
+    /// The modal holds the keyboard while it shows and gives it back when it closes, as the sheet it replaced did: the card
+    /// has it first, with no button ringed (C-407); Tab and Shift-Tab move it round ✕, Cancel and Delete, never to the
+    /// composer behind; a typed letter is the modal's; Return with no button chosen presses Cancel, never Delete. After
+    /// Cancel, and after Delete, the composer has the keyboard again.
     @Test func deleteModalHoldsTheKeyboardAndGivesItBack() throws {
         // Arrange
         let (window, content) = Self.window()
@@ -121,6 +121,7 @@ struct SlackPromptTests {
         _ = card.key(try Self.key(48, "\t", in: window))
         _ = card.key(try Self.key(48, "\t", in: window))
         let onCancel = window.firstResponder
+        window.makeFirstResponder(card)
         _ = card.key(try Self.key(36, "\r", in: window))
         let afterCancel = window.firstResponder
         prompts.confirmDelete(preview, on: window) { answers.append($0) }
@@ -128,7 +129,7 @@ struct SlackPromptTests {
         let afterDelete = window.firstResponder
 
         // Assert
-        #expect(first === card.deleteButton)
+        #expect(first === card)
         #expect(typed && composer.string.isEmpty)
         #expect(afterTab === card.closeButton && afterBackTab === card.deleteButton && onCancel === card.cancelButton)
         #expect(answers == [.cancelled, .confirmed])

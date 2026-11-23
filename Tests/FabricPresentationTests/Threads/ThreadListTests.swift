@@ -198,7 +198,7 @@ struct ThreadListTests {
         // Assert
         #expect(thread.rows.first?.id == .item(.threadGap(gap)))
         #expect(inFlight == .loading(.thread(gap)))
-        #expect(pagination.demands == [.threadGap(gap, targetReplies: try VisibleItemTarget(30))])
+        #expect(pagination.demands == [.threadGap(gap, targetReplies: try VisibleItemTarget(TimelineModel.pageTarget))])
         #expect(thread.backward == .failing(.thread(gap), .connectivity))
         await store.release()
     }

@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricStrings
 
 /// The right card's content (DESIGN.md 3.3.3, C30): the header slot at the top, Slack's side pane header (a 51 pt
@@ -6,7 +7,7 @@ internal import FabricStrings
 /// profile [S13] once W14.6 and W14.8 fill it; until then whatever the window shows there), and the composer slot at
 /// the bottom (a thread's composer).
 ///
-/// Until a package fills the header slot the card shows its own header (`SideCardHeaderView`): the title and the
+/// Until a package fills the header slot the card shows its own header (`SideCardFrame.Header`): the title and the
 /// close button, as Slack's side panel heads a thread.
 ///
 /// ```swift
@@ -18,7 +19,31 @@ package final class SideCardController: NSViewController {
     /// What the card shows under its header.
     package let body: NSViewController
     /// The card's own header, shown while the header slot is empty.
-    package let header = SideCardHeaderView()
+    package let header = SideCardController.makeDefaultHeader()
+
+    /// Resolves the card's heading and close button from the window's design tokens.
+    package static func makeDefaultHeader() -> SideCardFrame.Header {
+        let close = KeyStopButton()
+        close.isBordered = false
+        close.imagePosition = .imageOnly
+        close.title = ""
+        close.image = FabricSymbol.image(SymbolUse(.xmark, 16))
+        close.toolTip = L10n.sideCardClose()
+        close.setVoiceOverLabel(L10n.sideCardClose())
+        let measure = SideCardFrame.Header.Measure(
+            titleRow: ConversationHeaderView.titleRow,
+            leading: FabricMetric[.headerLeading], trailing: FabricMetric[.headerTrailing],
+            closeSide: ConversationHeaderView.buttonSide, gap: 8)
+        let header = SideCardFrame.Header(close: close, font: FabricFont.font(.headerTitle), measure: measure) {
+            (FabricColor.color(.nameText), FabricColor.color(.headerGlyph))
+        }
+        header.frame = CGRect(x: 0, y: 0, width: 400, height: ConversationHeaderView.titleOnlyHeight)
+        header.identifier = ShellIdentifier.sideCardHeader
+        return header
+    }
+
+    /// One frame owns the placement of custom headers, the body and optional thread footer.
+    private lazy var frame = SideCardFrame(content: body.view, defaultHeader: header, defaultHeaderHeight: ConversationHeaderView.titleOnlyHeight)
     /// The slots later packages fill.
     package private(set) lazy var slots = SideCardSlots(card: self)
 
@@ -33,42 +58,18 @@ package final class SideCardController: NSViewController {
         nil
     }
 
-    /// A clear, flipped container with the header and the body in it.
+    /// Mounts the live content once in the shared frame.
     override package func loadView() {
-        let container = FlippedClearView(frame: CGRect(x: 0, y: 0, width: 400, height: 600))
         addChild(body)
-        container.addSubview(body.view)
-        container.addSubview(header)
-        container.setAccessibilityElement(true)
-        container.setAccessibilityRole(.group)
-        view = container
+        frame.frame = CGRect(x: 0, y: 0, width: 400, height: 600)
+        view = frame
     }
 
-    /// The header on top (the slot's or the card's own), the composer at the foot and the body between. The header is
-    /// the conversation header's title row, as Slack's side headers are, unless the slot's controller asks for its own
-    /// height in its `preferredContentSize`.
-    override package func viewDidLayout() {
-        super.viewDidLayout()
-        let bounds = view.bounds
-        let filledHeader = slots.controller(in: .header)
-        // A filled header may ask for its own height (the profile panel's is Slack's pane title row).
-        let asked = filledHeader?.preferredContentSize.height ?? 0
-        let headerHeight = asked > 0 ? asked : ConversationHeaderView.titleOnlyHeight
-        header.isHidden = filledHeader != nil
-        let headerFrame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
-        if let filledHeader {
-            filledHeader.view.frame = headerFrame
-        } else {
-            header.frame = headerFrame
-        }
-        var bottom = bounds.height
-        if let composer = slots.controller(in: .composer) {
-            let height = composer.view.fittingSize.height
-            bottom -= height
-            composer.view.frame = CGRect(x: 0, y: bottom, width: bounds.width, height: height)
-        }
-        body.view.frame = CGRect(x: 0, y: headerHeight, width: bounds.width, height: max(bottom - headerHeight, 0))
-        view.setAccessibilityLabel(header.title)
+    /// Measures the active header before the frame lays out its body and footer.
+    override package func viewWillLayout() {
+        super.viewWillLayout()
+        frame.headerHeight = slots.controller(in: .header)?.preferredContentSize.height ?? 0
+        frame.setAccessibilityLabel(header.title)
     }
 
     /// Escape with focus in the card closes it, as its close button does (3.3.6); a view inside that uses Escape
@@ -78,17 +79,24 @@ package final class SideCardController: NSViewController {
     }
 
     /// Adds a slot's controller and its view.
-    fileprivate func install(_ controller: NSViewController) {
+    fileprivate func install(_ controller: NSViewController, in slot: SideCardSlot) {
+        _ = view
         addChild(controller)
-        view.addSubview(controller.view)
-        view.needsLayout = true
+        show(controller.view, in: slot)
     }
 
     /// Removes a slot's controller and its view.
-    fileprivate func uninstall(_ controller: NSViewController) {
-        controller.view.removeFromSuperview()
+    fileprivate func uninstall(_ controller: NSViewController, from slot: SideCardSlot) {
+        show(nil, in: slot)
         controller.removeFromParent()
-        view.needsLayout = true
+    }
+
+    /// Uses the same frame when the visible profile or thread content changes.
+    private func show(_ part: NSView?, in slot: SideCardSlot) {
+        switch slot {
+        case .header: frame.showHeader(part)
+        case .composer: frame.showFooter(part)
+        }
     }
 }
 
@@ -120,7 +128,7 @@ package final class SideCardSlots {
     package func fill(_ slot: SideCardSlot, with controller: NSViewController) {
         clear(slot)
         filled[slot] = controller
-        card.install(controller)
+        card.install(controller, in: slot)
     }
 
     /// Empties `slot`.
@@ -128,7 +136,7 @@ package final class SideCardSlots {
         guard let controller = filled.removeValue(forKey: slot) else {
             return
         }
-        card.uninstall(controller)
+        card.uninstall(controller, from: slot)
     }
 }
 
@@ -138,97 +146,4 @@ nonisolated package enum SideCardSlot: Sendable, Hashable, CaseIterable {
     case header
     /// The composer at the card's foot (a thread's).
     case composer
-}
-
-/// The right card's own header (DESIGN.md 3.3.3, Slack's side panel): a 51 pt title row with no rule under it, as
-/// Slack's (threads/002, /006, /009), the title in 18 pt Black `nameText` at the header's leading inset and centred where the conversation's title is, and
-/// a plain close button whose glyph is centred 25 pt from the trailing edge, as Slack's bare ×. Not glass. Escape
-/// closes the card as the button does (3.3.6).
-///
-/// ```swift
-/// header.show(title: "Thread")
-/// header.onClose = { split.showRightCard(false) }
-/// ```
-package final class SideCardHeaderView: NSView {
-    /// The title shown.
-    package private(set) var title = ""
-    /// Called when the close button is pressed.
-    package var onClose: () -> Void = {}
-    /// The title.
-    private let titleField = NSTextField(labelWithString: "")
-    /// The close button.
-    package let close = KeyStopButton()
-
-    /// An empty header.
-    package init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 400, height: ConversationHeaderView.titleOnlyHeight))
-        identifier = ShellIdentifier.sideCardHeader
-        wantsLayer = true
-        titleField.font = FabricFont.font(.headerTitle)
-        titleField.lineBreakMode = .byTruncatingTail
-        titleField.maximumNumberOfLines = 1
-        titleField.setVoiceOverHeading()
-        close.isBordered = false
-        close.imagePosition = .imageOnly
-        close.title = ""
-        close.image = FabricSymbol.image(SymbolUse(.xmark, 16))
-        close.toolTip = L10n.sideCardClose()
-        close.setVoiceOverLabel(L10n.sideCardClose())
-        close.target = self
-        close.action = #selector(closeClicked(_:))
-        for view in [titleField, close] {
-            addSubview(view)
-        }
-        refreshColours()
-    }
-
-    /// Headers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates, as the conversation header's.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// Shows `title`.
-    package func show(title: String) {
-        self.title = title
-        titleField.stringValue = title
-        setAccessibilityLabel(title)
-        needsLayout = true
-    }
-
-    /// Places the parts by the conversation header's insets and title row.
-    override package func layout() {
-        super.layout()
-        let width = bounds.width
-        let row = ConversationHeaderView.titleRow
-        let leading = FabricMetric[.headerLeading]
-        let side = ConversationHeaderView.buttonSide
-        close.frame = CGRect(x: width - FabricMetric[.headerTrailing] - side, y: ((row - side) / 2).rounded(), width: side, height: side)
-        titleField.sizeToFit()
-        let titleWidth = min(titleField.frame.width, max(close.frame.minX - 8 - leading, 0))
-        titleField.frame = CGRect(x: leading, y: ((row - titleField.frame.height) / 2).rounded(), width: titleWidth, height: titleField.frame.height)
-    }
-
-    /// Colours follow the new appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshColours()
-    }
-
-    /// Every colour in the header's appearance, resolved now.
-    private func refreshColours() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            titleField.textColor = FabricColor.color(.nameText)
-            close.contentTintColor = FabricColor.color(.headerGlyph)
-        }
-    }
-
-    /// The close button was pressed.
-    @objc private func closeClicked(_ sender: NSButton) {
-        onClose()
-    }
 }

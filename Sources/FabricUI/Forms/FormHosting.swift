@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricComponents
 package import AppKit
 package import Foundation
 package import FabricPresentation
@@ -17,18 +18,20 @@ internal import FabricStrings
 @MainActor
 package enum FormHosting {
     /// The sign-in pages of the setup window (DESIGN 3.22), over `model`, drawn with the window's display settings
-    /// `options`.
-    package static func signIn(_ model: SignInModel, options: DisplayOptionsSource) -> NSViewController {
-        SetupFlowController(model: model, appIcon: NSApplication.shared.applicationIconImage, options: options)
+    /// `options`. An Add Account host supplies its own dismissal for the first page's Cancel.
+    package static func signIn(_ model: SignInModel, options: DisplayOptionsSource, cancel: (() -> Void)? = nil) -> NSViewController {
+        SetupFlowController(
+            model: model, appIcon: NSApplication.shared.applicationIconImage, options: options, openedByAddAccount: cancel != nil,
+            cancelAddAccount: cancel)
     }
 
     /// The re-authentication sheet of a soft-logged-out account: a page of the sign-in window (DESIGN 3.22.10), drawn
     /// with the window's display settings `options`, in a sheet on the main window (`dialogWindow`); its Cancel, while no
     /// attempt runs, calls `close`.
     package static func reauthentication(
-        _ model: ReauthenticationModel, options: DisplayOptionsSource, close: @escaping () -> Void
+        _ model: ReauthenticationModel, options: DisplayOptionsSource, account: String? = nil, close: @escaping () -> Void
     ) -> NSViewController {
-        SetupReauthenticationController(model: model, options: options, close: close)
+        SetupReauthenticationController(model: model, options: options, account: account, close: close)
     }
 
     /// The interactive-authentication sheet of an operation that parked for the user, on an account of `server`: each
@@ -61,8 +64,15 @@ package enum FormHosting {
     }
 
     /// The verification sheet, scanning with `cameras`' camera.
-    package static func verification(_ model: VerificationSheetModel, cameras: any QRCodeCameras, close: @escaping () -> Void) -> NSViewController {
-        FormSheetHostingController(rootView: VerificationSheetView(model: model, cameras: cameras, close: close), title: VerificationCopy.title)
+    package static func verification(
+        _ model: VerificationSheetModel, cameras: any QRCodeCameras, avatars: (any RoomAvatarImages)? = nil,
+        resolve: (@MainActor @Sendable (VerificationPeer) async -> VerificationSubject)? = nil, close: @escaping () -> Void
+    ) -> NSViewController {
+        let controller = FormSheetHostingController(
+            rootView: VerificationSheetView(model: model, cameras: cameras, avatars: avatars, resolve: resolve, close: close),
+            title: model.title, titleBarFill: { FabricColor.color(.cardBackground) })
+        model.titleChanged = { [weak controller] name in controller?.nameSheet(name) }
+        return controller
     }
 
     /// Settings → Accounts → Sessions.
@@ -79,9 +89,9 @@ package enum FormHosting {
     /// step, and closed by `close`.
     package static func createRoom(
         _ model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil,
-        photos: (any SuggestionPhotos)? = nil, close: (() -> Void)? = nil
-    ) -> NSViewController {
-        CreateRoomSheetController(model: model, context: context, people: people, photos: photos, close: close)
+        photos: (any SuggestionPhotos)? = nil, spacePhotos: (any RoomAvatarImages)? = nil, close: (() -> Void)? = nil
+    ) -> CreateRoomSheetController {
+        CreateRoomSheetController(model: model, context: context, people: people, photos: photos, spacePhotos: spacePhotos, close: close)
     }
 
     /// Add People to the room or space `title` names, naming `server` while its user directory is read.
@@ -126,13 +136,13 @@ package enum FormHosting {
 
     /// The report form, with the target's title in the in-sheet header and the window's accessibility name.
     package static func report(_ model: ReportModel, subject: ReportSubject, avatars: (any RoomAvatarImages)? = nil, close: @escaping () -> Void) -> NSViewController {
-        FormSheetHostingController(rootView: ReportView(model: model, subject: subject, avatars: avatars, close: close), title: subject.title, drawsTitleBar: true)
+        FormSheetHostingController(rootView: ReportView(model: model, subject: subject, avatars: avatars, close: close), title: subject.title, titleBarFill: { FabricColor.color(.cardBackground) })
     }
 
     /// A conversation's Activity sheet (DESIGN 3.8.8.5).
     package static func activityLines(_ model: ConversationActivityModel, close: @escaping () -> Void) -> NSViewController {
         FormSheetHostingController(
-            rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle(), drawsTitleBar: true
+            rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle(), titleBarFill: { FabricColor.color(.cardBackground) }
         )
     }
 

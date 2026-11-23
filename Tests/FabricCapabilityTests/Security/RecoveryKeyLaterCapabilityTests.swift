@@ -127,8 +127,8 @@ struct RecoveryKeyLaterCapabilityTests {
         }
     }
 
-    /// Save to File… on the key: the panel opens on first run's own sheet (on the window under it, it waited until first
-    /// run ended); the page says the key was saved only once the file holds it, flushed and read back; a place that
+    /// Save to File… on the key: the panel opens on the window that shows first run, which covers the account's window
+    /// after a first sign-in; the page says the key was saved only once the file holds it, flushed and read back; a place that
     /// cannot be written says so and leaves the key on the page, and Continue stays off until the last group is typed.
     @Test func saveToFileSaysWhetherTheFileHoldsTheKey() async throws {
         try await SecurityPeers.run { scenario, _ in
@@ -154,6 +154,7 @@ struct RecoveryKeyLaterCapabilityTests {
             let saved = Self.notice(on: pages.page)
             let written = try String(contentsOf: good, encoding: .utf8)
             let panelWindows = app.files.exportWindows
+            let accountWindow = try app.window.window
 
             // Assert
             #expect(failed == .refusal(SetupCopy.recoveryKeyNotSaved(to: "Fabric Recovery Key.txt")))
@@ -162,7 +163,7 @@ struct RecoveryKeyLaterCapabilityTests {
             #expect(saved == .done(SetupCopy.recoveryKeySaved(to: "Fabric Recovery Key.txt")))
             #expect(written == shown + "\n")
             #expect(panelWindows.count == 2)
-            #expect(panelWindows.allSatisfy { $0?.contentViewController === pages }, "the save panel was not asked on first run's sheet")
+            #expect(panelWindows.allSatisfy { $0 != nil && $0 === accountWindow }, "the save panel was not asked on the window that shows first run")
         }
     }
 
@@ -173,7 +174,7 @@ struct RecoveryKeyLaterCapabilityTests {
 
     /// Signs Alice in on a new account and settles on Keep Your Messages Safe; its pages.
     static func keepSafe(_ app: CapabilityApp, _ alice: TestAccount) async throws -> FirstRunController {
-        _ = try await app.signIn(alice)
+        _ = try await app.signIn(alice, keepingFirstRun: true)
         let window = try app.window
         try await app.settle("Keep Your Messages Safe offered") { window.firstRun?.controller?.step == .keepSafe }
         return try #require(window.firstRun?.controller)

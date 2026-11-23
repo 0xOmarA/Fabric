@@ -130,7 +130,7 @@ package final class ContentButton: ContentButtonView, PointerHoverable {
             placeEdge: { bounds, metrics, colour in
                 edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
             },
-            colours: Self.palette(style: style, ink: ink, contrast: .standard))
+            palette: ContentButtonPalette(Self.palette(style: style, ink: ink, contrast: .standard)))
         pointerHover.install(on: self)
         pointerHand.install(on: self)
     }

@@ -5,6 +5,7 @@ import FabricMedia
 import FabricPresentation
 import FabricProtocol
 import FabricRuntime
+import FabricStore
 import FabricSync
 import FabricTestTime
 import FabricUI
@@ -43,7 +44,7 @@ final class RoomListWindow {
     let avatars = RecordingRoomAvatars()
 
     /// A window showing `store`'s room list.
-    init(store: ListsStore, time: ManualTimeSource = ManualTimeSource()) {
+    init(store: ListsStore, time: ManualTimeSource = ManualTimeSource(), reader: (any SnapshotReading)? = nil) {
         _ = NSApplication.shared
         self.store = store
         self.time = time
@@ -56,7 +57,7 @@ final class RoomListWindow {
             avatars: avatars, open: { room, origin in opened(room, origin) })
         list = RoomListViewController(environment: environment)
         model = RoomListModel(
-            own: ListsStore.own, reader: store.readers, feed: store.feed, scheduler: scheduler, freshness: board,
+            own: ListsStore.own, reader: reader ?? store.readers, feed: store.feed, scheduler: scheduler, freshness: board,
             locale: Locale(identifier: "en_US_POSIX"))
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

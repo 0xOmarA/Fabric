@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 
 /// A setup page's button that answers the pointer as DESIGN 3.22.2 says ("Hover, press and pointer"): hovered where
 /// the pointer is over it and a click would reach it (`PointerHover`), pressed while AppKit tracks a click on it with
@@ -12,7 +13,7 @@ package import AppKit
 /// }
 /// ```
 @MainActor
-package class SetupPointerButton: NSButton, PointerHoverable {
+package class SetupPointerButton: ActionButtonView, PointerHoverable {
     /// The hover, by the rule of `receivesClick(at:)`, active while the app is.
     package let hover = PointerHover(activity: .activeInActiveApp)
     /// The pointing hand while hovered.

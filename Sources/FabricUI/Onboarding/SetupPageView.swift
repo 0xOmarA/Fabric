@@ -38,10 +38,6 @@ package final class SetupPageView: SetupPageLayoutView {
     package static let titleTop = SetupPageMetrics.titleTop
     /// Inset of a full-width onboarding step.
     package static let stepLeadingInset = SetupPageMetrics.stepLeadingInset
-    /// The shake of a refused password or code (3.22.12): its swings' distance and its duration.
-    static let shakeDistance: CGFloat = 6
-    /// The shake's duration.
-    static let shakeDuration: CFTimeInterval = 0.3
 
     /// The page drawn.
     package private(set) var page: SetupPage
@@ -70,6 +66,8 @@ package final class SetupPageView: SetupPageLayoutView {
     /// pop-up or a checkbox for the focus: with it off, Tab stops only at the page's text fields and neither takes the
     /// focus.
     package var keyboardNavigation: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
+    /// The direction of the next changed title after a native page action.
+    private var nextPageDirection = SetupPageDirection.forward
     /// The app icon step 1 shows.
     private let appIcon: NSImage?
     /// The page's native controls in their shared column.
@@ -105,8 +103,6 @@ package final class SetupPageView: SetupPageLayoutView {
     private(set) var rowWidth: CGFloat = SetupPageMetrics.columnWidth
     /// The width the title was built at.
     private var builtTitleWidth: CGFloat = SetupPageMetrics.titleWidth
-    /// The plain views whose layer fill follows a colour role.
-    private var fills: [(view: NSView, role: ColourRole)] = []
     /// Keeps the controls' targets alive.
     private var targets: [ClosureButtonTarget] = []
     /// Whether the next layout scrolls an overflowing page to its top: the column just moved into the scroll view, or a
@@ -174,6 +170,10 @@ package final class SetupPageView: SetupPageLayoutView {
             }
         }
         if page.title != shown.title {
+            if shown.layout == .centred, page.layout == .centred, hostWindow?.isVisible == true {
+                animatePageChange(nextPageDirection)
+            }
+            nextPageDirection = .forward
             focusesPage = true
             scrollsToTop = true
             returnsFocus = false
@@ -191,10 +191,17 @@ package final class SetupPageView: SetupPageLayoutView {
         announceChange(from: shown)
     }
 
+    /// Uses the sign-in transition for a changed page or an entire replacement form.
+    private func animatePageChange(_ direction: SetupPageDirection) {
+        let standard = motion == .standard
+        let token = standard ? MotionToken.standard : .quick
+        SetupPageTransition.crossfade(on: self, moving: contentColumn, direction: direction, duration: token.seconds, includeSlide: standard)
+    }
+
     /// Tells VoiceOver what changed from `shown` to the page now (DESIGN.md 3.22.14, 3.23): a page with another title is
     /// announced by its title, followed by its kicker ("Get notified, Step 3 of 3"), since the button that moved the page
     /// on is gone and VoiceOver would otherwise say nothing of the new page; a page that keeps its title but says
-    /// something else (Get Notified's Login Items half) is announced by its new body; a notice that appears or changes (a
+    /// something else is announced by its new body; a notice that appears or changes (a
     /// status line, a refusal, a weather line) is announced by its sentence. Each once, at medium priority, and only
     /// while VoiceOver runs and the page is in a window.
     private func announceChange(from shown: SetupPage) {
@@ -269,8 +276,8 @@ package final class SetupPageView: SetupPageLayoutView {
         targets = []
         shortcutControls = [:]
         shortcutMenuItems = [:]
-        fills = []
         arrangement = page.layout.arrangement
+        keepsFooterInView = page.footer.trailing?.action == .register
         rowWidth = fittedColumnWidth
         builtTitleWidth = fittedTitleWidth
         trailingButton = page.footer.trailing.map(primaryButton)
@@ -278,6 +285,9 @@ package final class SetupPageView: SetupPageLayoutView {
         let builder = SetupRowBuilder(
             page: page, width: rowWidth, titleWidth: fittedTitleWidth, appearance: appearance, contrast: contrast, appIcon: appIcon, host: self)
         let built = builder.rows(primary: trailingButton, leading: leadingButton)
+        deviceGrantScrollHint = built.contains { $0.kind == .qrCode }
+            ? SetupText.plain(SetupCopy.deviceGrantScrollHint, font: SetupText.fieldLineFont, colour: .metaText, alignment: .center)
+            : nil
         install(built, retaining: leadingButton.map { [$0.plateView] } ?? [])
         availableMethods.removeAll()
         if let focused, let focusedIndex, !keyViewOrder.contains(where: { $0 === focused }) {
@@ -377,7 +387,11 @@ package final class SetupPageView: SetupPageLayoutView {
             return false
         }
         let next = order[(index + (forward ? 1 : order.count - 1)) % order.count]
-        return window.makeFirstResponder(next)
+        guard window.makeFirstResponder(next) else {
+            return false
+        }
+        reveal(next)
+        return true
     }
 
     /// Whether Tab stops at `view`: an enabled, shown, editable text field, or, when `buttons` says Keyboard Navigation is
@@ -430,6 +444,15 @@ package final class SetupPageView: SetupPageLayoutView {
         regionSelectView?.select.look = selectLook
     }
 
+    /// Records the page direction from the same native action before forwarding it to the host.
+    private func activate(_ action: SetupAction) {
+        switch action {
+        case .back, .cancel, .changeServer: nextPageDirection = .backward
+        default: nextPageDirection = .forward
+        }
+        onAction(action)
+    }
+
     /// The present controls for each setup action. A page rebuild discards the old controls.
     private var shortcutControls: [String: [NSControl]] = [:]
 
@@ -474,7 +497,7 @@ package final class SetupPageView: SetupPageLayoutView {
     func bind(_ control: NSControl, to action: SetupAction) {
         shortcutControls[action.shortcutID, default: []].append(control)
         let target = ClosureButtonTarget { [weak self] in
-            self?.onAction(action)
+            self?.activate(action)
         }
         targets.append(target)
         control.target = target
@@ -489,7 +512,7 @@ package final class SetupPageView: SetupPageLayoutView {
                 return
             }
             self?.showOptionKeys(in: menu)
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + SetupInlineRows.menuClearance), in: button)
         }
         targets.append(target)
         button.target = target
@@ -510,17 +533,11 @@ package final class SetupPageView: SetupPageLayoutView {
     func bind(_ item: NSMenuItem, to action: SetupAction) {
         shortcutMenuItems[action.shortcutID, default: []].append(item)
         let target = ClosureButtonTarget { [weak self] in
-            self?.onAction(action)
+            self?.activate(action)
         }
         targets.append(target)
         item.target = target
         item.action = #selector(ClosureButtonTarget.run(_:))
-    }
-
-    /// Registers `view` as a plain view filled with `role`.
-    func fill(_ view: NSView, with role: ColourRole) {
-        view.wantsLayer = true
-        fills.append((view, role))
     }
 
     /// The region select showing `region`, made once and kept so its menu of every region is built once and the pop-up
@@ -630,18 +647,14 @@ package final class SetupPageView: SetupPageLayoutView {
             return
         }
         shakesField = nil
-        guard motion == .standard, page.refusedField == id, let layer = boxes[id]?.layer else {
+        guard motion == .standard, page.refusedField == id, let field = boxes[id] else {
             return
         }
-        let shake = CAKeyframeAnimation(keyPath: AnimatedProperty.position.rawValue)
-        shake.isAdditive = true
-        shake.values = [0, -1, 1, -1, 1, -1, 1, 0].map { NSValue(point: NSPoint(x: $0 * Self.shakeDistance, y: 0)) }
-        shake.duration = Self.shakeDuration
-        layer.add(shake, forKey: Self.shakeKey)
+        SetupPageTransition.shake(field)
     }
 
     /// The key of the shake's animation.
-    package static let shakeKey = "setupShake"
+    package static let shakeKey = SetupPageTransition.shakeKey
 
     /// Gives the focus back after a busy state or with a new refusal of input, when it is on the page or nowhere (a
     /// disabled field leaves it on the window): the refused field takes it with its text selected; otherwise the field
@@ -767,7 +780,7 @@ package final class SetupPageView: SetupPageLayoutView {
     private func applyColours() {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         let background = FabricColor.resolved(.cardBackground, in: appearance).color
-        applySurface(background: background, fills: fills.map { ($0.view, FabricColor.resolved($0.role, in: appearance).color) })
+        applySurface(background: background)
     }
 }
 
@@ -791,47 +804,24 @@ extension SetupPageView: NSTextFieldDelegate {
     }
 }
 
-/// A static text of the page (title, body, lines, notices): a wrapping label that never takes focus.
-package final class SetupLabel: NSTextField {
-    /// A label of `text`, wrapping at word boundaries, at most `lines` lines (0: any number).
+/// The application-facing setup label and its kit-owned drawing.
+package final class SetupLabel: SetupFormLabel {
+    /// Creates a passive label of the page's attributed text.
     init(_ text: NSAttributedString, lines: Int = 0) {
-        super.init(frame: .zero)
-        isEditable = false
-        isSelectable = false
-        isBordered = false
-        drawsBackground = false
-        lineBreakMode = .byWordWrapping
-        maximumNumberOfLines = lines
-        cell?.wraps = true
-        cell?.truncatesLastVisibleLine = true
-        attributedStringValue = text
+        super.init(text: text, lines: lines)
     }
 
-    /// Labels are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
+    /// Setup labels require presentation text.
+    package required init?(coder: NSCoder) { nil }
 
-    /// Never in the key view loop.
-    override package var acceptsFirstResponder: Bool {
-        false
-    }
+    /// The ink inset in the one- or two-line setup label.
+    var textInset: CGFloat { inkInset }
 
-    /// How far the text starts in from the label's leading edge: the cell's inset and the text container's 2 pt line
-    /// fragment padding.
-    var textInset: CGFloat {
-        (cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0) + 2
-    }
+    /// The width before wrapping.
+    var fittingWidth: CGFloat { unwrappedWidth }
 
-    /// The width the label takes on one line.
-    var fittingWidth: CGFloat {
-        cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width.rounded(.up) ?? 0
-    }
-
-    /// The label's height at `width`.
-    func height(forWidth width: CGFloat) -> CGFloat {
-        cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height.rounded(.up) ?? 0
-    }
+    /// The measured height for the fitted setup column.
+    func height(forWidth width: CGFloat) -> CGFloat { height(forColumnWidth: width) }
 }
 
 extension SetupLayout {

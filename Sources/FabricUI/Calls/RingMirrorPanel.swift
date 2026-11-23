@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 
 /// Where the ring mirror sits (DESIGN.md 3.25.3).
@@ -18,7 +19,7 @@ package enum RingMirrorAnchor {
     /// window's right edge and the list pane lies to its left, so the mirror's right edge is 8 pt before the rail's left
     /// edge; measured from the rail's right edge, the window's own, it would fall off the window.
     package static func listPaneFoot(rail: CGRect, footerTop: CGFloat, direction: NSUserInterfaceLayoutDirection) -> CGPoint {
-        let gap: CGFloat = 8
+        let gap = RingInvitationMetrics.anchorGap
         let x = direction == .rightToLeft ? rail.minX - gap - RingMirrorView.size.width : rail.maxX + gap
         return CGPoint(x: x, y: footerTop + gap)
     }
@@ -39,6 +40,10 @@ package final class RingMirrorPanel {
     package let panel: NSPanel
     /// The display the run asks windows to open on (`WindowScreenPlacement`), whose corner `.screen` takes.
     private let runScreen: WindowScreenPlacement
+    /// The first placement animates. Later placements only move the existing card.
+    private var hasPresented = false
+    /// The display setting governing the movement of a new invitation.
+    private var reducesMotion: Bool { DisplayOptions.reading(.shared).motion == .reduced }
 
     /// A panel for the ring `content` naming `name` with `face`, at `.screen` in the corner of the display `runScreen`
     /// asks for; presses go to `onPress`.
@@ -67,6 +72,7 @@ package final class RingMirrorPanel {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
+        panel.alphaValue = 0
         panel.isReleasedWhenClosed = false
         panel.title = row.text
         panel.contentView = row
@@ -75,7 +81,7 @@ package final class RingMirrorPanel {
     /// Shows new `content` naming the caller `name` with `face`: a power change adds or removes Accept in place, with no
     /// new ring.
     package func apply(_ content: RingMirrorContent, name: UserText, face: AvatarContent) {
-        guard content != row.content || RingMirrorView.sentence(content, name: name) != row.sentence.attributedStringValue else {
+        guard content != row.content || name != row.name else {
             return
         }
         row.show(content, name: name, face: face)
@@ -88,12 +94,14 @@ package final class RingMirrorPanel {
     /// Places the panel at `anchor`. Over a main window it becomes that window's child panel (`addChildWindow`), so it
     /// moves with it; a panel that is only built (`SurfaceDisplay.held`) takes its frame and its host without joining a
     /// window on screen.
-    package func place(_ anchor: RingMirrorAnchor, display: SurfaceDisplay = .onScreen) {
+    package func place(_ anchor: RingMirrorAnchor, slot: Int = 0, display: SurfaceDisplay = .onScreen) {
         switch anchor {
         case .window(let parent, let origin):
             panel.appearance = NSAppearance(named: .darkAqua)
             let screenOrigin = parent.convertPoint(toScreen: origin)
-            panel.setFrameOrigin(screenOrigin)
+            let placementBounds = display.isOnScreen ? (parent.screen?.visibleFrame ?? parent.frame) : parent.frame
+            let goesLeft = parent.contentView?.userInterfaceLayoutDirection == .rightToLeft
+            place(at: screenOrigin, slot: slot, top: placementBounds.maxY, goesLeft: goesLeft)
             host = parent
             if display.isOnScreen, panel.parent !== parent {
                 panel.parent?.removeChildWindow(panel)
@@ -106,20 +114,62 @@ package final class RingMirrorPanel {
             guard let visible = runScreen.targetVisibleFrame ?? (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else {
                 return
             }
-            panel.setFrameOrigin(CGPoint(x: visible.maxX - 16 - RingMirrorView.size.width, y: visible.minY + 16))
+            let inset = RingInvitationMetrics.screenInset
+            let base = CGPoint(x: visible.maxX - inset - RingMirrorView.size.width, y: visible.minY + inset)
+            place(at: base, slot: slot, top: visible.maxY - inset, goesLeft: true)
         }
+    }
+
+    /// Places a card in its assigned slot with the first position left exactly at the anchor.
+    private func place(at base: CGPoint, slot: Int, top: CGFloat, goesLeft: Bool) {
+        let offset = RingInvitationMetrics.stackOffset(slot: slot, height: max(0, top - base.y), towardLeading: goesLeft)
+        panel.setFrameOrigin(CGPoint(x: base.x + offset.x, y: base.y + offset.y))
     }
 
     /// Shows the panel in front: of every application in the shipping app, of the app's own windows in a test copy
     /// (`SurfaceDisplay.order(_:)`); a panel that is only built (`SurfaceDisplay.held`) stays off screen.
     package func present(_ display: SurfaceDisplay) {
+        guard display.isOnScreen else {
+            panel.alphaValue = 1
+            return
+        }
+        guard !hasPresented else {
+            display.order(panel)
+            return
+        }
+        hasPresented = true
+        let reduced = reducesMotion
+        let offset = RingInvitationMetrics.entryOffset(reducingMotion: reduced)
+        let anchor = panel.frame
+        panel.setFrameOrigin(CGPoint(x: anchor.minX, y: anchor.minY + offset))
         display.order(panel)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = reduced ? MotionToken.quick.seconds : MotionToken.standard.seconds
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            let animation = panel.animator()
+            if offset != 0 {
+                animation.setFrame(anchor, display: true)
+            }
+            animation.alphaValue = 1
+        }
     }
 
-    /// Closes the panel.
+    /// Takes the invitation's buttons out of service immediately and fades the visible panel away.
     package func dismiss() {
         panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
+        guard panel.isVisible else {
+            return
+        }
+        panel.ignoresMouseEvents = true
+        row.button(for: .answer)?.isEnabled = false
+        row.button(for: .decline)?.isEnabled = false
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = MotionToken.quick.seconds
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = 0
+        } completionHandler: { [panel] in
+            MainActor.assumeIsolated { panel.orderOut(nil) }
+        }
     }
 }
 

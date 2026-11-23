@@ -107,6 +107,15 @@ package enum ShareProgress: Sendable, Equatable {
     /// session exists.
     case withheldRetrying(notice: NoticeBatch)
 
+    /// Whether the key went to the device: encrypted into its to-device request, or accepted by the server in it. Such a
+    /// device may ask for the key again (its channel broke, or it lost it), and a replaced session is kept for it.
+    package var wasGiven: Bool {
+        switch self {
+        case .encrypted, .sent: true
+        case .pending, .withheld, .withheldRetrying: false
+        }
+    }
+
     /// Whether the device is still owed the key and has not got it: planned and not yet encrypted to it, or told by an
     /// `m.no_olm` notice that it follows. A replaced session that owes any device is kept for it (`RetiredOutboundStore`).
     var isOwed: Bool {

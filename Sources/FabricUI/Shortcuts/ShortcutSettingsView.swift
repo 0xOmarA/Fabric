@@ -19,16 +19,14 @@ package struct ShortcutSettingsView: View {
     /// The search field, reset controls and the matching commands.
     package var body: some View {
         VStack(alignment: .leading, spacing: FormSectionMetrics.breakGap) {
-            TextField(L10n.shortcutsSearch(), text: $query)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel(L10n.shortcutsSearch())
+            PrefsTextInput(L10n.shortcutsSearch(), text: $query)
             Button(L10n.shortcutsRestoreDefaults()) { prompt = .restore(bindings.changedCount) }
-                .accessibilityLabel(L10n.shortcutsRestoreDefaults())
+                .buttonStyle(PrefsButtonStyle()).accessibilityLabel(L10n.shortcutsRestoreDefaults())
                 .disabled(bindings.changedCount == 0)
             ForEach(ShortcutScope.allCases.filter { Self.group($0) == $0 }, id: \.self) { scope in
                 let commands = visibleCommands(in: scope)
-                FormSection(hasRows: !commands.isEmpty, description: nil as Text?) {
-                    Text(scope.title).font(.headline).accessibilityAddTraits(.isHeader)
+                FormSection(hasRows: !commands.isEmpty, description: nil as PrefsText?) {
+                    PrefsText(scope.title, role: .prefsLabel, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
                 } content: {
                     ForEach(commands, id: \.id) { command in
                         row(command)
@@ -100,14 +98,17 @@ package struct ShortcutSettingsView: View {
         let help = bindings.hasOverride(for: command)
             ? L10n.shortcutsCustomizedDefault(keys: defaults)
             : L10n.shortcutsDefault(keys: defaults)
-        return LabeledFormRow(style: .value, label: Text(name), help: Text(help)) {
+        return LabeledFormRow(
+            style: .value, label: PrefsText(name, role: .prefsLabel, colour: .fixed(.bodyText)),
+            help: PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText))
+        ) {
             HStack {
                 ShortcutRecorder(label: ShortcutCatalog.keyLabels(keys, pointer: pointer), commandID: command.id, commandName: name) { key in
                     propose([key], for: command)
                 }
                 Spacer()
                 Button(L10n.shortcutsClear()) { bindings.set([], for: command) }
-                    .accessibilityLabel(L10n.shortcutsClear() + " " + name)
+                    .buttonStyle(PrefsButtonStyle()).accessibilityLabel(L10n.shortcutsClear() + " " + name)
                     .disabled(keys.isEmpty && pointer == nil)
                 Button(L10n.shortcutsReset()) {
                     if command.pointerDefault != nil {
@@ -116,7 +117,7 @@ package struct ShortcutSettingsView: View {
                         propose(command.defaultKeys, for: command)
                     }
                 }
-                    .accessibilityLabel(L10n.shortcutsReset() + " " + name)
+                    .buttonStyle(PrefsButtonStyle()).accessibilityLabel(L10n.shortcutsReset() + " " + name)
                     .disabled(!bindings.hasOverride(for: command))
             }
         }

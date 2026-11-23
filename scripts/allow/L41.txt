@@ -26,3 +26,4 @@ Tests/FabricCallMediaTests/Support/PickerStartFailures.swift  # stand-in: a reco
 Tests/FabricPlatformTests/Notifications/NotificationMappingTests.swift:presenterRefusesAProcessOutsideAnApplicationBundle  # witness: the real presenter refuses a test process before it reaches the notification center
 Tests/FabricUITests/Forms/CameraScanViewTests.swift:macsCameraIsRefusedInATestProcessBeforeItsAccessIsRead  # witness: builds the Mac's verification camera over counting access to prove the gate refuses it before access is read
 scripts/acceptance/test_k7_pictures.py:test_no_function_of_the_row_names_screencapture  # witness: reads the row's source for the capture tool's name to prove that no function of K7 names it (the row reads the copy's own drawing instead); nothing is captured
+scripts/acceptance/rows_d14.py:look_in_front  # preflighted: captures the copy's window only after axdrive capturable said yes, which never prompts, and only with --may-come-forward

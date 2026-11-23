@@ -1,7 +1,9 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+package import FabricRuntime
 package import FabricStore
+package import FabricComponents
 internal import FabricStrings
 internal import FabricSync
 
@@ -13,7 +15,7 @@ internal import FabricSync
 /// monogram until the photo arrives, and its mark (3.5.3). Clicking a tile chooses that space as the list's scope;
 /// clicking the chosen tile again shows every conversation (3.5.1); a chosen tile is scrolled into view.
 ///
-/// The rail's space region (`RailSpaceRegion`, under the tabs and the hairline below Mentions) hosts the region's
+/// The rail's space viewport, under the tabs and the hairline below Mentions, hosts the region's
 /// view, so the tiles scroll under the fixed tabs; Home, DMs and Mentions are the rail's tabs, not rows of this region.
 ///
 /// ```swift
@@ -35,16 +37,16 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     /// Where a chosen filter goes.
     package var choose: (RoomListFilter) -> Void
     /// The scroll view with no scroller.
-    private let scrollView = RailSpaceScrollView()
+    private let scrollView = WindowFieldSurface.RailScrollView(measure: RailSpaceLayout.measure)
     /// Where space photos come from, while its owner holds it.
     private weak var avatars: (any RoomAvatarImages)?
     /// The photo subscriptions of the shown tiles.
-    private var photoTokens: [MediaInterestToken] = []
+    private var photoTokens: [RoomId: (uri: MxcUri, token: MediaInterestToken)] = [:]
     /// The observations of a live scroll's start and end: the region follows a trackpad freely, then settles on a whole
     /// pitch.
     private var liveScroll: [NotificationObservation] = []
     /// The tiles' flipped document view.
-    private let document = RailSpaceDocument()
+    private let document = FlippedClearView()
     /// The tiles, in the order of `displayed`.
     package private(set) var tiles: [RailTileButton] = []
     /// The spaces the region shows.
@@ -55,6 +57,19 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     }
     /// Hears that the tiles were built again (the region they lie in sizes itself to them).
     package var tilesChanged: () -> Void = {}
+    /// Whether the spaces query has answered once: until then the region is pending, not empty (C-14).
+    package private(set) var hasRead = false
+    /// Whether the region shows under the tabs: while it has spaces, and while its first read is pending, so a read
+    /// that has not answered never looks like an account with no spaces.
+    package var showsRegion: Bool {
+        !displayed.isEmpty || !hasRead
+    }
+    /// The two placeholder tiles shown after C38's 150 ms while the first read is pending.
+    package private(set) var pendingTiles: SkeletonPlaceholderView?
+    /// The clock C38's delay is read on; without one the placeholder shows at once.
+    private let clock: (any InstantClock)?
+    /// C38's delay before the placeholder tiles.
+    private let pendingDelay = ModelTasks()
     /// The account's rooms with a highlight, as last read: the rail's Mentions tab count (DESIGN.md 3.5.3); nil until its
     /// query, which starts after the first frame, first answers, while the tab shows no count rather than a wrong one.
     package private(set) var mentionedRooms: Int?
@@ -89,14 +104,17 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     }
     /// The spaces the last application brought, waiting for the frame.
     private var target: [SpaceRailItem] = []
+    /// Whether the query has brought an output, which the next frame applies as the first read's answer.
+    private var answered = false
     /// Whether a frame is asked for.
     private var frameRequest = ControllerFrameRequest.idle
 
     /// A region reading `reader`'s snapshots on `feed`'s commits, applying at `scheduler`'s frames.
     package init(
         scheduler: any FrameScheduling, reader: any SnapshotReading, feed: ChangeFeed, locale: Locale, account: UserId? = nil,
-        avatars: (any RoomAvatarImages)? = nil, choose: @escaping (RoomListFilter) -> Void
+        avatars: (any RoomAvatarImages)? = nil, clock: (any InstantClock)? = nil, choose: @escaping (RoomListFilter) -> Void
     ) {
+        self.clock = clock
         self.scheduler = scheduler
         self.locale = locale
         self.avatars = avatars
@@ -115,29 +133,71 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
 
     /// Builds the scroll view and starts the query.
     package override func loadView() {
-        scrollView.hasVerticalScroller = false
-        scrollView.hasHorizontalScroller = false
-        scrollView.drawsBackground = false
-        scrollView.borderType = .noBorder
         scrollView.documentView = document
         scrollView.setAccessibilityLabel(L10n.spacesRailLabel())
         document.setAccessibilityRole(.list)
         document.setAccessibilityLabel(L10n.spacesRailLabel())
         view = scrollView
-        let clip = scrollView.railClip
         liveScroll = [
-            NotificationObservation(center: .default, names: [NSScrollView.willStartLiveScrollNotification], object: scrollView, delivery: .duringPost) {
-                clip.liveScroll = true
+            NotificationObservation(center: .default, names: [NSScrollView.willStartLiveScrollNotification], object: scrollView, delivery: .duringPost) { [weak scrollView = self.scrollView] in
+                scrollView?.isLiveScrolling = true
             },
             NotificationObservation(center: .default, names: [NSScrollView.didEndLiveScrollNotification], object: scrollView, delivery: .duringPost) {
                 [weak self] in
-                clip.liveScroll = false
+                self?.scrollView.isLiveScrolling = false
                 self?.settle()
             },
         ]
         query.start { [weak self] application in
             self?.applied(application)
         }
+        awaitFirstRead()
+    }
+
+    /// Shows the placeholder tiles once C38's delay has passed while the first read still has not answered.
+    private func awaitFirstRead() {
+        guard !hasRead else {
+            return
+        }
+        guard let clock else {
+            showPendingTiles()
+            return
+        }
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        pendingDelay.spawn { [weak self] in
+            guard (try? await clock.sleep(until: deadline)) != nil, let self, !self.hasRead else {
+                return
+            }
+            self.showPendingTiles()
+        }
+    }
+
+    /// Two tiles' worth of placeholder in the first two pitches, read as one loading element.
+    private func showPendingTiles() {
+        let side = FabricMetric[.railSpaceTile]
+        let width = scrollView.bounds.width > 0 ? scrollView.bounds.width : FabricMetric[.railWidth]
+        let x = ((width - side) / 2).rounded()
+        let shapes = (0..<2).map { index in
+            SkeletonPlaceholderShape(frame: CGRect(x: x, y: RailSpaceLayout.tileTop(at: index), width: side, height: side), radius: FabricMetric[.railTileRadius])
+        }
+        let contrast = self.contrast
+        let pending = SkeletonPlaceholderView(
+            shapes: shapes, fade: .none, label: L10n.spacesRailLoading(), frame: CGRect(x: 0, y: 0, width: width, height: RailSpaceLayout.tileTop(at: 2)),
+            ink: { _ in FabricColor.color(.theme(.railTileHover), contrast: contrast) })
+        pendingTiles?.removeFromSuperview()
+        pendingTiles = pending
+        document.addSubview(pending)
+    }
+
+    /// The first read answered: the placeholder goes, and the region shows only if there are spaces.
+    private func finishFirstRead() {
+        guard !hasRead else {
+            return
+        }
+        hasRead = true
+        pendingDelay.cancelAll()
+        pendingTiles?.removeFromSuperview()
+        pendingTiles = nil
     }
 
     /// Releases the photo subscriptions.
@@ -184,7 +244,14 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     package func frame(_ tick: FrameTick) {
         frameRequest = .idle
         advanceCountStart()
+        let firstAnswer = answered && !hasRead
+        if firstAnswer {
+            finishFirstRead()
+        }
         guard target != displayed else {
+            if firstAnswer {
+                spacesChanged(showsRegion)
+            }
             return
         }
         let marksOnly = target.map(\.id) == displayed.map(\.id) && target.map(\.title) == displayed.map(\.title)
@@ -197,7 +264,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         } else {
             rebuildTiles()
         }
-        spacesChanged(!displayed.isEmpty)
+        spacesChanged(showsRegion)
     }
 
     /// The title of the space at `index` of `displayed`.
@@ -252,6 +319,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         guard case .output(let output, _) = application else {
             return
         }
+        answered = true
         target = output.items
         guard case .idle = frameRequest else {
             return
@@ -285,9 +353,9 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     /// Gives the photo subscriptions back to their source while it is alive.
     private func releasePhotos() {
         if let avatars {
-            photoTokens.forEach(avatars.release)
+            photoTokens.values.forEach { avatars.release($0.token) }
         }
-        photoTokens = []
+        photoTokens = [:]
     }
 
     /// Draws `tile` at the region's contrast.
@@ -295,40 +363,85 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         tile.contrast = contrast
     }
 
-    /// Enables `tile`, or disables it and draws it disabled.
+    /// Enables `tile`, or disables it and draws it disabled without its mark.
     private func applyEnabled(to tile: RailTileButton) {
         tile.isEnabled = isEnabled
+        tile.hidesMarks = !isEnabled
         tile.alphaValue = isEnabled ? 1 : RailView.lockedAlpha
     }
 
-    /// One tile per shown space, in order: the monogram at once, the photo when it is decoded.
+    /// One tile per shown space, in order: the monogram at once, the photo when it is decoded. A space shown before keeps
+    /// its tile (C-144): its title, mark and photo change in place, so keyboard focus and the region's scroll stay where
+    /// they were; the tile of a space that goes passes the keyboard to the nearest tile left. The chosen tile is scrolled
+    /// into view only when the spaces or their order changed.
     private func rebuildTiles() {
-        tiles.forEach { $0.removeFromSuperview() }
-        releasePhotos()
+        let before = tiles
+        let focusWindow = isViewLoaded ? FormKit.window(of: view) : nil
+        let focusedIndex = focusWindow.flatMap { window in before.firstIndex { window.firstResponder === $0 } }
+        var kept: [RoomId: RailTileButton] = [:]
+        for tile in before {
+            if case .space(let id) = tile.kind {
+                kept[id] = tile
+            }
+        }
+        let titles = displayed.indices.map { title(at: $0) ?? "" }
+        let faces = SpaceTileInitials.faces(of: zip(titles, displayed).map { (name: $0, roomID: $1.id.rawValue) }, locale: locale)
         tiles = displayed.enumerated().map { index, item in
-            let tile = RailTileButton(kind: .space(item.id))
+            let tile = kept.removeValue(forKey: item.id) ?? makeTile(for: item.id)
             tile.contrast = contrast
-            let title = title(at: index) ?? ""
-            tile.show(space: item.id, name: title, label: title, locale: locale)
-            if let uri = item.avatar, let avatars {
-                let pixels = Int((tile.bounds.width * 2).rounded())
-                photoTokens.append(avatars.subscribe(uri, pixels: pixels) { [weak tile] image in tile?.show(photo: image) })
+            let samePhoto = item.avatar != nil && photoTokens[item.id]?.uri == item.avatar
+            tile.show(space: item.id, name: titles[index], label: titles[index], locale: locale, face: faces[index], keepingPhoto: samePhoto)
+            if !samePhoto {
+                subscribePhoto(of: tile, space: item.id, uri: item.avatar)
             }
             tile.isChosen = item.id == chosen
             tile.spaceMark = item.mark
-            tile.target = self
-            tile.action = #selector(tileClicked(_:))
             tile.menu = spaceMenu(item.id)
             applyEnabled(to: tile)
-            document.addSubview(tile)
             return tile
+        }
+        for (id, gone) in kept {
+            releasePhoto(of: id)
+            gone.removeFromSuperview()
         }
         if let chosen, !displayed.contains(where: { $0.id == chosen }) {
             self.chosen = nil
         }
         layoutTiles()
-        revealChosen()
+        if let focusedIndex, let focusWindow, !tiles.contains(before[focusedIndex]), !tiles.isEmpty {
+            focusWindow.makeFirstResponder(tiles[min(focusedIndex, tiles.count - 1)])
+        }
+        if before.map(\.kind) != tiles.map(\.kind) {
+            revealChosen()
+        }
         tilesChanged()
+    }
+
+    /// A new tile for `space`, clicking through the region and placed in its document.
+    private func makeTile(for space: RoomId) -> RailTileButton {
+        let tile = RailTileButton(kind: .space(space))
+        tile.target = self
+        tile.action = #selector(tileClicked(_:))
+        document.addSubview(tile)
+        return tile
+    }
+
+    /// Asks for `uri` as `space`'s photo on `tile`, giving back the photo it asked for before; none without `uri`.
+    private func subscribePhoto(of tile: RailTileButton, space: RoomId, uri: MxcUri?) {
+        releasePhoto(of: space)
+        guard let uri, let avatars else {
+            return
+        }
+        let pixels = Int((tile.bounds.width * 2).rounded())
+        let token = avatars.subscribe(uri, pixels: pixels) { [weak tile] image in tile?.show(photo: image) }
+        photoTokens[space] = (uri: uri, token: token)
+    }
+
+    /// Gives back `space`'s photo subscription, if any.
+    private func releasePhoto(of space: RoomId) {
+        if let held = photoTokens.removeValue(forKey: space) {
+            avatars?.release(held.token)
+        }
     }
 
     /// Frames the document and the tiles: each tile centred in its pitch, so the region, sized to whole pitches, shows
@@ -353,147 +466,26 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     }
 }
 
-/// The space region's geometry (DESIGN.md 3.3.4, C31): 32 pt tiles on a 44 pt pitch, each centred in its pitch, in a
-/// region of whole pitches that starts so the first tile sits `railSpaceTop` (half a gap) under the region's top, just
-/// under the hairline below Mentions, and ends at least `railSpaceFade` above the region's foot.
+/// The rail spacing tokens resolved for the shared viewport.
 nonisolated package enum RailSpaceLayout {
+    /// The geometry used by the viewport, document and scrolling.
+    package static let measure = WindowFieldSurface.RailPitch(
+        pitch: FabricMetric[.railSpacePitch], tileSide: FabricMetric[.railSpaceTile],
+        firstTileTop: FabricMetric[.railSpaceTop], fadeWidth: FabricMetric[.railSpaceFade])
+
     /// The gap between two tiles.
-    package static var gap: CGFloat {
-        FabricMetric[.railSpacePitch] - FabricMetric[.railSpaceTile]
-    }
-
-    /// The top of the tile at `index` in the region's document.
-    package static func tileTop(at index: Int) -> CGFloat {
-        CGFloat(index) * FabricMetric[.railSpacePitch] + gap / 2
-    }
-
-    /// The region's top and bottom in a space region `columnHeight` tall: from half a gap above the first tile, which
-    /// sits `railSpaceTop` under the region's top, down in whole pitches to its foot, never a cut tile.
-    package static func region(columnHeight: CGFloat) -> ClosedRange<CGFloat> {
-        let pitch = FabricMetric[.railSpacePitch]
-        let top = max(FabricMetric[.railSpaceTop] - gap / 2, 0)
-        let room = max(columnHeight - top, 0)
-        return top...(top + (room / pitch).rounded(.down) * pitch)
-    }
-
-    /// The region for tiles `contentHeight` tall: while every tile fits, `region(columnHeight:)`'s whole pitches, ending
-    /// after the last tile's half gap; while more follow than fit, the whole column down to its foot just above the +
-    /// circle, so the next tile shows cut at that edge (under the bottom fade) and the column reads as scrolling, never
-    /// a blank band that looks like the end of the list (the lead's decision of 2026-11-13).
-    package static func region(columnHeight: CGFloat, contentHeight: CGFloat) -> ClosedRange<CGFloat> {
-        let whole = region(columnHeight: columnHeight)
-        guard contentHeight > whole.upperBound - whole.lowerBound else {
-            return whole
-        }
-        return whole.lowerBound...max(columnHeight, whole.lowerBound)
-    }
-
-    /// How far the fades over the region's clipped edges reach: the half gap, so a fade never lies over a tile at rest.
-    package static var fadeReach: CGFloat {
-        min(FabricMetric[.railSpaceFade], gap / 2)
-    }
-
-    /// The scroll offset a scroll that ended at `offset` settles on: the nearest whole pitch, or the end of the document
-    /// (`maximum`) when that is nearer.
-    package static func settled(offset: CGFloat, maximum: CGFloat) -> CGFloat {
-        let pitch = FabricMetric[.railSpacePitch]
-        let nearest = min((offset / pitch).rounded() * pitch, maximum)
-        return abs(maximum - offset) < abs(nearest - offset) ? maximum : max(nearest, 0)
-    }
-
-    /// The offset a mouse wheel's notch moves the region from `offset` to: one pitch up (`notches` above 0) or down per
-    /// notch from the pitch it rests on, within the document.
-    package static func stepped(offset: CGFloat, notches: Int, maximum: CGFloat) -> CGFloat {
-        let pitch = FabricMetric[.railSpacePitch]
-        let resting = settled(offset: offset, maximum: maximum)
-        let moved = resting - CGFloat(notches) * pitch
-        return settled(offset: min(max(moved, 0), maximum), maximum: maximum)
-    }
-
-    /// The offset that shows the tile at `index` whole in a region `visible` tall scrolled to `offset`: the offset itself
-    /// when the tile's pitch is in view, else the nearest whole pitch that brings it in.
+    package static var gap: CGFloat { measure.gap }
+    /// The space where the fades cover a clipped tile.
+    package static var fadeReach: CGFloat { measure.fadeReach }
+    /// The offset of the tile from the top of the document.
+    package static func tileTop(at index: Int) -> CGFloat { measure.tileTop(at: index) }
+    /// The whole pitches fitting in a column.
+    package static func region(columnHeight: CGFloat) -> ClosedRange<CGFloat> { measure.region(columnHeight: columnHeight) }
+    /// The closest tile pitch to the requested offset.
+    package static func settled(offset: CGFloat, maximum: CGFloat) -> CGFloat { measure.settled(offset: offset, maximum: maximum) }
+    /// The offset that reveals the tile at the given index.
     package static func revealing(index: Int, offset: CGFloat, visible: CGFloat, maximum: CGFloat) -> CGFloat {
-        let pitch = FabricMetric[.railSpacePitch]
-        let top = CGFloat(index) * pitch
-        let bottom = top + pitch
-        if top < offset {
-            return settled(offset: top, maximum: maximum)
-        }
-        if bottom > offset + visible {
-            let whole = ((bottom - visible) / pitch).rounded(.up) * pitch
-            return min(whole, maximum)
-        }
-        return settled(offset: offset, maximum: maximum)
-    }
-}
-
-/// The space region's scroll view: a mouse wheel's notch (a line scroll, with no precise deltas) moves the region one
-/// pitch, so it never rests between tiles; a trackpad's or the scroller's scroll goes through AppKit and settles when it
-/// ends.
-final class RailSpaceScrollView: NSScrollView {
-    /// The clip view, which keeps scrolls that are not live on whole pitches.
-    let railClip = RailSpaceClipView()
-
-    /// A scroll view over a pitch-keeping clip view.
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        contentView = railClip
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// A line scroll moves whole pitches; a precise scroll is AppKit's.
-    override func scrollWheel(with event: NSEvent) {
-        guard !event.hasPreciseScrollingDeltas else {
-            super.scrollWheel(with: event)
-            return
-        }
-        step(scrollingDeltaY: event.scrollingDeltaY)
-    }
-
-    /// Moves the region by the notches a mouse wheel's `scrollingDeltaY` stands for, a pitch each. A notch that moves
-    /// nothing up or down (a delta of 0, which a one-line notch reads as under some of the Mac's scroll settings) moves
-    /// nothing: handed to AppKit, it began a live scroll that never ended, and every later scroll rested off a whole
-    /// tile.
-    func step(scrollingDeltaY delta: CGFloat) {
-        guard delta != 0, let document = documentView else {
-            return
-        }
-        let clip = contentView
-        let maximum = max(document.frame.height - clip.bounds.height, 0)
-        let notches = delta > 0 ? max(Int(delta.rounded()), 1) : min(Int(delta.rounded()), -1)
-        let target = RailSpaceLayout.stepped(offset: clip.bounds.minY, notches: notches, maximum: maximum)
-        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: target))
-        reflectScrolledClipView(clip)
-    }
-}
-
-/// The space region's clip view: outside a live scroll (a trackpad gesture or the scroller), every scroll it takes,
-/// `scrollRectToVisible` for keyboard focus included, lands on a whole pitch.
-final class RailSpaceClipView: NSClipView {
-    /// Whether a live scroll runs, which follows the fingers freely until it ends.
-    var liveScroll = false
-
-    /// The proposed bounds, on a whole pitch unless a live scroll runs.
-    override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
-        var bounds = super.constrainBoundsRect(proposedBounds)
-        guard !liveScroll, let document = documentView else {
-            return bounds
-        }
-        let maximum = max(document.frame.height - bounds.height, 0)
-        bounds.origin.y = RailSpaceLayout.settled(offset: bounds.origin.y, maximum: maximum)
-        return bounds
-    }
-}
-
-/// The space region's document view, flipped so the tiles run down from its top.
-private final class RailSpaceDocument: NSView {
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
+        measure.revealing(index: index, offset: offset, visible: visible, maximum: maximum)
     }
 }
 

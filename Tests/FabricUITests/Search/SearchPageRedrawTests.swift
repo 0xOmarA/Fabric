@@ -46,7 +46,9 @@ struct SearchPageRedrawTests {
         #expect(
             page.cards.allSatisfy { card in
                 page.model.items[card.result.record.event].map { item in
-                    rows.textLayout.preparedText(of: item, in: rows.layoutTimeline(of: card.result.record.room), width: width) != nil
+                    rows.textLayout.preparedText(
+                        of: item, in: rows.layoutTimeline(of: card.result.record.room), width: width,
+                        highlighting: SearchResultsPageController.markedWords(of: card.result)) != nil
                 } ?? false
             })
     }

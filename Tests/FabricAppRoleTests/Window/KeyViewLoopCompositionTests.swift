@@ -18,18 +18,23 @@ struct KeyViewLoopCompositionTests {
     /// enabled control that shows, the toolbar's and both composers' included, closes, and runs through the regions in
     /// 3.32.5's order; in the conversation card the header's buttons come before the tabs, the tabs before the
     /// transcript, the transcript before the composer, and the composer's text view before its buttons.
+    /// The card's slide keeps pictures of the old layout up until Core Animation ends it; the loop is read at rest.
     @Test func keyViewLoopReachesEveryControl() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
         let controller = open.window
         let window = try #require(controller.window)
+        controller.shell.cancelRightCardTransition()
 
         // Act
         window.layoutIfNeeded()
         let findings = KeyViewLoopCheck.findings(of: controller)
         let walk = KeyViewLoopCheck.walk(from: controller.toolbar.band.back)
         let regions = KeyViewLoopCheck.regions(of: walk.stops, in: controller)
+        let outside = walk.stops.filter { KeyViewLoopCheck.region(of: $0, in: controller) == .other }.map { stop in
+            "\(type(of: stop)) \(stop.accessibilityLabel() ?? "") \(stop.toolTip ?? "")"
+        }
         let order = KeyViewLoopCheck.places(
             of: [controller.header.tabs.first, controller.timeline.table, controller.pane.composer?.textView, controller.pane.composerSurface.sendButton],
             in: walk.stops)
@@ -41,7 +46,7 @@ struct KeyViewLoopCompositionTests {
         // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(walk.closed)
-        #expect(regions == [.toolbar, .rail, .list, .conversation, .composer, .rightCard], "\(regions)")
+        #expect(regions == [.toolbar, .rail, .list, .conversation, .composer, .rightCard], "\(regions) \(outside)")
         #expect(order.allSatisfy { $0 != nil } && order == order.sorted { ($0 ?? 0) < ($1 ?? 0) }, "\(order)")
         #expect(!headerButtons.isEmpty && headerButtons.allSatisfy { $0.offset < (order[0] ?? 0) }, "\(headerButtons.map(\.offset)) \(order)")
     }

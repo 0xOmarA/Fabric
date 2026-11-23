@@ -99,7 +99,8 @@ enum PresentedSnapshot {
             }
             switch try request(of: row, in: snapshot) {
             case .request(let request):
-                opened.ready.append(OpenedAdd(add, request: request))
+                let isDirect = try Self.isDirectMessage(request, in: snapshot)
+                opened.ready.append(OpenedAdd(add, request: request, isDirect: isDirect))
             case .unreadable:
                 switch add.record {
                 case .pendingRow: opened.rejections.append(PresentedRejection(identifier: identifier, reason: .presenterRejected))
@@ -108,6 +109,13 @@ enum PresentedSnapshot {
             }
         }
         return opened
+    }
+
+    /// Resolves the current account's room kind even for an older payload. Hidden previews have no room title.
+    private static func isDirectMessage(_ request: PresentationRequest, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard request.category.usesMessageTitle, let room = request.group.room else { return false }
+        if case .activity = request.text { return false }
+        return try EventReads.isDirect(room: room, in: snapshot)
     }
 
     /// One row's request; only a corrupt or missing payload is `unreadable`.

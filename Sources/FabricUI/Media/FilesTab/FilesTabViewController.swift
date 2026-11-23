@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 internal import FabricMedia
 package import FabricPresentation
@@ -28,6 +29,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     package let model: GalleryModel
     /// Thumbnails.
     private let files: any MediaFiles
+    /// Originals in progress elsewhere in this account.
+    private let originals: OriginalMediaActivity?
     /// The automatic download limit of a tile's picture.
     private let limit: AutomaticDownloadLimit
     /// Days for the document rows.
@@ -46,6 +49,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private let tasks = ModelTasks()
     /// The shown segment.
     package private(set) var segment = FilesTabSegment.photosAndVideos
+    /// How far the tab is in choosing its first segment before the person picks one (C-404).
+    private var opening = FilesTabOpening.photosAndVideos
     /// The filter of Photos & Videos.
     package private(set) var visualFilter = FilesTabVisualFilter.all
     /// The switch.
@@ -53,18 +58,18 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// The filter button of Photos & Videos.
     package let filterButton = KeyStopButton()
     /// The count.
-    package let countLabel = NSTextField(labelWithString: "")
+    package let countLabel = FilesTabControls.label()
     /// The grid or the rows.
     package let grid = FilesCollectionView()
     /// The scroll view around the grid.
     private let scroll = NSScrollView()
     /// The grid as VoiceOver reads it: a group named "Files" around the scroll view, whose items are every entry of the
-    /// tab (`FilesGridArea`).
-    package let gridArea = FilesGridArea()
+    /// tab.
+    package let gridArea = FileEntryAccessibilityGroup(name: MediaStrings.filesTab)
     /// The footer's line.
-    package let statusLabel = NSTextField(labelWithString: "")
+    package let statusLabel = FilesTabControls.label()
     /// The footer's Load More.
-    package let olderButton = NSButton(title: MediaStrings.loadMore, target: nil, action: nil)
+    package let olderButton = FilesTabControls.action(titled: MediaStrings.loadMore)
     /// The state shown in place of the grid (loading, empty, failed), if any.
     package private(set) var stateView: NSView?
     /// Whether the loading wait has passed while the first read has not ended.
@@ -82,24 +87,18 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// The stand-ins VoiceOver reaches for the entries the grid has not loaded, by event (`FilesItemElement`).
     private var standIns: [EventId: FilesItemElement] = [:]
 
-    /// The top row's height.
-    static let topRowHeight: CGFloat = 44
+    /// The last visual layout before a resize.
+    private var lastGrid: FileGridGeometry?
     /// The side insets.
-    static let sideInset: CGFloat = 20
-    /// The gap between tiles.
-    static let gap: CGFloat = 8
-    /// The narrowest and widest tile.
-    static let tileSides: ClosedRange<CGFloat> = 120...160
+    static let sideInset = FileEntryMetrics.tabInset
     /// A document row's height.
-    static let rowHeight: CGFloat = 56
-    /// The footer's height when it shows.
-    static let footerHeight: CGFloat = 32
+    static let rowHeight = FileEntryMetrics.documentHeight
 
     /// A tab over `model`; `files` serves thumbnails (an original only up to `limit`), `formatter` writes the rows'
     /// days, `clock` times the loading wait and the hover's trace, and `actions` does what the items ask in the window.
     package init(
         model: GalleryModel, files: any MediaFiles, limit: AutomaticDownloadLimit = AutomaticDownloadLimit(), formatter: TimeFormatter,
-        clock: any InstantClock, actions: FilesTabActions
+        clock: any InstantClock, actions: FilesTabActions, originals: OriginalMediaActivity? = nil
     ) {
         self.model = model
         self.files = files
@@ -107,6 +106,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         self.formatter = formatter
         self.clock = clock
         self.actions = actions
+        self.originals = originals
         hover = HoverTracker(container: .filesGrid, clock: clock)
         super.init(nibName: nil, bundle: nil)
     }
@@ -118,9 +118,12 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Builds the top row, the grid and the footer.
     override package func loadView() {
-        let root = FilesTabView(frame: NSRect(x: 0, y: 0, width: 720, height: 520))
-        root.owner = self
-        root.setAccessibilityElement(false)
+        let root = FilesTabSurface(segments: segments, filter: filterButton, count: countLabel, body: gridArea,
+                                   status: statusLabel, action: olderButton) { appearance in
+            FabricColor.resolved(.tabField, in: DesignAppearance(appearance)).color
+        }
+        root.contentResized = { [weak self] width in self?.sizeItems(width: width) }
+        segments.keyboardNavigation = { [weak segments] in segments.map(ShellWindow.keyboardNavigation(for:)) ?? false }
         segments.segmentCount = FilesTabSegment.allCases.count
         for (index, segment) in FilesTabSegment.allCases.enumerated() {
             segments.setLabel(segment.label, forSegment: index)
@@ -139,20 +142,16 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         filterButton.action = #selector(showFilterMenu)
         filterButton.toolTip = MediaStrings.filter
         filterButton.setVoiceOverLabel(MediaStrings.filter)
-        countLabel.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
+        countLabel.font = FabricFont.font(size: FileEntryMetrics.tabMetaType, weight: .regular, design: .standard)
         countLabel.textColor = FabricColor.color(.metaText)
         countLabel.alignment = .right
-        statusLabel.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
+        statusLabel.font = FabricFont.font(size: FileEntryMetrics.tabMetaType, weight: .regular, design: .standard)
         statusLabel.textColor = FabricColor.color(.metaText)
         olderButton.bezelStyle = .push
         olderButton.controlSize = .small
         olderButton.target = self
         olderButton.action = #selector(loadOlder)
-        let layout = NSCollectionViewFlowLayout()
-        layout.minimumInteritemSpacing = Self.gap
-        layout.minimumLineSpacing = Self.gap
-        layout.sectionInset = NSEdgeInsets(top: 0, left: Self.sideInset, bottom: Self.gap, right: Self.sideInset)
-        grid.collectionViewLayout = layout
+        grid.collectionViewLayout = FilesCollectionView.flowLayout()
         grid.isSelectable = true
         grid.delegate = self
         grid.backgroundColors = [.clear]
@@ -181,71 +180,62 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         scrolling = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
         ) { [weak self] in
-            self?.hover.recompute(.scroll)
+            guard let self, !grid.isReflowing else { return }
+            hover.recompute(.scroll)
         }
         scroll.frame = gridArea.bounds
         scroll.autoresizingMask = [.width, .height]
         gridArea.addSubview(scroll)
-        for subview in [segments, filterButton, countLabel, gridArea, statusLabel, olderButton] as [NSView] {
-            root.addSubview(subview)
-        }
+        hover.install(on: scroll)
         view = root
+        followOriginals()
         model.onUpdate = { [weak self] in self?.redraw() }
         refreshFilterButton()
         redraw()
         scheduleLoadingState()
     }
 
-    /// Places the top row, the grid and the footer, and sizes the tiles for the width.
-    func layoutParts(in bounds: CGRect) {
-        let top = Self.topRowHeight
-        segments.sizeToFit()
-        segments.frame.origin = CGPoint(x: Self.sideInset, y: (top - segments.frame.height) / 2)
-        filterButton.frame = CGRect(x: segments.frame.maxX + 8, y: (top - 24) / 2, width: 24, height: 24)
-        let countX = filterButton.isHidden ? segments.frame.maxX + 8 : filterButton.frame.maxX + 8
-        countLabel.frame = CGRect(x: countX, y: (top - 16) / 2, width: max(bounds.width - countX - Self.sideInset, 0), height: 16)
-        let footer = statusLabel.stringValue.isEmpty && olderButton.isHidden ? 0 : Self.footerHeight
-        let body = CGRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top - footer, 0))
-        gridArea.frame = body
-        scroll.frame = gridArea.bounds
-        stateView?.frame = body
-        hover.install(on: scroll)
-        olderButton.sizeToFit()
-        olderButton.frame.origin = CGPoint(x: max(bounds.width - Self.sideInset - olderButton.frame.width, 0), y: body.maxY + (footer - olderButton.frame.height) / 2)
-        statusLabel.frame = CGRect(x: Self.sideInset, y: body.maxY + (footer - 16) / 2, width: max(olderButton.frame.minX - Self.sideInset - 8, 0), height: 16)
-        sizeItems(width: body.width)
-    }
-
-    /// The tiles' side for a grid `width` wide: as many columns as fit at 120 to 160 pt with 8 pt gaps.
+    /// The tiles' side for the offered grid width.
     package static func tileSide(width: CGFloat) -> CGFloat {
-        let available = max(width - 2 * sideInset, tileSides.lowerBound)
-        var columns = max(Int(((available + gap) / (tileSides.upperBound + gap)).rounded(.up)), 1)
-        var side = (available - gap * CGFloat(columns - 1)) / CGFloat(columns)
-        while side < tileSides.lowerBound, columns > 1 {
-            columns -= 1
-            side = (available - gap * CGFloat(columns - 1)) / CGFloat(columns)
-        }
-        return min(side.rounded(.down), tileSides.upperBound)
+        FileGridGeometry(width: width).side
     }
 
-    /// Sizes the items for the segment and `width`.
+    /// Sizes the items and keeps the leading tile in place when a resize adds or removes a column.
     private func sizeItems(width: CGFloat) {
-        guard let layout = grid.collectionViewLayout as? NSCollectionViewFlowLayout else {
-            return
+        guard !grid.isReflowing, let layout = grid.collectionViewLayout as? NSCollectionViewFlowLayout else { return }
+        let prior = lastGrid
+        let visual = segment == .photosAndVideos ? FileGridGeometry(width: width) : nil
+        lastGrid = visual
+        let size = visual.map { CGSize(width: $0.side, height: $0.side) }
+            ?? CGSize(width: max(width - 2 * Self.sideInset, 1), height: Self.rowHeight)
+        guard layout.itemSize != size || prior != visual else { return }
+        let clip = scroll.contentView
+        let origin = clip.bounds.origin
+        let target = if let visual, let prior {
+            visual.offset(keeping: origin.y, from: prior, itemCount: shownEntries.count)
+        } else { origin.y }
+        let restoreAnchor = {
+            guard target != origin.y else { return }
+            self.grid.layoutSubtreeIfNeeded()
+            let nextBounds = CGRect(origin: CGPoint(x: origin.x, y: target), size: clip.bounds.size)
+            clip.scroll(to: clip.constrainBoundsRect(nextBounds).origin)
+            self.scroll.reflectScrolledClipView(clip)
         }
-        let size: NSSize
-        switch segment {
-        case .photosAndVideos:
-            let side = Self.tileSide(width: width)
-            size = NSSize(width: side, height: side)
-            layout.minimumLineSpacing = Self.gap
-        case .documents:
-            size = NSSize(width: max(width - 2 * Self.sideInset, 1), height: Self.rowHeight)
-            // White cards on the field, 8 pt apart, as Slack's documents (`channel-header/034`).
-            layout.minimumLineSpacing = Self.gap
-        }
-        if layout.itemSize != size {
-            layout.itemSize = size
+        if let visual, let prior, prior.columns != visual.columns, !shownEntries.isEmpty,
+           FormKit.window(of: grid)?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            grid.reflow(to: FilesCollectionView.flowLayout(itemSize: size), duration: MotionToken.standard.seconds,
+                        restoreAnchor: restoreAnchor) { [weak self] in
+                guard let self else { return }
+                sizeItems(width: gridArea.bounds.width)
+                if !grid.isReflowing { hover.recompute(.layout) }
+            }
+        } else {
+            if layout.itemSize != size {
+                layout.itemSize = size
+            } else {
+                layout.invalidateLayout()
+            }
+            restoreAnchor()
         }
     }
 
@@ -273,6 +263,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Draws the model's content: the items, the count, the footer and the state.
     private func redraw() {
         let content = model.content
+        let selected = grid.selectionIndexPaths.first.map(\.item).flatMap { shownEntries.indices.contains($0) ? shownEntries[$0].id : nil }
         shownEntries = content.entries
         entries = Dictionary(content.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         standIns = standIns.filter { id, element in entries[id] == element.entry }
@@ -280,8 +271,18 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         snapshot.appendSections([0])
         snapshot.appendItems(content.entries.map(\.id))
         dataSource?.apply(snapshot, animatingDifferences: false)
+        // The selected file stays selected through a redraw, where it is still listed (the keyboard's place, rule 4).
+        if let selected, let index = content.entries.firstIndex(where: { $0.id == selected }) {
+            let path = IndexPath(item: index, section: 0)
+            if grid.selectionIndexPaths != [path] {
+                grid.selectionIndexPaths = [path]
+            }
+        }
         countLabel.stringValue = count(content)
         let footer = FilesTabFooter(content: content, backward: model.backward)
+        if openingMoved(after: FilesTabState(content: content, footer: footer, loadingShown: loadingShown)) {
+            return
+        }
         statusLabel.stringValue = footer.text
         olderButton.isHidden = !footer.offersOlder
         showState(FilesTabState(content: content, footer: footer, loadingShown: loadingShown))
@@ -299,9 +300,13 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         item.bar.onAction = { [weak self] action, anchor in self?.perform(action, on: entry, from: anchor) }
         item.bar.onFocusChange = { [weak self] in self?.focusMoved() }
         item.makeMenu = { [weak self] in self?.mediaMenu(for: entry) }
-        item.menuActions = { [weak self] in self?.menuActions(for: entry) ?? [] }
+        item.menuActions = { [weak self] in self?.availableMenuActions(for: entry) ?? [] }
+        item.originalChanged = { [weak self] in self?.showBars() }
         item.onMenuAction = { [weak self] action in self?.perform(action, on: entry) }
         item.showHover(barTarget(), actions: barActions(for: entry))
+        if item.hovered {
+            item.bar.applyOriginalAvailability(originalState(for: entry))
+        }
     }
 
     /// The bar's actions for `entry`: Save…, Forward… while a conversation qualifies, Show in Conversation, and ⋯.
@@ -337,7 +342,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Where the one bar the grid shows goes (C51's rule: over the hovered or the keyboard-selected item): the item
     /// whose bar holds the keyboard focus, so a focused button never hides under it; else the hover's answer; else, while
-    /// the grid holds the focus, its selected item, so the bar's actions are on the Tab key's way.
+    /// the grid holds the focus, its selected item, so the bar's actions are on the Tab key's way. The grid reports
+    /// taking focus inside `becomeFirstResponder`, before the window points its `firstResponder` at the grid.
     private func barTarget() -> FilesHoverTarget? {
         let responder = FormKit.window(of: view)?.firstResponder as? NSView
         if let button = responder as? FilesBarButton,
@@ -348,7 +354,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         if let current = hover.current {
             return current
         }
-        guard responder === grid, let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index) else {
+        guard responder === grid || grid.focused,
+            let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index)
+        else {
             return nil
         }
         return .item(shownEntries[index].id)
@@ -364,7 +372,35 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             if item.showHover(target, actions: barActions(for: entry)) {
                 lookChanges += 1
             }
+            if item.hovered {
+                item.bar.applyOriginalAvailability(originalState(for: entry))
+            }
         }
+    }
+
+    /// Follows active opens in the same account without creating a download demand.
+    private func followOriginals() {
+        guard let originals else { return }
+        _ = withObservationTracking {
+            originals.pending
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.tasks.onNextTurn { [weak self] in
+                    self?.followOriginals()
+                    self?.showBars()
+                }
+            }
+        }
+    }
+
+    /// Whether this file is being downloaded or decrypted, as used by each affordance on the Files tab.
+    private func originalState(for entry: GalleryEntry) -> OriginalFileActionState {
+        let openElsewhere = switch GalleryMediaRequests.original(of: entry) {
+        case .request(let request): originals?.pending.contains(request.key) == true
+        case .noSource, .undecryptable: false
+        }
+        let pending = openElsewhere || loaded(entry.id)?.preparingOriginal == true
+        return OriginalFileActionState(pendingReason: pending ? MediaStrings.viewerAvailableAfterDownload : nil)
     }
 
     /// The keyboard focus moved onto or off the grid or a bar's button: the bars follow now, and again once the window
@@ -526,6 +562,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Does the menu's `action` on `entry`, as its item, its bar's button or its VoiceOver action asks.
     package func perform(_ action: FilesMenuAction, on entry: GalleryEntry) {
+        guard !action.usesOriginal || originalState(for: entry).enabled else { return }
         switch action {
         case .openInQuickLook: open(entry)
         case .save: actions.save(entry)
@@ -541,14 +578,23 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         FilesMenuAction.offered(for: entry.kind, canForward: actions.canForward())
     }
 
+    /// Actions VoiceOver can invoke directly for this file.
+    func availableMenuActions(for entry: GalleryEntry) -> [FilesMenuAction] {
+        let enabled = originalState(for: entry).enabled
+        return menuActions(for: entry).filter { !$0.usesOriginal || enabled }
+    }
+
     /// The menu of `entry`, which ⋯ and a secondary click open: Open in Quick Look, Save…, Copy Image for an image, Copy
     /// Link, Forward… while a conversation qualifies, the Share submenu (the system's sharing services over the original,
     /// which is fetched and decrypted only when a service asks for it) and Show in Conversation. Share is the menu's
     /// alone: a submenu is no VoiceOver action, and VoiceOver reaches it through the menu.
     package func mediaMenu(for entry: GalleryEntry) -> NSMenu {
         let menu = NSMenu()
+        menu.autoenablesItems = false
+        let original = originalState(for: entry)
         for action in menuActions(for: entry) {
             if action == .showInConversation, let share = actions.shareItem(entry) {
+                if !original.enabled { original.apply(to: share) }
                 menu.addItem(share)
             }
             let item = NSMenuItem(title: action.name, action: #selector(mediaMenuChosen(_:)), keyEquivalent: "")
@@ -557,6 +603,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             }
             item.target = self
             item.representedObject = FilesMenuPick(entry: entry, action: action)
+            if action.usesOriginal { original.apply(to: item) }
             menu.addItem(item)
         }
         return menu
@@ -603,12 +650,19 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         case .waiting:
             shown = NSView()
         case .loading:
-            shown = SkeletonView(shapes: skeletonShapes(), surface: .card, frame: gridArea.frame)
+            shown = SkeletonPlaceholderView(shapes: skeletonShapes(), fade: .none, label: MediaStrings.loading, frame: gridArea.frame) { native in
+                FabricColor.resolved(SkeletonSurface.card.role, in: DesignAppearance(native)).color
+            }
         case .empty:
             shown =
-                switch segment {
-                case .photosAndVideos: TextStateView(title: MediaStrings.noPhotos, body: MediaStrings.noPhotosBody, appearance: appearance)
-                case .documents: TextStateView(title: MediaStrings.noDocuments, body: MediaStrings.noDocumentsBody, appearance: appearance)
+                switch (segment, visualFilter) {
+                case (.photosAndVideos, .videos):
+                    TextStateView(title: MediaStrings.noVideos, body: MediaStrings.noVideosBody, appearance: appearance)
+                case (.photosAndVideos, .photos):
+                    TextStateView(title: MediaStrings.noPhotos, body: MediaStrings.onlyPhotosBody, appearance: appearance)
+                case (.photosAndVideos, .all):
+                    TextStateView(title: MediaStrings.noPhotosOrVideos, body: MediaStrings.noPhotosBody, appearance: appearance)
+                case (.documents, _): TextStateView(title: MediaStrings.noDocuments, body: MediaStrings.noDocumentsBody, appearance: appearance)
                 }
         case .failed:
             let retry = StateAction(title: MediaStrings.tryAgain) { [weak self] in self?.model.refresh() }
@@ -620,6 +674,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             view.addSubview(shown)
             stateView = shown
         }
+        (view as? FilesTabSurface)?.stateView = shown
         showsNothingYet =
             switch state {
             case .waiting: true
@@ -629,21 +684,14 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     }
 
     /// The skeleton's shapes for the segment: two rows of tiles, or four document rows.
-    private func skeletonShapes() -> [SkeletonShape] {
+    private func skeletonShapes() -> [SkeletonPlaceholderShape] {
         switch segment {
         case .photosAndVideos:
-            let side = Self.tileSide(width: scroll.frame.width)
-            let columns = max(Int((scroll.frame.width - 2 * Self.sideInset + Self.gap) / (side + Self.gap)), 1)
-            return (0..<(2 * columns)).map { index in
-                .block(origin: CGPoint(x: Self.sideInset + CGFloat(index % columns) * (side + Self.gap), y: CGFloat(index / columns) * (side + Self.gap)), side: side)
-            }
+            return FileLoadingLayout.previews(width: view.bounds.width).map { SkeletonPlaceholderShape(frame: $0, radius: FabricMetric.avatarRadius(side: $0.width)) }
         case .documents:
-            return (0..<4).flatMap { index -> [SkeletonShape] in
-                let top = CGFloat(index) * Self.rowHeight + 10
-                return [
-                    .block(origin: CGPoint(x: Self.sideInset, y: top), side: 36), .bar(origin: CGPoint(x: Self.sideInset + 48, y: top + 6), width: 210),
-                    .bar(origin: CGPoint(x: Self.sideInset + 48, y: top + 22), width: 140),
-                ]
+            return FileLoadingLayout.documents(barHeight: MetricToken.skeleton.numbers[0]).enumerated().map { index, frame in
+                let radius = index.isMultiple(of: 3) ? FabricMetric.avatarRadius(side: frame.width) : FabricMetric[.skeletonBarRadius]
+                return SkeletonPlaceholderShape(frame: frame, radius: radius)
             }
         }
     }
@@ -673,8 +721,14 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         choose(all[segments.selectedSegment])
     }
 
-    /// Shows `segment` (tests and the switch).
+    /// Shows `segment` (tests and the switch); the person's choice ends the tab's own first choice.
     package func choose(_ segment: FilesTabSegment) {
+        opening = .settled
+        show(segment)
+    }
+
+    /// Shows `segment` in the switch and asks the model for its files.
+    private func show(_ segment: FilesTabSegment) {
         guard segment != self.segment else {
             return
         }
@@ -684,8 +738,34 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         applyFilter()
     }
 
+    /// Until the person picks, an empty Photos & Videos looks at Documents once and opens it when it holds files, so
+    /// the tab never first answers that the room has nothing (C-404). The look is not drawn: the empty Photos & Videos
+    /// state shows only after Documents also turned out empty. True when this redraw is part of that look.
+    private func openingMoved(after state: FilesTabState) -> Bool {
+        switch (opening, state) {
+        case (.photosAndVideos, .empty) where visualFilter == .all:
+            opening = .lookingAtDocuments(after: model.answers)
+            show(.documents)
+            return true
+        case (.lookingAtDocuments(let asked), _) where model.answers == asked:
+            return true
+        case (.lookingAtDocuments, .empty), (.lookingAtDocuments, .failed):
+            opening = .settled
+            show(.photosAndVideos)
+            return true
+        case (.lookingAtDocuments, .waiting), (.lookingAtDocuments, .loading):
+            return true
+        case (.photosAndVideos, .grid), (.photosAndVideos, .failed), (.photosAndVideos, .empty), (.lookingAtDocuments, .grid):
+            opening = .settled
+            return false
+        case (.photosAndVideos, .waiting), (.photosAndVideos, .loading), (.settled, _):
+            return false
+        }
+    }
+
     /// Shows `filter` in Photos & Videos (tests and the menu).
     package func choose(_ filter: FilesTabVisualFilter) {
+        opening = .settled
         visualFilter = filter
         refreshFilterButton()
         applyFilter()
@@ -735,7 +815,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Pops the filter menu under the button.
     @objc private func showFilterMenu() {
-        filterMenu.popUp(positioning: nil, at: CGPoint(x: 0, y: filterButton.bounds.maxY + 4), in: filterButton)
+        filterMenu.popUp(positioning: nil, at: CGPoint(x: 0, y: filterButton.bounds.maxY + FileEntryMetrics.filterMenuGap), in: filterButton)
     }
 
     /// Takes the menu's choice.
@@ -918,6 +998,16 @@ final class FilesMenuPick: NSObject {
     }
 }
 
+/// Where the Files tab is in choosing its first segment (C-404).
+enum FilesTabOpening {
+    /// Showing Photos & Videos, its first read not yet ended.
+    case photosAndVideos
+    /// Photos & Videos was empty; Documents is being read, not yet drawn. Answers up to the count are the old segment's.
+    case lookingAtDocuments(after: Int)
+    /// The first segment is chosen, by the tab or the person.
+    case settled
+}
+
 /// The two segments of the Files tab.
 package enum FilesTabSegment: Sendable, CaseIterable {
     /// Photos and videos in a grid.
@@ -1003,129 +1093,6 @@ enum FilesTabState: Equatable {
     }
 }
 
-/// The tab's root view: top-left coordinates, the header tabs' grey field the white cards lie on (`tabField`, Slack's
-/// Files tab, `channel-header/034`), and the controller places the parts.
-private final class FilesTabView: NSView {
-    /// The controller.
-    weak var owner: FilesTabViewController?
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// The field.
-    override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.tabField).setFill()
-        dirtyRect.fill()
-    }
-
-    /// The field is opaque.
-    override var isOpaque: Bool {
-        true
-    }
-
-    /// Places the parts.
-    override func layout() {
-        super.layout()
-        owner?.layoutParts(in: bounds)
-    }
-}
-
-/// The "Photos & Videos | Documents" switch, a stop of the key-view loop as the window's buttons are: while it is
-/// enabled and the window's Keyboard Navigation is on (`ShellWindow.keyboardNavigation`), not the Mac's setting alone.
-package final class FilesSegmentedControl: NSSegmentedControl {
-    /// Takes the focus while enabled and Keyboard Navigation is on; a click then leaves the focus where it was.
-    override package var acceptsFirstResponder: Bool {
-        isEnabled && ShellWindow.keyboardNavigation(for: self)
-    }
-
-    /// A stop of the key-view loop while it shows and takes the focus.
-    override package var canBecomeKeyView: Bool {
-        acceptsFirstResponder && !isHiddenOrHasHiddenAncestor
-    }
-}
-
-/// The Files tab's grid as VoiceOver reads it: a group named "Files" around the scroll view whose children are every entry of the tab
-/// in the shown order (`FilesTabViewController.itemElements()`). The collection view answers an outside client with
-/// AppKit's own section element, which holds only the items it has loaded, and does not ask an override of its children,
-/// so the files past the visible rect could not be reached at all; this plain view's children reach a client as given.
-package final class FilesGridArea: NSView {
-    /// Every entry's element in the shown order.
-    var itemElements: () -> [Any] = { [] }
-
-    /// Every entry's element.
-    override package func accessibilityChildren() -> [Any]? {
-        itemElements()
-    }
-
-    /// The area is an element itself, so the entries it lists are served under it, the parent each of them names, as
-    /// the emoji grid's are (`EmojiGridView`).
-    override package func isAccessibilityElement() -> Bool {
-        true
-    }
-
-    /// A group of files: AppKit serves a list's children from its own subviews to an outside client, whatever this view
-    /// answers, while a group's children reach the client as given.
-    override package func accessibilityRole() -> NSAccessibility.Role? {
-        .group
-    }
-
-    /// "Files".
-    override package func accessibilityLabel() -> String? {
-        MediaStrings.filesTab
-    }
-}
-
-/// The grid, which opens the selected item on Return and Space, moves the selection with the arrow keys (the
-/// collection view's own), and says when it gains or loses the keyboard focus.
-package final class FilesCollectionView: NSCollectionView {
-    /// Called for Return and Space.
-    var onOpenSelection: () -> Void = {}
-    /// Called when the grid gains (true) or loses (false) the focus.
-    var onFocus: (Bool) -> Void = { _ in }
-    /// Whether the grid holds the keyboard focus.
-    package private(set) var focused = false
-
-    /// The grid is a key-view stop.
-    override package var acceptsFirstResponder: Bool {
-        true
-    }
-
-    /// Gains the focus.
-    override package func becomeFirstResponder() -> Bool {
-        let became = super.becomeFirstResponder()
-        if became {
-            focused = true
-            onFocus(true)
-        }
-        return became
-    }
-
-    /// Loses the focus.
-    override package func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned {
-            focused = false
-            onFocus(false)
-        }
-        return resigned
-    }
-
-    /// Opens the selection on Return or Space; every other key goes up the responder chain.
-    override package func keyDown(with event: NSEvent) {
-        switch event.keyCode {
-        case Self.returnKey, Self.spaceKey: onOpenSelection()
-        default: super.keyDown(with: event)
-        }
-    }
-
-    /// The key code of Return.
-    private static let returnKey: UInt16 = 36
-    /// The key code of Space.
-    private static let spaceKey: UInt16 = 49
-}
-
 /// An entry of the Files tab the grid has not loaded, as VoiceOver reaches it (`FilesTabViewController.itemElements()`):
 /// a button named as the entry's item reads it, placed where the grid lays the item out, pressed to scroll to the entry
 /// and open it, with the item's menu actions. `NSAccessibilityElement` is not main-actor isolated, so neither is this
@@ -1164,7 +1131,9 @@ nonisolated final class FilesItemElement: NSAccessibilityElement {
     override func accessibilityPerformPress() -> Bool {
         let tab = tab
         let entry = entry
-        TimelineMessageElement.afterAnswering { tab?.pressStandIn(of: entry) }
+        MainActor.assumeIsolated {
+            TimelineMessageElement.afterAnswering { tab?.pressStandIn(of: entry) }
+        }
         return tab != nil
     }
 
@@ -1174,7 +1143,7 @@ nonisolated final class FilesItemElement: NSAccessibilityElement {
         let tab = tab
         let entry = entry
         let offered: [(action: FilesMenuAction, name: String)] = MainActor.assumeIsolated {
-            tab.map { tab in tab.menuActions(for: entry).map { ($0, $0.name) } } ?? []
+            tab.map { tab in tab.availableMenuActions(for: entry).map { ($0, $0.name) } } ?? []
         }
         return offered.map { offer in
             NSAccessibilityCustomAction(name: offer.name) { [weak self] in

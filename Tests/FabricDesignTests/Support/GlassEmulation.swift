@@ -51,7 +51,7 @@ enum GlassEmulation {
         // Hiding a view resigns the first responder inside it (a focused message box sits on glass), so the backdrop
         // pass keeps the responder and gives it back once the glass shows again.
         let window = ViewTreeIsland.window(of: contentView)
-        let responder = window?.firstResponder
+        let focus = RenderFocus(window?.firstResponder)
         // Glass never samples its own content on screen, but offscreen a hidden glass view's content still draws (the
         // message box's tools and edge showed through its blur; a split item's full-height sidebar glass, such as the
         // Settings window's pane list, left its labels and selection blurred into a halo), so the content is hidden with
@@ -90,9 +90,7 @@ enum GlassEmulation {
         for overlay in overlays {
             overlay.isHidden = false
         }
-        if let responder, window?.firstResponder !== responder {
-            window?.makeFirstResponder(responder)
-        }
+        focus?.restore(in: window)
         frameView.needsDisplay = true
         frameView.displayIfNeeded()
         let systemGlass = glassViews(in: frameView, excluding: contentView)
@@ -120,7 +118,7 @@ enum GlassEmulation {
         guard let plain = final.copy() as? NSBitmapImageRep else {
             throw .snapshot
         }
-        let critic = try overlays.isEmpty ? final : bare(frameView, hiding: overlays, responder: responder, scale: scale)
+        let critic = try overlays.isEmpty ? final : bare(frameView, hiding: overlays, focus: focus, scale: scale)
         guard let backdrop = backdropRep.cgImage, let context = NSGraphicsContext(bitmapImageRep: critic) else {
             return RenderPasses(plain: plain, critic: critic)
         }
@@ -223,7 +221,7 @@ enum GlassEmulation {
 
     /// The frame view drawn with `overlays` hidden, the critic pass's base when views cover glass; the first responder
     /// that hiding them resigns is given back.
-    private static func bare(_ frameView: NSView, hiding overlays: [NSView], responder: NSResponder?, scale: Int) throws(RenderFailure) -> NSBitmapImageRep {
+    private static func bare(_ frameView: NSView, hiding overlays: [NSView], focus: RenderFocus?, scale: Int) throws(RenderFailure) -> NSBitmapImageRep {
         for overlay in overlays {
             overlay.isHidden = true
         }
@@ -238,12 +236,44 @@ enum GlassEmulation {
         for overlay in overlays {
             overlay.isHidden = false
         }
-        if let responder, let window = ViewTreeIsland.window(of: frameView), window.firstResponder !== responder {
-            window.makeFirstResponder(responder)
-        }
+        focus?.restore(in: ViewTreeIsland.window(of: frameView))
         frameView.needsDisplay = true
         frameView.displayIfNeeded()
         return try drawn.get()
+    }
+
+    /// Saves the native field that owns a shared editor so the hidden backdrop pass can reattach it.
+    @MainActor
+    private struct RenderFocus {
+        /// The original control, or the responder itself when it has no field editor.
+        let owner: NSResponder
+        /// The selection a shared field editor held before AppKit detached it.
+        let selection: NSRange?
+
+        /// Records the field and its selection while its native editor still belongs to it.
+        init?(_ responder: NSResponder?) {
+            guard let responder else { return nil }
+            if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSTextField {
+                owner = field
+                selection = editor.selectedRange()
+            } else {
+                owner = responder
+                selection = nil
+            }
+        }
+
+        /// Returns focus to the control so AppKit can attach a valid field editor again.
+        func restore(in window: NSWindow?) {
+            guard let window else { return }
+            if let field = owner as? NSTextField, let selection {
+                if let editor = field.currentEditor(), window.firstResponder === editor { return }
+                if window.makeFirstResponder(field) {
+                    field.currentEditor()?.selectedRange = selection
+                }
+            } else if window.firstResponder !== owner {
+                window.makeFirstResponder(owner)
+            }
+        }
     }
 
     /// The glyph and words of a glass bezel button: the whole button, or, when its appearance differs from the window's,

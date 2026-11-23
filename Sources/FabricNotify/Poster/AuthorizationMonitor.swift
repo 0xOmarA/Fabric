@@ -48,6 +48,12 @@ package actor AuthorizationMonitor {
     private var request = RequestState.notRequested
     /// Whether a request waits to be performed.
     private var due = RequestDue.none
+    /// Whether the system permission question is waiting for an answer.
+    private var isRequesting = false
+    /// First-run callers waiting for the answer to the one system question.
+    private var onboardingWaiters: [Int: TrackedStream<AuthorizationRequestOutcome>.Continuation] = [:]
+    /// Keys for waiting callers, so a closing account cancels only its own wait.
+    private var nextOnboardingWaiter = 0
 
     /// A monitor over `presenter` for `role`, judging presence with `presence`, timing reads on `time`'s awake
     /// clock and publishing to `sink`.
@@ -84,6 +90,31 @@ package actor AuthorizationMonitor {
         await read(.onboarding)
     }
 
+    /// Requests permission through the existing monitor and waits until the system question is answered.
+    package func answerOnboarding() async -> AuthorizationRequestOutcome {
+        let value = await read(.safetyPass)
+        switch last?.value ?? value {
+        case .authorized: return .granted
+        case .alertsOff, .denied: return .notGranted
+        case .notDetermined: break
+        }
+        guard role == .interface else {
+            return .failed
+        }
+        guard !Task.isCancelled else {
+            return .abandoned
+        }
+        let id = nextOnboardingWaiter
+        nextOnboardingWaiter += 1
+        let answer = TrackedStream<AuthorizationRequestOutcome>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        onboardingWaiters[id] = answer.continuation
+        considerRequest(after: .onboarding, read: .notDetermined)
+        var iterator = answer.stream.makeAsyncIterator()
+        let outcome = await iterator.next() ?? .abandoned
+        onboardingWaiters[id] = nil
+        return outcome
+    }
+
     /// Performs due requests until the calling task is cancelled.
     package func run() async {
         for await _ in requests {
@@ -97,11 +128,19 @@ package actor AuthorizationMonitor {
     /// Performs the due request, if one is due, and reads the permission it left; `run()` calls it for every
     /// marking, and a caller that drives the monitor step by step calls it directly.
     package func performDueRequest() async {
-        guard case .due = due else {
+        guard case .due = due, !isRequesting else {
             return
         }
         due = .none
-        await performRequest()
+        isRequesting = true
+        let outcome = await performRequest()
+        isRequesting = false
+        let waiters = onboardingWaiters
+        onboardingWaiters.removeAll()
+        for waiter in waiters.values {
+            waiter.yield(outcome)
+            waiter.finish()
+        }
     }
 
     /// How many requests this instance has made (diagnostics and tests).
@@ -113,7 +152,7 @@ package actor AuthorizationMonitor {
     }
 
     /// Performs one request and reads the result.
-    private func performRequest() async {
+    private func performRequest() async -> AuthorizationRequestOutcome {
         request = .requested(requestCount + 1)
         let outcome = await presenter.requestAuthorization()
         switch outcome {
@@ -122,9 +161,10 @@ package actor AuthorizationMonitor {
         case .abandoned:
             // The process stops (the request's task was cancelled): nothing was answered and nothing more is read.
             Log.notifications.notice("notification permission request abandoned unanswered")
-            return
+            return outcome
         }
         await record(await presenter.authorization())
+        return outcome
     }
 
     /// Stores a reading and publishes it when it changed.
@@ -138,7 +178,7 @@ package actor AuthorizationMonitor {
 
     /// Marks a request due when the permission is `notDetermined` and the role's rule allows one now.
     private func considerRequest(after trigger: AuthorizationTrigger, read value: PresenterAuthorization) {
-        guard case .notDetermined = value else {
+        guard case .notDetermined = value, !isRequesting else {
             return
         }
         switch (role, trigger, request) {

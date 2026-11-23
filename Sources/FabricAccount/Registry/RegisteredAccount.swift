@@ -24,6 +24,14 @@ package struct RegisteredAccount: Sendable, Equatable {
     package let replaces: RowReplacement
     /// How the account signed in on this Mac (DESIGN 3.24.2).
     package let signIn: SignInMethod
+
+    /// Whether this sign-in belongs in the account list, including when the same device needs reauthentication.
+    package var isSignedIn: Bool {
+        switch stage {
+        case .active, .softLoggedOut: true
+        case .creating, .retired, .loggingOut, .unknown: false
+        }
+    }
 }
 
 /// `account.stage_seq`: +1 per transition; every transition names the value it expects (EI 1.8).

@@ -11,6 +11,20 @@ internal import FabricStrings
 /// let members = DetailsMembersContent(addPeople: true, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: joined)])
 /// ```
 nonisolated package struct DetailsMembersContent: Sendable, Hashable {
+    /// Feedback for the member list's first or most recent read.
+    nonisolated package enum Feedback: Sendable, Hashable {
+        /// The read supplied rows or confirmed an empty list.
+        case none
+        /// The first read is pending and its skeleton delay elapsed.
+        case loading
+        /// The read failed. A transient store failure permits retry.
+        case failed(canRetry: Bool)
+        /// The current Find members query has completed with no matches.
+        case noMatches
+    }
+
+    /// The inline feedback that accompanies the list.
+    package let feedback: Feedback
     /// Whether the Add People row shows (the user's power reaches the room's `invite` level).
     package let addPeople: Bool
     /// Whether the member list is partial: "Loading all members…" sits under Add People.
@@ -32,8 +46,9 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
     /// join the Invited group, whose header counts them with its members.
     package init(
         addPeople: Bool, partial: Bool, groups: [DetailsMemberGroup], more: Bool = false, pendingInvites: [DetailsPendingInvite] = [],
-        filtered: Bool = false
+        filtered: Bool = false, feedback: Feedback = .none
     ) {
+        self.feedback = feedback
         self.pendingInvites = pendingInvites
         self.filtered = filtered
         self.addPeople = addPeople
@@ -194,6 +209,20 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
     package let status: String?
     /// The role words trailing ("Admin"), if any.
     package let role: String?
+    /// The person's reason and its formatted time for a request to join.
+    package let request: Request?
+
+    /// The visible and spoken details of a current join request.
+    nonisolated package struct Request: Sendable, Hashable {
+        /// The request note as the person wrote it.
+        package let reason: String?
+        /// The time formatted like the conversation list.
+        package let time: String?
+
+        /// Uses the one visible line the row can display.
+        package var line: String { [reason, time].compactMap { $0 }.joined(separator: " · ") }
+    }
+
     /// The answers the user may give a person asking to join (Approve, Decline); none for anyone else.
     package let answers: DetailsRequestAnswers
 
@@ -201,8 +230,9 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
     package init(
         id: UserId, name: String, avatar: AvatarContent, photo: MxcUri? = nil, isYou: Bool = false, isVerified: Bool = false,
         presence: DetailsPresence? = nil, status: String? = nil, role: String? = nil, answers: DetailsRequestAnswers = .none,
-        unverifiedDevices: [String] = []
+        unverifiedDevices: [String] = [], request: Request? = nil
     ) {
+        self.request = request
         self.answers = answers
         self.unverifiedDevices = unverifiedDevices
         self.id = id
@@ -283,6 +313,8 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
     package let status: String?
     /// The Local Time line, nil where the line is absent.
     package let localTime: ProfileLocalTime?
+    /// The profile lookup could not reach the person's server.
+    package let serverUnavailable: Bool
     /// The buttons row's buttons, in order; empty on the user's own page.
     package let buttons: [ProfileButton]
     /// The cards under the buttons, top to bottom.
@@ -291,7 +323,7 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
     /// A profile of these parts.
     package init(
         context: ProfileContext?, photo: AvatarContent, name: String, userID: String, isVerified: Bool, presence: DetailsPresence?, status: String?,
-        localTime: ProfileLocalTime?, buttons: [ProfileButton], cards: [DetailsCard]
+        localTime: ProfileLocalTime?, buttons: [ProfileButton], cards: [DetailsCard], serverUnavailable: Bool = false
     ) {
         self.context = context
         self.photo = photo
@@ -301,12 +333,34 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
         self.presence = presence
         self.status = status
         self.localTime = localTime
+        self.serverUnavailable = serverUnavailable
         self.buttons = buttons
         self.cards = cards
     }
 }
 
 extension ProfileContent {
+    /// Gives a person page the Message action once it can open an existing chat.
+    package func withMessageAction() -> ProfileContent {
+        guard !buttons.contains(.message) else { return self }
+        return ProfileContent(
+            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            buttons: [.message] + buttons, cards: cards, serverUnavailable: serverUnavailable)
+    }
+
+    /// Updates the Shared Conversations disclosure without changing the identity or other commands.
+    package func with(sharedConversationsCount count: String?) -> ProfileContent {
+        let updated = cards.map { card in
+            DetailsCard(caption: card.caption, rows: card.rows.map { row in
+                guard case .disclosure(let item) = row, item.command == .sharedConversations else { return row }
+                return .disclosure(DetailsDisclosureRow(symbol: item.symbol, title: item.title, value: count, subtitle: item.subtitle, command: item.command))
+            })
+        }
+        return ProfileContent(
+            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            buttons: buttons, cards: updated, serverUnavailable: serverUnavailable)
+    }
+
     /// The call split button's state, `.hidden` where the profile has none.
     package var call: CallToolbarItem {
         for button in buttons {
@@ -328,28 +382,28 @@ extension ProfileContent {
         }
         return ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: shown, cards: cards)
+            buttons: shown, cards: cards, serverUnavailable: serverUnavailable)
     }
 
     /// This profile with `name` in place of its name.
     package func with(name: String) -> ProfileContent {
         ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: buttons, cards: cards)
+            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable)
     }
 
     /// This profile with `photo` in place of its photo.
     package func with(photo: AvatarContent) -> ProfileContent {
         ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: buttons, cards: cards)
+            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable)
     }
 
     /// This profile with the presence line, status message and Local Time line given in place of its own.
     package func with(presence: DetailsPresence?, status: String?, localTime: ProfileLocalTime?) -> ProfileContent {
         ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: buttons, cards: cards)
+            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable)
     }
 }
 

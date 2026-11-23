@@ -31,11 +31,9 @@ package struct PrefsText: View {
 
     /// The text.
     package var body: some View {
-        let style = role.style
-        let font = FabricFont.font(role)
-        let extra = max(0, (style.lineHeight() ?? font.ascender - font.descender + font.leading) - (font.ascender - font.descender + font.leading))
-        Text(text).font(Font(font)).foregroundStyle(Color(nsColor: FabricColor.color(colour, contrast: contrast))).lineSpacing(extra)
-            .fixedSize(horizontal: false, vertical: true)
+        FormReadingText(
+            text, font: FabricFont.font(role), lineHeight: role.style.lineHeight(),
+            ink: Color(nsColor: FabricColor.color(colour, contrast: contrast)))
     }
 }
 
@@ -100,13 +98,12 @@ private struct PrefsChoiceTitle: View {
     let colour: PaintRole
     /// Activates the native choice.
     let press: () -> Void
-    /// Whether this choice is available in the current row.
-    @Environment(\.isEnabled) private var isEnabled
-
-    /// The label, including its full text line's inset within the tap region.
+    /// Forwards the available native mark's action from the label.
     var body: some View {
-        PrefsText(title, role: .prefsBody, colour: colour).padding(.vertical, ChoiceRowMetrics.lineInset)
-            .contentShape(Rectangle()).onTapGesture { if isEnabled { press() } }.prefsPointer().accessibilityHidden(true)
+        ChoiceRowTitle(press: press) {
+            PrefsText(title, role: .prefsBody, colour: colour)
+        }
+        .prefsPointer()
     }
 }
 
@@ -225,35 +222,35 @@ struct PopUpButton: NSViewRepresentable {
     }
 }
 
-/// A status line (C69): one sentence in `prefsDescription` ending with a period, with at most one push button, which
-/// sits on its own line 12 pt under the sentence as Slack's Preferences buttons do (`preferences/012`'s Set Email
-/// Notifications, `045`'s Get a Forwarding Address).
+/// A Settings status with one optional action, placed by the shared form row.
 package struct PrefsStatusLine: View {
-    /// The sentence.
+    /// The current status sentence.
     let sentence: String
-    /// The button's title and action.
+    /// The button's title and action, if the status offers one.
     let button: PrefsButton?
+    /// The caller's measured placement for the action.
+    let placement: FormStatusActionPlacement
 
-    /// A status line.
-    package init(_ sentence: String, button: PrefsButton? = nil) {
+    /// Supplies the status and optional action to the form row.
+    package init(_ sentence: String, button: PrefsButton? = nil, placement: FormStatusActionPlacement = .below) {
         self.sentence = sentence
         self.button = button
+        self.placement = placement
     }
 
-    /// The gap between the sentence and the button under it.
-    package static let buttonGap: CGFloat = 12
+    /// The gap shared by stacked actions.
+    package static var buttonGap: CGFloat { FormStatusAction<Text, EmptyView>.gap }
 
-    /// The line.
+    /// Supplies the selected semantic typography and the button's existing first-click policy.
     package var body: some View {
-        VStack(alignment: .leading, spacing: Self.buttonGap) { content }
+        FormStatusAction(placement: placement, action: button.map(action)) {
+            PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+        }
     }
 
-    /// The sentence and the button.
-    @ViewBuilder private var content: some View {
-        PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-        if let button {
-            Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).firstClick(button.reach).accessibilityLabel(button.title)
-        }
+    /// Builds the same native-style action used throughout Settings.
+    private func action(_ button: PrefsButton) -> some View {
+        Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).firstClick(button.reach).accessibilityLabel(button.title)
     }
 }
 
@@ -324,23 +321,17 @@ package struct PrefsListCard<Row: View>: View {
     }
 
     /// The rows' leading inset in the card.
-    package static var rowInset: CGFloat {
-        12
-    }
+    package static var rowInset: CGFloat { SettingsListCardMetrics.rowInset }
 
     /// The remove button's target side (C69).
-    package static var removeTarget: CGFloat {
-        24
-    }
+    package static var removeTarget: CGFloat { SettingsListCardMetrics.removeTarget }
 
     /// The gap between the card and the add button (C69).
-    package static var addGap: CGFloat {
-        8
-    }
+    package static var addGap: CGFloat { SettingsListCardMetrics.addGap }
 
     /// The remove glyph (C69: `xmark` at 13 pt).
     package static var removeSymbol: SymbolUse {
-        SymbolUse(.xmark, 13)
+        SymbolUse(.xmark, SettingsListCardMetrics.removeGlyph)
     }
 
     /// The card, then the add button.
@@ -356,30 +347,10 @@ package struct PrefsListCard<Row: View>: View {
 
     /// The bordered list.
     private var card: some View {
-        VStack(spacing: 0) {
-            if rows.isEmpty {
-                PrefsEmptyWell(empty)
-            } else {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, title in
-                    HStack(spacing: 8) {
-                        row(title).frame(maxWidth: .infinity, alignment: .leading)
-                        if let removal {
-                            removeButton(for: title, removal: removal)
-                        }
-                    }
-                    .padding(.leading, Self.rowInset).padding(.trailing, removal == nil ? 12 : 6)
-                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                    if index < rows.count - 1 {
-                        Rectangle().fill(colour(.hairline)).frame(height: 1).padding(.leading, dividerInset)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: PreferencesRows.measure)
-        .background(rows.isEmpty ? Color.clear : colour(.cardBackground))
-        .clipShape(RoundedRectangle(cornerRadius: rows.isEmpty ? PrefsEmptyWell.radius : FabricMetric[.bannerRadius], style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(rows.isEmpty ? Color.clear : colour(.hairline), lineWidth: 1))
+        SettingsListCard(
+            rows: rows, dividerInset: dividerInset, radius: FabricMetric[.bannerRadius],
+            colours: (colour(.cardBackground), colour(.hairline)), placeholder: PrefsEmptyWell(empty),
+            row: row, remove: removal.map { removal in { title in removeButton(for: title, removal: removal) } })
     }
 
     /// `role` in the display options' contrast.
@@ -392,9 +363,7 @@ package struct PrefsListCard<Row: View>: View {
     private func removeButton(for title: String, removal: PrefsRowRemoval) -> some View {
         let label = removal.label(title)
         return Button { removal.action(title) } label: {
-            Image(nsImage: FabricSymbol.image(Self.removeSymbol) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(colour(.metaText))
-                .frame(width: Self.removeTarget, height: Self.removeTarget).contentShape(Rectangle())
+            SettingsListRemoveMark(image: FabricSymbol.image(Self.removeSymbol), ink: colour(.metaText))
         }
         .buttonStyle(PrefsPlainButtonStyle()).help(label).accessibilityLabel(label)
     }
@@ -478,10 +447,9 @@ package struct PrefsKeyCap: View {
 
     /// The cap.
     package var body: some View {
-        Text(key).font(Font(FabricFont.font(size: 12, weight: .regular, design: .standard)))
-            .foregroundStyle(colour(.bodyText)).padding(.horizontal, 4).padding(.vertical, 1)
-            .background(RoundedRectangle(cornerRadius: 4).fill(colour(.reactionFill)))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(colour(.hairline), lineWidth: 1))
+        FormShortcutKey(
+            key, font: FabricFont.font(size: FormShortcutKey.fontSize, weight: .regular, design: .standard),
+            colours: (colour(.bodyText), colour(.reactionFill), colour(.hairline)))
     }
 
     /// `role` in the display options' contrast.
@@ -505,21 +473,20 @@ package struct PrefsEmptyWell: View {
     }
 
     /// The well's minimum height.
-    package static let height: CGFloat = 48
+    package static let height = SettingsListCardMetrics.emptyHeight
     /// The well's corner radius.
-    package static let radius: CGFloat = 8
+    package static let radius = SettingsListCardMetrics.emptyRadius
     /// The glyph.
-    package static let symbol = SymbolUse(.infoCircle, 18)
+    package static let symbol = SymbolUse(.infoCircle, SettingsListCardMetrics.emptyMark)
 
     /// The well.
     package var body: some View {
-        HStack(spacing: 13) {
-            Image(nsImage: FabricSymbol.image(Self.symbol) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bodyText), contrast: contrast))).accessibilityHidden(true)
+        SettingsEmptyList(
+            mark: FabricSymbol.image(Self.symbol),
+            ink: Color(nsColor: FabricColor.color(.fixed(.bodyText), contrast: contrast)),
+            fill: Color(nsColor: FabricColor.color(.fixed(.prefsEmptyFill), contrast: contrast))
+        ) {
             PrefsText(sentence, role: .prefsBody, colour: .fixed(.bodyText))
         }
-        .padding(.horizontal, 18).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).fill(Color(nsColor: FabricColor.color(.fixed(.prefsEmptyFill), contrast: contrast))))
     }
 }

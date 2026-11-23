@@ -133,6 +133,13 @@ nonisolated package struct RoomActions: Sendable {
         _ = try await commands.submit(try RoomCommands.command(SetMarkedUnreadCommand(room: room, flag: .yes), lane: .independent))
     }
 
+    /// Mark Unread from Here: sets the room's `m.marked_unread` flag with `event` as the message it is unread from
+    /// (`sync.setMarkedUnread`), on an independent lane like the room-level flag. Only the account's own room account data
+    /// changes: no receipt and no `m.fully_read` moves, so nothing another person sees changes.
+    package func markUnread(_ room: RoomId, from event: EventId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(SetMarkedUnreadCommand(room: room, flag: .yes, from: event), lane: .independent))
+    }
+
     /// Pin: tags the room `m.favourite` at `order`, first removing `m.lowpriority` (a no-op where the room has none),
     /// so a Low Priority room leaves Low Priority and Unpin later returns it to the main list.
     package func pin(_ room: RoomId, order: TagOrder) async throws(CommandSubmitFailure) {
@@ -150,23 +157,13 @@ nonisolated package struct RoomActions: Sendable {
         try await edit(room, [.remove(.favourite), .add(.lowPriority, nil)])
     }
 
-    /// A Tags › item: tags the room with the user tag `tag` (`u.` names, `room_tagging.md`), with no order.
-    func addTag(_ room: RoomId, _ tag: TagName) async throws(CommandSubmitFailure) {
-        try await edit(room, [.add(tag, nil)])
-    }
-
-    /// A Tags › item: removes the user tag `tag`.
-    func removeTag(_ room: RoomId, _ tag: TagName) async throws(CommandSubmitFailure) {
-        try await edit(room, [.remove(tag)])
-    }
-
     /// Remove from Low Priority: removes `m.lowpriority`.
     package func removeFromLowPriority(_ room: RoomId) async throws(CommandSubmitFailure) {
         try await edit(room, [.remove(.lowPriority)])
     }
 
-    /// A drag between the sidebar's sections (DESIGN.md 3.4.7): `patches` of `room`'s tags in order, each on the tag
-    /// document's lane, as the menu's tag edits are.
+    /// A drag between the sidebar's sections (DESIGN.md 3.4.7) or a Tags › press: `patches` of `room`'s tags in order,
+    /// each on the tag document's lane.
     package func editTags(_ room: RoomId, _ patches: [TagPatch]) async throws(CommandSubmitFailure) {
         try await edit(room, patches)
     }

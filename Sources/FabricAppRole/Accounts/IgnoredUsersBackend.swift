@@ -1,7 +1,9 @@
 package import FabricCore
 package import FabricPresentation
+package import FabricRuntime
 package import FabricStore
 internal import FabricSync
+internal import FabricUI
 package import FabricWork
 internal import os
 
@@ -32,16 +34,60 @@ nonisolated package struct IgnoredUsersBackend: Sendable {
     /// The account's command submitter.
     private let commands: any CommandSubmitter
 
-    /// The backend of `ownUser`'s account over its `readers` and `commands`.
-    package init(ownUser: UserId, readers: ReaderPool, commands: any CommandSubmitter) {
+    /// Follows a confirmed invitation block through the server's response.
+    private let follower: IntentFollower
+    /// The local inbox, when its receipts can still be read.
+    private let inbox: InboxWriter?
+    /// Removes a failed edit from the document's serial lane before it can be retried.
+    private let dismissal: FailedIntentDismissal
+    /// The invitation owns an error from a block it is following.
+    private let followed: FollowedEdits
+
+    /// The backend of `ownUser`'s account and the command paths it follows.
+    package init(
+        ownUser: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, owner: OwnerAccess,
+        inbox: InboxWriter?, followed: FollowedEdits
+    ) {
         self.ownUser = ownUser
         self.readers = readers
         self.commands = commands
+        self.inbox = inbox
+        self.followed = followed
+        follower = IntentFollower(readers: readers, feed: feed)
+        dismissal = FailedIntentDismissal(owner: owner)
     }
 
     /// Records that the account ignores `user`, as an account of `capabilities`.
     package func ignore(_ user: UserId, capabilities: AccountCapabilities) async -> IgnoreOutcome {
         await record(.add(user), for: user, capabilities: capabilities)
+    }
+
+    /// Waits until the server confirms the block. A queued edit alone cannot authorize declining an invitation.
+    func ignoreAndWait(_ user: UserId, capabilities: AccountCapabilities) async -> CommandEnd {
+        guard user != ownUser, capabilities.availability(of: .ignoreUser) == .offered else { return .withdrawn }
+        let command: Command
+        do {
+            command = try Self.command(for: .add(user))
+        } catch {
+            return .failed(.storage)
+        }
+        let intent = IntentID(command.id)
+        followed.follow(intent)
+        do {
+            _ = try await commands.submit(command)
+        } catch {
+            followed.release(intent)
+            Log.ui.error("an inviter's block could not be recorded: \(cases: error)")
+            return .failed(.storage)
+        }
+        let kind = InboxCommandKind(EditSharedDocumentCommand.kind.rawValue)
+        let outcome = await follower.end(of: intent, shownBy: DocumentEditSettled(intent: intent),
+                                         submittedIn: inbox.map { (command.id, kind, $0) })
+        if case .failed = outcome {
+            await dismissal.dismiss(intent)
+        }
+        followed.release(intent, mayHaveRefused: outcome == .stoppedWaiting)
+        return outcome
     }
 
     /// Records that the account no longer ignores `user`, as an account of `capabilities`.
@@ -68,13 +114,18 @@ nonisolated package struct IgnoredUsersBackend: Sendable {
             return .needsFullAccount
         }
         do {
-            let keyed = try KeyedDocumentEdit(.ignoredUsers(patch))
-            _ = try await commands.submit(try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui))
+            _ = try await commands.submit(try Self.command(for: patch))
             return .recorded
         } catch {
             Log.ui.error("an ignore-list edit could not be recorded: \(cases: error)")
             return .failed
         }
+    }
+
+    /// The single account-data command shared by block, unblock and followed blocks.
+    private static func command(for patch: IgnorePatch) throws -> Command {
+        let keyed = try KeyedDocumentEdit(.ignoredUsers(patch))
+        return try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui)
     }
 }
 

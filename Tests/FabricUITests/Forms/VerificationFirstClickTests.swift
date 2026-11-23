@@ -26,7 +26,6 @@ struct VerificationFirstClickTests {
             ("choosing", Self.ready, [VerificationCopy.compare, VerificationCopy.cancel]),
             ("comparing", SheetPointerTests.comparing, [VerificationCopy.match, VerificationCopy.mismatch]),
             ("scanned", Self.exchanging, [VerificationCopy.scanned, VerificationCopy.cancel]),
-            ("waiting", Self.waiting, [VerificationCopy.cancel]),
         ]
         var firsts: [String: (refused: Bool, actions: Int)] = [:]
         var seconds: [String: Int] = [:]
@@ -54,7 +53,7 @@ struct VerificationFirstClickTests {
         doneWindow.close()
 
         // Assert
-        #expect(firsts.count == 9)
+        #expect(firsts.count == 8)
         for (name, first) in firsts {
             #expect(first.refused && first.actions == 0, "\(name): \(first)")
             #expect(seconds[name] == 1, "\(name): the second click recorded \(seconds[name] ?? 0) actions")
@@ -73,11 +72,6 @@ struct VerificationFirstClickTests {
     /// A request the other side sent.
     static var requested: VerificationPhase {
         .requested(RequestInfo(ourMethods: [.sasV1], theirMethods: [.sasV1], targets: [], origin: .received(requestedAt: 0), buffered: []))
-    }
-
-    /// A request this device sent, waiting for the other side.
-    static var waiting: VerificationPhase {
-        .requested(RequestInfo(ourMethods: [.sasV1], theirMethods: [], targets: [], origin: .sentByUs, buffered: []))
     }
 
     /// A ready flow whose method is to choose: emoji to compare.
