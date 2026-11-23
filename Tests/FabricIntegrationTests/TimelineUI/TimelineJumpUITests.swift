@@ -45,15 +45,20 @@ struct TimelineJumpUITests {
         await reader.harness.run { reader.harness.offset(ofEvent: first) != nil }
         await reader.showStored()
         let landed = reader.harness.offset(ofEvent: first)
-        await reader.rest()
+        let rested = await reader.rest()
         let after = reader.harness.offset(ofEvent: first)
         let height = reader.harness.clip?.bounds.height ?? 0
+        let shown = reader.harness.shownEvents
+        let window = "rested \(rested), \(shown.count) rows shown, first shown \(shown.first == first), \(String(describing: shown.first)) to \(String(describing: shown.last))"
 
         // Assert
         #expect(whileFetching == .loading)
         #expect(visibleWhileFetching)
         #expect(landed.map { $0 >= 0 && $0 < height } == true)
-        #expect(after.flatMap { after in landed.map { abs(after - $0) <= 1 } } == true, "landed at \(String(describing: landed)), then at \(String(describing: after))")
+        #expect(rested, "\(window)")
+        #expect(
+            after.flatMap { after in landed.map { abs(after - $0) <= 1 } } == true,
+            "landed at \(String(describing: landed)), then at \(String(describing: after)); \(window)")
         #expect(reader.harness.timeline.jumpStatus.status == .hidden)
     }
 

@@ -361,7 +361,9 @@ final class GapReader {
 
     /// Runs frames until nothing is under way: no history request of the view or the model loads, no report is held, the
     /// rows query has nothing to read and no frame is wanted. A held report is let go once the frame after its pages ran.
-    func rest() async {
+    /// Answers whether it got there within its 200 rounds.
+    @discardableResult
+    func rest() async -> Bool {
         for _ in 0..<200 {
             await harness.run { reports.held > 0 || atRest }
             await showStored()
@@ -370,9 +372,10 @@ final class GapReader {
                 continue
             }
             if atRest, reports.held == 0 {
-                return
+                return true
             }
         }
+        return false
     }
 
     /// Runs frames until the window shows what the store holds now: the model applied a read at the version of the newest

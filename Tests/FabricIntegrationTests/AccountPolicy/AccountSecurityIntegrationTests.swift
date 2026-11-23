@@ -106,7 +106,8 @@ struct AccountSecurityIntegrationTests {
     }
 
     /// "Show when I'm online" turned off from Settings: once the owner's `sync.presence` is acknowledged, another device
-    /// of the user reads `offline` from the server, and a setting built afterwards reads the stored choice as hidden.
+    /// of the user reads `offline` from the server, and a setting built afterwards reads the stored choice as hidden. Each
+    /// wait is registered, so a stall names the one it stopped at (it stopped once at load 200 with none registered).
     @Test func presenceTurnedOffFromSettingsIsPublishedAsOffline() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
@@ -117,14 +118,20 @@ struct AccountSecurityIntegrationTests {
             // Act
             let recorded = await presence.setShowOnline(false)
             let readers = surface.readers
-            let acknowledged = await CommitWait.until(feed: surface.feed) { () async -> Bool? in
-                await Self.acknowledged(in: readers) ? true : nil
+            let acknowledged = await PendingWaits.shared.awaiting("the owner's sync.presence acknowledged") {
+                await CommitWait.until(feed: surface.feed) { () async -> Bool? in
+                    await Self.acknowledged(in: readers) ? true : nil
+                }
             }
-            let served = try await otherDevice.presence(of: scenario.user.userID)
+            let served = try await PendingWaits.shared.awaiting("the other device's presence read") { () async throws in
+                try await otherDevice.presence(of: scenario.user.userID)
+            }
             let reread = PresenceSetting(readers: surface.readers, feed: surface.feed, commands: surface.commands)
             reread.startFollowing()
-            let shown = await CommitWait.until(feed: surface.feed) { @MainActor () async -> OnlineVisibility? in
-                reread.showOnline == .notRead ? nil : reread.showOnline
+            let shown = await PendingWaits.shared.awaiting("the reread setting to read the stored choice") {
+                await CommitWait.until(feed: surface.feed) { @MainActor () async -> OnlineVisibility? in
+                    reread.showOnline == .notRead ? nil : reread.showOnline
+                }
             }
 
             // Assert
