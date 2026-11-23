@@ -57,13 +57,19 @@ def row_words(app: kit.App, node: Dict[str, Any]) -> str:
 
 
 def row_look(app: kit.App, node: Dict[str, Any]) -> Dict[str, bool]:
-    """What a message row draws, from its views: a fill (its own layer's background), the accent bar (a visible view at
-    most 3 pt wide with a background) and the ring (a visible view with a border)."""
+    """What a message row draws, from the views of the table row around the message's element (the drawn read's `row`;
+    the element's own views never hold the row's look, which is why this row failed while the window drew it, 11-23): a
+    fill (the row view's layer background), the accent bar (a visible view at most 3 pt wide with a background) and the
+    ring (a visible view with a border)."""
     drawn = app.drawn(f"path={node['path']}", "a message row")
-    views = [v for v in drawn.get("views", []) if not v.get("hidden") and v.get("frame")]
+    look = drawn.get("row")
+    if not isinstance(look, dict):
+        raise Fail("the drawn read answers no table row around the message's element: the app predates the row's look "
+                   "in that read, so this row cannot tell what the row draws")
+    views = [v for v in look.get("views", []) if not v.get("hidden") and v.get("frame")]
     bar = any(v["frame"][2] <= 3 and v["frame"][3] >= 10 and painted(v.get("background")) for v in views)
     ring = any((v.get("borderWidth") or 0) >= 1.5 and painted(v.get("border")) for v in views)
-    return {"fill": painted(drawn.get("background")), "bar": bar, "ring": ring}
+    return {"fill": painted(look.get("background")), "bar": bar, "ring": ring}
 
 
 def painted(colour: Any) -> bool:
