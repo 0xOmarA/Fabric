@@ -2,7 +2,6 @@ internal import FabricCore
 package import FabricMedia
 package import FabricTextLayout
 package import FabricPresentation
-package import FabricSearch
 package import FabricUI
 package import Foundation
 internal import Synchronization
@@ -91,8 +90,6 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// Settings › Messages & Media › Link previews (ES 1.5.8): shown by default, and in encrypted conversations only when
     /// the person turns that on; one choice for every account, kept beside the text size.
     var linkPreviewSettings: LinkPreviewSettings { get set }
-    /// The engine selected for the next launch.
-    var searchEngine: SearchEngineChoice { get set }
     /// The keys of the link previews the person hid (`HiddenLinkPreviews`), oldest first: digests, never a URL.
     var hiddenLinkPreviewKeys: [String] { get set }
     /// What each account's server showed of URL previews (`LinkPreviewServerSupport`), by account key.
@@ -211,12 +208,6 @@ package final class DefaultsWindowPreferences: WindowPreferences {
         set {
             defaults.set(newValue.shown == .on, forKey: Self.linkPreviewsKey)
         }
-    }
-
-    /// The search engine selected in Advanced.
-    package var searchEngine: SearchEngineChoice {
-        get { SearchEngineChoice.preference(in: defaults) }
-        set { newValue.savePreference(in: defaults) }
     }
 
     /// The hidden link previews' digests.
@@ -352,8 +343,6 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var pinnedCamera: String?
     /// The link preview settings.
     package var linkPreviewSettings = LinkPreviewSettings.standard
-    /// The engine selected for the next launch.
-    package var searchEngine = SearchEngineChoice.shipped
     /// The hidden link previews' digests.
     package var hiddenLinkPreviewKeys: [String] = []
     /// What each account's server showed of previews.
