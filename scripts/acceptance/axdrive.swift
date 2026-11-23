@@ -1086,7 +1086,22 @@ case "press", "action", "set", "set-date", "focus", "insert", "select":
             table = attribute(current, kAXParentAttribute).map { $0 as! AXUIElement }
         }
         guard let row, let table else { fail(3, "the match is in no table row") }
-        report(AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray), "select")
+        let result = AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray)
+        // What the table holds now: the chosen row's place among its rows and the places of the rows it reads as
+        // selected. AppKit's answer says nothing about the outcome: kAXErrorFailure comes for a selection it made, and
+        // success for one the table refused (test_driver_press.py). So the select passes only when the table holds the
+        // row; before, any answer passed and a refused selection read as done.
+        let rows = (attribute(table, kAXRowsAttribute) as? [AXUIElement]) ?? []
+        let selectedRows = (attribute(table, kAXSelectedRowsAttribute) as? [AXUIElement]) ?? []
+        let chosen = rows.firstIndex { CFEqual($0, row) }.map(String.init) ?? "none"
+        let held = selectedRows.map { one in rows.firstIndex { CFEqual($0, one) }.map(String.init) ?? "?" }
+        let state = "AXError \(result.rawValue); the row is place \(chosen) of \(rows.count); the table holds places "
+            + (held.isEmpty ? "none" : held.joined(separator: ", "))
+        guard [.success, .failure].contains(result), selectedRows.contains(where: { CFEqual($0, row) }) else {
+            fail(4, "select did not take: \(state)")
+        }
+        print("select: ok; \(state)")
+        exit(0)
     }
 case "click", "right-click", "drag", "hover":
     // A real click: mouse-down and mouse-up posted to the app's own process (CGEventPostToPid), never to the session, at
