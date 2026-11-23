@@ -89,6 +89,8 @@ package final class AccountCalls {
     private let picker: any ScreenSharePicking
     /// The account's reader pool.
     private let readers: ReaderPool
+    /// The account's lease, whose history sync waits out an active call.
+    private let owner: OwnerAccess
     /// The process's continuous clock, on which a quit or a sign-out waits for its hang-ups.
     package let clock: OpenedClock
     /// Where call phase changes are reported.
@@ -139,6 +141,7 @@ package final class AccountCalls {
         screens = media.screens
         picker = media.picker
         readers = surface.readers
+        owner = surface.owner
         clock = OpenedClock.continuous(of: time)
         self.recording = recording
         self.networkChanges = networkChanges
@@ -599,12 +602,24 @@ package final class AccountCalls {
         if case .user(let peer) = CallFacts(snapshot, after: nil).counterpart {
             peers[room] = peer
         }
+        reportCallToHistorySync()
         let name = CallPhaseName(snapshot.phase)
         if before != name {
             recording.record(.callPhase(room: room, phase: name))
             readRoomFacts(of: [room])
         }
         changed()
+    }
+
+    /// Tells the account's history sync whether a call is active, so it starts no page during one.
+    private func reportCallToHistorySync() {
+        let active = live.values.contains { snapshot in
+            if case .active = snapshot.phase.activity { true } else { false }
+        }
+        let owner = owner
+        tasks.spawn {
+            await owner.runtime()?.historySync.setCallActive(active)
+        }
     }
 
     /// Reads every followed room's facts again at each commit of `feed`: a power change, a member joining or a name

@@ -18,6 +18,7 @@ internal import Synchronization
 /// | Resumes | It keeps nothing of its own on disk: where each room stands is its stored gaps, and a page commits whole with its gap's tokens (DC 7.4), so after a quit or a crash the next page is the one after the last committed. |
 /// | Ends | A room with no gap left is complete (`SearchedHistory.all`) and never planned again; a gap the controller made `unavailable` is never asked again. |
 /// | Fails at a bounded pace | A room whose page fails waits 30 s, doubling to an hour; after six failures in a row it waits for the next launch or a Retry. |
+/// | Calls | While a call is active in the account (`HistorySyncBoard.setCallActive`) it starts no page. |
 /// | Power and disk | Low Power Mode or a low battery pause it; on battery it runs at half pace (`HistoryFetchPace`); below `diskFloor` of free space on the account's volume it pauses. |
 /// | Progress | Its live state is on the `HistorySyncBoard`, which the Settings page reads. |
 /// | People | Once every conversation has its recent messages, it asks for the whole member list of each conversation whose list is partial (`sync.loadMembers`, most recently active first), at most `memberLoadLimit` live at once, so names and pictures of everyone are on the device. |
@@ -209,8 +210,9 @@ package final class HistoryFetch: Sendable {
         }
     }
 
-    /// Waits out the pace since the last page start; records the start.
+    /// Waits out the pace since the last page start and any active call; records the start.
     private func waitForTurn(interval: Duration) async -> Bool {
+        await parts.board.untilNoCall()
         let last = parts.board.read { $0.lastStart }
         if let last {
             let due = last + interval

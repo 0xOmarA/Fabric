@@ -582,6 +582,41 @@ struct HistoryFetchIntegrationTests {
         }
     }
 
+    /// While a call is active the sync starts no page; when it ends, the sync goes on and completes the room. Fails if
+    /// a page went out during the call, or the sync never resumed after it.
+    @Test func noPageStartsDuringACall() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            let room = try await fixture.sharedRoom(name: "Call")
+            try await fixture.bobSends(30, prefix: "c", in: room)
+            try await fixture.syncer.sync(limit: 5)
+            let board = HistorySyncBoard(readers: fixture.readers, running: true)
+            board.setCallActive(true)
+            let fetch = HistoryFetch(parts: Self.parts(fixture, board: board))
+            let done = Shared<HistoryFetchStop?>(nil)
+
+            // Act
+            let run = fixture.time.activity.root("test.fetch") {
+                let stop = await fetch.drain()
+                done.withLock { $0 = stop }
+            }
+            for _ in 0..<8 {
+                await fixture.time.activity.quiescent()
+                await fixture.net.advance(by: .milliseconds(250), step: .milliseconds(250))
+            }
+            _ = await fixture.time.activity.idle()
+            let requestsDuringCall = try await fixture.fabricRequests(startingWith: "/messages")
+            board.setCallActive(false)
+            let stop = try await Self.finish(run, done, fixture)
+            let reach = try await Self.searched([room], fixture)[room]
+
+            // Assert
+            #expect(requestsDuringCall == 0)
+            #expect(stop == .finished)
+            #expect(reach == .all(.roomStart))
+        }
+    }
+
     // MARK: - Support
 
     /// The fetch's parts over the fixture: its readers, the controller (or `paging`), a Mac on mains, a disk (unknown free
