@@ -790,7 +790,6 @@ here with their sources; where a section names a feature differently (3.24's
 | Key sharing policy | `end_to_end_encryption.md`, EI 1.18 | [S24] Privacy & Security (3.24.6) |
 | Account suspended or locked | client-server `_index.md` "Account locking", "Account suspension" | [S20], [S24] (3.24.8) |
 | Storage per account and damaged interface data | MAP §24, ES 1.8.11, ES 1.8.14 | [S24] Storage (3.24.11) |
-| Keep all encrypted history on this Mac (per account) (new in revision 3) | DC 16 | [S24] Storage (3.24.11) |
 | Camera choice and capture permissions | ES 1.6, ES 1.6.6 | [S24] Calls (3.24.10) |
 | Agent access on and off ("Let apps on this Mac use Fabric") | REQUIREMENTS 10 Agent access, owner decision 17, CR-W14-28 | [S24] Agents (3.24.13) |
 | Agent setup: copy the setup command for Claude Code, Claude Desktop and other apps | AA 3.9, owner decision 17 | [S24] Agents (3.24.13) |
@@ -18040,9 +18039,9 @@ Changes of meaning, each settled by the owner's 2026-10-28 direction or by the p
 - Appearance has no colour mode. Fabric follows the Mac's appearance, light or dark (ES 1.8.10). The owner asked for
   both modes to be designed, not for a choice between them. One Aubergine theme ships and is the default; the theme
   choice offers it and the themes the person brought in as files (2.7.6) [D41].
-- Three rows that Fabric's documents define and revision 2 never drew are now drawn: "Format as you type" and
-  "Markdown headings" (ES 1.7.7) in Advanced, and "Keep all encrypted history on this Mac" (DC 16, per account) in
-  Storage. The notification exceptions list (ES 1.8.11, "per-room rules") is drawn in Notifications.
+- Two rows that Fabric's documents define and revision 2 never drew are now drawn: "Format as you type" and
+  "Markdown headings" (ES 1.7.7) in Advanced. (Storage's "Keep all encrypted history on this Mac" was removed on
+  2026-11-23 with the eviction it governed.) The notification exceptions list (ES 1.8.11, "per-room rules") is drawn in Notifications.
 - Lists lose their + and − buttons. Each row has its own remove button and each list has one add button under it, as
   Slack's Preferences lists do (`preferences/010`). What removing and adding do, and the alerts they ask, are
   unchanged; Delete on a selected row still removes it through the same alert.
@@ -19365,19 +19364,14 @@ ES 1.6.6 has: the camera choice and the capture permissions. Audio input and out
 #### 3.24.11 Storage
 
 No Slack pattern [R]; the layout is 3.24's. Revision 2's Storage pane held space used per account and damaged data
-recovery (MAP §24, ES 1.8.11); DC 16's "Keep all encrypted history on this Mac" is drawn here because DC shows it
-"with the encrypted share of storage".
+recovery (MAP §24, ES 1.8.11), with each account's encrypted share. Fabric keeps every message on this Mac (owner
+2026-11-23): the pane says how much room it uses and offers no automatic removal.
 
 ```
   On this Mac
   ╭───────────────────────────────────────────────────────────────────────────────╮
   │ (AC) Ava Chen   @ava:example.org                                       1.2 GB │
   │      Encrypted conversations use 640 MB of it.                                 │
-  │      [ ] Keep all encrypted history on this Mac                                │
-  │          When Fabric's storage passes 4 GB, it may remove older messages of    │
-  │          conversations you haven't opened for 30 days; they load again from    │
-  │          example.org when you scroll back. Turn this on to keep every message  │
-  │          of encrypted conversations on this Mac.                               │
   ╰───────────────────────────────────────────────────────────────────────────────╯
   ─────────────────────────────────────────────────────────────────────────────────
   Damaged interface data
@@ -19393,18 +19387,13 @@ recovery (MAP §24, ES 1.8.11); DC 16's "Keep all encrypted history on this Mac"
 - On this Mac: a list card with one block per signed-in account, in the pane list's order: the 28 pt [C28 Avatar and monogram], the
   display name in `prefsLabel` and the user ID in `metaText`, and the space the account's store uses on this Mac
   trailing in `prefsBody` (tabular figures): the store's own report (`StorageReport`, its pages that hold data, the
-  figure DC 16's budget is held to), never a walk of the account's folder; under them, "Encrypted conversations use 640 MB of it." in
-  `prefsDescription`; then the checkbox "Keep all encrypted history on this Mac" (DC 16's per-account
-  `EncryptedHistoryRetention`, `keptAll` when checked, off by default) with its help text, which states DC 16's rule in
-  the account's words: "When Fabric's storage passes 4 GB, it may remove older messages of conversations you haven't
-  opened for 30 days; they load again from example.org when you scroll back. Turn this on to keep every message of
-  encrypted conversations on this Mac." Keys and undecryptable messages are never removed (DC 16), so removed messages
-  decrypt again when they load. The figures are read
+  never a walk of the account's folder), under them, "Encrypted conversations use 640 MB of it." in
+  `prefsDescription`. There is no retention choice: no message is ever removed (DC 16); a stored choice from an older
+  build is ignored. The figures are read
   when the pane opens, whenever it is chosen again and after each change, off the main thread; "Measuring…" in
   `metaText` stands in for a figure until then. An account whose store this Mac cannot open has no figure: "Fabric
   can't open this account's data on this Mac." in `prefsDescription` stands under its name. Guests have the row too (their stores hold encrypted conversations). Checks:
-  `keepAllEncryptedHistoryWritesTheRetention` (checking writes `keptAll` for that account only; eviction then skips
-  its encrypted rooms, DC 16's test); `storageFiguresComeFromTheStore`.
+  `storageFiguresComeFromTheStore`; `anUnmeasuredAccountOffersTryAgainAndAMeasuredOneOffersNoRemoval`.
 - Damaged interface data (ES 1.8.14, `StorageSettingsModel` over `FileDamagedUIStateAccess`): the section title
   "Damaged interface data", description "Fabric found its interface data damaged and started with fresh data. Your
   messages and keys are not affected, and notifications behave as you set them. The damaged file is kept here until you

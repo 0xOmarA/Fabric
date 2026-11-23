@@ -8068,8 +8068,6 @@
 /* Keyboard command for retrying the selected account's storage measurement. */
 "shortcutRemeasureStorage" = "Retry Measuring Account Storage";
 
-/* Keyboard command for the selected account's encrypted history setting. */
-"shortcutKeepEncryptedHistory" = "Toggle Keeping Encrypted History";
 
 /* Keyboard command for the existing drafts recovery action. */
 "shortcutRecoverKeptDrafts" = "Recover Drafts from Damaged File";
