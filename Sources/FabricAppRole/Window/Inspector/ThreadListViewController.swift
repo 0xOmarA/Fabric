@@ -435,7 +435,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         case .more: height = Self.moreHeight
         case .row(let item):
             let layout = services.textLayout
-            let key = timeline(of: row.id.root)
+            let key = layoutTimeline(of: row.id.root)
             let text = layout.textHeight(of: item, in: key, width: width) ?? layout.textRow(for: item, width: width).map { layout.measureNow($0, in: key) } ?? 0
             // Whole points keep the restored top of the reader's row exact.
             var measurement = TimelineRowMetrics.measure(of: item, textHeight: text, textWidth: textWidth, locale: locale)
@@ -453,9 +453,32 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         }
     }
 
-    /// The thread timeline a card's rows belong to, whose text caches the thread card shares.
-    private func timeline(of root: EventId) -> TimelineKey {
-        TimelineKey(account: services.account, room: model?.room ?? services.room(root), thread: .thread(root: root))
+    /// The loaded card rows that show a message without its typeset text (tests): none once a pass has ended.
+    package var rowsWithoutText: Int {
+        var count = 0
+        table.enumerateAvailableRowViews { view, index in
+            guard let row = view as? TimelineRowView, rows.indices.contains(index), case .message? = rows[index].item?.content else {
+                return
+            }
+            if row.textView.text == nil {
+                count += 1
+            }
+        }
+        return count
+    }
+
+    /// The room of the one bucket of the window's text caches every card's text is kept in: a name no server gives
+    /// (`.invalid` is reserved), so no conversation shares it.
+    private static let bucketRoom = try? RoomId("!threads-tab:fabric.invalid")
+
+    /// Where a card's rows are kept in the window's text caches: one bucket for every card of the tab. The caches keep
+    /// the lines of five timelines and the heights of ten; kept per thread, a tab of six or more threads pushed out the
+    /// shown conversation's lines and its own first cards' in every pass, and drew those cards without their text
+    /// (`.build/reviews/text-cache-writers-1122.md`). A row's layout key names its event, so one bucket keeps them apart.
+    /// The thread card typesets the thread it opens in its own timeline, as before.
+    private func layoutTimeline(of root: EventId) -> TimelineKey {
+        let room = model?.room ?? services.room(root)
+        return TimelineKey(account: services.account, room: Self.bucketRoom ?? room, thread: .main)
     }
 
     /// Prepares the text of the rows not yet prepared, then configures their views again.
@@ -469,7 +492,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             guard let item = row.item else {
                 continue
             }
-            let key = timeline(of: row.id.root)
+            let key = layoutTimeline(of: row.id.root)
             wanted[key, default: []] += layout.unprepared([item], in: key, width: width)
         }
         guard !wanted.isEmpty, wanted.values.contains(where: { !$0.isEmpty }) else {
@@ -478,6 +501,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         preparing.cancelAll()
         preparing.spawn { [weak self] in
             for (key, texts) in wanted where !texts.isEmpty {
+                guard !Task.isCancelled else {
+                    return
+                }
                 await layout.prepare(texts, in: key)
             }
             guard !Task.isCancelled, let self else {
@@ -562,7 +588,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         if let rowView = view as? TimelineRowView, case .row(let item) = row.part, let proposed = layoutWidth {
             let measurement = rowMeasurements[row.id]
             let width = measurement.flatMap { try? LayoutWidth(points: Double($0.textWidth)) } ?? proposed
-            let key = timeline(of: row.id.root)
+            let key = layoutTimeline(of: row.id.root)
             rowView.configure(
                 TimelineRowConfiguration(
                     item: item, prepared: services.textLayout.preparedText(of: item, in: key, width: width),

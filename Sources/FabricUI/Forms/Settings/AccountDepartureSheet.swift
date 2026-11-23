@@ -79,10 +79,33 @@ package struct AccountDepartureSheet: View {
     /// The sheet.
     package var body: some View {
         let state = model.departureSheet ?? .outcome(.signOutOfAllDevices, [], cancelRequest: false)
-        FormSheet(Self.title(of: state.action, user: model.facts.account.userId.rawValue), close: { model.perform(.closeDepartureSheet) }) {
+        FormSheet(Self.title(of: state.action, user: model.facts.account.userId.rawValue),
+                  close: { model.perform(.closeDepartureSheet) }, shortcuts: shortcutActions(state)) {
             content(state)
         } footer: {
             footer(state)
+        }
+    }
+
+    /// Commands and confirmations offered by the current departure step.
+    private func shortcutActions(_ state: DepartureSheetState) -> [SheetShortcutAction] {
+        let close = SheetShortcutAction(SearchCallFileShortcuts.closeDeparture) { model.perform(.closeDepartureSheet) }
+        switch state {
+        case .asking(let facts):
+            let command = facts.action == .signOutOfAllDevices
+                ? SearchCallFileShortcuts.confirmSignOutAll : SearchCallFileShortcuts.confirmDeactivation
+            let confirm = SheetShortcutAction(command) {
+                model.perform(.confirmDeparture(facts.action, erase: facts.offersErasure && erase))
+            }
+            return facts.action == .deactivate && facts.offersErasure
+                ? [close, confirm, SheetShortcutAction(SearchCallFileShortcuts.toggleEraseOnDeparture) { erase.toggle() }]
+                : [close, confirm]
+        case .running(_, let cancellable):
+            return cancellable ? [SheetShortcutAction(SearchCallFileShortcuts.stopDeparture) { model.perform(.cancelDeparture) }] : []
+        case .outcome(_, _, let cancelRequest):
+            return cancelRequest
+                ? [close, SheetShortcutAction(SearchCallFileShortcuts.cancelDepartureRequest) { model.perform(.cancelDepartureRequest) }]
+                : [close]
         }
     }
 
@@ -193,7 +216,7 @@ package struct GuestUpgradeSheet: View {
     package var body: some View {
         let state = model.upgradeSheet ?? .editing(problem: nil)
         let creating = state == .creating
-        FormSheet(L10n.guestUpgradeTitle(), close: { model.perform(.closeUpgradeSheet) }) {
+        FormSheet(L10n.guestUpgradeTitle(), close: { model.perform(.closeUpgradeSheet) }, shortcuts: shortcutActions(state)) {
             switch state {
             case .editing, .creating:
                 fields(state)
@@ -223,6 +246,23 @@ package struct GuestUpgradeSheet: View {
                 Button(AccountFormCopy.done) { model.perform(.closeUpgradeSheet) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
                     .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.done)
             }
+        }
+    }
+
+    /// Commands and availability from the active guest upgrade step.
+    private func shortcutActions(_ state: GuestUpgradeSheetState) -> [SheetShortcutAction] {
+        let close = SheetShortcutAction(SearchCallFileShortcuts.closeGuestUpgrade) { model.perform(.closeUpgradeSheet) }
+        switch state {
+        case .editing:
+            return [close, SheetShortcutAction(SearchCallFileShortcuts.submitGuestUpgrade, enabled: !new.isEmpty && new == verify) {
+                model.perform(.submitUpgrade(password: new))
+            }]
+        case .creating:
+            return []
+        case .notOffered:
+            return [close, SheetShortcutAction(SearchCallFileShortcuts.createAccountAfterUpgrade) { model.perform(.createNewAccount) }]
+        case .ready, .ended:
+            return [close]
         }
     }
 

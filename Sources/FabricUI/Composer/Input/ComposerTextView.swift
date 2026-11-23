@@ -76,6 +76,12 @@ package final class ComposerTextView: NSTextView {
     /// Whether the view holds its window's keyboard focus, as `becomeFirstResponder` and `resignFirstResponder` said
     /// last: the format keys act only then.
     var holdsFocus = false
+
+    /// The current keyboard assignments used by the text view.
+    package var shortcutBindings: ShortcutBindings = .shared
+
+    /// The system pasteboard for ordinary paste, or a private board in a keyboard test.
+    package var pasteboardForReading: () -> NSPasteboard = { .general }
     /// The marks' cache: computed again after a change of the text, its blocks or the view's width.
     var marksValid = false
     /// The width the cached marks were laid out at.
@@ -117,6 +123,7 @@ package final class ComposerTextView: NSTextView {
 
     /// Records the event whose commands follow, so a Return knows its chord, then lets the text system interpret it.
     override package func keyDown(with event: NSEvent) {
+        if !hasMarkedText(), ComposerShortcuts.unsupportedSnippetKey.matches(event) { return }
         interpretedEvent = event
         defer { interpretedEvent = nil }
         super.keyDown(with: event)
@@ -124,10 +131,29 @@ package final class ComposerTextView: NSTextView {
 
     /// Decides a command with `ComposerKeyRules` and carries it out.
     override package func doCommand(by selector: Selector) {
-        let modifiers = (interpretedEvent ?? NSApp.currentEvent)?.modifierFlags ?? []
-        let action = ComposerKeyRules.action(for: ComposerKey(selector, modifiers: modifiers), in: keyContext())
+        guard isEditable else {
+            super.doCommand(by: selector)
+            return
+        }
+        let event = interpretedEvent ?? NSApp.currentEvent
+        let key = ComposerKey(selector, modifiers: event?.modifierFlags ?? [])
+        if let event, !hasMarkedText(), let command = contextualShortcut(for: key), !shortcutBindings.keys(for: command).contains(where: { $0.matches(event) }) {
+            if case .returnKey(.plain) = key, keyContext().popup == .hidden {
+                insertComposerNewline()
+            } else if case .returnKey(.command) = key {
+                return
+            } else {
+                super.doCommand(by: selector)
+            }
+            return
+        }
+        performKeyAction(ComposerKeyRules.action(for: key, in: keyContext()), fallback: selector)
+    }
+
+    /// Runs a resolved composer action, or lets the text system interpret its own selector.
+    func performKeyAction(_ action: ComposerKeyAction, fallback: Selector? = nil) {
         switch action {
-        case .passToTextSystem: super.doCommand(by: selector)
+        case .passToTextSystem: if let fallback { super.doCommand(by: fallback) }
         case .commitComposition: commitComposition()
         case .send: actions?.composerShouldSend(self)
         case .insertNewline: insertComposerNewline()
@@ -139,7 +165,7 @@ package final class ComposerTextView: NSTextView {
         case .ignore: break
         case .openCodeBlock(let language): openCodeBlock(language)
         case .closeCodeBlock: closeCodeBlock()
-        case .editLastMessage: actions?.composerShouldEditLastMessage(self)
+        case .editLastMessage: editLastSentMessage()
         case .cancelReplyOrEdit: actions?.composerShouldCancelReplyOrEdit(self)
         case .returnFocus: actions?.composerShouldReturnFocus(self)
         case .moveFocus(let direction): actions?.composer(self, moveFocus: direction)
@@ -147,11 +173,17 @@ package final class ComposerTextView: NSTextView {
         }
     }
 
+    /// Uses the existing last-message action with the current composer's scope.
+    private func editLastSentMessage() {
+        guard !hasMarkedText() else { return }
+        actions?.composerShouldEditLastMessage(self)
+    }
+
     /// While a sheet or alert is up on the main window (DESIGN.md 3.29.2's "Under a sheet"), the composer under it
     /// answers no menu item: AppKit searches the main window's responder chain after the sheet's, so Format's items, Paste
     /// and the rest would otherwise act on a field the person cannot see behind the sheet.
     override package func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        guard !isUnderSheet else {
+        guard !isUnderSheet, !hasMarkedText() else {
             return false
         }
         return super.validateUserInterfaceItem(item)
@@ -159,8 +191,11 @@ package final class ComposerTextView: NSTextView {
 
     /// The menu items the composer answers, as `validateUserInterfaceItem(_:)` says, AppKit asking this first.
     override package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        guard !isUnderSheet else {
+        guard !isUnderSheet, !hasMarkedText() else {
             return false
+        }
+        if let action = menuItem.action, let answer = validatePaste(action) {
+            return answer
         }
         if let answer = validateBlockMenuItem(menuItem) {
             return answer
@@ -275,11 +310,11 @@ package final class ComposerTextView: NSTextView {
         actions?.composerDidCommitChange(self)
     }
 
-    /// The state the key rules read.
-    func keyContext() -> ComposerKeyContext {
+    /// The state the key rules read, with an explicit Return behavior for a named action.
+    func keyContext(returnSetting setting: ReturnKeySetting? = nil) -> ComposerKeyContext {
         ComposerKeyContext(
             composition: hasMarkedText() ? .composing : .committed, content: string.isEmpty ? .empty : .hasText,
-            popup: actions?.popupVisibility ?? .hidden, returnSetting: returnSetting, caretLine: caretLine(),
+            popup: actions?.popupVisibility ?? .hidden, returnSetting: setting ?? returnSetting, caretLine: caretLine(),
             reply: actions?.replyState ?? .none, place: caretPlace())
     }
 

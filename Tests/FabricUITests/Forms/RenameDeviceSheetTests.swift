@@ -14,9 +14,8 @@ struct RenameDeviceSheetTests {
     /// Idle: the field has the focus and the name, and Save, pressed as VoiceOver presses it, sends.
     @Test func theFieldTakesTheFocusAndSaveSends() async throws {
         // Arrange
-        let application = try #require(AccessibilityElement(NSApplication.shared))
-        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
-        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
         let name = RenameSheetName("Travel Phone")
         var saved = 0
         let hosted = Self.host(name: name, busy: false, failure: nil) { saved += 1 }
@@ -42,9 +41,8 @@ struct RenameDeviceSheetTests {
     /// Busy: Save waits (disabled) and the typed name stays; a refusal is said in the sheet.
     @Test func saveWaitsWhileBusyAndTheSheetSaysARefusal() async throws {
         // Arrange
-        let application = try #require(AccessibilityElement(NSApplication.shared))
-        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
-        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
         let name = RenameSheetName("Phone")
         let failure = "Couldn't reach example.org."
         let hosted = Self.host(name: name, busy: true, failure: failure) {}

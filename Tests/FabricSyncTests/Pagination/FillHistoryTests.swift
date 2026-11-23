@@ -13,11 +13,11 @@ import Testing
 /// production composition of both roles.
 @Suite(.serialized, .scratchDirectory)
 struct FillHistoryTests {
-    /// A fill of a room's gap with a limit of 30 pages it as the interface's scroll does: one page of 250 placed right
-    /// before the batch (events 141 to 390), the gap left older than them, and the intent succeeds.
+    /// A fill of a room's gap with a limit of 30 pages it as the interface's scroll does: one page of 50 placed right
+    /// before the batch (events 41 to 90), the gap left older than them, and the intent succeeds.
     @Test func historyFillPagesTheCommandsGapUpToItsLimit() async throws {
         // Arrange
-        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "fh", head: 401))
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "fh", head: 101))
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
         let gap = try #require(try await fixture.shape().gaps.first?.id)
@@ -30,7 +30,7 @@ struct FillHistoryTests {
         // Assert
         #expect(outcome == .removed || outcome == .succeeded)
         #expect(await fixture.server.requests(.messages).count == 1)
-        #expect(after.shape.main == [.gap(ShapeGap(backward: 141, forward: nil, cause: .limitedSync))] + (141...400).map(ShapeItem.event))
+        #expect(after.shape.main == [.gap(ShapeGap(backward: 41, forward: nil, cause: .limitedSync))] + (41...100).map(ShapeItem.event))
     }
 
     /// A command naming a gap that is not its room's (another room's, or one gone since) asks for nothing and

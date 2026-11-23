@@ -136,6 +136,84 @@ struct CallWindowTests {
         #expect(requests == [.setMute(.microphone, .unmuted, facts.room)])
     }
 
+    /// The call panel forwards the new microphone chord to its visible control.
+    @Test func reassignedMicrophoneChordUsesTheCallPanelsControl() async throws {
+        // Arrange
+        let facts = CallFacts.test(.connected(.good), microphone: .muted)
+        let fixture = makeWindow(facts)
+        let bindings = ShortcutBindings()
+        let dispatcher = ShortcutDispatcher(bindings: bindings)
+        let host = CallWindowController(room: facts.room, callViewController: fixture.controller, shortcuts: dispatcher) { _ in }
+        let window = try #require(host.window)
+        let command = SearchCallFileShortcuts.toggleMicrophone
+        let old = try #require(command.defaultKeys.first)
+        let new = MenuKeyEquivalent("k", [.control, .option, .shift])
+        let oldEvent = try Self.shortcutEvent(old, in: window)
+        let newEvent = try Self.shortcutEvent(new, in: window)
+
+        // Act
+        let assigned = bindings.set([new], for: command)
+        let oldTaken = window.performKeyEquivalent(with: oldEvent)
+        let newTaken = window.performKeyEquivalent(with: newEvent)
+        let label = fixture.controller.button(for: .microphone)?.accessibilityLabel()
+        let requests = newTaken && label == "Mute" ? await fixture.actions.next(1) : []
+
+        // Assert
+        #expect(assigned == .available && !oldTaken && newTaken)
+        #expect(label == "Mute")
+        #expect(requests == [.setMute(.microphone, .unmuted, facts.room)])
+    }
+
+    /// Reassigned call controls use their real window action and each produces its own call request.
+    @Test(.serialized, arguments: [
+        SearchCallFileShortcuts.toggleCamera.id, SearchCallFileShortcuts.toggleScreenShare.id,
+        SearchCallFileShortcuts.endCall.id, SearchCallFileShortcuts.toggleCall.id,
+    ])
+    func customCallControlUsesItsWindowAction(_ id: String) async throws {
+        // Arrange
+        let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
+        let fixture = makeWindow(facts)
+        let bindings = ShortcutBindings()
+        let shortcuts = ShortcutDispatcher(bindings: bindings)
+        let host = CallWindowController(room: facts.room, callViewController: fixture.controller, shortcuts: shortcuts) { _ in }
+        let window = try #require(host.window)
+        let command = try #require(ShortcutRegistry.commands.first { $0.id == id })
+        let changed = MenuKeyEquivalent("j", [.command, .control, .option])
+        let newEvent = try Self.shortcutEvent(changed, in: window)
+        let oldEvents = try command.defaultKeys.map { try Self.shortcutEvent($0, in: window) }
+        let expected: RecordedAction = switch id {
+        case SearchCallFileShortcuts.toggleCamera.id: .setMute(.camera, .muted, facts.room)
+        case SearchCallFileShortcuts.toggleScreenShare.id: .setSharing(true, facts.room)
+        default: .hangUp(facts.room)
+        }
+
+        // Act
+        let assigned = bindings.set([changed], for: command)
+        let stale = oldEvents.contains { window.performKeyEquivalent(with: $0) }
+        let enabled = shortcuts.canPerform(id)
+        let taken = window.performKeyEquivalent(with: newEvent)
+        let requests = enabled && taken ? await fixture.actions.next(1) : []
+        bindings.set([], for: command)
+        let afterClear = window.performKeyEquivalent(with: newEvent)
+        bindings.set(command.defaultKeys, for: command)
+        let afterReset = window.performKeyEquivalent(with: newEvent)
+
+        // Assert
+        #expect(assigned == .available, "\(id)")
+        #expect(enabled, "\(id)")
+        #expect(taken && !stale, "\(id)")
+        #expect(requests == [expected], "\(id)")
+        #expect(!afterClear && !afterReset && !bindings.hasOverride(for: command), "\(id)")
+    }
+
+    /// Creates a key event inside the test's call panel.
+    private static func shortcutEvent(_ key: MenuKeyEquivalent, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: key.modifiers.mask, timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: key.key, charactersIgnoringModifiers: key.key,
+            isARepeat: false, keyCode: 0))
+    }
+
     /// A quick second press of the microphone or the camera, before the call's next snapshot reached the window (held
     /// here: the window gets no new content at all), reverses the first instead of repeating it: muted, the presses ask
     /// to unmute and then to mute again, and the control reads what the press before it asked for. The camera is the

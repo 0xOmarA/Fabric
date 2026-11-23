@@ -39,7 +39,7 @@ struct SettingsWindowTests {
                 .account(ben.key), .account(ava.key), .addAccount, .pane(.notifications), .pane(.appearance),
                 .pane(.messagesAndMedia), .pane(.calls), .pane(.privacyAndSecurity), .pane(.agents), .pane(.storage), .pane(.advanced), .pane(.accessibility),
             ])
-        #expect(rows.map(\.height) == [32, 32, 49] + Array(repeating: 32, count: 9))
+        #expect(rows.map(\.height) == [32, 32, 49] + Array(repeating: 32, count: SettingsPaneKind.allCases.count))
         #expect(rows.filter { $0.selectable == nil } == [.addAccount])
     }
 
@@ -205,10 +205,10 @@ struct SettingsWindowTests {
         let selectable = (0..<list.rows.count).filter { list.tableView(list.table, shouldSelectRow: $0) }
 
         // Assert
-        #expect(list.table.numberOfRows == 11)
+        #expect(list.table.numberOfRows == SettingsPaneKind.allCases.count + 2)
         #expect(list.rows[list.table.selectedRow] == .pane(.agents))
         #expect(selectable.map { list.rows[$0] }.contains(.addAccount) == false)
-        #expect(selectable.count == 10)
+        #expect(selectable.count == SettingsPaneKind.allCases.count + 1)
         #expect(added == 0)
     }
 }

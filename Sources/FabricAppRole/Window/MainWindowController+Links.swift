@@ -18,7 +18,7 @@ extension MainWindowController {
     /// A row's Delete: asks first with Slack's "Delete message" modal showing the message (DESIGN C68); once confirmed,
     /// the event is redacted through the account's inbox, with no reason (the question has no reason field; W14.6's
     /// Remove… asks for one).
-    func deleteEvent(_ event: EventId, in timeline: TimelineKey) {
+    func deleteEvent(_ event: EventId, in timeline: TimelineKey, recorded: @escaping () -> Void = {}) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
@@ -36,8 +36,12 @@ extension MainWindowController {
             }
             let ui = session.ui
             self?.tasks.spawn { [weak self] in
-                await PressRecording.record(.deleteMessage, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
+                let saved = await PressRecording.record(.deleteMessage, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                     try await actions.redact(event, in: timeline.room, reason: .none)
+                    return true
+                }
+                if saved == true {
+                    recorded()
                 }
             }
         }

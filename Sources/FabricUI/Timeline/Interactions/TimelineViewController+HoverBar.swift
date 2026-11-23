@@ -510,10 +510,25 @@ extension TimelineViewController {
         guard let box = sender.representedObject as? SeenByShowAll, let model else {
             return
         }
-        let event = box.event
-        let excluded = box.sender
+        showSeenBy(box.event, excluding: box.sender, count: box.count, model: model)
+    }
+
+    /// Opens the same reader sheet from a focused message.
+    func showSeenBy(_ event: EventId, excluding user: UserId?) {
+        guard let model else { return }
+        tasks.spawn { [weak self, weak model] in
+            guard let model else { return }
+            guard let readers = await model.readerOrder(of: event, excluding: user), let self, self.model === model else {
+                return
+            }
+            self.showSeenBy(event, excluding: user, count: readers.count, model: model)
+        }
+    }
+
+    /// Presents the reader sheet for the given message.
+    private func showSeenBy(_ event: EventId, excluding excluded: UserId?, count: Int?, model: TimelineModel) {
         let sheet = SeenBySheetController(
-            count: box.count, times: model.formatter, today: rowContext.today, photos: environment.people?.images ?? [:],
+            count: count, times: model.formatter, today: rowContext.today, photos: environment.people?.images ?? [:],
             source: SeenBySheetController.Source(
                 order: { await model.readerOrder(of: event, excluding: excluded) }, names: { readers in await model.named(readers) },
                 changes: { model.receiptChanges() }))

@@ -85,6 +85,8 @@ nonisolated package enum SettingsPane: Sendable, Hashable {
     case appearance
     /// Messages & Media (revision 2's `.media` and General's conversation rows).
     case messagesAndMedia
+    /// Keyboard shortcut preferences.
+    case shortcuts
     /// Accessibility: automatic playback of animated images.
     case accessibility
     /// Calls: the camera of the next call and the capture permissions.
@@ -105,6 +107,7 @@ nonisolated package enum SettingsPane: Sendable, Hashable {
         case .notifications: .pane(.notifications)
         case .appearance: .pane(.appearance)
         case .messagesAndMedia: .pane(.messagesAndMedia)
+        case .shortcuts: .pane(.shortcuts)
         case .accessibility: .pane(.accessibility)
         case .calls: .pane(.calls)
         case .privacyAndSecurity: .pane(.privacyAndSecurity)
@@ -124,7 +127,7 @@ nonisolated package enum SettingsPaneRow: Sendable, Hashable {
     case pane(SettingsPaneKind)
 }
 
-/// The nine panes of the Settings pane list, in the list's fixed order (3.24, `settingsPaneListOrderIsFixed`): Agents
+/// The panes of the Settings pane list, in the list's fixed order (3.24, `settingsPaneListOrderIsFixed`): Agents
 /// follows Privacy & Security because approving apps is a privacy decision (owner decision 17, CR-W14-28).
 nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     /// Notifications.
@@ -133,6 +136,8 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     case appearance
     /// Messages & Media.
     case messagesAndMedia
+    /// Keyboard shortcut preferences.
+    case shortcuts
     /// Calls.
     case calls
     /// Privacy & Security.
@@ -146,12 +151,18 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     /// Accessibility.
     case accessibility
 
+    /// The panes available from the Settings list, in display order.
+    package static let allCases: [Self] = [
+        .notifications, .appearance, .messagesAndMedia, .calls, .privacyAndSecurity, .agents, .storage, .advanced, .accessibility,
+    ]
+
     /// The pane this row opens, with no request selected on Agents.
     package var pane: SettingsPane {
         switch self {
         case .notifications: .notifications
         case .appearance: .appearance
         case .messagesAndMedia: .messagesAndMedia
+        case .shortcuts: .shortcuts
         case .accessibility: .accessibility
         case .calls: .calls
         case .privacyAndSecurity: .privacyAndSecurity

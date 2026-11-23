@@ -40,14 +40,13 @@ struct SwiftUIFormsAccessibilityTests {
             .account(open.account.key, tab: .accountInformation), .account(open.account.key, tab: .devices), .notifications, .appearance,
             .messagesAndMedia, .calls, .privacyAndSecurity, .agents(request: nil), .storage, .advanced,
         ]
-        let application = try #require(AccessibilityElement(NSApplication.shared))
         var findings: [String] = []
         var reached: [String: Int] = [:]
         var unbuilt: [String] = []
 
         // Act
-        let announced = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
-        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        let announced = AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
         for pane in panes {
             open.window.openSettings(pane)
             _ = await open.scene.rest()
@@ -73,7 +72,6 @@ struct SwiftUIFormsAccessibilityTests {
     /// reads as nothing to a client and is found; the same button named is not.
     @Test func theClientWalkFindsAnUnnamedSwiftUIControl() async throws {
         // Arrange
-        let application = try #require(AccessibilityElement(NSApplication.shared))
         let window = { (named: Bool) -> NSWindow in
             let image = Image(nsImage: NSImage(size: NSSize(width: 12, height: 12)))
             let button = Button {} label: { named ? AnyView(image.accessibilityLabel("Remove")) : AnyView(image) }.buttonStyle(.plain)
@@ -87,8 +85,8 @@ struct SwiftUIFormsAccessibilityTests {
         let named = window(true)
 
         // Act
-        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
-        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
         let built = (await Self.treesBuilt(in: unnamed), await Self.treesBuilt(in: named))
         let found = (Self.unread(in: unnamed), Self.unread(in: named))
         unnamed.close()
@@ -104,7 +102,6 @@ struct SwiftUIFormsAccessibilityTests {
     /// adjust (zoom): Move Left twice then Save sends a crop moved from the centred one, as two presses of ← do.
     @Test func thePhotoCanBeMovedByVoiceOverActions() async throws {
         // Arrange
-        let application = try #require(AccessibilityElement(NSApplication.shared))
         let rect = CGRect(x: 0, y: 0, width: 40, height: 20)
         let image = try #require(CIContext().createCGImage(CIImage(color: .red).cropped(to: rect), from: rect))
         let draft = ProfilePhotoDraft(file: URL(filePath: "/picked/photo.png"), image: image)
@@ -113,8 +110,8 @@ struct SwiftUIFormsAccessibilityTests {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ProfilePhotoSheet(draft: draft) { performed.append($0) })
         window.layoutIfNeeded()
-        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
-        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
         let built = await Self.treesBuilt(in: window)
         let found = Self.find(in: window) { $0.label == AccountFormCopy.photoPosition }
         let save = Self.find(in: window) { $0.role == "AXButton" && ($0.title == AccountFormCopy.save || $0.label == AccountFormCopy.save) }

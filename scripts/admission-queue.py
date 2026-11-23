@@ -1603,6 +1603,8 @@ class DevelopAudit:
             log = (folder / "check.log").read_text(errors="replace")
         except OSError:
             return self.defer_check(f"missing whole-check log for {tip} ({folder})")
+        if "retry" in active:
+            return self.finish_retry(tip, folder, log, code, active["retry"])
         if code == 0:
             if not self.q.full_check_proven(log, self.scratch):
                 return self.defer_check(f"missing full-check evidence for {tip} ({folder})")
@@ -1615,39 +1617,61 @@ class DevelopAudit:
         if not failures:
             return self.defer_check(f"whole check has no attributable assertions for {tip} ({folder})")
         tests = {suite: sorted({test["id"] for test in group}) for suite, (_, _, group) in failures.items()}
-        # Record the first failure before the retry, even if that retry is green.
+        jobs = {suite: job for suite, (job, _, _) in failures.items()}
         self.q.event("whole check retry", f"{tip} {tests} ({folder})")
-        with self.q.quiet(self.q.args.quiet_seconds or 3600) as quiet:
-            if not quiet or STOP:
-                return self.defer_check(f"whole-check quiet retry interrupted for {tip} ({folder})")
-            rc, retry_log = self.q.stage("retry", tip, folder, "--quiet-held", *tests, scratch=self.scratch)
-            self.q.verify_scratch(tip, self.scratch)
-            if self.q.quiet_command("show") != quiet:
-                return self.defer_check(f"whole-check quiet retry lost quiet for {tip} ({folder})")
-        repeats = self.jobs(retry_log)
-        repeats.pop("retry-build", None)
-        if rc not in (0, 1) or repeats.keys() != tests.keys():
-            return self.defer_check(f"missing quiet retry evidence for {tip} ({folder})")
+        self.save(active={**active, "retry": {"tests": tests, "jobs": jobs}})
+        self.running = self.q.start_stage("audit-retry", tip, folder, json.dumps(tests), scratch=self.scratch)
+
+    def retry_result(self, code, log, tests):
+        jobs = self.jobs(log)
+        jobs.pop("retry-build", None)
+        if code not in (0, 1) or jobs.keys() != tests.keys():
+            return None
         found = {}
-        for suite, job in repeats.items():
+        for suite, job in jobs.items():
             report = self.q.job_report(job, self.scratch)
-            first_job, first, _ = failures[suite]
-            expected = {test["id"] for test in first["tests"] if test["outcome"] in ("passed", "failed")}
-            executed = self.executed(report)
-            failed = {test["id"] for test in self.q.assertion_failures(report)}
-            if not expected <= executed or not report or (not report.get("passed") and not failed):
-                return self.defer_check(f"missing quiet retry report for {suite} {job} ({folder})")
+            failed = sorted({test["id"] for test in self.q.assertion_failures(report)})
+            if (not report or self.executed(report) != set(tests[suite])
+                    or report.get("passed") is not (not failed)):
+                return None
             if failed:
-                found[suite] = sorted(failed)
-            self.finding(tip, suite, tests[suite], first_job=first_job, retry_job=job, repeated=bool(failed))
-        if rc == 0 and not found:
-            self.certify(tip, log, retries=repeats)
-            return
+                found[suite] = failed
+        return (jobs, found) if bool(code) == bool(found) else None
+
+    def finish_retry(self, tip, folder, log, code, retry):
+        tests = retry["tests"]
+        try:
+            retry_log = (folder / "audit-retry.log").read_text(errors="replace")
+        except OSError:
+            return self.defer_check(f"missing shared retry log for {tip} ({folder})")
+        shared = self.retry_result(code, retry_log, tests)
+        if shared is None:
+            return self.defer_check(f"missing shared retry evidence for {tip} ({folder})")
+        shared_jobs, found = shared
+        quiet_jobs = {}
+        if found:
+            self.q.event("whole check quiet retry", f"{tip} {found} ({folder})")
+            with self.q.quiet(self.q.args.quiet_seconds or 3600) as quiet:
+                if not quiet or STOP:
+                    return self.defer_check(f"whole-check quiet retry interrupted for {tip} ({folder})")
+                rc, quiet_log = self.q.stage("audit-quiet-retry", tip, folder, json.dumps(found), scratch=self.scratch)
+                self.q.verify_scratch(tip, self.scratch)
+                if self.q.quiet_command("show") != quiet:
+                    return self.defer_check(f"whole-check quiet retry lost quiet for {tip} ({folder})")
+            result = self.retry_result(rc, quiet_log, found)
+            if result is None:
+                return self.defer_check(f"missing quiet retry evidence for {tip} ({folder})")
+            quiet_jobs, found = result
+        for suite, identities in tests.items():
+            for identity in identities:
+                self.finding(tip, suite, [identity], first_job=retry["jobs"][suite],
+                             retry_job=quiet_jobs.get(suite, shared_jobs[suite]),
+                             shared_retry_job=shared_jobs[suite], repeated=identity in found.get(suite, ()))
         if not found:
-            return self.defer_check(f"quiet retry verdict disagrees with reports for {tip} ({folder})")
-        combined = {suite: sorted(set(tests[suite]) | set(found.get(suite, ()))) for suite in tests}
-        self.save(active=None, red={"candidate": tip, "folder": folder.name, "tests": combined})
-        self.q.event("develop is red", f"{tip} {combined} ({folder})")
+            self.certify(tip, log, retries=quiet_jobs, shared_retries=shared_jobs)
+            return
+        self.save(active=None, red={"candidate": tip, "folder": folder.name, "tests": found})
+        self.q.event("develop is red", f"{tip} {found} ({folder})")
 
     @staticmethod
     def jobs(log):
@@ -1663,9 +1687,10 @@ class DevelopAudit:
             for test in tests:
                 print(json.dumps({"candidate": candidate, "suite": suite, "test": test, **evidence}), file=file)
 
-    def certify(self, candidate, log, retries=None):
+    def certify(self, candidate, log, retries=None, shared_retries=None):
         folder = self.q.state / self.data["active"]["folder"]
-        result = {"candidate": candidate, "jobs": STEP.findall(log), "quiet_retries": retries or {}}
+        result = {"candidate": candidate, "jobs": STEP.findall(log),
+                  "shared_retries": shared_retries or {}, "quiet_retries": retries or {}}
         atomically(folder / "certificate.json", json.dumps(result, sort_keys=True) + "\n")
         self.save(advance={"before": self.data["checkpoint"], "after": candidate})
         self.advance_green()

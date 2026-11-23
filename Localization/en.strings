@@ -2392,13 +2392,13 @@
 "sideCardClose" = "Close";
 
 /* Tooltip of the conversation header's title button, which opens the conversation's details. */
-"headerDetailsTooltip" = "Conversation Details ⌥⌘I";
+"headerDetailsTooltip" = "Conversation Details";
 
 /* Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu. */
 "headerAlerts" = "Notifications";
 
 /* Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation. */
-"headerFind" = "Find in Conversation ⌥⌘F";
+"headerFind" = "Find in Conversation";
 
 /* Tooltip and accessibility label of the header's ellipsis, which opens the conversation's menu. */
 "headerMore" = "More";
@@ -2882,34 +2882,34 @@
 "settingsCorrectSpellingHelp" = "When this is off, Fabric never replaces a word you typed, and your text replacements from System Settings › Keyboard aren't applied either. Misspelt words are still underlined.";
 
 /* The formatting row's Bold cell. */
-"composerFormatBold" = "Bold ⌘B";
+"composerFormatBold" = "Bold";
 
 /* The formatting row's Italic cell. */
-"composerFormatItalic" = "Italic ⌘I";
+"composerFormatItalic" = "Italic";
 
 /* The formatting row's Underline cell. */
-"composerFormatUnderline" = "Underline ⌘U";
+"composerFormatUnderline" = "Underline";
 
 /* The formatting row's Strikethrough cell. */
-"composerFormatStrikethrough" = "Strikethrough ⇧⌘X";
+"composerFormatStrikethrough" = "Strikethrough";
 
 /* The formatting row's Add Link cell. */
-"composerFormatLink" = "Add Link… ⇧⌘U";
+"composerFormatLink" = "Add Link…";
 
 /* The formatting row's Bulleted List cell. */
-"composerFormatBulleted" = "Bulleted List ⇧⌘8";
+"composerFormatBulleted" = "Bulleted List";
 
 /* The formatting row's Numbered List cell. */
-"composerFormatNumbered" = "Numbered List ⇧⌘7";
+"composerFormatNumbered" = "Numbered List";
 
 /* The formatting row's Quote cell. */
-"composerFormatQuote" = "Quote ⇧⌘9";
+"composerFormatQuote" = "Quote";
 
 /* The formatting row's Inline Code cell. */
-"composerFormatInlineCode" = "Inline Code ⇧⌘C";
+"composerFormatInlineCode" = "Inline Code";
 
 /* The formatting row's Code Block cell. */
-"composerFormatCodeBlock" = "Code Block ⌥⇧⌘C";
+"composerFormatCodeBlock" = "Code Block";
 
 /* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
 /* @args command:text */
@@ -7113,3 +7113,1006 @@
 "timelineUnreadableSenderIdentityChanged" = "Verified identity changed";
 /* Explanation when a verified sender changes identity. */
 "timelineUndecryptableSenderIdentityChanged" = "You verified this person's identity before it changed. Verify them again to read their messages.";
+
+/* The configurable command that starts, joins, or leaves the displayed conversation's call. */
+"shortcutToggleConversationCall" = "Start, Join, or Leave Call";
+
+/* The configurable command that toggles the microphone in a call. */
+"shortcutToggleMicrophone" = "Toggle Microphone";
+
+/* The configurable command that toggles the camera in a call. */
+"shortcutToggleCamera" = "Toggle Camera";
+
+/* The configurable command that toggles screen sharing in a call. */
+"shortcutToggleScreenShare" = "Toggle Screen Sharing";
+
+/* Configurable shortcut to open the focused Files tab item. */
+"shortcutOpenSelectedFile" = "Open Selected File";
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutConversationSwitcher" = "Jump to Conversation…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutBrowsePeople" = "Browse People…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutCloseRightCard" = "Close Right Panel";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAllUnreads" = "All Unreads";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutNextSection" = "Next Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPreviousSection" = "Previous Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutToggleSpaces" = "Show or Hide Spaces";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPreviousSpace" = "Previous Space";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutNextSpace" = "Next Space";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPreviousTab" = "Previous Conversation Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutNextTab" = "Next Conversation Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutMessagesTab" = "Messages Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutPinsTab" = "Pins Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutFilesTab" = "Files Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAllSidebarSections" = "Expand or Collapse All Sidebar Sections";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAccountSettings" = "Account Settings…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutAccountMenu" = "Open Account Menu";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutCreateMenu" = "Open Create Menu";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutProfileMenu" = "Open Profile Menu";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutLastHome" = "Return to Last Home View";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarFilter" = "Open Sidebar Filter";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutOpenSidebarRow" = "Open Selected Sidebar Row";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarPreviousRow" = "Previous Sidebar Row";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarNextRow" = "Next Sidebar Row";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutExpandSidebarSection" = "Expand Sidebar Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutCollapseSidebarSection" = "Collapse Sidebar Section";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarDecline" = "Decline Invitation…";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutUnreadMention" = "Scroll to Unread Mention";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts. */
+"shortcutSidebarContextMenu" = "Open Sidebar Context Menu";
+
+/* Keyboard command that opens the conversation header’s actions menu. */
+"shortcutConversationActions" = "Open Conversation Actions";
+/* Name of the Extend Selection Up composer shortcut. */
+"composerSelectUp" = "Extend Selection Up";
+/* Name of the Extend Selection Down composer shortcut. */
+"composerSelectDown" = "Extend Selection Down";
+/* Name of the Insert New Line composer shortcut. */
+"composerInsertNewLine" = "Insert New Line";
+/* Name of the Send Regardless of Return Preference composer shortcut. */
+"composerSendWithCommand" = "Send Regardless of Return Preference";
+/* Name of the Apply Markdown Formatting composer shortcut. */
+"composerApplyMarkdown" = "Apply Markdown Formatting";
+/* Name of the Indent List Item composer shortcut. */
+"composerIndentList" = "Indent List Item";
+/* Name of the Outdent List Item composer shortcut. */
+"composerOutdentList" = "Outdent List Item";
+/* Name of the Previous Suggestion composer shortcut. */
+"composerPreviousSuggestion" = "Previous Suggestion";
+/* Name of the Next Suggestion composer shortcut. */
+"composerNextSuggestion" = "Next Suggestion";
+/* Name of the Accept Suggestion composer shortcut. */
+"composerAcceptSuggestion" = "Accept Suggestion";
+/* Name of the Dismiss Suggestions composer shortcut. */
+"composerDismissSuggestions" = "Dismiss Suggestions";
+/* Keyboard shortcut settings and help. */
+"shortcutsTitle" = "Keyboard Shortcuts";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsSearch" = "Search commands or keys";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsReset" = "Reset";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsRestoreDefaults" = "Restore Defaults…";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsRestoreConfirm" = "Restore Defaults";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsRestoreTitle" = "Restore default keyboard shortcuts?";
+
+/* Keyboard shortcut settings and help. */
+/* @args count:int */
+"shortcutsRestoreMessage" = "%1$d customized commands will return to their defaults.";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsUnbound" = "Unassigned";
+
+/* Keyboard shortcut settings and help. */
+/* @args keys:text */
+"shortcutsDefault" = "Default: %1$@";
+
+/* Keyboard shortcut settings. A reassigned or cleared key with its original value. */
+/* @args keys:text */
+"shortcutsCustomizedDefault" = "Customized · Default %1$@";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsRecord" = "Press the new shortcut";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsClear" = "Clear";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsCancel" = "Cancel";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsMove" = "Move Shortcut";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsClashTitle" = "Shortcut already assigned";
+
+/* Keyboard shortcut settings and help. */
+/* @args commands:text */
+"shortcutsClashMessage" = "Currently used by %1$@. Moving it clears the other assignment.";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsReserved" = "macOS reserves this key combination.";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsModifierRequired" = "Add a modifier key for this command.";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsInvalidTitle" = "Choose another shortcut";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeWindow" = "Window";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeSidebar" = "Sidebar";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeMessage" = "Messages";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeComposer" = "Composer";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeThread" = "Thread";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeSearch" = "Search";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeCall" = "Call";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsScopeSheet" = "Sheet";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsFurther" = "Fabric commands";
+
+/* Keyboard shortcut settings and help. */
+"shortcutsUnsupported" = "Unavailable";
+
+/* Shortcut group for the in-window picture or video viewer. */
+"shortcutViewerScope" = "Media Viewer";
+
+/* Viewer command to open the current original in the system app for its file type. */
+"shortcutOpenMediaInApp" = "Open Original in Default App";
+
+/* Viewer command to play or pause video. */
+"shortcutVideoPlayPause" = "Play or Pause Video";
+
+/* Viewer command to look left, or page to the previous file when fitted. */
+"shortcutViewerMoveLeft" = "Move Left in Viewer";
+
+/* Viewer command to look right, or page to the next file when fitted. */
+"shortcutViewerMoveRight" = "Move Right in Viewer";
+
+/* Viewer command to look upward. */
+"shortcutViewerMoveUp" = "Move Up in Viewer";
+
+/* Viewer command to look downward. */
+"shortcutViewerMoveDown" = "Move Down in Viewer";
+
+/* Shortcut group for account sign-in and first-run setup. */
+"shortcutSetupScope" = "Account Setup";
+
+/* Configurable command for continue to sign-in options in account setup. */
+"shortcutSetupSubmitServer" = "Continue to Sign-in Options";
+
+/* Configurable command for use server anyway in account setup. */
+"shortcutSetupUseServerAnyway" = "Use Server Anyway";
+
+/* Configurable command for change server in account setup. */
+"shortcutSetupChangeServer" = "Change Server";
+
+/* Configurable command for sign in with password in account setup. */
+"shortcutSetupSignInWithPassword" = "Sign In with Password";
+
+/* Configurable command for continue with server sign-in in account setup. */
+"shortcutSetupContinueWithOAuth" = "Continue with Server Sign-in";
+
+/* Configurable command for sign in with the selected provider in account setup. */
+"shortcutSetupSingleSignOn" = "Sign In with the Selected Provider";
+
+/* Configurable command for sign in with another device in account setup. */
+"shortcutSetupSignInWithAnotherDevice" = "Sign In with Another Device";
+
+/* Configurable command for forgot password in account setup. */
+"shortcutSetupForgotPassword" = "Forgot Password";
+
+/* Configurable command for create account in account setup. */
+"shortcutSetupCreateAccount" = "Create Account";
+
+/* Configurable command for use a sign-in code in account setup. */
+"shortcutSetupOpenSignInCode" = "Use a Sign-in Code";
+
+/* Configurable command for submit sign-in code in account setup. */
+"shortcutSetupSubmitSignInCode" = "Submit Sign-in Code";
+
+/* Configurable command for open guest sign-in in account setup. */
+"shortcutSetupOpenGuest" = "Open Guest Sign-in";
+
+/* Configurable command for continue as guest in account setup. */
+"shortcutSetupContinueAsGuest" = "Continue as Guest";
+
+/* Configurable command for submit registration in account setup. */
+"shortcutSetupRegister" = "Submit Registration";
+
+/* Configurable command for go back in setup in account setup. */
+"shortcutSetupBack" = "Go Back in Setup";
+
+/* Configurable command for cancel setup in account setup. */
+"shortcutSetupCancel" = "Cancel Setup";
+
+/* Configurable command for retry setup in account setup. */
+"shortcutSetupTryAgain" = "Retry Setup";
+
+/* Configurable command for choose phone region in account setup. */
+"shortcutSetupChooseRegion" = "Choose Phone Region";
+
+/* Configurable command for open setup information in account setup. */
+"shortcutSetupLearnMore" = "Open Setup Information";
+
+/* Configurable command for send password reset request in account setup. */
+"shortcutSetupRequestReset" = "Send Password Reset Request";
+
+/* Configurable command for submit password reset code in account setup. */
+"shortcutSetupSubmitResetCode" = "Submit Password Reset Code";
+
+/* Configurable command for reset password in account setup. */
+"shortcutSetupResetPassword" = "Reset Password";
+
+/* Configurable command for resend setup code in account setup. */
+"shortcutSetupResend" = "Resend Setup Code";
+
+/* Configurable command for toggle sign-out on other devices in account setup. */
+"shortcutSetupToggleSignOutOthers" = "Toggle Sign-out on Other Devices";
+
+/* Configurable command for sign in after password reset in account setup. */
+"shortcutSetupSignInAfterReset" = "Sign In after Password Reset";
+
+/* Configurable command for skip setup step in account setup. */
+"shortcutSetupSkipStep" = "Skip Setup Step";
+
+/* Configurable command for verify with another device in account setup. */
+"shortcutSetupVerifyWithAnotherDevice" = "Verify with Another Device";
+
+/* Configurable command for verify with recovery key in account setup. */
+"shortcutSetupVerifyWithRecoveryKey" = "Verify with Recovery Key";
+
+/* Configurable command for copy recovery key in account setup. */
+"shortcutSetupCopyRecoveryKey" = "Copy Recovery Key";
+
+/* Configurable command for save recovery key in account setup. */
+"shortcutSetupSaveRecoveryKey" = "Save Recovery Key";
+
+/* Configurable command for confirm recovery key was saved in account setup. */
+"shortcutSetupKeyWasSaved" = "Confirm Recovery Key Was Saved";
+
+/* Configurable command for submit recovery key in account setup. */
+"shortcutSetupSubmitRecoveryKey" = "Submit Recovery Key";
+
+/* Configurable command for make recovery key in account setup. */
+"shortcutSetupMakeRecoveryKey" = "Make Recovery Key";
+
+/* Configurable command for turn on notifications in account setup. */
+"shortcutSetupTurnOnNotifications" = "Turn On Notifications";
+
+/* Configurable command for allow background delivery in account setup. */
+"shortcutSetupAllowBackgroundItem" = "Allow Background Delivery";
+
+/* Configurable command for finish setup in account setup. */
+"shortcutSetupFinish" = "Finish Setup";
+
+/* Configurable command for submit authentication step in account setup. */
+"shortcutSetupSubmitStage" = "Submit Authentication Step";
+
+/* Configurable command for toggle the focused agreement in account setup. */
+"shortcutSetupToggleAgreement" = "Toggle the Focused Agreement";
+
+/* Configurable Shortcuts command to submit the search field. */
+"shortcutSubmitSearch" = "Submit Search";
+
+/* Configurable Shortcuts command to clear the current search. */
+"shortcutClearSearch" = "Clear Search";
+
+/* Configurable Shortcuts command to dismiss the suggestions panel. */
+"shortcutDismissSuggestions" = "Dismiss Search Suggestions";
+
+/* Configurable Shortcuts command to highlight the following suggestion. */
+"shortcutNextSearchSuggestion" = "Next Search Suggestion";
+
+/* Configurable Shortcuts command to highlight the preceding suggestion. */
+"shortcutPreviousSearchSuggestion" = "Previous Search Suggestion";
+
+/* Configurable Shortcuts command to complete the selected search filter or value. */
+"shortcutCompleteSearchSuggestion" = "Complete Search Suggestion";
+
+/* Configurable Shortcuts command to commit the chosen search result. */
+"shortcutOpenSearchResult" = "Open Selected Search Result";
+
+/* Configurable Shortcuts command to close the results page. */
+"shortcutCloseSearchResults" = "Close Search Results";
+
+/* Configurable Shortcuts command for the results page's spelling action. */
+"shortcutSearchSpelling" = "Use Search Spelling Suggestion";
+
+/* Configurable Shortcuts command to retry a failed search. */
+"shortcutRetrySearch" = "Retry Search";
+
+/* Keyboard command for the 1 MB automatic download limit in Settings. */
+"shortcutMediaDownloadOneMB" = "Automatically Download up to 1 MB";
+
+/* Keyboard command for the 5 MB automatic download limit in Settings. */
+"shortcutMediaDownloadFiveMB" = "Automatically Download up to 5 MB";
+
+/* Keyboard command for the 20 MB automatic download limit in Settings. */
+"shortcutMediaDownloadTwentyMB" = "Automatically Download up to 20 MB";
+
+/* Keyboard command to restore the built-in theme in Settings. */
+"shortcutUseBuiltInTheme" = "Use Built-in Theme";
+
+/* Keyboard command to import a theme in Settings. */
+"shortcutImportTheme" = "Import Theme";
+
+/* Keyboard command to export a theme in Settings. */
+"shortcutExportTheme" = "Export Theme";
+
+/* Keyboard command to remove the chosen theme in Settings. */
+"shortcutRemoveTheme" = "Remove Chosen Theme";
+
+/* Keyboard command to copy the theme schema in Settings. */
+"shortcutCopyThemeSchema" = "Copy Theme Schema";
+
+/* Keyboard command to save the theme schema in Settings. */
+"shortcutSaveThemeSchema" = "Save Theme Schema";
+
+/* Keyboard command to open this Mac's microphone privacy settings. */
+"shortcutOpenMicrophonePrivacy" = "Open Microphone Privacy Settings";
+
+/* Keyboard command to open this Mac's camera privacy settings. */
+"shortcutOpenCameraPrivacy" = "Open Camera Privacy Settings";
+
+/* Keyboard command for changing the search engine in Advanced Settings. */
+"shortcutSwitchSearchEngine" = "Switch Message Search";
+
+/* Configurable command to hold or resume a call. */
+"shortcutToggleHoldCall" = "Hold or Resume Call";
+
+/* Configurable command to dismiss the open call keypad. */
+"shortcutCloseCallKeypad" = "Close Call Keypad";
+
+/* Configurable command to switch between the small and large call windows. */
+"shortcutResizeCallWindow" = "Change Call Window Size";
+
+/* Configurable command for telephone keypad 1 during a call. */
+"shortcutCallToneOne" = "Send Keypad 1";
+
+/* Configurable command for telephone keypad 2 during a call. */
+"shortcutCallToneTwo" = "Send Keypad 2";
+
+/* Configurable command for telephone keypad 3 during a call. */
+"shortcutCallToneThree" = "Send Keypad 3";
+
+/* Configurable command for telephone keypad 4 during a call. */
+"shortcutCallToneFour" = "Send Keypad 4";
+
+/* Configurable command for telephone keypad 5 during a call. */
+"shortcutCallToneFive" = "Send Keypad 5";
+
+/* Configurable command for telephone keypad 6 during a call. */
+"shortcutCallToneSix" = "Send Keypad 6";
+
+/* Configurable command for telephone keypad 7 during a call. */
+"shortcutCallToneSeven" = "Send Keypad 7";
+
+/* Configurable command for telephone keypad 8 during a call. */
+"shortcutCallToneEight" = "Send Keypad 8";
+
+/* Configurable command for telephone keypad 9 during a call. */
+"shortcutCallToneNine" = "Send Keypad 9";
+
+/* Configurable command for telephone keypad star during a call. */
+"shortcutCallToneStar" = "Send Keypad Star";
+
+/* Configurable command for telephone keypad 0 during a call. */
+"shortcutCallToneZero" = "Send Keypad 0";
+
+/* Configurable command for telephone keypad hash during a call. */
+"shortcutCallTonePound" = "Send Keypad Hash";
+
+/* Configurable command for the Account Information tab of Settings. */
+"shortcutAccountInformation" = "Account Information";
+
+/* Configurable command for the Devices tab of Settings. */
+"shortcutAccountDevices" = "Account Devices";
+
+/* Configurable command for the Server Settings tab of Settings. */
+"shortcutAccountServerSettings" = "Account Server Settings";
+
+/* Account Information command for change password. */
+"shortcutAccountChangePassword" = "Change Password";
+
+/* Account Information command for manage account. */
+"shortcutAccountManageAccount" = "Manage Account";
+
+/* Account Information command for sign out of account. */
+"shortcutAccountSignOut" = "Sign Out of Account";
+
+/* Account Information command for sign out of all devices. */
+"shortcutAccountSignOutAll" = "Sign Out of All Devices";
+
+/* Account Information command for deactivate account. */
+"shortcutAccountDeactivate" = "Deactivate Account";
+
+/* Account Information command for create an account from guest. */
+"shortcutAccountCreateAccount" = "Create an Account from Guest";
+
+/* Account Information command for choose profile photo. */
+"shortcutAccountChoosePhoto" = "Choose Profile Photo";
+
+/* Account Information command for remove profile photo. */
+"shortcutAccountRemovePhoto" = "Remove Profile Photo";
+
+/* Account Information command for toggle online status. */
+"shortcutAccountToggleOnline" = "Toggle Online Status";
+
+/* Account Information command for toggle time zone sharing. */
+"shortcutAccountShareTimeZone" = "Toggle Time Zone Sharing";
+
+/* Account Information command for add email address. */
+"shortcutAccountAddEmail" = "Add Email Address";
+
+/* Account Information command for add phone number. */
+"shortcutAccountAddPhone" = "Add Phone Number";
+
+/* Account Information command for retry loading contacts. */
+"shortcutAccountRetryContacts" = "Retry Loading Contacts";
+
+/* Configurable Notifications Settings command for turn all notifications back on. */
+"shortcutNotifyEnableAll" = "Turn All Notifications Back On";
+
+/* Configurable Notifications Settings command for toggle notifications on this mac. */
+"shortcutNotifyToggleDevice" = "Toggle Notifications on This Mac";
+
+/* Configurable Notifications Settings command for toggle background notification delivery. */
+"shortcutNotifyToggleBackground" = "Toggle Background Notification Delivery";
+
+/* Configurable Notifications Settings command for resolve background delivery. */
+"shortcutNotifyFixBackground" = "Resolve Background Delivery";
+
+/* Configurable Notifications Settings command for open macos notification settings. */
+"shortcutNotifyOpenSystem" = "Open macOS Notification Settings";
+
+/* Configurable Notifications Settings command for show notification previews. */
+"shortcutNotifyPrivacyFull" = "Show Notification Previews";
+
+/* Configurable Notifications Settings command for show notification senders only. */
+"shortcutNotifyPrivacySender" = "Show Notification Senders Only";
+
+/* Configurable Notifications Settings command for hide notification content. */
+"shortcutNotifyPrivacyHidden" = "Hide Notification Content";
+
+/* Configurable Notifications Settings command for notify on all group messages. */
+"shortcutNotifyAllGroupMessages" = "Notify on All Group Messages";
+
+/* Configurable Notifications Settings command for notify on group mentions and keywords. */
+"shortcutNotifyGroupMentions" = "Notify on Group Mentions and Keywords";
+
+/* Configurable Notifications Settings command for toggle direct chat notifications. */
+"shortcutNotifyToggleDirect" = "Toggle Direct Chat Notifications";
+
+/* Configurable Notifications Settings command for toggle call notifications. */
+"shortcutNotifyToggleCalls" = "Toggle Call Notifications";
+
+/* Configurable Notifications Settings command for toggle invite notifications. */
+"shortcutNotifyToggleInvites" = "Toggle Invite Notifications";
+
+/* Configurable Notifications Settings command for retry notification change. */
+"shortcutNotifyRetry" = "Retry Notification Change";
+
+/* Privacy and Security command for toggle invitations. */
+"shortcutPrivacyToggleInvitations" = "Toggle Invitations";
+
+/* Privacy and Security command for block someone. */
+"shortcutPrivacyBlockUser" = "Block Someone";
+
+/* Privacy and Security command for retry loading blocked people. */
+"shortcutPrivacyRetryBlocked" = "Retry Loading Blocked People";
+
+/* Privacy and Security command for retry privacy change. */
+"shortcutPrivacyRetryPrivacyChange" = "Retry Privacy Change";
+
+/* Privacy and Security command for retry loading encryption settings. */
+"shortcutPrivacyReadEncryption" = "Retry Loading Encryption Settings";
+
+/* Privacy and Security command for set up recovery. */
+"shortcutPrivacySetUpRecovery" = "Set Up Recovery";
+
+/* Privacy and Security command for change recovery key. */
+"shortcutPrivacyChangeRecovery" = "Change Recovery Key";
+
+/* Privacy and Security command for enter recovery key. */
+"shortcutPrivacyEnterRecovery" = "Enter Recovery Key";
+
+/* Privacy and Security command for repair key storage. */
+"shortcutPrivacyRepairRecovery" = "Repair Key Storage";
+
+/* Privacy and Security command for reset key backup. */
+"shortcutPrivacyResetBackup" = "Reset Key Backup";
+
+/* Privacy and Security command for export message keys. */
+"shortcutPrivacyExportKeys" = "Export Message Keys";
+
+/* Privacy and Security command for import message keys. */
+"shortcutPrivacyImportKeys" = "Import Message Keys";
+
+/* Privacy and Security command for toggle key backup. */
+"shortcutPrivacyToggleBackup" = "Toggle Key Backup";
+
+/* Privacy and Security command for create or finish setting up identity. */
+"shortcutPrivacyCreateIdentity" = "Create or Finish Setting Up Identity";
+
+/* Privacy and Security command for reset identity. */
+"shortcutPrivacyResetIdentity" = "Reset Identity";
+
+/* Privacy and Security command for verify this mac. */
+"shortcutPrivacyVerifyThisMac" = "Verify This Mac";
+
+/* Privacy and Security command for show kept recovery key. */
+"shortcutPrivacyShowKeptRecovery" = "Show Kept Recovery Key";
+
+/* Privacy and Security command for confirm security action. */
+"shortcutPrivacyConfirmSecurity" = "Confirm Security Action";
+
+/* Privacy and Security command for cancel security confirmation. */
+"shortcutPrivacyDeclineSecurity" = "Cancel Security Confirmation";
+
+/* Privacy and Security command for dismiss security result. */
+"shortcutPrivacyDismissSecurity" = "Dismiss Security Result";
+
+
+/* Configurable search command for remove selected recent search. */
+"shortcutRemoveRecent" = "Remove Selected Recent Search";
+
+/* Configurable search command for apply selected search filter. */
+"shortcutApplySuggestion" = "Apply Selected Search Filter";
+
+/* Configurable search command for open suggested conversation. */
+"shortcutOpenSuggestedConversation" = "Open Suggested Conversation";
+
+/* Configurable search command for open suggested profile. */
+"shortcutOpenSuggestedProfile" = "Open Suggested Profile";
+
+/* Configurable search command for open suggested message. */
+"shortcutOpenSuggestedMessage" = "Open Suggested Message";
+
+/* Configurable search command for open suggested address. */
+"shortcutOpenSuggestedAddress" = "Open Suggested Address";
+
+/* Configurable search command for open suggested matrix link. */
+"shortcutOpenSuggestedLink" = "Open Suggested Matrix Link";
+
+/* Configurable search command for message suggested person. */
+"shortcutMessageSuggestedPerson" = "Message Suggested Person";
+
+/* Configurable command to show more filters on the results page. */
+"shortcutMoreResultFilters" = "More Search Result Filters";
+
+/* Keyboard command for the agent access checkbox in Settings. */
+"shortcutToggleAgentAccess" = "Toggle Agent Access";
+
+/* Keyboard command for the retry button in Agents settings. */
+"shortcutRetryAgentAccess" = "Retry Reading Agent Access";
+
+/* Keyboard command for copying instructions for the selected setup target. */
+"shortcutCopyAgentSetup" = "Copy Agent Setup";
+
+/* Keyboard command for reviewing a selected app's existing access request. */
+"shortcutReviewAgent" = "Review Selected Access Request";
+
+/* Keyboard command for retrying the selected account's storage measurement. */
+"shortcutRemeasureStorage" = "Retry Measuring Account Storage";
+
+/* Keyboard command for the selected account's encrypted history setting. */
+"shortcutKeepEncryptedHistory" = "Toggle Keeping Encrypted History";
+
+/* Keyboard command for the existing drafts recovery action. */
+"shortcutRecoverKeptDrafts" = "Recover Drafts from Damaged File";
+
+/* Keyboard command that opens the damaged file removal confirmation. */
+"shortcutRemoveDamagedFile" = "Remove Damaged File…";
+
+/* Keyboard command for cancelling the open removal confirmation. */
+"shortcutCancelDamagedRemoval" = "Cancel Damaged File Removal";
+
+/* Keyboard command for the destructive button in the open removal confirmation. */
+"shortcutConfirmDamagedRemoval" = "Confirm Damaged File Removal";
+
+/* Keyboard command to request another page of current search results. */
+"shortcutLoadMoreSearchResults" = "Load More Search Results";
+
+/* Keyboard command to show the whole selected search result. */
+"shortcutExpandSearchResult" = "Expand Selected Search Result";
+
+/* Keyboard command to remove the selected results filter. */
+"shortcutRemoveFocusedFilter" = "Remove Focused Search Filter";
+
+/* Keyboard command to close the open search filter chooser. */
+"shortcutCloseSearchFacet" = "Close Search Filter Chooser";
+
+/* Configurable command to select the previous device in Settings. */
+"shortcutPreviousSession" = "Select Previous Device";
+
+/* Configurable command to select the next device in Settings. */
+"shortcutNextSession" = "Select Next Device";
+
+/* Configurable command to open Rename for the selected device. */
+"shortcutRenameSelectedSession" = "Rename Selected Device…";
+
+/* Configurable command to open the selected device's sign-out route. */
+"shortcutSignOutSelectedSession" = "Sign Out Selected Device…";
+
+/* Configurable command to dismiss the old session offer. */
+"shortcutSkipOldSession" = "Dismiss Old Device Offer";
+
+/* Configurable command to retry loading devices. */
+"shortcutRetrySessions" = "Retry Loading Devices";
+
+/* Configurable command to stop a waiting device sign-out. */
+"shortcutStopSessionSignOut" = "Stop Device Sign-Out";
+
+/* Configurable command to cancel an open device sign-out confirmation. */
+"shortcutCancelSessionSignOut" = "Cancel Device Sign-Out";
+
+/* Configurable command for the visible device sign-out confirmation button. */
+"shortcutConfirmSessionSignOut" = "Confirm Device Sign-Out";
+
+/* Configurable command to open the other sign-in options menu. */
+"shortcutOpenOtherSignInOptions" = "Show Other Sign-In Options";
+
+/* Keyboard shortcut settings: Submit New Password. */
+"shortcutSettingsSubmitPassword" = "Submit New Password";
+
+/* Keyboard shortcut settings: Cancel Password Change. */
+"shortcutSettingsCancelPassword" = "Cancel Password Change";
+
+/* Keyboard shortcut settings: Finish Password Change. */
+"shortcutSettingsFinishPassword" = "Finish Password Change";
+
+/* Keyboard shortcut settings: Toggle Signing Out Other Devices. */
+"shortcutSettingsSignOutOtherDevices" = "Toggle Signing Out Other Devices";
+
+/* Keyboard shortcut settings: Save Device Name. */
+"shortcutSettingsSaveDeviceName" = "Save Device Name";
+
+/* Keyboard shortcut settings: Cancel Device Rename. */
+"shortcutSettingsCancelDeviceRename" = "Cancel Device Rename";
+
+/* Keyboard shortcut settings: Close Theme Review. */
+"shortcutSettingsCloseThemeReview" = "Close Theme Review";
+
+/* Keyboard shortcut settings: Add Reviewed Theme. */
+"shortcutSettingsAddReviewedTheme" = "Add Reviewed Theme";
+
+/* Keyboard shortcut settings: Confirm Block. */
+"shortcutSettingsConfirmBlock" = "Confirm Block";
+
+/* Keyboard shortcut settings: Cancel Blocking. */
+"shortcutSettingsCancelBlock" = "Cancel Blocking";
+
+/* Keyboard shortcut settings: Continue Key Storage Repair. */
+"shortcutSettingsContinueRecoveryRepair" = "Continue Key Storage Repair";
+
+/* Keyboard shortcut settings: Cancel Key Storage Repair. */
+"shortcutSettingsCancelRecoveryRepair" = "Cancel Key Storage Repair";
+
+/* Keyboard shortcut settings: Reset Backup with Recovery Key. */
+"shortcutSettingsResetBackupWithKey" = "Reset Backup with Recovery Key";
+
+/* Keyboard shortcut settings: Reset Backup without Recovery Key. */
+"shortcutSettingsResetBackupWithoutKey" = "Reset Backup without Recovery Key";
+
+/* Keyboard shortcut settings: Cancel Backup Reset. */
+"shortcutSettingsCancelBackupReset" = "Cancel Backup Reset";
+
+/* Keyboard shortcut settings: Save Profile Photo Crop. */
+"shortcutSettingsSaveProfilePhoto" = "Save Profile Photo Crop";
+
+/* Keyboard shortcut settings: Cancel Profile Photo Crop. */
+"shortcutSettingsCancelProfilePhoto" = "Cancel Profile Photo Crop";
+
+/* Keyboard shortcut settings: Submit Contact Address. */
+"shortcutSettingsSubmitContactAddress" = "Submit Contact Address";
+
+/* Keyboard shortcut settings: Verify Contact Code. */
+"shortcutSettingsSubmitContactCode" = "Verify Contact Code";
+
+/* Keyboard shortcut settings: Finish Adding Contact. */
+"shortcutSettingsFinishContact" = "Finish Adding Contact";
+
+/* Keyboard shortcut settings: Resend Contact Confirmation. */
+"shortcutSettingsResendContactCode" = "Resend Contact Confirmation";
+
+/* Keyboard shortcut settings: Cancel Adding Contact. */
+"shortcutSettingsCancelAddContact" = "Cancel Adding Contact";
+
+/* Keyboard shortcut settings: Confirm Find Me Code. */
+"shortcutSettingsSubmitFindMeCode" = "Confirm Find Me Code";
+
+/* Keyboard shortcut settings: Cancel Find Me Confirmation. */
+"shortcutSettingsCancelFindMe" = "Cancel Find Me Confirmation";
+
+/* Keyboard shortcut settings: Use This Identity Server. */
+"shortcutSettingsUseIdentityServer" = "Use This Identity Server";
+
+/* Keyboard shortcut settings: Cancel Identity Server Change. */
+"shortcutSettingsCancelIdentityServer" = "Cancel Identity Server Change";
+
+/* Keyboard shortcut settings: Confirm Leaving Identity Server. */
+"shortcutSettingsLeaveIdentityServer" = "Confirm Leaving Identity Server";
+
+/* Keyboard shortcut settings: Keep the Current Identity Server. */
+"shortcutSettingsKeepIdentityServer" = "Keep the Current Identity Server";
+
+/* Keyboard shortcut settings: Agree to Identity Server Terms. */
+"shortcutSettingsAgreeIdentityTerms" = "Agree to Identity Server Terms";
+
+/* Keyboard shortcut settings: Decline Identity Server Terms. */
+"shortcutSettingsDeclineIdentityTerms" = "Decline Identity Server Terms";
+
+/* Keyboard shortcut settings: Close Activity History. */
+"shortcutSettingsCloseActivityHistory" = "Close Activity History";
+
+/* Keyboard shortcut settings: Load Older Activity. */
+"shortcutSettingsLoadOlderActivity" = "Load Older Activity";
+
+/* Keyboard shortcut settings: Retry Loading Activity History. */
+"shortcutSettingsRetryActivityHistory" = "Retry Loading Activity History";
+
+/* Keyboard shortcut settings: Clear Activity History. */
+"shortcutSettingsClearActivityHistory" = "Clear Activity History";
+
+/* Keyboard shortcut settings: Allow App Request. */
+"shortcutSettingsAllowAppRequest" = "Allow App Request";
+
+/* Keyboard shortcut settings: Decline App Request. */
+"shortcutSettingsDenyAppRequest" = "Decline App Request";
+
+/* Keyboard shortcut settings: Close Account Departure. */
+"shortcutSettingsCloseDeparture" = "Close Account Departure";
+
+/* Keyboard shortcut settings: Confirm Sign-Out of All Devices. */
+"shortcutSettingsConfirmSignOutAll" = "Confirm Sign-Out of All Devices";
+
+/* Keyboard shortcut settings: Confirm Account Deactivation. */
+"shortcutSettingsConfirmDeactivation" = "Confirm Account Deactivation";
+
+/* Keyboard shortcut settings: Toggle Erasing Messages on Deactivation. */
+"shortcutSettingsToggleEraseOnDeparture" = "Toggle Erasing Messages on Deactivation";
+
+/* Keyboard shortcut settings: Stop Account Departure. */
+"shortcutSettingsStopDeparture" = "Stop Account Departure";
+
+/* Keyboard shortcut settings: Cancel Account Departure Request. */
+"shortcutSettingsCancelDepartureRequest" = "Cancel Account Departure Request";
+
+/* Keyboard shortcut settings: Close Guest Upgrade. */
+"shortcutSettingsCloseGuestUpgrade" = "Close Guest Upgrade";
+
+/* Keyboard shortcut settings: Submit Guest Upgrade. */
+"shortcutSettingsSubmitGuestUpgrade" = "Submit Guest Upgrade";
+
+/* Keyboard shortcut settings: Create Account after Guest Upgrade. */
+"shortcutSettingsCreateAccountAfterUpgrade" = "Create Account after Guest Upgrade";
+/* The click part of a pointer shortcut after its modifier glyphs. */
+"shortcutPointerClick" = "Click";
+
+/* Keyboard navigation for the sidebar divider. */
+"shortcutSidebarDivider" = "Sidebar Divider";
+
+/* Keyboard navigation for the sidebar divider. */
+"shortcutNarrowSidebar" = "Narrow Sidebar";
+
+/* Keyboard navigation for the sidebar divider. */
+"shortcutWidenSidebar" = "Widen Sidebar";
+
+/* Keyboard shortcut settings: Cancel Security Form. */
+"shortcutSettingsCancelSecurityInput" = "Cancel Security Form";
+
+/* Keyboard shortcut settings: Create a Recovery Key. */
+"shortcutSettingsSetUpRecoveryKey" = "Create a Recovery Key";
+
+/* Keyboard shortcut settings: Replace the Recovery Key. */
+"shortcutSettingsChangeRecoveryKey" = "Replace the Recovery Key";
+
+/* Keyboard shortcut settings: Use the Entered Recovery Key. */
+"shortcutSettingsSubmitRecoveryKey" = "Use the Entered Recovery Key";
+
+/* Keyboard shortcut settings: Choose the Key Export Destination. */
+"shortcutSettingsChooseKeyExportFile" = "Choose the Key Export Destination";
+
+/* Keyboard shortcut settings: Choose the Key Import File. */
+"shortcutSettingsChooseKeyImportFile" = "Choose the Key Import File";
+
+/* Keyboard shortcut settings: Export Message Keys. */
+"shortcutSettingsExportMessageKeys" = "Export Message Keys";
+
+/* Keyboard shortcut settings: Import Message Keys. */
+"shortcutSettingsImportMessageKeys" = "Import Message Keys";
+
+/* Keyboard shortcut settings: Choose a Random Recovery Key. */
+"shortcutSettingsChooseRandomRecovery" = "Choose a Random Recovery Key";
+
+/* Keyboard shortcut settings: Choose a Recovery Passphrase. */
+"shortcutSettingsChooseRecoveryPassphrase" = "Choose a Recovery Passphrase";
+/* Name of the keyboard command that sends a poll. */
+"composerShortcutSendPoll" = "Send Poll";
+
+/* Name of the Move Emoji Selection Up keyboard command. */
+"composerShortcutEmojiUp" = "Move Emoji Selection Up";
+
+/* Name of the Move Emoji Selection Down keyboard command. */
+"composerShortcutEmojiDown" = "Move Emoji Selection Down";
+
+/* Name of the Move Emoji Selection Left keyboard command. */
+"composerShortcutEmojiLeft" = "Move Emoji Selection Left";
+
+/* Name of the Move Emoji Selection Right keyboard command. */
+"composerShortcutEmojiRight" = "Move Emoji Selection Right";
+
+/* Name of the Insert Selected Emoji keyboard command. */
+"composerShortcutChooseEmoji" = "Insert Selected Emoji";
+
+/* Name of the Close Emoji Picker keyboard command. */
+"composerShortcutCloseEmoji" = "Close Emoji Picker";
+
+/* Name of the Next Sticker Pack keyboard command. */
+"composerShortcutNextStickerPack" = "Next Sticker Pack";
+
+/* Name of the Previous Sticker Pack keyboard command. */
+"composerShortcutPreviousStickerPack" = "Previous Sticker Pack";
+
+/* Name of the Move Sticker Selection Up keyboard command. */
+"composerShortcutStickerUp" = "Move Sticker Selection Up";
+
+/* Name of the Move Sticker Selection Down keyboard command. */
+"composerShortcutStickerDown" = "Move Sticker Selection Down";
+
+/* Name of the Move Sticker Selection Left keyboard command. */
+"composerShortcutStickerLeft" = "Move Sticker Selection Left";
+
+/* Name of the Move Sticker Selection Right keyboard command. */
+"composerShortcutStickerRight" = "Move Sticker Selection Right";
+
+/* Name of the Send Selected Sticker keyboard command. */
+"composerShortcutChooseSticker" = "Send Selected Sticker";
+
+/* Name of the Close Sticker Picker keyboard command. */
+"composerShortcutCloseStickers" = "Close Sticker Picker";
+
+/* Name of the command that removes the focused sticker pack from the Manage Packs sheet. */
+"composerShortcutRemoveStickerPack" = "Remove Focused Sticker Pack";
+
+/* Name of the command that closes the Manage Packs sheet. */
+"composerShortcutCloseStickerPacks" = "Close Manage Packs";
+/* Keyboard shortcut command that pins or unpins the focused message. */
+"shortcutMessageTogglePin" = "Pin or Unpin Message";
+
+/* Confirmation title before marking all conversations on the selected account read. */
+"shortcutMessageMarkAllReadQuestion" = "Mark all messages as read?";
+
+/* Explains the reach of the account-wide mark as read command. */
+"shortcutMessageMarkAllReadDetail" = "This clears unread messages in every conversation on this account.";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessagePrevious" = "Previous Message";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageNext" = "Next Message";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessagePageUp" = "Previous Page of Messages";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessagePageDown" = "Next Page of Messages";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageOldest" = "Oldest Message";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageNewest" = "Newest Message";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessagePreviousDay" = "Previous Day of Messages";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageNextDay" = "Next Day of Messages";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageScroll" = "Scroll Messages";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageMore" = "Message Actions";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageFirstReaction" = "Toggle First Quick Reaction";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageSecondReaction" = "Toggle Second Quick Reaction";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageThirdReaction" = "Toggle Third Quick Reaction";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageJumpUnread" = "Jump to Unread Line";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageJumpMention" = "Jump to Previous Mention";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageOpenPreview" = "Open Link Preview";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageRetryMedia" = "Load Message Media";
+
+/* Name of a message list command in keyboard shortcut settings. */
+"shortcutMessageFocusPoll" = "Focus Poll Options";
