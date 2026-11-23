@@ -66,10 +66,15 @@ nonisolated package struct MenuCardViewport {
             return natural
         }
         let room = limit - pinnedHeight
-        // A plain loop: a closure in this guard crashed Swift 6.4's emit-module.
+        // A plain index loop: a closure, or a `for … where` over a mutated variable, crashed Swift 6.4's emit-module.
         var edge: CGFloat = 0
-        for bottom in rowBottoms where bottom <= room && bottom > edge {
-            edge = bottom
+        var index = 0
+        while index < rowBottoms.count {
+            let candidate = rowBottoms[index]
+            if candidate <= room, candidate > edge {
+                edge = candidate
+            }
+            index += 1
         }
         guard edge >= room / 2 else {
             return limit
