@@ -36,8 +36,10 @@ struct FootNoticeClearanceCompositionTests {
     /// folded), with two reminders more that fold into "N more…", and the offline line alone.
     static let noticeSets: [(name: String, lines: [HealthLine])] = {
         let wording = HealthWording(server: "example.org", user: "@me:example.org")
+        // The running sync's share as the footer draws it: one line whose words are the link to Settings › Sync.
+        let syncWords = "Syncing history, 82%"
         let sync = HealthLine(
-            glyph: .syncing, text: "Syncing history, 82%", button: (SyncPageCopy.openSettings, .fix(.showSettings(.sync))), progress: 0.82, pinned: true)
+            glyph: .syncing, text: syncWords, button: (syncWords, .fix(.showSettings(.sync))), progress: 0.82, pinned: true)
         let unverified = HealthLine.of(.thisMacUnverified, wording: wording)
         let recovery = HealthLine.of(.recoveryNotSetUp, wording: wording)
         return [
