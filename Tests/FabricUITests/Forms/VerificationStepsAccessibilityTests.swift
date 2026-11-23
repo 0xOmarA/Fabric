@@ -78,7 +78,6 @@ struct VerificationStepsAccessibilityTests {
     /// A real pending sheet identifies its account and offers one live Cancel in its heading.
     @Test func pendingVerificationKeepsItsIdentityAndTitleCancel() async throws {
         // Arrange
-        let application = try #require(AccessibilityElement(NSApplication.shared))
         let user = try UserId("@lake:example.org")
         let subject = VerificationSubject(peer: .person(user), name: "Lake")
         let model = VerificationSheetModel(
@@ -92,8 +91,8 @@ struct VerificationStepsAccessibilityTests {
         // Act
         model.perform(.startSas)
         await model.settled()
-        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
-        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
         let built = await Self.treesBuilt(in: window)
         let root = try #require(AccessibilityElement(window))
         var names: Set<String> = []
