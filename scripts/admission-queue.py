@@ -36,8 +36,10 @@ PYTHON = "/usr/bin/python3"
 DEVELOP = "refs/heads/develop"
 GREEN = "refs/heads/green"
 AUDIT_INTERVAL = 30 * 60
-AUDIT_MAX_HEADS = 8
-AUDIT_MAX_AGE = 45 * 60
+# A landing waits for at most the whole check already running and then its own; those took 38 to 56 minutes on
+# 2026-11-22/23. At 45 minutes the bound froze landings for half of every check cycle.
+AUDIT_MAX_HEADS = 16
+AUDIT_MAX_AGE = 150 * 60
 SUITES = selector.TEST_SUITES
 STEPS = (*SUITES, "lint", "build", "lint-graphs")
 JOB_ID = r"\d{4}-\d{6}-[0-9a-f]{4}"
@@ -191,6 +193,8 @@ class Queue:
         self.daily_day = None
         self.daily = {}
         self.audit = DevelopAudit(self) if getattr(args, "follow_develop", False) else None
+        if getattr(args, "fast_selector", False) and not (self.audit or args.check_only):
+            raise Blocked("--fast-selector needs --follow-develop")
 
     def daily_event(self, timestamp, kind, detail, metadata=None):
         if timestamp[:10] != self.daily_day or kind not in ("landed", "refused", "gate waiting"):
@@ -1080,39 +1084,20 @@ class Queue:
         if "revert" in record:
             self.revert_publication(record)
             return
-        if not self.publish(record):
-            return
-        if "audit_run" not in record:
+        if "audit_run" in record:
+            # Written by the retired mode that published a short proof and then ran a blocking whole check of the
+            # published tree. A watcher stopped those checks, and two landings were reverted on 2026-11-23 for
+            # faults nobody had checked. A short proof now publishes only with --follow-develop.
+            raise Blocked(f"publication journal {record['candidate']} comes from the retired published-tree audit; "
+                          "restart with --follow-develop or archive the state folder")
+        if self.publish(record):
+            # Without the follower every landing passed the whole check of exactly this commit.
+            checked = {"checked": record["candidate"], "develop": record["candidate"], "unchecked": [],
+                       "red": None, "hold": None,
+                       "updated": datetime.now().astimezone().isoformat(timespec="seconds")}
+            atomically(self.state / "checked.json", json.dumps(checked, indent=1, sort_keys=True) + "\n")
+        if self.publication.exists():
             self.publication.unlink()
-            return
-        base, candidate = record["base"], record["candidate"]
-        folder = self.state / record["audit_run"]
-        receipt = load(folder / "selection.json")
-        if not receipt or receipt["candidate"] != candidate or receipt["base"] != base:
-            raise Blocked("the published selection receipt does not match the landing")
-        proof_path = folder / "audit-result.json"
-        proof = load(proof_path)
-        if proof is None:
-            if self.local() != candidate or self.remote() != candidate:
-                raise Blocked(f"develop moved before the audit of {candidate}; receipt retained")
-            self.checkout(candidate)
-            self.event("auditing", f"{candidate[:12]} published tree ({folder})")
-            code, check = self.full_check(candidate, folder, "audit of the published tree")
-            proof = {"exit": code, "passed": code == 0 and self.full_check_proven(check)}
-            atomically(proof_path, json.dumps(proof) + "\n")
-        self.record_shadow(folder, check=(folder / "check.log").read_text(), check_status=proof["exit"],
-                           disposition="audit-green" if proof["passed"] else "audit-red", audit=True)
-        if proof["passed"]:
-            self.event("audited", f"{candidate} passed the full check after publication")
-            self.publication.unlink()
-            return
-        # One publication has one original base. Using its tree exactly avoids
-        # guessing the mainline parent or reapplying any parts of a merge.
-        revert = git(self.repo, "commit-tree", "-S", self.tree(base), "-p", candidate,
-                     "-m", f"Revert landing {candidate[:12]}").stdout.strip()
-        record["revert"] = revert
-        atomically(self.publication, json.dumps(record) + "\n")
-        self.revert_publication(record)
 
     def tree(self, commit):
         return git(self.repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
@@ -1240,9 +1225,11 @@ class Queue:
                 if failure:
                     raise Refused(failure)
                 if code == 0 and self.verify_selected(selection, log):
-                    record["audit_run"] = folder.name
                     atomically(self.publication, json.dumps(record) + "\n")
                     self.audited_publication(record)
+                    landed = self.ancestor(candidate, self.local())
+                    self.record_shadow(folder, disposition="published-before-whole-check" if landed
+                                       else "publication-paused", audit=landed)
                     return
                 self.event("selected fallback", f"{candidate[:12]} selected proof had incomplete evidence ({folder})")
             code, check = self.full_check(candidate, folder, " ".join(branches))
@@ -1540,6 +1527,23 @@ class DevelopAudit:
     def save(self, **fields):
         self.data.update(fields)
         atomically(self.path, json.dumps(self.data, sort_keys=True) + "\n")
+        self.write_checked()
+
+    def write_checked(self):
+        """The commit a build may take, and every landing a whole check has not yet passed."""
+        data = self.data
+        rows = [row for row in data.get("landings", ()) if "head" in row or "restoration" in row]
+        red = data.get("red")
+        record = {
+            "checked": data.get("checkpoint"),
+            "develop": data.get("tip"),
+            "unchecked": [{"commit": row["commit"], "branch": row.get("branch", "restoration"),
+                           "head": row.get("head"), "landed_at": int(row["at"])} for row in rows],
+            "red": red and {"candidate": red["candidate"], "tests": red["tests"]},
+            "hold": data.get("hold"),
+            "updated": datetime.now().astimezone().isoformat(timespec="seconds"),
+        }
+        atomically(self.q.state / "checked.json", json.dumps(record, indent=1, sort_keys=True) + "\n")
 
     def pairs(self, name):
         return self.ref(name), self.ref(name, remote=True)
@@ -1697,8 +1701,14 @@ class DevelopAudit:
             notes.append("Publication frozen: " + ("waiting for a whole-check certificate" if not self.data["checkpoint"]
                          else "develop is red" if red else "uncertified head or age limit reached"))
         detail = "".join(f"{note}\n" for note in notes)
+        now = time.time()
+        unchecked = "".join(f"Unchecked: {row['commit'][:12]} {row.get('branch', 'restoration')} "
+                            f"landed {int(max(0, now - row['at']))}s ago\n"
+                            for row in self.data["landings"] if "head" in row or "restoration" in row)
         return (f"Green: {self.data['checkpoint'] or 'none'} | Whole check: {running}\n"
-                f"Uncertified heads: {len(rows)} | Oldest: {oldest}s\n{detail}")
+                f"Checked: {self.data['checkpoint'] or 'none'} (builds take this commit; "
+                f"{self.q.state / 'checked.json'})\n"
+                f"Uncertified heads: {len(rows)} | Oldest: {oldest}s\n{unchecked}{detail}")
 
     def tick(self):
         if STOP:
@@ -1939,6 +1949,56 @@ class DevelopAudit:
             self.halt(f"focused verdict disagrees with reports on {commit} ({folder})")
         return failed
 
+    def attribute(self, tests, folder):
+        """Charge each failing test to the first landing since green whose tip fails it.
+
+        The failing tests rerun at green, then at every landing's tip oldest
+        first, and the search ends once every test has its landing. Nothing
+        drains or holds the Mac: the jobs start at the queue's priority beside
+        whatever runs (2026-11-23: a revert took back the newest batch for a
+        fault of the landing before it).
+        """
+        def plan(pairs):
+            grouped = {}
+            for suite, name in sorted(pairs):
+                grouped.setdefault(suite, []).append(name)
+            return grouped
+
+        remaining = {(suite, name) for suite, names in tests.items() for name in names}
+        tip = self.data["tip"]
+        if tip != self.data["red"]["candidate"]:
+            # A later landing may have repaired the tree; only what still fails is charged.
+            remaining = self.focused(tip, plan(remaining), folder) & remaining
+            if not remaining and not STOP:
+                self.q.event("red resolved", f"{tip[:12]} no longer fails the whole check's tests of "
+                             f"{self.data['red']['candidate'][:12]}")
+                self.save(red=None)
+                return None
+        if STOP:
+            return None
+        baseline = self.focused(self.data["checkpoint"], plan(remaining), folder)
+        if baseline:
+            for suite, test in sorted(baseline):
+                self.finding(self.data["checkpoint"], suite, [test], also_failed_on_green=True,
+                             audit=self.data["red"]["candidate"])
+            self.halt("develop is red; a failed test also fails on green")
+        charged = []
+        for row in self.data["landings"]:
+            if not remaining or STOP:
+                break
+            hits = self.focused(row["commit"], plan(remaining), folder) & remaining
+            if hits:
+                charged.append({**row, "tests": [f"{suite} {name}" for suite, name in sorted(hits)]})
+                remaining -= hits
+                self.q.event("attributed", f"{row['branch']} {row['commit'][:12]} introduced "
+                             + ", ".join(name for _, name in sorted(hits)))
+        if STOP:
+            return None
+        if remaining:
+            self.halt("develop is red; no landing since green reproduces "
+                      + ", ".join(name for _, name in sorted(remaining)))
+        return charged
+
     def repair(self):
         receipt = self.data.get("repair")
         if receipt:
@@ -1955,42 +2015,29 @@ class DevelopAudit:
         rows = self.data["landings"]
         if not rows or any("restoration" in row for row in rows):
             self.halt("develop is red without an unrepaired landing range")
-        expected = {(suite, name) for suite, names in tests.items() for name in names}
-        culprit = None
-        with self.q.quiet(self.q.args.quiet_seconds or 3600) as quiet:
-            if not quiet or STOP:
-                self.halt("develop is red; quiet was unavailable for diagnosis")
-            # Test newest first. Every failing identity must switch at the
-            # same landing and must stay reproducible through the current tip.
-            outcomes = [self.focused(row["commit"], tests, folder) for row in reversed(rows)]
-            baseline = self.focused(base, tests, folder)
-            if STOP or self.q.quiet_command("show") != quiet:
-                self.halt("develop is red; diagnosis lost its quiet interval")
-            if baseline:
-                for suite, test in sorted(baseline):
-                    self.finding(base, suite, [test], also_failed_on_green=True, audit=red["candidate"])
-                self.halt("develop is red; a failed test also fails on green")
-            for row, result in zip(rows, reversed(outcomes)):
-                if result == expected:
-                    culprit = culprit or row
-                elif result or culprit:
-                    self.halt("develop is red; no single landing explains all failing tests")
-        if not culprit:
-            self.halt("develop is red; no single landing reproduces the failures")
+        culprits = self.attribute(tests, folder)
+        if culprits is None:
+            return
+        for row in culprits:
+            self.q.event("MISS", f"{row['commit']} {row['branch']} missed {' / '.join(row['tests'])} | "
+                         f"found by the whole check of {red['candidate'][:12]}")
         self.require_refs(DEVELOP, tip)
         self.q.checkout(tip, self.scratch)
-        patch = git(self.q.repo, "diff", "--no-ext-diff", "--binary", culprit["parent"], culprit["commit"],
-                    binary=True).stdout
         try:
-            result = subprocess.run(("git", "-C", str(self.scratch), "apply", "--reverse", "--index", "--3way", "-"),
-                                    input=patch, capture_output=True)
-            if result.returncode:
-                self.halt(f"develop is red; cannot invert {culprit['branch']} {culprit['head']} cleanly")
+            # Newest first, so each inverse patch applies to the tree it changed last.
+            for culprit in reversed(culprits):
+                patch = git(self.q.repo, "diff", "--no-ext-diff", "--binary", culprit["parent"], culprit["commit"],
+                            binary=True).stdout
+                result = subprocess.run(("git", "-C", str(self.scratch), "apply", "--reverse", "--index", "--3way",
+                                         "-"), input=patch, capture_output=True)
+                if result.returncode:
+                    self.halt(f"develop is red; cannot invert {culprit['branch']} {culprit['head']} cleanly")
             tree = git(self.scratch, "write-tree").stdout.strip()
         finally:
             git(self.scratch, "reset", "--hard", tip)
+        names = " ".join(culprit["commit"][:12] for culprit in culprits)
         revert = git(self.q.repo, "commit-tree", "-S", tree, "-p", tip,
-                     "-m", f"Revert landing {culprit['commit'][:12]}").stdout.strip()
+                     "-m", f"Revert landing {names}").stdout.strip()
         proof = Path(tempfile.mkdtemp(prefix="repair-", dir=self.q.state))
         self.q.checkout(revert)
         try:
@@ -2011,13 +2058,14 @@ class DevelopAudit:
         self.q.verify_scratch(revert)
         if not passed or STOP:
             self.halt(f"develop is red; restoration proof failed or was interrupted ({proof})")
-        receipt = {"base": tip, "commit": revert, "culprit": culprit, "proof": proof.name}
+        receipt = {"base": tip, "commit": revert, "culprits": culprits, "proof": proof.name}
         atomically(proof / "proved.json", json.dumps(receipt, sort_keys=True) + "\n")
         self.save(repair=receipt)
         self.finish_repair(receipt)
 
     def finish_repair(self, receipt):
-        base, revert, culprit = (receipt[key] for key in ("base", "commit", "culprit"))
+        base, revert = receipt["base"], receipt["commit"]
+        culprits = receipt.get("culprits") or [receipt["culprit"]]
         if (load(self.q.state / receipt["proof"] / "proved.json") != receipt
                 or git(self.q.repo, "show", "-s", "--format=%P", revert).stdout.strip() != base):
             self.halt("restoration has an unexpected parent or missing proof receipt")
@@ -2028,12 +2076,14 @@ class DevelopAudit:
         self.q.main_checkout()
         self.require_refs(GREEN, self.data["checkpoint"])
         local, remote = self.require_refs(DEVELOP, base, revert)
-        self.q.event("reverting", f"{culprit['branch']} {culprit['head']} with {revert}")
+        names = " ".join(f"{culprit['branch']} {culprit['head']}" for culprit in culprits)
+        self.q.event("reverting", f"{names} with {revert}")
         self.q.advance_develop(base, revert, local, remote)
-        head = culprit["head"]
-        if self.q.history["resolved"].get(head) != "reverted":
-            self.q.event("reverted", f"{culprit['branch']} READY head {head} reverted by {revert}",
-                         (head,), "reverted")
+        for culprit in culprits:
+            head = culprit["head"]
+            if self.q.history["resolved"].get(head) != "reverted":
+                self.q.event("reverted", f"{culprit['branch']} READY head {head} reverted by {revert}",
+                             (head,), "reverted")
         self.save(tip=revert, repair={**receipt, "published": True},
                   landings=[*self.data["landings"], {"commit": revert, "at": time.time(), "restoration": True}])
 
@@ -2081,6 +2131,9 @@ def main():
         parser.error("--requeue-refused requires a full commit hash")
     if args.scratch == args.repo:
         parser.error("scratch must be a different checkout")
+    if args.fast_selector and not (args.follow_develop or args.check_only):
+        parser.error("--fast-selector publishes before the whole check and needs --follow-develop, which checks "
+                     "every landing in its own checkout and reverts only the landing that broke a test")
     if args.follow_develop and args.audit_scratch in (args.repo, args.scratch):
         parser.error("audit scratch must be separate from the main and admission checkouts")
     args.state.mkdir(parents=True, exist_ok=True)
