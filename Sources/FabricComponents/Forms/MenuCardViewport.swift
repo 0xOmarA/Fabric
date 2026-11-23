@@ -35,6 +35,43 @@ nonisolated package struct MenuCardViewport {
                height: min(natural.height, max(0, host.height - 2 * margin)))
     }
 
+    /// The y of a card `height` tall in `host`: opening down from `top` (the card's top edge there) when it fits below,
+    /// else up to `bottom` (its bottom edge there) when it fits above, else on the side with more room; kept inside the
+    /// host, so a card taller than the room takes the whole height below the title bar and scrolls. `top` and `bottom`
+    /// are y values in the host, which `flipped` says grows downward (the owner's report of 2026-11-23: the More menu
+    /// opened at the same place for the first and the last message).
+    package static func openingY(downFrom top: CGFloat, upTo bottom: CGFloat, height: CGFloat, in host: CGRect, flipped: Bool) -> CGFloat {
+        // Distances below the host's top edge.
+        let depth = { (y: CGFloat) in flipped ? y - host.minY : host.maxY - y }
+        let below = depth(top)
+        let above = depth(bottom) - height
+        let floor = host.height - margin
+        let cardTop: CGFloat
+        if below >= margin, below + height <= floor {
+            cardTop = below
+        } else if above >= margin, above + height <= floor {
+            cardTop = above
+        } else {
+            cardTop = floor - below >= depth(bottom) - margin ? below : above
+        }
+        let kept = min(max(cardTop, margin), max(margin, floor - height))
+        return flipped ? host.minY + kept : host.maxY - kept - height
+    }
+
+    /// The height a card whose rows do not all fit in `limit` takes: the list's visible part ends between two rows
+    /// where that keeps at least half of it, so no row shows only in part at the scrolling edge. `rowBottoms` are the
+    /// list rows' bottoms in the unscrolled card, `pinnedHeight` the room a pinned last action keeps at the foot.
+    package static func snappedHeight(_ limit: CGFloat, natural: CGFloat, rowBottoms: [CGFloat], pinnedHeight: CGFloat) -> CGFloat {
+        guard natural > limit else {
+            return natural
+        }
+        let room = limit - pinnedHeight
+        guard let edge = rowBottoms.filter({ $0 <= room }).max(), edge >= room / 2 else {
+            return limit
+        }
+        return edge + pinnedHeight
+    }
+
     /// The card's preferred origin after applying the same margin to each edge.
     package static func origin(_ preferred: CGPoint, size: CGSize, in host: CGRect) -> CGPoint {
         CGPoint(x: min(max(preferred.x, host.minX + margin), host.maxX - margin - size.width),
@@ -62,6 +99,29 @@ nonisolated package struct MenuCardViewport {
 
     /// Whether a row belongs to the pinned area.
     package func isPinned(_ row: CGRect) -> Bool { pinnedStart.map { row.minY >= $0 } ?? false }
+
+    /// Whether the list scrolls.
+    package var scrolls: Bool { overflow > 0 }
+
+    /// Whether rows lie above the visible part of the list at `offset`.
+    package func hasMoreAbove(at offset: CGFloat) -> Bool { scrolls && offset > 0.5 }
+
+    /// Whether rows lie below the visible part of the list at `offset`.
+    package func hasMoreBelow(at offset: CGFloat) -> Bool { scrolls && offset < overflow - 0.5 }
+
+    /// The scroller's knob at `offset`, `width` wide and `inset` in from the trailing edge: as long as the visible share of
+    /// the list, placed at the offset's share of its travel; nil while the list does not scroll.
+    package func scrollerKnob(at offset: CGFloat, width: CGFloat, inset: CGFloat) -> CGRect? {
+        guard scrolls else {
+            return nil
+        }
+        let clip = listClip
+        let scrolled = clip.height + overflow
+        let length = max(24, (clip.height * clip.height / scrolled).rounded())
+        let travel = max(clip.height - length - 2 * inset, 0)
+        let y = clip.minY + inset + travel * min(max(offset / overflow, 0), 1)
+        return CGRect(x: clip.maxX - inset - width, y: y, width: width, height: length)
+    }
 
     /// Clamps the scroll offset to the span of the list.
     package func offset(_ proposed: CGFloat) -> CGFloat { min(max(0, proposed), overflow) }

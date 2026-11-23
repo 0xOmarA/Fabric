@@ -92,4 +92,55 @@ struct MenuCardViewportGalleryTests {
         #expect(viewport.visible(all, offset: 0) == CGRect(x: 0, y: 424, width: 744, height: 28))
         #expect(viewport.visible(all, offset: end) == viewport.visible(all, offset: 0))
     }
+
+    /// A card opens down from its control's top where it fits, flips up to its control's bottom where it does not, and
+    /// takes the whole room under the title bar when it fits on neither side (the lead's decision of 2026-11-24), in
+    /// flipped and unflipped hosts alike.
+    @Test(arguments: [true, false])
+    func aCardOpensDownFlipsUpOrTakesTheRoom(flipped: Bool) {
+        // Arrange
+        let host = CGRect(x: 0, y: 0, width: 620, height: 432)
+        // Visual top and bottom edges of a control `fromTop` points below the host's top, 28 pt tall.
+        let edges = { (fromTop: CGFloat) -> (top: CGFloat, bottom: CGFloat) in
+            flipped ? (fromTop, fromTop + 28) : (host.maxY - fromTop, host.maxY - fromTop - 28)
+        }
+        // The card's top edge, measured from the host's top, for a y the rule returns.
+        let topOf = { (y: CGFloat, height: CGFloat) -> CGFloat in flipped ? y - host.minY : host.maxY - y - height }
+
+        // Act
+        let high = edges(40)
+        let low = edges(380)
+        let down = topOf(MenuCardViewport.openingY(downFrom: high.top, upTo: high.bottom, height: 200, in: host, flipped: flipped), 200)
+        let up = topOf(MenuCardViewport.openingY(downFrom: low.top, upTo: low.bottom, height: 200, in: host, flipped: flipped), 200)
+        let tall = topOf(MenuCardViewport.openingY(downFrom: high.top, upTo: high.bottom, height: 416, in: host, flipped: flipped), 416)
+
+        // Assert
+        #expect(down == 40)
+        #expect(up == 380 + 28 - 200)
+        #expect(tall == MenuCardViewport.margin)
+    }
+
+    /// A card that cannot show all its rows ends its visible list between two rows, and its knob runs from the top of
+    /// the list to the bottom as it scrolls; a card that fits keeps its own height and has no knob.
+    @Test func aScrollingCardEndsBetweenRowsAndHasAKnob() {
+        // Arrange
+        let bottoms: [CGFloat] = stride(from: 40, through: 600, by: 28).map { CGFloat($0) }
+
+        // Act
+        let snapped = MenuCardViewport.snappedHeight(410, natural: 612, rowBottoms: bottoms, pinnedHeight: 0)
+        let pinned = MenuCardViewport.snappedHeight(410, natural: 612, rowBottoms: bottoms, pinnedHeight: 57)
+        let fits = MenuCardViewport.snappedHeight(410, natural: 300, rowBottoms: bottoms, pinnedHeight: 0)
+        let viewport = MenuCardViewport(bounds: CGRect(x: 0, y: 0, width: 300, height: snapped), listHeight: 612, pinnedStart: nil)
+        let first = viewport.scrollerKnob(at: 0, width: 4, inset: 4)
+        let last = viewport.scrollerKnob(at: viewport.offset(.greatestFiniteMagnitude), width: 4, inset: 4)
+        let short = MenuCardViewport(bounds: CGRect(x: 0, y: 0, width: 300, height: 300), listHeight: 300, pinnedStart: nil)
+
+        // Assert
+        #expect(snapped == 404)
+        #expect(pinned == 348 + 57)
+        #expect(fits == 300)
+        #expect(first?.minY == 4 && (last?.maxY ?? 0) == snapped - 4)
+        #expect(viewport.hasMoreBelow(at: 0) && !viewport.hasMoreAbove(at: 0))
+        #expect(short.scrollerKnob(at: 0, width: 4, inset: 4) == nil && !short.scrolls)
+    }
 }
