@@ -95,7 +95,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let mentionsCapsuleHost = UnreadMentionsCapsuleHost()
     /// The height of the window's footer lines over the pane's foot [C36], 0 with none: the list ends at their top
     /// line, so no row draws under them at rest or scrolled and its last row scrolls into view above them, and the
-    /// capsule floats 8 pt above that line (3.4.8). The window sets it as the footer's height changes.
+    /// capsule floats 8 pt above that line (3.4.8). The sidebar sets it from the foot it measures (`SessionSidebarController.footInset`).
     package var footerHeight: CGFloat = 0 {
         didSet {
             if footerHeight != oldValue, isViewLoaded {
@@ -104,6 +104,20 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 view.needsLayout = true
             }
         }
+    }
+    /// Whether the window's footer lines show at the pane's foot, also while they cover none of the list (AppKit placed
+    /// the list above them, `footerHeight` 0): the list then still ends at its rule above them.
+    package var footerShown = false {
+        didSet {
+            if footerShown != oldValue, isViewLoaded {
+                frameList()
+                view.needsLayout = true
+            }
+        }
+    }
+    /// Whether the list follows a footer, whatever part of it the footer covers.
+    private var followsFooter: Bool {
+        footerShown || footerHeight > 0
     }
     /// The list's frame in the pane (tests read it back): from the footer's top line up to the header.
     package var listFrame: NSRect {
@@ -378,13 +392,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let layout = SidebarViewportLayout(
             in: view.bounds, headerHeight: header.height, ruleHeight: headerRuleHeight, heldHeight: heldStrip.height,
             footerHeight: footerHeight, liveListHeight: 2 * rowDensity.rowHeight(environment.listSize),
-            noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0)
+            noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0, footerShown: followsFooter)
         failedScope?.notice.frame = CGRect(x: inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
         header.frame = layout.header
         headerRule.frame = layout.headerRule
         headerRule.isHidden = layout.headerRule.height == 0
         heldStrip.frame = layout.held
-        let pair = footerHeight > 0 && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: layout.availableListHeight) : nil
+        let pair = followsFooter && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: layout.availableListHeight) : nil
         var frame = layout.listFrame(endingIn: pair)
         listFoot = frame.minY
         if capsuleBand > 0 {
@@ -1155,7 +1169,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             noteHeights(of: resized)
         }
         statistics.heightNotes += resized.count
-        if footerHeight > 0, isViewLoaded { frameList() }
+        if followsFooter, isViewLoaded { frameList() }
         restoringSelection = .idle
         restoreSelection()
         if selectedWasVisible, let sectionBefore, let selectedSection, selectedSection != sectionBefore {
@@ -1686,7 +1700,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Loads more rows when the viewport nears the end.
     private func scrolled() {
         swipe.close("the list scrolled")
-        if footerHeight > 0, isViewLoaded { frameList() } else { placeLoadingRows() }
+        if followsFooter, isViewLoaded { frameList() } else { placeLoadingRows() }
         hover.recompute(.scroll)
         updateMentionsCapsule()
         let visible = scrollView.contentView.documentVisibleRect
