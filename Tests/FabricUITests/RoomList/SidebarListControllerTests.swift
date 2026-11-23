@@ -1064,6 +1064,7 @@ struct SidebarListControllerTests {
     /// that row into view and the capsule
     /// and its host go.
     /// With the mention in view the capsule stops offering it: it goes, or offers the unread rooms still below (C-421).
+    /// The account's own messages: the busy rooms are read, so only the mention calls the capsule (C-421).
     @Test func mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -1071,7 +1072,6 @@ struct SidebarListControllerTests {
         let mention = Self.id("mention")
         try await store.joinAll((rooms + [mention]).map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
         try await store.sync(
-            // The account's own messages: the busy rooms are read, so only the mention calls the capsule (C-421).
             rooms.enumerated().map { ListsMessage("$b\($0)", in: $1, from: ListsStore.me, body: "hi", at: 1_700_000_200_000 + Int64($0) * 1_000) } + [
                 ListsMessage(
                     "$mention", in: mention, from: ListsStore.alice, type: "m.room.message",
@@ -1115,6 +1115,7 @@ struct SidebarListControllerTests {
 
     /// An unread conversation with no mention below the visible rows gets Slack's "Unread messages" capsule and a rule
     /// at the list's foot; the capsule's click brings the row into view, and with the list's end in view both go (C-421).
+    /// The account's own messages, so these twenty rooms are read and only the waiting one is unread.
     @Test func unreadMessagesBelowTheFoldGetTheCapsuleAndAFootRule() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -1122,7 +1123,6 @@ struct SidebarListControllerTests {
         let waiting = Self.id("waiting")
         try await store.joinAll((rooms + [waiting]).map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
         try await store.sync(
-            // The account's own messages, so these twenty rooms are read and only the waiting one is unread.
             rooms.enumerated().map { ListsMessage("$r\($0)", in: $1, from: ListsStore.me, body: "hi", at: 1_700_000_200_000 + Int64($0) * 1_000) } + [
                 ListsMessage("$waiting", in: waiting, from: ListsStore.alice, body: "are you around", at: 1_700_000_100_000)
             ])
