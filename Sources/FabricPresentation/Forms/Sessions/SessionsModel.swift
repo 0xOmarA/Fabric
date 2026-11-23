@@ -227,6 +227,9 @@ package final class SessionsModel: StateModel<SessionsState> {
     private var stoppedSignOut = false
     /// The running sign-out's ticket, prompt and stop, while one runs.
     private var runningSignOut: RunningSignOut?
+    /// How many times an action (a rename, a sign-out, an answer to the old-sessions offer) began, so a quiet re-read
+    /// that was asked before one began never shows its older list over what the action showed.
+    private var actionsBegun = 0
     /// Gives a sign-out up (Stop Sign-Out).
     private let stops: AttemptRunner<OperationWithdrawal>
     /// What the account may do: a guest renames this Mac but signs out no other session (ES 1.4.7).
@@ -294,6 +297,37 @@ package final class SessionsModel: StateModel<SessionsState> {
         }
     }
 
+    /// Reads the list again and keeps what is shown until the answer comes (DESIGN 3.24.3: the list reads `/devices`
+    /// again when the window becomes active, C-330): the pane asks for it when it appears and when Fabric becomes active
+    /// again, so a device signed out on the account page in the browser goes from the list on return, with no loading
+    /// skeleton in between. A list still loading is left to finish; a failed one is read as `load` reads it. While an
+    /// action runs nothing is read, and an answer that comes after an action began is dropped, as is a failed one: the
+    /// rows shown stay until a list replaces them.
+    package func refresh() {
+        switch state.listing {
+        case .loading:
+            return
+        case .failed:
+            load()
+            return
+        case .listed:
+            break
+        }
+        guard state.activity == .idle else {
+            return
+        }
+        let begun = actionsBegun
+        let manager = manager
+        loads.start(limit: Self.limit, operation: { SessionsLoad(listing: await manager.list(), management: await manager.policy()) }) { [weak self] end in
+            guard let self, actionsBegun == begun, state.activity == .idle, case .finished(let load) = end,
+                case .listed(let sessions) = load.listing
+            else {
+                return
+            }
+            move(to: SessionsState(listing: .listed(offer.shown(sessions)), activity: .idle, notice: state.notice, management: load.management))
+        }
+    }
+
     /// Where signing `device` out leads on the account's server: native, the account page's link, withheld, or unknown
     /// until the server's kind was read.
     package func signOutRoute(for device: DeviceId) -> DeviceSignOutRoute {
@@ -302,6 +336,9 @@ package final class SessionsModel: StateModel<SessionsState> {
 
     /// Shows `listing`, `activity` and `notice`, keeping what the server allows.
     private func show(listing: SessionsListing, activity: SessionsActivity, notice: SessionsNotice?) {
+        if activity != .idle {
+            actionsBegun += 1
+        }
         move(to: SessionsState(listing: listing, activity: activity, notice: notice, management: state.management))
     }
 
