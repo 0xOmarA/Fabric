@@ -19420,6 +19420,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                         .literal(" other"),
                     ]))
+        case .emptyPaneUnreadMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" conversation has unread messages."),
+                    ]))
         case .filesTabPhotoCount:
             L10nPluralForms(
                 selector: .p1,
