@@ -174,22 +174,35 @@ nonisolated package struct NamedReader: Sendable, Equatable {
     /// same minute in name order (by user ID where the room names nobody), and readers whose receipt carried no time
     /// last, in name order (the owner's report of 2026-11-23: 25, 21, 22, 23, 24, 18 for one minute).
     package static func seenByOrder(_ readers: [NamedReader]) -> [NamedReader] {
-        let keyed: [(reader: NamedReader, minute: Int64, words: String)] = readers.map { reader in
-            let minute: Int64 = reader.reader.readAt.map { $0.milliseconds / 60_000 } ?? Int64.min
-            let words: String
-            switch reader.name {
-            case .named(let shown): words = shown.revealForDisplay()
-            case .notNamed: words = reader.reader.user.rawValue
-            }
-            return (reader, minute, words)
+        readers.sorted(by: seenByComesFirst)
+    }
+
+    /// Whether `left` comes before `right` in Seen By: the later read minute first, then name order.
+    private static func seenByComesFirst(_ left: NamedReader, _ right: NamedReader) -> Bool {
+        let leftMinute = readMinute(of: left)
+        let rightMinute = readMinute(of: right)
+        if leftMinute != rightMinute {
+            return leftMinute > rightMinute
         }
-        let sorted = keyed.sorted { left, right in
-            if left.minute != right.minute {
-                return left.minute > right.minute
-            }
-            return left.words.localizedStandardCompare(right.words) == .orderedAscending
+        return sortName(of: left).localizedStandardCompare(sortName(of: right)) == .orderedAscending
+    }
+
+    /// The minute a reader read at, or the smallest value when the server gave no time.
+    private static func readMinute(of reader: NamedReader) -> Int64 {
+        guard let readAt = reader.reader.readAt else {
+            return Int64.min
         }
-        return sorted.map(\.reader)
+        return readAt.milliseconds / 60_000
+    }
+
+    /// The name a reader is sorted by: the shown name, else the user id.
+    private static func sortName(of reader: NamedReader) -> String {
+        switch reader.name {
+        case .named(let shown):
+            return shown.revealForDisplay()
+        case .notNamed:
+            return reader.reader.user.rawValue
+        }
     }
 
     /// A reader with their name and picture.
