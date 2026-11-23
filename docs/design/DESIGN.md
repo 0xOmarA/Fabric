@@ -19529,7 +19529,8 @@ rows out.
   working and Fabric is closed, Fabric stays signed in to carry out what it asks, without showing notifications." With
   agent access off, every section below is dimmed (50 percent) and inert, with "Turn on agent access to let apps
   connect." under the checkbox.
-- Set up section: a pop-up row with Claude Code, Claude Code with Live Events, Claude Desktop and Other App, and the
+- Set up section: a pop-up row with Claude Code, Claude Code with Live Events, Claude Desktop, Codex, Codex
+  config.toml, OpenCode, OpenCode Config File and Other App, and the
   push button "Copy Setup" 8 pt after it on the same line, which copies the command or JSON of AA 3.9 with this
   bundle's helper path; a help line names the path; for Live Events a second help line says to use that entry instead
   of the plain one, that pushes need Claude Code started with the channel flag, and that turning pushes on below takes
