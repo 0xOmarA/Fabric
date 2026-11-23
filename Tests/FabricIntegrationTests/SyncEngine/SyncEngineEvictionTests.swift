@@ -79,9 +79,9 @@ struct SyncEngineEvictionTests {
         }
     }
 
-    /// Bob's messages: the live sync's 20 (`SyncFilterLimits.liveCount`), a full back-pagination page of 50
-    /// (`PageSize.visible`) and 10 more on the last page.
-    static let messages = 80
+    /// Bob's messages: the live sync's 20 (`SyncFilterLimits.liveCount`), a full back-pagination page of 100 (the
+    /// notification gap fill's `PageSize.gapFill`, which `EvictionPages` pages with) and 10 more on the last page.
+    static let messages = 130
     /// The newest events eviction must keep, all inside the sync's batch.
     static let kept = 4
     /// The messages older than the first page's oldest event, the boundary eviction cuts at.
@@ -144,7 +144,7 @@ struct EvictionPages: Sendable {
             guard let raw = try await owner.read({ snapshot throws(StoreFailure) in try snapshot.query(EvictionTestGap.newestOfMain, room.rawValue).first }) else {
                 return
             }
-            _ = await controller.paginate(.visibleGap(try GapID(raw), targetVisibleItems: try VisibleItemTarget(200)))
+            _ = await controller.paginate(.notificationGapFill(try GapID(raw)))
         }
     }
 
