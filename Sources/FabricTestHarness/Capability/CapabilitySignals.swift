@@ -148,6 +148,31 @@ extension CapabilityServer {
         return ServedSignals(typing: read.typing, receipts: receipts, notifications: read.notifications, highlights: read.highlights)
     }
 
+    /// Returns once the server serves `reader` `user` typing in `room`, waiting on `reader`'s own long polls (each
+    /// returns as soon as something new is there, at most five seconds), at most `steps` of them. The server records a
+    /// typing notice on its own real clock while the app's clock is simulated: a test that moved the app's clock before
+    /// the server served the notice saw the app's idle stop clear it first on a loaded Mac.
+    package func untilTyping(_ user: UserId, in room: RoomId, as reader: TestAccount, steps: Int = 30) async throws(HarnessFailure) {
+        let path = "/_matrix/client/v3/sync"
+        var since: String?
+        for _ in 0..<steps {
+            if try await served(room, as: reader).typing.contains(user) {
+                return
+            }
+            var query = ["timeout": since == nil ? "0" : "5000"]
+            if let since {
+                query["since"] = since
+            }
+            let root = try await tenant.request(RawAdminRequest(method: .get, path: path, query: query), as: reader)
+                .requiring(status: 200..<300, path: path).document().root
+            since = try Self.decoded("the sync answer") { () throws(JSONDecodingError) in try root.decode(String.self, at: "next_batch") }
+        }
+        if try await served(room, as: reader).typing.contains(user) {
+            return
+        }
+        throw .timedOut(what: "\(user.rawValue) typing in \(room.rawValue) as \(reader.userID.rawValue) reads it")
+    }
+
     /// `text`, a map key of an answer that holds an identifier, decoded as its JSON string form is.
     static func identifier<Identifier: JSONDecodable>(_ text: String, as type: Identifier.Type) throws(HarnessFailure) -> Identifier {
         do {
