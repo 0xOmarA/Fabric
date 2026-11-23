@@ -178,6 +178,46 @@ struct TimelineGapUITests {
         #expect(reader.harness.timeline.statistics.gapRequests <= 4)
     }
 
+    /// The owner's report of 2026-11-22: "Load missing messages" sometimes did nothing. Two gaps are near the screen;
+    /// the server has not yet answered the page the window asked for by itself, and the reader presses the other gap's
+    /// button: that gap shows it is loading at once and its page is asked for, and once the server answers every message
+    /// shows in the server's order.
+    @Test func pressingAGapWhileAnotherLoadsAsksForIt() async throws {
+        // Arrange
+        let world = try await GapWorld.make(timelineLimit: 12)
+        try await world.bobSends(3, prefix: "first")
+        try await world.sync()
+        try await world.bobSends(20, prefix: "second")
+        try await world.sync()
+        try await world.bobSends(20, prefix: "third")
+        try await world.sync()
+        world.server.hold(GapWorld.messages)
+        let reader = GapReader(world: world, holding: false)
+        defer { reader.close() }
+        await reader.open()
+        await reader.harness.run { reader.harness.timeline.gapRequestsInFlight == 1 }
+        let timeline = reader.harness.timeline
+        let rows = timeline.displayed.indices.filter { reader.gapItem(at: $0) != nil }
+        let idle = try #require(rows.first { row in
+            reader.gapItem(at: row).map { timeline.historyActivity(of: $0.gap) == .idle } ?? false
+        })
+        let pressed = try #require(reader.gapItem(at: idle))
+        let messages = world.serverMessages
+
+        // Act
+        timeline.perform(.loadMissing, on: timeline.displayed[idle])
+        let activity = timeline.historyActivity(of: pressed.gap)
+        world.server.release(GapWorld.messages)
+        await reader.rest()
+        await reader.readUp()
+
+        // Assert
+        #expect(rows.count == 2)
+        #expect(activity == .loading(pressed.gap))
+        #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages)
+        #expect(reader.harness.shownGaps == 0)
+    }
+
     /// The reader opens the conversation at the first of 40 messages they read before 80 more arrived and the sync gave
     /// the 60 newest, and reads down. Coming within reach of the gap below what they read, it is paged forward from its
     /// older side (`dir=f`): the missing messages arrive right after the ones they read, which keep their place.
