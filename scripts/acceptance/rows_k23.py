@@ -360,7 +360,9 @@ def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
             open_cards = menu_cards()
             if not open_cards:
                 break
-            app.ax("keys", f"path={open_cards[-1]['path']}", "escape", check=False, backend=backends.IN_APP)
+            # A person's Escape, posted to the copy's own process: the card reads keys through its event monitor, which a key
+            # handed straight to a view (the in-app driver's) never reaches.
+            app.ax("keys", "role=AXWindow", "escape", check=False, backend=backends.OUTSIDE)
             time.sleep(0.5)
         if menu_cards():
             problems.append(f"{what}: a menu from the step before stays open after Escape")
