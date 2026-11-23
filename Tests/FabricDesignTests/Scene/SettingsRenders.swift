@@ -25,7 +25,7 @@ struct SettingsRenders {
     /// the whole of Notifications (its keyword area) and Privacy & security (its encryption groups).
     static let wholeForm = DesignSize(width: 780, height: 1_480)
 
-    /// Each Advanced search choice saves itself through the composed window.
+    /// Each Advanced search button saves its choice through the composed window.
     @Test func advancedSearchButtonsSaveBothChoices() async throws {
         // Arrange
         DrawnTextReader.enable()
@@ -36,11 +36,11 @@ struct SettingsRenders {
             let controller = try #require(scene.composition.window)
             let preferences = controller.parts.preferences
             window.contentView?.layoutSubtreeIfNeeded()
-            let earlier = try #require(AgentsPanePressTests.element(labelled: LocalPaneCopy.earlierSearch, in: window))
+            let earlier = try #require(AgentsPanePressTests.element(labelled: LocalPaneCopy.useEarlierSearch, in: window))
             await scene.operate("scene.chooseEarlierSearch") { _ = AgentsPanePressTests.press(earlier) }
             try await scene.settle("the earlier search choice was saved") { preferences.searchEngine == .blindIndex }
             window.contentView?.layoutSubtreeIfNeeded()
-            let new = try #require(AgentsPanePressTests.element(labelled: LocalPaneCopy.newSearch, in: window))
+            let new = try #require(AgentsPanePressTests.element(labelled: LocalPaneCopy.useNewSearch, in: window))
             await scene.operate("scene.chooseNewSearch") { _ = AgentsPanePressTests.press(new) }
             return preferences.searchEngine
         }
@@ -104,7 +104,7 @@ struct SettingsRenders {
         }
 
         // Assert
-        #expect(run.value.count == 30)
+        #expect(run.value.count == 32)
         for render in run.value {
             #expect(FileManager.default.fileExists(atPath: render.output.png.path))
             #expect(render.width == 780, "\(render.output.sidecar.render)")
@@ -326,6 +326,7 @@ struct SettingsRenders {
         case .privacyAndSecurity: "privacy-and-security"
         case .agents: "agents"
         case .storage: "storage"
+        case .sync: "sync"
         case .advanced: "advanced"
         }
     }

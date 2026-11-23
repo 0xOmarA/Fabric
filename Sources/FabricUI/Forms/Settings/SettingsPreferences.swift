@@ -63,16 +63,6 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
         self.searchEngine = searchEngine
         self.animatedImagePreference = animatedImagePreference
     }
-
-    /// The place of the chosen message search in Advanced's radio group: the new search first, then the earlier one.
-    package var searchEngineOption: Int {
-        searchEngine == .searchFile ? 0 : 1
-    }
-
-    /// Chooses the message search at `option` of Advanced's radio group.
-    package mutating func chooseSearchEngine(option: Int) {
-        searchEngine = option == 0 ? .searchFile : .blindIndex
-    }
 }
 
 /// What this Mac reports that Settings shows and never writes: the cameras, the capture permissions and the media

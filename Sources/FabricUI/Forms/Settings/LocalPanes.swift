@@ -53,12 +53,14 @@ nonisolated package enum LocalPaneCopy {
     package static let logs = "Logs"
     /// Advanced › Message search.
     package static let messageSearch = "Message search"
-    /// The new search engine's choice.
-    package static let newSearch = "New search"
-    /// The earlier search engine's choice.
-    package static let earlierSearch = "Earlier search"
-    /// When a change of search engine applies.
-    package static let searchChangeOnReopening = "A change applies the next time you open Fabric."
+    /// Switch to the earlier engine.
+    package static let useEarlierSearch = "Use Earlier Search"
+    /// Switch to the new engine.
+    package static let useNewSearch = "Use New Search"
+    /// The next launch will use the new engine.
+    package static let newSearchAfterReopening = "Fabric will use the new search the next time you open it."
+    /// The next launch will use the earlier engine.
+    package static let earlierSearchAfterReopening = "Fabric will use the earlier search the next time you open it."
 
     /// The download limit's items, in `SettingsLocalPanes.limits`' order: Never, then each limit in whole megabytes.
     package static var limits: [String] {
@@ -339,18 +341,16 @@ struct AdvancedPane: View {
     /// The pane.
     var body: some View {
         PrefsSectionStack {
-            // The chosen engine shows as the selected choice, and one line says when a change applies (C-361).
             PrefsSection(LocalPaneCopy.messageSearch) {
-                PrefsRadioGroup(
-                    options: [PrefsRadioOption(LocalPaneCopy.newSearch), PrefsRadioOption(LocalPaneCopy.earlierSearch)],
-                    selection: Binding(
-                        get: { model.values.searchEngineOption },
-                        set: { index in
-                            if index != model.values.searchEngineOption {
-                                model.change { $0.chooseSearchEngine(option: index) }
-                            }
-                        }))
-                PrefsText(LocalPaneCopy.searchChangeOnReopening, role: .prefsHelp, colour: .fixed(.metaText))
+                let usesNewSearch = model.values.searchEngine == .searchFile
+                PrefsButtonRow([
+                    PrefsButton(usesNewSearch ? LocalPaneCopy.useEarlierSearch : LocalPaneCopy.useNewSearch) {
+                        model.change { $0.searchEngine = usesNewSearch ? .blindIndex : .searchFile }
+                    },
+                ])
+                PrefsText(
+                    usesNewSearch ? LocalPaneCopy.newSearchAfterReopening : LocalPaneCopy.earlierSearchAfterReopening,
+                    role: .prefsHelp, colour: .fixed(.metaText))
             }
             PrefsSection(LocalPaneCopy.logs) {
                 LogExportRows(model: logs, chooser: chooser)

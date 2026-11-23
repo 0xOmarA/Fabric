@@ -32,6 +32,13 @@ open class SidebarListTable: NSTableView {
     package private(set) var hasKeyboardFocus = false
     /// Whether AppKit is moving the list cursor in response to a key.
     package private(set) var isMovingKeyboardCursor = false
+    /// Whether the pointer brought the list its focus: a click focuses the list without its keyboard ring, as macOS
+    /// lists and Slack's sidebar do, and the next key the list takes shows the ring (C33).
+    package private(set) var focusedByPointer = false
+    /// Whether the list draws its keyboard ring: it has keyboard focus that a key, not a click, last moved.
+    package var showsKeyboardRing: Bool {
+        hasKeyboardFocus && !focusedByPointer
+    }
     /// Distinguishes a requested focus handoff from AppKit proposing one on mouse-down.
     private var explicitlyTakingFocus = false
     /// The application name of the optional reorder action.
@@ -155,6 +162,7 @@ open class SidebarListTable: NSTableView {
     /// Up and Down step through rows and section headers, Left collapses the focused section and Right expands it,
     /// Return opens the row or toggles the header under the cursor; every other key is the table's.
     public override func keyDown(with event: NSEvent) {
+        focusedByPointer = false
         isMovingKeyboardCursor = true
         defer { isMovingKeyboardCursor = false }
         if onShortcutKey(event) { return }
@@ -172,10 +180,23 @@ open class SidebarListTable: NSTableView {
         super.keyDown(with: event)
     }
 
-    /// Records keyboard focus arriving.
+    /// A click in the list: the focus it brings draws no keyboard ring.
+    public override func mouseDown(with event: NSEvent) {
+        notePointerPress()
+        super.mouseDown(with: event)
+    }
+
+    /// A pointer press reached the list: until the next key it takes, its focus draws no keyboard ring.
+    package func notePointerPress() {
+        focusedByPointer = true
+    }
+
+    /// Records keyboard focus arriving, and whether a pointer press brought it.
     public override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
         if accepted {
+            let type = NSApplication.shared.currentEvent?.type
+            focusedByPointer = type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown
             hasKeyboardFocus = true
             onFocusChanged(true)
         }

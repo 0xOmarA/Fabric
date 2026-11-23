@@ -342,7 +342,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Where the one bar the grid shows goes (C51's rule: over the hovered or the keyboard-selected item): the item
     /// whose bar holds the keyboard focus, so a focused button never hides under it; else the hover's answer; else, while
-    /// the grid holds the focus, its selected item, so the bar's actions are on the Tab key's way.
+    /// the grid holds the focus, its selected item, so the bar's actions are on the Tab key's way. The grid reports
+    /// taking focus inside `becomeFirstResponder`, before the window points its `firstResponder` at the grid.
     private func barTarget() -> FilesHoverTarget? {
         let responder = FormKit.window(of: view)?.firstResponder as? NSView
         if let button = responder as? FilesBarButton,
@@ -353,7 +354,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         if let current = hover.current {
             return current
         }
-        guard responder === grid, let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index) else {
+        guard responder === grid || grid.focused,
+            let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index)
+        else {
             return nil
         }
         return .item(shownEntries[index].id)

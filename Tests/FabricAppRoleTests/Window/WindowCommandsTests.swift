@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 @testable import FabricAppRole
 import FabricCore
+import FabricPlatform
 import FabricJSON
 import FabricPresentation
 import FabricRuntime
@@ -940,15 +941,18 @@ struct OpenWindow {
     /// the store should hold, launches and waits until the runtime started. The account is a guest when `access` says so,
     /// its tokens issued through `api`; the process runs on the clocks of `time` (a source the test keeps when it passes
     /// one, else the scene's own; only the test moves either), its sync engines backing off with `syncJitter`.
+    /// `attention` can make the input idle source stand in for a person who has stopped typing.
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
         extra: [SceneMessage] = [], access: TokenAccess = .member, api: CredentialAPI = .legacy, refresh: RefreshTokenGrant = .notIssued,
         state: [Int: [SceneState]] = [:],
         time: ManualTimeSource? = nil, syncJitter: SyncJitter = .none, systemEvents: any SystemEvents = NoSystemEvents(),
         registration: RegistrationSetup = .skipped, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
-        search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex), prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex), attention: AttentionReading = .observed,
+        prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
-        let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration, search: search)
+        let scene = try AppScene(
+            time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration, attention: attention, search: search)
         let account = try await scene.signIn(access: access, api: api, refresh: refresh)
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")
